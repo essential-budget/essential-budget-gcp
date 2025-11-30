@@ -132,7 +132,7 @@ export interface FileSection {
 
 export interface PlannerFileSection extends FileSection {
   accountId?: string;
-  scheduledItems: any[];
+  scheduledItemEvents: any[];
 }
 
 // Compact valid icons list
@@ -341,7 +341,9 @@ ${VALID_ICONS.join(', ')}
 Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→UtensilsCrossed
 
 COLORS:
-- Income categories: Use GREEN (clr="${incomeColorEx.text}" bg="${incomeColorEx.background}")
+- Income categories: Use GREEN (clr="${incomeColorEx.text}" bg="${
+      incomeColorEx.background
+    }")
 - Expense categories: NO green allowed. Use: ${expenseColorExamples}
 - Transfer categories: Use blue/purple (clr="#FFFFFF" bg="#0066FF")
 - Each category needs unique colors with high contrast
@@ -351,21 +353,45 @@ COLORS:
   "backupDate": "${currentDate}T00:00:00.000Z",
   "backupType": "complete",
   "budget": {"nm": "${budgetName}", "cur": "${currency}"},
-  "accounts": [{"nm": "${accountNames[0]}", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF", "bg": "#E5F4FF"}],
+  "accounts": [{"nm": "${
+    accountNames[0]
+  }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF", "bg": "#E5F4FF"}],
   "categories": [
-    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${incomeColorEx.text}", "bg": "${incomeColorEx.background}"},
-    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${incomeColorEx.text}", "bg": "${incomeColorEx.background}"},
+    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${
+      incomeColorEx.text
+    }", "bg": "${incomeColorEx.background}"},
+    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${
+      incomeColorEx.text
+    }", "bg": "${incomeColorEx.background}"},
     {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "#FFFFFF", "bg": "#0066FF"},
-    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${theme.examples[0].text}", "bg": "${theme.examples[0].background}"},
-    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${theme.examples[0].text}", "bg": "${theme.examples[0].background}"},
-    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${theme.examples[1].text}", "bg": "${theme.examples[1].background}"},
-    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${theme.examples[1].text}", "bg": "${theme.examples[1].background}"}
+    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${
+      theme.examples[0].text
+    }", "bg": "${theme.examples[0].background}"},
+    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${
+      theme.examples[0].text
+    }", "bg": "${theme.examples[0].background}"},
+    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${
+      theme.examples[1].text
+    }", "bg": "${theme.examples[1].background}"},
+    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${
+      theme.examples[1].text
+    }", "bg": "${theme.examples[1].background}"}
   ],
   "items": [
-    {"nm": "Paycheck", "act": "${accountNames[0]}", "cat": "Salary", "auto": true, "bnk": "DIRECT DEP EMPLOYER", "sch": [{"amt": 500000, "rep": true, "weekly": false, "evy": 1, "dts": [15]}]},
-    {"nm": "Rent", "act": "${accountNames[0]}", "cat": "Rent", "auto": true, "bnk": "ACH PROPERTY MGMT", "sch": [{"amt": 150000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]},
-    {"nm": "Groceries", "act": "${accountNames[0]}", "cat": "Groceries", "trk": true, "sch": [{"amt": 15000, "rep": true, "weekly": true, "evy": 1, "dys": [1]}]}${accountNames.length > 1 ? `,
-    {"nm": "To Savings", "act": "${accountNames[0]}", "cat": "Savings Transfer", "xfr": "${accountNames[1]}", "bnk": "TRANSFER TO SAVINGS", "sch": [{"amt": 50000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]}` : ''}
+    {"nm": "Paycheck", "act": "${
+      accountNames[0]
+    }", "cat": "Salary", "auto": true, "bnk": "DIRECT DEP EMPLOYER", "sch": [{"amt": 500000, "rep": true, "weekly": false, "evy": 1, "dts": [15]}]},
+    {"nm": "Rent", "act": "${
+      accountNames[0]
+    }", "cat": "Rent", "auto": true, "bnk": "ACH PROPERTY MGMT", "sch": [{"amt": 150000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]},
+    {"nm": "Groceries", "act": "${
+      accountNames[0]
+    }", "cat": "Groceries", "trk": true, "sch": [{"amt": 15000, "rep": true, "weekly": true, "evy": 1, "dys": [1]}]}${
+      accountNames.length > 1
+        ? `,
+    {"nm": "To Savings", "act": "${accountNames[0]}", "cat": "Savings Transfer", "xfr": "${accountNames[1]}", "bnk": "TRANSFER TO SAVINGS", "sch": [{"amt": 50000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]}`
+        : ''
+    }
   ]
 }
 
@@ -412,15 +438,26 @@ COLORS:
     const sectionsText = accountSections
       .map(
         (section, idx) => `
-[ACCOUNT ${idx + 1}: "${section.accountName}" - MATCH ONLY TO THIS ACCOUNT'S ITEMS]
+[ACCOUNT ${idx + 1}: "${
+          section.accountName
+        }" - MATCH ONLY TO THIS ACCOUNT'S ITEMS]
 
 SCHEDULED ITEMS:
 ${
-  section.scheduledItems.length > 0
-    ? section.scheduledItems
+  section.scheduledItemEvents.length > 0
+    ? section.scheduledItemEvents
         .map(
+          // item should be "event", but renaming it now is a big refactor
           (item: any, i: number) =>
-            `${i + 1}. ${item.itemName || item.nm} | $${((item.amount || item.amt || 0) / 100).toFixed(2)} | ${item.date} | ID:${item.itemId} | Pos:${item.pos}${item.bnk ? ` | BNK:${item.bnk}` : ''}${item.trk ? ' | TRACKING' : ''}${item.periodStart ? ` | Period:${item.periodStart}-${item.periodEnd}` : ''}`,
+            `${i + 1}. ${item.itemName || item.nm} | $${(
+              (item.amount || item.amt || 0) / 100
+            ).toFixed(2)} | ${item.date} | ID:${item.itemId} | Pos:${item.pos}${
+              item.bnk ? ` | BNK:${item.bnk}` : ''
+            }${item.trk ? ' | TRACKING' : ''}${
+              item.periodStart
+                ? ` | Period:${item.periodStart}-${item.periodEnd}`
+                : ''
+            }`,
         )
         .join('\n')
     : 'None'

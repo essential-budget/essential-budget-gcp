@@ -5,7 +5,6 @@ import {
   IonButton,
 } from '@ionic/react';
 import { create, time, copy } from 'ionicons/icons';
-import { Bot } from 'lucide-react';
 
 export type BudgetCreationMethod = 'manual' | 'byoai' | 'integrated-ai';
 
@@ -84,9 +83,9 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
 
               <div className="method-icon-circle">
                 {method.icon === 'bot-green' ? (
-                  <Bot size={48} strokeWidth={1.5} className="icon-success" />
+                  <IonIcon src="/ebpigbot.svg?v=14" className="icon-success" style={{ fontSize: '96px' }} />
                 ) : method.icon === 'bot-blue' ? (
-                  <Bot size={48} strokeWidth={1.5} className="icon-primary" />
+                  <IonIcon src="/ebpigbot.svg?v=14" className="icon-primary" style={{ fontSize: '96px' }} />
                 ) : method.icon === 'copy-blue' ? (
                   <IonIcon icon={copy} className="icon-primary" />
                 ) : (

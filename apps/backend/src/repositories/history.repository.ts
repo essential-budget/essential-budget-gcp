@@ -601,6 +601,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       };
     },
     status: ItemEventStatus.Resolved | ItemEventStatus.Deleted,
+    options?: { skipSSE?: boolean },
   ): Promise<string> {
     const { item, change } = itemEvent;
 
@@ -1008,24 +1009,27 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
 
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      // Skip SSE when called from bulk operations (caller publishes consolidated event)
+      if (!options?.skipSSE) {
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(budgetId);
 
-      await this.publishEvent(
-        createCompositeEvent(
-          status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
-          entities,
-          budgetId,
-          this.firebaseUid,
-          this.correlationId,
-          {
-            items: updatedItem ? [updatedItem] : [],
-            history: historyItem ? [historyItem] : [],
-            accounts,
-          },
-          sharedUsers,
-        ),
-      );
+        await this.publishEvent(
+          createCompositeEvent(
+            status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
+            entities,
+            budgetId,
+            this.firebaseUid,
+            this.correlationId,
+            {
+              items: updatedItem ? [updatedItem] : [],
+              history: historyItem ? [historyItem] : [],
+              accounts,
+            },
+            sharedUsers,
+          ),
+        );
+      }
 
       return history.id;
     });

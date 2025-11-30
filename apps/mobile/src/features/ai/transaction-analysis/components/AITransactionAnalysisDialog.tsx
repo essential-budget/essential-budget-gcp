@@ -170,7 +170,9 @@ const AITransactionAnalysisDialog: React.FC<
   } = aiMode;
 
   // Local state to override the hook value when initialUseIntegratedAI is provided
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = React.useState<boolean | null>(null);
+  const [localUseIntegratedAI, setLocalUseIntegratedAI] = React.useState<
+    boolean | null
+  >(null);
 
   // Use local override if provided, otherwise use hook value
   const useIntegratedAI = localUseIntegratedAI ?? hookUseIntegratedAI;
@@ -406,7 +408,7 @@ const AITransactionAnalysisDialog: React.FC<
         // console.log('!!! Filtered content for prompt:');
         // console.log('!!!', filteredContent);
 
-        // In planner mode, we show ALL scheduled items (not filtered by account)
+        // In planner mode, we show ALL scheduled events (not filtered by account)
         const allItems = plannerItems || [];
         const accountItems = allItems.slice(0, 100);
 
@@ -512,7 +514,7 @@ const AITransactionAnalysisDialog: React.FC<
           // Show info modal instead of error for no matches
           matching.showInfo(
             'No Matches Found',
-            "No matching scheduled items were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
+            "No matching scheduled events were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
             'info',
           );
         }
@@ -771,12 +773,17 @@ const AITransactionAnalysisDialog: React.FC<
 
   const handleCanDismiss = async (): Promise<boolean> => {
     // If we're showing the match review modal and no transactions have been resolved yet
-    if (showMatchReview && initialMatchCount > 0 && aiMatches.length === initialMatchCount) {
+    if (
+      showMatchReview &&
+      initialMatchCount > 0 &&
+      aiMatches.length === initialMatchCount
+    ) {
       // Show confirmation dialog
       return new Promise((resolve) => {
         presentAlert({
           header: 'Discard Matches?',
-          message: 'You have not resolved any transactions yet. Are you sure you want to close without taking action?',
+          message:
+            'You have not resolved any transactions yet. Are you sure you want to close without taking action?',
           buttons: [
             {
               text: 'Cancel',
@@ -849,18 +856,18 @@ const AITransactionAnalysisDialog: React.FC<
                         >
                           <p style={{ margin: '0 0 12px 0' }}>
                             Upload your bank account statements to reconcile
-                            transactions with scheduled events. AI will analyze and
-                            suggest matches for you to review.
+                            transactions with scheduled events. AI will analyze
+                            and suggest matches for you to review.
                           </p>
                           <p style={{ margin: '0 0 12px 0' }}>
                             <strong>Regular events:</strong> Confirming a match
                             resolves the event and moves it to history.
                           </p>
                           <p style={{ margin: '0 0 12px 0' }}>
-                            <strong>Track actual spending:</strong> Transactions are
-                            added to the event. The event resolves and moves to
-                            history when the total reaches or exceeds the budgeted
-                            amount.
+                            <strong>Track actual spending:</strong> Transactions
+                            are added to the event. The event resolves and moves
+                            to history when the total reaches or exceeds the
+                            budgeted amount.
                           </p>
                           <p
                             style={{
@@ -869,8 +876,8 @@ const AITransactionAnalysisDialog: React.FC<
                               fontStyle: 'italic',
                             }}
                           >
-                            AI matching is optional—you can always resolve events
-                            manually using the toolbar.
+                            AI matching is optional—you can always resolve
+                            events manually using the toolbar.
                           </p>
                         </div>
                       </IonCardContent>
@@ -907,7 +914,9 @@ const AITransactionAnalysisDialog: React.FC<
 
             {/* Show SubscriptionView if free user has switch ON */}
             {useIntegratedAI && !isPremium ? (
-              <SubscriptionView onClose={() => setLocalUseIntegratedAI(false)} />
+              <SubscriptionView
+                onClose={() => setLocalUseIntegratedAI(false)}
+              />
             ) : effectiveUseIntegratedAI || step === 'input' ? (
               <div>
                 <BudgetFormSection

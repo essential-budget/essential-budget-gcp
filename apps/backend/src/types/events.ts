@@ -97,7 +97,7 @@ export interface ItemChangeEvent extends BaseChangeEvent {
 
 /**
  * Item Event change event
- * Represents changes to ItemEventChange records (persistent modifications to scheduled item occurrences)
+ * Represents changes to ItemEventChange records (persistent modifications to scheduled events)
  */
 export interface ItemEventChangeEvent extends BaseChangeEvent {
   eventType: 'item-event';
@@ -443,11 +443,17 @@ export function createAccountEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-        ? 'updated'
-        : 'deleted';
+      ? 'updated'
+      : 'deleted';
 
   return {
-    ...createBaseEvent('account', operation, userId, sharedUserIds, correlationId),
+    ...createBaseEvent(
+      'account',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
     eventType: 'account',
     entityId: accountId,
     entityType: 'account',
@@ -472,11 +478,17 @@ export function createCategoryEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-        ? 'updated'
-        : 'deleted';
+      ? 'updated'
+      : 'deleted';
 
   return {
-    ...createBaseEvent('category', operation, userId, sharedUserIds, correlationId),
+    ...createBaseEvent(
+      'category',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
     eventType: 'category',
     entityId: categoryId,
     entityType: 'category',
@@ -501,8 +513,8 @@ export function createCustomIconEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-        ? 'updated'
-        : 'deleted';
+      ? 'updated'
+      : 'deleted';
 
   return {
     ...createBaseEvent(
@@ -565,8 +577,8 @@ export function createItemEvent(
     action === 'create'
       ? 'created'
       : action === 'update'
-        ? 'updated'
-        : 'deleted';
+      ? 'updated'
+      : 'deleted';
 
   return createItemChangeEvent(
     operation,
@@ -632,12 +644,12 @@ export function createCompositeEvent(
         entity.entityType === 'item'
           ? 'items'
           : entity.entityType === 'history'
-            ? 'history'
-            : entity.entityType === 'account'
-              ? 'accounts'
-              : entity.entityType === 'category'
-                ? 'categories'
-                : 'items';
+          ? 'history'
+          : entity.entityType === 'account'
+          ? 'accounts'
+          : entity.entityType === 'category'
+          ? 'categories'
+          : 'items';
       if (!formattedEntities[key]) {
         formattedEntities[key] = [];
       }
@@ -657,10 +669,10 @@ export function createCompositeEvent(
       operation === 'itemResolved'
         ? 'resolve-event'
         : operation === 'itemDeleted'
-          ? 'delete-event'
-          : operation === 'historyUndone'
-            ? 'batch-resolve'
-            : 'batch-resolve',
+        ? 'delete-event'
+        : operation === 'historyUndone'
+        ? 'batch-resolve'
+        : 'batch-resolve',
     primaryEntityId: budgetId || '',
   };
 

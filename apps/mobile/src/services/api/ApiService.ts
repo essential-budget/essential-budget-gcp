@@ -1283,6 +1283,7 @@ export class ApiService {
       categories: categoryIds,
       items: itemIds,
       history: historyIds,
+      changeRecords: changeRecordKeys, // Format: "itemId|pos" - changes to remove
     } = event.affectedEntities;
 
     // Handle budget deletions
@@ -1449,14 +1450,25 @@ export class ApiService {
           }
         }
 
-        // Always reload changes (not included in event data yet)
-        console.log('[SSE] Reloading changes for composite event');
-        this.loadChanges().catch((error) => {
-          console.error(
-            'Error reloading changes after composite update:',
-            error,
-          );
-        });
+        // Handle resolved changes - remove from local state (SCALABLE: no API call)
+        // changeRecordKeys format: ["itemId|pos", "itemId|pos", ...]
+        if (changeRecordKeys && changeRecordKeys.length > 0) {
+          const changes = this.changesSubject.value;
+          if (changes) {
+            // Parse keys and create a Set for O(1) lookup
+            const keysToRemove = new Set(changeRecordKeys);
+            const updated = changes.filter(
+              (c) => !keysToRemove.has(`${c.itemId}|${c.pos}`)
+            );
+            console.log(
+              '[SSE] Removed',
+              changes.length - updated.length,
+              'resolved changes from local state',
+            );
+            this.changesSubject.next(updated);
+          }
+        }
+        // No loadChanges() call - data is already included in SSE event
       } else {
         // Fallback: event doesn't include data, fetch from API (legacy behavior)
         console.log(

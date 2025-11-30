@@ -65,9 +65,13 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
           <h2
             style={{ marginBottom: '0.5rem', color: 'var(--ion-text-color)' }}
           >
-            {isProcessingAI
-              ? 'AI Analysis in Progress'
-              : 'Creating Your Budget'}
+            {/* EB is Hard at Work...
+            Building a personalized budget based on your spending
+            Usually done in under 2 minutes */}
+            {/* EB is Hard at Work...
+            Reconciling your recent transactions with your budget
+             */}
+            EB is hard at work!
           </h2>
 
           {/* Dynamic Loading Message */}
@@ -117,7 +121,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
               marginTop: '1rem',
             }}
           >
-            This usually takes 1-2 minutes
+            Usually done in under 2 minutes
           </p>
         </div>
 

@@ -23,7 +23,7 @@ const aiTransactionMatchSchema = z.object({
  * Matched item event with one or more transaction matches
  */
 const aiItemEventMatchSchema = z.object({
-  itemId: z.string().min(1), // UUID from scheduled item
+  itemId: z.string().min(1), // UUID from scheduled event
   eventPos: z.number().int().min(0),
   itemName: z.string().min(1),
   isTracking: z.boolean(),

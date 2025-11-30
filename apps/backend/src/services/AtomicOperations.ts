@@ -6,6 +6,7 @@
 
 import { transaction } from '../db/config';
 import { createHistoryRepository } from '../repositories/history.repository';
+import { createItemRepository } from '../repositories/item.repository';
 import { ItemEventStatus } from '@my-eb-app/shared';
 import {
   createCompositeChangeEvent,
@@ -455,6 +456,7 @@ export class AtomicOperations {
             budgetId,
             itemEventData,
             ItemEventStatus.Resolved,
+            { skipSSE: true }, // Batch operation - caller publishes consolidated SSE event
           );
 
           resolved++;
@@ -534,6 +536,7 @@ export class AtomicOperations {
       confidence: number;
     }>,
     correlationId?: string,
+    firebaseUid?: string, // Firebase UID for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
   ): Promise<{
     success: boolean;
     resolvedCount: number;
@@ -591,6 +594,7 @@ export class AtomicOperations {
           i.description as item_description,
           i.account_id,
           i.category_id,
+          i.transfer_to_account_id,
           i.track_actuals,
           a.name as account_name,
           cat.name as category_name,
@@ -624,6 +628,7 @@ export class AtomicOperations {
           i.description,
           i.account_id,
           i.category_id,
+          i.transfer_to_account_id,
           i.track_actuals,
           a.name as account_name,
           cat.name as category_name,
@@ -803,6 +808,9 @@ export class AtomicOperations {
       // PHASE 4: Process each event using cached data
       // ============================================================
 
+      // Track which events were actually resolved (for SSE event)
+      const resolvedEventKeys: string[] = [];
+
       for (const [eventKey, eventMatches] of groupedMatches) {
         const firstMatch = eventMatches[0];
         const { itemId, eventPos } = firstMatch;
@@ -832,6 +840,7 @@ export class AtomicOperations {
               item_name: item!.name,
               account_id: item!.account_id,
               category_id: item!.category_id,
+              transfer_to_account_id: item!.transfer_to_account_id,
               track_actuals: item!.track_actuals,
               account_name: item!.account_name,
               category_name: item!.category_name,
@@ -901,7 +910,7 @@ export class AtomicOperations {
               des: effectiveDescription,
               act: eventData.account_id || undefined,
               cat: eventData.category_id || undefined,
-              xfr: undefined,
+              xfr: eventData.transfer_to_account_id || undefined,
             },
             change: changeId
               ? {
@@ -911,7 +920,7 @@ export class AtomicOperations {
                   amt: eventData.amt || undefined,
                   act: eventData.account_id || undefined,
                   cat: eventData.category_id || undefined,
-                  xfr: undefined,
+                  xfr: eventData.transfer_to_account_id || undefined,
                   pdOn: earliestTransactionDate
                     ? new Date(earliestTransactionDate)
                     : undefined,
@@ -924,9 +933,11 @@ export class AtomicOperations {
             budgetId,
             itemEventData,
             ItemEventStatus.Resolved,
+            { skipSSE: true }, // Bulk operation - caller publishes consolidated SSE event
           );
 
           resolvedCount++;
+          resolvedEventKeys.push(eventKey); // Track for SSE event
         } catch (error) {
           failedCount++;
           failures.push({
@@ -947,37 +958,51 @@ export class AtomicOperations {
         failedCount,
       });
 
-      // Publish bulk change event for SSE broadcast (so UI can refresh)
-      if (resolvedCount > 0 || transactionsAddedCount > 0) {
-        const resolvedItems = [...groupedMatches.entries()]
-          .filter(([_, eventMatches]) => {
-            // Include events that were resolved (tracking items that met threshold, or non-tracking)
-            const firstMatch = eventMatches[0];
-            return !firstMatch.isTracking || resolvedCount > 0;
-          })
-          .map(([key]) => {
-            const [itemId] = key.split('|');
-            return { entityType: 'item' as const, entityId: itemId, data: null };
-          });
+      // Publish composite SSE event with FULL DATA (scalable - no client refetch needed)
+      if (resolvedEventKeys.length > 0) {
+        // Get unique item IDs from resolved events
+        const resolvedItemIds = [...new Set(resolvedEventKeys.map(key => key.split('|')[0]))];
 
-        if (resolvedItems.length > 0) {
-          const event = createBulkChangeEvent(
-            resolvedItems,
-            {
-              action: 'batch-edit' as const,
-              description: `Bulk resolved ${resolvedCount} events from ${transactionsAddedCount} transactions`,
-            },
-            budgetId,
-            userId,
-            undefined,
-            correlationId,
-          );
+        // Fetch updated items with full category/account data
+        // This happens inside the transaction so we get the updated res arrays
+        const itemRepository = createItemRepository({ transactionClient: tx, correlationId });
+        const updatedItems = await Promise.all(
+          resolvedItemIds.map(itemId => itemRepository.findById(itemId))
+        );
+        const validItems = updatedItems.filter(Boolean);
 
-          // Publish to Redis (non-blocking)
-          redisService.publish('data-changes', event).catch((error) => {
-            console.error('Failed to publish bulk resolve transactions event:', error);
-          });
-        }
+        // Create composite event with full data
+        // IMPORTANT: Use firebaseUid for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
+        const sseUserId = firebaseUid || userId; // Fallback to userId if firebaseUid not provided
+        const event = createCompositeChangeEvent(
+          'updated',
+          {
+            items: resolvedItemIds,
+            // changeRecords format: "itemId|pos" - frontend removes these from changesSubject
+            changeRecords: resolvedEventKeys,
+          },
+          {
+            action: 'batch-resolve',
+            primaryEntityId: budgetId,
+            description: `Bulk resolved ${resolvedCount} events from ${transactionsAddedCount} transactions`,
+          },
+          sseUserId,
+          budgetId,
+          undefined,
+          correlationId,
+        );
+
+        // Add full item data to the event (CRITICAL for scalability)
+        (event as typeof event & { data: { items: unknown[] } }).data = {
+          items: validItems,
+        };
+
+        // Publish to Redis (non-blocking)
+        redisService.publish('data-changes', event).catch((error) => {
+          console.error('Failed to publish bulk resolve transactions event:', error);
+        });
+
+        console.log(`[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items`);
       }
 
       return {

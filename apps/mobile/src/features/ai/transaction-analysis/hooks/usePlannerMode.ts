@@ -5,7 +5,11 @@ import type {
   Account,
   ItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { IntelligentTransactionParser, PromptGenerationService, NumberUtils } from '@my-eb-app/shared';
+import {
+  IntelligentTransactionParser,
+  PromptGenerationService,
+  NumberUtils,
+} from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 
 // Transaction type for backend communication
@@ -40,7 +44,11 @@ export interface PlannerModeConfig {
   budgetId?: string; // UUID of the current budget (for security scoping)
   budgetCurrency?: string; // Currency of the current budget (e.g., 'USD', 'EUR')
   onSuccess: (matches: AIMatchResult) => void;
-  onLoadingChange?: (isLoading: boolean, stage?: 'analyzing' | 'creating' | 'finalizing', message?: string) => void;
+  onLoadingChange?: (
+    isLoading: boolean,
+    stage?: 'analyzing' | 'creating' | 'finalizing',
+    message?: string,
+  ) => void;
 }
 
 export function usePlannerMode(config: PlannerModeConfig) {
@@ -106,7 +114,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
       return 10; // Default buffer
     };
 
-    // Build account sections with scheduled items
+    // Build account sections with scheduled events
 
     const accountSections = config.fileNames.map((fileName, index) => {
       const accountId = config.accountNames[fileName];
@@ -282,9 +290,13 @@ export function usePlannerMode(config: PlannerModeConfig) {
       setIsProcessing(true);
       setError(null);
       setLoadingMessage(
-        'Analyzing transactions and matching to scheduled items...',
+        'Analyzing transactions and matching to scheduled events...',
       );
-      config.onLoadingChange?.(true, 'analyzing', 'Analyzing transactions and matching to scheduled items...');
+      config.onLoadingChange?.(
+        true,
+        'analyzing',
+        'Analyzing transactions and matching to scheduled events...',
+      );
 
       try {
         // Parse transactions ONCE
@@ -325,9 +337,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
             date: tx.date,
             description: tx.description,
             amount: tx.amount, // Already a number from IntelligentTransactionParser
-            type: (tx.amount < 0
-              ? 'debit'
-              : 'credit') as 'debit' | 'credit',
+            type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
             hash: tx.hash, // Include the pre-generated hash
           };
           console.log('[usePlannerMode] Transaction with hash:', {
@@ -470,7 +480,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
             itemsWithHashes++;
             console.log(
               `[usePlannerMode] Item "${event.item.nm}" has ${event.item.txHsh.length} hashes:`,
-              event.item.txHsh.map((h: { h: string }) => `${h.h.substring(0, 8)}...`),
+              event.item.txHsh.map(
+                (h: { h: string }) => `${h.h.substring(0, 8)}...`,
+              ),
             );
             for (const hashEntry of event.item.txHsh) {
               existingHashes.add(hashEntry.h);
@@ -564,7 +576,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
         // Generate account sections and prompt for the backend
         // Backend will generate the prompt server-side using PromptGenerationService
-        const { accountSections, prompt: generatedPromptText } = await generatePlannerPrompt(uniqueParsedTxData);
+        const { accountSections, prompt: generatedPromptText } =
+          await generatePlannerPrompt(uniqueParsedTxData);
 
         // Log request after generating prompt with filtered transactions
         AILogger.logAIRequest({
@@ -581,19 +594,22 @@ export function usePlannerMode(config: PlannerModeConfig) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
 
-        const response = await fetch(buildApiUrl('/api/budgets/match-transactions'), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+        const response = await fetch(
+          buildApiUrl('/api/budgets/match-transactions'),
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              accountSections, // Send structured data instead of prompt
+              budgetId: config.budgetId, // Required for security scoping
+              budgetCurrency: config.budgetCurrency,
+            }),
+            signal: controller.signal,
           },
-          body: JSON.stringify({
-            accountSections, // Send structured data instead of prompt
-            budgetId: config.budgetId, // Required for security scoping
-            budgetCurrency: config.budgetCurrency,
-          }),
-          signal: controller.signal,
-        }).finally(() => clearTimeout(timeoutId));
+        ).finally(() => clearTimeout(timeoutId));
 
         if (!response.ok) {
           const errorData = await response.json();
@@ -604,7 +620,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
             const resetInfo = errorData.resetDate
               ? `. Resets on ${new Date(errorData.resetDate).toLocaleDateString()}`
               : '';
-            throw new Error(`Monthly AI token limit reached${resetInfo}. Please try again next month or contact support.`);
+            throw new Error(
+              `Monthly AI token limit reached${resetInfo}. Please try again next month or contact support.`,
+            );
           }
 
           throw new Error(errorData.error || 'Failed to process with AI');
@@ -634,16 +652,24 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
         // Process the response to convert hierarchical format to flat format
         // Pass original transactions for hash-based lookup (don't trust AI-returned amounts/dates)
-        processHierarchicalResponse(result, config.budgetCurrency || 'USD', transactions);
+        processHierarchicalResponse(
+          result,
+          config.budgetCurrency || 'USD',
+          transactions,
+        );
       } catch (err) {
         console.error('Error processing planner AI:', err);
         const errorMessage =
           err instanceof Error ? err.message : 'An error occurred';
 
         // Detect specific error types for appropriate handling
-        const isRateLimitError = errorMessage.toLowerCase().includes('token limit');
-        const isValidationError = err instanceof Error && (err as any).isValidationError;
-        const validationDetails = err instanceof Error ? (err as any).validationDetails : undefined;
+        const isRateLimitError = errorMessage
+          .toLowerCase()
+          .includes('token limit');
+        const isValidationError =
+          err instanceof Error && (err as any).isValidationError;
+        const validationDetails =
+          err instanceof Error ? (err as any).validationDetails : undefined;
 
         if (isValidationError) {
           setError({
@@ -654,7 +680,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
           });
         } else {
           setError({
-            title: isRateLimitError ? 'Usage Limit Reached' : 'Transaction Matching Error',
+            title: isRateLimitError
+              ? 'Usage Limit Reached'
+              : 'Transaction Matching Error',
             message: errorMessage,
             isRetryable: !isRateLimitError,
             originalError: errorMessage,
@@ -673,7 +701,11 @@ export function usePlannerMode(config: PlannerModeConfig) {
   // Process hierarchical response format to flat format for MatchReviewModal
   // originalTransactions should always be provided - both integrated AI and copy-paste modes
   // use hash-based lookup for data integrity. We never trust AI-returned amounts/dates.
-  const processHierarchicalResponse = (response: any, currency: string, originalTransactions?: Transaction[]) => {
+  const processHierarchicalResponse = (
+    response: any,
+    currency: string,
+    originalTransactions?: Transaction[],
+  ) => {
     // Handle new hierarchical format
     if (response.matches && typeof response.matches === 'object') {
       // Create a lookup map from hash -> original transaction
@@ -707,18 +739,24 @@ export function usePlannerMode(config: PlannerModeConfig) {
             const hash = aiTransaction.hash || '';
 
             if (!hash) {
-              const error = new Error('AI returned a match without a transaction hash');
+              const error = new Error(
+                'AI returned a match without a transaction hash',
+              );
               (error as any).isValidationError = true;
-              (error as any).validationDetails = 'The AI response contained a transaction match without a hash identifier. This indicates the AI did not follow the expected output format.';
+              (error as any).validationDetails =
+                'The AI response contained a transaction match without a hash identifier. This indicates the AI did not follow the expected output format.';
               throw error;
             }
 
             const originalTx = originalTxByHash.get(hash);
 
             if (!originalTx) {
-              const error = new Error('AI returned an invalid transaction hash');
+              const error = new Error(
+                'AI returned an invalid transaction hash',
+              );
               (error as any).isValidationError = true;
-              (error as any).validationDetails = `The AI returned hash "${hash.substring(0, 16)}..." which does not match any transaction in the uploaded file. This may indicate the AI hallucinated or corrupted the hash value.`;
+              (error as any).validationDetails =
+                `The AI returned hash "${hash.substring(0, 16)}..." which does not match any transaction in the uploaded file. This may indicate the AI hallucinated or corrupted the hash value.`;
               throw error;
             }
 
@@ -737,7 +775,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
               // This ensures all subsequent calculations use integers only
               const decimals = NumberUtils.getDecimalPlaces(currency);
               const conversionFactor = Math.pow(10, decimals);
-              const amountInMinorUnits = Math.round(txAmount * conversionFactor);
+              const amountInMinorUnits = Math.round(
+                txAmount * conversionFactor,
+              );
 
               // Add new transaction using original data
               transactionIndex = allTransactions.length;
@@ -752,8 +792,12 @@ export function usePlannerMode(config: PlannerModeConfig) {
             }
 
             // Create a match entry
-            const matchReason = event.isTracking ? 'category_amount' : 'bank_name';
-            console.log(`[usePlannerMode] Creating match for ${event.itemId} with matchReason: ${matchReason}, isTracking: ${event.isTracking}`);
+            const matchReason = event.isTracking
+              ? 'category_amount'
+              : 'bank_name';
+            console.log(
+              `[usePlannerMode] Creating match for ${event.itemId} with matchReason: ${matchReason}, isTracking: ${event.isTracking}`,
+            );
             flatMatches.push({
               itemId: event.itemId,
               eventPos: event.eventPos,
@@ -799,21 +843,29 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       // Convert cached parsedTransactions to Transaction[] format for hash lookup
       // This ensures copy-paste mode also uses original data via hash, not AI-returned values
-      const originalTransactions: Transaction[] = parsedTransactions.map((tx) => ({
-        date: tx.date,
-        description: tx.description,
-        amount: tx.amount,
-        type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
-        hash: tx.hash,
-      }));
+      const originalTransactions: Transaction[] = parsedTransactions.map(
+        (tx) => ({
+          date: tx.date,
+          description: tx.description,
+          amount: tx.amount,
+          type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
+          hash: tx.hash,
+        }),
+      );
 
       // Process the response using shared logic with original transactions for hash lookup
-      processHierarchicalResponse(response, config.budgetCurrency || 'USD', originalTransactions);
+      processHierarchicalResponse(
+        response,
+        config.budgetCurrency || 'USD',
+        originalTransactions,
+      );
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to parse AI response';
-      const isValidationError = err instanceof Error && (err as any).isValidationError;
-      const validationDetails = err instanceof Error ? (err as any).validationDetails : undefined;
+      const isValidationError =
+        err instanceof Error && (err as any).isValidationError;
+      const validationDetails =
+        err instanceof Error ? (err as any).validationDetails : undefined;
 
       if (isValidationError) {
         setError({

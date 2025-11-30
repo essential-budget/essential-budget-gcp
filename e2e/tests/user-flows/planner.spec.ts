@@ -15,26 +15,40 @@ test.describe('Planner - View', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Should see the planner content (use role="main" to avoid popover match)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
 
     // The planner tab should be active
-    await expect(authedPage.locator('ion-tab-button[tab="planner"]')).toHaveClass(/tab-selected/, { timeout: 5000 });
+    await expect(
+      authedPage.locator('ion-tab-button[tab="planner"]'),
+    ).toHaveClass(/tab-selected/, { timeout: 5000 });
   });
 
-  test('should switch between grid and calendar views', async ({ authedPage }) => {
+  test('should switch between grid and calendar views', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
 
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Wait for main content to be visible
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible({ timeout: 10000 });
 
     // Look for view toggle buttons (if they exist)
-    const gridButton = authedPage.locator('ion-button, button').filter({ hasText: /grid|list/i }).first();
-    const calendarButton = authedPage.locator('ion-button, button').filter({ hasText: /calendar/i }).first();
+    const gridButton = authedPage
+      .locator('ion-button, button')
+      .filter({ hasText: /grid|list/i })
+      .first();
+    const calendarButton = authedPage
+      .locator('ion-button, button')
+      .filter({ hasText: /calendar/i })
+      .first();
 
-    if (await gridButton.isVisible() && await calendarButton.isVisible()) {
+    if ((await gridButton.isVisible()) && (await calendarButton.isVisible())) {
       // Toggle to calendar view
       await calendarButton.click();
       await authedPage.waitForTimeout(500);
@@ -45,7 +59,9 @@ test.describe('Planner - View', () => {
     }
 
     // Page should still be functional (use role="main" to avoid popover match)
-    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+    await expect(
+      authedPage.locator('ion-content[role="main"]').first(),
+    ).toBeVisible();
   });
 
   test('should navigate using bottom tabs', async ({ authedPage }) => {
@@ -65,20 +81,24 @@ test.describe('Planner - View', () => {
 });
 
 test.describe('Planner - Item Events', () => {
-  test('should display item events from seeded data', async ({ authedPage }) => {
+  test('should display item events from seeded data', async ({
+    authedPage,
+  }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
 
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Look for the AG Grid or main content (use role="main" to avoid popover match)
-    const gridOrContent = authedPage.locator('.ag-body-viewport, .planner-calendar, ion-content[role="main"]');
+    const gridOrContent = authedPage.locator(
+      '.ag-body-viewport, .planner-calendar, ion-content[role="main"]',
+    );
     await expect(gridOrContent.first()).toBeVisible({ timeout: 10000 });
 
     // The seeded items should generate events
     // Paycheck, Rent, Groceries should all have scheduled events
     // Note: We check the content area exists rather than specific items since
-    // event display depends on the current date and scheduled items
+    // event display depends on the current date and scheduled events
   });
 
   test('should open event details on double-click', async ({ authedPage }) => {
@@ -112,7 +132,9 @@ test.describe('Planner - Item Events', () => {
 
     // Look for date range navigation elements
     // These could be in a toolbar or header
-    const dateNavigation = authedPage.locator('[class*="date-range"], [class*="navigation"], ion-toolbar').first();
+    const dateNavigation = authedPage
+      .locator('[class*="date-range"], [class*="navigation"], ion-toolbar')
+      .first();
     await expect(dateNavigation).toBeVisible({ timeout: 10000 });
   });
 });
@@ -151,11 +173,15 @@ test.describe('Planner - Navigation', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Click the home button (logo image) in the header
-    const homeButton = authedPage.locator('img[aria-label="Go to home"]').first();
+    const homeButton = authedPage
+      .locator('img[aria-label="Go to home"]')
+      .first();
 
     if (await homeButton.isVisible({ timeout: 3000 })) {
       await homeButton.click();
-      await expect(authedPage).toHaveURL(/.*\/tracker\/budgets$/, { timeout: 5000 });
+      await expect(authedPage).toHaveURL(/.*\/tracker\/budgets$/, {
+        timeout: 5000,
+      });
     }
   });
 });

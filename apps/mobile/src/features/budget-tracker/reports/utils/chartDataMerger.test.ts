@@ -110,7 +110,7 @@ describe('chartDataMerger', () => {
       expect(result[0].sts).toBe(ItemEventStatus.Resolved);
     });
 
-    it('should ADD new events for fully resolved items not in calculated events', () => {
+    it('should ADD new events for fully resolved events not in calculated events', () => {
       // This is the critical test case for Housing items
       const itemEvents: ItemEvent[] = [
         // Some other event, but NO Housing events because they were resolved
@@ -189,7 +189,14 @@ describe('chartDataMerger', () => {
       ];
 
       const categories: Category[] = [
-        { id: 'cat2', nm: 'Groceries', typ: 'E', bgt: '', sort: 100, upd: new Date().toISOString() },
+        {
+          id: 'cat2',
+          nm: 'Groceries',
+          typ: 'E',
+          bgt: '',
+          sort: 100,
+          upd: new Date().toISOString(),
+        },
         // Note: Housing category is NOT in current categories (deleted)
       ];
 
@@ -280,8 +287,8 @@ describe('chartDataMerger', () => {
           id: '1',
           index: 0,
           pos: 0,
-          nm: 'Scheduled Item',
-          displayName: 'Scheduled Item',
+          nm: 'Scheduled Event',
+          displayName: 'Scheduled Event',
           sort: 0,
           amt: 100,
           sts: ItemEventStatus.Scheduled,
@@ -291,7 +298,7 @@ describe('chartDataMerger', () => {
           adj: 0,
           item: {
             id: 'item1',
-            nm: 'Scheduled Item',
+            nm: 'Scheduled Event',
             cat: 'cat1',
             category: {
               id: 'cat1',
@@ -313,7 +320,7 @@ describe('chartDataMerger', () => {
           id: 'history1',
           itmId: 'item1',
           pos: 0,
-          nm: 'Scheduled Item',
+          nm: 'Scheduled Event',
           amt: 110, // Different amount
           due: new Date('2025-09-02'),
           catId: 'cat1',
@@ -325,12 +332,12 @@ describe('chartDataMerger', () => {
           dt: new Date('2025-09-02'),
           upd: new Date('2025-09-02').toISOString(),
         } as HistoryItem,
-        // New resolved item not in events
+        // New resolved event not in events
         {
           id: 'history2',
           itmId: 'item2',
           pos: 0,
-          nm: 'Fully Resolved Item',
+          nm: 'Fully Resolved Event',
           amt: 200,
           due: new Date('2025-09-01'),
           catId: 'cat2',
@@ -349,10 +356,10 @@ describe('chartDataMerger', () => {
       expect(result).toHaveLength(2);
 
       // Should be sorted by date
-      expect(result[0].nm).toBe('Fully Resolved Item'); // Sep 1
+      expect(result[0].nm).toBe('Fully Resolved Event'); // Sep 1
       expect(result[0].amt).toBe(200);
 
-      expect(result[1].nm).toBe('Scheduled Item'); // Sep 2
+      expect(result[1].nm).toBe('Scheduled Event'); // Sep 2
       expect(result[1].amt).toBe(110); // Updated amount from history
     });
   });

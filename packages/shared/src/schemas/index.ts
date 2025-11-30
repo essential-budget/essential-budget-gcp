@@ -103,7 +103,7 @@ export const dbCategorySchema = z.object({
 
 export type DbCategory = z.infer<typeof dbCategorySchema>;
 
-// Database item schema (transactions/scheduled items) - normalized version
+// Database item schema (transactions/scheduled events) - normalized version
 export const dbItemSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),

@@ -573,7 +573,7 @@ export function getUpcomingBills(
   const today = DateUtils.toDateAtNoon(new Date());
 
   if (period === 'payperiod' && offset === 0) {
-    const waterBill = itemEvents.find(e => e.nm?.includes('Water'));
+    const waterBill = itemEvents.find((e) => e.nm?.includes('Water'));
     if (waterBill) {
       // Water Bill event object for debugging if needed
     }
@@ -582,7 +582,7 @@ export function getUpcomingBills(
   const bills = itemEvents
     .filter((event) => {
       if (event.sts === ItemEventStatus.Deleted) return false;
-      // Include resolved items (merged from history) and scheduled items
+      // Include resolved items (merged from history) and scheduled events
       // Exclude paid items (marked as paid but not yet resolved with actual amount)
       if (event.sts === ItemEventStatus.Paid) return false;
       const category =
