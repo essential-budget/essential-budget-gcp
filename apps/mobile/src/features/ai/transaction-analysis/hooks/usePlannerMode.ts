@@ -267,7 +267,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
         accountId,
         accountName,
         content: transactionContent,
-        scheduledItems,
+        scheduledItemEvents: scheduledItems,
       };
     });
 

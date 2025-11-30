@@ -417,7 +417,7 @@ const AITransactionAnalysisDialog: React.FC<
           accountId,
           accountName,
           content: filteredContent, // Use filtered content instead of raw content
-          scheduledItems: accountItems,
+          scheduledItemEvents: accountItems,
         };
       }),
     );
