@@ -27,6 +27,7 @@ const MOCK_RESPONSES: Record<string, string> = {
       'Mock Checking': [
         {
           itemId: 'mock-salary-item',
+          itemName: 'Salary',
           eventPos: 1,
           isTracking: false,
           matches: [
@@ -40,6 +41,7 @@ const MOCK_RESPONSES: Record<string, string> = {
         },
         {
           itemId: 'mock-streaming-item',
+          itemName: 'Streaming Service',
           eventPos: 1,
           isTracking: true,
           matches: [
