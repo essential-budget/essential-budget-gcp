@@ -78,7 +78,7 @@ substitutions:
   _IAM_USER: 000000000000-compute@developer
 
 options:
-  logging: GCS_ONLY
+  logging: CLOUD_LOGGING_ONLY
   dynamicSubstitutions: true
 
 # Note: Run in us-central1 (same region as Cloud SQL)
