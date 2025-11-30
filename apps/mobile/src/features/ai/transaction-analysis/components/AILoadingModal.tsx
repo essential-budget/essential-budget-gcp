@@ -1,6 +1,5 @@
 import React from 'react';
-import { IonModal, IonContent } from '@ionic/react';
-import { Bot } from 'lucide-react';
+import { IonModal, IonContent, IonIcon } from '@ionic/react';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -39,10 +38,11 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
               animation: 'pulse 2s ease-in-out infinite',
             }}
           >
-            <Bot
-              size={80}
+            <IonIcon
+              src="/ebpigbot-animated.svg?v=4"
               style={{
-                color: 'var(--ion-color-primary)',
+                fontSize: '160px',
+                color: '#E8A0A0',
               }}
             />
             {/* Rotating circle animation */}
@@ -53,9 +53,9 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                 left: '-10px',
                 right: '-10px',
                 bottom: '-10px',
-                border: '3px solid var(--ion-color-primary-tint)',
+                border: '6px solid rgba(232, 160, 160, 0.3)',
                 borderRadius: '50%',
-                borderTopColor: 'var(--ion-color-primary)',
+                borderTopColor: '#E8A0A0',
                 animation: 'spin 1s linear infinite',
               }}
             />
