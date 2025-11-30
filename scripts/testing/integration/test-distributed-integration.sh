@@ -122,7 +122,16 @@ cleanup() {
     pkill -f "bun.*src/index.ts" 2>/dev/null || true
     pkill -f "firebase.*emulators" 2>/dev/null || true
 
-    # 2. Kill by PID files (use built-in read, no subshell)
+    # 2. Wait for Firebase emulator to fully terminate (port 9099 to be free)
+    # This prevents race conditions when restarting the emulator
+    for i in 1 2 3 4 5; do
+        if ! lsof -i :9099 2>/dev/null | grep -q LISTEN; then
+            break
+        fi
+        sleep 1
+    done
+
+    # 3. Kill by PID files (use built-in read, no subshell)
     # Backend instances - use brace expansion instead of $(seq)
     for i in 1 2 3; do
         if [ -f "$PIDS_DIR/backend-$i.pid" ]; then
@@ -139,11 +148,11 @@ cleanup() {
         rm -f "$PIDS_DIR/firebase-auth.pid"
     fi
 
-    # 3. Docker cleanup (docker client is a single binary, low overhead)
+    # 4. Docker cleanup (docker client is a single binary, low overhead)
     docker stop nginx-lb 2>/dev/null || true
     docker rm nginx-lb 2>/dev/null || true
 
-    # 4. Docker compose down (may fail under pressure, but we've done the critical stuff)
+    # 5. Docker compose down (may fail under pressure, but we've done the critical stuff)
     cd "$REPO_ROOT" 2>/dev/null && docker-compose down 2>/dev/null || true
 
     # Only print if we have headroom (this may fail under resource pressure, that's OK)
