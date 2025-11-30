@@ -1,16 +1,13 @@
 name: Deploy Backend to Cloud Run
 
 on:
-  push:
+  # Deploy after CI passes on main branch
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
     branches:
       - main
-    paths:
-      - 'apps/backend/**'
-      - 'packages/shared/**'
-      - 'Dockerfile'
-      - '.gcloudignore'
-      - '.github/workflows/deploy-backend.yml'
-      - 'backend.env.yaml'
   workflow_dispatch: # Allow manual trigger
 
 env:
@@ -22,6 +19,8 @@ jobs:
   deploy:
     name: Deploy Backend
     runs-on: ubuntu-latest
+    # Only deploy if CI succeeded (not just completed - completed includes failures)
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
 
     permissions:
       contents: read

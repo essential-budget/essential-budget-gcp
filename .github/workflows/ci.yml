@@ -1,4 +1,4 @@
-name: Tests
+name: CI
 
 on:
   pull_request:
@@ -26,12 +26,45 @@ env:
 
 jobs:
   # ===========================================================================
-  # Stage 1: Unit Tests (Fast, no external dependencies)
+  # Stage 1: Quality Checks (Fast, no external dependencies)
+  # ===========================================================================
+  quality:
+    name: Quality Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build shared package
+        run: bun run build --filter=@my-eb-app/shared
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Type Check
+        run: bun run type-check
+
+      - name: Build
+        run: bun run build
+
+  # ===========================================================================
+  # Stage 2: Unit Tests (Fast, no external dependencies)
   # ===========================================================================
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    needs: quality  # Only run if quality checks pass
 
     steps:
       - name: Checkout code
@@ -57,7 +90,7 @@ jobs:
           bun run test
 
   # ===========================================================================
-  # Stage 2: Integration Tests (Requires DB, Redis, Firebase emulator)
+  # Stage 3: Integration Tests (Requires DB, Redis, Firebase emulator)
   # ===========================================================================
   integration-tests:
     name: Integration Tests
@@ -170,7 +203,7 @@ jobs:
           ALLOWED_ORIGINS: http://localhost:4000,http://localhost:9080
 
   # ===========================================================================
-  # Stage 3: E2E Tests (Full browser-based testing)
+  # Stage 4: E2E Tests (Full browser-based testing)
   # ===========================================================================
   e2e-tests:
     name: E2E Tests (Playwright)
