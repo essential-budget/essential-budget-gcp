@@ -732,6 +732,48 @@ export class AtomicOperations {
             unnest(${txDates}::date[])
           ON CONFLICT (item_id, hash) DO NOTHING
         `;
+
+        // 2c. Create change records for tracking items that don't have one
+        // This ensures transactions are visible in the UI (frontend joins transactions via item_event_changes)
+        // Build list of tracking item events that need change records
+        const trackingEventsNeedingChanges: Array<{ itemId: string; pos: number }> = [];
+        for (const match of matches) {
+          if (!match.isTracking) continue;
+          const eventKey = `${match.itemId}|${match.eventPos}`;
+          // If no existing change record, we need to create one
+          if (!changeMap.has(eventKey)) {
+            // Avoid duplicates in our list
+            const alreadyAdded = trackingEventsNeedingChanges.some(
+              (e) => e.itemId === match.itemId && e.pos === match.eventPos,
+            );
+            if (!alreadyAdded) {
+              trackingEventsNeedingChanges.push({
+                itemId: match.itemId,
+                pos: match.eventPos,
+              });
+            }
+          }
+        }
+
+        // Batch insert minimal change records for tracking items
+        if (trackingEventsNeedingChanges.length > 0) {
+          const changeItemIds = trackingEventsNeedingChanges.map((e) => e.itemId);
+          const changePositions = trackingEventsNeedingChanges.map((e) => e.pos);
+
+          await tx`
+            INSERT INTO item_event_changes (budget_id, item_id, position, in_history)
+            SELECT
+              ${budgetId},
+              unnest(${changeItemIds}::uuid[]),
+              unnest(${changePositions}::int[]),
+              false
+            ON CONFLICT (item_id, position) WHERE in_history = false DO NOTHING
+          `;
+
+          console.log(
+            `[Bulk Resolution] [${correlationId}] Created ${trackingEventsNeedingChanges.length} change records for tracking items`,
+          );
+        }
       }
 
       // ============================================================

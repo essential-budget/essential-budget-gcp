@@ -67,6 +67,9 @@ apps/backend/logs/*.log
 apps/backend/test-run.log
 apps/backend/nginx-test.conf
 
+# AI debug outputs (local development only)
+apps/backend/ai-responses/
+
 # Distributed integration test artifacts
 scripts/testing/.pids/
 scripts/testing/logs/

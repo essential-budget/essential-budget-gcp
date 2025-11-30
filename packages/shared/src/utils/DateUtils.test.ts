@@ -318,21 +318,26 @@ describe('DateUtils', () => {
 
   describe('Date Utility Methods', () => {
     describe('toDateAtNoon', () => {
-      it('should convert date to noon UTC', () => {
+      it('should convert date to noon in local timezone', () => {
         const date = new Date(2025, 0, 15, 14, 30, 45);
         const noon = DateUtils.toDateAtNoon(date);
 
-        expect(noon.getUTCHours()).toBe(12);
-        expect(noon.getUTCMinutes()).toBe(0);
-        expect(noon.getUTCSeconds()).toBe(0);
-        expect(noon.getUTCMilliseconds()).toBe(0);
+        // Should be noon in local timezone (not UTC)
+        expect(noon.getHours()).toBe(12);
+        expect(noon.getMinutes()).toBe(0);
+        expect(noon.getSeconds()).toBe(0);
+        expect(noon.getMilliseconds()).toBe(0);
+        // Should preserve the same local date
+        expect(noon.getDate()).toBe(15);
+        expect(noon.getMonth()).toBe(0);
       });
 
-      it('should parse ISO string to noon UTC', () => {
+      it('should parse ISO string to noon in local timezone', () => {
         const noon = DateUtils.toDateAtNoon('2025-01-15');
 
-        expect(noon.getUTCHours()).toBe(12);
-        expect(noon.getUTCDate()).toBe(15);
+        // Should be noon in local timezone (not UTC)
+        expect(noon.getHours()).toBe(12);
+        expect(noon.getDate()).toBe(15);
       });
 
       it('should handle timezone parameter', () => {

@@ -290,13 +290,14 @@ ${userPrompt}`;
         ? fileSections.map((f) => f.accountName)
         : ['Main Checking'];
 
-    // Build transaction sections
+    // Build transaction sections with clear separation markers
     let transactionData = '';
     if (fileSections?.length > 0) {
       transactionData = fileSections
         .map(
           ({ accountName, content }, i) =>
-            `=== ACCOUNT ${i + 1}: "${accountName}" ===\n${content || transactionText}`,
+            `[ACCOUNT ${i + 1}: "${accountName}" - SEPARATE BANK ACCOUNT]
+${content || transactionText}`,
         )
         .join('\n\n');
     } else {
@@ -315,7 +316,7 @@ ${userPrompt}`;
 ACCOUNTS TO CREATE (use these exact names):
 ${accountNames.map((n, i) => `${i + 1}. "${n}"`).join('\n')}
 
-TRANSACTIONS:
+TRANSACTIONS (normalized format: Date,Description,Amount,Balance):
 ${transactionData}
 
 === OUTPUT SCHEMA ===
@@ -333,31 +334,11 @@ Field names are ABBREVIATED. Use exactly as shown:
 - "trk" (tracking mode for variable spending)
 - "xfr" (transfer destination account) - only for transfers
 - "par" (parent category name) - for subcategories
-- "bnk" (bank statement pattern) - for transaction matching
+- "bnk" (bank merchant name) - for transaction matching
 
-VALID ICONS - USE ONLY THESE EXACT NAMES:
+VALID ICONS (use ONLY these exact names):
 ${VALID_ICONS.join(', ')}
-
-ICON MAPPINGS (use the right side):
-- Home/HomeIcon → House
-- Utensils/Fork/Restaurant → UtensilsCrossed
-- Money/Cash/Dollar → DollarSign
-- Bank/Banking → Landmark
-- Gas/Gasoline → Fuel
-- Send/Transfer/Exchange/ArrowRight → PiggyBank (for transfers)
-- Savings/Save → PiggyBank
-- Card/Payment → CreditCard
-- Medical/Health → Stethoscope or Heart
-- Internet/Web → Wifi
-- Electric/Power → Zap
-- Water → Droplet
-- Insurance/Protection → Shield
-- Gym/Fitness → Dumbbell
-- Entertainment/Fun → PartyPopper
-- Streaming/Video → CirclePlay or Tv
-- Shopping/Store → ShoppingCart
-- Loan/Debt → CreditCard
-- Investment/Stocks → TrendingUp
+Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→UtensilsCrossed
 
 COLORS:
 - Income categories: Use GREEN (clr="${incomeColorEx.text}" bg="${incomeColorEx.background}")
@@ -365,341 +346,60 @@ COLORS:
 - Transfer categories: Use blue/purple (clr="#FFFFFF" bg="#0066FF")
 - Each category needs unique colors with high contrast
 
-=== COMPLETE EXAMPLE ===
-
+=== EXAMPLE ===
 {
   "backupDate": "${currentDate}T00:00:00.000Z",
   "backupType": "complete",
-  "budget": {
-    "nm": "${budgetName}",
-    "cur": "${currency}"
-  },
-  "accounts": [
-    {
-      "nm": "${accountNames[0]}",
-      "des": "Primary account",
-      "bal": 150000,
-      "icn": "Wallet",
-      "clr": "#0066FF",
-      "bg": "#E5F4FF"
-    }
-  ],
+  "budget": {"nm": "${budgetName}", "cur": "${currency}"},
+  "accounts": [{"nm": "${accountNames[0]}", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF", "bg": "#E5F4FF"}],
   "categories": [
-    {
-      "typ": "I",
-      "nm": "Income",
-      "icn": "TrendingUp",
-      "clr": "${incomeColorEx.text}",
-      "bg": "${incomeColorEx.background}"
-    },
-    {
-      "typ": "I",
-      "nm": "Salary",
-      "par": "Income",
-      "icn": "Briefcase",
-      "clr": "${incomeColorEx.text}",
-      "bg": "${incomeColorEx.background}"
-    },
-    {
-      "typ": "T",
-      "nm": "Savings Transfer",
-      "icn": "PiggyBank",
-      "clr": "#FFFFFF",
-      "bg": "#0066FF"
-    },
-    {
-      "typ": "E",
-      "nm": "Housing",
-      "icn": "House",
-      "clr": "${theme.examples[0].text}",
-      "bg": "${theme.examples[0].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Rent/Mortgage",
-      "par": "Housing",
-      "icn": "Building",
-      "clr": "${theme.examples[0].text}",
-      "bg": "${theme.examples[0].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Utilities",
-      "par": "Housing",
-      "icn": "Zap",
-      "clr": "${theme.examples[0].text}",
-      "bg": "${theme.examples[0].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Food",
-      "icn": "UtensilsCrossed",
-      "clr": "${theme.examples[1].text}",
-      "bg": "${theme.examples[1].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Groceries",
-      "par": "Food",
-      "icn": "ShoppingCart",
-      "clr": "${theme.examples[1].text}",
-      "bg": "${theme.examples[1].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Dining Out",
-      "par": "Food",
-      "icn": "Coffee",
-      "clr": "${theme.examples[1].text}",
-      "bg": "${theme.examples[1].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Transportation",
-      "icn": "Car",
-      "clr": "${theme.examples[2].text}",
-      "bg": "${theme.examples[2].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Fuel",
-      "par": "Transportation",
-      "icn": "Fuel",
-      "clr": "${theme.examples[2].text}",
-      "bg": "${theme.examples[2].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Services",
-      "icn": "Phone",
-      "clr": "${theme.examples[3].text}",
-      "bg": "${theme.examples[3].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Subscriptions",
-      "par": "Services",
-      "icn": "CirclePlay",
-      "clr": "${theme.examples[3].text}",
-      "bg": "${theme.examples[3].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Financial",
-      "icn": "Landmark",
-      "clr": "${theme.examples[4] ? theme.examples[4].text : theme.examples[0].text}",
-      "bg": "${theme.examples[4] ? theme.examples[4].background : theme.examples[0].background}"
-    },
-    {
-      "typ": "E",
-      "nm": "Credit Cards",
-      "par": "Financial",
-      "icn": "CreditCard",
-      "clr": "${theme.examples[4] ? theme.examples[4].text : theme.examples[0].text}",
-      "bg": "${theme.examples[4] ? theme.examples[4].background : theme.examples[0].background}"
-    }
+    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${incomeColorEx.text}", "bg": "${incomeColorEx.background}"},
+    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${incomeColorEx.text}", "bg": "${incomeColorEx.background}"},
+    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "#FFFFFF", "bg": "#0066FF"},
+    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${theme.examples[0].text}", "bg": "${theme.examples[0].background}"},
+    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${theme.examples[0].text}", "bg": "${theme.examples[0].background}"},
+    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${theme.examples[1].text}", "bg": "${theme.examples[1].background}"},
+    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${theme.examples[1].text}", "bg": "${theme.examples[1].background}"}
   ],
   "items": [
-    {
-      "nm": "Monthly Paycheck",
-      "act": "${accountNames[0]}",
-      "cat": "Salary",
-      "auto": true,
-      "bnk": "DIRECT DEPOSIT ACME INC",
-      "sch": [{
-        "amt": 500000,
-        "rep": true,
-        "weekly": false,
-        "evy": 1,
-        "dts": [15]
-      }]
-    },
-    {
-      "nm": "Rent Payment",
-      "des": "Monthly rent",
-      "act": "${accountNames[0]}",
-      "cat": "Rent/Mortgage",
-      "auto": true,
-      "bnk": "PARKVIEW APARTMENTS",
-      "sch": [{
-        "amt": 150000,
-        "rep": true,
-        "weekly": false,
-        "evy": 1,
-        "dts": [1]
-      }]
-    },
-    {
-      "nm": "Streaming Service",
-      "des": "Video streaming subscription",
-      "act": "${accountNames[0]}",
-      "cat": "Subscriptions",
-      "auto": true,
-      "bnk": "STREAMINGCO.COM",
-      "sch": [{
-        "amt": 1599,
-        "rep": true,
-        "weekly": false,
-        "evy": 1,
-        "dts": [15]
-      }]
-    },
-    {
-      "nm": "Electric Bill",
-      "des": "Monthly utility",
-      "act": "${accountNames[0]}",
-      "cat": "Utilities",
-      "auto": true,
-      "bnk": "CITY POWER CO",
-      "sch": [{
-        "amt": 12500,
-        "rep": true,
-        "weekly": false,
-        "evy": 1,
-        "dts": [20]
-      }]
-    },
-    {
-      "nm": "Credit Card Payment",
-      "des": "Monthly card payment",
-      "act": "${accountNames[0]}",
-      "cat": "Credit Cards",
-      "auto": true,
-      "bnk": "BANK CARD PAYMENT",
-      "sch": [{
-        "amt": 50000,
-        "rep": true,
-        "weekly": false,
-        "evy": 1,
-        "dts": [25]
-      }]
-    },
-    {
-      "nm": "Weekly Groceries",
-      "des": "Variable grocery spending",
-      "act": "${accountNames[0]}",
-      "cat": "Groceries",
-      "auto": false,
-      "trk": true,
-      "sch": [{
-        "amt": 15000,
-        "rep": true,
-        "weekly": true,
-        "evy": 1,
-        "dys": [1]
-      }]
-    },
-${
-      accountNames.length > 1
-        ? `{
-      "nm": "Savings Auto-Transfer",
-      "act": "${accountNames[0]}",
-      "cat": "Savings Transfer",
-      "xfr": "${accountNames[1]}",
-      "auto": true,
-      "bnk": "TRANSFER TO SAVINGS",
-      "sch": [{
-        "amt": 50000,
-        "rep": true,
-        "weekly": false,
-        "evy": 1,
-        "dts": [1]
-      }]
-    }`
-        : `{
-      "nm": "Fuel",
-      "des": "Gas station purchases",
-      "act": "${accountNames[0]}",
-      "cat": "Fuel",
-      "auto": false,
-      "trk": true,
-      "sch": [{
-        "amt": 6000,
-        "rep": true,
-        "weekly": true,
-        "evy": 1,
-        "dys": [1]
-      }]
-    }`
-    }
+    {"nm": "Paycheck", "act": "${accountNames[0]}", "cat": "Salary", "auto": true, "bnk": "DIRECT DEP EMPLOYER", "sch": [{"amt": 500000, "rep": true, "weekly": false, "evy": 1, "dts": [15]}]},
+    {"nm": "Rent", "act": "${accountNames[0]}", "cat": "Rent", "auto": true, "bnk": "ACH PROPERTY MGMT", "sch": [{"amt": 150000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]},
+    {"nm": "Groceries", "act": "${accountNames[0]}", "cat": "Groceries", "trk": true, "sch": [{"amt": 15000, "rep": true, "weekly": true, "evy": 1, "dys": [1]}]}${accountNames.length > 1 ? `,
+    {"nm": "To Savings", "act": "${accountNames[0]}", "cat": "Savings Transfer", "xfr": "${accountNames[1]}", "bnk": "TRANSFER TO SAVINGS", "sch": [{"amt": 50000, "rep": true, "weekly": false, "evy": 1, "dts": [1]}]}` : ''}
   ]
 }
 
-=== CRITICAL RULES ===
+=== RULES ===
 
-1. FIELD NAMES: Use abbreviated names exactly as shown (nm, des, act, cat, sch, amt, etc.)
+1. ACCOUNT SEPARATION: Each file = separate bank account. Never mix transactions between accounts. If same vendor in multiple accounts, create separate items. Balance: use "Balance" column if present, else "BEGINNING BALANCE", else 0.
 
-2. AMOUNTS: Always in CENTS (integer). $25.99 = 2599
+2. FIELD NAMES: Use abbreviated names exactly (nm, des, act, cat, sch, amt, etc.)
 
-3. ICONS - CRITICAL:
-   - ONLY use icons from the VALID ICONS list above. Any other name will fail validation.
-   - Do NOT invent icons. If unsure, use a safe default: Wallet, Shield, Receipt, FileText
-   - Common mistakes: Home(wrong)→House, Gas(wrong)→Fuel, Money(wrong)→DollarSign
-   - Each ACCOUNT must have a UNIQUE icon (no duplicates across accounts)
+3. AMOUNTS: Always CENTS (integer). $25.99 = 2599
 
-4. SCHEDULES:
-   - Weekly: "weekly": true, "dys": [1-7] (1=Sunday, 7=Saturday)
-   - Monthly: "weekly": false, "dts": [1-31 or 32 for last day]
-   - dts=32 means "last day of month" - auto-adjusts to 28/29/30/31 based on month
-   - Frequency detection: Count ACTUAL days between transactions
-     * ~7 days apart = weekly (evy:1)
-     * ~14 days apart = biweekly (evy:2)
-     * ~30 days apart = monthly
-   - Optional: "beg" (start date YYYY-MM-DD), "hasEnd" + "end" (end date)
+4. ICONS: Only use icons from VALID ICONS list. If unsure: Wallet, Shield, Receipt, FileText. Each account needs unique icon.
 
-5. PAYMENT DATE VARIATIONS:
-   - Dates <20 days apart for same vendor = SAME monthly bill (not multiple)
-   - Use earliest/most common date. Bills shift due to weekends/holidays.
-   - Example: Payment on 1st, then 30th, then 2nd = ONE monthly item on dts=[1]
+5. SCHEDULES:
+   - Weekly: "weekly": true, "dys": [1-7] (1=Sun, 7=Sat)
+   - Monthly: "weekly": false, "dts": [1-31, or 32=last day of month]
+   - Detect frequency: ~7 days=weekly, ~14 days=biweekly (evy:2), ~30 days=monthly
+   - Optional: "beg"/"end" dates (YYYY-MM-DD), "hasEnd": true
 
-6. TRACKING MODE ("trk": true):
-   - SET for variable spending: groceries, gas, dining, coffee, shopping
-   - OMIT for fixed payments: rent, salary, subscriptions, insurance
+6. DATE VARIATIONS: Payments <20 days apart for same vendor = ONE monthly bill. Use most common date.
 
-7. TRANSFERS vs EXPENSES:
-   - Transfer (typ="T"): ONLY checking ↔ savings. Requires "xfr" field pointing to an EXISTING account name from the accounts array. MUST be top-level (no "par").
-   - IMPORTANT: Only create transfers if you have 2+ accounts. The "xfr" field MUST match an account "nm" exactly.
-   - Expense (typ="E"): Credit card payments, investments, loans, all other outflows. NO "xfr" field.
+7. TRACKING ("trk": true): For discretionary spending with MULTIPLE purchases per period (groceries, gas, dining). NOT for utility bills or monthly payments, even if amounts vary.
 
-8. CATEGORIES - CREATE A RICH HIERARCHY:
-   - CREATE parent categories AND subcategories based on transaction patterns
-   - Suggested structure (create subcategories where you see matching transactions):
-     * Income → Salary, Freelance, Other Income
-     * Housing → Rent/Mortgage, Utilities, Home Maintenance
-     * Transportation → Fuel, Vehicle Payment, Auto Insurance, Parking, Public Transit
-     * Food → Groceries, Dining Out, Coffee
-     * Financial → Credit Cards, Loans, Retirement Savings, Investment Contributions
-     * Services → Phone & Internet, Subscriptions, Personal Services
-     * Healthcare → Medical, Pharmacy, Insurance
-     * Shopping → Clothing, Electronics, General
-     * Kids → Activities, School, Childcare (if applicable)
-   - Subcategory names must be DIFFERENT from parent (not "Food" under "Food")
-   - Item names must be DIFFERENT from category (not "Groceries" in category "Groceries")
-   - Avoid single subcategory - use 2+ or make it top-level
-   - Income (typ="I"): GREEN colors only
-   - Expenses (typ="E"): NO green (no #00FF00, #90EE90, #228B22, #32CD32, lime, mint, forest, olive)
-   - Transfers (typ="T"): Blue/purple, MUST be top-level (no "par")
+8. TRANSFERS vs EXPENSES:
+   - Transfer (typ="T"): Only checking↔savings. Requires "xfr" matching an account "nm". Must be top-level (no "par"). Only if 2+ accounts.
+   - Expense (typ="E"): Credit cards, investments, loans, all outflows. No "xfr".
 
-9. BANK STATEMENT FIELD ("bnk") - CRITICAL FOR TRANSACTION MATCHING:
-   - INCLUDE for ALL fixed recurring items (rent, utilities, subscriptions, insurance, loans, credit cards, paychecks, transfers)
-   - Extract the CONSISTENT part from transaction descriptions (remove dates, amounts, reference numbers):
-     * "STREAMINGCO.COM 10/23 $15.99" → bnk: "STREAMINGCO.COM"
-     * "MOBILE CARRIER*8472" → bnk: "MOBILE CARRIER"
-     * "BANK CARD PAYMENT 1234" → bnk: "BANK CARD PAYMENT"
-     * "ACH DIRECT DEP EMPLOYER" → bnk: "DIRECT DEP EMPLOYER" or "EMPLOYER"
-     * "TRANSFER TO SAVINGS" → bnk: "TRANSFER TO SAVINGS"
-     * "PARKVIEW APTS PMT" → bnk: "PARKVIEW APTS"
-   - OMIT ONLY for tracking items (trk:true) like groceries, gas, dining - they match multiple merchants
+9. CATEGORIES: Create parent+subcategories. Subcategory names ≠ parent name. Item names ≠ category name. Use 2+ subcategories or make top-level. Income=green, Expense=no green, Transfer=blue/purple+top-level.
 
-10. DESCRIPTION FIELD ("des"):
-    - Use generic descriptions (not brand names)
-    - Include reasoning for schedule: "Monthly bill (detected every ~30 days on 15th)"
+10. BNK FIELD: Include "bnk" for all non-tracking items. Extract the merchant name from the transaction description, removing dates/amounts/refs. Omit for tracking items (trk: true).
 
-11. RECURRING ONLY: Only include transactions appearing 3+ times. Group similar transactions (all grocery stores → one "Groceries" item with trk:true).
+11. RECURRING ONLY: Include transactions appearing 3+ times. Group similar merchants into one tracking item.
 
-12. NO "sort" FIELD: Never include sort/sortOrder. It's auto-generated.
-
-13. OUTPUT: Return ONLY valid JSON. No markdown, no explanation, no backticks.`;
+12. OUTPUT: Valid JSON only. No markdown, no backticks, no explanation.`;
   }
 
   /**
@@ -711,8 +411,8 @@ ${
   ): string {
     const sectionsText = accountSections
       .map(
-        (section) => `
-ACCOUNT: ${section.accountName}
+        (section, idx) => `
+[ACCOUNT ${idx + 1}: "${section.accountName}" - MATCH ONLY TO THIS ACCOUNT'S ITEMS]
 
 SCHEDULED ITEMS:
 ${
@@ -726,10 +426,10 @@ ${
     : 'None'
 }
 
-TRANSACTIONS:
+TRANSACTIONS (Date,Description,Amount,Balance):
 ${section.content}`,
       )
-      .join('\n\n---\n');
+      .join('\n\n');
 
     return `TASK: Match bank transactions to scheduled budget items.
 
@@ -737,40 +437,12 @@ ${sectionsText}
 
 === MATCHING RULES ===
 
-FIXED ITEMS (no trk flag): Match ONE transaction per occurrence
-PRIORITY ORDER for matching:
-1. BANK STATEMENT PATTERN (BNK field) - HIGHEST PRIORITY
-   - If item has BNK field, search for that pattern in transaction descriptions
-   - BNK contains the merchant identifier (e.g., "STREAMCO.COM", "ACME INC PAYROLL")
-   - Match if transaction description CONTAINS the BNK pattern (case-insensitive)
-   - Example: BNK:"STREAMCO" matches "STREAMCO.COM/BILL 12.99"
-2. Amount tolerance: within $5 of scheduled amount
-3. Date tolerance: weekly ±2 days, biweekly ±3 days, monthly ±5 days
+FIXED ITEMS (no trk): Match ONE transaction per occurrence
+- Priority: 1) BNK pattern match (case-insensitive contains), 2) Amount ±$5, 3) Date tolerance (weekly ±2d, biweekly ±3d, monthly ±5d)
 
-Examples: Streaming subscription, Paycheck, Rent, Insurance
+TRACKING ITEMS (trk=true): Match ALL transactions in period by category (groceries→supermarkets, gas→stations, dining→restaurants). Budget amount = spending limit.
 
-TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
-- NO BNK field - these match by category, not specific merchant
-- Budget amount is spending limit, not transaction amount
-- Use the Period range to find ALL matching transactions
-- Match ALL in category:
-  * Groceries: Any supermarket, grocery store, wholesale club
-  * Gas: Any gas station, fuel station
-  * Dining: Any RESTAURANT, CAFE, GRILL, fast food, delivery service
-- Example: "Groceries" Period:09/28-10/04 → match GROCERY STORE A 09/28, SUPERMARKET B 09/29, MARKET C 09/30 = ALL 3 transactions
-
-TRANSFER ITEMS:
-- May have BNK field (e.g., "TRANSFER TO SAVINGS", "AUTO SAVE")
-- Look for transfer patterns in descriptions
-- Match debits from checking OR credits to savings
-- ONE match per scheduled occurrence (like fixed items)
-
-EXPENSE ITEMS (Credit Cards, Investments, Loans):
-- Use BNK field if present for merchant matching
-- Credit card: "Payment to [Card]", "CC Payment", "[Bank] Card Payment"
-- Investment: "401k", "IRA", retirement accounts, brokerage transfers
-- Loans: "Student Loan", "Car Payment", "Loan Payment"
-- These are EXPENSES leaving checking/savings, match to scheduled payment items
+TRANSFERS: Use BNK field. Match debits from checking OR credits to savings. ONE match per occurrence.
 
 === OUTPUT FORMAT ===
 
@@ -793,14 +465,21 @@ EXPENSE ITEMS (Credit Cards, Investments, Loans):
 
 === CRITICAL RULES ===
 
-1. Use EXACT hash values from the Hash column - do not concatenate or modify
-2. Empty arrays OK if no confident matches - do not guess
-3. Tracking items: include ALL qualifying transactions in period
-4. Fixed items: ONE match per occurrence
-5. Overlapping periods: match to FIRST item only${
+1. ACCOUNT SEPARATION (CRITICAL):
+   - Each account section contains transactions from a SEPARATE bank account
+   - NEVER match a transaction from one account to an item belonging to a different account
+   - Transactions in "ACCOUNT 1" can ONLY match items scheduled for Account 1
+   - Transactions in "ACCOUNT 2" can ONLY match items scheduled for Account 2
+   - The output must organize matches by the correct account name
+
+2. Use EXACT hash values from the Hash column - do not concatenate or modify
+3. Empty arrays OK if no confident matches - do not guess
+4. Tracking items: include ALL qualifying transactions in period
+5. Fixed items: ONE match per occurrence
+6. Overlapping periods: match to FIRST item only${
       budgetCurrency
         ? `
-6. Currency: Budget uses ${budgetCurrency}. If transactions use different currency, return:
+7. Currency: Budget uses ${budgetCurrency}. If transactions use different currency, return:
    {"error": "Currency mismatch: Transactions appear to be in [DETECTED] but budget uses ${budgetCurrency}"}`
         : ''
     }

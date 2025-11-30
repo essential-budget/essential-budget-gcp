@@ -69,6 +69,8 @@ const aiItemSchema = z.object({
     .transform((val) => (!val ? undefined : val)), // Transfer destination account name
   auto: z.boolean(),
   trk: z.boolean().optional(),
+  // Bank statement pattern for transaction matching (e.g., "NETFLIX.COM")
+  bnk: z.string().max(100).nullish(),
   sch: z.array(aiScheduleSchema).min(1), // Use AI schedule schema
 });
 
@@ -76,11 +78,18 @@ const aiItemSchema = z.object({
  * Backup schema versions (omit sort field, same as backup.schema.ts)
  */
 const aiBudgetSchema = BudgetBaseSchema.omit({ sort: true });
+// Transform null to undefined for optional fields AI might return as null
+const nullToUndefined = z
+  .string()
+  .nullish()
+  .transform((val) => val ?? undefined);
+
 const aiAccountSchema = AccountBaseSchema.omit({ sort: true })
   .extend({
     icn: z.enum(iconEnumValues), // REQUIRED - valid BudgetingIcons enum values (for JSON Schema generation)
     clr: colorRequiredSchema, // REQUIRED color
     bg: colorRequiredSchema, // REQUIRED color
+    des: nullToUndefined, // Override to accept null from AI
   })
   .strip(); // Strip extra keys instead of erroring
 const aiCategorySchema = CategoryBaseSchema.omit({ sort: true })
@@ -88,6 +97,7 @@ const aiCategorySchema = CategoryBaseSchema.omit({ sort: true })
     icn: z.enum(iconEnumValues), // REQUIRED - valid BudgetingIcons enum values (for JSON Schema generation)
     clr: colorRequiredSchema, // REQUIRED color
     bg: colorRequiredSchema, // REQUIRED color
+    des: nullToUndefined, // Override to accept null from AI
   })
   .strip(); // Strip extra keys instead of erroring
 

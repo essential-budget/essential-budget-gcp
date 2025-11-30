@@ -22,6 +22,8 @@ import {
   calculateTokenCost,
   formatCost,
 } from '../lib/config/gemini-pricing.config';
+import { writeFile, mkdir } from 'fs/promises';
+import { join } from 'path';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -66,6 +68,37 @@ function normalizeDateString(dateStr: string): string {
 
   // If parsing failed, return original (will fail validation with clear error)
   return dateStr;
+}
+
+/**
+ * Save AI response to file for local debugging.
+ * Only runs in development mode.
+ */
+async function saveAIResponseLocally(
+  type: 'budget' | 'match',
+  jsonData: unknown,
+  correlationId: string,
+  suffix: 'raw' | 'modified' = 'raw',
+): Promise<void> {
+  if (process.env.NODE_ENV !== 'development') return;
+
+  try {
+    const now = new Date();
+    const timestamp = now.toISOString().replace(/[:.]/g, '-');
+    const dir = join(process.cwd(), 'ai-responses');
+    const filename = `${type}-${timestamp}-${suffix}.json`;
+
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, filename),
+      JSON.stringify(jsonData, null, 2),
+      'utf-8',
+    );
+    console.log(`[AI Debug] [${correlationId}] Saved ${suffix} response to ${filename}`);
+  } catch (err) {
+    // Don't fail the request if file save fails
+    console.warn(`[AI Debug] Failed to save response:`, err);
+  }
 }
 
 /**
@@ -348,6 +381,9 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       }
     }
 
+    // Save raw AI response locally for debugging (development only)
+    await saveAIResponseLocally('budget', jsonResponse, correlationId);
+
     // Validate AI response server-side using AI budget schema
     // This ensures schedules are recurring-only with proper dys/dts fields
     const validationResult = aiBudgetDataSchema.safeParse(jsonResponse);
@@ -393,6 +429,9 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         int: true, // Integrated AI flag
       },
     };
+
+    // Save modified response with metadata (development only)
+    await saveAIResponseLocally('budget', backupDataWithMetadata, correlationId, 'modified');
 
     // Import budget directly to database
     const backupRepo = createBackupRepository(options);
@@ -523,43 +562,75 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       `[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`,
     );
 
-    // >>> TRACE: Validate duplicate filtering by checking incoming hashes against DB
-    const incomingHashes: string[] = [];
-    for (const section of accountSections) {
-      // Parse CSV content to extract hashes (last column in "Date,Description,Amount,Hash" format)
+    // Fetch existing transaction hashes from database for this budget
+    // SECURITY: Scoped to budget_id to prevent cross-budget data leakage
+    const existingHashesResult = await sql`
+      SELECT th.hash FROM transaction_hashes th
+      JOIN items i ON th.item_id = i.id
+      WHERE i.budget_id = ${budgetId}
+    `;
+    const existingHashSet = new Set(existingHashesResult.map((r) => (r as { hash: string }).hash));
+    console.log(`[Match Transactions] [${correlationId}] Found ${existingHashSet.size} existing transaction hashes for budget`);
+
+    // Filter out duplicate transactions from each account section
+    let totalIncoming = 0;
+    let totalFiltered = 0;
+    const filteredAccountSections = accountSections.map((section: { accountName: string; content: string; scheduledItems: unknown[] }) => {
       const lines = (section.content || '').split('\n');
-      for (let i = 1; i < lines.length; i++) { // Skip header
+      if (lines.length === 0) return section;
+
+      const header = lines[0]; // Keep header
+      const filteredDataLines: string[] = [];
+
+      for (let i = 1; i < lines.length; i++) {
         const line = lines[i];
-        // Extract hash from quoted CSV format: ...,"-123.45","abc123hash"
+        if (!line.trim()) continue;
+
+        totalIncoming++;
+
+        // Extract hash from quoted CSV format: Date,Description,Amount,"hash"
         const hashMatch = line.match(/,"([a-f0-9]{64})"$/);
-        if (hashMatch) {
-          incomingHashes.push(hashMatch[1]);
+        const hash = hashMatch ? hashMatch[1] : null;
+
+        if (hash && existingHashSet.has(hash)) {
+          // Skip this transaction - it's already been processed
+          totalFiltered++;
+          continue;
         }
+
+        filteredDataLines.push(line);
       }
+
+      return {
+        ...section,
+        content: filteredDataLines.length > 0
+          ? [header, ...filteredDataLines].join('\n')
+          : '', // Empty content if all transactions filtered
+      };
+    });
+
+    console.log(`[Match Transactions] [${correlationId}] Filtered ${totalFiltered}/${totalIncoming} duplicate transactions`);
+
+    // Check if all transactions were filtered out (all duplicates)
+    const hasNewTransactions = filteredAccountSections.some(
+      (section: { content: string }) => {
+        const lines = (section.content || '').split('\n');
+        return lines.length > 1; // More than just header
+      }
+    );
+
+    if (!hasNewTransactions) {
+      console.log(`[Match Transactions] [${correlationId}] All transactions already processed - returning early`);
+      return c.json({
+        success: true,
+        matches: {},
+        message: 'All transactions have already been processed. No new matches found.',
+        filtered: totalFiltered,
+      });
     }
 
-    if (incomingHashes.length > 0) {
-      // Check how many of these hashes already exist in the database FOR THIS BUDGET
-      // SECURITY: Must scope to budget_id to prevent cross-budget data leakage
-      const existingHashesResult = await sql`
-        SELECT th.hash FROM transaction_hashes th
-        JOIN items i ON th.item_id = i.id
-        WHERE th.hash = ANY(${incomingHashes})
-          AND i.budget_id = ${budgetId}
-      `;
-
-      const existingSet = new Set(existingHashesResult.map((r) => (r as { hash: string }).hash));
-      const newHashes = incomingHashes.filter(h => !existingSet.has(h));
-      const duplicateHashes = incomingHashes.filter(h => existingSet.has(h));
-
-      console.log(`>>> [MATCH-TRANSACTIONS] Incoming: ${incomingHashes.length} hashes, New: ${newHashes.length}, Already processed: ${duplicateHashes.length}`);
-
-      if (duplicateHashes.length > 0) {
-        console.log(`>>> [MATCH-TRANSACTIONS] DUPLICATES in request (frontend should have filtered): ${duplicateHashes.map(h => h.slice(0, 12) + '...').join(', ')}`);
-      } else {
-        console.log(`>>> [MATCH-TRANSACTIONS] All ${incomingHashes.length} transactions are NEW (frontend filtered duplicates correctly)`);
-      }
-    }
+    // Use filtered sections for the rest of the processing
+    const sectionsToProcess = filteredAccountSections;
 
     // Convert Zod schema to JSON Schema for structured outputs (premium users)
     // Using AI-specific schema for transaction matching responses
@@ -584,9 +655,9 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       );
     }
 
-    // Generate the prompt using PromptGenerationService
+    // Generate the prompt using PromptGenerationService with filtered sections
     const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
-      accountSections,
+      sectionsToProcess,
       budgetCurrency,
     );
 
@@ -745,6 +816,9 @@ CRITICAL RULES:
       }
     }
 
+    // Save raw AI response locally for debugging (development only)
+    await saveAIResponseLocally('match', jsonResponse, correlationId);
+
     // Normalize dates in AI response before validation
     // AI models can return various date formats (ISO with time, no leading zeros, etc.)
     if (jsonResponse?.matches) {
@@ -770,6 +844,9 @@ CRITICAL RULES:
         }
       }
     }
+
+    // Save modified response after date normalization (development only)
+    await saveAIResponseLocally('match', jsonResponse, correlationId, 'modified');
 
     // Validate AI response server-side using AI transaction matching schema
     const validationResult =

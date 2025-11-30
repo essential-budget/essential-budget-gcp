@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { IntelligentTransactionParser } from '@/core/utils/IntelligentTransactionParser';
+import { toNormalizedCSV } from '@/core/utils/csvNormalization';
 
 export function useFileHandling(
   aiType: 'CopyPrompt' | 'Integrated',
@@ -164,12 +166,24 @@ export function useFileHandling(
           reader.readAsText(file);
         });
 
-        if (content && validateDelimitedFile(content)) {
-          fileContentArray.push(content);
-        } else {
+        if (!content || !validateDelimitedFile(content)) {
           setError(`${file.name} does not contain valid transaction data`);
           return;
         }
+
+        // Parse and normalize the file content
+        const parseResult = await IntelligentTransactionParser.parse(content);
+        if (!parseResult.success || !parseResult.transactions) {
+          setError(
+            parseResult.error ||
+              `${file.name} could not be parsed. Please check the file format.`,
+          );
+          return;
+        }
+
+        // Convert to normalized CSV format for consistent AI processing
+        const normalizedContent = toNormalizedCSV(parseResult.transactions);
+        fileContentArray.push(normalizedContent);
       }
 
       const newFileContentsMap: { [fileName: string]: string } = {};

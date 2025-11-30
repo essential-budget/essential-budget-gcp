@@ -640,15 +640,26 @@ export function usePlannerMode(config: PlannerModeConfig) {
         const errorMessage =
           err instanceof Error ? err.message : 'An error occurred';
 
-        // Detect rate limit errors for special handling
+        // Detect specific error types for appropriate handling
         const isRateLimitError = errorMessage.toLowerCase().includes('token limit');
+        const isValidationError = err instanceof Error && (err as any).isValidationError;
+        const validationDetails = err instanceof Error ? (err as any).validationDetails : undefined;
 
-        setError({
-          title: isRateLimitError ? 'Usage Limit Reached' : 'Transaction Matching Error',
-          message: errorMessage,
-          isRetryable: !isRateLimitError, // Rate limit errors can't be retried
-          originalError: errorMessage,
-        });
+        if (isValidationError) {
+          setError({
+            title: 'Invalid AI Response',
+            message: 'The AI generated an invalid response. Please try again.',
+            isRetryable: true,
+            originalError: validationDetails || errorMessage,
+          });
+        } else {
+          setError({
+            title: isRateLimitError ? 'Usage Limit Reached' : 'Transaction Matching Error',
+            message: errorMessage,
+            isRetryable: !isRateLimitError,
+            originalError: errorMessage,
+          });
+        }
       } finally {
         setIsProcessing(false);
         config.onLoadingChange?.(false);
@@ -694,18 +705,27 @@ export function usePlannerMode(config: PlannerModeConfig) {
           for (const aiTransaction of event.matches) {
             // Look up original transaction by hash - don't trust AI-returned amounts/dates
             const hash = aiTransaction.hash || '';
-            const originalTx = hash ? originalTxByHash.get(hash) : null;
 
-            if (!originalTx && hash) {
-              console.warn(
-                `[usePlannerMode] AI returned hash not found in original transactions: ${hash.substring(0, 16)}...`,
-              );
+            if (!hash) {
+              const error = new Error('AI returned a match without a transaction hash');
+              (error as any).isValidationError = true;
+              (error as any).validationDetails = 'The AI response contained a transaction match without a hash identifier. This indicates the AI did not follow the expected output format.';
+              throw error;
             }
 
-            // Use original transaction data if found, otherwise fall back to AI (shouldn't happen)
-            const txDate = originalTx?.date || aiTransaction.date;
-            const txDescription = originalTx?.description || aiTransaction.description;
-            const txAmount = originalTx?.amount ?? aiTransaction.amount;
+            const originalTx = originalTxByHash.get(hash);
+
+            if (!originalTx) {
+              const error = new Error('AI returned an invalid transaction hash');
+              (error as any).isValidationError = true;
+              (error as any).validationDetails = `The AI returned hash "${hash.substring(0, 16)}..." which does not match any transaction in the uploaded file. This may indicate the AI hallucinated or corrupted the hash value.`;
+              throw error;
+            }
+
+            // Use original transaction data - never trust AI-returned values
+            const txDate = originalTx.date;
+            const txDescription = originalTx.description;
+            const txAmount = originalTx.amount;
 
             // Create a unique key for the transaction using original data
             const txKey = `${txDate}_${txDescription}_${txAmount}`;
@@ -792,13 +812,25 @@ export function usePlannerMode(config: PlannerModeConfig) {
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to parse AI response';
-      setError({
-        title: 'Invalid Response',
-        message:
-          'The AI response could not be processed. Please check the format and try again.',
-        isRetryable: true,
-        originalError: errorMessage,
-      });
+      const isValidationError = err instanceof Error && (err as any).isValidationError;
+      const validationDetails = err instanceof Error ? (err as any).validationDetails : undefined;
+
+      if (isValidationError) {
+        setError({
+          title: 'Invalid AI Response',
+          message: 'The AI generated an invalid response. Please try again.',
+          isRetryable: true,
+          originalError: validationDetails || errorMessage,
+        });
+      } else {
+        setError({
+          title: 'Invalid Response',
+          message:
+            'The AI response could not be processed. Please check the format and try again.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      }
     }
   };
 
