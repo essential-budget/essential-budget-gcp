@@ -237,6 +237,31 @@ jobs:
             sleep 1
           done
 
+      - name: Setup E2E test database
+        run: |
+          # Create migrations tracking table
+          psql -h localhost -U postgres -d my_eb_app_e2e -c "
+            CREATE TABLE IF NOT EXISTS migrations (
+              id SERIAL PRIMARY KEY,
+              name TEXT NOT NULL UNIQUE,
+              executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+          "
+
+          # Run all migrations
+          for migration in apps/backend/migrations/*.sql; do
+            filename=$(basename "$migration")
+            echo "Running migration: $filename"
+            psql -h localhost -U postgres -d my_eb_app_e2e -v ON_ERROR_STOP=1 -f "$migration"
+            psql -h localhost -U postgres -d my_eb_app_e2e -c "
+              INSERT INTO migrations (name) VALUES ('$filename') ON CONFLICT DO NOTHING;
+            "
+          done
+
+          echo "All migrations completed"
+        env:
+          PGPASSWORD: postgres
+
       - name: Run E2E tests
         run: bun run test:e2e -- --project=chromium
         env:
@@ -245,6 +270,11 @@ jobs:
           FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
           USE_FIREBASE_EMULATOR: 'true'
           REDIS_URL: redis://localhost:6379
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          TEST_AI_MOCK: 'true'
+          FRONTEND_URL: http://localhost:5173
+          ALLOWED_ORIGINS: http://localhost:5173,http://localhost:4000
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4

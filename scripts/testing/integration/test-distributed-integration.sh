@@ -230,9 +230,15 @@ start_redis() {
 
     # In CI, Redis is already running via service container
     if [ "$IS_CI" = "true" ]; then
-        # Just verify it's accessible
+        # Just verify it's accessible using nc (netcat) or bash tcp check
         for i in {1..10}; do
-            if redis-cli -h localhost -p $REDIS_PORT ping >/dev/null 2>&1; then
+            # Try bash tcp check first (no external tools needed)
+            if (echo > /dev/tcp/localhost/$REDIS_PORT) 2>/dev/null; then
+                print_success "Redis already running (CI service)"
+                return
+            fi
+            # Fallback to nc if available
+            if command -v nc &>/dev/null && nc -z localhost $REDIS_PORT 2>/dev/null; then
                 print_success "Redis already running (CI service)"
                 return
             fi
