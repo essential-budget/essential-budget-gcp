@@ -248,7 +248,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
             {
               accountName: 'Test Account',
               content: `Date,Description,Amount,Hash\n2025-01-15,"DUPLICATE TEST",-50.00,${existingHash}`,
-              scheduledItems: [],
+              scheduledItemEvents: [],
             },
           ],
         },
@@ -347,7 +347,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
             {
               accountName: 'Test Account',
               content: `Date,Description,Amount,Hash\n2025-01-15,"DUPLICATE TEST TX",-50.00,${duplicateHash}`,
-              scheduledItems: [],
+              scheduledItemEvents: [],
             },
           ],
         },

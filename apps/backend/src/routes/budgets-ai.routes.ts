@@ -575,7 +575,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     // Filter out duplicate transactions from each account section
     let totalIncoming = 0;
     let totalFiltered = 0;
-    const filteredAccountSections = accountSections.map((section: { accountName: string; content: string; scheduledItems: unknown[] }) => {
+    const filteredAccountSections = accountSections.map((section: { accountName: string; content: string; scheduledItemEvents: unknown[] }) => {
       const lines = (section.content || '').split('\n');
       if (lines.length === 0) return section;
 
