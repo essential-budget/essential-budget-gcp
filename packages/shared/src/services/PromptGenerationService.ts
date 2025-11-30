@@ -444,7 +444,7 @@ COLORS:
 
 SCHEDULED ITEMS:
 ${
-  section.scheduledItemEvents.length > 0
+  section.scheduledItemEvents?.length > 0
     ? section.scheduledItemEvents
         .map(
           // item should be "event", but renaming it now is a big refactor
