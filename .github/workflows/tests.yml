@@ -149,12 +149,36 @@ jobs:
       - name: Run integration tests
         run: |
           cd apps/backend
+
+          # Start backend server in background
+          bun run dev &
+          SERVER_PID=$!
+
+          # Wait for server to be ready
+          echo "Waiting for backend server to start..."
+          for i in {1..30}; do
+            if curl -s http://localhost:3000/health >/dev/null 2>&1; then
+              echo "Backend server ready"
+              break
+            fi
+            echo "Waiting for backend server... ($i/30)"
+            sleep 1
+          done
+
+          # Run tests
           bun test ./integration-tests/*.test.ts --timeout 30000
+          TEST_EXIT_CODE=$?
+
+          # Cleanup
+          kill $SERVER_PID 2>/dev/null || true
+
+          exit $TEST_EXIT_CODE
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/my_eb_app_test
           FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
           USE_FIREBASE_EMULATOR: 'true'
           TEST_AI_MOCK: 'true'
+          PORT: 3000
           TEST_PORT: 3000
           REDIS_HOST: localhost
           REDIS_PORT: 6379
