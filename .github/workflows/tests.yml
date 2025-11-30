@@ -54,7 +54,7 @@ jobs:
       - name: Run mobile unit tests
         run: |
           cd apps/mobile
-          bun test ./src/**/*.test.ts
+          bun run test
 
   # ===========================================================================
   # Stage 2: Integration Tests (Requires DB, Redis, Firebase emulator)
