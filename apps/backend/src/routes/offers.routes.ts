@@ -218,6 +218,7 @@ router.post('/analyze', async (c) => {
             const accountAnalysis =
               await accountAnalyticsService.calculateMetrics(
                 pgUser.id,
+                budgetId,
                 minimalEvents as ItemEvent[],
               );
 

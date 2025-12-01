@@ -40,6 +40,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
    */
   async calculateMetrics(
     userId: string,
+    budgetId: string,
     itemEvents: ItemEvent[],
   ): Promise<FinancialHealthMetrics> {
     try {
@@ -60,7 +61,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
       }
 
       // Fetch last 90 days of transactions
-      const transactions = await this.fetchAccountTransactions(accountNames);
+      const transactions = await this.fetchAccountTransactions(budgetId, accountNames);
 
       // Group transactions by account
       const accountTransactions = this.groupTransactionsByAccount(transactions);
@@ -82,8 +83,10 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
 
   /**
    * Fetch transaction history for given accounts (last 90 days)
+   * NOTE: budget_id filter is required for partition pruning after history table partitioning
    */
   private async fetchAccountTransactions(
+    budgetId: string,
     accountNames: Set<string>,
   ): Promise<HistoryTransaction[]> {
     return await this.sqlClient<HistoryTransaction[]>`
@@ -93,7 +96,8 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
         amount
       FROM history
       WHERE
-        account_name IN ${this.sqlClient(Array.from(accountNames))}
+        budget_id = ${budgetId}
+        AND account_name IN ${this.sqlClient(Array.from(accountNames))}
         AND paid_date >= NOW() - INTERVAL '90 days'
         AND status = 'R'
       ORDER BY paid_date ASC

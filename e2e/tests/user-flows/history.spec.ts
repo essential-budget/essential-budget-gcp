@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { waitForGridToLoad } from '../../utils/test-helpers';
 
 test.describe('History - View', () => {
   test('should display history page', async ({ authedPage }) => {
@@ -43,12 +44,10 @@ test.describe('History - View', () => {
     // Wait for main content to be visible first
     await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible({ timeout: 10000 });
 
-    // Wait for grid to be ready (AG Grid renders asynchronously)
-    await authedPage.waitForTimeout(1000);
-
     // Should have AG Grid with rows, or at least the grid container
-    const agGrid = authedPage.locator('.ag-root-wrapper');
-    await expect(agGrid.first()).toBeVisible({ timeout: 10000 });
+    const agGrid = authedPage.locator('.ag-root-wrapper').first();
+    await expect(agGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(agGrid);
   });
 
   test('should navigate back to planner from history', async ({ authedPage }) => {

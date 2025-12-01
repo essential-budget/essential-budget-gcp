@@ -6,7 +6,11 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { clickSaveButton, clickGridRow, performDeleteAndWait } from '../../utils/test-helpers';
+import {
+  clickSaveButton,
+  clickGridRow,
+  waitForGridToLoad,
+} from '../../utils/test-helpers';
 
 test.describe('Accounts - View', () => {
   test('should display account list with balances', async ({ authedPage }) => {
@@ -131,9 +135,7 @@ test.describe('Accounts - Edit', () => {
     // Wait for the accounts grid to load
     const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
     await expect(accountsGrid).toBeVisible({ timeout: 15000 });
-
-    // Wait for grid to stabilize
-    await authedPage.waitForTimeout(1000);
+    await waitForGridToLoad(accountsGrid);
 
     // First click to select the row (use first Checking account found)
     const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: /Checking/ }).first();
@@ -240,14 +242,12 @@ test.describe('Accounts - Delete', () => {
 
     const confirmButton = confirmDialog.locator('ion-button, button').filter({ hasText: /delete|confirm|yes/i });
 
-    // Wait for delete API to complete
-    await performDeleteAndWait(authedPage, () => confirmButton.click());
+    // Click confirm and wait for dialog to close
+    await confirmButton.click();
+    await expect(confirmDialog).not.toBeVisible({ timeout: 10000 });
 
-    // Wait for dialog to close
-    await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
-
-    // Verify account is gone
-    await expect(accountToDeleteRow).not.toBeVisible({ timeout: 10000 });
+    // Verify account is gone (Playwright will retry until element disappears or times out)
+    await expect(accountToDeleteRow).not.toBeVisible({ timeout: 15000 });
   });
 });
 
@@ -293,8 +293,16 @@ test.describe('Accounts - Reorder', () => {
     // Perform drag and drop
     await source.dragTo(target);
 
-    // Wait for reorder to complete
-    await authedPage.waitForTimeout(500); // Allow time for reorder animation
+    // Wait for any reorder API call to complete (if ordering is persisted)
+    // If no reorder happens, this will timeout gracefully and continue
+    try {
+      await authedPage.waitForResponse(
+        (response) => response.url().includes('/api/') && response.request().method() === 'PUT',
+        { timeout: 2000 }
+      );
+    } catch {
+      // Reorder may not trigger an API call if not configured - that's okay
+    }
 
     // Note: The order might not change if drag-drop isn't enabled in this grid
     // This test verifies the drag interaction works without errors

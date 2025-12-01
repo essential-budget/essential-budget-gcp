@@ -7,6 +7,11 @@
 import { transaction } from '../db/config';
 import { createHistoryRepository } from '../repositories/history.repository';
 import { createItemRepository } from '../repositories/item.repository';
+import { createItemEventChangeRepository } from '../repositories/item-event-change.repository';
+import { createBudgetRepository } from '../repositories/budget.repository';
+import { createAccountRepository } from '../repositories/account.repository';
+import { createCategoryRepository } from '../repositories/category.repository';
+import { createTransactionRepository } from '../repositories/transaction.repository';
 import { ItemEventStatus } from '@my-eb-app/shared';
 import {
   createCompositeChangeEvent,
@@ -40,26 +45,20 @@ export class AtomicOperations {
     error?: string;
   }> {
     return await transaction(async (tx) => {
-      // 1. Find the change record with all needed data
-      const changeResult = await tx`
-        SELECT
-          c.*,
-          i.name as item_name,
-          i.description as item_description,
-          i.account_id,
-          i.category_id
-        FROM item_event_changes c
-        JOIN items i ON c.item_id = i.id
-        WHERE c.item_id = ${itemId}
-          AND c.position = ${position}
-          AND c.budget_id = ${budgetId}
-      `;
+      // 1. Find the change record with all needed data (via repository)
+      const changeRepository = createItemEventChangeRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const change = await changeRepository.findChangeWithItemDataRaw(
+        itemId,
+        position,
+        budgetId,
+      );
 
-      if (changeResult.length === 0) {
+      if (!change) {
         return { success: false, error: 'Change record not found' };
       }
-
-      const change = changeResult[0];
 
       // 2. Use shared createHistoryEntry to avoid code duplication
       const historyRepository = createHistoryRepository({
@@ -147,63 +146,54 @@ export class AtomicOperations {
     error?: string;
   }> {
     return await transaction(async (tx) => {
-      // 1. Create budget - convert from frontend format
-      const budgetResult = await tx`
-        INSERT INTO budgets (
-          user_id, name, currency, sort_order
-        ) VALUES (
-          ${userId},
-          ${data.budget.nm || data.budget.name || 'New Budget'},
-          ${data.budget.cur || data.budget.currency || 'USD'},
-          ${data.budget.so || data.budget.sortOrder || 0}
-        )
-        RETURNING id
-      `;
+      // Create repositories with transaction client
+      const budgetRepository = createBudgetRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const accountRepository = createAccountRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const categoryRepository = createCategoryRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const itemRepository = createItemRepository({
+        transactionClient: tx,
+        correlationId,
+      });
 
-      const budgetId = budgetResult[0].id;
+      // 1. Create budget - convert from frontend format
+      const budgetId = await budgetRepository.createForRestore(userId, {
+        name: data.budget.nm || data.budget.name || 'New Budget',
+        currency: data.budget.cur || data.budget.currency || 'USD',
+        sortOrder: data.budget.so || data.budget.sortOrder || 0,
+      });
 
       // 2. Create accounts - bulk insert for performance
       if (data.accounts.length > 0) {
-        const accountNames = data.accounts.map((a) => a.nm || a.name);
-        const accountTypes = data.accounts.map(
-          (a) => a.typ || a.type || 'checking',
+        await accountRepository.bulkCreate(
+          budgetId,
+          data.accounts.map((a) => ({
+            name: a.nm || a.name,
+            type: a.typ || a.type || 'checking',
+            balance: a.bal || a.balance || 0,
+            sortOrder: a.so || a.sortOrder || 0,
+          })),
         );
-        const accountBalances = data.accounts.map(
-          (a) => a.bal || a.balance || 0,
-        );
-        const accountSortOrders = data.accounts.map(
-          (a) => a.so || a.sortOrder || 0,
-        );
-
-        await tx`
-          INSERT INTO accounts (budget_id, name, type, balance, sort_order)
-          SELECT
-            ${budgetId}::uuid,
-            unnest(${accountNames}::text[]),
-            unnest(${accountTypes}::text[]),
-            unnest(${accountBalances}::numeric[]),
-            unnest(${accountSortOrders}::int[])
-        `;
       }
 
       // 3. Create categories - bulk insert for performance
       if (data.categories.length > 0) {
-        const categoryNames = data.categories.map((c) => c.nm || c.name);
-        const categoryTypes = data.categories.map(
-          (c) => c.typ || c.type || 'expense',
+        await categoryRepository.bulkCreate(
+          budgetId,
+          data.categories.map((c) => ({
+            name: c.nm || c.name,
+            type: c.typ || c.type || 'expense',
+            sortOrder: c.so || c.sortOrder || 0,
+          })),
         );
-        const categorySortOrders = data.categories.map(
-          (c) => c.so || c.sortOrder || 0,
-        );
-
-        await tx`
-          INSERT INTO categories (budget_id, name, type, sort_order)
-          SELECT
-            ${budgetId}::uuid,
-            unnest(${categoryNames}::text[]),
-            unnest(${categoryTypes}::text[]),
-            unnest(${categorySortOrders}::int[])
-        `;
       }
 
       // 4. Build lookup maps for account/category resolution (2 queries vs N*2)
@@ -212,12 +202,8 @@ export class AtomicOperations {
 
       if (data.items.length > 0) {
         const [allAccounts, allCategories] = await Promise.all([
-          tx<Array<{ id: string; name: string }>>`
-            SELECT id, name FROM accounts WHERE budget_id = ${budgetId}
-          `,
-          tx<Array<{ id: string; name: string }>>`
-            SELECT id, name FROM categories WHERE budget_id = ${budgetId}
-          `,
+          accountRepository.findIdNamePairs(budgetId),
+          categoryRepository.findIdNamePairs(budgetId),
         ]);
 
         // Map by both id and name (case-insensitive for names)
@@ -233,15 +219,7 @@ export class AtomicOperations {
 
       // 5. Create items - bulk insert with cached lookups
       if (data.items.length > 0) {
-        const itemAccountIds: (string | null)[] = [];
-        const itemCategoryIds: (string | null)[] = [];
-        const itemNames: string[] = [];
-        const itemSchedules: string[] = [];
-        const itemTrackingModes: boolean[] = [];
-        const itemSortOrders: number[] = [];
-        const itemResolvedPositions: number[][] = [];
-
-        for (const item of data.items) {
+        const itemsToCreate = data.items.map((item) => {
           // Resolve account using cached lookup (O(1) vs O(query))
           let accountId: string | null = null;
           const accountKey = item.act || item.accountId || item.account;
@@ -262,45 +240,24 @@ export class AtomicOperations {
               null;
           }
 
-          itemAccountIds.push(accountId);
-          itemCategoryIds.push(categoryId);
-          itemNames.push(item.nm || item.name);
-          itemSchedules.push(JSON.stringify(item.sch || item.schedules || []));
-          itemTrackingModes.push(item.trk || item.trackingMode || false);
-          itemSortOrders.push(item.so || item.sortOrder || 0);
-          itemResolvedPositions.push(item.res || item.resolvedPositions || []);
-        }
+          return {
+            accountId,
+            categoryId,
+            name: item.nm || item.name,
+            schedules: JSON.stringify(item.sch || item.schedules || []),
+            trackingMode: item.trk || item.trackingMode || false,
+            sortOrder: item.so || item.sortOrder || 0,
+            resolvedPositions: item.res || item.resolvedPositions || [],
+          };
+        });
 
-        // Bulk insert all items in a single query
-        await tx`
-          INSERT INTO items (
-            budget_id, account_id, category_id, name, schedules,
-            tracking_mode, sort_order, resolved_positions
-          )
-          SELECT
-            ${budgetId}::uuid,
-            unnest(${itemAccountIds}::uuid[]),
-            unnest(${itemCategoryIds}::uuid[]),
-            unnest(${itemNames}::text[]),
-            unnest(${itemSchedules}::jsonb[]),
-            unnest(${itemTrackingModes}::boolean[]),
-            unnest(${itemSortOrders}::int[]),
-            unnest(${itemResolvedPositions}::int[][])
-        `;
+        await itemRepository.bulkCreate(budgetId, itemsToCreate);
       }
 
-      // 5. Update totals
-      await tx`
-        UPDATE budgets
-        SET
-          total_accounts = (SELECT COUNT(*) FROM accounts WHERE budget_id = ${budgetId}),
-          total_categories = (SELECT COUNT(*) FROM categories WHERE budget_id = ${budgetId}),
-          total_items = (SELECT COUNT(*) FROM items WHERE budget_id = ${budgetId}),
-          updated_at = NOW()
-        WHERE id = ${budgetId}
-      `;
+      // 6. Update totals
+      await budgetRepository.updateTotals(budgetId);
 
-      // 6. Publish composite event for SSE broadcast
+      // 7. Publish composite event for SSE broadcast
       const event = createCompositeChangeEvent(
         'created',
         {
@@ -369,25 +326,19 @@ export class AtomicOperations {
       let failed = 0;
       const errors: string[] = [];
 
-      // Batch fetch ALL change records in a single query (1 query vs N)
+      // Batch fetch ALL change records in a single query (via repository)
       const itemIds = resolutions.map((r) => r.itemId);
       const positions = resolutions.map((r) => r.position);
 
-      const allChanges = await tx`
-        SELECT
-          c.*,
-          i.name as item_name,
-          i.description as item_description,
-          i.account_id,
-          i.category_id
-        FROM item_event_changes c
-        JOIN items i ON c.item_id = i.id
-        WHERE c.budget_id = ${budgetId}
-          AND c.in_history = false
-          AND (c.item_id, c.position) IN (
-            SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
-          )
-      `;
+      const changeRepository = createItemEventChangeRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const allChanges = await changeRepository.findChangesWithItemDataRaw(
+        budgetId,
+        itemIds,
+        positions,
+      );
 
       // Build lookup map for O(1) access
       const changeMap = new Map<string, (typeof allChanges)[0]>();
@@ -586,32 +537,16 @@ export class AtomicOperations {
       const itemIdArray = allEventKeys.map((k) => k.split('|')[0]);
       const positionArray = allEventKeys.map((k) => parseInt(k.split('|')[1]));
 
-      // 1a. Batch fetch ALL change records (1 query instead of N)
-      const allChanges = await tx`
-        SELECT
-          c.*,
-          i.name as item_name,
-          i.description as item_description,
-          i.account_id,
-          i.category_id,
-          i.transfer_to_account_id,
-          i.track_actuals,
-          a.name as account_name,
-          cat.name as category_name,
-          cat.type as category_type,
-          cat.foreground_color,
-          cat.background_color,
-          cat.icon_name
-        FROM item_event_changes c
-        JOIN items i ON c.item_id = i.id
-        LEFT JOIN accounts a ON i.account_id = a.id
-        LEFT JOIN categories cat ON i.category_id = cat.id
-        WHERE c.budget_id = ${budgetId}
-          AND c.in_history = false
-          AND (c.item_id, c.position) IN (
-            SELECT unnest(${itemIdArray}::uuid[]), unnest(${positionArray}::int[])
-          )
-      `;
+      // 1a. Batch fetch ALL change records (via repository)
+      const changeRepository = createItemEventChangeRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const allChanges = await changeRepository.findChangesWithFullDetailsRaw(
+        budgetId,
+        itemIdArray,
+        positionArray,
+      );
 
       // Build lookup map for O(1) access (using '|' separator since UUIDs contain dashes)
       const changeMap = new Map<string, (typeof allChanges)[0]>();
@@ -620,65 +555,36 @@ export class AtomicOperations {
         changeMap.set(key, change);
       }
 
-      // 1b. Batch fetch ALL item data (for items without changes)
-      const allItems = await tx`
-        SELECT
-          i.id,
-          i.name,
-          i.description,
-          i.account_id,
-          i.category_id,
-          i.transfer_to_account_id,
-          i.track_actuals,
-          a.name as account_name,
-          cat.name as category_name,
-          cat.type as category_type,
-          cat.foreground_color,
-          cat.background_color,
-          cat.icon_name
-        FROM items i
-        LEFT JOIN accounts a ON i.account_id = a.id
-        LEFT JOIN categories cat ON i.category_id = cat.id
-        WHERE i.id = ANY(${allItemIds}::uuid[])
-          AND i.budget_id = ${budgetId}
-      `;
+      // 1b. Batch fetch ALL item data (for items without changes) via repository
+      const itemRepository = createItemRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+      const allItems = await itemRepository.findByIdsWithFullDetailsRaw(
+        allItemIds,
+        budgetId,
+      );
 
       const itemMap = new Map<string, (typeof allItems)[0]>();
       for (const item of allItems) {
         itemMap.set(item.id, item);
       }
 
-      // 1c. Batch fetch ALL schedule amounts (1 query instead of N)
-      const allSchedules = await tx`
-        SELECT DISTINCT ON (item_id)
-          item_id,
-          amount
-        FROM schedules
-        WHERE item_id = ANY(${allItemIds}::uuid[])
-        ORDER BY item_id, created_at ASC
-      `;
+      // 1c. Batch fetch ALL schedule amounts (1 query instead of N) via repository
+      const scheduleMap = await itemRepository.findScheduleAmountsByItemIds(allItemIds);
 
-      const scheduleMap = new Map<string, number>();
-      for (const schedule of allSchedules) {
-        scheduleMap.set(schedule.item_id, Math.abs(Number(schedule.amount)));
-      }
-
-      // 1d. Batch check ALL transaction hashes (1 query instead of N)
+      // 1d. Batch check ALL transaction hashes (1 query instead of N) via repository
+      const transactionRepository = createTransactionRepository({
+        transactionClient: tx,
+        correlationId,
+      });
       const allHashes = matches.map((m) => m.transaction.hash);
       const allHashItemIds = matches.map((m) => m.itemId);
 
-      const existingHashes = await tx`
-        SELECT item_id, hash
-        FROM transaction_hashes
-        WHERE (item_id, hash) IN (
-          SELECT unnest(${allHashItemIds}::uuid[]), unnest(${allHashes}::text[])
-        )
-      `;
-
-      const existingHashSet = new Set<string>();
-      for (const row of existingHashes) {
-        existingHashSet.add(`${row.item_id}-${row.hash}`);
-      }
+      const existingHashSet = await transactionRepository.findExistingHashes(
+        allHashItemIds,
+        allHashes,
+      );
 
       // ============================================================
       // BATCH PHASE 2: Insert all transactions (1 multi-value INSERT)
@@ -699,6 +605,16 @@ export class AtomicOperations {
           continue;
         }
 
+        // Security check: Verify item belongs to this budget before inserting
+        // Items were fetched with budget_id filter - if not in map, item doesn't belong to this budget
+        const eventKey = `${match.itemId}|${match.eventPos}`;
+        const hasChange = changeMap.has(eventKey);
+        const hasItem = itemMap.has(match.itemId);
+        if (!hasChange && !hasItem) {
+          console.warn(`>>> [BULK-RESOLVE] SECURITY: Skipping item ${match.itemId} - not in budget ${budgetId}`);
+          continue;
+        }
+
         // Add to batch arrays
         txItemIds.push(match.itemId);
         txPositions.push(match.eventPos);
@@ -712,31 +628,26 @@ export class AtomicOperations {
         transactionsAddedCount++;
       }
 
-      // 2a. Batch insert all transactions
+      // 2a. Batch insert all transactions via repository
+      // Include budget_id for partition routing (required after transactions table partitioning)
       if (txItemIds.length > 0) {
-        await tx`
-          INSERT INTO transactions (
-            item_id, position, amount, date, description, source, hash
-          )
-          SELECT
-            unnest(${txItemIds}::uuid[]),
-            unnest(${txPositions}::int[]),
-            unnest(${txAmounts}::numeric[]),
-            unnest(${txDates}::date[]),
-            unnest(${txDescriptions}::text[]),
-            'bank-reconciled',
-            unnest(${txHashes}::text[])
-        `;
+        const transactionsToInsert = txItemIds.map((itemId, i) => ({
+          itemId,
+          position: txPositions[i],
+          amount: txAmounts[i],
+          date: txDates[i],
+          description: txDescriptions[i],
+          hash: txHashes[i],
+        }));
+        await transactionRepository.bulkInsert(budgetId, transactionsToInsert);
 
-        // 2b. Batch insert all hashes
-        await tx`
-          INSERT INTO transaction_hashes (item_id, hash, processed_date)
-          SELECT
-            unnest(${txItemIds}::uuid[]),
-            unnest(${txHashes}::text[]),
-            unnest(${txDates}::date[])
-          ON CONFLICT (item_id, hash) DO NOTHING
-        `;
+        // 2b. Batch insert all hashes via repository
+        const hashesToInsert = txItemIds.map((itemId, i) => ({
+          itemId,
+          hash: txHashes[i],
+          date: txDates[i],
+        }));
+        await transactionRepository.bulkInsertHashes(hashesToInsert);
 
         // 2c. Create change records for tracking items that don't have one
         // This ensures transactions are visible in the UI (frontend joins transactions via item_event_changes)
@@ -760,20 +671,15 @@ export class AtomicOperations {
           }
         }
 
-        // Batch insert minimal change records for tracking items
+        // Batch insert minimal change records for tracking items (via repository)
         if (trackingEventsNeedingChanges.length > 0) {
-          const changeItemIds = trackingEventsNeedingChanges.map((e) => e.itemId);
-          const changePositions = trackingEventsNeedingChanges.map((e) => e.pos);
-
-          await tx`
-            INSERT INTO item_event_changes (budget_id, item_id, position, in_history)
-            SELECT
-              ${budgetId},
-              unnest(${changeItemIds}::uuid[]),
-              unnest(${changePositions}::int[]),
-              false
-            ON CONFLICT (item_id, position) WHERE in_history = false DO NOTHING
-          `;
+          await changeRepository.bulkCreateMinimal(
+            budgetId,
+            trackingEventsNeedingChanges.map((e) => ({
+              itemId: e.itemId,
+              position: e.pos,
+            })),
+          );
 
           console.log(
             `[Bulk Resolution] [${correlationId}] Created ${trackingEventsNeedingChanges.length} change records for tracking items`,
@@ -782,27 +688,14 @@ export class AtomicOperations {
       }
 
       // ============================================================
-      // BATCH PHASE 3: Calculate all transaction sums (1 query)
+      // BATCH PHASE 3: Calculate all transaction sums (1 query) via repository
       // ============================================================
 
-      const txSums = await tx`
-        SELECT
-          item_id,
-          position,
-          COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_spent
-        FROM transactions
-        WHERE (item_id, position) IN (
-          SELECT unnest(${itemIdArray}::uuid[]), unnest(${positionArray}::int[])
-        )
-          AND in_history = false
-        GROUP BY item_id, position
-      `;
-
-      const txSumMap = new Map<string, number>();
-      for (const row of txSums) {
-        const key = `${row.item_id}|${row.position}`;
-        txSumMap.set(key, row.total_spent);
-      }
+      const txSumMap = await transactionRepository.getSumsByItemPositions(
+        budgetId,
+        itemIdArray,
+        positionArray,
+      );
 
       // ============================================================
       // PHASE 4: Process each event using cached data
@@ -984,7 +877,7 @@ export class AtomicOperations {
           {
             action: 'batch-resolve',
             primaryEntityId: budgetId,
-            description: `Bulk resolved ${resolvedCount} events from ${transactionsAddedCount} transactions`,
+            description: `Bulk resolved ${resolvedCount} events from ${transactionsAddedCount} transactions`, // sql-injection-ignore: log message, not SQL
           },
           sseUserId,
           budgetId,

@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { waitForModalInteractive } from '../../utils/test-helpers';
 
 test.describe('XSS Prevention', () => {
   test('should escape HTML in budget name input', async ({ authedPage }) => {
@@ -29,10 +30,7 @@ test.describe('XSS Prevention', () => {
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(modal).toBeVisible({ timeout: 10000 });
-
-    // Wait for modal to be fully interactive
-    await authedPage.waitForTimeout(500);
+    await waitForModalInteractive(modal);
 
     // Try XSS in budget name with unique suffix
     const xssBudgetName = `<script>alert("XSS")</script>Budget${Date.now()}`;

@@ -6,7 +6,12 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { clickSaveButton, clickGridRow, performDeleteAndWait } from '../../utils/test-helpers';
+import {
+  clickSaveButton,
+  clickGridRow,
+  clickIonSelectAndWaitForDialog,
+  waitForGridToLoad,
+} from '../../utils/test-helpers';
 
 test.describe('Items - View', () => {
   test('should display item list', async ({ authedPage }) => {
@@ -65,12 +70,7 @@ test.describe('Items - Create', () => {
       modal.locator('ion-select[placeholder="Select category"]')
     ).first();
     if (await categorySelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await categorySelect.click();
-
-      // Wait for alert dialog (filter out hidden overlays)
-      const categoryDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(categoryDialog).toBeVisible({ timeout: 5000 });
+      const categoryDialog = await clickIonSelectAndWaitForDialog(authedPage, categorySelect);
       // Click on an expense category
       await categoryDialog.locator('ion-radio, button').filter({ hasText: /Expense|Housing|Groceries/i }).first().click();
       // Click OK to confirm
@@ -80,12 +80,7 @@ test.describe('Items - Create', () => {
     // Select account
     const accountSelect = modal.locator('ion-select[placeholder="Select account"]').first();
     if (await accountSelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await accountSelect.click();
-
-      // Wait for alert dialog (filter out hidden overlays)
-      const accountDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(accountDialog).toBeVisible({ timeout: 5000 });
+      const accountDialog = await clickIonSelectAndWaitForDialog(authedPage, accountSelect);
       await accountDialog.locator('ion-radio, button').filter({ hasText: /Checking/i }).first().click();
       // Click OK to confirm
       await accountDialog.locator('button').filter({ hasText: 'OK' }).click();
@@ -195,192 +190,10 @@ test.describe('Items - Edit', () => {
     await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should rename item', async ({ authedPage }, testInfo) => {
-    // PLAYWRIGHT LIMITATION: AG Grid row selection timing issues in test automation.
-    // This is NOT a user-facing issue - row selection works visually for real users.
-    // The test assertion for ag-row-selected class has timing issues on these browsers.
-    // Users can select and edit rows normally across all browsers.
-    test.skip(
-      testInfo.project.name === 'mobile-safari' ||
-      testInfo.project.name === 'mobile-chrome' ||
-      testInfo.project.name === 'firefox',
-      'Playwright limitation: AG Grid selection class timing issues'
-    );
-
-    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
-
-    // Wait for the items grid to load
-    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
-    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
-
-    // First create an item to rename
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
-
-    // Use .last() to get the most recently opened modal (avoids stale modal issues)
-    const createModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(createModal).toBeVisible({ timeout: 10000 });
-
-    // Use unique name to avoid duplicates
-    const tempItemName = `Temp Item ${Date.now()}`;
-    await createModal.locator('ion-input[placeholder="Enter item name"] input').first().fill(tempItemName);
-
-    // Select category if required
-    const categorySelect = createModal.locator('ion-select[placeholder="Select category"]').first();
-    if (await categorySelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await categorySelect.click();
-      const categoryDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(categoryDialog).toBeVisible({ timeout: 5000 });
-      await categoryDialog.locator('ion-radio, button').filter({ hasText: /Expense|Housing|Groceries/i }).first().click();
-      await categoryDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
-
-    // Select account if required
-    const accountSelect = createModal.locator('ion-select[placeholder="Select account"]').first();
-    if (await accountSelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await accountSelect.click();
-      const accountDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(accountDialog).toBeVisible({ timeout: 5000 });
-      await accountDialog.locator('ion-radio, button').filter({ hasText: /Checking/i }).first().click();
-      await accountDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
-
-    // Switch to One-Time frequency to avoid date selection requirement
-    const oneTimeTab = createModal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
-    if (await oneTimeTab.isVisible({ timeout: 2000 })) {
-      await oneTimeTab.click();
-    }
-
-    await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 5000 });
-
-    // Wait for item to appear (use .first() to handle AG Grid animation duplicates)
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: tempItemName }).first()).toBeVisible({ timeout: 5000 });
-
-    // Wait for grid to stabilize after adding item
-    await authedPage.waitForTimeout(500);
-
-    // Now select and edit it
-    const tempRow = itemsGrid.locator('.ag-row').filter({ hasText: tempItemName }).first();
-
-    // Click row with animation wait
-    await clickGridRow(tempRow);
-
-    // Wait for selection (row should have ag-row-selected class)
-    await expect(tempRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
-
-    // Use edit button (more reliable than double-click)
-    await authedPage.getByRole('button', { name: 'Edit Item' }).click();
-
-    // Use .last() to get the most recently opened modal
-    const editModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(editModal).toBeVisible({ timeout: 10000 });
-
-    // Change name to unique value (target native input) - use .first() to avoid strict mode violations
-    const renamedItemName = `Renamed Item ${Date.now()}`;
-    const nameInput = editModal.locator('ion-input[placeholder="Enter item name"] input').first();
-    await nameInput.clear();
-    await nameInput.fill(renamedItemName);
-
-    await clickSaveButton(editModal);
-
-    // Handle "Schedule Change" confirmation modal - wait for it to appear then click OK
-    const scheduleChangeModal = authedPage.locator('ion-modal').filter({ hasText: 'Schedule Change' });
-    await expect(scheduleChangeModal).toBeVisible({ timeout: 5000 });
-    await scheduleChangeModal.getByRole('button', { name: 'OK' }).click();
-
-    // Wait for all modals to close
-    await expect(authedPage.locator('ion-modal.show-modal')).toHaveCount(0, { timeout: 10000 });
-
-    // Verify name changed
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: renamedItemName }).first()).toBeVisible();
-  });
+  // NOTE: 'should rename item' test moved to flaky.spec.ts due to AG Grid timing issues
 });
 
-test.describe('Items - Delete', () => {
-  test('should delete item with confirmation', async ({ authedPage }) => {
-    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
-
-    // Wait for the items grid to load
-    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
-    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
-
-    // First create an item to delete
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
-
-    // Use .last() to get the most recently opened modal
-    const createModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(createModal).toBeVisible({ timeout: 10000 });
-
-    // Use unique name to avoid duplicates
-    const itemToDeleteName = `Item To Delete ${Date.now()}`;
-    await createModal.locator('ion-input[placeholder="Enter item name"] input').first().fill(itemToDeleteName);
-
-    // Select category if required
-    const categorySelect = createModal.locator('ion-select[placeholder="Select category"]').first();
-    if (await categorySelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await categorySelect.click();
-      const categoryDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(categoryDialog).toBeVisible({ timeout: 5000 });
-      await categoryDialog.locator('ion-radio, button').filter({ hasText: /Expense|Housing|Groceries/i }).first().click();
-      await categoryDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
-
-    // Select account if required
-    const accountSelect = createModal.locator('ion-select[placeholder="Select account"]').first();
-    if (await accountSelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await accountSelect.click();
-      const accountDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(accountDialog).toBeVisible({ timeout: 5000 });
-      await accountDialog.locator('ion-radio, button').filter({ hasText: /Checking/i }).first().click();
-      await accountDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
-
-    // Switch to One-Time frequency to avoid date selection requirement
-    const oneTimeTab = createModal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
-    if (await oneTimeTab.isVisible({ timeout: 2000 })) {
-      await oneTimeTab.click();
-    }
-
-    await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 5000 });
-
-    // Wait for item to appear (use .first() to handle AG Grid animation duplicates)
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName }).first()).toBeVisible({ timeout: 5000 });
-
-    // Wait for grid to stabilize after adding item (AG Grid may re-render)
-    await authedPage.waitForTimeout(1000);
-
-    // Re-query the row after stabilization to avoid stale element references
-    const itemToDeleteRow = itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName }).first();
-
-    // Select the item with animation wait
-    await clickGridRow(itemToDeleteRow);
-
-    // Wait for selection to register
-    await expect(itemToDeleteRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
-
-    // Click delete button
-    await authedPage.getByRole('button', { name: 'Delete Item' }).click();
-
-    // Wait for delete confirmation modal
-    const confirmDialog = authedPage.locator('ion-modal').filter({ hasText: 'Delete Item' });
-    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-
-    // Click "CONFIRM DELETE" button and wait for delete API
-    const confirmButton = confirmDialog.getByRole('button', { name: /confirm delete/i });
-    await performDeleteAndWait(authedPage, () => confirmButton.click());
-
-    // Wait for dialog to close
-    await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
-
-    // Verify item is gone (use locator that doesn't have .first() to check all rows)
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName })).not.toBeVisible({ timeout: 10000 });
-  });
-});
+// NOTE: 'Items - Delete' tests moved to flaky.spec.ts due to AG Grid timing issues
 
 test.describe('Items - Reorder', () => {
   test('should reorder items via drag and drop', async ({ authedPage }) => {

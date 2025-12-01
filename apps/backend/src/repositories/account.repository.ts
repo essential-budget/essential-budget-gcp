@@ -283,6 +283,54 @@ export class AccountRepository extends BaseRepository<Account> {
 
     return shares.map(s => s.firebase_uid);
   }
+
+  // ============================================================================
+  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
+  // ============================================================================
+
+  /**
+   * Bulk create accounts for restore operations
+   * Does not emit SSE events - caller handles event publishing
+   */
+  async bulkCreate(
+    budgetId: string,
+    accounts: Array<{
+      name: string;
+      type: string;
+      balance: number;
+      sortOrder: number;
+    }>,
+  ): Promise<void> {
+    if (accounts.length === 0) return;
+
+    const names = accounts.map((a) => a.name);
+    const types = accounts.map((a) => a.type);
+    const balances = accounts.map((a) => a.balance);
+    const sortOrders = accounts.map((a) => a.sortOrder);
+
+    // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
+    await this.sqlClient`
+      INSERT INTO accounts (budget_id, name, type, balance, sort_order)
+      SELECT
+        ${budgetId}::uuid,
+        unnest(${names}::text[]),
+        unnest(${types}::text[]),
+        unnest(${balances}::numeric[]),
+        unnest(${sortOrders}::int[])
+    `;
+  }
+
+  /**
+   * Find all accounts in a budget with just id and name
+   * Used for building lookup maps during restore
+   */
+  async findIdNamePairs(
+    budgetId: string,
+  ): Promise<Array<{ id: string; name: string }>> {
+    return await this.sqlClient<Array<{ id: string; name: string }>>`
+      SELECT id, name FROM accounts WHERE budget_id = ${budgetId}
+    `;
+  }
 }
 
 // Factory function to create repository with options

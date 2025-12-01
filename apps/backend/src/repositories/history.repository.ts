@@ -197,7 +197,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             t.source
           FROM transactions t
           INNER JOIN history h ON t.history_id = h.id
-          WHERE t.history_id = ANY(${historyIds})
+          WHERE t.budget_id = ${budgetId}
+            AND t.history_id = ANY(${historyIds})
             AND t.in_history = true
             AND h.budget_id = ${budgetId}
           ORDER BY t.date ASC, t.position ASC
@@ -304,7 +305,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           t.source
         FROM transactions t
         INNER JOIN history h ON t.history_id = h.id
-        WHERE t.history_id = ANY(${historyIds})
+        WHERE t.budget_id = ${budgetId}
+          AND t.history_id = ANY(${historyIds})
           AND t.in_history = true
           AND h.budget_id = ${budgetId}
         ORDER BY t.date ASC, t.position ASC
@@ -1180,7 +1182,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         if (reverseBalance && history.account_id) {
           // First, get archived transactions to determine the actual amounts
           const historyTransactions = await this.sqlClient`
-            SELECT amount, source FROM transactions WHERE history_id = ${historyId} AND in_history = true
+            SELECT amount, source FROM transactions
+            WHERE budget_id = ${budgetId}
+              AND history_id = ${historyId}
+              AND in_history = true
           `;
 
           if (history.category_type === 'T') {
@@ -1320,7 +1325,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         const bankReconciledWithHashes = await this.sqlClient`
           SELECT hash
           FROM transactions
-          WHERE history_id = ${historyId}
+          WHERE budget_id = ${budgetId}
+            AND history_id = ${historyId}
             AND in_history = true
             AND source = 'bank-reconciled'
             AND hash IS NOT NULL
@@ -1368,7 +1374,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           const legacyBankReconciled = await this.sqlClient`
             SELECT COUNT(*)::INTEGER as count
             FROM transactions
-            WHERE history_id = ${historyId}
+            WHERE budget_id = ${budgetId}
+              AND history_id = ${historyId}
               AND in_history = true
               AND source = 'bank-reconciled'
               AND hash IS NULL
@@ -1393,7 +1400,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const archivedTransactions = await this.sqlClient`
         SELECT item_id, position, amount, date, description, source, hash
         FROM transactions
-        WHERE history_id = ${historyId} AND in_history = true
+        WHERE budget_id = ${budgetId}
+          AND history_id = ${historyId}
+          AND in_history = true
       `;
 
       console.log(`>>> [HISTORY-UNDO] Found ${archivedTransactions.length} archived transactions to restore`);
@@ -1415,7 +1424,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         await this.sqlClient`
           UPDATE transactions
           SET in_history = false, history_id = NULL
-          WHERE history_id = ${historyId} AND in_history = true
+          WHERE budget_id = ${budgetId}
+            AND history_id = ${historyId}
+            AND in_history = true
         `;
 
         console.log('[HISTORY UNDO] Transactions restored successfully');

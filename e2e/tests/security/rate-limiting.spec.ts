@@ -60,9 +60,6 @@ test.describe('Rate Limiting', () => {
       // Don't wait for full load - just navigate rapidly
     }
 
-    // Wait a moment then verify app is still functional
-    await authedPage.waitForTimeout(1000);
-
     // App should still be functional - navigate back to accounts
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
     await authedPage.waitForLoadState('domcontentloaded');

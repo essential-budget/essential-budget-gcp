@@ -410,26 +410,23 @@ describe('Transaction Matching & History Undo', () => {
 
   describe('Scenario 4: Undo Blocked - Item Deleted', () => {
     /**
-     * Note: The current schema design has CASCADE delete from items to history.
-     * This means when an item is deleted, its history records are also deleted.
-     * Therefore, this scenario (item deleted but history exists) cannot actually
-     * happen in the production system with the current schema.
+     * Note: After database partitioning (migration 016), the history table uses
+     * application-level integrity instead of CASCADE deletes. The partitioned
+     * history table cannot have FK constraints that reference non-partitioned tables.
      *
-     * However, the undoHistoryItem code DOES have a check for this case (lines 1104-1115
-     * in history.repository.ts), which would block undo if an item was somehow removed
-     * but history remained.
+     * The undoHistoryItem code has a check for this case (history.repository.ts)
+     * which blocks undo if an item was deleted but history remains.
      *
-     * We verify the check exists by examining the code, but we cannot create a test
-     * case for it due to the foreign key constraint.
+     * This test verifies that the application-level check works correctly.
      */
-    test('Schema design prevents orphaned history records (CASCADE delete)', async () => {
-      console.log('🧪 Scenario 4: Verifying schema prevents orphaned history...');
+    test('Application prevents undo when item is deleted (orphaned history)', async () => {
+      console.log('🧪 Scenario 4: Verifying application blocks undo for orphaned history...');
 
-      // Create and delete an item to verify CASCADE behavior
+      // Create an item and history record
       const tempItemId = randomUUID();
       await sql`
         INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
-        VALUES (${tempItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Temp Cascade Item', true, 20)
+        VALUES (${tempItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Temp Orphan Item', true, 20)
       `;
 
       const tempHistoryId = randomUUID();
@@ -437,26 +434,41 @@ describe('Transaction Matching & History Undo', () => {
         INSERT INTO history (id, budget_id, item_id, position, status, due_date, name, amount, category_id, category_type, category_name)
         VALUES (
           ${tempHistoryId}, ${testBudgetId}, ${tempItemId}, 1, 'R', ${new Date()},
-          'Cascade Test History', 3000, ${testCategoryId}, 'E', 'Groceries'
+          'Orphan Test History', 3000, ${testCategoryId}, 'E', 'Groceries'
         )
       `;
 
       // Verify history exists
-      const historyBefore = await sql`SELECT id FROM history WHERE id = ${tempHistoryId}`;
+      const historyBefore = await sql`SELECT id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyBefore.length).toBe(1);
       console.log('   History record created');
 
-      // Delete the item - CASCADE should delete history
+      // Delete the item (with partitioned tables, history is NOT cascade deleted)
       await sql`DELETE FROM items WHERE id = ${tempItemId}`;
 
-      // Verify history was CASCADE deleted
-      const historyAfter = await sql`SELECT id FROM history WHERE id = ${tempHistoryId}`;
-      expect(historyAfter.length).toBe(0);
-      console.log('✅ History CASCADE deleted when item deleted (schema enforced)');
+      // Verify history still exists (orphaned - no cascade with partitioned tables)
+      const historyAfter = await sql`SELECT id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+      expect(historyAfter.length).toBe(1);
+      console.log('   History record is orphaned (item deleted, history remains)');
 
-      // The code check in history.repository.ts lines 1104-1115 exists as defense-in-depth
-      // but cannot be triggered with the current schema design
-      console.log('✅ Code check exists for "item deleted" case (defense-in-depth)');
+      // Try to undo - should fail because item doesn't exist
+      // The application-level check in history.repository.ts should block this
+      const historyRepo = createHistoryRepository();
+      let undoError: Error | null = null;
+      try {
+        await historyRepo.undoHistoryItem(testUserId, testBudgetId, tempHistoryId);
+      } catch (error) {
+        undoError = error as Error;
+      }
+
+      // Undo should throw an error because item has been deleted
+      expect(undoError).not.toBeNull();
+      expect(undoError!.message).toContain('budget item has been deleted');
+      console.log(`✅ Undo blocked: ${undoError!.message}`);
+
+      // Clean up orphaned history record
+      await sql`DELETE FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+      console.log('✅ Cleaned up orphaned history record');
     });
   });
 

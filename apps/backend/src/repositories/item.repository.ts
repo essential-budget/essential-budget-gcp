@@ -1430,6 +1430,59 @@ export class ItemRepository extends BaseRepository<Item> {
     return result;
   }
 
+  // ============================================================================
+  // RAW DATA METHODS (for AtomicOperations service - returns DB format, not frontend format)
+  // ============================================================================
+
+  /**
+   * Find items by IDs with full details (account, category) in raw DB format
+   * Used by AtomicOperations.bulkResolveTransactions for items without change records
+   */
+  async findByIdsWithFullDetailsRaw(
+    itemIds: string[],
+    budgetId: string,
+  ): Promise<
+    Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      account_id: string | null;
+      category_id: string | null;
+      transfer_to_account_id: string | null;
+      track_actuals: boolean;
+      account_name: string | null;
+      category_name: string | null;
+      category_type: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      icon_name: string | null;
+    }>
+  > {
+    if (itemIds.length === 0) return [];
+
+    return await this.sqlClient`
+      SELECT
+        i.id,
+        i.name,
+        i.description,
+        i.account_id,
+        i.category_id,
+        i.transfer_to_account_id,
+        i.track_actuals,
+        a.name as account_name,
+        cat.name as category_name,
+        cat.type as category_type,
+        cat.foreground_color,
+        cat.background_color,
+        cat.icon_name
+      FROM items i
+      LEFT JOIN accounts a ON i.account_id = a.id
+      LEFT JOIN categories cat ON i.category_id = cat.id
+      WHERE i.id = ANY(${itemIds}::uuid[])
+        AND i.budget_id = ${budgetId}
+    `;
+  }
+
   /**
    * Get list of user IDs that have access to a budget (for event distribution)
    */
@@ -1445,6 +1498,81 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
 
     return shares.map((s) => s.firebase_uid);
+  }
+
+  // ============================================================================
+  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
+  // ============================================================================
+
+  /**
+   * Bulk create items for restore operations
+   * Does not emit SSE events - caller handles event publishing
+   */
+  async bulkCreate(
+    budgetId: string,
+    items: Array<{
+      accountId: string | null;
+      categoryId: string | null;
+      name: string;
+      schedules: string; // JSON string
+      trackingMode: boolean;
+      sortOrder: number;
+      resolvedPositions: number[];
+    }>,
+  ): Promise<void> {
+    if (items.length === 0) return;
+
+    const accountIds = items.map((i) => i.accountId);
+    const categoryIds = items.map((i) => i.categoryId);
+    const names = items.map((i) => i.name);
+    const schedules = items.map((i) => i.schedules);
+    const trackingModes = items.map((i) => i.trackingMode);
+    const sortOrders = items.map((i) => i.sortOrder);
+    const resolvedPositions = items.map((i) => i.resolvedPositions);
+
+    // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
+    await this.sqlClient`
+      INSERT INTO items (
+        budget_id, account_id, category_id, name, schedules,
+        tracking_mode, sort_order, resolved_positions
+      )
+      SELECT
+        ${budgetId}::uuid,
+        unnest(${accountIds}::uuid[]),
+        unnest(${categoryIds}::uuid[]),
+        unnest(${names}::text[]),
+        unnest(${schedules}::jsonb[]),
+        unnest(${trackingModes}::boolean[]),
+        unnest(${sortOrders}::int[]),
+        unnest(${resolvedPositions}::int[][])
+    `;
+  }
+
+  /**
+   * Find schedule amounts for multiple items
+   * Returns the first schedule amount for each item (used for tracking item resolution)
+   */
+  async findScheduleAmountsByItemIds(
+    itemIds: string[],
+  ): Promise<Map<string, number>> {
+    if (itemIds.length === 0) return new Map();
+
+    const schedules = await this.sqlClient<
+      Array<{ item_id: string; amount: string }>
+    >`
+      SELECT DISTINCT ON (item_id)
+        item_id,
+        amount
+      FROM schedules
+      WHERE item_id = ANY(${itemIds}::uuid[])
+      ORDER BY item_id, created_at ASC
+    `;
+
+    const scheduleMap = new Map<string, number>();
+    for (const schedule of schedules) {
+      scheduleMap.set(schedule.item_id, Math.abs(Number(schedule.amount)));
+    }
+    return scheduleMap;
   }
 }
 

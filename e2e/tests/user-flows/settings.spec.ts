@@ -35,16 +35,16 @@ test.describe('Settings - User Interface', () => {
     if (await darkModeButton.isVisible({ timeout: 5000 })) {
       await darkModeButton.click();
 
-      // Wait for theme change
-      await authedPage.waitForTimeout(500);
-
-      // Toggle back
+      // Wait for theme toggle button to change (indicates theme applied)
       const lightModeButton = authedPage.locator('ion-button[aria-label="Switch to Light Mode"]').or(
         authedPage.locator('ion-button').filter({ hasText: /light/i })
       ).first();
 
-      if (await lightModeButton.isVisible({ timeout: 2000 })) {
+      if (await lightModeButton.isVisible({ timeout: 5000 })) {
+        // Toggle back
         await lightModeButton.click();
+        // Wait for original button to reappear
+        await expect(darkModeButton).toBeVisible({ timeout: 5000 });
       }
     }
   });

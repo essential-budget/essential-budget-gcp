@@ -1213,6 +1213,53 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     return !!deleted;
   }
+
+  // ============================================================================
+  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
+  // ============================================================================
+
+  /**
+   * Create a budget for restore operations
+   * Does not emit SSE events - caller handles event publishing
+   * Returns the created budget ID
+   */
+  async createForRestore(
+    userId: string,
+    data: {
+      name: string;
+      currency: string;
+      sortOrder: number;
+    },
+  ): Promise<string> {
+    const [result] = await this.sqlClient<Array<{ id: string }>>`
+      INSERT INTO budgets (
+        user_id, name, currency, sort_order
+      ) VALUES (
+        ${userId},
+        ${data.name},
+        ${data.currency},
+        ${data.sortOrder}
+      )
+      RETURNING id
+    `;
+    return result.id;
+  }
+
+  /**
+   * Update budget entity counts
+   * Used after bulk operations to sync totals
+   */
+  async updateTotals(budgetId: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE budgets
+      SET
+        total_accounts = (SELECT COUNT(*) FROM accounts WHERE budget_id = ${budgetId}),
+        total_categories = (SELECT COUNT(*) FROM categories WHERE budget_id = ${budgetId}),
+        total_items = (SELECT COUNT(*) FROM items WHERE budget_id = ${budgetId}),
+        updated_at = NOW()
+      WHERE id = ${budgetId}
+    `;
+  }
 }
 
 // Export singleton instance for backend use (deprecated - use factory function instead)

@@ -434,6 +434,51 @@ export class CategoryRepository extends BaseRepository<Category> {
 
     return shares.map(s => s.firebase_uid);
   }
+
+  // ============================================================================
+  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
+  // ============================================================================
+
+  /**
+   * Bulk create categories for restore operations
+   * Does not emit SSE events - caller handles event publishing
+   */
+  async bulkCreate(
+    budgetId: string,
+    categories: Array<{
+      name: string;
+      type: string;
+      sortOrder: number;
+    }>,
+  ): Promise<void> {
+    if (categories.length === 0) return;
+
+    const names = categories.map((c) => c.name);
+    const types = categories.map((c) => c.type);
+    const sortOrders = categories.map((c) => c.sortOrder);
+
+    // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
+    await this.sqlClient`
+      INSERT INTO categories (budget_id, name, type, sort_order)
+      SELECT
+        ${budgetId}::uuid,
+        unnest(${names}::text[]),
+        unnest(${types}::text[]),
+        unnest(${sortOrders}::int[])
+    `;
+  }
+
+  /**
+   * Find all categories in a budget with just id and name
+   * Used for building lookup maps during restore
+   */
+  async findIdNamePairs(
+    budgetId: string,
+  ): Promise<Array<{ id: string; name: string }>> {
+    return await this.sqlClient<Array<{ id: string; name: string }>>`
+      SELECT id, name FROM categories WHERE budget_id = ${budgetId}
+    `;
+  }
 }
 
 // Export singleton instance

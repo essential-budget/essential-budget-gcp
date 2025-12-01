@@ -316,7 +316,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ${change.pdOn ?? null},
           false
         )
-        ON CONFLICT (item_id, position) DO UPDATE SET
+        ON CONFLICT (item_id, position, in_history, budget_id) DO UPDATE SET
           name = EXCLUDED.name,
           description = EXCLUDED.description,
           category_id = EXCLUDED.category_id,
@@ -570,6 +570,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     await this.sqlClient`
       INSERT INTO transactions (
+        budget_id,
         item_id,
         position,
         amount,
@@ -577,6 +578,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         description,
         source
       ) VALUES (
+        ${budgetId},
         ${change.itemId},
         ${change.pos},
         ${transaction.amount},
@@ -631,10 +633,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Insert new transactions into the normalized transactions table
       // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
+      // Include budget_id for partition routing (required after transactions table partitioning)
       if (transactions.length > 0) {
         await tx`
           INSERT INTO transactions ${tx(
             transactions.map((t) => ({
+              budget_id: budgetId,
               item_id: changeRecord.itemId,
               position: changeRecord.pos,
               amount: t.amount,
@@ -820,7 +824,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             ${change.pdOn ?? null},
             false
           )
-          ON CONFLICT (item_id, position) DO UPDATE SET
+          ON CONFLICT (item_id, position, in_history, budget_id) DO UPDATE SET
             name = EXCLUDED.name,
             description = EXCLUDED.description,
             category_id = EXCLUDED.category_id,
@@ -899,6 +903,189 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     await this.publishEvent(bulkPayload);
 
     return results;
+  }
+
+  // ============================================================================
+  // RAW DATA METHODS (for AtomicOperations service - returns DB format, not frontend format)
+  // ============================================================================
+
+  /**
+   * Database row type for change with item data
+   * Used by AtomicOperations for resolution logic
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private get ChangeWithItemDataType(): any {
+    return {} as {
+      id: string;
+      budget_id: string;
+      item_id: string;
+      position: number;
+      name: string | null;
+      description: string | null;
+      category_id: string | null;
+      account_id: string | null;
+      transfer_to_account_id: string | null;
+      sort_order: number | null;
+      amount: number | null;
+      status: string | null;
+      pay_on_date: Date | null;
+      paid_date: Date | null;
+      in_history: boolean;
+      item_name: string;
+      item_description: string | null;
+    };
+  }
+
+  /**
+   * Find a single change record with joined item data (raw DB format)
+   * Used by AtomicOperations.resolveItemEvent
+   */
+  async findChangeWithItemDataRaw(
+    itemId: string,
+    position: number,
+    budgetId: string,
+  ): Promise<typeof this.ChangeWithItemDataType | null> {
+    const [result] = await this.sqlClient`
+      SELECT
+        c.*,
+        i.name as item_name,
+        i.description as item_description,
+        i.account_id,
+        i.category_id
+      FROM item_event_changes c
+      JOIN items i ON c.item_id = i.id
+      WHERE c.item_id = ${itemId}
+        AND c.position = ${position}
+        AND c.budget_id = ${budgetId}
+    `;
+
+    return result || null;
+  }
+
+  /**
+   * Find multiple change records with joined item data (raw DB format)
+   * Used by AtomicOperations.batchResolve
+   */
+  async findChangesWithItemDataRaw(
+    budgetId: string,
+    itemIds: string[],
+    positions: number[],
+  ): Promise<Array<typeof this.ChangeWithItemDataType>> {
+    if (itemIds.length === 0) return [];
+
+    return await this.sqlClient`
+      SELECT
+        c.*,
+        i.name as item_name,
+        i.description as item_description,
+        i.account_id,
+        i.category_id
+      FROM item_event_changes c
+      JOIN items i ON c.item_id = i.id
+      WHERE c.budget_id = ${budgetId}
+        AND c.in_history = false
+        AND (c.item_id, c.position) IN (
+          SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
+        )
+    `;
+  }
+
+  /**
+   * Database row type for change with full details (item, account, category)
+   * Used by AtomicOperations for bulk transaction resolution
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private get ChangeWithFullDetailsType(): any {
+    return {} as {
+      id: string;
+      budget_id: string;
+      item_id: string;
+      position: number;
+      name: string | null;
+      description: string | null;
+      category_id: string | null;
+      account_id: string | null;
+      transfer_to_account_id: string | null;
+      sort_order: number | null;
+      amount: number | null;
+      amt: number | null; // Alias for amount
+      status: string | null;
+      pay_on_date: Date | null;
+      paid_date: Date | null;
+      in_history: boolean;
+      item_name: string;
+      item_description: string | null;
+      track_actuals: boolean;
+      account_name: string | null;
+      category_name: string | null;
+      category_type: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      icon_name: string | null;
+    };
+  }
+
+  /**
+   * Find change records with full details (item, account, category) in raw DB format
+   * Used by AtomicOperations.bulkResolveTransactions
+   */
+  async findChangesWithFullDetailsRaw(
+    budgetId: string,
+    itemIds: string[],
+    positions: number[],
+  ): Promise<Array<typeof this.ChangeWithFullDetailsType>> {
+    if (itemIds.length === 0) return [];
+
+    return await this.sqlClient`
+      SELECT
+        c.*,
+        i.name as item_name,
+        i.description as item_description,
+        i.account_id,
+        i.category_id,
+        i.transfer_to_account_id,
+        i.track_actuals,
+        a.name as account_name,
+        cat.name as category_name,
+        cat.type as category_type,
+        cat.foreground_color,
+        cat.background_color,
+        cat.icon_name
+      FROM item_event_changes c
+      JOIN items i ON c.item_id = i.id
+      LEFT JOIN accounts a ON i.account_id = a.id
+      LEFT JOIN categories cat ON i.category_id = cat.id
+      WHERE c.budget_id = ${budgetId}
+        AND c.in_history = false
+        AND (c.item_id, c.position) IN (
+          SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
+        )
+    `;
+  }
+
+  /**
+   * Bulk create minimal change records (just budget_id, item_id, position, in_history)
+   * Used by AtomicOperations.bulkResolveTransactions for tracking items without existing changes
+   */
+  async bulkCreateMinimal(
+    budgetId: string,
+    changes: Array<{ itemId: string; position: number }>,
+  ): Promise<void> {
+    if (changes.length === 0) return;
+
+    const itemIds = changes.map((c) => c.itemId);
+    const positions = changes.map((c) => c.position);
+
+    // row-security-ignore: INSERT uses budgetId parameter for budget_id column
+    await this.sqlClient`
+      INSERT INTO item_event_changes (budget_id, item_id, position, in_history)
+      SELECT
+        ${budgetId},
+        unnest(${itemIds}::uuid[]),
+        unnest(${positions}::int[]),
+        false
+      ON CONFLICT (item_id, position, in_history, budget_id) DO NOTHING
+    `;
   }
 
   /**

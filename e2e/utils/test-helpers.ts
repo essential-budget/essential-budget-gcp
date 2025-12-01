@@ -2,6 +2,8 @@
  * E2E Test Helpers
  *
  * Common utilities to avoid race conditions in Playwright tests.
+ * All helpers use deterministic waits (network responses, element states)
+ * rather than arbitrary timeouts.
  */
 
 import { expect, Locator, Page } from '@playwright/test';
@@ -22,12 +24,27 @@ export async function clickSaveButton(
 /**
  * Click an AG Grid row after waiting for animation to complete.
  * AG Grid uses ag-opacity-zero class during row transitions.
+ * Includes stabilization wait for reliable selection.
  */
 export async function clickGridRow(row: Locator, timeout = 5000): Promise<void> {
   // Wait for animation to complete (row exits ag-opacity-zero state)
   await expect(row).not.toHaveClass(/ag-opacity-zero/, { timeout });
   await row.scrollIntoViewIfNeeded();
-  await row.click();
+
+  // Brief stabilization wait before clicking (AG Grid needs this for reliable selection)
+  await row.page().waitForTimeout(100);
+
+  // Click on the row's first gridcell to ensure selection registers
+  // (clicking the row container sometimes doesn't trigger AG Grid selection)
+  const cell = row.locator('.ag-cell').first();
+  if (await cell.isVisible()) {
+    await cell.click();
+  } else {
+    await row.click();
+  }
+
+  // Brief wait for AG Grid to process the selection
+  await row.page().waitForTimeout(100);
 }
 
 /**
@@ -47,4 +64,132 @@ export async function performDeleteAndWait(
   );
   await clickAction();
   await deletePromise;
+}
+
+/**
+ * Perform a delete action and wait for the DELETE call to complete.
+ * After the DELETE succeeds, the caller should use Playwright's expect().not.toBeVisible()
+ * with a sufficient timeout to wait for the UI to update.
+ *
+ * @param page - Playwright page
+ * @param clickAction - Function that triggers the delete (e.g., clicking confirm button)
+ * @param _entityType - Entity being deleted (for documentation, not used)
+ */
+export async function performDeleteAndWaitForRefetch(
+  page: Page,
+  clickAction: () => Promise<void>,
+  _entityType: 'budget' | 'account' | 'categor' | 'item' | 'histor',
+  timeout = 10000
+): Promise<void> {
+  // Set up listener BEFORE clicking to ensure we catch the response
+  const deletePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/') &&
+      response.request().method() === 'DELETE' &&
+      response.status() >= 200 &&
+      response.status() < 300,
+    { timeout }
+  );
+
+  await clickAction();
+
+  // Wait for DELETE to complete successfully
+  await deletePromise;
+
+  // Note: The caller should use expect().not.toBeVisible() with a sufficient timeout
+  // to wait for React Query cache invalidation and UI re-render.
+  // Do NOT add a fixed timeout here - it's unreliable across different environments.
+}
+
+/**
+ * Click an ion-select and wait for the alert dialog to appear.
+ * Ionic's ion-select renders options in an ion-alert overlay.
+ * Includes a brief stabilization wait for Ionic's shadow DOM.
+ */
+export async function clickIonSelectAndWaitForDialog(
+  page: Page,
+  select: Locator,
+  timeout = 5000
+): Promise<Locator> {
+  // Wait for select to be visible
+  await expect(select).toBeVisible({ timeout });
+
+  // Brief wait for Ionic shadow DOM to be ready (ion-select needs this)
+  await page.waitForTimeout(300);
+
+  // Click the select
+  await select.click();
+
+  // Wait for alert dialog (filter out hidden overlays)
+  const alertDialog = page.locator('ion-alert:not(.overlay-hidden)');
+  await expect(alertDialog).toBeVisible({ timeout });
+
+  return alertDialog;
+}
+
+/**
+ * Wait for AG Grid to finish loading/rendering.
+ * Waits for loading overlay to disappear and rows to be present.
+ */
+export async function waitForGridToLoad(
+  grid: Locator,
+  timeout = 10000
+): Promise<void> {
+  // Wait for any loading overlay to disappear
+  const loadingOverlay = grid.locator('.ag-overlay-loading-wrapper');
+  await expect(loadingOverlay).not.toBeVisible({ timeout });
+
+  // Wait for the grid body viewport to be visible
+  const viewport = grid.locator('.ag-body-viewport');
+  await expect(viewport).toBeVisible({ timeout });
+}
+
+/**
+ * Wait for a modal to be fully interactive after appearing.
+ * Ionic modals need a moment to complete their enter animation.
+ * Includes a brief stabilization wait for Ionic's animation.
+ */
+export async function waitForModalInteractive(
+  modal: Locator,
+  timeout = 5000
+): Promise<void> {
+  // Wait for modal to be visible
+  await expect(modal).toBeVisible({ timeout });
+
+  // Brief wait for Ionic modal animation to complete and form to be interactive
+  await modal.page().waitForTimeout(300);
+}
+
+/**
+ * Perform a save action and wait for the API response.
+ * More deterministic than just waiting for modal to close.
+ *
+ * @param page - Playwright page
+ * @param modal - The modal containing the save button
+ * @param entityType - Entity being saved (for matching the API endpoint)
+ */
+export async function clickSaveAndWaitForResponse(
+  page: Page,
+  modal: Locator,
+  entityType: 'budget' | 'account' | 'categor' | 'item',
+  timeout = 10000
+): Promise<void> {
+  const saveButton = modal.locator('ion-button[aria-label="Save"]');
+  await expect(saveButton).toBeEnabled({ timeout: 5000 });
+
+  // Listen for POST or PUT/PATCH response
+  const savePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/') &&
+      response.url().includes(entityType) &&
+      (response.request().method() === 'POST' ||
+        response.request().method() === 'PUT' ||
+        response.request().method() === 'PATCH') &&
+      response.status() >= 200 &&
+      response.status() < 300,
+    { timeout }
+  );
+
+  await saveButton.click();
+  await savePromise;
 }

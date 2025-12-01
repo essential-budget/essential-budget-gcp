@@ -33,10 +33,13 @@ jobs:
           # Use PAT or GITHUB_TOKEN with write permissions
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup Google Cloud Auth
+      - name: Setup Google Cloud Auth (Workload Identity Federation)
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: '${{ secrets.GCP_SA_KEY }}'
+          # Keyless authentication using Workload Identity Federation
+          # No long-lived service account keys - tokens are short-lived and automatically rotated
+          workload_identity_provider: 'projects/000000000000/locations/global/workloadIdentityPools/github-actions-pool/providers/github-provider'
+          service_account: 'github-actions@your-firebase-app.iam.gserviceaccount.com'
 
       - name: Setup Cloud SDK
         uses: google-github-actions/setup-gcloud@v2

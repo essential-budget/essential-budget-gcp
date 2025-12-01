@@ -6,7 +6,12 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { clickSaveButton, clickGridRow } from '../../utils/test-helpers';
+import {
+  clickSaveButton,
+  clickGridRow,
+  clickIonSelectAndWaitForDialog,
+  waitForGridToLoad,
+} from '../../utils/test-helpers';
 
 test.describe('Transfer Items - Category Creation', () => {
   test('should create Transfer category with correct type', async ({
@@ -36,14 +41,8 @@ test.describe('Transfer Items - Category Creation', () => {
     // Select Transfer type
     const typeSelect = modal.locator('ion-select').first();
     if (await typeSelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await typeSelect.click();
-
-      // Wait for the alert dialog (filter out hidden overlays)
-      const alertDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(alertDialog).toBeVisible({ timeout: 5000 });
+      const alertDialog = await clickIonSelectAndWaitForDialog(authedPage, typeSelect);
       await alertDialog.locator('ion-radio, button').filter({ hasText: /Transfer/i }).first().click();
-
       // Click OK to confirm selection
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
@@ -80,12 +79,7 @@ test.describe('Transfer Items - Item UI', () => {
     // Select Transfer category (e.g., "Transfers")
     const categorySelect = modal.locator('ion-select[placeholder="Select category"]').first();
     if (await categorySelect.isVisible()) {
-      await authedPage.waitForTimeout(500);
-      await categorySelect.click();
-
-      // Wait for the alert dialog (filter out hidden overlays)
-      const alertDialog = authedPage.locator('ion-alert:not(.overlay-hidden)');
-      await expect(alertDialog).toBeVisible({ timeout: 5000 });
+      const alertDialog = await clickIonSelectAndWaitForDialog(authedPage, categorySelect);
 
       // Look for Transfers category option
       const transferOption = alertDialog.locator('ion-radio, button').filter({ hasText: /Transfers/i }).first();
@@ -207,9 +201,7 @@ test.describe('Transfer Items - Backup & Restore', () => {
     // Wait for budgets grid
     const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
-
-    // Wait for grid to stabilize
-    await authedPage.waitForTimeout(500);
+    await waitForGridToLoad(budgetsGrid);
 
     // Select the test budget (use first match to avoid ambiguity)
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();

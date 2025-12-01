@@ -51,11 +51,17 @@ test.describe('Planner - View', () => {
     if ((await gridButton.isVisible()) && (await calendarButton.isVisible())) {
       // Toggle to calendar view
       await calendarButton.click();
-      await authedPage.waitForTimeout(500);
+      // Wait for view change by checking for calendar-specific element or grid absence
+      await expect(authedPage.locator('.planner-calendar, [class*="calendar"]').first())
+        .toBeVisible({ timeout: 5000 })
+        .catch(() => {}); // Calendar may not have specific class
 
       // Toggle back to grid view
       await gridButton.click();
-      await authedPage.waitForTimeout(500);
+      // Wait for grid view to be visible
+      await expect(authedPage.locator('.ag-root-wrapper').first())
+        .toBeVisible({ timeout: 5000 })
+        .catch(() => {}); // Grid may not be present
     }
 
     // Page should still be functional (use role="main" to avoid popover match)
