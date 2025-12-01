@@ -137,15 +137,16 @@ jobs:
           echo "🔄 Running database migrations via Cloud Run Job (inside VPC)..."
 
           # Create or update the migration job using the same image
+          # Use compute service account for migrations (has DDL permissions via owner@example.com role)
           gcloud run jobs deploy db-migrate \
             --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
             --region ${{ env.REGION }} \
-            --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
+            --service-account 000000000000-compute@developer.gserviceaccount.com \
             --set-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
             --network default \
             --subnet default \
             --vpc-egress private-ranges-only \
-            --set-env-vars "DATABASE_URL=postgresql://your-firebase-app%40appspot@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
+            --set-env-vars "DATABASE_URL=postgresql://000000000000-compute%40developer@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
             --command "bun" \
             --args "run,dist/migrate.js" \
             --max-retries 0 \
