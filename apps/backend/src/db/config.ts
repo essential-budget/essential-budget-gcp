@@ -20,7 +20,7 @@ async function getAccessToken(): Promise<string> {
   const metadataUrl =
     'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
 
-  const response = await fetch(metadataUrl, {
+  const response = await globalThis.fetch(metadataUrl, {
     headers: { 'Metadata-Flavor': 'Google' },
   });
 
