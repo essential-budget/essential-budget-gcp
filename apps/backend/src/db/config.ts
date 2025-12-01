@@ -1,6 +1,5 @@
 import postgres from 'postgres'; // v3.4.7
 import { existsSync } from 'fs';
-import { GoogleAuth } from 'google-auth-library';
 
 // Database connection configuration
 const connectionString = process.env.DATABASE_URL;
@@ -15,10 +14,23 @@ const isLocalhost =
 // Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
 
-// Initialize Google Auth for IAM token generation
-const auth = new GoogleAuth({
-  scopes: ['https://www.googleapis.com/auth/sqlservice.admin'],
-});
+// Get IAM access token from GCP metadata server (works in Cloud Run/Cloud Run Jobs)
+// This is simpler than google-auth-library and bundles correctly with Bun
+async function getAccessToken(): Promise<string> {
+  const metadataUrl =
+    'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
+
+  const response = await fetch(metadataUrl, {
+    headers: { 'Metadata-Flavor': 'Google' },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to get access token: ${response.status} ${response.statusText}`);
+  }
+
+  const data = (await response.json()) as { access_token: string };
+  return data.access_token;
+}
 
 // Setup Cloud SQL connection via Unix socket (Cloud Run only)
 const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
@@ -64,7 +76,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
   const fullSocketPath = `${socketPath}/.s.PGSQL.5432`;
 
   // Cloud Run: Use Unix socket with IAM authentication
-  // IAM tokens are fetched dynamically using google-auth-library
+  // IAM tokens are fetched dynamically from the GCP metadata server
   console.log('[Cloud SQL] Connecting via Cloud Run Unix socket with IAM');
   console.log('  - Socket Path:', fullSocketPath);
   console.log('  - Database:', database);
@@ -76,10 +88,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     database,
     user: iamUser,
     // IAM authentication: password is an async function that returns access token
-    password: async () => {
-      const token = await auth.getAccessToken();
-      return token || '';
-    },
+    password: getAccessToken,
     max: poolSize,
     idle_timeout: 20,
     connect_timeout: 60,

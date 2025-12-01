@@ -39,13 +39,9 @@ export async function runMigrations() {
   const executedNames = new Set(executed.map(m => m.name));
 
   // Support both unbundled (src/db/migrate.ts) and bundled (dist/migrate.js) paths
-  // Use MIGRATIONS_DIR env var for explicit override, otherwise detect based on file location
-  const migrationsDir =
-    process.env.MIGRATIONS_DIR ||
-    (import.meta.dir.endsWith('/dist')
-      ? join(import.meta.dir, '../migrations') // bundled: dist/migrate.js -> migrations/
-      : join(import.meta.dir, '../../migrations')); // unbundled: src/db/migrate.ts -> migrations/
-
+  const migrationsDir = import.meta.dir.endsWith('/dist')
+    ? join(import.meta.dir, '../migrations') // bundled: dist/ -> migrations/
+    : join(import.meta.dir, '../../migrations'); // unbundled: src/db/ -> migrations/
   console.log(`📂 Looking for migrations in: ${migrationsDir}`);
   const files = await readdir(migrationsDir);
   const sqlFiles = files.filter(f => f.endsWith('.sql')).sort();
