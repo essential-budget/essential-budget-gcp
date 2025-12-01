@@ -274,6 +274,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
   ): Promise<Budget> {
     return this.executeInTransaction(async () => {
       // Insert budget (user_id removed - ownership established via budget_access)
+      // Explicitly generate UUID since some DB configurations may not have uuid-ossp DEFAULT working
+      const budgetId = crypto.randomUUID();
       const [created] = await this.sqlClient<
         Array<{
           id: string;
@@ -285,11 +287,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
         }>
       >`
         INSERT INTO budgets (
+          id,
           name,
           currency,
           is_ai_generated,
           is_integrated_ai
         ) VALUES (
+          ${budgetId}::uuid,
           ${data.nm},
           ${data.cur || 'USD'},
           false,
@@ -1222,6 +1226,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Create a budget for restore operations
    * Does not emit SSE events - caller handles event publishing
    * Returns the created budget ID
+   * Note: Caller must create budget_access and user_budget_sort entries separately
    */
   async createForRestore(
     userId: string,
@@ -1231,18 +1236,60 @@ export class BudgetRepository extends BaseRepository<Budget> {
       sortOrder: number;
     },
   ): Promise<string> {
-    const [result] = await this.sqlClient<Array<{ id: string }>>`
+    // Explicitly generate UUID since some DB configurations may not have uuid-ossp DEFAULT working
+    const budgetId = crypto.randomUUID();
+    await this.sqlClient`
       INSERT INTO budgets (
-        user_id, name, currency, sort_order
+        id, name, currency
       ) VALUES (
-        ${userId},
+        ${budgetId}::uuid,
         ${data.name},
-        ${data.currency},
+        ${data.currency}
+      )
+    `;
+
+    // Get user's email for budget_access entry
+    const [user] = await this.sqlClient<Array<{ email: string }>>`
+      SELECT email FROM users WHERE id = ${userId}::uuid
+    `;
+
+    if (!user) {
+      throw new Error(`[BUDGET RESTORE] User not found: ${userId}`);
+    }
+
+    // Create owner entry in budget_access (establishes ownership)
+    await this.sqlClient`
+      INSERT INTO budget_access (
+        budget_id,
+        shared_by_user_id,
+        shared_with_email,
+        shared_with_user_id,
+        permission,
+        accepted_at,
+        created_at
+      ) VALUES (
+        ${budgetId}::uuid,
+        ${userId}::uuid,
+        ${user.email},
+        ${userId}::uuid,
+        'owner',
+        NOW(),
+        NOW()
+      )
+    `;
+
+    // Create user_budget_sort entry for the owner
+    await this.sqlClient`
+      INSERT INTO user_budget_sort (
+        user_id, budget_id, sort_order
+      ) VALUES (
+        ${userId}::uuid,
+        ${budgetId}::uuid,
         ${data.sortOrder}
       )
-      RETURNING id
     `;
-    return result.id;
+
+    return budgetId;
   }
 
   /**
