@@ -104,16 +104,6 @@ jobs:
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:latest
 
-      - name: Run Database Migrations via Cloud Build
-        run: |
-          echo "🔄 Running database migrations via Cloud Build (inside VPC)..."
-          gcloud builds submit \
-            --config cloudbuild-migrate.yaml \
-            --region ${{ env.REGION }} \
-            --project=${{ env.PROJECT_ID }} \
-            --quiet
-          echo "✅ Migrations completed successfully"
-
       - name: Deploy to Cloud Run (Production Mode)
         run: |
           # Deploy with environment variables from backend.env.yaml
@@ -141,6 +131,36 @@ jobs:
             --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
+
+      - name: Run Database Migrations (via Cloud Run Job)
+        run: |
+          echo "🔄 Running database migrations via Cloud Run Job (inside VPC)..."
+
+          # Create or update the migration job using the same image
+          gcloud run jobs deploy db-migrate \
+            --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
+            --region ${{ env.REGION }} \
+            --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
+            --add-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
+            --network default \
+            --subnet default \
+            --vpc-egress private-ranges-only \
+            --set-env-vars "DATABASE_URL=postgresql://your-firebase-app@appspot.gserviceaccount.com@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
+            --command "bun" \
+            --args "run,dist/migrate.js" \
+            --max-retries 0 \
+            --task-timeout 300 \
+            --project ${{ env.PROJECT_ID }} \
+            --quiet
+
+          # Execute the migration job and wait for completion
+          gcloud run jobs execute db-migrate \
+            --region ${{ env.REGION }} \
+            --project ${{ env.PROJECT_ID }} \
+            --wait \
+            --quiet
+
+          echo "✅ Migrations completed successfully"
 
       - name: Get Service URL
         run: |

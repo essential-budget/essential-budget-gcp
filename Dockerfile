@@ -30,6 +30,9 @@ RUN bun run build
 WORKDIR /app/apps/backend
 RUN bun run build
 
+# Build migration script separately (needed for Cloud Run Jobs)
+RUN bun build src/db/migrate.ts --target=bun --outdir=dist --outfile=dist/migrate.js
+
 # Remove node_modules after build (not needed in production, reduces image size and attack surface)
 # Use absolute path to stay in backend directory
 RUN rm -rf /app/node_modules

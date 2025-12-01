@@ -34,18 +34,21 @@ steps:
         /tmp/cloud-sql-proxy \
           --auto-iam-authn \
           --port 5432 \
+          --max-sigterm-delay 30s \
           ${PROJECT_ID}:${_REGION}:your-app-prod &
         PROXY_PID=$$!
 
-        # Wait for proxy to be ready
+        # Wait for proxy to be ready (10 seconds for initial connection + metadata fetch)
         echo "⏳ Waiting for proxy to initialize..."
-        sleep 5
+        sleep 10
 
         # Verify proxy is running
         if ! kill -0 $$PROXY_PID 2>/dev/null; then
           echo "❌ Cloud SQL Proxy failed to start"
+          echo "Check Cloud Build logs for proxy error details"
           exit 1
         fi
+        echo "✅ Proxy process is running"
 
         # Install dependencies (workspace mode)
         echo "📦 Installing dependencies..."
