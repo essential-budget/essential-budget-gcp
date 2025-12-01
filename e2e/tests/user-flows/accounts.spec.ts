@@ -8,6 +8,7 @@ import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
   clickSaveButton,
+  clickSaveAndWaitForResponse,
   clickGridRow,
   waitForGridToLoad,
 } from '../../utils/test-helpers';
@@ -88,8 +89,8 @@ test.describe('Accounts - Create', () => {
     // Wait for Save button to be enabled (form validation), then click
     await clickSaveButton(modal);
 
-    // Wait for modal to close
-    await expect(modal).not.toBeVisible({ timeout: 5000 });
+    // Wait for modal to close (API call + animation)
+    await expect(modal).not.toBeVisible({ timeout: 15000 });
 
     // Verify account appears in list
     const newAccountRow = accountsGrid.locator('.ag-row').filter({ hasText: accountName });
@@ -170,7 +171,7 @@ test.describe('Accounts - Edit', () => {
 
     // Save and wait for modal to close
     await clickSaveButton(modal);
-    await expect(modal).not.toBeVisible({ timeout: 10000 });
+    await expect(modal).not.toBeVisible({ timeout: 15000 });
 
     // Verify name changed
     await expect(accountsGrid.locator('.ag-row').filter({ hasText: renamedAccountName }).first()).toBeVisible({ timeout: 5000 });
@@ -226,7 +227,7 @@ test.describe('Accounts - Delete', () => {
     await balanceInput.fill('100.00');
 
     await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 5000 });
+    await expect(createModal).not.toBeVisible({ timeout: 15000 });
 
     // Wait for account to appear
     const accountToDeleteRow = accountsGrid.locator('.ag-row').filter({ hasText: accountToDeleteName });

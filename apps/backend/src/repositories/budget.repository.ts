@@ -1238,6 +1238,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   ): Promise<string> {
     // Explicitly generate UUID since some DB configurations may not have uuid-ossp DEFAULT working
     const budgetId = crypto.randomUUID();
+    // row-security-ignore: INSERT creates new budget, ownership established via budget_access below
     await this.sqlClient`
       INSERT INTO budgets (
         id, name, currency
@@ -1279,6 +1280,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     `;
 
     // Create user_budget_sort entry for the owner
+    // row-security-ignore: INSERT with explicit user_id parameter from authenticated userId
     await this.sqlClient`
       INSERT INTO user_budget_sort (
         user_id, budget_id, sort_order

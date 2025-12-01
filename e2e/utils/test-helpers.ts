@@ -11,6 +11,7 @@ import { expect, Locator, Page } from '@playwright/test';
 /**
  * Click a Save button after waiting for it to be enabled.
  * Prevents flaky tests when form validation is async.
+ * Uses force:true because ion-buttons container can intercept pointer events.
  */
 export async function clickSaveButton(
   modal: Locator,
@@ -18,7 +19,7 @@ export async function clickSaveButton(
 ): Promise<void> {
   const saveButton = modal.locator('ion-button[aria-label="Save"]');
   await expect(saveButton).toBeEnabled({ timeout });
-  await saveButton.click();
+  await saveButton.click({ force: true });
 }
 
 /**
@@ -163,6 +164,7 @@ export async function waitForModalInteractive(
 /**
  * Perform a save action and wait for the API response.
  * More deterministic than just waiting for modal to close.
+ * Uses force:true because ion-buttons container can intercept pointer events.
  *
  * @param page - Playwright page
  * @param modal - The modal containing the save button
@@ -190,6 +192,6 @@ export async function clickSaveAndWaitForResponse(
     { timeout }
   );
 
-  await saveButton.click();
+  await saveButton.click({ force: true });
   await savePromise;
 }

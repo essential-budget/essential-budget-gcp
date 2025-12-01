@@ -37,10 +37,6 @@ export default defineConfig({
   // Test directory
   testDir: './tests',
 
-  // Exclude flaky tests - they can be run explicitly with test:e2e-flaky
-  // These tests work correctly for real users but have timing issues in automation
-  testIgnore: ['**/flaky.spec.ts'],
-
   // Test timeout - increased for slower browsers
   timeout: 60000,
 

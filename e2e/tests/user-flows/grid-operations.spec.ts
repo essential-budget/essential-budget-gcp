@@ -1,16 +1,13 @@
 /**
- * Flaky E2E Tests
+ * AG Grid Timing-Sensitive E2E Tests
  *
- * These tests are known to be flaky due to timing issues with AG Grid
- * row selection and UI updates after deletes. They are excluded from CI
- * to prevent blocking deployments, but can be run locally to verify
- * functionality.
+ * These tests have timing considerations due to AG Grid row selection and
+ * UI updates. They include extra waits and retries to handle browser-specific
+ * timing variations.
  *
- * Run with: bun test:e2e-flaky
- *
- * The flakiness is NOT a user-facing issue - these features work correctly
- * for real users. The issues are related to Playwright's test automation
- * timing with AG Grid and React Query cache invalidation.
+ * Note: The timing sensitivity is NOT a user-facing issue - these features
+ * work correctly for real users. The considerations are related to Playwright's
+ * test automation timing with AG Grid and React Query cache invalidation.
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
@@ -22,7 +19,7 @@ import {
   waitForGridToLoad,
 } from '../../utils/test-helpers';
 
-test.describe('Items - Rename (Flaky)', () => {
+test.describe('Items - Rename', () => {
   test('should rename item', async ({ authedPage }, testInfo) => {
     // PLAYWRIGHT LIMITATION: AG Grid row selection timing issues in test automation.
     // This is NOT a user-facing issue - row selection works visually for real users.
@@ -154,7 +151,7 @@ test.describe('Items - Rename (Flaky)', () => {
   });
 });
 
-test.describe('Items - Delete (Flaky)', () => {
+test.describe('Items - Delete', () => {
   test('should delete item with confirmation', async ({ authedPage }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
 
@@ -266,7 +263,7 @@ test.describe('Items - Delete (Flaky)', () => {
   });
 });
 
-test.describe('Categories - Delete (Flaky)', () => {
+test.describe('Categories - Delete', () => {
   test('should delete category', async ({ authedPage }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/categories`);
 

@@ -17,7 +17,6 @@
     "test:e2e:debug": "docker-compose up -d redis && sleep 2 && playwright test --config=e2e/playwright.config.ts --debug",
     "test:e2e:report": "playwright show-report e2e/playwright-report",
     "test:e2e:chromium": "docker-compose up -d redis && sleep 2 && playwright test --config=e2e/playwright.config.ts --project=chromium",
-    "test:e2e-flaky": "docker-compose up -d redis && sleep 2 && playwright test --config=e2e/playwright.config.ts e2e/tests/user-flows/flaky.spec.ts",
     "db:reset:e2e": "./scripts/database/e2e/reset-e2e-db.sh",
     "db:seed:e2e": "DATABASE_URL=postgresql://localhost:5432/my_eb_app_e2e bun run scripts/database/e2e/seed-e2e-data.ts",
     "clean": "./scripts/dev/clean.sh",
