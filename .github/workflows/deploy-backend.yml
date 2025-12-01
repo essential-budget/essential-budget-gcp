@@ -145,7 +145,7 @@ jobs:
             --network default \
             --subnet default \
             --vpc-egress private-ranges-only \
-            --set-env-vars "DATABASE_URL=postgresql://your-firebase-app@appspot.gserviceaccount.com@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
+            --set-env-vars "DATABASE_URL=postgresql://your-firebase-app%40appspot@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
             --command "bun" \
             --args "run,dist/migrate.js" \
             --max-retries 0 \

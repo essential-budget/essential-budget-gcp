@@ -20,15 +20,20 @@ async function getAccessToken(): Promise<string> {
   const metadataUrl =
     'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
 
+  console.log('[IAM Auth] Fetching access token from metadata server...');
+
   const response = await globalThis.fetch(metadataUrl, {
     headers: { 'Metadata-Flavor': 'Google' },
   });
 
   if (!response.ok) {
+    const errorText = await response.text();
+    console.error('[IAM Auth] Failed to get token:', response.status, errorText);
     throw new Error(`Failed to get access token: ${response.status} ${response.statusText}`);
   }
 
-  const data = (await response.json()) as { access_token: string };
+  const data = (await response.json()) as { access_token: string; expires_in: number };
+  console.log(`[IAM Auth] Got token (expires in ${data.expires_in}s, length: ${data.access_token.length})`);
   return data.access_token;
 }
 
