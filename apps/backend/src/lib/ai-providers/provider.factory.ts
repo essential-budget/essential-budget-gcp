@@ -78,12 +78,23 @@ export function getProviderForLevel(level: ReasoningLevel): AIProvider {
 }
 
 /**
+ * Detect if running in a test environment
+ */
+function isTestEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === 'test' ||
+    process.env.CI === 'true' ||
+    process.env.TEST_AI_MOCK === 'true'
+  );
+}
+
+/**
  * Get default provider
  *
- * Returns mock provider when TEST_AI_MOCK=true, otherwise Gemini.
+ * Returns mock provider in test/CI environments, otherwise Gemini.
  */
 export function getDefaultProvider(): AIProvider {
-  if (process.env.TEST_AI_MOCK === 'true') {
+  if (isTestEnvironment()) {
     return getProvider('mock');
   }
   return getProvider('gemini');

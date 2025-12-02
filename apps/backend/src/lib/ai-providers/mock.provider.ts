@@ -20,44 +20,37 @@ import {
  * Transaction matching must return hierarchical format with matches by account.
  */
 const MOCK_RESPONSES: Record<string, string> = {
-  // Transaction matching response (hierarchical format)
-  // The itemId/eventPos must match items created from budget-create mock
-  'transaction-match': JSON.stringify({
-    matches: {
-      'Mock Checking': [
+  // Transaction matching response - new schema format
+  // Returns array of account events with abbreviated field names:
+  // [{ actId, events: [{ itmId, pos, trk, matches: [{ hash }] }] }]
+  // Using mock UUIDs - in real usage these would be actual item/account UUIDs
+  'transaction-match': JSON.stringify([
+    {
+      actId: 'mock-account-uuid-0000-0000-000000000001',
+      events: [
         {
-          itemId: 'mock-salary-item',
-          itemName: 'Salary',
-          eventPos: 1,
-          isTracking: false,
+          itmId: 'mock-item-uuid-0000-0000-000000000001',
+          pos: 0,
+          trk: false,
           matches: [
             {
               hash: 'abc123def456789012345678901234567890123456789012345678901234',
-              date: '2025-01-15',
-              description: 'ACME INC DIRECT DEPOSIT',
-              amount: 2500.0,
             },
           ],
         },
         {
-          itemId: 'mock-streaming-item',
-          itemName: 'Streaming Service',
-          eventPos: 1,
-          isTracking: true,
+          itmId: 'mock-item-uuid-0000-0000-000000000002',
+          pos: 0,
+          trk: true,
           matches: [
             {
               hash: 'def456abc789012345678901234567890123456789012345678901234567',
-              date: '2025-01-10',
-              description: 'STREAMINGCO.COM MONTHLY',
-              amount: -15.99,
             },
           ],
         },
       ],
     },
-    unmatchedTransactions: [],
-    confidence: 0.95,
-  }),
+  ]),
 
   // Budget creation response - matches aiBudgetDataSchema
   // Includes items with bnk field for transaction matching

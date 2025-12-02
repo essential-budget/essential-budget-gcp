@@ -2,7 +2,7 @@
  * AI Transaction Matching Integration Tests
  *
  * Tests for POST /api/budgets/match-transactions endpoint
- * Uses TEST_AI_MOCK=true environment variable to mock AI responses
+ * Mock AI provider is automatically used in test/CI environments.
  *
  * These tests cover:
  * - Access control (budget ownership verification)
@@ -15,12 +15,8 @@ import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
-// Ensure mock AI is enabled for these tests
-if (process.env.TEST_AI_MOCK !== 'true') {
-  console.warn(
-    '⚠️  TEST_AI_MOCK is not set to true. AI calls will use real provider.',
-  );
-}
+// Mock AI provider is automatically used in test/CI environments
+// See: apps/backend/src/lib/ai-providers/provider.factory.ts
 
 describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
   console.log('\n========================================');
@@ -227,17 +223,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // We need to use the backend's internal API or just test the behavior
       // For now, let's resolve a transaction first to create the hash
 
-      // Skip if AI mock is not enabled
-      if (process.env.TEST_AI_MOCK !== 'true') {
-        console.log(
-          '\x1b[33m⏭️  Skipping: TEST_AI_MOCK not enabled\x1b[0m',
-        );
-        return;
-      }
-
       // First request - should process normally
       const firstResponse = await apiRequest<{
-        matches: Record<string, unknown[]>;
+        success: boolean;
+        data?: unknown[];
         filtered?: number;
         message?: string;
       }>({
@@ -275,13 +264,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
 
     it('should return early when all transactions are duplicates', async () => {
-      if (process.env.TEST_AI_MOCK !== 'true') {
-        console.log(
-          '\x1b[33m⏭️  Skipping: TEST_AI_MOCK not enabled\x1b[0m',
-        );
-        return;
-      }
-
       console.log(
         '\x1b[34mTesting: Early return when all transactions are duplicates\x1b[0m',
       );
@@ -380,21 +362,14 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
   describe('AI Transaction Matching (Mocked)', () => {
     it('should successfully process transactions with mocked AI', async () => {
-      // Skip if AI mock is not enabled
-      if (process.env.TEST_AI_MOCK !== 'true') {
-        console.log(
-          '\x1b[33m⏭️  Skipping: TEST_AI_MOCK not enabled\x1b[0m',
-        );
-        return;
-      }
-
       console.log(
         '\x1b[34mTesting: Owner can match transactions with mocked AI\x1b[0m',
       );
 
       const response = await apiRequest<{
-        matches: Record<string, unknown[]>;
-        tokensUsed?: number;
+        success: boolean;
+        data: unknown[];
+        tokens?: { prompt: number; completion: number; total: number };
         model?: string;
       }>({
         method: 'POST',
@@ -415,7 +390,8 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.data).toHaveProperty('matches');
+      expect(response.data).toHaveProperty('success');
+      expect(response.data).toHaveProperty('data');
 
       // Verify mock response structure
       if (response.data.model) {
@@ -426,13 +402,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
 
     it('should handle empty accountSections gracefully', async () => {
-      if (process.env.TEST_AI_MOCK !== 'true') {
-        console.log(
-          '\x1b[33m⏭️  Skipping: TEST_AI_MOCK not enabled\x1b[0m',
-        );
-        return;
-      }
-
       console.log(
         '\x1b[34mTesting: Empty accountSections handled gracefully\x1b[0m',
       );
@@ -496,13 +465,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
 
     it('should allow viewer to use AI matching on shared budget', async () => {
-      if (process.env.TEST_AI_MOCK !== 'true') {
-        console.log(
-          '\x1b[33m⏭️  Skipping: TEST_AI_MOCK not enabled\x1b[0m',
-        );
-        return;
-      }
-
       console.log(
         '\x1b[34mTesting: Viewer can use AI matching on shared budget\x1b[0m',
       );
@@ -533,13 +495,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
 
     it('should allow editor to use AI matching on shared budget', async () => {
-      if (process.env.TEST_AI_MOCK !== 'true') {
-        console.log(
-          '\x1b[33m⏭️  Skipping: TEST_AI_MOCK not enabled\x1b[0m',
-        );
-        return;
-      }
-
       console.log(
         '\x1b[34mTesting: Editor can use AI matching on shared budget\x1b[0m',
       );

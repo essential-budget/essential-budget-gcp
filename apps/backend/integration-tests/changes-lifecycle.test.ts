@@ -43,6 +43,7 @@ describe('Item Event Changes Lifecycle', () => {
   let itemId: string;
 
   beforeAll(async () => {
+    // Create test users
     console.log('\x1b[34mCreating test users...\x1b[0m');
     testUser = await createTestUser({ displayName: 'Changes Test User' });
     testUser2 = await createTestUser({ displayName: 'Changes Test User 2' });
@@ -61,16 +62,9 @@ describe('Item Event Changes Lifecycle', () => {
       user: testUser2,
       headers: { 'X-Client-Region': 'US' },
     });
-  });
 
-  afterAll(async () => {
-    console.log('\x1b[34mCleaning up test users...\x1b[0m');
-    await cleanupTestUsers([testUser, testUser2]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
-  });
-
-  beforeEach(async () => {
-    // Create a fresh budget with item for each test
+    // Create budget, account, category, item ONCE for all tests
+    // Each test uses unique position numbers (YYYYMMDD) so they don't conflict
     const budgetRes = await apiRequest<{ id: string }>({
       method: 'POST',
       path: '/api/budgets',
@@ -116,6 +110,12 @@ describe('Item Event Changes Lifecycle', () => {
       },
     });
     itemId = itemRes.data.id;
+  });
+
+  afterAll(async () => {
+    console.log('\x1b[34mCleaning up test users...\x1b[0m');
+    await cleanupTestUsers([testUser, testUser2]);
+    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
   });
 
   describe('GET /api/budgets/:budgetId/changes', () => {
