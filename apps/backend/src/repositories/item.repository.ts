@@ -375,6 +375,7 @@ export class ItemRepository extends BaseRepository<Item> {
         `;
         // Clean up transaction hashes so these bank transactions can be re-matched
         // Must be in same transaction to ensure atomicity
+        // row-security-ignore: transaction_hashes constrained by verified item_id
         await this.sqlClient`
           DELETE FROM transaction_hashes
           WHERE item_id = ${itemId}
