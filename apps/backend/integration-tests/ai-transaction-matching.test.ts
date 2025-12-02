@@ -84,8 +84,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           budgetCurrency: 'USD',
           accountSections: [
             {
-              name: 'Test Account',
+              accountName: 'Test Account',
               content: 'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
+              scheduledItemEvents: [],
             },
           ],
         },
@@ -114,8 +115,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           budgetCurrency: 'USD',
           accountSections: [
             {
-              name: 'Test Account',
+              accountName: 'Test Account',
               content: 'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
+              scheduledItemEvents: [],
             },
           ],
         },
@@ -158,8 +160,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           budgetCurrency: 'USD',
           accountSections: [
             {
-              name: 'Test Account',
+              accountName: 'Test Account',
               content: 'Date,Description,Amount,Hash\n2025-01-15,Test,-50.00,abc123',
+              scheduledItemEvents: [],
             },
           ],
         },
@@ -402,9 +405,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           budgetCurrency: 'USD',
           accountSections: [
             {
-              name: 'Test Account',
+              accountName: 'Test Account',
               content:
                 'Date,Description,Amount,Hash\n2025-01-15,"GROCERY STORE",-50.00,abc123def456789012345678901234567890123456789012345678901234',
+              scheduledItemEvents: [],
             },
           ],
         },
@@ -512,9 +516,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           budgetCurrency: 'USD',
           accountSections: [
             {
-              name: 'Test Account',
+              accountName: 'Test Account',
               content:
                 'Date,Description,Amount,Hash\n2025-01-15,"TEST",-25.00,def456abc123789012345678901234567890123456789012345678901234',
+              scheduledItemEvents: [],
             },
           ],
         },
@@ -548,9 +553,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
           budgetCurrency: 'USD',
           accountSections: [
             {
-              name: 'Test Account',
+              accountName: 'Test Account',
               content:
                 'Date,Description,Amount,Hash\n2025-01-15,"TEST",-25.00,ghi789abc123789012345678901234567890123456789012345678901234',
+              scheduledItemEvents: [],
             },
           ],
         },
