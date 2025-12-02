@@ -1,4 +1,8 @@
-import { backupDataSchema, type ValidatedBackupData } from '@my-eb-app/shared';
+import {
+  aiBudgetDataSchema,
+  type ValidatedBackupData,
+  extractJsonFromAIResponse,
+} from '@my-eb-app/shared';
 
 // Color theme options for budget generation
 export type ColorTheme =
@@ -447,42 +451,12 @@ export class TransactionAnalysisService {
     errors?: string[];
   } {
     try {
-      // Extract JSON from response that may contain text before/after
-      let cleanedResponse = response.trim();
-
-      // Remove any markdown code blocks
-      const backtickRegex = /```(?:json)?\s*([\s\S]*?)```/;
-      const backtickMatch = cleanedResponse.match(backtickRegex);
-      if (backtickMatch) {
-        cleanedResponse = backtickMatch[1].trim();
-      }
-
-      // If there's text before the JSON, find where the JSON starts
-      const jsonStartIndex = cleanedResponse.indexOf('{');
-      if (jsonStartIndex > 0) {
-        // Find the matching closing brace
-        let braceCount = 0;
-        let jsonEndIndex = -1;
-        for (let i = jsonStartIndex; i < cleanedResponse.length; i++) {
-          if (cleanedResponse[i] === '{') braceCount++;
-          if (cleanedResponse[i] === '}') braceCount--;
-          if (braceCount === 0) {
-            jsonEndIndex = i;
-            break;
-          }
-        }
-        if (jsonEndIndex !== -1) {
-          cleanedResponse = cleanedResponse.substring(
-            jsonStartIndex,
-            jsonEndIndex + 1,
-          );
-        }
-      }
-
+      // Extract JSON from response (strips markdown code blocks and text before/after)
+      const cleanedResponse = extractJsonFromAIResponse(response);
       const parsed = JSON.parse(cleanedResponse);
 
-      // Validate using the backup data schema
-      const result = backupDataSchema.safeParse(parsed);
+      // Validate using the AI budget schema (more flexible, accepts null for optional fields)
+      const result = aiBudgetDataSchema.safeParse(parsed);
 
       if (!result.success) {
         console.error('AI response validation failed:', result.error.issues);
@@ -597,9 +571,12 @@ export class TransactionAnalysisService {
       // doesn't expect these fields in the AI response.
 
       // Handle duplicate item names across accounts
-      this.handleDuplicateItemNames(validatedData);
+      // Cast to ValidatedBackupData - the AI schema normalizes nulls to undefined,
+      // making the data compatible with the backup schema structure
+      const backupCompatibleData = validatedData as unknown as ValidatedBackupData;
+      this.handleDuplicateItemNames(backupCompatibleData);
 
-      return { data: validatedData };
+      return { data: backupCompatibleData };
     } catch (error) {
       console.error('Failed to parse AI response:', error);
       return {

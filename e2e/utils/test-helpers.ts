@@ -11,7 +11,9 @@ import { expect, Locator, Page } from '@playwright/test';
 /**
  * Click a Save button after waiting for it to be enabled.
  * Prevents flaky tests when form validation is async.
- * Uses force:true because ion-buttons container can intercept pointer events.
+ *
+ * Ionic's ion-button has a shadow DOM that can cause click issues.
+ * This helper uses dispatchEvent for reliable triggering across browsers.
  */
 export async function clickSaveButton(
   modal: Locator,
@@ -19,7 +21,13 @@ export async function clickSaveButton(
 ): Promise<void> {
   const saveButton = modal.locator('ion-button[aria-label="Save"]');
   await expect(saveButton).toBeEnabled({ timeout });
-  await saveButton.click({ force: true });
+
+  // Brief stabilization - Ionic modals need time after form changes
+  await modal.page().waitForTimeout(200);
+
+  // Use dispatchEvent for reliable click on Ionic shadow DOM components
+  // This bypasses potential click interception issues with force:true
+  await saveButton.dispatchEvent('click');
 }
 
 /**
@@ -164,7 +172,7 @@ export async function waitForModalInteractive(
 /**
  * Perform a save action and wait for the API response.
  * More deterministic than just waiting for modal to close.
- * Uses force:true because ion-buttons container can intercept pointer events.
+ * Uses dispatchEvent for reliable click on Ionic shadow DOM components.
  *
  * @param page - Playwright page
  * @param modal - The modal containing the save button
@@ -179,6 +187,9 @@ export async function clickSaveAndWaitForResponse(
   const saveButton = modal.locator('ion-button[aria-label="Save"]');
   await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
+  // Brief stabilization - Ionic modals need time after form changes
+  await page.waitForTimeout(200);
+
   // Listen for POST or PUT/PATCH response
   const savePromise = page.waitForResponse(
     (response) =>
@@ -192,6 +203,7 @@ export async function clickSaveAndWaitForResponse(
     { timeout }
   );
 
-  await saveButton.click({ force: true });
+  // Use dispatchEvent for reliable click on Ionic shadow DOM components
+  await saveButton.dispatchEvent('click');
   await savePromise;
 }

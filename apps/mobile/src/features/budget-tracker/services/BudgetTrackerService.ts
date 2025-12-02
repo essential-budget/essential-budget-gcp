@@ -108,6 +108,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   public readonly historyRefreshTrigger$: Observable<number>;
   public readonly historyItemsRemoved$: Observable<string[]>;
+  public readonly historyItemsAdded$: Observable<HistoryItem[]>;
   private currentCalculation?: Subscription;
 
   private constructor(
@@ -138,6 +139,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.selectedHistoryItem$ = this.historyRepository.selectedHistoryItem$;
     this.historyRefreshTrigger$ = this.apiService.historyRefreshTrigger$;
     this.historyItemsRemoved$ = this.apiService.historyItemsRemoved$;
+    this.historyItemsAdded$ = this.apiService.historyItemsAdded$;
 
     // Load permission when budget changes
     this.selectedBudget$.subscribe(async (budget) => {
@@ -1242,7 +1244,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Set operation in progress
       this.isOperationInProgress = true;
 
-      await this.saveItemEventChange(itemEvent, { sts: ItemEventStatus.Paid });
+      // Toggle between Paid and Scheduled status
+      const newStatus =
+        itemEvent.sts === ItemEventStatus.Paid
+          ? ItemEventStatus.Scheduled
+          : ItemEventStatus.Paid;
+
+      await this.saveItemEventChange(itemEvent, { sts: newStatus });
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'payItemEvent',
@@ -1691,8 +1699,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     let actualAmount: number;
     if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
       // For tracked items, use the total from transactions as the actual amount
+      // Use Math.abs() on each transaction to handle legacy negative amounts
       actualAmount = event.change.txs.reduce(
-        (sum: number, tx: { amount: number }) => sum + tx.amount,
+        (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
         0,
       );
     } else {

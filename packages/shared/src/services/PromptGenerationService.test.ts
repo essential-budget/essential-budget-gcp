@@ -1,0 +1,612 @@
+/**
+ * PromptGenerationService Tests
+ *
+ * Tests prompt generation for AI transaction matching, ensuring:
+ * - No `undefined` values appear in generated prompts
+ * - Both raw ItemEvent and transformed formats are supported
+ * - Edge cases are handled gracefully
+ */
+
+import { describe, it, expect } from 'vitest';
+import {
+  PromptGenerationService,
+  type PlannerFileSection,
+} from './PromptGenerationService';
+
+describe('PromptGenerationService', () => {
+  describe('generatePlannerMatchingPrompt', () => {
+    describe('with raw ItemEvent format', () => {
+      /**
+       * Raw ItemEvent objects have:
+       * - nm (name)
+       * - amt (amount in cents)
+       * - dueOn (Date object)
+       * - id (event ID)
+       * - pos (position)
+       * - item.id (the actual item ID)
+       * - item.bnk (bank merchant pattern)
+       * - item.trk (tracking flag)
+       */
+      const createRawItemEvent = (overrides: Record<string, any> = {}) => ({
+        header: false,
+        id: 'event-123',
+        nm: 'Test Item',
+        amt: 15000, // $150.00
+        pos: 1,
+        dueOn: new Date('2025-01-15'),
+        item: {
+          id: 'item-uuid-456',
+          bnk: 'ACME CORP',
+          trk: false,
+        },
+        ...overrides,
+      });
+
+      it('should extract name from nm field', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content:
+              'Date,Description,Amount,Hash\n2025-01-15,"Test",-150,"hash123"',
+            scheduledItemEvents: [
+              createRawItemEvent({ nm: 'Electricity Bill' }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('Electricity Bill');
+        expect(prompt).not.toContain('undefined');
+      });
+
+      it('should extract amount from amt field', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [createRawItemEvent({ amt: 45678 })], // $456.78
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('$456.78');
+        expect(prompt).not.toContain('undefined');
+      });
+
+      it('should extract date from dueOn Date object', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createRawItemEvent({ dueOn: new Date('2025-03-20') }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('2025-03-20');
+        expect(prompt).not.toContain('undefined');
+      });
+
+      it('should extract date from dueOn ISO string', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createRawItemEvent({ dueOn: '2025-06-15T12:00:00.000Z' }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('2025-06-15');
+        expect(prompt).not.toContain('undefined');
+      });
+
+      it('should extract itemId from nested item.id', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createRawItemEvent({ item: { id: 'nested-item-id-789' } }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('itmId:nested-item-id-789');
+        expect(prompt).not.toContain('itmId:undefined');
+      });
+
+      it('should extract bnk from nested item.bnk', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createRawItemEvent({ item: { id: 'id', bnk: 'NETFLIX.COM' } }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('BNK:NETFLIX.COM');
+      });
+
+      it('should extract trk from nested item.trk', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createRawItemEvent({ item: { id: 'id', trk: true } }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('TRACKING');
+      });
+
+      it('should not include BNK when item.bnk is undefined', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createRawItemEvent({ item: { id: 'id', bnk: undefined } }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).not.toContain('BNK:');
+        expect(prompt).not.toContain('undefined');
+      });
+
+      it('should handle pos field correctly', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [createRawItemEvent({ pos: 3 })],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('pos:3');
+      });
+    });
+
+    describe('with transformed format (from usePlannerMode)', () => {
+      /**
+       * Transformed format has:
+       * - itemName (name)
+       * - amount (amount in cents)
+       * - date (ISO date string)
+       * - itemId (the item ID)
+       * - pos (position)
+       * - bnk (bank merchant pattern)
+       * - trk (tracking flag)
+       * - periodStart, periodEnd (for tracking items)
+       */
+      const createTransformedEvent = (overrides: Record<string, any> = {}) => ({
+        itemName: 'Transformed Item',
+        nm: 'Transformed Item',
+        amount: 20000, // $200.00
+        amt: 20000,
+        date: '2025-02-01',
+        itemId: 'transformed-item-id',
+        pos: 2,
+        bnk: 'SPOTIFY',
+        trk: false,
+        ...overrides,
+      });
+
+      it('should use itemName field', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createTransformedEvent({ itemName: 'Monthly Rent' }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('Monthly Rent');
+      });
+
+      it('should use amount field', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [createTransformedEvent({ amount: 185200 })], // $1,852.00
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('$1852.00');
+      });
+
+      it('should use date field directly', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createTransformedEvent({ date: '2025-12-25' }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('2025-12-25');
+      });
+
+      it('should use itemId field directly', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createTransformedEvent({ itemId: 'direct-item-id' }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('itmId:direct-item-id');
+      });
+
+      it('should use bnk field directly', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createTransformedEvent({ bnk: 'AMAZON PRIME' }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('BNK:AMAZON PRIME');
+      });
+
+      it('should use trk field directly', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [createTransformedEvent({ trk: true })],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('TRACKING');
+      });
+
+      it('should include period for tracking items', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              createTransformedEvent({
+                trk: true,
+                periodStart: '2025-01-01',
+                periodEnd: '2025-01-07',
+              }),
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('Period:2025-01-01-2025-01-07');
+      });
+    });
+
+    describe('edge cases', () => {
+      it('should handle missing dueOn with fallback to "Unknown"', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              {
+                nm: 'No Date Item',
+                amt: 1000,
+                pos: 1,
+                item: { id: 'item-id' },
+                // No dueOn or date
+              },
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('Unknown');
+        expect(prompt).not.toContain('undefined');
+      });
+
+      it('should fallback to event.id when item.id is missing', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              {
+                id: 'fallback-event-id',
+                nm: 'Test',
+                amt: 1000,
+                pos: 1,
+                dueOn: new Date(),
+                // No item or itemId
+              },
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('itmId:fallback-event-id');
+      });
+
+      it('should default pos to 0 when missing', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: '',
+            scheduledItemEvents: [
+              {
+                nm: 'No Pos Item',
+                amt: 1000,
+                dueOn: new Date(),
+                item: { id: 'id' },
+                // No pos
+              },
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('pos:0');
+      });
+
+      it('should handle empty scheduledItemEvents array', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: 'some transactions',
+            scheduledItemEvents: [],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('SCHEDULED ITEMS (use itmId and pos values exactly as shown):\nNone');
+      });
+
+      it('should handle undefined scheduledItemEvents', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: 'some transactions',
+            // scheduledItemEvents is undefined
+          } as PlannerFileSection,
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('SCHEDULED ITEMS (use itmId and pos values exactly as shown):\nNone');
+      });
+
+      it('should handle multiple accounts', () => {
+        const sections: PlannerFileSection[] = [
+          {
+            accountName: 'Checking',
+            content: 'checking transactions',
+            scheduledItemEvents: [
+              {
+                nm: 'Rent',
+                amt: 150000,
+                pos: 1,
+                dueOn: new Date(),
+                item: { id: 'rent-id' },
+              },
+            ],
+          },
+          {
+            accountName: 'Savings',
+            content: 'savings transactions',
+            scheduledItemEvents: [
+              {
+                nm: 'Interest',
+                amt: 500,
+                pos: 1,
+                dueOn: new Date(),
+                item: { id: 'int-id' },
+              },
+            ],
+          },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).toContain('ACCOUNT 1: "Checking"');
+        expect(prompt).toContain('ACCOUNT 2: "Savings"');
+        expect(prompt).toContain('Rent');
+        expect(prompt).toContain('Interest');
+      });
+
+      it('should not include currency section when not provided', () => {
+        const sections: PlannerFileSection[] = [
+          { accountName: 'Test', content: '', scheduledItemEvents: [] },
+        ];
+
+        const prompt =
+          PromptGenerationService.generatePlannerMatchingPrompt(sections);
+        expect(prompt).not.toContain('Currency mismatch');
+      });
+    });
+
+    describe('no undefined values regression test', () => {
+      /**
+       * This test ensures that the bug where raw ItemEvent objects
+       * produced undefined values in the prompt doesn't regress.
+       */
+      it('should never output "undefined" string for any field combination', () => {
+        // Test various combinations of missing/present fields
+        const testCases = [
+          // Raw ItemEvent with all fields
+          {
+            nm: 'Full Event',
+            amt: 10000,
+            pos: 1,
+            dueOn: new Date('2025-01-15'),
+            item: { id: 'item-1', bnk: 'MERCHANT', trk: true },
+            periodStart: '2025-01-01',
+            periodEnd: '2025-01-07',
+          },
+          // Raw ItemEvent with minimal fields
+          {
+            nm: 'Minimal',
+            amt: 5000,
+            pos: 0,
+            dueOn: new Date(),
+            item: { id: 'item-2' },
+          },
+          // Missing item entirely
+          {
+            id: 'event-only',
+            nm: 'No Item',
+            amt: 1000,
+            pos: 0,
+            dueOn: new Date(),
+          },
+          // Transformed format
+          {
+            itemName: 'Transformed',
+            amount: 20000,
+            date: '2025-02-01',
+            itemId: 'trans-1',
+            pos: 1,
+            bnk: 'BNK_PATTERN',
+            trk: false,
+          },
+          // Mixed - some fields from both formats
+          {
+            nm: 'Mixed',
+            itemName: 'Mixed Name',
+            amt: 3000,
+            amount: 3000,
+            dueOn: new Date(),
+            date: '2025-03-01',
+            item: { id: 'mixed-id' },
+            itemId: 'direct-id',
+          },
+        ];
+
+        testCases.forEach((testEvent, index) => {
+          const sections: PlannerFileSection[] = [
+            {
+              accountName: 'Test Account',
+              content: 'Date,Desc,Amt,Hash',
+              scheduledItemEvents: [testEvent],
+            },
+          ];
+
+          const prompt =
+            PromptGenerationService.generatePlannerMatchingPrompt(sections);
+
+          // The prompt should NEVER contain the literal string "undefined"
+          expect(prompt).not.toContain('undefined');
+          // Additional check: should not have empty ID
+          expect(prompt).not.toMatch(/ID:\s*\|/);
+          expect(prompt).not.toMatch(/ID:\s*$/m);
+        });
+      });
+    });
+  });
+
+  describe('generatePlannerMatchingPromptWithContext', () => {
+    it('should include system context, base prompt, and JSON schema', () => {
+      const sections: PlannerFileSection[] = [
+        {
+          accountName: 'Checking',
+          content: 'transactions',
+          scheduledItemEvents: [],
+        },
+      ];
+
+      const fullPrompt =
+        PromptGenerationService.generatePlannerMatchingPromptWithContext(
+          sections,
+          'USD',
+        );
+
+      // Should include system context
+      expect(fullPrompt).toContain('expert at matching bank transactions');
+      // Should include base prompt with account header
+      expect(fullPrompt).toContain('actId:');
+      // Should include JSON schema
+      expect(fullPrompt).toContain('JSON SCHEMA');
+      expect(fullPrompt).toContain('"$schema"');
+    });
+  });
+
+  describe('getTransactionMatchingSystemContext', () => {
+    it('should return expert persona description', () => {
+      const context =
+        PromptGenerationService.getTransactionMatchingSystemContext();
+      expect(context).toContain('expert at matching bank transactions');
+      expect(context).toContain('Pattern recognition');
+      expect(context).toContain('Merchant name normalization');
+    });
+  });
+
+  describe('getPlannerJsonSchema', () => {
+    it('should return valid JSON schema string', () => {
+      const schemaString = PromptGenerationService.getPlannerJsonSchema();
+      expect(schemaString).toContain('JSON SCHEMA');
+
+      // Extract JSON from the string and verify it's valid
+      // Schema is now an array, so look for array pattern
+      const jsonMatch = schemaString.match(/\{[\s\S]*\}/);
+      expect(jsonMatch).not.toBeNull();
+
+      const schema = JSON.parse(jsonMatch![0]);
+      expect(schema).toHaveProperty('$schema');
+      // New schema is an array with items
+      expect(schema).toHaveProperty('type', 'array');
+      expect(schema).toHaveProperty('items');
+      expect(schema.items).toHaveProperty('properties');
+      expect(schema.items.properties).toHaveProperty('actId');
+      expect(schema.items.properties).toHaveProperty('events');
+    });
+  });
+});

@@ -13,7 +13,9 @@ import {
   useIonAlert,
   IonAccordion,
   IonAccordionGroup,
+  IonIcon,
 } from '@ionic/react';
+import { shieldCheckmarkOutline, warningOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -23,14 +25,18 @@ import {
   TransactionAnalysisService,
   type ColorTheme,
 } from '../services/TransactionAnalysisService';
-import { DateUtils, PromptGenerationService } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  PromptGenerationService,
+  extractJsonFromAIResponse,
+  aiTransactionMatchingResponseSchema,
+} from '@my-eb-app/shared';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import type {
   User,
   Budget,
   ItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
 
 // Extracted Components
 import { FileUploadArea } from './FileUploadArea';
@@ -351,12 +357,8 @@ const AITransactionAnalysisDialog: React.FC<
           }
         }
 
-        // Parse transactions from this file
-        const fileContent = fileHandling.fileContents[fileName] || '';
-        const parseResult = await TransactionParser.parse(fileContent);
-
-        // Filter out duplicates
-        const allTransactions = parseResult.transactions || [];
+        // Use cached parsed transactions (already have original hashes)
+        const allTransactions = fileHandling.parsedTransactionsByFile[fileName] || [];
         // console.log(
         //   `!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`,
         // );
@@ -422,10 +424,9 @@ const AITransactionAnalysisDialog: React.FC<
       }),
     );
 
-    // Use the service to generate the prompt with budget currency
-    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
+    // Use the service to generate the prompt with JSON schema for BYOAI
+    const prompt = PromptGenerationService.generatePlannerMatchingPromptWithContext(
       accountSections,
-      budgetCurrency,
     );
 
     workflow.goToPromptStep(prompt);
@@ -442,6 +443,7 @@ const AITransactionAnalysisDialog: React.FC<
     fileContents: fileHandling.fileContents,
     accountNames: fileHandling.accountNames,
     transactionText: fileHandling.transactionText,
+    parsedTransactionsByFile: fileHandling.parsedTransactionsByFile,
     budgetAccounts: budgetAccounts || [],
     plannerItems: plannerItems || [],
     isPremium: effectiveUseIntegratedAI,
@@ -511,12 +513,24 @@ const AITransactionAnalysisDialog: React.FC<
           setInitialMatchCount(matchesArray.length);
           matching.openMatchReview(matchesArray, transactionsArray);
         } else {
-          // Show info modal instead of error for no matches
-          matching.showInfo(
-            'No Matches Found',
-            "No matching scheduled events were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
-            'info',
-          );
+          // Check if all matches were skipped due to invalid hashes
+          const skippedHashCount = (result as any).summary?.skippedHashes || 0;
+
+          if (skippedHashCount > 0) {
+            // All hashes were invalid - show specific error
+            matching.showInfo(
+              'Hash Verification Failed',
+              `None of the ${skippedHashCount} hash value(s) in the AI response matched your uploaded transaction file. This typically happens when:\n\n• The AI modified or truncated the hash values\n• You're using an AI response from a different transaction file\n• The AI hallucinated hash values instead of copying them\n\nPlease regenerate the prompt with your current file and ask the AI to copy hash values exactly as shown.`,
+              'warning',
+            );
+          } else {
+            // No matches found for other reasons
+            matching.showInfo(
+              'No Matches Found',
+              "No matching scheduled events were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
+              'info',
+            );
+          }
         }
       } else {
         setError('Invalid response format from AI');
@@ -595,12 +609,44 @@ const AITransactionAnalysisDialog: React.FC<
     setError('');
     setValidationErrors([]);
     aiHandlers.setValidationErrors([]);
+    plannerMode.setError(null);
 
     if (!value.trim()) {
       return;
     }
 
-    // Extract and validate JSON immediately
+    // For planner mode, validate against transaction matching schema
+    if (mode === 'planner') {
+      try {
+        // Extract JSON from response (strip markdown/text)
+        const cleanedJson = extractJsonFromAIResponse(value);
+        const parsed = JSON.parse(cleanedJson);
+
+        // Validate with schema (empty matches filtered by schema transform)
+        const result = aiTransactionMatchingResponseSchema.safeParse(parsed);
+
+        if (result.success) {
+          // Valid - update textarea with cleaned JSON
+          setAiResponse(JSON.stringify(result.data, null, 2));
+          setValidationErrors([]);
+        } else {
+          // Invalid - format and display errors
+          const errors = result.error.issues.map((issue) => {
+            const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+            return `${path}${issue.message}`;
+          });
+          setValidationErrors(errors);
+        }
+      } catch (e) {
+        // JSON parse error
+        setValidationErrors([
+          e instanceof Error ? e.message : 'Invalid JSON format',
+        ]);
+      }
+      return;
+    }
+
+    // For budget creation mode, validate JSON immediately against budget schema
     const expectedAccountNames = fileHandling.fileNames.map(
       (fileName) =>
         fileHandling.accountNames[fileName] ||
@@ -626,11 +672,20 @@ const AITransactionAnalysisDialog: React.FC<
     }
   };
 
-  const handleProcessResponse = () => {
+  const handleProcessResponse = async () => {
     setError('');
     setValidationErrors([]);
     aiHandlers.setValidationErrors([]); // Clear backend validation errors
+    plannerMode.setError(null); // Clear planner mode errors
 
+    // For planner mode, use the planner-specific response handler
+    // which validates against the transaction matching schema (not budget schema)
+    if (mode === 'planner') {
+      await plannerMode.processAIResponse(aiResponse);
+      return;
+    }
+
+    // For budget creation mode, validate against the budget schema
     const expectedAccountNames = fileHandling.fileNames.map(
       (fileName) =>
         fileHandling.accountNames[fileName] ||
@@ -664,8 +719,13 @@ const AITransactionAnalysisDialog: React.FC<
   };
 
   const handleCopyErrors = async () => {
-    // Merge frontend and backend validation errors for copying
-    const allErrors = [...validationErrors, ...aiHandlers.validationErrors];
+    // Merge all validation error sources (must match what's displayed in PasteResponseSection)
+    // Use originalError for planner mode as it contains the detailed error message
+    const allErrors = [
+      ...validationErrors,
+      ...aiHandlers.validationErrors,
+      ...(plannerMode.error ? [plannerMode.error.originalError] : []),
+    ];
     const errorText =
       PromptGenerationService.generateErrorCorrectionPrompt(allErrors);
 
@@ -887,30 +947,67 @@ const AITransactionAnalysisDialog: React.FC<
               </IonAccordionGroup>
             )}
 
-            {/* Show AI Mode Toggle */}
-            <IonList>
-              <IonItem style={itemStyle}>
-                <div style={{ paddingTop: '16px', paddingBottom: '16px' }}>
-                  <FieldLabel label="AI Mode" stacked />
-                  <div
-                    style={{
-                      marginTop: '8px',
-                      display: 'flex',
-                      gap: '16px',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <span>{getSubTitle()}</span>
-                    <IonToggle
-                      checked={useIntegratedAI}
-                      onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
-                      color="primary"
-                    />
+            {/* Show AI Mode Toggle only on first step */}
+            {step === 'input' && (
+              <IonList>
+                <IonItem style={itemStyle}>
+                  <div style={{ paddingTop: '16px', paddingBottom: '16px' }}>
+                    <FieldLabel label="AI Mode" stacked />
+                    <div
+                      style={{
+                        marginTop: '8px',
+                        display: 'flex',
+                        gap: '16px',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <span>{getSubTitle()}</span>
+                      <IonToggle
+                        checked={useIntegratedAI}
+                        onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
+                        color="primary"
+                      />
+                    </div>
+                    {useIntegratedAI ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          marginTop: '8px',
+                          color: 'var(--ion-color-success)',
+                          fontSize: '0.85em',
+                        }}
+                      >
+                        <IonIcon
+                          icon={shieldCheckmarkOutline}
+                          style={{ fontSize: '18px' }}
+                        />
+                        <span>Your data is never sold or used for AI training</span>
+                      </div>
+                    ) : (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          marginTop: '8px',
+                          color: 'var(--ion-color-warning-shade)',
+                          fontSize: '0.85em',
+                        }}
+                      >
+                        <IonIcon
+                          icon={warningOutline}
+                          style={{ fontSize: '18px' }}
+                        />
+                        <span>You are responsible for reviewing your AI provider's privacy policy</span>
+                      </div>
+                    )}
                   </div>
-                </div>
-              </IonItem>
-            </IonList>
+                </IonItem>
+              </IonList>
+            )}
 
             {/* Show SubscriptionView if free user has switch ON */}
             {useIntegratedAI && !isPremium ? (
@@ -979,6 +1076,8 @@ const AITransactionAnalysisDialog: React.FC<
                 validationErrors={[
                   ...validationErrors,
                   ...aiHandlers.validationErrors,
+                  // Include planner mode errors - use originalError for detailed message
+                  ...(plannerMode.error ? [plannerMode.error.originalError] : []),
                 ]}
                 error={error || fileHandling.error || aiHandlers.error}
                 copied={copied}
@@ -989,13 +1088,14 @@ const AITransactionAnalysisDialog: React.FC<
           </div>
 
           <IonToast
-            isOpen={!!error || !!aiHandlers.error}
+            isOpen={!!error || !!aiHandlers.error || !!plannerMode.error}
             onDidDismiss={() => {
               setError('');
               aiHandlers.setError('');
+              plannerMode.setError(null);
             }}
-            message={error || aiHandlers.error}
-            duration={3000}
+            message={error || aiHandlers.error || plannerMode.error?.message}
+            duration={5000}
             color="danger"
           />
           <IonToast

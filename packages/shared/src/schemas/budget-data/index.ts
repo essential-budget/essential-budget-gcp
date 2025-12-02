@@ -1,0 +1,103 @@
+/**
+ * Budget Data Schemas
+ *
+ * Unified schema system for budget data validation.
+ *
+ * Two schemas are exported:
+ * 1. `budgetDataSchema` (flexible) - For AI responses, accepts null for optional fields
+ * 2. `strictBudgetDataSchema` (strict) - For backup/restore with cross-entity validation
+ *
+ * Both schemas produce the same output type after parsing.
+ */
+
+export {
+  // Base schema (flexible, for AI - recurring only)
+  baseBudgetDataSchema as budgetDataSchema,
+  baseBudgetDataSchema as aiBudgetDataSchema, // Alias for backward compatibility
+  // Backup schema (supports one-time schedules)
+  baseBackupDataSchema,
+  baseBackupItemSchema,
+  baseFullScheduleSchema,
+  baseOneTimeScheduleSchema,
+  // Entity schemas
+  baseBudgetSchema,
+  baseAccountSchema,
+  baseCategorySchema,
+  baseItemSchema,
+  baseRecurringScheduleSchema,
+  baseWeeklyScheduleSchema,
+  baseMonthlyScheduleSchema,
+  // Nullable helpers (for extending schemas)
+  nullableString,
+  nullableNumber,
+  nullableBoolean,
+  nullableDate,
+  // Types - AI (recurring only)
+  type BaseBudgetData,
+  type BaseBudgetData as AIBudgetData, // Alias for backward compatibility
+  type BaseRecurringSchedule,
+  type BaseRecurringSchedule as AISchedule, // Alias
+  type BaseWeeklySchedule,
+  type BaseWeeklySchedule as AIWeeklySchedule, // Alias
+  type BaseMonthlySchedule,
+  type BaseMonthlySchedule as AIMonthlySchedule, // Alias
+  type BaseAccount,
+  type BaseCategory,
+  type BaseItem,
+  // Types - Backup (supports one-time)
+  type BaseBackupData,
+  type BaseBackupItem,
+  type BaseFullSchedule,
+  type BaseOneTimeSchedule,
+} from './base';
+
+export {
+  // Individual refinement functions (for custom validation pipelines)
+  noDuplicateAccountNames,
+  noDuplicateCategoryNames,
+  validParentReferences,
+  noSelfReferencingCategories,
+  noCircularParentReferences,
+  validItemReferences,
+  validTransferItems,
+  validScheduleDateRange,
+  validRepeatConfiguration,
+  // Composite refinement
+  applyRefinements,
+} from './refinements';
+
+// =============================================================================
+// Strict Schema (with refinements)
+// =============================================================================
+
+import { baseBackupDataSchema } from './base';
+import { applyRefinements } from './refinements';
+
+/**
+ * Strict budget data schema with all cross-entity validations.
+ * Use for backup/restore where data integrity must be verified.
+ * Supports both recurring and one-time schedules.
+ */
+export const strictBudgetDataSchema = applyRefinements(baseBackupDataSchema);
+
+/**
+ * Backward compatibility alias
+ */
+export const backupDataSchema = strictBudgetDataSchema;
+
+// =============================================================================
+// Type Aliases (backward compatibility)
+// =============================================================================
+
+import type { BaseBackupData, BaseFullSchedule } from './base';
+
+/**
+ * Type for validated backup data - supports one-time schedules
+ */
+export type ValidatedBackupData = BaseBackupData;
+export type StrictBudgetData = BaseBackupData;
+
+/**
+ * Type for backup schedules - supports both recurring and one-time
+ */
+export type ValidatedBackupSchedule = BaseFullSchedule;

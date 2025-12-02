@@ -80,13 +80,17 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
 
           {/* Message */}
           <IonText>
-            <h3 style={{
+            <p style={{
               marginBottom: '1rem',
               color: 'var(--ion-text-color)',
-              fontWeight: 500
+              fontWeight: 400,
+              fontSize: '0.95rem',
+              lineHeight: 1.6,
+              whiteSpace: 'pre-line',
+              textAlign: 'left',
             }}>
               {message}
-            </h3>
+            </p>
           </IonText>
 
           {/* Additional info for no matches */}

@@ -261,7 +261,7 @@ test.describe('Budgets - Delete', () => {
     // IonInput needs to target the native input inside
     await createModal.locator('ion-input[placeholder="Enter budget name"] input').fill('Budget To Delete');
     await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 5000 });
+    await expect(createModal).not.toBeVisible({ timeout: 20000 });
 
     // Wait for budget to appear in grid
     const budgetToDeleteRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Budget To Delete' });

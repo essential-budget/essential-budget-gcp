@@ -703,6 +703,10 @@ export class AtomicOperations {
 
       // Track which events were actually resolved (for SSE event)
       const resolvedEventKeys: string[] = [];
+      // Track tracking items that had transactions added but weren't resolved
+      const updatedTrackingEventKeys: string[] = [];
+      // Track created history IDs for SSE event
+      const createdHistoryIds: string[] = [];
 
       for (const [eventKey, eventMatches] of groupedMatches) {
         const firstMatch = eventMatches[0];
@@ -766,6 +770,8 @@ export class AtomicOperations {
           // For tracking items, check if we should resolve
           if (isTrackingItem && totalSpent < budgetedAmount) {
             console.log(`>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`);
+            // Track this event for SSE update - transactions were added but not resolved
+            updatedTrackingEventKeys.push(eventKey);
             continue; // Skip resolution, transactions were added
           }
 
@@ -821,7 +827,7 @@ export class AtomicOperations {
               : undefined,
           };
 
-          await historyRepository.createHistoryEntry(
+          const historyId = await historyRepository.createHistoryEntry(
             userId,
             budgetId,
             itemEventData,
@@ -831,6 +837,7 @@ export class AtomicOperations {
 
           resolvedCount++;
           resolvedEventKeys.push(eventKey); // Track for SSE event
+          createdHistoryIds.push(historyId); // Track history for SSE event
         } catch (error) {
           failedCount++;
           failures.push({
@@ -852,17 +859,86 @@ export class AtomicOperations {
       });
 
       // Publish composite SSE event with FULL DATA (scalable - no client refetch needed)
-      if (resolvedEventKeys.length > 0) {
-        // Get unique item IDs from resolved events
-        const resolvedItemIds = [...new Set(resolvedEventKeys.map(key => key.split('|')[0]))];
+      // Include both resolved events AND tracking items that had transactions added
+      const allAffectedEventKeys = [...resolvedEventKeys, ...updatedTrackingEventKeys];
+
+      if (allAffectedEventKeys.length > 0 || createdHistoryIds.length > 0) {
+        // Get unique item IDs from all affected events
+        const affectedItemIds = [...new Set(allAffectedEventKeys.map(key => key.split('|')[0]))];
 
         // Fetch updated items with full category/account data
         // This happens inside the transaction so we get the updated res arrays
         const itemRepository = createItemRepository({ transactionClient: tx, correlationId });
         const updatedItems = await Promise.all(
-          resolvedItemIds.map(itemId => itemRepository.findById(itemId))
+          affectedItemIds.map(itemId => itemRepository.findById(itemId))
         );
         const validItems = updatedItems.filter(Boolean);
+
+        // Fetch change records for tracking items that need UI updates
+        // These have new transactions but aren't resolved yet
+        let changeRecordsData: unknown[] = [];
+        if (updatedTrackingEventKeys.length > 0) {
+          const changeRecordIds = updatedTrackingEventKeys.map(key => {
+            const [itemId, pos] = key.split('|');
+            return { itemId, position: parseInt(pos, 10) };
+          });
+          changeRecordsData = await changeRepository.findByItemPositions(
+            budgetId,
+            changeRecordIds,
+          );
+        }
+
+        // Fetch history records for resolved events (critical for real-time sync)
+        let historyRecordsData: unknown[] = [];
+        if (createdHistoryIds.length > 0) {
+          const historyRecords = await tx`
+            SELECT
+              h.id,
+              h.status as sts,
+              h.created_at as dt,
+              h.item_id as "itmId",
+              h.position as pos,
+              h.due_date as due,
+              h.name as nm,
+              h.description as des,
+              h.amount as amt,
+              h.budgeted_amount as "bgtAmt",
+              h.paid_date as pd,
+              h.account_id as "actId",
+              h.account_name as "actNm",
+              h.category_id as "catId",
+              h.category_type as "catTyp",
+              h.category_name as "catNm",
+              c.foreground_color as clr,
+              c.background_color as bg,
+              c.icon_name as icn
+            FROM history h
+            LEFT JOIN categories c ON h.category_id = c.id
+            WHERE h.id = ANY(${createdHistoryIds}) AND h.budget_id = ${budgetId}
+          `;
+
+          historyRecordsData = historyRecords.map((h) => ({
+            id: h.id,
+            sts: h.sts,
+            dt: h.dt instanceof Date ? h.dt.toISOString() : h.dt,
+            itmId: h.itmId,
+            pos: h.pos,
+            due: h.due instanceof Date ? h.due.toISOString() : h.due,
+            nm: h.nm,
+            ...(h.des && { des: h.des }),
+            amt: Number(h.amt),
+            ...(h.pd && { pd: h.pd instanceof Date ? h.pd.toISOString() : h.pd }),
+            ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+            ...(h.actNm && { actNm: h.actNm }),
+            catId: h.catId || '',
+            catTyp: h.catTyp,
+            catNm: h.catNm,
+            ...(h.icn && { icn: h.icn }),
+            ...(h.clr && { clr: h.clr }),
+            ...(h.bg && { bg: h.bg }),
+            upd: (h.dt instanceof Date ? h.dt : new Date(h.dt as string)).toISOString(),
+          }));
+        }
 
         // Create composite event with full data
         // IMPORTANT: Use firebaseUid for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
@@ -870,14 +946,16 @@ export class AtomicOperations {
         const event = createCompositeChangeEvent(
           'updated',
           {
-            items: resolvedItemIds,
-            // changeRecords format: "itemId|pos" - frontend removes these from changesSubject
+            items: affectedItemIds,
+            // changeRecords format: "itemId|pos" - frontend removes resolved ones from changesSubject
             changeRecords: resolvedEventKeys,
+            // Include history IDs so frontend knows to update history grid
+            history: createdHistoryIds,
           },
           {
             action: 'batch-resolve',
             primaryEntityId: budgetId,
-            description: `Bulk resolved ${resolvedCount} events from ${transactionsAddedCount} transactions`, // sql-injection-ignore: log message, not SQL
+            description: `Bulk resolved ${resolvedCount} events, added transactions to ${updatedTrackingEventKeys.length} tracking items`, // sql-injection-ignore: log message, not SQL
           },
           sseUserId,
           budgetId,
@@ -885,9 +963,14 @@ export class AtomicOperations {
           correlationId,
         );
 
-        // Add full item data to the event (CRITICAL for scalability)
-        (event as typeof event & { data: { items: unknown[] } }).data = {
+        // Add full item, change record, and history data to the event (CRITICAL for scalability)
+        // changeRecordsData contains tracking items that had transactions added but weren't resolved
+        // historyRecordsData contains new history entries for resolved events
+        // The frontend should update these in its subjects
+        (event as typeof event & { data: { items: unknown[]; updatedChangeRecords?: unknown[]; history?: unknown[] } }).data = {
           items: validItems,
+          updatedChangeRecords: changeRecordsData,
+          history: historyRecordsData,
         };
 
         // Publish to Redis (non-blocking)
@@ -895,7 +978,7 @@ export class AtomicOperations {
           console.error('Failed to publish bulk resolve transactions event:', error);
         });
 
-        console.log(`[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items`);
+        console.log(`[Bulk Resolution] [${correlationId}] SSE event published with ${validItems.length} items, ${changeRecordsData.length} change records, ${historyRecordsData.length} history records`);
       }
 
       return {

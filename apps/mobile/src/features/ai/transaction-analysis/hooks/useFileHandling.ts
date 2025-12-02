@@ -1,6 +1,15 @@
 import { useState } from 'react';
-import { IntelligentTransactionParser } from '@/core/utils/IntelligentTransactionParser';
+import { IntelligentTransactionParser } from '@my-eb-app/shared';
 import { toNormalizedCSV } from '@/core/utils/csvNormalization';
+
+export interface ParsedTransactionData {
+  date: string;
+  description: string;
+  amount: number;
+  balance?: number;
+  hash: string;
+  index: number;
+}
 
 export function useFileHandling(
   aiType: 'CopyPrompt' | 'Integrated',
@@ -11,6 +20,10 @@ export function useFileHandling(
   const [accountNames, setAccountNames] = useState<{ [fileName: string]: string }>({});
   const [fileContents, setFileContents] = useState<{ [fileName: string]: string }>({});
   const [fileSizes, setFileSizes] = useState<{ [fileName: string]: number }>({});
+  // Cache parsed transactions to avoid re-parsing and hash regeneration
+  const [parsedTransactionsByFile, setParsedTransactionsByFile] = useState<{
+    [fileName: string]: ParsedTransactionData[];
+  }>({});
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
 
@@ -102,7 +115,7 @@ export function useFileHandling(
     const maxTotalSize = 600 * 1024; // 600KB total
 
     const validFiles: File[] = [];
-    const fileContentArray: string[] = [];
+    const fileContentArray: { normalizedContent: string; transactions: ParsedTransactionData[] }[] = [];
 
     let currentTotalSize = 0;
     if (append) {
@@ -183,15 +196,31 @@ export function useFileHandling(
 
         // Convert to normalized CSV format for consistent AI processing
         const normalizedContent = toNormalizedCSV(parseResult.transactions);
-        fileContentArray.push(normalizedContent);
+        // Store both normalized content and parsed transactions (with original hashes)
+        fileContentArray.push({
+          normalizedContent,
+          transactions: parseResult.transactions.map((tx) => ({
+            date: tx.date,
+            description: tx.description,
+            amount: tx.amount,
+            balance: tx.balance,
+            hash: tx.hash,
+            index: tx.index,
+          })),
+        });
       }
 
       const newFileContentsMap: { [fileName: string]: string } = {};
       const newFileSizesMap: { [fileName: string]: number } = {};
-      validFiles.forEach((file, index) => {
-        newFileContentsMap[file.name] = fileContentArray[index];
+      const newParsedTransactionsMap: { [fileName: string]: ParsedTransactionData[] } = {};
+
+      for (let index = 0; index < validFiles.length; index++) {
+        const file = validFiles[index];
+        newFileContentsMap[file.name] = fileContentArray[index].normalizedContent;
         newFileSizesMap[file.name] = file.size;
-      });
+        // Cache the parsed transactions with their original hashes
+        newParsedTransactionsMap[file.name] = fileContentArray[index].transactions;
+      }
 
       const newFileNamesList = validFiles.map((f) => f.name);
       const combinedFileNames = append
@@ -203,12 +232,16 @@ export function useFileHandling(
       const combinedFileSizes = append
         ? { ...fileSizes, ...newFileSizesMap }
         : newFileSizesMap;
+      const combinedParsedTransactions = append
+        ? { ...parsedTransactionsByFile, ...newParsedTransactionsMap }
+        : newParsedTransactionsMap;
       const combinedContent = Object.values(combinedFileContents).join('\n');
 
       setTransactionText(combinedContent);
       setFileNames(combinedFileNames);
       setFileContents(combinedFileContents);
       setFileSizes(combinedFileSizes);
+      setParsedTransactionsByFile(combinedParsedTransactions);
 
       const updatedAccountNames = append ? { ...accountNames } : {};
       const startIndex = append ? fileNames.length : 0;
@@ -244,6 +277,10 @@ export function useFileHandling(
     delete updatedFileSizes[fileNameToRemove];
     setFileSizes(updatedFileSizes);
 
+    const updatedParsedTransactions = { ...parsedTransactionsByFile };
+    delete updatedParsedTransactions[fileNameToRemove];
+    setParsedTransactionsByFile(updatedParsedTransactions);
+
     const combinedContent = Object.values(updatedFileContents).join('\n');
     setTransactionText(combinedContent);
   };
@@ -278,6 +315,7 @@ export function useFileHandling(
     setAccountNames({});
     setFileContents({});
     setFileSizes({});
+    setParsedTransactionsByFile({});
     setIsDragging(false);
     setError('');
   };
@@ -289,6 +327,7 @@ export function useFileHandling(
     setAccountNames,
     fileContents,
     fileSizes,
+    parsedTransactionsByFile,
     isDragging,
     error,
     setError,

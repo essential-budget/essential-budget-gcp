@@ -246,6 +246,57 @@ const HistoryPage: React.FC = () => {
     return () => removedSubscription.unsubscribe();
   }, [budgetTrackerService]);
 
+  // Subscribe to history items added (SSE events for resolve/delete operations)
+  // This handles incremental updates without API call
+  useEffect(() => {
+    const addedSubscription = budgetTrackerService.historyItemsAdded$.subscribe({
+      next: (newItems: HistoryItem[]) => {
+        console.log('[HISTORY] SSE: Items added:', newItems.length);
+
+        // Filter new items based on current status filter
+        const statusFiltered = newItems.filter((item) =>
+          selectedStatuses.has(item.sts as ItemEventStatus)
+        );
+
+        if (statusFiltered.length === 0) {
+          console.log('[HISTORY] SSE: No items match current status filter');
+          return;
+        }
+
+        // Filter by search query if one is active (case-insensitive)
+        const query = searchQueryRef.current.trim().toLowerCase();
+        const searchFiltered = query
+          ? statusFiltered.filter((item) =>
+              item.nm.toLowerCase().includes(query)
+            )
+          : statusFiltered;
+
+        if (searchFiltered.length === 0) {
+          console.log('[HISTORY] SSE: No items match current search filter');
+          return;
+        }
+
+        console.log('[HISTORY] SSE: Adding', searchFiltered.length, 'items to local state');
+
+        // Add to local state (at the beginning since history is sorted by date desc)
+        setHistoryItems((prev) => {
+          // Avoid duplicates
+          const existingIds = new Set(prev.map((i) => i.id));
+          const uniqueNew = searchFiltered.filter((i) => !existingIds.has(i.id));
+          return [...uniqueNew, ...prev];
+        });
+        setFilteredItems((prev) => {
+          const existingIds = new Set(prev.map((i) => i.id));
+          const uniqueNew = searchFiltered.filter((i) => !existingIds.has(i.id));
+          return [...uniqueNew, ...prev];
+        });
+      },
+      error: (error: Error) => console.error('Error in history items added:', error),
+    });
+
+    return () => addedSubscription.unsubscribe();
+  }, [budgetTrackerService, selectedStatuses]);
+
   const toggleColumn = async (key: string) => {
     setVisibleColumns((prev) => {
       const next = new Set(prev);

@@ -9,6 +9,8 @@ import {
   IntelligentTransactionParser,
   PromptGenerationService,
   NumberUtils,
+  aiTransactionMatchingResponseSchema,
+  extractJsonFromAIResponse,
 } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 
@@ -33,16 +35,27 @@ interface AIError {
   originalError: string;
 }
 
+interface ParsedTransactionData {
+  date: string;
+  description: string;
+  amount: number;
+  balance?: number;
+  hash: string;
+  index: number;
+}
+
 export interface PlannerModeConfig {
   fileNames: string[];
   fileContents: { [fileName: string]: string };
   accountNames: { [fileName: string]: string };
   transactionText: string;
+  // Cached parsed transactions (with original hashes) - avoids re-parsing
+  parsedTransactionsByFile?: { [fileName: string]: ParsedTransactionData[] };
   budgetAccounts: Account[];
   plannerItems: ItemEvent[]; // Now expects ItemEvent array directly (headers already filtered)
   isPremium: boolean;
   budgetId?: string; // UUID of the current budget (for security scoping)
-  budgetCurrency?: string; // Currency of the current budget (e.g., 'USD', 'EUR')
+  budgetCurrency?: string; // Currency of the current budget (e.g., 'USD')
   onSuccess: (matches: AIMatchResult) => void;
   onLoadingChange?: (
     isLoading: boolean,
@@ -272,10 +285,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
     });
 
     // For non-premium users who want to see the prompt, generate it using the shared service
-    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
-      accountSections,
-      config.budgetCurrency,
-    );
+    const prompt =
+      PromptGenerationService.generatePlannerMatchingPrompt(accountSections);
 
     setGeneratedPrompt(prompt);
 
@@ -650,10 +661,11 @@ export function usePlannerMode(config: PlannerModeConfig) {
           );
         }
 
-        // Process the response to convert hierarchical format to flat format
+        // Process the response to convert array format to flat format
+        // Backend returns { success, data: [...], tokens, model } where data is the validated array
         // Pass original transactions for hash-based lookup (don't trust AI-returned amounts/dates)
-        processHierarchicalResponse(
-          result,
+        processAIMatchResponse(
+          result.data || [],
           config.budgetCurrency || 'USD',
           transactions,
         );
@@ -698,164 +710,235 @@ export function usePlannerMode(config: PlannerModeConfig) {
     }
   };
 
-  // Process hierarchical response format to flat format for MatchReviewModal
-  // originalTransactions should always be provided - both integrated AI and copy-paste modes
-  // use hash-based lookup for data integrity. We never trust AI-returned amounts/dates.
-  const processHierarchicalResponse = (
-    response: any,
+  /**
+   * Process AI response (array format) to flat format for MatchReviewModal.
+   *
+   * Input format (from AI):
+   * [
+   *   {
+   *     actId: "account-uuid",
+   *     events: [
+   *       { itmId: "item-uuid", pos: 0, trk: false, matches: [{ hash: "..." }] }
+   *     ]
+   *   }
+   * ]
+   *
+   * Output format (for MatchReviewModal):
+   * {
+   *   transactions: [...],
+   *   matches: [...],
+   *   summary: {...}
+   * }
+   */
+  const processAIMatchResponse = (
+    response: Array<{
+      actId: string;
+      events: Array<{
+        itmId: string;
+        pos: number;
+        trk: boolean;
+        matches: Array<{ hash: string }>;
+      }>;
+    }>,
     currency: string,
     originalTransactions?: Transaction[],
   ) => {
-    // Handle new hierarchical format
-    if (response.matches && typeof response.matches === 'object') {
-      // Create a lookup map from hash -> original transaction
-      // This ensures we use the original parsed data, not AI-returned values
-      const originalTxByHash = new Map<string, Transaction>();
-      if (originalTransactions) {
-        for (const tx of originalTransactions) {
-          if (tx.hash) {
-            originalTxByHash.set(tx.hash, tx);
-          }
+    // Create a lookup map from hash -> original transaction
+    // This ensures we use the original parsed data, not AI-returned values
+    const originalTxByHash = new Map<string, Transaction>();
+    if (originalTransactions) {
+      for (const tx of originalTransactions) {
+        if (tx.hash) {
+          originalTxByHash.set(tx.hash, tx);
         }
       }
-
-      // Convert hierarchical format to flat format for MatchReviewModal
-      const flatMatches: any[] = [];
-      const allTransactions: any[] = [];
-      const transactionMap = new Map<string, number>();
-
-      // Process each account
-      for (const accountName in response.matches) {
-        const events = response.matches[accountName];
-        if (!Array.isArray(events)) continue;
-
-        // Process each event
-        for (const event of events) {
-          if (!event.matches || !Array.isArray(event.matches)) continue;
-
-          // Process each transaction match within the event
-          for (const aiTransaction of event.matches) {
-            // Look up original transaction by hash - don't trust AI-returned amounts/dates
-            const hash = aiTransaction.hash || '';
-
-            if (!hash) {
-              const error = new Error(
-                'AI returned a match without a transaction hash',
-              );
-              (error as any).isValidationError = true;
-              (error as any).validationDetails =
-                'The AI response contained a transaction match without a hash identifier. This indicates the AI did not follow the expected output format.';
-              throw error;
-            }
-
-            const originalTx = originalTxByHash.get(hash);
-
-            if (!originalTx) {
-              const error = new Error(
-                'AI returned an invalid transaction hash',
-              );
-              (error as any).isValidationError = true;
-              (error as any).validationDetails =
-                `The AI returned hash "${hash.substring(0, 16)}..." which does not match any transaction in the uploaded file. This may indicate the AI hallucinated or corrupted the hash value.`;
-              throw error;
-            }
-
-            // Use original transaction data - never trust AI-returned values
-            const txDate = originalTx.date;
-            const txDescription = originalTx.description;
-            const txAmount = originalTx.amount;
-
-            // Create a unique key for the transaction using original data
-            const txKey = `${txDate}_${txDescription}_${txAmount}`;
-
-            // Check if we've already added this transaction
-            let transactionIndex = transactionMap.get(txKey);
-            if (transactionIndex === undefined) {
-              // Convert transaction amount from major units to minor units at the data boundary
-              // This ensures all subsequent calculations use integers only
-              const decimals = NumberUtils.getDecimalPlaces(currency);
-              const conversionFactor = Math.pow(10, decimals);
-              const amountInMinorUnits = Math.round(
-                txAmount * conversionFactor,
-              );
-
-              // Add new transaction using original data
-              transactionIndex = allTransactions.length;
-              allTransactions.push({
-                date: txDate,
-                description: txDescription,
-                amount: amountInMinorUnits, // Now in minor units (integers)
-                type: amountInMinorUnits < 0 ? 'debit' : 'credit',
-                hash: hash,
-              });
-              transactionMap.set(txKey, transactionIndex);
-            }
-
-            // Create a match entry
-            const matchReason = event.isTracking
-              ? 'category_amount'
-              : 'bank_name';
-            console.log(
-              `[usePlannerMode] Creating match for ${event.itemId} with matchReason: ${matchReason}, isTracking: ${event.isTracking}`,
-            );
-            flatMatches.push({
-              itemId: event.itemId,
-              eventPos: event.eventPos,
-              transactionIndex: transactionIndex, // Keep for backward compatibility
-              isTracking: event.isTracking, // Add for bulk resolution endpoint
-              confidence: 95, // Default confidence since new format doesn't include it
-              matchReason,
-              transaction: allTransactions[transactionIndex], // Full transaction data for bulk endpoint
-            });
-          }
-        }
-      }
-
-      // Return in the format expected by MatchReviewModal
-      const result = {
-        transactions: allTransactions,
-        matches: flatMatches,
-        summary: {
-          totalTransactions: allTransactions.length,
-          matchedCount: flatMatches.length,
-          unmatchedCount: 0,
-        },
-      };
-
-      config.onSuccess(result);
-    } else if (response.transactions && response.matches) {
-      // Old format - pass through
-      config.onSuccess(response);
-    } else {
-      // Unknown format
-      throw new Error('Unexpected response format from AI');
     }
+
+    // Convert to flat format for MatchReviewModal
+    const flatMatches: any[] = [];
+    const allTransactions: any[] = [];
+    const transactionMap = new Map<string, number>();
+    const skippedHashes: string[] = [];
+
+    // Process each account
+    for (const account of response) {
+      if (!Array.isArray(account.events)) continue;
+
+      // Process each event
+      for (const event of account.events) {
+        if (!Array.isArray(event.matches)) continue;
+
+        // Process each transaction match
+        for (const txMatch of event.matches) {
+          const hash = txMatch.hash || '';
+
+          if (!hash) {
+            console.warn(
+              `[usePlannerMode] Skipping match without hash for item: ${event.itmId}`,
+            );
+            continue;
+          }
+
+          const originalTx = originalTxByHash.get(hash);
+
+          if (!originalTx) {
+            console.warn(
+              `[usePlannerMode] Skipping invalid hash "${hash.substring(0, 16)}..." for item: ${event.itmId}`,
+            );
+            skippedHashes.push(hash.substring(0, 16));
+            continue;
+          }
+
+          // Use original transaction data
+          const txDate = originalTx.date;
+          const txDescription = originalTx.description;
+          const txAmount = originalTx.amount;
+          const txKey = `${txDate}_${txDescription}_${txAmount}`;
+
+          // Check if we've already added this transaction
+          let transactionIndex = transactionMap.get(txKey);
+          if (transactionIndex === undefined) {
+            const decimals = NumberUtils.getDecimalPlaces(currency);
+            const conversionFactor = Math.pow(10, decimals);
+            // Store as absolute value - transactions represent spending amounts
+            // The type field ('debit'/'credit') indicates direction
+            const amountInMinorUnits = Math.round(
+              Math.abs(txAmount) * conversionFactor,
+            );
+
+            transactionIndex = allTransactions.length;
+            allTransactions.push({
+              date: txDate,
+              description: txDescription,
+              amount: amountInMinorUnits,
+              type: txAmount < 0 ? 'debit' : 'credit',
+              hash: hash,
+            });
+            transactionMap.set(txKey, transactionIndex);
+          }
+
+          // Create match entry
+          const matchReason = event.trk ? 'category_amount' : 'bank_name';
+          console.log(
+            `[usePlannerMode] Creating match for ${event.itmId} pos=${event.pos} trk=${event.trk}`,
+          );
+
+          flatMatches.push({
+            itemId: event.itmId,
+            eventPos: event.pos,
+            transactionIndex: transactionIndex,
+            isTracking: event.trk,
+            confidence: 95,
+            matchReason,
+            transaction: allTransactions[transactionIndex],
+          });
+        }
+      }
+    }
+
+    if (skippedHashes.length > 0) {
+      console.warn(
+        `[usePlannerMode] Skipped ${skippedHashes.length} match(es) with invalid hashes:`,
+        skippedHashes.join(', '),
+      );
+    }
+
+    config.onSuccess({
+      transactions: allTransactions,
+      matches: flatMatches,
+      summary: {
+        totalTransactions: allTransactions.length,
+        matchedCount: flatMatches.length,
+        unmatchedCount: 0,
+        skippedHashes: skippedHashes.length,
+      },
+    });
   };
 
-  const processAIResponse = (aiResponse: string) => {
-    try {
-      const response = JSON.parse(aiResponse);
+  /**
+   * Format Zod validation errors into user-friendly messages.
+   */
+  const formatZodErrors = (
+    issues: { path: PropertyKey[]; message: string }[],
+  ): string => {
+    return issues
+      .map((issue) => {
+        const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+        return `${path}${issue.message}`;
+      })
+      .join('\n');
+  };
 
-      // Validate the response structure
-      if (typeof response !== 'object') {
-        throw new Error('Invalid response format');
+  const processAIResponse = async (aiResponse: string) => {
+    try {
+      // Step 1: Extract JSON from response (strip markdown/text)
+      const jsonString = extractJsonFromAIResponse(aiResponse);
+
+      // Step 2: Parse JSON
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(jsonString);
+      } catch {
+        throw new Error(
+          'Could not find valid JSON in the response. Make sure you copied the complete JSON output from the AI.',
+        );
       }
 
-      // Convert cached parsedTransactions to Transaction[] format for hash lookup
-      // This ensures copy-paste mode also uses original data via hash, not AI-returned values
-      const originalTransactions: Transaction[] = parsedTransactions.map(
-        (tx) => ({
-          date: tx.date,
-          description: tx.description,
-          amount: tx.amount,
-          type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
-          hash: tx.hash,
-        }),
-      );
+      // Step 3: Validate with Zod schema (empty matches filtered by schema transform)
+      const validationResult =
+        aiTransactionMatchingResponseSchema.safeParse(parsed);
 
-      // Process the response using shared logic with original transactions for hash lookup
-      processHierarchicalResponse(
-        response,
+      if (!validationResult.success) {
+        const errorDetails = formatZodErrors(validationResult.error.issues);
+        const error = new Error('Schema validation failed');
+        (error as any).isValidationError = true;
+        (error as any).validationDetails = errorDetails;
+        throw error;
+      }
+
+      const validatedResponse = validationResult.data;
+
+      // Step 4: Get transactions - use cached parsed transactions (preserves original hashes)
+      let txData: ParsedTransactionData[] = [];
+
+      // First try to use cached transactions from config (preferred - avoids hash regeneration)
+      if (config.parsedTransactionsByFile) {
+        txData = Object.values(config.parsedTransactionsByFile).flat();
+      }
+
+      // Fall back to internal state if available
+      if (txData.length === 0 && parsedTransactions.length > 0) {
+        txData = parsedTransactions;
+      }
+
+      // Last resort: re-parse (may generate different hashes if content was normalized)
+      if (txData.length === 0) {
+        console.warn(
+          '[usePlannerMode] No cached transactions available, re-parsing (hashes may not match)',
+        );
+        const parseResult = await IntelligentTransactionParser.parse(
+          config.transactionText,
+        );
+        if (parseResult.success && parseResult.transactions) {
+          txData = parseResult.transactions;
+          setParsedTransactions(txData);
+        } else {
+          throw new Error('Failed to parse transactions from uploaded file');
+        }
+      }
+
+      // Step 5: Convert to Transaction[] format for hash lookup
+      const originalTransactions: Transaction[] = txData.map((tx) => ({
+        date: tx.date,
+        description: tx.description,
+        amount: tx.amount,
+        type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
+        hash: tx.hash,
+      }));
+
+      // Step 6: Process validated response (array format)
+      processAIMatchResponse(
+        validatedResponse,
         config.budgetCurrency || 'USD',
         originalTransactions,
       );
@@ -870,15 +953,14 @@ export function usePlannerMode(config: PlannerModeConfig) {
       if (isValidationError) {
         setError({
           title: 'Invalid AI Response',
-          message: 'The AI generated an invalid response. Please try again.',
+          message: 'The AI response does not match the expected format.',
           isRetryable: true,
           originalError: validationDetails || errorMessage,
         });
       } else {
         setError({
           title: 'Invalid Response',
-          message:
-            'The AI response could not be processed. Please check the format and try again.',
+          message: errorMessage,
           isRetryable: true,
           originalError: errorMessage,
         });

@@ -172,12 +172,12 @@ export class ApiItemService implements ItemService {
   }
 
   async getAll(): Promise<Item[]> {
-    await this.loadItems();
     return this.getItems();
   }
 
   async getById(id: string): Promise<Item | null> {
-    const items = await this.getAll();
+    const items = await firstValueFrom(this.items$);
+    if (!items) return null;
     return items.find((i) => i.id === id) || null;
   }
 

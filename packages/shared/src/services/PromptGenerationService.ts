@@ -5,6 +5,10 @@
  * Optimized for compatibility across AI providers (Claude, Gemini, etc.)
  */
 
+import { toJSONSchema } from 'zod';
+import { aiBudgetDataSchema } from '../schemas/budget-data';
+import { aiTransactionMatchingRawSchema } from '../schemas/ai-transaction-matching.schema';
+
 export type ColorTheme =
   | 'vibrant'
   | 'pastel'
@@ -230,7 +234,7 @@ export class PromptGenerationService {
    * Get the expert financial analyst system context for budget creation.
    */
   static getBudgetCreationSystemContext(): string {
-    return `You are an expert financial analyst. Your task is to analyze bank transactions and create a budget JSON.
+    return `You are an expert financial analyst. Your task is to analyze bank transactions and create a budget in the specified JSON format Only respond with pure JSON.
 
 KEY RULES:
 - Accounts = ONLY checking/savings (liquid money). Credit cards, investments, loans are NOT accounts.
@@ -241,6 +245,40 @@ KEY RULES:
 Credit card payment = EXPENSE (money left your account)
 Investment contribution = EXPENSE (money left your account)
 Checking → Savings = TRANSFER (money stayed in your accounts)`;
+  }
+
+  /**
+   * Get the expert system context for transaction matching.
+   * Contains persona and high-level philosophy only. Detailed instructions are in the standard prompt.
+   */
+  static getTransactionMatchingSystemContext(): string {
+    return `You are an expert at matching bank transactions to scheduled budget items.
+
+Your expertise includes:
+- Pattern recognition in transaction descriptions
+- Understanding billing cycle variations
+- Merchant name normalization
+- Distinguishing between fixed payments and variable spending
+
+Your goal is to find the most likely match for each scheduled event. The user will review your suggestions and confirm or reject them. Prioritize finding matches when reasonable criteria are met, but leave events unmatched if no transaction reasonably fits.
+
+Note: The user may provide transactions for only some accounts. Events for accounts without uploaded transactions will naturally have no matches.`;
+  }
+
+  /**
+   * Get the JSON schema for AI budget creation validation.
+   * Only included in BYOAI prompts (not integrated AI which uses structured outputs).
+   * Dynamically generated from the Zod schema to stay in sync.
+   */
+  static getBudgetJsonSchema(): string {
+    // Use 'any' for transforms since they can't be represented in JSON Schema
+    // The actual Zod validation will still enforce the full schema
+    const jsonSchema = toJSONSchema(aiBudgetDataSchema, {
+      unrepresentable: 'any',
+    });
+    return `=== JSON SCHEMA (your response MUST validate against this) ===
+
+${JSON.stringify(jsonSchema, null, 2)}`;
   }
 
   /**
@@ -262,12 +300,15 @@ Checking → Savings = TRANSFER (money stayed in your accounts)`;
       currency,
       fileSections,
     );
+    const jsonSchema = this.getBudgetJsonSchema();
 
     return `${systemContext}
 
 ---
 
-${userPrompt}`;
+${userPrompt}
+
+${jsonSchema}`;
   }
 
   /**
@@ -331,8 +372,9 @@ Field names are ABBREVIATED. Use exactly as shown:
 - "weekly" (true=weekly, false=monthly)
 - "dys" (days of week 1-7, Sunday=1) - for weekly
 - "dts" (days of month 1-31, or 32=last day) - for monthly
+- "auto" (REQUIRED boolean: true=auto-resolve, false=manual confirm)
 - "trk" (tracking mode for variable spending)
-- "xfr" (transfer destination account) - only for transfers
+- "xfr" (transfer destination account) - ONLY include for transfers, OMIT entirely otherwise
 - "par" (parent category name) - for subcategories
 - "bnk" (bank merchant name) - for transaction matching
 
@@ -433,37 +475,43 @@ COLORS:
    */
   static generatePlannerMatchingPrompt(
     accountSections: PlannerFileSection[],
-    budgetCurrency?: string,
   ): string {
     const sectionsText = accountSections
       .map(
         (section, idx) => `
-[ACCOUNT ${idx + 1}: "${
-          section.accountName
-        }" - MATCH ONLY TO THIS ACCOUNT'S ITEMS]
+[ACCOUNT ${idx + 1}: "${section.accountName}" | actId: ${section.accountId || 'unknown'}]
 
-SCHEDULED ITEMS:
+SCHEDULED ITEMS (use itmId and pos values exactly as shown):
 ${
   section.scheduledItemEvents?.length > 0
     ? section.scheduledItemEvents
-        .map(
-          // item should be "event", but renaming it now is a big refactor
-          (item: any, i: number) =>
-            `${i + 1}. ${item.itemName || item.nm} | $${(
-              (item.amount || item.amt || 0) / 100
-            ).toFixed(2)} | ${item.date} | ID:${item.itemId} | Pos:${item.pos}${
-              item.bnk ? ` | BNK:${item.bnk}` : ''
-            }${item.trk ? ' | TRACKING' : ''}${
-              item.periodStart
-                ? ` | Period:${item.periodStart}-${item.periodEnd}`
-                : ''
-            }`,
-        )
+        .map((event: any, i: number) => {
+          // Support both transformed format (from usePlannerMode) and raw ItemEvent
+          const name = event.itemName || event.nm || 'Unknown';
+          const amount = event.amount || event.amt || 0;
+          // date field from transformed format, or extract from dueOn
+          const date = event.date || (event.dueOn ? (typeof event.dueOn === 'string' ? event.dueOn.split('T')[0] : event.dueOn.toISOString().split('T')[0]) : 'Unknown');
+          // itemId from transformed format, or from nested item object
+          const itmId = event.itemId || event.item?.id || event.id;
+          const pos = event.pos ?? 0;
+          // bnk from transformed format or nested item
+          const bnk = event.bnk || event.item?.bnk;
+          // trk from transformed format or nested item
+          const trk = event.trk || event.item?.trk;
+
+          return `${i + 1}. ${name} | $${(amount / 100).toFixed(2)} | ${date} | itmId:${itmId} | pos:${pos}${
+            bnk ? ` | BNK:${bnk}` : ''
+          }${trk ? ' | trk:true' : ''}${
+            event.periodStart
+              ? ` | Period:${event.periodStart}-${event.periodEnd}`
+              : ''
+          }`;
+        })
         .join('\n')
     : 'None'
 }
 
-TRANSACTIONS (Date,Description,Amount,Balance):
+TRANSACTIONS (Date,Description,Amount,Hash):
 ${section.content}`,
       )
       .join('\n\n');
@@ -472,56 +520,131 @@ ${section.content}`,
 
 ${sectionsText}
 
-=== MATCHING RULES ===
+=== MATCHING CRITERIA ===
 
-FIXED ITEMS (no trk): Match ONE transaction per occurrence
-- Priority: 1) BNK pattern match (case-insensitive contains), 2) Amount ±$5, 3) Date tolerance (weekly ±2d, biweekly ±3d, monthly ±5d)
+All three criteria are equally important for a confident match:
 
-TRACKING ITEMS (trk=true): Match ALL transactions in period by category (groceries→supermarkets, gas→stations, dining→restaurants). Budget amount = spending limit.
+1. DATE - Transaction must be within tolerance of the scheduled date
+   - Weekly items: ±2 days
+   - Bi-weekly items: ±3 days
+   - Monthly items: ±5 days
 
-TRANSFERS: Use BNK field. Match debits from checking OR credits to savings. ONE match per occurrence.
+2. AMOUNT - Transaction amount must be within tolerance
+   - ±$5 OR ±5%, whichever is greater
+   - Example: $100 item matches $95-$105; $20 item matches $15-$25
+
+3. BNK PATTERN - If the item has a BNK field, the transaction description must contain it
+   - BNK is the merchant/company name extracted from bank transactions when the budget was created
+   - Case-insensitive substring match (e.g., BNK "ACME ELECTRIC" matches "ACME ELECTRIC COMPANY PAYMENT")
+   - If no BNK field, match on date and amount only
+
+=== ITEM TYPES ===
+
+FIXED ITEMS (no trk flag): Match ONE transaction per scheduled occurrence
+- All applicable criteria must align (date, amount, and BNK if present)
+
+TRACKING ITEMS (trk=true): Match ALL transactions in the period by category
+- Match by category type (groceries→supermarkets, gas→stations, dining→restaurants)
+- Budget amount represents spending limit, not exact match
+
+TRANSFERS: Match debits from source account OR credits to destination account
+- ONE match per scheduled occurrence
 
 === OUTPUT FORMAT ===
 
-{
-  "matches": {
-    "${accountSections[0]?.accountName || 'Account'}": [
+[
+  {
+    "actId": "account_uuid_from_scheduled_items",
+    "events": [
       {
-        "itemId": "from_scheduled_item",
-        "eventPos": 1,
-        "itemName": "item_name",
-        "isTracking": false,
-        "period": "09/28-10/04",
-        "matches": [
-          {"date": "YYYY-MM-DD", "description": "merchant", "amount": -12.34, "hash": "hash_from_transaction"}
-        ]
+        "itmId": "item_uuid_from_scheduled_item",
+        "pos": 1,
+        "trk": false,
+        "matches": [{"hash": "hash_from_transaction"}]
       }
     ]
   }
-}
+]
+
+Field abbreviations: actId=account ID, itmId=item ID, pos=position, trk=tracking
 
 === CRITICAL RULES ===
 
-1. ACCOUNT SEPARATION (CRITICAL):
+1. HASH VALUES ARE SACRED:
+   - Copy hash values EXACTLY as shown - character for character
+   - Do NOT truncate, combine, generate, or modify hashes
+   - BEFORE outputting JSON: Verify EVERY hash in your response exists in the transaction data above
+   - If you cannot find a hash, do NOT include that match
+   - The system will reject any hash that doesn't match exactly
+
+2. ACCOUNT SEPARATION:
    - Each account section contains transactions from a SEPARATE bank account
    - NEVER match a transaction from one account to an item belonging to a different account
-   - Transactions in "ACCOUNT 1" can ONLY match items scheduled for Account 1
-   - Transactions in "ACCOUNT 2" can ONLY match items scheduled for Account 2
    - The output must organize matches by the correct account name
 
-2. Use EXACT hash values from the Hash column - do not concatenate or modify
-3. Empty arrays OK if no confident matches - do not guess
-4. Tracking items: include ALL qualifying transactions in period
-5. Fixed items: ONE match per occurrence
-6. Overlapping periods: match to FIRST item only${
-      budgetCurrency
-        ? `
-7. Currency: Budget uses ${budgetCurrency}. If transactions use different currency, return:
-   {"error": "Currency mismatch: Transactions appear to be in [DETECTED] but budget uses ${budgetCurrency}"}`
-        : ''
-    }
+3. PREFER OLDER EVENTS: If a transaction could match multiple overlapping events, always match to the OLDEST event first (resolve older scheduled items before newer ones)
+
+4. ONE TRANSACTION, ONE MATCH: Each transaction can only be matched once - do not match the same transaction to multiple events
+
+5. Empty arrays OK if no confident matches - do not guess
 
 Return ONLY valid JSON. No markdown, no explanation.`;
+  }
+
+  /**
+   * Get the JSON schema for AI transaction matching validation.
+   * Only included in BYOAI prompts (not integrated AI which uses structured outputs).
+   * Dynamically generated from the Zod schema to stay in sync.
+   */
+  /**
+   * Recursively remove additionalProperties from a JSON Schema object.
+   * This is noise that doesn't help the AI - we ignore extra fields anyway.
+   */
+  private static removeAdditionalProperties(obj: unknown): unknown {
+    if (obj === null || typeof obj !== 'object') {
+      return obj;
+    }
+    if (Array.isArray(obj)) {
+      return obj.map((item) => this.removeAdditionalProperties(item));
+    }
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      if (key === 'additionalProperties') {
+        continue; // Skip this key entirely
+      }
+      result[key] = this.removeAdditionalProperties(value);
+    }
+    return result;
+  }
+
+  static getPlannerJsonSchema(): string {
+    // Use the RAW schema (no transforms) for clean JSON Schema generation
+    const jsonSchema = toJSONSchema(aiTransactionMatchingRawSchema);
+    // Remove all additionalProperties - it's JSON Schema noise that doesn't help the AI
+    const cleanedSchema = this.removeAdditionalProperties(jsonSchema);
+    return `=== JSON SCHEMA (your response MUST validate against this) ===
+
+${JSON.stringify(cleanedSchema, null, 2)}`;
+  }
+
+  /**
+   * Generate planner matching prompt with expert context and JSON schema.
+   * Use for user-provided AI (BYOAI) where system messages aren't available.
+   */
+  static generatePlannerMatchingPromptWithContext(
+    accountSections: PlannerFileSection[],
+  ): string {
+    const systemContext = this.getTransactionMatchingSystemContext();
+    const basePrompt = this.generatePlannerMatchingPrompt(accountSections);
+    const jsonSchema = this.getPlannerJsonSchema();
+
+    return `${systemContext}
+
+---
+
+${basePrompt}
+
+${jsonSchema}`;
   }
 
   /**

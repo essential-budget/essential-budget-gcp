@@ -181,31 +181,62 @@ export class BackupRepository extends BaseRepository<unknown> {
       }
 
       // Transform schedule to backup format with date normalization
-      const backupSchedule: ValidatedBackupSchedule = {
-        amt: schedule.amount,
-        rep: schedule.is_repeating ?? true, // Default to true for recurring schedules
-        ...(schedule.is_weekly !== undefined && schedule.is_weekly !== null && { weekly: schedule.is_weekly }),
-        ...(schedule.interval_every !== undefined &&
-          schedule.interval_every !== null && { evy: schedule.interval_every }),
-        ...(schedule.one_time_date && {
-          on: this.normalizeDateToNoonUTC(
-            schedule.one_time_date,
-          )?.toISOString(),
-        }),
-        ...(monthlyDatesMap.get(schedule.id)?.length && {
-          dts: monthlyDatesMap.get(schedule.id),
-        }),
-        ...(schedule.start_date && {
-          beg: this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString(),
-        }),
-        ...(schedule.has_end !== undefined && schedule.has_end !== null && { hasEnd: schedule.has_end }),
-        ...(schedule.end_date && {
-          end: this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString(),
-        }),
-        ...(weekdaysMap.get(schedule.id)?.length && {
-          dys: weekdaysMap.get(schedule.id),
-        }),
-      };
+      // Must construct each discriminated union branch explicitly
+      let backupSchedule: ValidatedBackupSchedule;
+
+      if (schedule.is_repeating === false && schedule.one_time_date) {
+        // One-time schedule
+        const onDate = this.normalizeDateToNoonUTC(schedule.one_time_date);
+        if (!onDate) {
+          console.warn(`Skipping one-time schedule ${schedule.id}: invalid one_time_date`);
+          continue;
+        }
+        backupSchedule = {
+          amt: schedule.amount,
+          rep: false as const,
+          on: onDate.toISOString().split('T')[0],
+        };
+      } else if (schedule.is_weekly === true) {
+        // Weekly recurring schedule
+        const dys = weekdaysMap.get(schedule.id);
+        const begDate = schedule.start_date ? this.normalizeDateToNoonUTC(schedule.start_date) : null;
+        if (!dys || dys.length === 0 || !begDate) {
+          console.warn(`Skipping weekly schedule ${schedule.id}: missing dys or beg`);
+          continue;
+        }
+        backupSchedule = {
+          amt: schedule.amount,
+          rep: true as const,
+          weekly: true as const,
+          dys,
+          evy: schedule.interval_every ?? undefined,
+          beg: begDate.toISOString().split('T')[0],
+          hasEnd: schedule.has_end ?? false,
+          end: schedule.end_date
+            ? this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString().split('T')[0]
+            : undefined,
+        };
+      } else {
+        // Monthly recurring schedule (default)
+        const dts = monthlyDatesMap.get(schedule.id);
+        const begDate = schedule.start_date ? this.normalizeDateToNoonUTC(schedule.start_date) : null;
+        if (!dts || dts.length === 0 || !begDate) {
+          console.warn(`Skipping monthly schedule ${schedule.id}: missing dts or beg`);
+          continue;
+        }
+        backupSchedule = {
+          amt: schedule.amount,
+          rep: true as const,
+          weekly: false as const,
+          dts,
+          evy: schedule.interval_every ?? undefined,
+          beg: begDate.toISOString().split('T')[0],
+          hasEnd: schedule.has_end ?? false,
+          end: schedule.end_date
+            ? this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString().split('T')[0]
+            : undefined,
+        };
+      }
 
       schedulesMap.get(schedule.item_id)!.push(backupSchedule);
     }
@@ -247,8 +278,8 @@ export class BackupRepository extends BaseRepository<unknown> {
           bg: c.background_color || '',
           des: c.description ?? undefined,
           par: parentName,
-        } as const;
-      }) as Array<{ nm: string; typ: 'I' | 'E' | 'T'; icn: string; clr: string; bg: string; des?: string; par?: string }>,
+        };
+      }),
       items: items.map((i) => {
         // Look up account and category names from the arrays
         const account = accounts.find((a) => a.id === i.account_id);
@@ -268,7 +299,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           cat: category?.name || '', // Export category name
           xfr: transferToAccount?.name, // Export transfer destination account name
           auto: i.auto_pay ?? false,
-          trk: i.track_actuals ?? undefined,
+          trk: i.track_actuals ?? false,
           sch: itemSchedules, // Include actual schedule data
         };
       }),
@@ -487,9 +518,32 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
 
         // Build schedules if they exist
-        const schedules = [];
+        // Must handle one-time vs recurring schedules separately due to discriminated union
+        const schedules: Array<{
+          amt: number;
+          rep: boolean;
+          weekly?: boolean;
+          evy?: number;
+          on?: Date;
+          dts?: number[];
+          beg?: Date;
+          hasEnd?: boolean;
+          end?: Date;
+          dys?: number[];
+        }> = [];
         if (itemData.sch && itemData.sch.length > 0) {
           for (const sch of itemData.sch) {
+            // One-time schedules (rep: false) - no date correction needed
+            if (sch.rep === false) {
+              schedules.push({
+                amt: sch.amt,
+                rep: false,
+                on: sch.on ? new Date(sch.on) : undefined,
+              });
+              continue;
+            }
+
+            // Recurring schedules (rep: true) - need date correction
             const originalBeg = sch.beg ? new Date(sch.beg) : new Date();
             const originalEnd = sch.end ? new Date(sch.end) : undefined;
 
@@ -501,10 +555,10 @@ export class BackupRepository extends BaseRepository<unknown> {
               .toISOString()
               .split('T')[0];
 
-            const backupScheduleWithDate: ValidatedBackupSchedule = {
-              ...sch,
-              beg: baseDateString,
-            };
+            // Create a properly typed schedule for correction
+            const backupScheduleWithDate: ValidatedBackupSchedule = sch.weekly === true
+              ? { ...sch, beg: baseDateString }
+              : { ...sch, beg: baseDateString };
 
             // Apply date correction to align with weekly/monthly schedules
             // This ensures the start date falls on one of the recurring days/dates
@@ -512,6 +566,11 @@ export class BackupRepository extends BaseRepository<unknown> {
               backupScheduleWithDate,
               itemData.nm,
             );
+
+            // Skip if correction returned a one-time schedule (shouldn't happen)
+            if (correctedSchedule.rep === false) {
+              continue;
+            }
 
             // Calculate end date based on original duration
             // IMPORTANT: Use DateUtils.toDateAtNoon to avoid timezone issues
@@ -526,20 +585,29 @@ export class BackupRepository extends BaseRepository<unknown> {
                   )
                 : undefined;
 
-            schedules.push({
-              amt: correctedSchedule.amt,
-              rep: correctedSchedule.rep,
-              weekly: correctedSchedule.weekly,
-              evy: correctedSchedule.evy,
-              on: correctedSchedule.on
-                ? new Date(correctedSchedule.on)
-                : undefined,
-              dts: correctedSchedule.dts,
-              beg: correctedBeg, // Use the corrected date
-              hasEnd: correctedSchedule.hasEnd,
-              end: endDate,
-              dys: correctedSchedule.dys,
-            });
+            if (correctedSchedule.weekly === true) {
+              schedules.push({
+                amt: correctedSchedule.amt,
+                rep: true,
+                weekly: true,
+                evy: correctedSchedule.evy,
+                dys: correctedSchedule.dys,
+                beg: correctedBeg,
+                hasEnd: correctedSchedule.hasEnd,
+                end: endDate,
+              });
+            } else if (correctedSchedule.weekly === false) {
+              schedules.push({
+                amt: correctedSchedule.amt,
+                rep: true,
+                weekly: false,
+                evy: correctedSchedule.evy,
+                dts: correctedSchedule.dts,
+                beg: correctedBeg,
+                hasEnd: correctedSchedule.hasEnd,
+                end: endDate,
+              });
+            }
           }
         }
 

@@ -1,6 +1,10 @@
 import React from 'react';
 import { IonText, IonButton, IonIcon } from '@ionic/react';
-import { checkmarkCircle, clipboardOutline } from 'ionicons/icons';
+import {
+  checkmarkCircle,
+  clipboardOutline,
+  warningOutline,
+} from 'ionicons/icons';
 
 interface PromptCopySectionProps {
   generatedPrompt: string;
@@ -16,6 +20,41 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
   return (
     <div>
       <h2 style={{ marginBottom: '16px' }}>Copy AI Prompt</h2>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: '12px',
+          padding: '12px',
+          marginBottom: '16px',
+          borderRadius: '8px',
+          border: '1px solid var(--ion-color-warning)',
+        }}
+      >
+        <IonIcon
+          icon={warningOutline}
+          style={{
+            fontSize: '24px',
+            color: 'var(--ion-color-warning-shade)',
+            flexShrink: 0,
+            marginTop: '2px',
+          }}
+        />
+        <IonText>
+          <p
+            style={{
+              margin: 0,
+              fontSize: '0.85em',
+              lineHeight: '1.5',
+            }}
+          >
+            <strong>Data Privacy Notice:</strong> When using a third-party AI
+            service, you are responsible for choosing a provider you trust with
+            your financial data. Review their privacy policy to ensure they do
+            not sell your data or use it for AI training purposes.
+          </p>
+        </IonText>
+      </div>
       <IonText>
         <p>Copy the prompt below and paste it into your AI assistant:</p>
       </IonText>
@@ -58,58 +97,6 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
           {generatedPrompt}
         </pre>
       </div>
-
-      <IonText>
-        <div
-          className="ai-model-recommendations"
-          style={{
-            padding: '12px',
-            margin: '12px 0',
-            background: 'transparent',
-          }}
-        >
-          <p style={{ margin: '0 0 8px 0', fontWeight: 'bold' }}>
-            Recommended AI Models:
-          </p>
-          <ul style={{ margin: '0 0 0 20px', padding: 0 }}>
-            <li>
-              <strong>
-                <a
-                  href="https://gemini.google.com/"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Google Gemini 2.5 Pro
-                </a>
-              </strong>
-            </li>
-            <li>
-              <strong>
-                <a href="https://claude.ai/" target="_blank" rel="noreferrer">
-                  Anthropic Claude Sonnet 4.5
-                </a>
-              </strong>
-            </li>
-            <li>
-              <strong>
-                <a href="https://claude.ai/" target="_blank" rel="noreferrer">
-                  Anthropic Claude Opus 4.1
-                </a>
-              </strong>
-            </li>
-          </ul>
-          <p
-            style={{
-              margin: '8px 0 0 0',
-              fontSize: '0.9em',
-              fontStyle: 'italic',
-            }}
-          >
-            In our testing, these models performed the best at analyzing bank
-            transactions and converting them into accurate budgets.
-          </p>
-        </div>
-      </IonText>
     </div>
   );
 };

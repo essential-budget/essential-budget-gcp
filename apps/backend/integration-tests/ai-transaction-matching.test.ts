@@ -298,7 +298,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
       const testItemId = itemRes.data.id;
 
-      const duplicateHash = 'b'.repeat(64);
+      const duplicateHash = 'b'.repeat(16); // 16-char hash (64 bits)
 
       // Use the confirm flow to store the hash
       const confirmResponse = await apiRequest({

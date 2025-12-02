@@ -3,57 +3,153 @@ import { z } from 'zod';
 /**
  * AI Transaction Matching Schema
  *
- * Schema for Vertex AI structured outputs when matching bank transactions to budget items.
- * Premium users get structured outputs, free users get copy/paste prompts.
+ * Minimal schema for AI transaction matching. Only includes fields actually used by the UI.
+ * Extra fields returned by AI are ignored via .passthrough().
  *
- * This generates proper JSON Schema for Vertex AI to enforce response structure.
+ * The app looks up transaction details by hash from the original parsed data,
+ * so we don't need the AI to return date/description/amount.
+ *
+ * Structure:
+ * [
+ *   {
+ *     actId: "account-uuid",
+ *     events: [
+ *       { itmId: "item-uuid", pos: 0, trk: false, matches: [{ hash: "..." }] }
+ *     ]
+ *   }
+ * ]
  */
 
+// ============================================================================
+// RAW SCHEMA (for JSON Schema generation - no transforms)
+// ============================================================================
+// This schema is used by z.toJSONSchema() for AI structured outputs.
+// It has NO transforms or passthrough, so it generates proper JSON Schema.
+
 /**
- * Individual transaction match within an item event
+ * Raw transaction match - hash string (64 hex chars)
  */
-const aiTransactionMatchSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), // YYYY-MM-DD format
-  description: z.string().min(1),
-  amount: z.number(), // In dollars (can be negative)
-  hash: z.string().min(1), // Transaction hash for deduplication
+const rawTransactionMatchSchema = z.object({
+  hash: z.string().min(1).describe('SHA-256 hash of the transaction (64 hex characters)'),
 });
 
 /**
- * Matched item event with one or more transaction matches
+ * Raw item event match - clean types for JSON Schema
  */
-const aiItemEventMatchSchema = z.object({
-  itemId: z.string().min(1), // UUID from scheduled event
-  eventPos: z.number().int().min(0),
-  itemName: z.string().min(1),
-  isTracking: z.boolean(),
-  // Period is optional - only for tracking items
-  period: z.string().optional(),
-  // Array of transaction matches (1 for fixed items, multiple for tracking)
-  matches: z.array(aiTransactionMatchSchema).min(1),
+const rawItemEventMatchSchema = z.object({
+  itmId: z.string().min(1).describe('UUID of the scheduled item'),
+  pos: z.number().int().min(0).describe('Event position (0-based index)'),
+  trk: z.boolean().describe('Whether this is a tracking item'),
+  matches: z.array(rawTransactionMatchSchema).min(1).describe('Matched transactions'),
 });
 
 /**
- * Account matches - array of matched item events for a specific account
+ * Raw account with events - clean types for JSON Schema
  */
-const aiAccountMatchesSchema = z.array(aiItemEventMatchSchema);
+const rawAccountEventsSchema = z.object({
+  actId: z.string().min(1).describe('UUID of the account'),
+  events: z.array(rawItemEventMatchSchema).describe('Matched events for this account'),
+});
 
 /**
- * Complete AI transaction matching response
+ * Raw response schema for JSON Schema generation.
+ * Use this with z.toJSONSchema() for AI structured outputs.
  */
-export const aiTransactionMatchingResponseSchema = z.object({
-  // Object with account names as keys, arrays of matches as values
-  matches: z.record(z.string(), aiAccountMatchesSchema),
-  // Optional error field for currency mismatches or other issues
-  error: z.string().optional(),
-});
+export const aiTransactionMatchingRawSchema = z.array(rawAccountEventsSchema);
+
+// ============================================================================
+// VALIDATION SCHEMA (for parsing AI responses - with transforms)
+// ============================================================================
+// This schema is used for validating and normalizing AI responses.
+// It has transforms to handle edge cases like null booleans, string numbers, etc.
+
+/**
+ * Required string with trimming
+ */
+const requiredString = z
+  .string()
+  .transform((val) => val.trim())
+  .pipe(z.string().min(1));
+
+/**
+ * Helper for boolean fields that AI may return as null.
+ * Accepts null during validation but normalizes to false.
+ */
+const nullableBoolean = z
+  .union([z.boolean(), z.null()])
+  .optional()
+  .transform((val) => val ?? false);
+
+/**
+ * Integer that coerces strings
+ */
+const coercedInt = z
+  .union([z.number(), z.string()])
+  .transform((val) => (typeof val === 'string' ? parseInt(val, 10) : val))
+  .pipe(z.number().int().min(0));
+
+/**
+ * Individual transaction match - only hash is needed
+ * The app looks up date/description/amount from original parsed data
+ */
+const aiTransactionMatchSchema = z
+  .object({
+    hash: requiredString, // Transaction hash - used to look up original data
+  })
+  .passthrough(); // Ignore extra fields AI might include (date, description, amount)
+
+/**
+ * Matched item event - accepts any matches array for initial parsing
+ * Empty matches are filtered out at the account level via transform
+ */
+const aiItemEventMatchLooseSchema = z
+  .object({
+    itmId: requiredString, // UUID from scheduled event (abbreviated)
+    pos: coercedInt, // Event position (abbreviated from eventPos)
+    trk: nullableBoolean, // Is tracking item (abbreviated from isTracking)
+    matches: z.array(aiTransactionMatchSchema), // No min - filtering happens at account level
+  })
+  .passthrough(); // Ignore extra fields AI might include (itemName, period)
+
+/**
+ * Matched item event with one or more transaction matches (output type after filtering)
+ */
+const aiItemEventMatchSchema = z
+  .object({
+    itmId: requiredString,
+    pos: coercedInt,
+    trk: nullableBoolean,
+    matches: z.array(aiTransactionMatchSchema).min(1),
+  })
+  .passthrough();
+
+/**
+ * Account with matched events
+ * Transform filters out events with empty matches (AI sometimes includes unmatched events)
+ */
+const aiAccountEventsSchema = z
+  .object({
+    actId: requiredString, // Account UUID (abbreviated)
+    events: z.array(aiItemEventMatchLooseSchema),
+  })
+  .passthrough()
+  .transform((account) => ({
+    ...account,
+    events: account.events.filter((event) => event.matches.length > 0),
+  }));
+
+/**
+ * Complete AI transaction matching response - array of accounts with events
+ * Use this for parsing and validating AI responses.
+ */
+export const aiTransactionMatchingResponseSchema = z.array(aiAccountEventsSchema);
 
 /**
  * Type exports
  */
 export type AITransactionMatch = z.infer<typeof aiTransactionMatchSchema>;
 export type AIItemEventMatch = z.infer<typeof aiItemEventMatchSchema>;
-export type AIAccountMatches = z.infer<typeof aiAccountMatchesSchema>;
+export type AIAccountEvents = z.infer<typeof aiAccountEventsSchema>;
 export type AITransactionMatchingResponse = z.infer<
   typeof aiTransactionMatchingResponseSchema
 >;

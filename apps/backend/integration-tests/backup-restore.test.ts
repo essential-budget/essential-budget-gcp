@@ -106,21 +106,21 @@ describe('Backup & Restore', () => {
     });
     budgetId = budgetRes.data.id;
 
-    // Create account
+    // Create account with required colors for backup schema
     const accountRes = await apiRequest<{ id: string }>({
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: testUser,
-      body: { nm: 'Checking Account', bal: 100000, sort: 1 },
+      body: { nm: 'Checking Account', bal: 100000, sort: 1, clr: '#4A90D9', bg: '#FFFFFF', icn: 'Wallet' },
     });
     accountId = accountRes.data.id;
 
-    // Create second account for transfers
+    // Create second account for transfers with required colors
     await apiRequest({
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: testUser,
-      body: { nm: 'Savings Account', bal: 50000, sort: 2 },
+      body: { nm: 'Savings Account', bal: 50000, sort: 2, clr: '#50C878', bg: '#FFFFFF', icn: 'PiggyBank' },
     });
 
     // Create parent category with required fields for backup schema
@@ -156,7 +156,7 @@ describe('Backup & Restore', () => {
     });
     childCategoryId = childCategoryRes.data.id;
 
-    // Create item with schedule
+    // Create item with schedule (beg is required for export)
     await apiRequest<{ id: string }>({
       method: 'POST',
       path: `/api/budgets/${budgetId}/items`,
@@ -172,6 +172,7 @@ describe('Backup & Restore', () => {
           rep: true,
           weekly: true,
           dys: [2, 5],
+          beg: new Date().toISOString().split('T')[0], // Today's date
         }],
       },
     });

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { IntelligentTransactionParser } from './IntelligentTransactionParser';
 
 // Mock the TransactionHasher to avoid Web Crypto API issues in tests
-vi.mock('@/features/budget-tracker/utils/TransactionHasher', () => ({
+vi.mock('./TransactionHasher', () => ({
   TransactionHasher: {
     hashNormalizedTransaction: vi.fn().mockImplementation((data: { date: string; description: string; amount: number }) =>
       Promise.resolve(`mock-hash-${data.date}-${data.amount.toFixed(2)}`),

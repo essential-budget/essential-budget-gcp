@@ -18,6 +18,10 @@
  * ### DELETE /cron/ai-metadata
  * Delete AI usage metadata older than 30 days.
  * Schedule: Daily at 3:00 AM UTC
+ *
+ * ### DELETE /cron/transaction-hashes
+ * Delete transaction hashes older than 90 days.
+ * Schedule: Daily at 4:00 AM UTC
  */
 
 import { Hono } from 'hono';
@@ -137,6 +141,40 @@ app.delete('/inactive-accounts', async (c) => {
     return c.json(
       {
         error: 'Failed to delete inactive accounts',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+/**
+ * Delete transaction hashes older than 90 days
+ *
+ * Removes old transaction hashes used for deduplication.
+ * Schedule: Daily at 4:00 AM UTC
+ *
+ * Retention: 90 days (sufficient for re-upload detection within typical billing cycles)
+ */
+app.delete('/transaction-hashes', async (c) => {
+  try {
+    const result = await sql`SELECT fn_cleanup_old_transaction_hashes(90)`;
+    const deletedCount = result[0].fn_cleanup_old_transaction_hashes;
+
+    console.log(
+      `[Cron] Deleted ${deletedCount} transaction hashes older than 90 days`,
+    );
+
+    return c.json({
+      success: true,
+      recordsDeleted: deletedCount,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error deleting transaction hashes:', error);
+    return c.json(
+      {
+        error: 'Failed to delete transaction hashes',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       500,

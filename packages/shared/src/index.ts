@@ -17,14 +17,45 @@ export {
   type UpdateItem,
 } from './schemas/budget-tracker/item.schema';
 
+// Budget data schemas (unified)
 export {
-  backupDataSchema,
-  type ValidatedBackupData,
+  // Main schemas
+  budgetDataSchema,
+  aiBudgetDataSchema, // Alias for backward compatibility
+  strictBudgetDataSchema,
+  backupDataSchema, // Alias for strictBudgetDataSchema
+  // Entity schemas
+  baseBudgetSchema,
+  baseAccountSchema,
+  baseCategorySchema,
+  baseItemSchema,
+  baseRecurringScheduleSchema,
+  baseFullScheduleSchema,
+  // Nullable helpers
+  nullableString,
+  nullableNumber,
+  nullableBoolean,
+  nullableDate,
+  // Refinement functions
+  applyRefinements,
+  // Types
+  type BaseBudgetData,
+  type AIBudgetData, // Alias
+  type ValidatedBackupData, // Alias
+  type BaseRecurringSchedule,
+  type BaseFullSchedule,
+  type AISchedule, // Alias
+  type AIWeeklySchedule,
+  type AIMonthlySchedule,
+  type ValidatedBackupSchedule, // Alias
+} from './schemas/budget-data';
+
+// Backup utility functions (re-export from backup.schema.ts)
+export {
   type ValidatedBackupBudget,
   type ValidatedBackupAccount,
   type ValidatedBackupCategory,
   type ValidatedBackupItem,
-  type ValidatedBackupSchedule,
   validateBackupData,
   safeParseBackupData,
   sanitizeMonthlyScheduleDates,
@@ -33,19 +64,12 @@ export {
 } from './schemas/backup/backup.schema';
 
 export {
-  aiBudgetDataSchema,
-  type AIBudgetData,
-  type AISchedule,
-  type AIWeeklySchedule,
-  type AIMonthlySchedule,
-} from './schemas/ai-budget.schema';
-
-export {
   aiTransactionMatchingResponseSchema,
+  aiTransactionMatchingRawSchema,
   type AITransactionMatchingResponse,
   type AITransactionMatch,
   type AIItemEventMatch,
-  type AIAccountMatches,
+  type AIAccountEvents,
 } from './schemas/ai-transaction-matching.schema';
 
 export {
@@ -118,6 +142,7 @@ export * from './utils/DateUtils';
 export * from './utils/NumberUtils';
 export * from './utils/ScheduleFormatUtils';
 export * from './utils/ItemEventCalculator';
+export * from './utils/JsonUtils';
 
 // Services
 export * from './services/PromptGenerationService';

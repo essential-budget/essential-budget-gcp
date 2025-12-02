@@ -274,6 +274,131 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
+   * Find multiple changes by item ID and position pairs
+   * Used for SSE events when tracking items have transactions added
+   */
+  async findByItemPositions(
+    budgetId: string,
+    itemPositions: Array<{ itemId: string; position: number }>,
+  ): Promise<ItemEventChange[]> {
+    if (itemPositions.length === 0) return [];
+
+    // Build arrays for the query
+    const itemIds = itemPositions.map((ip) => ip.itemId);
+    const positions = itemPositions.map((ip) => ip.position);
+
+    // Query all matching changes
+    const changes = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn",
+        c.updated_at
+      FROM item_event_changes c
+      WHERE c.budget_id = ${budgetId}
+        AND c.in_history = false
+        AND EXISTS (
+          SELECT 1 FROM unnest(${itemIds}::uuid[], ${positions}::int[]) AS t(item_id, position)
+          WHERE t.item_id = c.item_id AND t.position = c.position
+        )
+    `;
+
+    if (changes.length === 0) return [];
+
+    // Get transactions for all changes
+    const changeItemIds = changes.map((c) => c.itemId);
+    const changePositions = changes.map((c) => c.pos);
+
+    const transactions = await this.sqlClient`
+      SELECT
+        t.id,
+        t.item_id,
+        t.position,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      WHERE t.in_history = false
+        AND EXISTS (
+          SELECT 1 FROM unnest(${changeItemIds}::uuid[], ${changePositions}::int[]) AS t2(item_id, position)
+          WHERE t2.item_id = t.item_id AND t2.position = t.position
+        )
+      ORDER BY t.date DESC
+    `;
+
+    // Group transactions by item_id|position
+    type TransactionRow = (typeof transactions)[number];
+    const transactionsByKey = new Map<string, TransactionRow[]>();
+    for (const tx of transactions) {
+      const key = `${tx.item_id}|${tx.position}`;
+      if (!transactionsByKey.has(key)) {
+        transactionsByKey.set(key, []);
+      }
+      transactionsByKey.get(key)!.push(tx);
+    }
+
+    // Transform to frontend format
+    return changes.map((change) => {
+      const key = `${change.itemId}|${change.pos}`;
+      const txs = transactionsByKey.get(key) || [];
+
+      const result = {
+        id: change.id,
+        budgetId: change.budgetId,
+        itemId: change.itemId,
+        pos: change.pos,
+        ...(change.nm !== null && change.nm !== undefined
+          ? { nm: change.nm }
+          : {}),
+        ...(change.des !== null && change.des !== undefined
+          ? { des: change.des }
+          : {}),
+        ...(change.cat !== null && change.cat !== undefined
+          ? { cat: change.cat }
+          : {}),
+        ...(change.act !== null && change.act !== undefined
+          ? { act: change.act }
+          : {}),
+        ...(change.sort != null ? { sort: Number(change.sort) } : {}),
+        ...(change.amt != null ? { amt: Number(change.amt) } : {}),
+        ...(change.sts !== null && change.sts !== undefined
+          ? { sts: change.sts }
+          : {}),
+        ...(change.payOn != null
+          ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
+          : {}),
+        ...(change.pdOn != null
+          ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
+          : {}),
+        upd: (change as { updated_at: Date }).updated_at.toISOString(),
+      } as ItemEventChange;
+
+      if (txs.length > 0) {
+        result.txs = txs.map((tx) => ({
+          id: tx.id,
+          amount: Number(tx.amount),
+          date: this.normalizeDateToNoonUTC(tx.date)!,
+          ...(tx.description !== null && tx.description !== undefined
+            ? { description: tx.description }
+            : {}),
+        }));
+      }
+
+      return result;
+    });
+  }
+
+  /**
    * Create or update a change atomically using ON CONFLICT
    */
   async upsert(

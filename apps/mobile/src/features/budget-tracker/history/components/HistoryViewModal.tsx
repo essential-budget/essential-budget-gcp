@@ -290,11 +290,11 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   {parentItem?.trk && historyItem.chg?.txs && historyItem.chg.txs.length > 0 ? (
                     // Tracked spending: show Actual Amount and Budgeted Amount (only if parent item has tracking enabled)
                     (() => {
-                      const netTotal = historyItem.chg.txs.reduce(
-                        (sum: number, tx: any) => sum + tx.amount,
+                      // Use Math.abs() on each transaction to handle legacy negative amounts
+                      const actualAmount = historyItem.chg.txs.reduce(
+                        (sum: number, tx: any) => sum + Math.abs(tx.amount),
                         0,
                       );
-                      const actualAmount = Math.abs(netTotal);
                       const budgetedAmount = historyItem.bgtAmt ?? historyItem.amt;
                       const absBudgetedAmount = Math.abs(budgetedAmount);
 
@@ -400,13 +400,12 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               {/* Display transactions if they exist (for tracked spending items - only if parent item has tracking enabled) */}
               {parentItem?.trk && historyItem.chg?.txs && historyItem.chg.txs.length > 0 &&
                 (() => {
-                  // Calculate total spent from transactions (use absolute values for display)
-                  const netTotal =
+                  // Calculate total spent from transactions (use Math.abs on each to handle legacy negative amounts)
+                  const totalSpent =
                     historyItem.chg?.txs?.reduce(
-                      (sum: number, tx: any) => sum + tx.amount,
+                      (sum: number, tx: any) => sum + Math.abs(tx.amount),
                       0,
                     ) || 0;
-                  const totalSpent = Math.abs(netTotal);
                   const budget = historyItem.bgtAmt ?? 0;
                   const absBudget = Math.abs(budget);
                   

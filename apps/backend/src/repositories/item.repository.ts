@@ -373,6 +373,12 @@ export class ItemRepository extends BaseRepository<Item> {
           WHERE item_id = ${itemId}
             AND in_history = false
         `;
+        // Clean up transaction hashes so these bank transactions can be re-matched
+        // Must be in same transaction to ensure atomicity
+        await this.sqlClient`
+          DELETE FROM transaction_hashes
+          WHERE item_id = ${itemId}
+        `;
         await this.sqlClient`
           DELETE FROM item_event_changes
           WHERE item_id = ${itemId} AND budget_id = ${budgetId}

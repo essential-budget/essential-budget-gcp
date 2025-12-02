@@ -152,13 +152,13 @@ export class ApiCategoryService implements CategoryService {
   }
 
   async getAll(): Promise<Category[]> {
-    await this.loadCategories();
     const categories = await firstValueFrom(this.categories$);
     return categories || [];
   }
 
   async getById(id: string): Promise<Category | null> {
-    const categories = await this.getAll();
+    const categories = await firstValueFrom(this.categories$);
+    if (!categories) return null;
     return categories.find((c) => c.id === id) || null;
   }
 

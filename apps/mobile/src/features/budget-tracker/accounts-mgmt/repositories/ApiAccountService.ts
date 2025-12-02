@@ -125,13 +125,13 @@ export class ApiAccountService implements AccountService {
   }
 
   async getAll(): Promise<Account[]> {
-    await this.loadAccounts();
     const accounts = await firstValueFrom(this.accounts$);
     return accounts || [];
   }
 
   async getById(id: string): Promise<Account | null> {
-    const accounts = await this.getAll();
+    const accounts = await firstValueFrom(this.accounts$);
+    if (!accounts) return null;
     return accounts.find((a) => a.id === id) || null;
   }
 

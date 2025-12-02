@@ -21,9 +21,10 @@ import { createHistoryRepository } from '../src/repositories/history.repository'
 import { DateUtils } from '@my-eb-app/shared';
 
 // Helper to generate transaction hash (matching frontend logic)
+// Returns 16-char truncated SHA-256 hash (64 bits)
 function generateTransactionHash(date: string, description: string, amount: number): string {
   const normalized = `${date}|${description.toLowerCase().trim()}|${amount}`;
-  return createHash('sha256').update(normalized).digest('hex');
+  return createHash('sha256').update(normalized).digest('hex').substring(0, 16);
 }
 
 describe('Transaction Matching & History Undo', () => {

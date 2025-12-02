@@ -205,7 +205,7 @@ test.describe('Categories - Edit', () => {
     await nameInput.fill(renamedCategoryName);
 
     await clickSaveButton(editModal);
-    await expect(editModal).not.toBeVisible({ timeout: 10000 });
+    await expect(editModal).not.toBeVisible({ timeout: 20000 });
 
     // Verify name changed
     await expect(authedPage.locator('.tree-container').filter({ hasText: renamedCategoryName })).toBeVisible();

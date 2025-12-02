@@ -13,6 +13,7 @@ import {
   type FileSection,
   aiBudgetDataSchema,
   aiTransactionMatchingResponseSchema,
+  aiTransactionMatchingRawSchema,
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -40,34 +41,6 @@ async function ensurePostgresUser(
 ) {
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
-}
-
-/**
- * Normalize date string to YYYY-MM-DD format
- * Handles various formats AI models might return:
- * - ISO 8601 with time: "2025-10-27T00:00:00" or "2025-10-27T00:00:00.000Z"
- * - No leading zeros: "2025-1-5"
- * - Slash separators: "2025/10/27"
- * - Already correct: "2025-10-27"
- */
-function normalizeDateString(dateStr: string): string {
-  // Already in correct format
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return dateStr;
-  }
-
-  // Try parsing as Date and formatting
-  const parsed = new Date(dateStr);
-  if (!isNaN(parsed.getTime())) {
-    // Use UTC to avoid timezone shifts
-    const year = parsed.getUTCFullYear();
-    const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(parsed.getUTCDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-
-  // If parsing failed, return original (will fail validation with clear error)
-  return dateStr;
 }
 
 /**
@@ -525,7 +498,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     // Parse request body
     const body = await c.req.json();
-    const { accountSections, budgetId, budgetCurrency } = body;
+    const { accountSections, budgetId } = body;
 
     // Validate required fields
     if (!accountSections || !Array.isArray(accountSections)) {
@@ -556,7 +529,6 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     const promptChars = PromptGenerationService.generatePlannerMatchingPrompt(
       accountSections,
-      budgetCurrency,
     ).length;
     console.log(
       `[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`,
@@ -633,12 +605,11 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     const sectionsToProcess = filteredAccountSections;
 
     // Convert Zod schema to JSON Schema for structured outputs (premium users)
-    // Using AI-specific schema for transaction matching responses
+    // Use the RAW schema (no transforms) for JSON Schema generation
+    // The validation schema (with transforms) is used later for parsing
     let responseSchema: Record<string, unknown>;
     try {
-      responseSchema = z.toJSONSchema(aiTransactionMatchingResponseSchema, {
-        unrepresentable: 'any',
-      }) as Record<string, unknown>;
+      responseSchema = z.toJSONSchema(aiTransactionMatchingRawSchema) as Record<string, unknown>;
 
       // Debug: Log the generated schema
       const schemaStr = JSON.stringify(responseSchema, null, 2);
@@ -658,44 +629,11 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     // Generate the prompt using PromptGenerationService with filtered sections
     const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
       sectionsToProcess,
-      budgetCurrency,
     );
 
-    // Build messages for AI with expert system context
-    const systemMessage = `You are an expert at matching bank transactions to scheduled budget items with high precision.
-
-CORE EXPERTISE:
-- Bank statement pattern matching (BNK field) - PRIMARY matching method
-- Pattern recognition in transaction descriptions
-- Amount tolerance evaluation (handling rounding, fees, tax)
-- Date tolerance based on billing cycles
-- Merchant name normalization (handling variations in transaction descriptions)
-- Distinguishing between fixed payments and tracking items
-
-MATCHING PHILOSOPHY:
-1. BNK FIELD IS HIGHEST PRIORITY - If an item has a BNK field, use it first
-2. High confidence required - only match when truly certain
-3. Empty matches are acceptable - never guess or force matches
-4. For tracking items (trk=true): include ALL qualifying transactions in the period
-5. For fixed items: match ONE transaction per scheduled occurrence
-6. When in doubt, exclude the match
-
-QUALITY STANDARDS:
-- BNK matching: Search for BNK pattern in transaction description (case-insensitive substring match)
-- Amount matching: Consider typical variations (fees, tips, tax variations)
-- Date matching: Account for billing cycle shifts (weekends, holidays, processing delays)
-- Merchant matching: Recognize common abbreviations and variations
-- Duplicate prevention: Match each transaction only once (first matching item wins)
-
-CRITICAL RULES:
-- FIXED ITEMS with BNK field: Match by BNK pattern FIRST, then verify amount/date tolerance
-- Tracking items (trk=true): Match ALL transactions in category during period (groceries, gas, dining) - NO BNK field
-- Fixed items without BNK: Match single transaction within amount ($5 tolerance) and date tolerance
-- Date tolerance: weekly ±2 days, bi-weekly ±3 days, monthly ±5 days
-- Overlapping periods: Transaction goes to FIRST matching item only
-- Use actual hash values from transaction data - never generate or concatenate
-- Transfer recognition: Transfers between checking/savings (internal movements)
-- Expense recognition: Credit card payments, investments, loans (money leaving liquid accounts)`;
+    // Build messages for AI with expert system context (shared with BYOAI path)
+    const systemMessage =
+      PromptGenerationService.getTransactionMatchingSystemContext();
     const userMessage = prompt;
 
     const messages: AIMessage[] = [
@@ -819,31 +757,9 @@ CRITICAL RULES:
     // Save raw AI response locally for debugging (development only)
     await saveAIResponseLocally('match', jsonResponse, correlationId);
 
-    // Normalize dates in AI response before validation
-    // AI models can return various date formats (ISO with time, no leading zeros, etc.)
-    if (jsonResponse?.matches) {
-      for (const accountName of Object.keys(jsonResponse.matches)) {
-        const accountMatches = jsonResponse.matches[accountName];
-        if (Array.isArray(accountMatches)) {
-          for (const itemMatch of accountMatches) {
-            if (Array.isArray(itemMatch?.matches)) {
-              for (const txMatch of itemMatch.matches) {
-                if (txMatch?.date && typeof txMatch.date === 'string') {
-                  // Normalize date to YYYY-MM-DD format
-                  const normalizedDate = normalizeDateString(txMatch.date);
-                  if (normalizedDate !== txMatch.date) {
-                    console.log(
-                      `[Match Transactions] [${correlationId}] Normalized date: "${txMatch.date}" -> "${normalizedDate}"`,
-                    );
-                    txMatch.date = normalizedDate;
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
+    // Date normalization removed - the new schema only requires hash field
+    // The app looks up transaction details by hash from original parsed data
+    // Empty matches are filtered out by the schema's transform
 
     // Save modified response after date normalization (development only)
     await saveAIResponseLocally('match', jsonResponse, correlationId, 'modified');
@@ -874,20 +790,10 @@ CRITICAL RULES:
 
     console.log(`[Match Transactions] [${correlationId}] Validation successful`);
 
-    // Check if there's a currency mismatch error from AI
-    if (validationResult.data.error) {
-      return c.json(
-        {
-          error: validationResult.data.error,
-          details: 'Currency mismatch detected by AI',
-        },
-        422,
-      );
-    }
-
+    // Return validated array data directly
     return c.json({
       success: true,
-      matches: validationResult.data.matches,
+      data: validationResult.data, // Array of { actId, events: [...] }
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });

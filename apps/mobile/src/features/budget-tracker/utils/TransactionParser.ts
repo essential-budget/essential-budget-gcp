@@ -1,4 +1,4 @@
-import { IntelligentTransactionParser } from '@/core/utils/IntelligentTransactionParser';
+import { IntelligentTransactionParser } from '@my-eb-app/shared';
 
 export interface ParsedTransaction {
   date: string;

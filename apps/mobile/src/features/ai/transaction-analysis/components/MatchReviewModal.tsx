@@ -50,6 +50,7 @@ export interface TransactionMatch {
     date: string;
     description: string;
     amount: number;
+    hash?: string; // Transaction hash for duplicate detection
   };
   itemEvent?: ItemEvent;
 }
@@ -109,6 +110,50 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     };
   };
 
+  /**
+   * Calculate transaction totals for a tracking group.
+   * Returns both signed sums (for balance calculations) and absolute sums (for progress/resolution).
+   */
+  const calculateTrackingGroupTotals = (
+    selectedMatches: Array<{ transaction?: { amount?: number } }>,
+    existingTransactions: Array<{ amount: number }>,
+    eventBudgetAmount: number,
+  ) => {
+    // Calculate new transactions (from selected matches)
+    let newSignedSum = 0;
+    let newAbsSum = 0;
+    selectedMatches.forEach((match) => {
+      if (match.transaction?.amount) {
+        newSignedSum += match.transaction.amount;
+        newAbsSum += Math.abs(match.transaction.amount);
+      }
+    });
+
+    // Calculate existing transactions
+    let existingSignedSum = 0;
+    let existingAbsSum = 0;
+    existingTransactions.forEach((tx) => {
+      existingSignedSum += tx.amount;
+      existingAbsSum += Math.abs(tx.amount);
+    });
+
+    const totalAbs = newAbsSum + existingAbsSum;
+    const budgetAmount = Math.abs(eventBudgetAmount);
+    const willResolve = totalAbs >= budgetAmount;
+    const progressPercentage = budgetAmount !== 0 ? (totalAbs / budgetAmount) * 100 : 0;
+
+    return {
+      newAbsSum,
+      newSignedSum,
+      existingAbsSum,
+      existingSignedSum,
+      totalAbs,
+      budgetAmount,
+      willResolve,
+      progressPercentage,
+    };
+  };
+
   // Track if we're currently processing to avoid resets
   const processingRef = useRef(false);
   const wasOpenRef = useRef(false);
@@ -139,6 +184,17 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   // Enhance matches with item event data and transaction data
   const enhancedMatches = useMemo(() => {
     try {
+      // First, collect all existing transaction hashes from all items
+      // This filters out transactions that have already been resolved/added
+      const existingHashes = new Set<string>();
+      for (const event of itemEvents) {
+        if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
+          for (const hashEntry of event.item.txHsh) {
+            existingHashes.add(hashEntry.h);
+          }
+        }
+      }
+
       return remainingMatches
         .map((match, index) => {
           const itemEvent = itemEvents.find(
@@ -159,6 +215,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           };
         })
         .filter((match) => {
+          // Filter out transactions that have already been added to any item
+          // This happens when SSE event updates items with new txHsh after resolution
+          const txHash = match.transaction?.hash;
+          if (txHash && existingHashes.has(txHash)) {
+            console.log(
+              `[MatchReviewModal] Filtering out already-added transaction: ${match.transaction?.description}`,
+            );
+            return false;
+          }
+
           // Filter out matches outside the period for tracking items
           if (!match.isTracking) return true; // Keep non-tracking items
 
@@ -457,38 +523,18 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                 selectedMatchIds.has(m.id),
               );
 
-              // 1. Calculate new transactions (signed sum and absolute sum)
-              let newSignedSum = 0;
-              let newAbsSum = 0;
-
-              selectedGroupMatches.forEach((match) => {
-                if (match.transaction?.amount) {
-                  newSignedSum += match.transaction.amount;
-                  newAbsSum += Math.abs(match.transaction.amount);
-                }
-              });
-
-              // 2. Calculate existing transactions (signed sum and absolute sum)
               const existingTransactions =
                 firstMatch.itemEvent?.change?.txs || [];
-              let existingSignedSum = 0;
-              let existingAbsSum = 0;
+              const totals = calculateTrackingGroupTotals(
+                selectedGroupMatches,
+                existingTransactions,
+                firstMatch.itemEvent?.amt || 0,
+              );
 
-              existingTransactions.forEach((tx: { amount: number }) => {
-                existingSignedSum += tx.amount;
-                existingAbsSum += Math.abs(tx.amount);
-              });
-
-              // 3. Check if it will resolve
-              const totalAbs = newAbsSum + existingAbsSum;
-              const budgetAmount = Math.abs(firstMatch.itemEvent?.amt || 0);
-              const willResolve = totalAbs >= budgetAmount;
-
-              // 4. If resolving, add TOTAL signed sum to projected balance update
-              if (willResolve && selectedGroupMatches.length > 0) {
-                // Note: Existing transactions have NOT updated the balance yet (per logic).
-                // So we add (newSignedSum + existingSignedSum).
-                totalTransactionAmount += newSignedSum + existingSignedSum;
+              // If resolving, add TOTAL signed sum to projected balance update
+              // Note: Existing transactions have NOT updated the balance yet (per logic).
+              if (totals.willResolve && selectedGroupMatches.length > 0) {
+                totalTransactionAmount += totals.newSignedSum + totals.existingSignedSum;
               }
             });
 
@@ -622,31 +668,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                           const selectedGroupMatches = groupMatches.filter(
                             (m) => selectedMatchIds.has(m.id),
                           );
-                          // Calculate total from selected transactions (already in minor units)
-                          const totalAmount = selectedGroupMatches.reduce(
-                            (sum, match) => {
-                              if (!match.transaction?.amount) return sum;
-                              // Transaction amounts are already in minor units (integers)
-                              return sum + match.transaction.amount;
-                            },
-                            0,
-                          );
-                          const budgetAmount = Math.abs(
-                            firstMatch.itemEvent?.amt || 0,
-                          );
                           const existingTransactions =
                             firstMatch.itemEvent?.change?.txs || [];
-                          const existingTotal = existingTransactions.reduce(
-                            (sum: number, tx: { amount: number }) => sum + tx.amount,
-                            0,
+                          const totals = calculateTrackingGroupTotals(
+                            selectedGroupMatches,
+                            existingTransactions,
+                            firstMatch.itemEvent?.amt || 0,
                           );
-                          const newTotal = totalAmount + existingTotal;
-                          const absNewTotal = Math.abs(newTotal);
-                          const willResolve = absNewTotal >= budgetAmount;
-                          const progressPercentage =
-                            budgetAmount !== 0
-                              ? (absNewTotal / budgetAmount) * 100
-                              : 0;
 
                           return (
                             <div
@@ -748,11 +776,11 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         {selectedGroupMatches.length} of{' '}
                                         {groupMatches.length} selected • New:{' '}
                                         {NumberUtils.formatCurrency(
-                                          Math.abs(totalAmount),
+                                          totals.newAbsSum,
                                           currency,
                                         )}
-                                        {Math.abs(existingTotal) > 0 &&
-                                          ` • Existing: ${NumberUtils.formatCurrency(Math.abs(existingTotal), currency)}`}
+                                        {totals.existingAbsSum > 0 &&
+                                          ` • Existing: ${NumberUtils.formatCurrency(totals.existingAbsSum, currency)}`}
                                       </p>
                                       <div
                                         style={{
@@ -768,7 +796,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                           }}
                                         >
                                           <ProgressBar
-                                            value={progressPercentage}
+                                            value={totals.progressPercentage}
                                             height={6}
                                             style={{ flex: 1 }}
                                             allowOverflow={true}
@@ -782,14 +810,14 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                             style={{
                                               fontSize: '0.75em',
                                               color:
-                                                progressPercentage > 100
+                                                totals.progressPercentage > 100
                                                   ? 'var(--ion-color-danger)'
                                                   : 'var(--ion-color-medium)',
                                               minWidth: '35px',
                                               textAlign: 'right',
                                             }}
                                           >
-                                            {Math.round(progressPercentage)}%
+                                            {Math.round(totals.progressPercentage)}%
                                           </span>
                                         </div>
                                         <p
@@ -800,15 +828,15 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                           }}
                                         >
                                           {NumberUtils.formatCurrency(
-                                            absNewTotal,
+                                            totals.totalAbs,
                                             currency,
                                           )}{' '}
                                           of{' '}
                                           {NumberUtils.formatCurrency(
-                                            budgetAmount,
+                                            totals.budgetAmount,
                                             currency,
                                           )}
-                                          {willResolve && (
+                                          {totals.willResolve && (
                                             <IonText
                                               color="success"
                                               style={{ marginLeft: '8px' }}

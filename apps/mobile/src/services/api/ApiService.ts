@@ -105,6 +105,8 @@ export class ApiService {
   private historyRefreshTriggerSubject = new BehaviorSubject<number>(0);
   // Signal for when specific history items are removed (for incremental updates)
   private historyItemsRemovedSubject = new Subject<string[]>();
+  // Signal for when new history items are added (for incremental updates without API call)
+  private historyItemsAddedSubject = new Subject<HistoryItem[]>();
   // Signal for when custom icons should refresh (from SSE events)
   private customIconRefreshTriggerSubject = new BehaviorSubject<number>(0);
 
@@ -127,6 +129,9 @@ export class ApiService {
   // Observable that emits history item IDs that were removed (for incremental updates)
   public readonly historyItemsRemoved$ =
     this.historyItemsRemovedSubject.asObservable();
+  // Observable that emits new history items (for incremental updates without API call)
+  public readonly historyItemsAdded$ =
+    this.historyItemsAddedSubject.asObservable();
   // Observable that emits incrementing numbers to trigger custom icon refresh
   public readonly customIconRefreshTrigger$ =
     this.customIconRefreshTriggerSubject.asObservable();
@@ -1437,7 +1442,7 @@ export class ApiService {
           }
         }
 
-        // Handle history items - if affected but not in data, they were removed
+        // Handle history items
         if (historyIds && historyIds.length > 0) {
           const historyDataIds = new Set(
             (event.data.history || []).map((h: { id: string }) => h.id)
@@ -1447,6 +1452,13 @@ export class ApiService {
           if (removedIds.length > 0) {
             console.log('[SSE] History items removed:', removedIds);
             this.historyItemsRemovedSubject.next(removedIds);
+          }
+
+          // If new history items were added, emit them for incremental update
+          // (HistoryPage will filter based on current status/search filters)
+          if (event.data.history && event.data.history.length > 0) {
+            console.log('[SSE] History items added/updated:', event.data.history.length);
+            this.historyItemsAddedSubject.next(event.data.history as HistoryItem[]);
           }
         }
 
@@ -1467,6 +1479,32 @@ export class ApiService {
             );
             this.changesSubject.next(updated);
           }
+        }
+
+        // Handle updated change records (tracking items with new transactions but not resolved)
+        // These need to be UPDATED in local state, not removed
+        if (event.data.updatedChangeRecords && event.data.updatedChangeRecords.length > 0) {
+          const changes = this.changesSubject.value || [];
+          const incomingChanges = event.data.updatedChangeRecords as ItemEventChange[];
+
+          // Create a map of existing changes for O(1) lookup
+          const changeMap = new Map(
+            changes.map((c) => [`${c.itemId}|${c.pos}`, c])
+          );
+
+          // Update or add incoming changes
+          incomingChanges.forEach((change) => {
+            changeMap.set(`${change.itemId}|${change.pos}`, change);
+          });
+
+          // Convert back to array
+          const updated = Array.from(changeMap.values());
+          console.log(
+            '[SSE] Updated',
+            incomingChanges.length,
+            'change records with new transactions',
+          );
+          this.changesSubject.next(updated);
         }
         // No loadChanges() call - data is already included in SSE event
       } else {
@@ -2617,8 +2655,9 @@ export class ApiService {
             // Otherwise, use the budgeted/effective amount
             let balanceAmount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
             if (itemEvent.change?.txs && itemEvent.change.txs.length > 0) {
+              // Use Math.abs() on each transaction to handle legacy negative amounts
               const transactionSum = itemEvent.change.txs.reduce(
-                (sum: number, tx: { amount: number }) => sum + tx.amount,
+                (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
                 0,
               );
               balanceAmount = transactionSum;

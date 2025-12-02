@@ -343,8 +343,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (!transactionsByHistoryId.has(historyId)) {
         transactionsByHistoryId.set(historyId, []);
       }
-      transactionsByHistoryId.get(historyId)!.push({
-        id: `${tx.history_id}-${tx.item_id}-${tx.position}`,
+      const txList = transactionsByHistoryId.get(historyId)!;
+      // Include index within this history's transactions to ensure unique keys
+      txList.push({
+        id: `${tx.history_id}-${tx.item_id}-${tx.position}-${txList.length}`,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date)!,
         ...(tx.description && { description: tx.description }),
@@ -453,8 +455,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (!transactionsByHistoryId.has(historyId)) {
         transactionsByHistoryId.set(historyId, []);
       }
-      transactionsByHistoryId.get(historyId)!.push({
-        id: `${tx.history_id}-${tx.item_id}-${tx.position}`,
+      const txList = transactionsByHistoryId.get(historyId)!;
+      // Include index within this history's transactions to ensure unique keys
+      txList.push({
+        id: `${tx.history_id}-${tx.item_id}-${tx.position}-${txList.length}`,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date)!,
         ...(tx.description && { description: tx.description }),
@@ -936,8 +940,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_id as "catId",
           h.category_type as "catTyp",
           h.category_name as "catNm",
+          c.foreground_color as clr,
+          c.background_color as bg,
+          c.icon_name as icn,
           h.created_at
         FROM history h
+        LEFT JOIN categories c ON h.category_id = c.id
         WHERE h.id = ${history.id} AND h.budget_id = ${budgetId}
       `;
 
@@ -957,6 +965,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catId: historyRecord.catId || '',
         catTyp: historyRecord.catTyp,
         catNm: historyRecord.catNm,
+        // Icon fields for frontend rendering
+        ...(historyRecord.icn && { icn: historyRecord.icn }),
+        ...(historyRecord.clr && { clr: historyRecord.clr }),
+        ...(historyRecord.bg && { bg: historyRecord.bg }),
         upd: (historyRecord as { created_at: Date }).created_at.toISOString(),
       } : null;
 
