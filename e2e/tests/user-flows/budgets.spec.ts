@@ -172,8 +172,9 @@ test.describe('Budgets - Edit', () => {
     await expect(testBudgetRow).toBeAttached({ timeout: 5000 });
     await clickGridRow(testBudgetRow);
 
-    // Wait for selection
-    await expect(testBudgetRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.locator('ion-button[aria-label="Edit Budget"]');
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Double-click to open edit modal
     await testBudgetRow.dblclick();
@@ -199,7 +200,8 @@ test.describe('Budgets - Edit', () => {
     // Restore original name for other tests
     const renamedRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Renamed Test Budget' }).first();
     await clickGridRow(renamedRow);
-    await expect(renamedRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    await expect(authedPage.locator('ion-button[aria-label="Edit Budget"]')).toBeEnabled({ timeout: 5000 });
     await renamedRow.dblclick();
 
     // Re-query modal and wait for it to be interactive
@@ -223,11 +225,12 @@ test.describe('Budgets - Edit', () => {
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' });
     await clickGridRow(testBudgetRow);
 
-    // Wait for the row to be selected (has ag-row-selected class)
-    await expect(testBudgetRow).toHaveClass(/ag-row-selected/, { timeout: 2000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.locator('ion-button[aria-label="Edit Budget"]');
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
-    // Click edit button in toolbar (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[aria-label="Edit Budget"]').click();
+    // Click edit button in toolbar
+    await editButton.click();
 
     // Wait for the edit modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();

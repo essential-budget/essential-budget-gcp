@@ -141,7 +141,15 @@ export async function clickIonSelectAndWaitForDialog(
 
   // Wait for alert dialog (filter out hidden overlays)
   const alertDialog = page.locator('ion-alert:not(.overlay-hidden)');
-  await expect(alertDialog).toBeVisible({ timeout });
+
+  // Try to wait for dialog, retry click if needed (Firefox sometimes misses first click)
+  try {
+    await expect(alertDialog).toBeVisible({ timeout: 2000 });
+  } catch {
+    // Retry click with force option
+    await select.click({ force: true });
+    await expect(alertDialog).toBeVisible({ timeout });
+  }
 
   return alertDialog;
 }

@@ -207,8 +207,9 @@ test.describe('Transfer Items - Backup & Restore', () => {
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
     await clickGridRow(testBudgetRow);
 
-    // Wait for selection
-    await expect(testBudgetRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.locator('ion-button[aria-label="Edit Budget"]');
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click Create Backup button
     const backupButton = authedPage.locator('ion-button[title="Create Backup"]');

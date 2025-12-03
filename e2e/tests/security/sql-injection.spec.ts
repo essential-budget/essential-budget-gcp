@@ -33,10 +33,17 @@ test.describe('SQL Injection Prevention', () => {
 
     // Try SQL injection in budget name with unique suffix (target native input)
     const sqlInjectionName = `Test'; DROP TABLE budgets; --${Date.now()}`;
-    await modal.locator('ion-input[placeholder="Enter budget name"] input').first().fill(sqlInjectionName);
+    const nameInput = modal.locator('ion-input[placeholder="Enter budget name"] input').first();
+    // Click to focus first (helps on mobile Safari)
+    await nameInput.click();
+    await nameInput.fill(sqlInjectionName);
+
+    // Wait for form to be valid (Save button enabled)
+    const saveButton = modal.locator('ion-button[aria-label="Save"]');
+    await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     // Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    await saveButton.click();
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });

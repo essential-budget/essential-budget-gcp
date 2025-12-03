@@ -71,9 +71,14 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
 
   // Verify we're on Cloud Run (Unix socket exists)
   if (!existsSync('/cloudsql')) {
-    throw new Error(
-      'Cloud SQL Unix socket not found. This connection method only works on Cloud Run.',
+    console.error(
+      '❌ Cloud SQL Unix socket directory (/cloudsql) not found.',
     );
+    console.error(
+      '   If running in Cloud Run, ensure --add-cloudsql-instances is set.',
+    );
+    // We don't throw here to allow the app to start for non-DB endpoints (like geolocation)
+    // Database connections will fail when attempted.
   }
 
   // PostgreSQL requires the .s.PGSQL.5432 suffix for unix socket files

@@ -143,8 +143,9 @@ test.describe('Accounts - Edit', () => {
     await expect(checkingRow).toBeAttached({ timeout: 5000 });
     await clickGridRow(checkingRow);
 
-    // Wait for selection
-    await expect(checkingRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.getByRole('button', { name: 'Edit Account' });
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Now double-click to open edit modal
     await checkingRow.dblclick();
@@ -188,11 +189,12 @@ test.describe('Accounts - Edit', () => {
     const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' });
     await clickGridRow(checkingRow);
 
-    // Wait for the row to be selected
-    await expect(checkingRow).toHaveClass(/ag-row-selected/, { timeout: 2000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.getByRole('button', { name: 'Edit Account' });
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
-    // Click edit button in toolbar (use aria-label)
-    await authedPage.getByRole('button', { name: 'Edit Account' }).click();
+    // Click edit button in toolbar
+    await editButton.click();
 
     // Wait for the edit modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();

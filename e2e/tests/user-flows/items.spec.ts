@@ -90,13 +90,19 @@ test.describe('Items - Create', () => {
     const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
     if (await oneTimeTab.isVisible({ timeout: 2000 })) {
       await oneTimeTab.click();
+      // Brief wait for segment switch to take effect
+      await modal.page().waitForTimeout(300);
     }
 
+    // Wait for Save button to be enabled before clicking
+    const saveButton = modal.locator('ion-button[aria-label="Save"]');
+    await expect(saveButton).toBeEnabled({ timeout: 5000 });
+
     // Save
-    await clickSaveButton(modal);
+    await saveButton.click();
 
     // Wait for modal to close
-    await expect(modal).not.toBeVisible({ timeout: 5000 });
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify item appears in grid (use .first() to handle AG Grid animation duplicates)
     await expect(itemsGrid.locator('.ag-row').filter({ hasText: itemName }).first()).toBeVisible({ timeout: 5000 });
@@ -138,8 +144,9 @@ test.describe('Items - Edit', () => {
     const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }).first();
     await paycheckRow.click();
 
-    // Wait for selection
-    await expect(paycheckRow).toHaveClass(/ag-row-selected/, { timeout: 2000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Double-click to open edit modal
     await paycheckRow.dblclick();
@@ -175,11 +182,12 @@ test.describe('Items - Edit', () => {
     const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' });
     await paycheckRow.click();
 
-    // Wait for selection
-    await expect(paycheckRow).toHaveClass(/ag-row-selected/, { timeout: 2000 });
+    // Wait for Edit button to be enabled (reliable signal that selection registered)
+    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click edit button
-    await authedPage.getByRole('button', { name: 'Edit Item' }).click();
+    await editButton.click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
