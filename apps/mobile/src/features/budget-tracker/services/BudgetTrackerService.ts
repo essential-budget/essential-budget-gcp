@@ -62,7 +62,7 @@ import { calculateItemEvents } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import { EntityHasher } from '@/core/utils/EntityHasher';
+import { EntityHasher } from '@my-eb-app/shared';
 
 export class BudgetTrackerService implements IBudgetTrackerService {
   private static instance: BudgetTrackerService;
