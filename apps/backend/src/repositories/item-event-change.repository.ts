@@ -1,4 +1,3 @@
-import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
