@@ -75,7 +75,7 @@ export class ApiErrorRepository implements ErrorRepository {
       };
 
       // Send to backend
-      const response = await fetch(buildApiUrl('/errors'), {
+      const response = await fetch(buildApiUrl('/api/errors'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
