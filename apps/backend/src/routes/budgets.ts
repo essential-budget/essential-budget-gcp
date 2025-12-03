@@ -1,18 +1,30 @@
 import { Hono } from 'hono';
-import { createBudgetRepository, createUserRepository } from '../repositories';
+import { createBudgetRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
-import { ZodError } from 'zod';
+import { jsonValidator } from '../utils/validation-helpers';
+import { z } from 'zod';
 import {
   CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
+
+// Inline schemas for budget operations
+const UpdateUserBudgetSortSchema = z.object({
+  sort: z.number(),
+});
+
+const ReorderBudgetSchema = z.object({
+  budgetId: z.string().uuid(),
+  newPosition: z.number(),
+});
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { TraceLogger } from '../utils/trace-logger';
+import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { budgetSharingRoutes } from './budgets-sharing.routes';
 import { budgetAIRoutes } from './budgets-ai.routes';
+import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -27,22 +39,6 @@ const budgetRoutes = new Hono<{ Variables: UserContext }>();
 
 // Apply auth middleware to all routes (REQUIRED for authentication)
 budgetRoutes.use('*', authMiddleware);
-
-// Middleware to get or create PostgreSQL user from Firebase auth (for non-budget endpoints)
-async function ensurePostgresUser(
-  firebaseUid: string,
-  email: string | undefined,
-  options: ReturnType<typeof getRepositoryOptions>,
-  timezone?: string,
-) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(
-    firebaseUid,
-    email || '',
-    undefined,
-    timezone,
-  );
-}
 
 // GET /api/budgets - Get all budgets for the authenticated user
 budgetRoutes.get('/', async (c) => {
@@ -99,7 +95,7 @@ budgetRoutes.get('/:id', requireBudgetAccess(), async (c) => {
 });
 
 // POST /api/budgets - Create a new budget
-budgetRoutes.post('/', async (c) => {
+budgetRoutes.post('/', jsonValidator(CreateBudgetSchema), async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -107,15 +103,8 @@ budgetRoutes.post('/', async (c) => {
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'budgets.create');
 
-  let body: unknown;
   try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON' }, 400);
-  }
-
-  try {
-    const validated = CreateBudgetSchema.parse(body);
+    const validated = c.req.valid('json');
     logger.debug('Creating budget', { name: validated.nm });
 
     const timezone = c.req.header('X-Timezone');
@@ -138,109 +127,101 @@ budgetRoutes.post('/', async (c) => {
     logger.info('Budget created successfully', { budgetId: budget.id });
     return c.json(budget, 201);
   } catch (error) {
-    if (error instanceof ZodError) {
-      logger.warn('Validation error', { errors: error.issues });
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
     logger.error('Failed to create budget', error);
     return c.json({ error: 'Failed to create budget' }, 500);
   }
 });
 
 // PUT /api/budgets/:id - Update a budget
-budgetRoutes.put('/:id', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+budgetRoutes.put(
+  '/:id',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateBudgetSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
 
-  const options = getRepositoryOptions(c);
+    const options = getRepositoryOptions(c);
 
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON' }, 400);
-  }
+    try {
+      const validated = c.req.valid('json');
 
-  try {
-    // Zod already validated - pass the entire object directly
-    // No manual field extraction needed (eliminates duplication)
-    const validated = UpdateBudgetSchema.parse(body);
+      const budgetRepository = createBudgetRepository(options);
+      const budget = await budgetRepository.update(
+        pgUserId,
+        budgetId,
+        validated,
+      );
 
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.update(pgUserId, budgetId, validated);
+      if (!budget) {
+        return c.json({ error: 'Budget not found' }, 404);
+      }
 
-    if (!budget) {
-      return c.json({ error: 'Budget not found' }, 404);
+      return c.json(budget);
+    } catch (error) {
+      console.error('Error updating budget:', error);
+      return c.json({ error: 'Failed to update budget' }, 500);
     }
-
-    return c.json(budget);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
-    console.error('Error updating budget:', error);
-    return c.json({ error: 'Failed to update budget' }, 500);
-  }
-});
+  },
+);
 
 // PATCH /api/budgets/:id - Partially update a budget
-budgetRoutes.patch('/:id', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+budgetRoutes.patch(
+  '/:id',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateBudgetSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
 
-  const options = getRepositoryOptions(c);
+    const options = getRepositoryOptions(c);
 
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON' }, 400);
-  }
+    try {
+      const validated = c.req.valid('json');
 
-  try {
-    // Zod already validated - pass the entire object directly
-    // No manual field extraction needed (eliminates duplication)
-    const validated = UpdateBudgetSchema.parse(body);
+      const budgetRepository = createBudgetRepository(options);
+      const budget = await budgetRepository.update(
+        pgUserId,
+        budgetId,
+        validated,
+      );
 
-    const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.update(pgUserId, budgetId, validated);
+      if (!budget) {
+        return c.json({ error: 'Budget not found' }, 404);
+      }
 
-    if (!budget) {
-      return c.json({ error: 'Budget not found' }, 404);
+      return c.json(budget);
+    } catch (error) {
+      console.error('Error updating budget:', error);
+      return c.json({ error: 'Failed to update budget' }, 500);
     }
-
-    return c.json(budget);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
-    console.error('Error updating budget:', error);
-    return c.json({ error: 'Failed to update budget' }, 500);
-  }
-});
+  },
+);
 
 // PATCH /api/budgets/:id/my-sort - Update user's sort order for a budget
 // This is a user preference and only requires VIEW access, not EDIT
-budgetRoutes.patch('/:id/my-sort', requireBudgetAccess('view'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+budgetRoutes.patch(
+  '/:id/my-sort',
+  requireBudgetAccess('view'),
+  jsonValidator(UpdateUserBudgetSortSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
 
-  const options = getRepositoryOptions(c);
+    const options = getRepositoryOptions(c);
 
-  try {
-    const { sort } = await c.req.json();
-    if (typeof sort !== 'number') {
-      return c.json({ error: 'Sort must be a number' }, 400);
+    try {
+      const { sort } = c.req.valid('json');
+
+      const budgetRepository = createBudgetRepository(options);
+      await budgetRepository.updateUserBudgetSort(pgUserId, budgetId, sort);
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Error updating user budget sort:', error);
+      return c.json({ error: 'Failed to update sort order' }, 500);
     }
-
-    const budgetRepository = createBudgetRepository(options);
-    await budgetRepository.updateUserBudgetSort(pgUserId, budgetId, sort);
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error updating user budget sort:', error);
-    return c.json({ error: 'Failed to update sort order' }, 500);
-  }
-});
+  },
+);
 
 // DELETE /api/budgets/:id - Soft delete a budget
 budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
@@ -285,22 +266,14 @@ budgetRoutes.post('/:id/select', requireBudgetAccess(), async (c) => {
 });
 
 // POST /api/budgets/reorder - Reorder budgets
-budgetRoutes.post('/reorder', async (c) => {
+budgetRoutes.post('/reorder', jsonValidator(ReorderBudgetSchema), async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const options = getRepositoryOptions(c);
 
   try {
-    const body = await c.req.json();
-    const { budgetId, newPosition } = body;
-
-    if (!budgetId || typeof newPosition !== 'number') {
-      return c.json(
-        { error: 'Invalid input. Required: budgetId, newPosition' },
-        400,
-      );
-    }
+    const { budgetId } = c.req.valid('json');
 
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(

@@ -401,8 +401,11 @@ describe('Items & Bulk Operations Tests', () => {
       });
 
       // The operation should fail because items must have an account
-      const errorResult = response.data as { error: string };
-      expect(errorResult).toHaveProperty('error', 'newAccountId is required');
+      // Zod validation returns { error: 'Invalid input', details: [...] }
+      const errorResult = response.data as { error: string; details?: unknown[] };
+      expect(errorResult).toHaveProperty('error', 'Invalid input');
+      // Verify the error mentions newAccountId is missing
+      expect(JSON.stringify(errorResult.details)).toContain('newAccountId');
       console.log('  ✅ Orphaning attempt properly rejected (items must have an account)');
     });
   });

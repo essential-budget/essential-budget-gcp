@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createHistoryRepository, createUserRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
+import { jsonValidator } from '../utils/validation-helpers';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import {
   HistoryQuerySchema,
@@ -151,39 +152,37 @@ historyApp.get('/budgets/:budgetId/history/status', requireBudgetAccess(), async
 });
 
 // POST /api/budgets/:budgetId/history - Create a history entry (resolve/delete item)
-historyApp.post('/budgets/:budgetId/history', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+historyApp.post(
+  '/budgets/:budgetId/history',
+  requireBudgetAccess('edit'),
+  jsonValidator(CreateHistoryEntrySchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
 
-  let body: unknown;
-  try {
-    body = await c.req.json();
-    const validated = CreateHistoryEntrySchema.parse(body);
+    try {
+      const options = getRepositoryOptions(c);
+      const historyRepository = createHistoryRepository(options);
 
-    const options = getRepositoryOptions(c);
-    const historyRepository = createHistoryRepository(options);
+      const historyId = await historyRepository.createHistoryEntry(
+        pgUserId,
+        budgetId,
+        validated.itemEvent,
+        validated.status as ItemEventStatus.Resolved | ItemEventStatus.Deleted
+      );
 
-    const historyId = await historyRepository.createHistoryEntry(
-      pgUserId,
-      budgetId,
-      validated.itemEvent,
-      validated.status as ItemEventStatus.Resolved | ItemEventStatus.Deleted
-    );
-
-    return c.json({ id: historyId }, 201);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+      return c.json({ id: historyId }, 201);
+    } catch (error) {
+      console.error('Error creating history entry:', error);
+      console.error('Error stack:', error instanceof Error ? error.stack : 'No stack');
+      return c.json({
+        error: 'Failed to create history entry',
+        details: error instanceof Error ? error.message : String(error)
+      }, 500);
     }
-    console.error('Error creating history entry:', error);
-    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack');
-    console.error('Request body:', body ? JSON.stringify(body, null, 2) : 'No body');
-    return c.json({
-      error: 'Failed to create history entry',
-      details: error instanceof Error ? error.message : String(error)
-    }, 500);
   }
-});
+);
 
 // POST /api/budgets/:budgetId/history/:id/undo - Undo a history item
 historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit'), async (c) => {

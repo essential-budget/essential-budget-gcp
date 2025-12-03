@@ -2,12 +2,12 @@ import { Hono } from 'hono';
 import { createAccountRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
+import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateAccountSchema,
   UpdateAccountSchema
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const accountsApp = new Hono<{ Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string } }>();
@@ -31,71 +31,65 @@ accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) 
 });
 
 // POST /api/budgets/:budgetId/accounts - Create a new account
-accountsApp.post('/budgets/:budgetId/accounts', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId')!; // Set by middleware
-  const pgUserId = c.get('pgUserId')!; // Set by middleware
-  const options = getRepositoryOptions(c);
+accountsApp.post(
+  '/budgets/:budgetId/accounts',
+  requireBudgetAccess('edit'),
+  jsonValidator(CreateAccountSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
+    const options = getRepositoryOptions(c);
+    const validated = c.req.valid('json');
 
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON' }, 400);
-  }
+    try {
+      // Get current accounts to determine sort order if not provided
+      if (validated.sort === undefined) {
+        const accountRepository = createAccountRepository(options);
+        const existingAccounts = await accountRepository.findByBudgetId(budgetId);
+        validated.sort = existingAccounts.length > 0
+          ? Math.max(...existingAccounts.filter(a => a != null).map(a => a.sort)) + 1
+          : 100;
+      }
 
-  try {
-    const validated = CreateAccountSchema.parse(body);
-
-    // Get current accounts to determine sort order if not provided
-    if (validated.sort === undefined) {
       const accountRepository = createAccountRepository(options);
-      const existingAccounts = await accountRepository.findByBudgetId(budgetId);
-      validated.sort = existingAccounts.length > 0
-        ? Math.max(...existingAccounts.filter(a => a != null).map(a => a.sort)) + 1
-        : 100;
-    }
+      const account = await accountRepository.create(pgUserId, {
+        bgt: budgetId,
+        ...validated,
+      });
 
-    const accountRepository = createAccountRepository(options);
-    const account = await accountRepository.create(pgUserId, {
-      bgt: budgetId,
-      ...validated,
-    });
-
-    return c.json(account, 201);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+      return c.json(account, 201);
+    } catch (error) {
+      console.error('Error creating account:', error);
+      return c.json({ error: 'Failed to create account' }, 500);
     }
-    console.error('Error creating account:', error);
-    return c.json({ error: 'Failed to create account' }, 500);
   }
-});
+);
 
 // PUT /api/budgets/:budgetId/accounts/:id - Update an account
-accountsApp.put('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {
-  const accountId = c.req.param('id');
-  const pgUserId = c.get('pgUserId')!; // Set by middleware
-  const options = getRepositoryOptions(c);
+accountsApp.put(
+  '/budgets/:budgetId/accounts/:id',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateAccountSchema),
+  async (c) => {
+    const accountId = c.req.param('id');
+    const pgUserId = c.get('pgUserId')!;
+    const options = getRepositoryOptions(c);
+    const validated = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-    const validated = UpdateAccountSchema.parse(body);
+    try {
+      const accountRepository = createAccountRepository(options);
+      const account = await accountRepository.update(pgUserId, accountId, validated);
+      if (!account) {
+        return c.json({ error: 'Account not found' }, 404);
+      }
 
-    const accountRepository = createAccountRepository(options);
-    const account = await accountRepository.update(pgUserId, accountId, validated);
-    if (!account) {
-      return c.json({ error: 'Account not found' }, 404);
+      return c.json(account);
+    } catch (error) {
+      console.error('Error updating account:', error);
+      return c.json({ error: 'Failed to update account' }, 500);
     }
-
-    return c.json(account);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
-    console.error('Error updating account:', error);
-    return c.json({ error: 'Failed to update account' }, 500);
   }
-});
+);
 
 // DELETE /api/budgets/:budgetId/accounts/:id - Delete an account
 accountsApp.delete('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
+import { jsonValidator } from '../utils/validation-helpers';
 import { createItemEventChangeRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
@@ -31,107 +32,107 @@ const ReorderSchema = z.object({
 });
 
 // PUT /api/budgets/:budgetId/item-events/bulk-update - Bulk update for drag-drop
-itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+itemEventsApp.put(
+  '/budgets/:budgetId/item-events/bulk-update',
+  requireBudgetAccess('edit'),
+  jsonValidator(BulkUpdateSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-    const validated = BulkUpdateSchema.parse(body);
+    try {
+      const options = getRepositoryOptions(c);
+      const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    const options = getRepositoryOptions(c);
-    const itemEventChangeRepository = createItemEventChangeRepository(options);
+      // Process each update
+      const results = await Promise.all(
+        validated.updates.map(async (update) => {
+          const updateData: Record<string, unknown> = {};
 
-    // Process each update
-    const results = await Promise.all(
-      validated.updates.map(async (update) => {
-        const updateData: Record<string, unknown> = {};
+          if (update.sort !== undefined) {
+            updateData.sort = update.sort;
+          }
+          if (update.actualAmount !== undefined) {
+            updateData.actAmt = update.actualAmount;
+          }
+          if (update.actualDate !== undefined) {
+            updateData.actDt = update.actualDate;
+          }
 
-        if (update.sort !== undefined) {
-          updateData.sort = update.sort;
-        }
-        if (update.actualAmount !== undefined) {
-          updateData.actAmt = update.actualAmount;
-        }
-        if (update.actualDate !== undefined) {
-          updateData.actDt = update.actualDate;
-        }
+          // Find the change by ID and update it
+          const existingChange = await itemEventChangeRepository.findById(update.id, budgetId);
+          if (!existingChange) {
+            return { id: update.id, error: 'Not found' };
+          }
 
-        // Find the change by ID and update it
-        const existingChange = await itemEventChangeRepository.findById(update.id, budgetId);
-        if (!existingChange) {
-          return { id: update.id, error: 'Not found' };
-        }
+          const updatedChange = await itemEventChangeRepository.upsert(pgUserId, {
+            id: update.id,
+            budgetId,
+            itemId: existingChange.itemId,
+            pos: existingChange.pos,
+            ...updateData,
+          } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
-        const updatedChange = await itemEventChangeRepository.upsert(pgUserId, {
-          id: update.id,
-          budgetId,
-          itemId: existingChange.itemId,
-          pos: existingChange.pos,
-          ...updateData,
-        } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
+          return { id: update.id, success: true, data: updatedChange };
+        })
+      );
 
-        return { id: update.id, success: true, data: updatedChange };
-      })
-    );
+      // Emit bulk change event for SSE
+      itemEventChangeRepository.emit('bulk:updated', {
+        budgetId,
+        updates: results.filter(r => r.success),
+        context: validated.context,
+      });
 
-    // Emit bulk change event for SSE
-    itemEventChangeRepository.emit('bulk:updated', {
-      budgetId,
-      updates: results.filter(r => r.success),
-      context: validated.context,
-    });
-
-    return c.json({
-      success: true,
-      results,
-      context: validated.context
-    });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+      return c.json({
+        success: true,
+        results,
+        context: validated.context
+      });
+    } catch (error) {
+      console.error('Error in bulk update:', error);
+      return c.json({ error: 'Failed to perform bulk update' }, 500);
     }
-    console.error('Error in bulk update:', error);
-    return c.json({ error: 'Failed to perform bulk update' }, 500);
   }
-});
+);
 
 // POST /api/budgets/:budgetId/item-events/reorder - Reorder item events
-itemEventsApp.post('/budgets/:budgetId/item-events/reorder', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
+itemEventsApp.post(
+  '/budgets/:budgetId/item-events/reorder',
+  requireBudgetAccess('edit'),
+  jsonValidator(ReorderSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const validated = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-    const validated = ReorderSchema.parse(body);
+    try {
+      const options = getRepositoryOptions(c);
+      const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    const options = getRepositoryOptions(c);
-    const itemEventChangeRepository = createItemEventChangeRepository(options);
+      // Reorder logic: update the sort order of affected events
+      // This is a placeholder - the actual implementation would need to:
+      // 1. Parse the eventId to get itemId and position
+      // 2. Update sort orders for affected events
+      // 3. Handle the reordering based on headerType
 
-    // Reorder logic: update the sort order of affected events
-    // This is a placeholder - the actual implementation would need to:
-    // 1. Parse the eventId to get itemId and position
-    // 2. Update sort orders for affected events
-    // 3. Handle the reordering based on headerType
+      // For now, we'll just return success
+      // TODO: Implement actual reordering logic based on frontend requirements
 
-    // For now, we'll just return success
-    // TODO: Implement actual reordering logic based on frontend requirements
+      // Emit reorder event for SSE
+      itemEventChangeRepository.emit('events:reordered', {
+        budgetId,
+        eventId: validated.eventId,
+        toIndex: validated.toIndex,
+      });
 
-    // Emit reorder event for SSE
-    itemEventChangeRepository.emit('events:reordered', {
-      budgetId,
-      eventId: validated.eventId,
-      toIndex: validated.toIndex,
-    });
-
-    return c.json({ success: true });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Error reordering events:', error);
+      return c.json({ error: 'Failed to reorder events' }, 500);
     }
-    console.error('Error reordering events:', error);
-    return c.json({ error: 'Failed to reorder events' }, 500);
   }
-});
+);
 
 // POST /api/budgets/:budgetId/item-events/:id/resolve - Resolve an event atomically
 itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', requireBudgetAccess('edit'), async (c) => {

@@ -266,49 +266,6 @@ Return JSON with ALL matching offers.`;
   }
 
   /**
-   * Build messages array for AI provider (DEPRECATED - use buildMessagesForCache)
-   * Separates system context from user-specific data
-   *
-   * @deprecated Use buildMessagesForCache instead for context caching support
-   */
-  static buildMessages(
-    itemEvents: ItemEvent[],
-    affiliates: AffiliateWithDetails[],
-  ): AIMessage[] {
-    // Convert legacy ItemEvent[] to BudgetSummary
-    const items = itemEvents.map((e) => ({
-      nm: e.nm,
-      amt: e.amt,
-      rec: e.schedule?.rep ?? false,
-      cat: e.category?.nm,
-      typ: e.category?.typ,
-      bnk: e.bnk,
-    }));
-
-    const accounts = itemEvents[0]?.totals?.map((t) => ({ nm: t.nm, cur: t.bal })) ?? [];
-    const totBal = accounts.reduce((sum, a) => sum + a.cur, 0);
-
-    const budgetSummary: BudgetSummary = {
-      items,
-      accounts,
-      totBal,
-      highBal: totBal, // No projection in legacy mode
-      lowBal: totBal,
-    };
-
-    return [
-      {
-        role: 'system',
-        content: this.buildSystemPrompt(affiliates),
-      },
-      {
-        role: 'user',
-        content: this.buildUserPrompt(budgetSummary),
-      },
-    ];
-  }
-
-  /**
    * Build messages for context caching
    * Returns user messages and cache config separately
    *

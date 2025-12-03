@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import {
-  createUserRepository,
   createBackupRepository,
   createBudgetRepository,
 } from '../repositories';
@@ -17,6 +16,7 @@ import {
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { ensurePostgresUser } from '../utils/user-helpers';
 import { sql } from '../db/config';
 import { getCorrelationId } from '../middleware/correlationId';
 import {
@@ -31,16 +31,6 @@ interface UserContext {
   user: DecodedIdToken;
   correlationId?: string;
   startTime?: number;
-}
-
-// Middleware helper to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(
-  firebaseUid: string,
-  email: string | undefined,
-  options: ReturnType<typeof getRepositoryOptions>,
-) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
 }
 
 /**
@@ -493,8 +483,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     // Get PostgreSQL user early - needed for AI usage tracking
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
-    const pgUser = await userRepository.findOrCreate(userId, user.email || '');
+    const pgUser = await ensurePostgresUser(userId, user.email, options);
 
     // Parse request body
     const body = await c.req.json();

@@ -69,3 +69,49 @@ export function validateFileUpload(
 
   return { valid: true };
 }
+
+/**
+ * Magic byte signatures for file type validation
+ * Validates that file content matches declared MIME type
+ */
+const FILE_SIGNATURES: Record<string, Uint8Array> = {
+  'image/jpeg': new Uint8Array([0xff, 0xd8, 0xff]),
+  'image/png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+  'image/gif': new Uint8Array([0x47, 0x49, 0x46]),
+  'application/pdf': new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+};
+
+/**
+ * Validate file content matches declared MIME type using magic bytes
+ * Prevents malicious files disguised with fake extensions/MIME types
+ *
+ * @param buffer - File content as Uint8Array
+ * @param declaredMimeType - The MIME type claimed by the upload
+ * @returns true if content matches declared type, false otherwise
+ */
+export function validateFileContent(
+  buffer: Uint8Array,
+  declaredMimeType: string
+): boolean {
+  const signature = FILE_SIGNATURES[declaredMimeType];
+
+  // If we don't have a signature for this type, we can't validate it
+  // Return false to be secure by default - only allow known types
+  if (!signature) {
+    return false;
+  }
+
+  // Check if buffer is long enough
+  if (buffer.length < signature.length) {
+    return false;
+  }
+
+  // Compare magic bytes
+  for (let i = 0; i < signature.length; i++) {
+    if (buffer[i] !== signature[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}

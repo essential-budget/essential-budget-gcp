@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { ZodError, ZodSchema } from 'zod';
+import { zValidator } from '@hono/zod-validator';
 import { BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
 
 /**
@@ -16,6 +17,23 @@ import { BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
  */
 export function formatZodErrors(error: ZodError): string {
   return error.issues.map((issue: { message: string }) => issue.message).join(', ');
+}
+
+/**
+ * Custom zValidator wrapper that returns errors in standard API format:
+ * { error: 'Invalid input', details: [...] }
+ *
+ * This maintains API backwards compatibility with existing clients and tests.
+ */
+export function jsonValidator<T extends ZodSchema>(schema: T) {
+  return zValidator('json', schema, (result, c) => {
+    if (!result.success) {
+      return c.json({
+        error: 'Invalid input',
+        details: result.error.issues,
+      }, 400);
+    }
+  });
 }
 
 /**

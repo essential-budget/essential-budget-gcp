@@ -18,6 +18,12 @@ import {
   createBulkChangeEvent,
 } from '../types/events';
 import { redisService } from './redis';
+import {
+  buildFromChangeRecord,
+  buildFromBulkEventData,
+  type ChangeWithItemData,
+  type BulkEventData,
+} from './history-builder.service';
 
 export class AtomicOperations {
   constructor() {}
@@ -66,36 +72,8 @@ export class AtomicOperations {
         correlationId,
       });
 
-      // Construct itemEvent object for createHistoryEntry
-      // pay_on_date is the effective date the user sees in the grid
-      const effectiveDate = change.pay_on_date || new Date();
-      const effectiveDescription = change.description || change.item_description || undefined;
-
-      const itemEventData = {
-        id: itemId,
-        pos: position,
-        dueOn: effectiveDate, // Use pay_on_date as the effective due date
-        amt: change.amount || 0,
-        schedule: { amt: change.amount || 0 },
-        item: {
-          id: itemId,
-          nm: change.name || change.item_name,
-          des: effectiveDescription,
-          act: change.account_id || undefined,
-          cat: change.category_id || undefined,
-          xfr: undefined,
-        },
-        change: {
-          id: change.id,
-          nm: change.name || undefined,
-          des: effectiveDescription,
-          amt: change.amount || undefined,
-          act: change.account_id || undefined,
-          cat: change.category_id || undefined,
-          xfr: undefined,
-          pdOn: change.paid_date ? new Date(change.paid_date) : undefined,
-        },
-      };
+      // Build itemEvent object for createHistoryEntry
+      const itemEventData = buildFromChangeRecord(change as ChangeWithItemData);
 
       await historyRepository.createHistoryEntry(
         userId,
@@ -367,40 +345,14 @@ export class AtomicOperations {
             correlationId,
           });
 
-          // pay_on_date is the effective date the user sees in the grid
-          const effectiveDate = change.pay_on_date || new Date();
-          const effectiveDescription = resolution.notes || change.description || change.item_description || undefined;
-
-          const itemEventData = {
-            id: resolution.itemId,
-            pos: resolution.position,
-            dueOn: effectiveDate, // Use pay_on_date as the effective due date
-            amt: resolution.actualAmount || change.amount || 0,
-            actualAmount: resolution.actualAmount, // For tracked spending
-            schedule: { amt: change.amount || 0 },
-            item: {
-              id: resolution.itemId,
-              nm: change.name || change.item_name,
-              des: effectiveDescription,
-              act: change.account_id || undefined,
-              cat: change.category_id || undefined,
-              xfr: undefined,
-            },
-            change: {
-              id: change.id,
-              nm: change.name || undefined,
-              des: effectiveDescription,
-              amt: change.amount || undefined,
-              act: change.account_id || undefined,
-              cat: change.category_id || undefined,
-              xfr: undefined,
-              pdOn: resolution.actualDate
-                ? new Date(resolution.actualDate)
-                : change.paid_date
-                  ? new Date(change.paid_date)
-                  : undefined,
-            },
-          };
+          // Build itemEvent object for createHistoryEntry
+          const itemEventData = buildFromChangeRecord(change as ChangeWithItemData, {
+            itemId: resolution.itemId,
+            position: resolution.position,
+            actualAmount: resolution.actualAmount,
+            actualDate: resolution.actualDate,
+            notes: resolution.notes,
+          });
 
           await historyRepository.createHistoryEntry(
             userId,
@@ -794,38 +746,17 @@ export class AtomicOperations {
             correlationId,
           });
 
-          const effectiveDescription = eventData.description || eventData.item_description || undefined;
-
-          const itemEventData = {
-            id: itemId,
-            pos: eventPos,
-            dueOn: new Date(dueDate),
-            amt: budgetedAmount,
-            actualAmount: totalSpent,
-            schedule: { amt: budgetedAmount },
-            item: {
-              id: itemId,
-              nm: eventData.name || eventData.item_name,
-              des: effectiveDescription,
-              act: eventData.account_id || undefined,
-              cat: eventData.category_id || undefined,
-              xfr: eventData.transfer_to_account_id || undefined,
-            },
-            change: changeId
-              ? {
-                  id: changeId,
-                  nm: eventData.name || undefined,
-                  des: effectiveDescription,
-                  amt: eventData.amt || undefined,
-                  act: eventData.account_id || undefined,
-                  cat: eventData.category_id || undefined,
-                  xfr: eventData.transfer_to_account_id || undefined,
-                  pdOn: earliestTransactionDate
-                    ? new Date(earliestTransactionDate)
-                    : undefined,
-                }
-              : undefined,
-          };
+          // Build itemEvent object for createHistoryEntry
+          const itemEventData = buildFromBulkEventData(
+            itemId,
+            eventPos,
+            dueDate,
+            budgetedAmount,
+            totalSpent,
+            eventData as BulkEventData,
+            changeId,
+            earliestTransactionDate,
+          );
 
           const historyId = await historyRepository.createHistoryEntry(
             userId,

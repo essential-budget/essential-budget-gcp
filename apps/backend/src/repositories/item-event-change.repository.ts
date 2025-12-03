@@ -11,6 +11,51 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   constructor(options?: RepositoryOptions) {
     super(options);
   }
+
+  /**
+   * Type for database row with aliased columns from find queries
+   * Used for type-safe transformation to frontend format
+   */
+  private AliasedChangeRow!: {
+    id: string;
+    budgetId: string;
+    itemId: string;
+    pos: number;
+    nm: string | null;
+    des: string | null;
+    cat: string | null;
+    act: string | null;
+    sort: number | null;
+    amt: string | number | null;
+    sts: string | null;
+    payOn: Date | null;
+    pdOn: Date | null;
+    updated_at: Date;
+  };
+
+  /**
+   * Transform database row (with aliased columns) to frontend format
+   * Extracted from 4 duplicate implementations in find methods
+   */
+  private transformToFrontend(change: typeof this.AliasedChangeRow): ItemEventChange {
+    return {
+      id: change.id,
+      budgetId: change.budgetId,
+      itemId: change.itemId,
+      pos: change.pos,
+      ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
+      ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
+      ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
+      ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+      ...(change.sort != null ? { sort: Number(change.sort) } : {}),
+      ...(change.amt != null ? { amt: Number(change.amt) } : {}),
+      ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
+      ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
+      ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+      upd: change.updated_at.toISOString(),
+    } as ItemEventChange;
+  }
+
   /**
    * Get all changes for a budget
    */
@@ -74,44 +119,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       });
     }
 
-    // Transform to frontend format
+    // Transform to frontend format - cast needed because postgres.js doesn't infer column types from SQL
     const result = changes.map((change) => {
-      const transformed = {
-        id: change.id,
-        budgetId: change.budgetId,
-        itemId: change.itemId,
-        pos: change.pos,
-        ...(change.nm !== null && change.nm !== undefined
-          ? { nm: change.nm }
-          : {}),
-        ...(change.des !== null && change.des !== undefined
-          ? { des: change.des }
-          : {}),
-        ...(change.cat !== null && change.cat !== undefined
-          ? { cat: change.cat }
-          : {}),
-        ...(change.act !== null && change.act !== undefined
-          ? { act: change.act }
-          : {}),
-        ...(change.sort != null ? { sort: Number(change.sort) } : {}),
-        ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-        ...(change.sts !== null && change.sts !== undefined
-          ? { sts: change.sts }
-          : {}),
-        ...(change.payOn != null
-          ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
-          : {}),
-        ...(change.pdOn != null
-          ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
-          : {}),
-        upd: (change as { updated_at: Date }).updated_at.toISOString(),
-      } as ItemEventChange;
-
+      const transformed = this.transformToFrontend(change as typeof this.AliasedChangeRow);
       const txs = transactionsByChangeId.get(change.id);
       if (txs && txs.length > 0) {
         transformed.txs = txs;
       }
-
       return transformed;
     });
 
@@ -146,38 +160,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY c.position
     `;
 
-    return changes.map(
-      (change) =>
-        ({
-          id: change.id,
-          budgetId: change.budgetId,
-          itemId: change.itemId,
-          pos: change.pos,
-          ...(change.nm !== null && change.nm !== undefined
-            ? { nm: change.nm }
-            : {}),
-          ...(change.des !== null && change.des !== undefined
-            ? { des: change.des }
-            : {}),
-          ...(change.cat !== null && change.cat !== undefined
-            ? { cat: change.cat }
-            : {}),
-          ...(change.act !== null && change.act !== undefined
-            ? { act: change.act }
-            : {}),
-          ...(change.sort != null ? { sort: Number(change.sort) } : {}),
-          ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-          ...(change.sts !== null && change.sts !== undefined
-            ? { sts: change.sts }
-            : {}),
-          ...(change.payOn != null
-            ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
-            : {}),
-          ...(change.pdOn != null
-            ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
-            : {}),
-          upd: (change as { updated_at: Date }).updated_at.toISOString(),
-        }) as ItemEventChange,
+    return changes.map((change) =>
+      this.transformToFrontend(change as typeof this.AliasedChangeRow),
     );
   }
 
@@ -228,36 +212,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY t.date DESC
     `;
 
-    const result = {
-      id: change.id,
-      budgetId: change.budgetId,
-      itemId: change.itemId,
-      pos: change.pos,
-      ...(change.nm !== null && change.nm !== undefined
-        ? { nm: change.nm }
-        : {}),
-      ...(change.des !== null && change.des !== undefined
-        ? { des: change.des }
-        : {}),
-      ...(change.cat !== null && change.cat !== undefined
-        ? { cat: change.cat }
-        : {}),
-      ...(change.act !== null && change.act !== undefined
-        ? { act: change.act }
-        : {}),
-      ...(change.sort != null ? { sort: Number(change.sort) } : {}),
-      ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-      ...(change.sts !== null && change.sts !== undefined
-        ? { sts: change.sts }
-        : {}),
-      ...(change.payOn != null
-        ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
-        : {}),
-      ...(change.pdOn != null
-        ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
-        : {}),
-      upd: (change as { updated_at: Date }).updated_at.toISOString(),
-    } as ItemEventChange;
+    const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
 
     if (transactions.length > 0) {
       result.txs = transactions.map((tx) => ({
@@ -351,37 +306,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     return changes.map((change) => {
       const key = `${change.itemId}|${change.pos}`;
       const txs = transactionsByKey.get(key) || [];
-
-      const result = {
-        id: change.id,
-        budgetId: change.budgetId,
-        itemId: change.itemId,
-        pos: change.pos,
-        ...(change.nm !== null && change.nm !== undefined
-          ? { nm: change.nm }
-          : {}),
-        ...(change.des !== null && change.des !== undefined
-          ? { des: change.des }
-          : {}),
-        ...(change.cat !== null && change.cat !== undefined
-          ? { cat: change.cat }
-          : {}),
-        ...(change.act !== null && change.act !== undefined
-          ? { act: change.act }
-          : {}),
-        ...(change.sort != null ? { sort: Number(change.sort) } : {}),
-        ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-        ...(change.sts !== null && change.sts !== undefined
-          ? { sts: change.sts }
-          : {}),
-        ...(change.payOn != null
-          ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
-          : {}),
-        ...(change.pdOn != null
-          ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
-          : {}),
-        upd: (change as { updated_at: Date }).updated_at.toISOString(),
-      } as ItemEventChange;
+      const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
 
       if (txs.length > 0) {
         result.txs = txs.map((tx) => ({

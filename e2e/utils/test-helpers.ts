@@ -43,12 +43,22 @@ export async function clickGridRow(row: Locator, timeout = 5000): Promise<void> 
   // Brief stabilization wait before clicking (AG Grid needs this for reliable selection)
   await row.page().waitForTimeout(100);
 
-  // Click on the row's first gridcell to ensure selection registers
-  // (clicking the row container sometimes doesn't trigger AG Grid selection)
-  const cell = row.locator('.ag-cell').first();
-  if (await cell.isVisible()) {
-    await cell.click();
+  // Click on the second gridcell (first data cell after icon column)
+  // IMPORTANT: Don't click on the first cell (icon/drag handle) because AG Grid
+  // intercepts events on registered drag handles, preventing onRowClicked from firing.
+  // This caused flaky tests where rows appeared visually selected but the React state
+  // wasn't updated because the callback never fired.
+  const cells = row.locator('.ag-cell');
+  const cellCount = await cells.count();
+
+  if (cellCount > 1) {
+    // Click the second cell (first data cell, after icon column)
+    await cells.nth(1).click();
+  } else if (cellCount === 1) {
+    // Fallback: only one cell available
+    await cells.first().click();
   } else {
+    // Last resort: click the row itself
     await row.click();
   }
 

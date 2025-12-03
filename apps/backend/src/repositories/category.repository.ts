@@ -12,6 +12,43 @@ export class CategoryRepository extends BaseRepository<Category> {
   constructor(options?: RepositoryOptions) {
     super(options);
   }
+
+  /**
+   * Transform database row to frontend Category format
+   * Extracted from 6 duplicate implementations
+   */
+  private transformToFrontend(
+    row: {
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: string;
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+      updated_at: Date;
+    },
+    children: Category[] = [],
+  ): Category {
+    return {
+      id: row.id,
+      bgt: row.budget_id,
+      typ: row.type as 'E' | 'I',
+      nm: row.name,
+      ...(row.description && { des: row.description }),
+      ...(row.icon_name && { icn: row.icon_name }),
+      ...(row.foreground_color && { clr: row.foreground_color }),
+      ...(row.background_color && { bg: row.background_color }),
+      sort: Number(row.sort_order),
+      ...(row.parent_id && { par: row.parent_id }),
+      children,
+      upd: row.updated_at.toISOString(),
+    };
+  }
+
   /**
    * Get all categories for a budget with hierarchy
    * Returns data in exact frontend format with children populated
@@ -36,20 +73,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     `;
 
     // Transform to frontend format
-    const categories = result.map(cat => ({
-      id: cat.id,
-      bgt: cat.budget_id,
-      typ: cat.type as "E" | "I",
-      nm: cat.name,
-      ...(cat.description && { des: cat.description }),
-      ...(cat.icon_name && { icn: cat.icon_name }),
-      ...(cat.foreground_color && { clr: cat.foreground_color }),
-      ...(cat.background_color && { bg: cat.background_color }),
-      sort: Number(cat.sort_order),
-      ...(cat.parent_id && { par: cat.parent_id }),
-      children: [] as Category[],
-      upd: cat.updated_at.toISOString(),
-    }));
+    const categories = result.map(cat => this.transformToFrontend(cat));
 
     // Build hierarchy - set children references
     for (const category of categories) {
@@ -96,35 +120,9 @@ export class CategoryRepository extends BaseRepository<Category> {
       ORDER BY sort_order, name
     `;
 
-    const transformedChildren = children.map(child => ({
-      id: child.id,
-      bgt: child.budget_id,
-      typ: child.type as "E" | "I",
-      nm: child.name,
-      ...(child.description && { des: child.description }),
-      ...(child.icon_name && { icn: child.icon_name }),
-      ...(child.foreground_color && { clr: child.foreground_color }),
-      ...(child.background_color && { bg: child.background_color }),
-      sort: Number(child.sort_order),
-      par: categoryId,
-      children: [] as Category[],
-      upd: child.updated_at.toISOString(),
-    }));
+    const transformedChildren = children.map(child => this.transformToFrontend(child));
 
-    return {
-      id: category.id,
-      bgt: category.budget_id,
-      typ: category.type as "E" | "I",
-      nm: category.name,
-      ...(category.description && { des: category.description }),
-      ...(category.icon_name && { icn: category.icon_name }),
-      ...(category.foreground_color && { clr: category.foreground_color }),
-      ...(category.background_color && { bg: category.background_color }),
-      sort: Number(category.sort_order),
-      ...(category.parent_id && { par: category.parent_id }),
-      children: transformedChildren,
-      upd: category.updated_at.toISOString(),
-    };
+    return this.transformToFrontend(category, transformedChildren);
   }
 
   /**
@@ -163,34 +161,8 @@ export class CategoryRepository extends BaseRepository<Category> {
         RETURNING *
       `;
 
-      const created = result[0] as {
-        id: string;
-        budget_id: string;
-        parent_id: string | null;
-        type: 'I' | 'E';
-        name: string;
-        description: string | null;
-        icon_name: string | null;
-        foreground_color: string | null;
-        background_color: string | null;
-        sort_order: number;
-        updated_at: Date;
-      };
-
-      const categoryResult = {
-        id: created.id,
-        bgt: created.budget_id,
-        typ: created.type,
-        nm: created.name,
-        ...(created.description && { des: created.description }),
-        ...(created.icon_name && { icn: created.icon_name }),
-        ...(created.foreground_color && { clr: created.foreground_color }),
-        ...(created.background_color && { bg: created.background_color }),
-        sort: Number(created.sort_order),
-        ...(created.parent_id && { par: created.parent_id }),
-        children: [],
-        upd: created.updated_at.toISOString(),
-      };
+      const created = result[0] as CategoryRow;
+      const categoryResult = this.transformToFrontend(created);
 
       this.emit('category:created', categoryResult);
 
@@ -259,35 +231,8 @@ export class CategoryRepository extends BaseRepository<Category> {
         ORDER BY sort_order, name
       `;
 
-      const transformedChildren = children.map(child => ({
-        id: child.id,
-        bgt: child.budget_id,
-        typ: child.type as "E" | "I",
-        nm: child.name,
-        ...(child.description && { des: child.description }),
-        ...(child.icon_name && { icn: child.icon_name }),
-        ...(child.foreground_color && { clr: child.foreground_color }),
-        ...(child.background_color && { bg: child.background_color }),
-        sort: Number(child.sort_order),
-        par: categoryId,
-        children: [] as Category[],
-        upd: child.updated_at.toISOString(),
-      }));
-
-      const result = {
-        id: updated.id,
-        bgt: updated.budget_id,
-        typ: updated.type as "E" | "I",
-        nm: updated.name,
-        ...(updated.description && { des: updated.description }),
-        ...(updated.icon_name && { icn: updated.icon_name }),
-        ...(updated.foreground_color && { clr: updated.foreground_color }),
-        ...(updated.background_color && { bg: updated.background_color }),
-        sort: Number(updated.sort_order),
-        ...(updated.parent_id && { par: updated.parent_id }),
-        children: transformedChildren,
-        upd: updated.updated_at.toISOString(),
-      };
+      const transformedChildren = children.map(child => this.transformToFrontend(child));
+      const result = this.transformToFrontend(updated, transformedChildren);
 
       this.emit('category:updated', result);
 

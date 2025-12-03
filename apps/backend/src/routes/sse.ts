@@ -3,7 +3,7 @@ import { streamSSE } from 'hono/streaming';
 import { authMiddleware } from '../middleware/auth';
 import { sseManager } from '../services/sse-manager';
 import { getCorrelationId } from '../middleware/correlationId';
-import { TraceLogger } from '../utils/trace-logger';
+import { TraceLogger } from '../utils/logger';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 const sseApp = new Hono<{ Variables: { user: DecodedIdToken; correlationId?: string } }>();

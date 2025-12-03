@@ -1,11 +1,30 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
+import { jsonValidator } from '../utils/validation-helpers';
 import { createItemRepository, createHistoryRepository, createCategoryRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { ZodError } from 'zod';
 import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+
+// Inline schemas for bulk operations
+const ReorderItemsSchema = z.object({
+  items: z.array(z.object({
+    id: z.string().uuid(),
+    sort: z.number(),
+  })),
+});
+
+const UpdateAccountRefsSchema = z.object({
+  oldAccountId: z.string().uuid(),
+  newAccountId: z.string().uuid(),
+});
+
+const UpdateCategoryRefsSchema = z.object({
+  oldCategoryId: z.string().uuid(),
+  newCategoryId: z.string().uuid().optional(),
+});
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
@@ -62,90 +81,77 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAc
 // IMPORTANT: Specific routes MUST come before generic :id routes
 
 // PUT /api/budgets/:budgetId/items/reorder - Reorder items
-itemsApp.put('/budgets/:budgetId/items/reorder', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
+itemsApp.put(
+  '/budgets/:budgetId/items/reorder',
+  requireBudgetAccess('edit'),
+  jsonValidator(ReorderItemsSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const { items } = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-
-    // Validate input
-    if (!Array.isArray(body.items)) {
-      return c.json({ error: 'Invalid input: items must be an array' }, 400);
+    try {
+      const options = getRepositoryOptions(c);
+      const itemRepository = createItemRepository(options);
+      const updatedCount = await itemRepository.reorderItems(budgetId, items);
+      return c.json({ success: true, updated: updatedCount });
+    } catch (error) {
+      console.error('Error reordering items:', error);
+      return c.json({ error: 'Failed to reorder items' }, 500);
     }
-
-    // Each item should have id and sort
-    for (const item of body.items) {
-      if (!item.id || typeof item.sort !== 'number') {
-        return c.json({ error: 'Invalid input: each item must have id and sort number' }, 400);
-      }
-    }
-
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const updatedCount = await itemRepository.reorderItems(budgetId, body.items);
-    return c.json({ success: true, updated: updatedCount });
-  } catch (error) {
-    console.error('Error reordering items:', error);
-    return c.json({ error: 'Failed to reorder items' }, 500);
   }
-});
+);
 
 // PUT /api/budgets/:budgetId/items/update-account-refs - Bulk update account references
-itemsApp.put('/budgets/:budgetId/items/update-account-refs', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
+itemsApp.put(
+  '/budgets/:budgetId/items/update-account-refs',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateAccountRefsSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const { oldAccountId, newAccountId } = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
+    try {
+      const options = getRepositoryOptions(c);
+      const itemRepository = createItemRepository(options);
+      const updatedCount = await itemRepository.updateAccountReferences(
+        budgetId,
+        oldAccountId,
+        newAccountId
+      );
 
-    // Validate input
-    if (!body.oldAccountId) {
-      return c.json({ error: 'oldAccountId is required' }, 400);
+      return c.json({ success: true, updatedCount });
+    } catch (error) {
+      console.error('Error updating account references:', error);
+      return c.json({ error: 'Failed to update account references' }, 500);
     }
-    if (!body.newAccountId) {
-      return c.json({ error: 'newAccountId is required' }, 400);
-    }
-
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const updatedCount = await itemRepository.updateAccountReferences(
-      budgetId,
-      body.oldAccountId,
-      body.newAccountId
-    );
-
-    return c.json({ success: true, updatedCount });
-  } catch (error) {
-    console.error('Error updating account references:', error);
-    return c.json({ error: 'Failed to update account references' }, 500);
   }
-});
+);
 
 // PUT /api/budgets/:budgetId/items/update-category-refs - Bulk update category references
-itemsApp.put('/budgets/:budgetId/items/update-category-refs', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
+itemsApp.put(
+  '/budgets/:budgetId/items/update-category-refs',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateCategoryRefsSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const { oldCategoryId, newCategoryId } = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
+    try {
+      const options = getRepositoryOptions(c);
+      const itemRepository = createItemRepository(options);
+      const updatedCount = await itemRepository.updateCategoryReferences(
+        budgetId,
+        oldCategoryId,
+        newCategoryId
+      );
 
-    // Validate input
-    if (!body.oldCategoryId) {
-      return c.json({ error: 'oldCategoryId is required' }, 400);
+      return c.json({ success: true, updatedCount });
+    } catch (error) {
+      console.error('Error updating category references:', error);
+      return c.json({ error: 'Failed to update category references' }, 500);
     }
-
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const updatedCount = await itemRepository.updateCategoryReferences(
-      budgetId,
-      body.oldCategoryId,
-      body.newCategoryId
-    );
-
-    return c.json({ success: true, updatedCount });
-  } catch (error) {
-    console.error('Error updating category references:', error);
-    return c.json({ error: 'Failed to update category references' }, 500);
   }
-});
+);
 
 // GET /api/budgets/:budgetId/items/:id - Get a specific item (MUST come after specific routes)
 itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) => {
@@ -166,187 +172,184 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
 });
 
 // POST /api/budgets/:budgetId/items - Create a new item
-itemsApp.post('/budgets/:budgetId/items', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
-
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON' }, 400);
-  }
-
-  try {
-    const validated = CreateItemSchema.parse(body);
+itemsApp.post(
+  '/budgets/:budgetId/items',
+  requireBudgetAccess('edit'),
+  jsonValidator(CreateItemSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
     const options = getRepositoryOptions(c);
 
-    // Validate transfer items if category is provided
-    if (validated.cat) {
-      const categoryRepository = createCategoryRepository(options);
-      const category = await categoryRepository.findById(validated.cat);
+    try {
+      // Validate transfer items if category is provided
+      if (validated.cat) {
+        const categoryRepository = createCategoryRepository(options);
+        const category = await categoryRepository.findById(validated.cat);
 
-      if (category && category.typ === 'T') {
-        // Transfer category requires destination account
-        if (!validated.xfr) {
-          return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
-        }
-        // Transfer destination must be different from source account
-        if (validated.xfr === validated.act) {
-          return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+        if (category && category.typ === 'T') {
+          // Transfer category requires destination account
+          if (!validated.xfr) {
+            return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
+          }
+          // Transfer destination must be different from source account
+          if (validated.xfr === validated.act) {
+            return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+          }
         }
       }
+
+      const itemRepository = createItemRepository(options);
+
+      // Apply defaults for optional fields
+      if (validated.sort === undefined) {
+        const existingItems = await itemRepository.findByBudgetId(budgetId);
+        validated.sort = existingItems.length > 0
+          ? Math.max(...existingItems.filter(i => i != null).map(i => i.sort)) + 1
+          : 100;
+      }
+
+      if (validated.des === undefined) {
+        validated.des = '';
+      }
+
+      if (validated.auto === undefined) {
+        validated.auto = false;
+      }
+
+      // Ensure cat has a value (use empty string as default if not provided)
+      const itemData = {
+        ...validated,
+        cat: validated.cat || ''
+      };
+
+      const item = await itemRepository.create(pgUserId, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
+
+      return c.json(item, 201);
+    } catch (error) {
+      console.error('Error creating item:', error);
+      return c.json({ error: 'Failed to create item' }, 500);
     }
-
-    const itemRepository = createItemRepository(options);
-
-    // Apply defaults for optional fields
-    if (validated.sort === undefined) {
-      const existingItems = await itemRepository.findByBudgetId(budgetId);
-      validated.sort = existingItems.length > 0
-        ? Math.max(...existingItems.filter(i => i != null).map(i => i.sort)) + 1
-        : 100;
-    }
-
-    if (validated.des === undefined) {
-      validated.des = '';
-    }
-
-    if (validated.auto === undefined) {
-      validated.auto = false;
-    }
-
-    // Ensure cat has a value (use empty string as default if not provided)
-    const itemData = {
-      ...validated,
-      cat: validated.cat || ''
-    };
-
-    const item = await itemRepository.create(pgUserId, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
-
-    return c.json(item, 201);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
-    console.error('Error creating item:', error);
-    return c.json({ error: 'Failed to create item' }, 500);
   }
-});
+);
 
 // PUT /api/budgets/:budgetId/items/:id - Update an item
-itemsApp.put('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {
-  const itemId = c.req.param('id');
-  const pgUserId = c.get('pgUserId');
-
-  try {
-    const body = await c.req.json();
-    const validated = UpdateItemSchema.parse(body);
+itemsApp.put(
+  '/budgets/:budgetId/items/:id',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateItemSchema),
+  async (c) => {
+    const itemId = c.req.param('id');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
     const options = getRepositoryOptions(c);
 
-    // Validate transfer items if category is being updated
-    if (validated.cat) {
-      const categoryRepository = createCategoryRepository(options);
-      const category = await categoryRepository.findById(validated.cat);
+    try {
+      // Validate transfer items if category is being updated
+      if (validated.cat) {
+        const categoryRepository = createCategoryRepository(options);
+        const category = await categoryRepository.findById(validated.cat);
 
-      if (category && category.typ === 'T') {
-        // Transfer category requires destination account
-        if (!validated.xfr) {
-          return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
-        }
-        // Transfer destination must be different from source account
-        if (validated.act && validated.xfr === validated.act) {
-          return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+        if (category && category.typ === 'T') {
+          // Transfer category requires destination account
+          if (!validated.xfr) {
+            return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
+          }
+          // Transfer destination must be different from source account
+          if (validated.act && validated.xfr === validated.act) {
+            return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+          }
         }
       }
-    }
 
-    // Validate transfer destination if being updated
-    if (validated.xfr && validated.act && validated.xfr === validated.act) {
-      return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
-    }
+      // Validate transfer destination if being updated
+      if (validated.xfr && validated.act && validated.xfr === validated.act) {
+        return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+      }
 
-    const itemRepository = createItemRepository(options);
-    const item = await itemRepository.update(pgUserId, itemId, validated);
-    if (!item) {
-      return c.json({ error: 'Item not found' }, 404);
-    }
+      const itemRepository = createItemRepository(options);
+      const item = await itemRepository.update(pgUserId, itemId, validated);
+      if (!item) {
+        return c.json({ error: 'Item not found' }, 404);
+      }
 
-    return c.json(item);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+      return c.json(item);
+    } catch (error) {
+      console.error('Error updating item:', error);
+      return c.json({ error: 'Failed to update item' }, 500);
     }
-    console.error('Error updating item:', error);
-    return c.json({ error: 'Failed to update item' }, 500);
   }
-});
+);
 
 // PATCH /api/budgets/:budgetId/items/:id - Partially update an item
-itemsApp.patch('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {
-  const itemId = c.req.param('id');
-  const pgUserId = c.get('pgUserId');
-
-  try {
-    const body = await c.req.json();
-    const validated = UpdateItemSchema.parse(body);
+itemsApp.patch(
+  '/budgets/:budgetId/items/:id',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateItemSchema),
+  async (c) => {
+    const itemId = c.req.param('id');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
     const options = getRepositoryOptions(c);
 
-    // Validate transfer items if category is being updated
-    if (validated.cat) {
-      const categoryRepository = createCategoryRepository(options);
-      const category = await categoryRepository.findById(validated.cat);
+    try {
+      // Validate transfer items if category is being updated
+      if (validated.cat) {
+        const categoryRepository = createCategoryRepository(options);
+        const category = await categoryRepository.findById(validated.cat);
 
-      if (category && category.typ === 'T') {
-        // Transfer category requires destination account
-        if (!validated.xfr) {
-          return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
-        }
-        // Transfer destination must be different from source account
-        if (validated.act && validated.xfr === validated.act) {
-          return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+        if (category && category.typ === 'T') {
+          // Transfer category requires destination account
+          if (!validated.xfr) {
+            return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
+          }
+          // Transfer destination must be different from source account
+          if (validated.act && validated.xfr === validated.act) {
+            return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+          }
         }
       }
-    }
 
-    // Validate transfer destination if being updated
-    if (validated.xfr && validated.act && validated.xfr === validated.act) {
-      return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
-    }
+      // Validate transfer destination if being updated
+      if (validated.xfr && validated.act && validated.xfr === validated.act) {
+        return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+      }
 
-    const itemRepository = createItemRepository(options);
-    const item = await itemRepository.update(pgUserId, itemId, validated);
-    if (!item) {
-      return c.json({ error: 'Item not found' }, 404);
-    }
+      const itemRepository = createItemRepository(options);
+      const item = await itemRepository.update(pgUserId, itemId, validated);
+      if (!item) {
+        return c.json({ error: 'Item not found' }, 404);
+      }
 
-    return c.json(item);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+      return c.json(item);
+    } catch (error) {
+      console.error('Error updating item:', error);
+      return c.json({ error: 'Failed to update item' }, 500);
     }
-    console.error('Error updating item:', error);
-    return c.json({ error: 'Failed to update item' }, 500);
   }
-});
+);
 
 // POST /api/budgets/:budgetId/items/:id/resolve - Mark item position as resolved (deprecated, use /resolve-event)
-itemsApp.post('/budgets/:budgetId/items/:id/resolve', requireBudgetAccess('edit'), async (c) => {
-  const itemId = c.req.param('id');
+itemsApp.post(
+  '/budgets/:budgetId/items/:id/resolve',
+  requireBudgetAccess('edit'),
+  jsonValidator(MarkPositionSchema),
+  async (c) => {
+    const itemId = c.req.param('id');
+    const validated = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-    const validated = MarkPositionSchema.parse(body);
-
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    await itemRepository.markResolved(itemId, validated.position);
-    return c.json({ success: true }, 201);
-  } catch (error) {
-    console.error('Error resolving item:', error);
-    return c.json({ error: 'Failed to resolve item' }, 500);
+    try {
+      const options = getRepositoryOptions(c);
+      const itemRepository = createItemRepository(options);
+      await itemRepository.markResolved(itemId, validated.position);
+      return c.json({ success: true }, 201);
+    } catch (error) {
+      console.error('Error resolving item:', error);
+      return c.json({ error: 'Failed to resolve item' }, 500);
+    }
   }
-});
+);
 
 // POST /api/budgets/:budgetId/items/:id/resolve-event - Atomically resolve item event
 // This endpoint performs all resolution operations in a single ACID transaction:
@@ -402,22 +405,25 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
 });
 
 // POST /api/budgets/:budgetId/items/:id/delete-position - Mark item position as deleted (deprecated, use /delete-event)
-itemsApp.post('/budgets/:budgetId/items/:id/delete-position', requireBudgetAccess('edit'), async (c) => {
-  const itemId = c.req.param('id');
+itemsApp.post(
+  '/budgets/:budgetId/items/:id/delete-position',
+  requireBudgetAccess('edit'),
+  jsonValidator(MarkPositionSchema),
+  async (c) => {
+    const itemId = c.req.param('id');
+    const validated = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-    const validated = MarkPositionSchema.parse(body);
-
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    await itemRepository.markDeleted(itemId, validated.position);
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error marking item as deleted:', error);
-    return c.json({ error: 'Failed to mark item as deleted' }, 500);
+    try {
+      const options = getRepositoryOptions(c);
+      const itemRepository = createItemRepository(options);
+      await itemRepository.markDeleted(itemId, validated.position);
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Error marking item as deleted:', error);
+      return c.json({ error: 'Failed to mark item as deleted' }, 500);
+    }
   }
-});
+);
 
 // POST /api/budgets/:budgetId/items/:id/delete-event - Atomically delete item event
 // This endpoint performs all deletion operations in a single ACID transaction:

@@ -36,12 +36,6 @@
 
 import { Hono } from 'hono';
 import { sseManager } from '../services/sse-manager';
-// import type { DataChangeEvent } from '../types/events';
-// import type {
-//   ItemTopic,
-//   ItemEventChange,
-// } from '@my-eb-app/shared/types/budget-tracker';
-// import type { Subscription } from '../repositories/subscription.repository';
 
 const app = new Hono();
 

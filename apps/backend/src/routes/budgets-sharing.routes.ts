@@ -10,6 +10,7 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { requireBudgetAccess } from '../utils/access-control';
 import { requireAuth } from '../middleware/auth';
 import { validateBudgetIdParam, validateRequestBody } from '../utils/validation-helpers';
+import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -18,12 +19,6 @@ interface UserContext {
   budgetId: string;
   correlationId?: string;
   startTime?: number;
-}
-
-// Middleware helper to get or create PostgreSQL user from Firebase auth (for non-context users)
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
 }
 
 /**

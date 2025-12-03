@@ -107,141 +107,47 @@ async function enforceGeoBlocking(
   return { allowed: true, country, ipAddress };
 }
 
-// Hono convention: use createMiddleware for type-safe middleware
-export const requireAuth = createMiddleware<{
-  Variables: {
-    user: DecodedIdToken;
-    pgUserId: string;
-  };
-}>(async (c, next) => {
+/**
+ * Shared authentication logic - extracts user without setting context.
+ * Each middleware sets its own context type to preserve type safety.
+ *
+ * Handles:
+ * - Auth header validation
+ * - Token verification
+ * - Geo-blocking enforcement
+ * - PostgreSQL user creation/update
+ *
+ * @returns The decoded Firebase token and PostgreSQL user
+ * @throws HTTPException on auth failure
+ */
+async function authenticateAndGetUser(c: Context): Promise<{
+  decodedToken: DecodedIdToken;
+  pgUser: User;
+}> {
+  // 1. Auth header check
   const authHeader = c.req.header('Authorization');
-
   if (!authHeader?.startsWith('Bearer ')) {
-    return c.json(
-      {
-        error: 'Authentication required',
-        code: 'AUTH_REQUIRED',
-        message: 'Please sign in to access this feature.',
-      },
-      401,
-    );
+    throw new HTTPException(401, {
+      message: 'Authentication required',
+      cause: { code: 'AUTH_REQUIRED' },
+    });
   }
 
   const token = authHeader.substring(7);
 
-  try {
-    const decodedToken = await verifyAuth(token);
-    c.set('user', decodedToken);
-
-    // Get or create PostgreSQL user record with geo-blocking enforcement
-    const timezone = c.req.header('X-Timezone');
-    const userRepository = createUserRepository();
-
-    // Check if user already exists
-    const existingUser = await userRepository.findByFirebaseUid(
-      decodedToken.uid,
-    );
-
-    // Enforce geo-blocking policy
-    const { country, ipAddress } = await enforceGeoBlocking(
-      c,
-      decodedToken.uid,
-      decodedToken.email || '',
-      existingUser,
-    );
-
-    let pgUser;
-
-    if (existingUser) {
-      // User exists - update login timestamp
-      pgUser = existingUser;
-      await userRepository.updateLogin(pgUser.id, decodedToken.name);
-    } else {
-      // New user - create with geo-blocking fields
-      const attestationId = c.req.header('X-Attestation-ID');
-
-      pgUser = await userRepository.create(
-        decodedToken.uid,
-        decodedToken.email || '',
-        decodedToken.name,
-        timezone,
-        country, // signup_country
-        ipAddress, // signup_ip_address
-        !!attestationId, // attested_us_resident (true if attestation exists)
-      );
-
-      // Update attestation record if it exists
-      if (attestationId) {
-        try {
-          await sql`
-            UPDATE attestations
-            SET resulted_in_signup = true,
-                firebase_uid = ${decodedToken.uid},
-                user_id = ${pgUser.id},
-                existing_user = false
-            WHERE attestation_id = ${attestationId}
-          `;
-        } catch (error) {
-          console.error('Failed to update attestation:', error);
-        }
-      }
-    }
-
-    // Store PostgreSQL user ID in context for route handlers
-    // Access control is handled at application level - all queries explicitly filter by user_id
-    c.set('pgUserId', pgUser.id);
-
-    await next();
-  } catch (error) {
-    console.error('Token verification failed:', error);
-    return c.json(
-      {
-        error: 'Invalid authentication',
-        code: 'AUTH_INVALID',
-        message: 'Your session has expired. Please sign in again.',
-      },
-      401,
-    );
-  }
-});
-
-export const requirePremium = createMiddleware<{
-  Variables: {
-    user: AuthenticatedUser;
-    pgUserId: string;
-  };
-}>(async (c, next) => {
-  const authHeader = c.req.header('Authorization');
-
-  if (!authHeader?.startsWith('Bearer ')) {
-    return c.json(
-      {
-        error: 'Authentication required',
-        code: 'AUTH_REQUIRED',
-        message: 'Please sign in to access this feature.',
-      },
-      401,
-    );
-  }
-
-  const token = authHeader.substring(7);
-
-  let decodedToken;
+  // 2. Verify token
+  let decodedToken: DecodedIdToken;
   try {
     decodedToken = await verifyAuth(token);
   } catch (error) {
     console.error('Token verification failed:', error);
-    return c.json(
-      {
-        error: 'Invalid authentication',
-        code: 'AUTH_INVALID',
-        message: 'Your session has expired. Please sign in again.',
-      },
-      401,
-    );
+    throw new HTTPException(401, {
+      message: 'Invalid authentication',
+      cause: { code: 'AUTH_INVALID', userMessage: 'Your session has expired. Please sign in again.' },
+    });
   }
 
-  // Get or create PostgreSQL user record with geo-blocking enforcement
+  // 3. Get or create PostgreSQL user with geo-blocking
   const timezone = c.req.header('X-Timezone');
   const userRepository = createUserRepository();
 
@@ -256,7 +162,7 @@ export const requirePremium = createMiddleware<{
     existingUser,
   );
 
-  let pgUser;
+  let pgUser: User;
 
   if (existingUser) {
     // User exists - update login timestamp
@@ -271,9 +177,9 @@ export const requirePremium = createMiddleware<{
       decodedToken.email || '',
       decodedToken.name,
       timezone,
-      country, // signup_country
-      ipAddress, // signup_ip_address
-      !!attestationId, // attested_us_resident (true if attestation exists)
+      country,
+      ipAddress,
+      !!attestationId,
     );
 
     // Update attestation record if it exists
@@ -293,37 +199,117 @@ export const requirePremium = createMiddleware<{
     }
   }
 
-  // Store PostgreSQL user ID in context for route handlers
-  // Access control is handled at application level - all queries explicitly filter by user_id
-  c.set('pgUserId', pgUser.id);
+  return { decodedToken, pgUser };
+}
 
-  const subscriptionService = createSubscriptionService();
-  const subscriptionStatus = await subscriptionService.getSubscriptionStatus(
-    pgUser.id,
-  );
+// Hono convention: use createMiddleware for type-safe middleware
+export const requireAuth = createMiddleware<{
+  Variables: {
+    user: DecodedIdToken;
+    pgUserId: string;
+  };
+}>(async (c, next) => {
+  try {
+    const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 
-  if (!subscriptionStatus.isPremium) {
+    // Set context - DecodedIdToken type preserved
+    c.set('user', decodedToken);
+    c.set('pgUserId', pgUser.id);
+
+    await next();
+  } catch (error) {
+    // Convert HTTPException to JSON response format for backwards compatibility
+    if (error instanceof HTTPException) {
+      const cause = error.cause as { code?: string; userMessage?: string } | undefined;
+      return c.json(
+        {
+          error: error.message,
+          code: cause?.code || 'AUTH_ERROR',
+          message: cause?.userMessage || error.message,
+        },
+        error.status as 401 | 403,
+      );
+    }
+
+    // Unexpected error
+    console.error('Authentication failed:', error);
     return c.json(
       {
-        error: 'Premium subscription required',
-        code: 'SUBSCRIPTION_REQUIRED',
-        message: 'This feature requires an active premium subscription.',
-        isPremium: false,
-        subscriptionTier: subscriptionStatus.tier,
+        error: 'Invalid authentication',
+        code: 'AUTH_INVALID',
+        message: 'Your session has expired. Please sign in again.',
       },
-      403,
+      401,
     );
   }
+});
 
-  const user: AuthenticatedUser = {
-    uid: decodedToken.uid,
-    email: decodedToken.email,
-    isPremium: subscriptionStatus.isPremium,
-    subscriptionTier: subscriptionStatus.tier,
+export const requirePremium = createMiddleware<{
+  Variables: {
+    user: AuthenticatedUser;
+    pgUserId: string;
   };
+}>(async (c, next) => {
+  try {
+    const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 
-  c.set('user', user);
-  await next();
+    // Set pgUserId for route handlers
+    c.set('pgUserId', pgUser.id);
+
+    // Check premium subscription status
+    const subscriptionService = createSubscriptionService();
+    const subscriptionStatus = await subscriptionService.getSubscriptionStatus(
+      pgUser.id,
+    );
+
+    if (!subscriptionStatus.isPremium) {
+      return c.json(
+        {
+          error: 'Premium subscription required',
+          code: 'SUBSCRIPTION_REQUIRED',
+          message: 'This feature requires an active premium subscription.',
+          isPremium: false,
+          subscriptionTier: subscriptionStatus.tier,
+        },
+        403,
+      );
+    }
+
+    // Set context - AuthenticatedUser type (different from requireAuth)
+    const user: AuthenticatedUser = {
+      uid: decodedToken.uid,
+      email: decodedToken.email,
+      isPremium: subscriptionStatus.isPremium,
+      subscriptionTier: subscriptionStatus.tier,
+    };
+
+    c.set('user', user);
+    await next();
+  } catch (error) {
+    // Convert HTTPException to JSON response format for backwards compatibility
+    if (error instanceof HTTPException) {
+      const cause = error.cause as { code?: string; userMessage?: string } | undefined;
+      return c.json(
+        {
+          error: error.message,
+          code: cause?.code || 'AUTH_ERROR',
+          message: cause?.userMessage || error.message,
+        },
+        error.status as 401 | 403,
+      );
+    }
+
+    // Unexpected error
+    console.error('Authentication failed:', error);
+    return c.json(
+      {
+        error: 'Invalid authentication',
+        code: 'AUTH_INVALID',
+        message: 'Your session has expired. Please sign in again.',
+      },
+      401,
+    );
+  }
 });
 
 // Export alias for compatibility with existing routes

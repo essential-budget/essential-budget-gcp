@@ -2,12 +2,12 @@ import { Hono } from 'hono';
 import { createCategoryRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
+import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateCategorySchema,
   UpdateCategorySchema
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const categoriesApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
@@ -32,77 +32,71 @@ categoriesApp.get('/budgets/:budgetId/categories', requireBudgetAccess(), async 
 });
 
 // POST /api/budgets/:budgetId/categories - Create a new category
-categoriesApp.post('/budgets/:budgetId/categories', requireBudgetAccess('edit'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+categoriesApp.post(
+  '/budgets/:budgetId/categories',
+  requireBudgetAccess('edit'),
+  jsonValidator(CreateCategorySchema),
+  async (c) => {
+    const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
 
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON' }, 400);
-  }
+    try {
+      const options = getRepositoryOptions(c);
+      const categoryRepository = createCategoryRepository(options);
 
-  try {
-    const validated = CreateCategorySchema.parse(body);
+      // Get current categories to determine sort order if not provided
+      if (validated.sort === undefined) {
+        const existingCategories = await categoryRepository.findByBudgetId(budgetId);
+        // If it has a parent, count siblings; otherwise count root categories
+        const siblings = validated.par
+          ? existingCategories.filter(cat => cat.par === validated.par)
+          : existingCategories.filter(cat => !cat.par);
+        validated.sort = siblings.length > 0
+          ? Math.max(...siblings.filter(s => s != null).map(s => s.sort)) + 1
+          : 100;
+      }
 
-    const options = getRepositoryOptions(c);
-    const categoryRepository = createCategoryRepository(options);
+      const category = await categoryRepository.create(pgUserId, {
+        bgt: budgetId,
+        ...validated,
+        sort: validated.sort,
+      });
 
-    // Get current categories to determine sort order if not provided
-    if (validated.sort === undefined) {
-      const existingCategories = await categoryRepository.findByBudgetId(budgetId);
-      // If it has a parent, count siblings; otherwise count root categories
-      const siblings = validated.par
-        ? existingCategories.filter(c => c.par === validated.par)
-        : existingCategories.filter(c => !c.par);
-      validated.sort = siblings.length > 0
-        ? Math.max(...siblings.filter(s => s != null).map(s => s.sort)) + 1
-        : 100;
+      return c.json(category, 201);
+    } catch (error) {
+      console.error('Error creating category:', error);
+      return c.json({ error: 'Failed to create category' }, 500);
     }
-
-    const category = await categoryRepository.create(pgUserId, {
-      bgt: budgetId,
-      ...validated,
-      sort: validated.sort,
-    });
-
-    return c.json(category, 201);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
-    console.error('Error creating category:', error);
-    return c.json({ error: 'Failed to create category' }, 500);
   }
-});
+);
 
 // PUT /api/budgets/:budgetId/categories/:id - Update a category
-categoriesApp.put('/budgets/:budgetId/categories/:id', requireBudgetAccess('edit'), async (c) => {
-  const categoryId = c.req.param('id');
-  const pgUserId = c.get('pgUserId');
+categoriesApp.put(
+  '/budgets/:budgetId/categories/:id',
+  requireBudgetAccess('edit'),
+  jsonValidator(UpdateCategorySchema),
+  async (c) => {
+    const categoryId = c.req.param('id');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
 
-  try {
-    const body = await c.req.json();
-    const validated = UpdateCategorySchema.parse(body);
+    try {
+      const options = getRepositoryOptions(c);
+      const categoryRepository = createCategoryRepository(options);
 
-    const options = getRepositoryOptions(c);
-    const categoryRepository = createCategoryRepository(options);
+      const category = await categoryRepository.update(pgUserId, categoryId, validated);
+      if (!category) {
+        return c.json({ error: 'Category not found' }, 404);
+      }
 
-    const category = await categoryRepository.update(pgUserId, categoryId, validated);
-    if (!category) {
-      return c.json({ error: 'Category not found' }, 404);
+      return c.json(category);
+    } catch (error) {
+      console.error('Error updating category:', error);
+      return c.json({ error: 'Failed to update category' }, 500);
     }
-
-    return c.json(category);
-  } catch (error) {
-    if (error instanceof ZodError) {
-      return c.json({ error: 'Invalid input', details: error.issues }, 400);
-    }
-    console.error('Error updating category:', error);
-    return c.json({ error: 'Failed to update category' }, 500);
   }
-});
+);
 
 // DELETE /api/budgets/:budgetId/categories/:id - Delete a category (and its children)
 categoriesApp.delete('/budgets/:budgetId/categories/:id', requireBudgetAccess('edit'), async (c) => {

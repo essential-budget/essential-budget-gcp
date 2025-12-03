@@ -3,9 +3,9 @@ import { HTTPException } from 'hono/http-exception';
 import { requireAuth } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createUserRepository, createBackupRepository } from '../repositories';
+import { createBackupRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import type { Context } from 'hono';
+import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type-safe Hono app
 type Variables = {
@@ -16,17 +16,6 @@ const app = new Hono<{ Variables: Variables }>();
 
 // Apply auth middleware to all routes
 app.use('*', requireAuth);
-
-// Helper function to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(
-  firebaseUid: string,
-  email: string | undefined,
-  c: Context,
-) {
-  const options = getRepositoryOptions(c);
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
-}
 
 /**
  * GET /api/backup/budget/:budgetId
@@ -42,12 +31,13 @@ app.get('/budget/:budgetId', async (c) => {
       `Starting budget export for user ${firebaseUid}, budget ${budgetId}`,
     );
 
+    const options = getRepositoryOptions(c);
+
     // Get or create PostgreSQL user
-    const pgUser = await ensurePostgresUser(firebaseUid, user.email, c);
+    const pgUser = await ensurePostgresUser(firebaseUid, user.email, options);
     const userId = pgUser.id;
 
     // Use repository for data access
-    const options = getRepositoryOptions(c);
     const backupRepo = createBackupRepository(options);
 
     // Export budget
@@ -95,12 +85,13 @@ app.post('/budget', async (c) => {
       `Starting budget restore for user ${firebaseUid}, name: ${newBudgetName}`,
     );
 
+    const options = getRepositoryOptions(c);
+
     // Get or create PostgreSQL user
-    const pgUser = await ensurePostgresUser(firebaseUid, user.email, c);
+    const pgUser = await ensurePostgresUser(firebaseUid, user.email, options);
     const userId = pgUser.id;
 
     // Use repository for data access
-    const options = getRepositoryOptions(c);
     const backupRepo = createBackupRepository(options);
 
     // Import budget (validation happens in repository using Zod schema)

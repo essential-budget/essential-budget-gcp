@@ -36,9 +36,8 @@ import offersAnalyticsApp from './routes/offers-analytics.routes';
 import errorsApp from './routes/errors';
 
 // Import placeholder apps (to be implemented)
-import { groceryListRoutes } from './routes/grocery-lists';
-import { pricesRoutes } from './routes/prices';
-import { ocrRoutes } from './routes/ocr';
+// import { pricesRoutes } from './routes/prices';
+// import { ocrRoutes } from './routes/ocr';
 import customIconsApp from './routes/custom-icons';
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
@@ -140,9 +139,8 @@ app.route('/api/offers', offersApp); // Routes are /api/offers/*
 app.route('/api/offers/analytics', offersAnalyticsApp); // Routes are /api/offers/analytics/*
 
 // Legacy routes (to be refactored)
-app.route('/api/grocery-lists', groceryListRoutes);
-app.route('/api/prices', pricesRoutes);
-app.route('/api/ocr', ocrRoutes);
+// app.route('/api/prices', pricesRoutes);
+// app.route('/api/ocr', ocrRoutes);
 
 // 404 handler (Hono convention)
 app.notFound((c) => {

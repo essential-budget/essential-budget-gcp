@@ -13,6 +13,37 @@ export class AccountRepository extends BaseRepository<Account> {
   constructor(options?: RepositoryOptions) {
     super(options);
   }
+
+  /**
+   * Transform database row to frontend Account format
+   * Extracted from 4 duplicate implementations
+   */
+  private transformToFrontend(row: {
+    id: string;
+    budget_id: string;
+    name: string;
+    description: string | null;
+    balance: number | string;
+    foreground_color: string | null;
+    background_color: string | null;
+    icon_name: string | null;
+    sort_order: number;
+    updated_at: Date;
+  }): Account {
+    return {
+      id: row.id,
+      bgt: row.budget_id,
+      nm: row.name,
+      ...(row.description && { des: row.description }),
+      bal: Number(row.balance),
+      ...(row.foreground_color && { clr: row.foreground_color }),
+      ...(row.background_color && { bg: row.background_color }),
+      ...(row.icon_name && { icn: row.icon_name }),
+      sort: Number(row.sort_order),
+      upd: row.updated_at.toISOString(),
+    };
+  }
+
   /**
    * Get all accounts for a budget
    * Returns data in exact frontend format
@@ -35,18 +66,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ORDER BY sort_order, name
     `;
 
-    return result.map(account => ({
-      id: account.id,
-      bgt: account.budget_id,
-      nm: account.name,
-      ...(account.description && { des: account.description }),
-      bal: account.balance,
-      ...(account.foreground_color && { clr: account.foreground_color }),
-      ...(account.background_color && { bg: account.background_color }),
-      ...(account.icon_name && { icn: account.icon_name }),
-      sort: Number(account.sort_order),
-      upd: account.updated_at.toISOString(),
-    }));
+    return result.map(account => this.transformToFrontend(account));
   }
 
   /**
@@ -71,18 +91,7 @@ export class AccountRepository extends BaseRepository<Account> {
 
     if (!account) return null;
 
-    return {
-      id: account.id,
-      bgt: account.budget_id,
-      nm: account.name,
-      ...(account.description && { des: account.description }),
-      bal: account.balance,
-      ...(account.foreground_color && { clr: account.foreground_color }),
-      ...(account.background_color && { bg: account.background_color }),
-      ...(account.icon_name && { icn: account.icon_name }),
-      sort: Number(account.sort_order),
-      upd: account.updated_at.toISOString(),
-    };
+    return this.transformToFrontend(account);
   }
 
   /**
@@ -124,18 +133,7 @@ export class AccountRepository extends BaseRepository<Account> {
         RETURNING *
       `;
 
-      const result = {
-        id: created.id,
-        bgt: created.budget_id,
-        nm: created.name,
-        ...(created.description && { des: created.description }),
-        bal: Number(created.balance),
-        ...(created.foreground_color && { clr: created.foreground_color }),
-        ...(created.background_color && { bg: created.background_color }),
-        ...(created.icon_name && { icn: created.icon_name }),
-        sort: Number(created.sort_order),
-        upd: created.updated_at.toISOString(),
-      };
+      const result = this.transformToFrontend(created);
 
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(account.bgt);
@@ -190,18 +188,7 @@ export class AccountRepository extends BaseRepository<Account> {
 
       if (!updated) return null;
 
-      const result = {
-        id: updated.id,
-        bgt: updated.budget_id,
-        nm: updated.name,
-        ...(updated.description && { des: updated.description }),
-        bal: Number(updated.balance),
-        ...(updated.foreground_color && { clr: updated.foreground_color }),
-        ...(updated.background_color && { bg: updated.background_color }),
-        ...(updated.icon_name && { icn: updated.icon_name }),
-        sort: Number(updated.sort_order),
-        upd: updated.updated_at.toISOString(),
-      };
+      const result = this.transformToFrontend(updated);
 
       // Emit event for SSE
       this.emit('account:updated', result);

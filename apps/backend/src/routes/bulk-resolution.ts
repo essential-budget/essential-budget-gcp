@@ -3,7 +3,6 @@ import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { BulkResolveTransactionsSchema } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { ZodError } from 'zod';
 import { atomicOperations } from '../services/AtomicOperations';
 
 const bulkResolutionApp = new Hono<{
@@ -71,9 +70,6 @@ bulkResolutionApp.post(
 
       return c.json(result);
     } catch (error) {
-      if (error instanceof ZodError) {
-        return c.json({ error: 'Validation error', details: error.issues }, 400);
-      }
       console.error('[Bulk Resolution] Error:', error);
       return c.json(
         { error: 'Failed to process bulk resolution' },

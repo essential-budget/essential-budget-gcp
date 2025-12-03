@@ -9,13 +9,13 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import {
-  createUserRepository,
   createAffiliateAnalyticsRepository,
 } from '../repositories';
 import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -29,16 +29,6 @@ const router = new Hono<{ Variables: UserContext }>();
 
 // Apply auth middleware to all routes
 router.use('*', authMiddleware);
-
-// Helper to ensure PostgreSQL user exists
-async function ensurePostgresUser(
-  firebaseUid: string,
-  email: string | undefined,
-  options: ReturnType<typeof getRepositoryOptions>,
-) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '', undefined);
-}
 
 // Validation schemas
 const AnalyticsEventSchema = z.object({

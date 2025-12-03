@@ -4,9 +4,9 @@ import { requireAuth } from '../middleware/auth';
 import { sql } from '../db/config';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createUserRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { frontendErrorSchema } from '@my-eb-app/shared/schemas';
+import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type-safe Hono app
 type Variables = {
@@ -17,16 +17,6 @@ const app = new Hono<{ Variables: Variables }>();
 
 // Apply auth middleware to all routes - users must be authenticated
 app.use('*', requireAuth);
-
-// Middleware to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(
-  firebaseUid: string,
-  email: string | undefined,
-  options: ReturnType<typeof getRepositoryOptions>,
-) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
-}
 
 /**
  * POST /api/errors

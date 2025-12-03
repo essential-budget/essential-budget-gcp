@@ -166,6 +166,27 @@ export class SSEConnectionManager {
   }
 
   /**
+   * Add affected users to set from event
+   * Extracted from 3 duplicate implementations
+   */
+  private addAffectedUsers(
+    affectedUsers: Set<string>,
+    userId?: string,
+    sharedUserIds?: string[],
+  ): void {
+    if (userId && userId !== '') {
+      affectedUsers.add(userId);
+    }
+    if (sharedUserIds) {
+      for (const id of sharedUserIds) {
+        if (id && id !== '') {
+          affectedUsers.add(id);
+        }
+      }
+    }
+  }
+
+  /**
    * Handle a data change event from Pub/Sub
    */
   public async handleDataChangeEvent(
@@ -177,62 +198,10 @@ export class SSEConnectionManager {
     // Determine affected users based on event type
     const affectedUsers = new Set<string>();
 
-    // Check if this is a budget-related event that should go to all users with access
-    const budgetRelatedEvents = [
-      'account',
-      'category',
-      'item',
-      'item-event',
-      'history',
-      'bulk',
-      'composite',
-    ];
-    const isBudgetRelated = budgetRelatedEvents.includes(event.eventType);
-
-    if (isBudgetRelated) {
-      // For budget-related events, use the userId from the event (Firebase UID)
-      // This is the user who triggered the action and should receive the update
-      if (event.userId && event.userId !== '') {
-        affectedUsers.add(event.userId);
-      }
-
-      // Also add any explicitly shared users
-      if (event.sharedUserIds) {
-        event.sharedUserIds.forEach((id) => {
-          if (id && id !== '') {
-            affectedUsers.add(id);
-          }
-        });
-      }
-    } else if (event.eventType === 'budget') {
-      // For budget events, use userId from event (Firebase UID)
-      if (event.userId && event.userId !== '') {
-        affectedUsers.add(event.userId);
-      }
-
-      // Add any explicitly shared users
-      if (event.sharedUserIds) {
-        event.sharedUserIds.forEach((id) => {
-          if (id && id !== '') {
-            affectedUsers.add(id);
-          }
-        });
-      }
-    } else {
-      // For user/subscription events, only send to the specific user
-      if (event.userId && event.userId !== '') {
-        affectedUsers.add(event.userId);
-      }
-
-      // Add any explicitly shared users
-      if (event.sharedUserIds) {
-        event.sharedUserIds.forEach((id) => {
-          if (id && id !== '') {
-            affectedUsers.add(id);
-          }
-        });
-      }
-    }
+    // All event types use the same user collection logic:
+    // - Add the triggering user (Firebase UID)
+    // - Add any explicitly shared users
+    this.addAffectedUsers(affectedUsers, event.userId, event.sharedUserIds);
 
     // Only broadcast if there are affected users
     if (affectedUsers.size === 0) {

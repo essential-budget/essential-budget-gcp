@@ -1,12 +1,28 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { z } from 'zod';
 import { requireAuth } from '../middleware/auth';
 import { sql } from '../db/config';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createUserRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
+import { ensurePostgresUser } from '../utils/user-helpers';
+import { jsonValidator } from '../utils/validation-helpers';
+
+// Inline schemas for legal routes
+const UpdateConsentSchema = z.object({
+  analyticsConsent: z.boolean().optional().default(false),
+  marketingConsent: z.boolean().optional().default(false),
+  dataSharingConsent: z.boolean().optional().default(false),
+});
+
+const CreateAuditLogSchema = z.object({
+  action: z.string().min(1),
+  resource: z.string().min(1),
+  details: z.string().optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
 
 // Type-safe Hono app
 type Variables = {
@@ -17,16 +33,6 @@ const app = new Hono<{ Variables: Variables }>();
 
 // Apply auth middleware to all routes
 app.use('*', requireAuth);
-
-// Middleware to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(
-  firebaseUid: string,
-  email: string | undefined,
-  options: ReturnType<typeof getRepositoryOptions>,
-) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
-}
 
 /**
  * GET /api/legal/consent
@@ -83,19 +89,18 @@ app.get('/consent', async (c) => {
  * PUT /api/legal/consent
  * Update user's consent settings
  */
-app.put('/consent', async (c) => {
+app.put('/consent', jsonValidator(UpdateConsentSchema), async (c) => {
   const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    const body = await c.req.json();
     const {
-      analyticsConsent = false,
-      marketingConsent = false,
-      dataSharingConsent = false
-    } = body;
+      analyticsConsent,
+      marketingConsent,
+      dataSharingConsent
+    } = c.req.valid('json');
 
     const [result] = await sql`
       INSERT INTO user_consent (
@@ -142,22 +147,14 @@ app.put('/consent', async (c) => {
  * POST /api/legal/audit
  * Log an audit event
  */
-app.post('/audit', async (c) => {
+app.post('/audit', jsonValidator(CreateAuditLogSchema), async (c) => {
   const user = c.get('user');
   const options = getRepositoryOptions(c);
 
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    const body = await c.req.json();
-    const { action, resource, details, metadata } = body;
-
-    if (!action || !resource) {
-      throw new HTTPException(400, {
-        message: 'Missing required fields: action and resource'
-      });
-    }
-
+    const { action, resource, details, metadata } = c.req.valid('json');
     const correlationId = getCorrelationId(c);
 
     const [audit] = await sql`
