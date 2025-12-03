@@ -17,6 +17,9 @@ BEGIN
 END
 $$;
 
+-- Grant schema permissions (REQUIRED before reassigning ownership)
+GRANT ALL ON SCHEMA public TO db_owner;
+
 -- 2. Grant Membership
 -- Grant to migration runner (current user)
 GRANT db_owner TO "000000000000-compute@developer";
