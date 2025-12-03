@@ -1,6 +1,10 @@
 # Use Bun Alpine image for smaller size
 FROM oven/bun:1-alpine
 
+# Set environment to production - CRITICAL: This ensures pino uses JSON logging
+# instead of pino-pretty transport (which uses worker threads that can't be bundled)
+ENV NODE_ENV=production
+
 # Set working directory
 WORKDIR /app
 

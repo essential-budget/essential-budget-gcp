@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import {
   IonContent,
   IonList,
@@ -18,6 +18,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import LastOwnerWarningDialog from './LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from './MultiOwnerDeleteErrorDialog';
+import { useBudgetForm } from '../hooks/useBudgetForm';
 
 interface BudgetEditModalProps {
   isOpen: boolean;
@@ -26,35 +27,47 @@ interface BudgetEditModalProps {
   onSave: (budget: Budget) => Promise<void>;
 }
 
-interface FormData {
-  name: string;
-  cur: string;
-}
-
-interface TouchedFields {
-  name: boolean;
-  cur: boolean;
-}
-
 export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   isOpen,
   onClose,
   budget,
   onSave,
 }) => {
-  const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
-  const [isAddMode, setIsAddMode] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [touched, setTouched] = useState<TouchedFields>({
-    name: false,
-    cur: false,
-  });
   const [presentToast] = useIonToast();
   const { budgetTrackerService } = useApp();
   const { isReadOnly } = useBudgetPermission();
+
+  // Subscribe to budgets
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [isDuplicateName, setIsDuplicateName] = useState(false);
-  const isClosingRef = useRef(false);
+  useEffect(() => {
+    const subscription = budgetTrackerService.budgets$.subscribe((budgetList) => {
+      setBudgets(budgetList || []);
+    });
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+
+  // Use the form hook for state management
+  const {
+    formData,
+    touched,
+    isClosingRef,
+    isAddMode,
+    isDuplicateName,
+    isFormValid,
+    setFormData,
+    markTouched,
+    markAllTouched,
+    markAsClosing,
+    resetTouched,
+    clearForm,
+  } = useBudgetForm({
+    budget,
+    budgets,
+    isOpen,
+  });
+
+  // Dialog states
   const [showLastOwnerWarning, setShowLastOwnerWarning] = useState(false);
   const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
   const [ownerCount, setOwnerCount] = useState(0);
@@ -64,67 +77,15 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     itemCount: 0,
   });
 
-  const clearForm = useCallback(() => {
-    setFormData({
-      name: budget?.nm ?? '',
-      cur: budget?.cur || 'USD',
-    });
-    setTouched({ name: false, cur: false });
-    setIsDuplicateName(false);
-  }, [budget?.cur, budget?.nm]);
-
+  // Reset isSaving when modal opens
   useEffect(() => {
     if (isOpen) {
-      isClosingRef.current = false;
       setIsSaving(false);
-      const isNew = !budget;
-      setIsAddMode(isNew);
-      clearForm();
-    } else {
-      // Modal is closing - reset all validation state to prevent errors from showing
-      setTouched({ name: false, cur: false });
-      setIsDuplicateName(false);
     }
-  }, [budget, clearForm, isOpen]);
-
-  // Subscribe to budgets
-  useEffect(() => {
-    const subscription = budgetTrackerService.budgets$.subscribe(
-      (budgetList) => {
-        setBudgets(budgetList || []);
-      },
-    );
-    return () => subscription.unsubscribe();
-  }, [budgetTrackerService]);
-
-  // Check for duplicate name
-  useEffect(() => {
-    // Skip validation when modal is not open
-    if (!isOpen) {
-      setIsDuplicateName(false);
-      return;
-    }
-
-    // Only check for duplicates if the name field has been touched
-    if (touched.name && formData.name?.trim()) {
-      const duplicate = budgets.some(
-        (b) =>
-          b.nm.toLowerCase() === formData.name.trim().toLowerCase() &&
-          b.id !== budget?.id,
-      );
-      setIsDuplicateName(duplicate);
-    } else {
-      setIsDuplicateName(false);
-    }
-  }, [formData.name, budgets, budget, touched.name, isOpen]);
+  }, [isOpen]);
 
   const handleSave = async () => {
-    setTouched({ name: true, cur: true });
-
-    const isFormValid =
-      !!formData.name.trim() &&
-      (!!formData.cur || !isAddMode) &&
-      !isDuplicateName;
+    markAllTouched();
 
     if (!isFormValid) {
       return;
@@ -137,13 +98,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         id: budget?.id || '',
         nm: formData.name.trim(),
         cur: formData.cur,
-        // Sort is now managed separately on the backend
-        sort:
-          budget?.sort ?? Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
+        sort: budget?.sort ?? Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
         upd: new Date().toISOString(),
       };
 
-      isClosingRef.current = true;
+      markAsClosing();
       handleClose();
 
       setTimeout(() => {
@@ -161,17 +120,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     if (!budget) return;
 
     try {
-      // Check owner count before proceeding
       const count = await budgetTrackerService.getOwnerCount(budget.id);
       setOwnerCount(count);
 
       if (count > 1) {
-        // Multiple owners - show error dialog
         setShowMultiOwnerError(true);
         return;
       }
 
-      // Single owner (last owner) - get budget stats and show warning
       const accounts = await budgetTrackerService.getAccounts(budget.id);
       const categories = await budgetTrackerService.getCategories(budget.id);
       const items = await budgetTrackerService.getItems(budget.id);
@@ -198,7 +154,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
     try {
       setShowLastOwnerWarning(false);
-      isClosingRef.current = true;
+      markAsClosing();
       onClose();
 
       setTimeout(() => {
@@ -225,11 +181,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   };
 
   const handleClose = () => {
-    isClosingRef.current = true;
-    setTouched({ name: false, cur: false });
-    setIsDuplicateName(false);
+    markAsClosing();
+    resetTouched();
     setIsSaving(false);
-    setIsAddMode(true);
     clearForm();
     onClose();
   };
@@ -242,12 +196,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       isOpen={isOpen}
       onClose={handleClose}
       onSave={!isReadOnly ? handleSave : undefined}
-      saveDisabled={
-        isSaving ||
-        !formData.name?.trim() ||
-        (!formData.cur && isAddMode) ||
-        isDuplicateName
-      }
+      saveDisabled={isSaving || !isFormValid}
     >
       <IonContent>
         <IonList inset={true}>
@@ -262,10 +211,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                     ...prev,
                     name: e.detail.value?.slice(0, 50) ?? '',
                   }));
-                  setTouched((prev) => ({ ...prev, name: true }));
-                }}
-                onIonBlur={() => {
-                  // Don't mark as touched on blur
+                  markTouched('name');
                 }}
                 maxlength={50}
                 placeholder="Enter budget name"

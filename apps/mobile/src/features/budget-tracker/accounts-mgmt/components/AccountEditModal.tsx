@@ -26,18 +26,7 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { AIIconGeneratorDialog } from '@/core/components/AIIconGeneratorDialog';
-
-const defaultAccount = {
-  id: '',
-  bgt: '',
-  nm: '',
-  des: '',
-  bal: '',
-  clr: 'white',
-  bg: 'navy',
-  icn: BudgetingIcons.Landmark,
-  sort: 0, // reset when saving new account
-};
+import { useAccountForm } from '../hooks/useAccountForm';
 
 interface AccountFormProps {
   isOpen: boolean;
@@ -48,11 +37,6 @@ interface AccountFormProps {
   isSaving: boolean;
 }
 
-interface TouchedFields {
-  nm: boolean;
-  bal: boolean;
-}
-
 const AccountForm: React.FC<AccountFormProps> = ({
   isOpen,
   onClose,
@@ -61,76 +45,49 @@ const AccountForm: React.FC<AccountFormProps> = ({
   account,
   isSaving,
 }) => {
-  // Form state
-  const [formData, setFormData] = useState(defaultAccount);
-  const [touched, setTouched] = useState<TouchedFields>({
-    nm: false,
-    bal: false,
-  });
   const [presentToast] = useIonToast();
   const { currency, budgetTrackerService, selectedBudget, canAccessPremiumFeatures } = useApp();
   const { isReadOnly } = useBudgetPermission();
 
-  // Delete confirmation dialog state
-  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  // Subscribe to accounts for duplicate checking and sort calculation
   const [accounts, setAccounts] = useState<Account[]>([]);
-
-  // AI icon generator dialog state
-  const [showAIIconGenerator, setShowAIIconGenerator] = useState(false);
-  const [iconRefreshKey, setIconRefreshKey] = useState(0);
-  const [isDuplicateName, setIsDuplicateName] = useState(false);
-  const nameInputRef = useRef<HTMLIonInputElement>(null);
-  const isClosingRef = useRef(false);
-
-  // Reset form when props change
-  useEffect(() => {
-    if (isOpen) {
-      isClosingRef.current = false;
-      if (isEditing && account) {
-        // Format the balance for display
-        const bal = NumberUtils.formatCurrency(account.bal, currency);
-
-        setFormData({
-          id: account.id,
-          bgt: account.bgt || '',
-          nm: account.nm,
-          des: account.des || '',
-          bal,
-          clr: account.clr || 'white',
-          bg: account.bg || 'navy',
-          icn: (account.icn as BudgetingIcons) || BudgetingIcons.Landmark,
-          sort: account.sort,
-        });
-      } else {
-        setFormData(defaultAccount);
-      }
-      setTouched({
-        nm: false,
-        bal: false,
-      });
-    } else {
-      // Modal is closing - reset all validation state to prevent errors from showing
-      setTouched({
-        nm: false,
-        bal: false,
-      });
-      setIsDuplicateName(false);
-    }
-  }, [isOpen, isEditing, account, currency]);
-
-  // Subscribe to accounts
   useEffect(() => {
     if (!selectedBudget) return;
-
-    const subscription = budgetTrackerService.accounts$.subscribe(
-      (accountList) => {
-        setAccounts(accountList || []);
-      },
-    );
+    const subscription = budgetTrackerService.accounts$.subscribe((accountList) => {
+      setAccounts(accountList || []);
+    });
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, selectedBudget]);
 
-  // Focus name input when modal opens (with slight delay for modal animation)
+  // Use the form hook for state management
+  const {
+    formData,
+    touched,
+    isClosingRef,
+    isDuplicateName,
+    isFormValid,
+    setFormData,
+    markTouched,
+    markAllTouched,
+    markAsClosing,
+    resetTouched,
+  } = useAccountForm({
+    account,
+    accounts,
+    isOpen,
+    isEditing,
+    currency,
+  });
+
+  // Dialog states
+  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  const [showAIIconGenerator, setShowAIIconGenerator] = useState(false);
+  const [iconRefreshKey, setIconRefreshKey] = useState(0);
+
+  // Refs
+  const nameInputRef = useRef<HTMLIonInputElement>(null);
+
+  // Focus name input when modal opens
   useEffect(() => {
     if (isOpen && !isReadOnly) {
       const timer = setTimeout(() => {
@@ -140,50 +97,22 @@ const AccountForm: React.FC<AccountFormProps> = ({
     }
   }, [isOpen, isReadOnly]);
 
-  // Check for duplicate name
-  useEffect(() => {
-    // Skip validation when modal is not open
-    if (!isOpen) {
-      return;
-    }
-
-    if (formData.nm?.trim()) {
-      const duplicate = accounts.some(
-        (a) =>
-          a.nm.toLowerCase() === formData.nm.trim().toLowerCase() &&
-          (!isEditing || a.id !== account?.id),
-      );
-      setIsDuplicateName(duplicate);
-    } else {
-      setIsDuplicateName(false);
-    }
-  }, [formData.nm, accounts, isEditing, account, isOpen]);
-
-  // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
-    // Mark all fields as touched when attempting to save
-    setTouched({
-      nm: true,
-      bal: true,
-    });
-
-    return !!formData.nm.trim() && !!formData.bal.trim() && !isDuplicateName;
+    markAllTouched();
+    return isFormValid;
   };
 
-  // Handle save action
   const handleFormSave = async () => {
     try {
-      // Validate the form before saving
       if (!(await validateForm())) {
         return;
       }
 
-      // Convert to minor units for storage
       const bal = NumberUtils.currencyToMinorUnits(formData.bal, currency);
 
       const accountToSave: Account = {
-        id: isEditing ? account!.id : '', // Empty for new accounts
-        bgt: formData.bgt, // Will be set by repository if empty
+        id: isEditing ? account!.id : '',
+        bgt: formData.bgt,
         nm: formData.nm.trim(),
         des: formData.des.trim(),
         bal,
@@ -194,7 +123,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
         upd: new Date().toISOString(),
       };
 
-      isClosingRef.current = true;
+      markAsClosing();
       await onSave(accountToSave);
     } catch (error) {
       console.error('Error preparing account data:', error);
@@ -208,7 +137,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
     }
   };
 
-  // Handle delete account
   const handleDeleteAccount = () => {
     setShowDeleteConfirmDialog(true);
   };
@@ -220,14 +148,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const handleDeleteConfirm = async (replacementAccountId?: string) => {
     try {
       setShowDeleteConfirmDialog(false);
-      isClosingRef.current = true;
+      markAsClosing();
       onClose();
 
       setTimeout(() => {
-        budgetTrackerService.deleteAccount(
-          account!.id,
-          replacementAccountId,
-        ).catch(error => {
+        budgetTrackerService.deleteAccount(account!.id, replacementAccountId).catch(error => {
           console.error('Background delete account failed:', error);
         });
       }, 50);
@@ -237,9 +162,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
   };
 
   const handleModalClose = () => {
-    isClosingRef.current = true;
-    setTouched({ nm: false, bal: false });
-    setIsDuplicateName(false);
+    markAsClosing();
+    resetTouched();
     onClose();
   };
 
@@ -249,104 +173,93 @@ const AccountForm: React.FC<AccountFormProps> = ({
       onClose={handleModalClose}
       title={isEditing ? (isReadOnly ? 'View Account' : 'Edit Account') : 'New Account'}
       onSave={!isReadOnly ? handleFormSave : undefined}
-      saveDisabled={
-        isSaving ||
-        !formData.nm?.trim() ||
-        !formData.bal?.trim() ||
-        isDuplicateName
-      }
+      saveDisabled={isSaving || !isFormValid}
     >
       <IonList inset={true}>
         <IonItem>
           <div style={{ width: '100%' }}>
-              <FieldLabel label="Account Name" required={!isReadOnly} />
+            <FieldLabel label="Account Name" required={!isReadOnly} />
+            <IonInput
+              ref={nameInputRef}
+              className="no-underline"
+              value={formData.nm}
+              onIonInput={(e) => {
+                setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                markTouched('nm');
+              }}
+              placeholder="Enter account name"
+              maxlength={50}
+              counterFormatter={(inputLength, maxLength) =>
+                `${inputLength} / ${maxLength}`
+              }
+              disabled={isSaving}
+              readonly={isReadOnly}
+              required={true}
+              autocorrect="off"
+              autocapitalize="off"
+            />
+            <FormError
+              message={
+                !formData.nm.trim()
+                  ? 'Required'
+                  : isDuplicateName
+                    ? `An account named "${formData.nm.trim()}" already exists`
+                    : ''
+              }
+              show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
+            />
+          </div>
+        </IonItem>
+
+        <IonItem>
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Current Balance" required={!isReadOnly} />
+            {isReadOnly ? (
+              <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                {formData.bal}
+              </div>
+            ) : (
+              <CurrencyInput
+                value={formData.bal}
+                onIonChange={(e: CustomEvent<{ value: string }>) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    bal: e.detail.value,
+                  }));
+                }}
+                required={true}
+                disabled={isSaving}
+                currency={currency}
+                touched={touched.bal}
+              />
+            )}
+          </div>
+        </IonItem>
+
+        <IonItem>
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Description" required={false} />
+            {isReadOnly ? (
+              <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                {formData.des || '\u00A0'}
+              </div>
+            ) : (
               <IonInput
-                ref={nameInputRef}
                 className="no-underline"
-                value={formData.nm}
-                onIonInput={(e) => {
-                  setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, nm: true }));
-                }}
-                onIonBlur={() => {
-                  // Don't mark as touched on blur
-                }}
-                placeholder="Enter account name"
-                maxlength={50}
+                value={formData.des}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                }
+                placeholder="Enter account description"
+                maxlength={1000}
                 counterFormatter={(inputLength, maxLength) =>
                   `${inputLength} / ${maxLength}`
                 }
                 disabled={isSaving}
-                readonly={isReadOnly}
-                required={true}
                 autocorrect="off"
                 autocapitalize="off"
               />
-              <FormError
-                message={
-                  !formData.nm.trim()
-                    ? 'Required'
-                    : isDuplicateName
-                      ? `An account named "${formData.nm.trim()}" already exists`
-                      : ''
-                }
-                show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
-              />
-          </div>
-        </IonItem>
-
-        <IonItem>
-          <div style={{ width: '100%' }}>
-              <FieldLabel label="Current Balance" required={!isReadOnly} />
-              {isReadOnly ? (
-                <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                  {formData.bal}
-                </div>
-              ) : (
-                <CurrencyInput
-                  value={formData.bal}
-                  onIonChange={(e: CustomEvent<{ value: string }>) => {
-                    setFormData((prev) => ({
-                      ...prev,
-                      bal: e.detail.value,
-                    }));
-                  }}
-                  onIonBlur={() => {
-                    // Don't mark as touched on blur
-                  }}
-                  required={true}
-                  disabled={isSaving}
-                  currency={currency}
-                  touched={touched.bal}
-                />
-              )}
-          </div>
-        </IonItem>
-
-        <IonItem>
-          <div style={{ width: '100%' }}>
-              <FieldLabel label="Description" required={false} />
-              {isReadOnly ? (
-                <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                  {formData.des || '\u00A0'}
-                </div>
-              ) : (
-                <IonInput
-                  className="no-underline"
-                  value={formData.des}
-                  onIonInput={(e) =>
-                    setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-                  }
-                  placeholder="Enter account description"
-                  maxlength={1000}
-                  counterFormatter={(inputLength, maxLength) =>
-                    `${inputLength} / ${maxLength}`
-                  }
-                  disabled={isSaving}
-                  autocorrect="off"
-                  autocapitalize="off"
-                />
-              )}
+            )}
           </div>
         </IonItem>
 
@@ -440,12 +353,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
           previewBackgroundColor={formData.bg || 'navy'}
           hasIntegratedAI={canAccessPremiumFeatures}
           onIconCreated={(iconKey: string) => {
-            // Use the key from the backend (not frontend-generated)
             setFormData((prev) => ({
               ...prev,
               icn: createCustomIconReference(iconKey) as unknown as BudgetingIcons,
             }));
-            // Trigger refresh of IconPicker's custom icons list
             setIconRefreshKey((prev) => prev + 1);
             setShowAIIconGenerator(false);
           }}

@@ -25,7 +25,6 @@ import {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import type { ScheduleBase } from '@my-eb-app/shared/schemas';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
@@ -33,66 +32,8 @@ import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/component
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
 import './ItemEditModal.scss';
-import { DateUtils } from '@my-eb-app/shared';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-
-interface FormData {
-  id: string;
-  bgt: string;
-  nm: string;
-  des: string;
-  act: string;
-  cat: string;
-  xfr?: string; // Transfer destination account (only for Transfer-type items)
-  auto: boolean;
-  sort: number;
-  bnk?: string; // Premium feature - bank statement name
-  trk?: boolean; // Track actual spending against budget
-  sch: ScheduleBase[];
-  res?: number[];
-  del?: number[];
-  needsClearChanges?: boolean;
-  hasSignificantScheduleChange?: boolean;
-}
-
-interface TouchedFields {
-  nm: boolean;
-  cat: boolean;
-  act: boolean;
-  xfr: boolean;
-}
-
-interface ScheduleValidationErrors {
-  amount?: string;
-  onDate?: string;
-  startDate?: string;
-  selectedDates?: string;
-  selectedDays?: string;
-  endDate?: string;
-}
-
-const defaultItem: FormData = {
-  id: '',
-  bgt: '',
-  nm: '',
-  des: '',
-  act: '',
-  cat: '',
-  xfr: undefined,
-  auto: false,
-  trk: false,
-  sort: 0,
-  sch: [
-    {
-      amt: 0,
-      rep: true,
-      weekly: false,
-      evy: 1,
-    },
-  ],
-  res: [],
-  del: [],
-};
+import { useItemForm } from '../hooks/useItemForm';
 
 interface ItemEditModalProps {
   isOpen: boolean;
@@ -114,39 +55,58 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const [presentToast] = useIonToast();
-  const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isFormInitialized, setIsFormInitialized] = useState(false);
-  const [formData, setFormData] = useState<FormData>(defaultItem);
-  const [touched, setTouched] = useState<TouchedFields>({
-    nm: false,
-    cat: false,
-    act: false,
-    xfr: false,
-  });
-  const [scheduleValidationErrors, setScheduleValidationErrors] = useState<{
-    [key: number]: ScheduleValidationErrors;
-  }>({});
-  const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
-  const contentRef = useRef<HTMLIonContentElement>(null);
-  const accordionGroup = useRef<HTMLIonAccordionGroupElement>(null);
-  const firstInputRef = useRef<HTMLIonInputElement>(null);
-  const isClosingRef = useRef(false);
-  const [isDuplicateName, setIsDuplicateName] = useState(false);
   const [loadedItems, setLoadedItems] = useState<Item[]>([]);
-  const [justSaved, setJustSaved] = useState(false);
 
   // Subscribe to items directly from service
   useEffect(() => {
     const subscription = budgetTrackerService.items$.subscribe((itemList) => {
       setLoadedItems(itemList || []);
     });
-    return () => {
-      subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
-  // Focus name input when modal opens (with slight delay for modal animation)
+  // Use loadedItems if items prop is empty
+  const itemsToCheck = items.length > 0 ? items : loadedItems;
+
+  // Use the form hook for state management
+  const {
+    formData,
+    touched,
+    hasAttemptedSave,
+    isClosingRef,
+    isEditing,
+    isDuplicateName,
+    isFormValid,
+    isTransferType,
+    setFormData,
+    markTouched,
+    markAllTouched,
+    setHasAttemptedSave,
+    markAsClosing,
+    resetTouched,
+    handleScheduleChange,
+    handleScheduleValidationChange,
+    handleAddSchedule,
+    handleDeleteSchedule,
+    scheduleHasErrors,
+  } = useItemForm({
+    item,
+    items: itemsToCheck,
+    categories,
+    isOpen,
+  });
+
+  // Refs for DOM elements
+  const contentRef = useRef<HTMLIonContentElement>(null);
+  const accordionGroup = useRef<HTMLIonAccordionGroupElement>(null);
+  const firstInputRef = useRef<HTMLIonInputElement>(null);
+
+  // Dialog states
+  const [showScheduleChangeDialog, setShowScheduleChangeDialog] = useState(false);
+  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+
+  // Focus name input when modal opens
   useEffect(() => {
     if (isOpen && !isReadOnly) {
       const timer = setTimeout(() => {
@@ -156,117 +116,23 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
   }, [isOpen, isReadOnly]);
 
-  // Use loadedItems if items prop is empty
-  const itemsToCheck = items.length > 0 ? items : loadedItems;
+  // Expand first schedule accordion for new items
+  useEffect(() => {
+    if (isOpen && !item) {
+      setTimeout(() => {
+        if (accordionGroup.current) {
+          accordionGroup.current.value = 'schedule-0';
+        }
+      }, 100);
+    }
+  }, [isOpen, item]);
 
-  // Schedule change dialog state
-  const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
-    useState(false);
-
-  // Item delete confirmation dialog state
-  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
-
-  // Reset form when props change
+  // Reset isSaving when modal opens
   useEffect(() => {
     if (isOpen) {
-      isClosingRef.current = false; // Reset the closing flag when modal opens
-      setIsFormInitialized(false); // Reset initialization flag
-      setIsSaving(false); // Reset saving state
-      if (item) {
-        console.log('*** ItemEditModal: Opening modal with item:', {
-          id: item.id,
-          nm: item.nm,
-          xfr: item.xfr,
-          act: item.act,
-          cat: item.cat,
-        });
-        setIsEditing(true);
-        const initialFormData = {
-          id: item.id,
-          bgt: item.bgt,
-          nm: item.nm,
-          des: item.des || '',
-          act: item.act,
-          cat: item.cat,
-          xfr: item.xfr,
-          auto: item.auto,
-          sort: item.sort,
-          bnk: item.bnk || '',
-          trk: item.trk || false,
-          sch: item.sch ? [...item.sch] : [], // Make a shallow copy of the array
-          res: item.res ? [...item.res] : [], // Make a shallow copy
-          del: item.del ? [...item.del] : [], // Make a shallow copy
-        };
-        console.log('*** ItemEditModal: Initial form data set:', {
-          xfr: initialFormData.xfr,
-          act: initialFormData.act,
-        });
-        setFormData(initialFormData);
-      } else {
-        setIsEditing(false);
-        setFormData(defaultItem);
-
-        // For new items, expand the first schedule accordion
-        setTimeout(() => {
-          if (accordionGroup.current) {
-            accordionGroup.current.value = 'schedule-0';
-          }
-        }, 100);
-      }
-      setTouched({
-        nm: false,
-        cat: false,
-        act: false,
-        xfr: false,
-      });
-      setScheduleValidationErrors({});
-      setHasAttemptedSave(false);
-      setIsDuplicateName(false);
-      setJustSaved(false);
-      // Mark form as initialized after a brief delay to ensure state updates are complete
-      setTimeout(() => setIsFormInitialized(true), 50);
-    } else {
-      // Modal is closing - reset all validation state
-      setTouched({
-        nm: false,
-        cat: false,
-        act: false,
-        xfr: false,
-      });
-      setIsDuplicateName(false);
-      if (justSaved) {
-        // Clear the flag when modal closes after a save
-        setJustSaved(false);
-      }
+      setIsSaving(false);
     }
-  }, [item, item?.nm, isOpen, justSaved]);
-
-  // Check for duplicate name across all items
-  useEffect(() => {
-    // Skip validation when modal is not open, just saved, or currently saving
-    if (!isOpen || justSaved || isSaving) {
-      return;
-    }
-
-    // Only check for duplicates if we have a name
-    if (!formData.nm?.trim()) {
-      setIsDuplicateName(false);
-      return;
-    }
-
-    const duplicate = itemsToCheck.some((i) => {
-      // Skip if it's the same item we're editing
-      if (isEditing && i.id === item?.id) return false;
-
-      // Skip optimistically-added items with temp IDs
-      if (i.id.startsWith('temp-')) return false;
-
-      // Check if name matches (case-insensitive)
-      return i.nm.toLowerCase() === formData.nm.trim().toLowerCase();
-    });
-
-    setIsDuplicateName(duplicate);
-  }, [formData.nm, itemsToCheck, isEditing, item, justSaved, isSaving, isOpen]);
+  }, [isOpen]);
 
   const scrollToAccordion = (id: string) => {
     setTimeout(() => {
@@ -277,91 +143,18 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }, 100);
   };
 
-  const handleAddSchedule = () => {
-    const newSchedule: ScheduleBase = {
-      amt: 0,
-      rep: true,
-      weekly: false,
-      evy: 1,
-    };
-
-    const newIndex = formData.sch.length;
-    setFormData((prev) => ({
-      ...prev,
-      sch: [...prev.sch, newSchedule],
-    }));
-
-    // Open the new accordion after a delay to ensure it's rendered
+  const onAddSchedule = () => {
+    const newAccordionId = handleAddSchedule();
     setTimeout(() => {
       if (accordionGroup.current) {
-        accordionGroup.current.value = `schedule-${newIndex}`;
+        accordionGroup.current.value = newAccordionId;
       }
-      scrollToAccordion(`schedule-${newIndex}`);
+      scrollToAccordion(newAccordionId);
     }, 50);
-  };
-
-  const handleScheduleChange = (index: number, schedule: ScheduleBase) => {
-    const oldSchedule = formData.sch[index];
-
-    // Always apply the schedule change immediately
-    setFormData((prev) => {
-      const newFormData = {
-        ...prev,
-        sch: prev.sch.map((s, i) => (i === index ? schedule : s)),
-      };
-
-      // Mark if this is a significant change that will need user confirmation on save
-      if (
-        isEditing &&
-        oldSchedule &&
-        hasSignificantScheduleChange(oldSchedule, schedule)
-      ) {
-        newFormData.hasSignificantScheduleChange = true;
-      }
-
-      return newFormData;
-    });
-  };
-
-  /**
-   * Detect if a schedule change is significant enough to require clearing position arrays
-   */
-  const hasSignificantScheduleChange = (
-    oldSchedule: ScheduleBase,
-    newSchedule: ScheduleBase,
-  ): boolean => {
-    // Check if schedule type changed (weekly <-> monthly <-> one-time)
-    if (oldSchedule.rep !== newSchedule.rep) return true;
-    if (oldSchedule.weekly !== newSchedule.weekly) return true;
-
-    // Check if timing patterns changed significantly
-    if (oldSchedule.rep) {
-      if (oldSchedule.weekly) {
-        // Weekly schedule changes
-        const oldDays = oldSchedule.dys?.join(',') || '';
-        const newDays = newSchedule.dys?.join(',') || '';
-        if (oldDays !== newDays) return true;
-      } else {
-        // Monthly schedule changes
-        const oldDates = oldSchedule.dts?.join(',') || '';
-        const newDates = newSchedule.dts?.join(',') || '';
-        if (oldDates !== newDates) return true;
-      }
-
-      // Check interval changes
-      if (oldSchedule.evy !== newSchedule.evy) return true;
-    } else {
-      // One-time schedule date changes
-      const areEqual = DateUtils.compare(oldSchedule.on, newSchedule.on) === 0;
-      if (!areEqual) return true;
-    }
-
-    return false;
   };
 
   const handleScheduleChangeDialogClose = () => {
     setShowScheduleChangeDialog(false);
-    // Don't save - user cancelled
   };
 
   const handleScheduleChangeApply = async (
@@ -380,183 +173,24 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
   };
 
-  const handleScheduleValidationChange = (
-    index: number,
-    errors: ScheduleValidationErrors,
-  ) => {
-    setScheduleValidationErrors((prev) => ({
-      ...prev,
-      [index]: errors,
-    }));
-  };
-
-  const handleDeleteSchedule = (index: number) => {
-    setFormData((prev) => ({
-      ...prev,
-      sch: prev.sch.filter((_, i) => i !== index),
-    }));
-
-    // Remove validation errors and reindex
-    setScheduleValidationErrors((prev) => {
-      const newErrors: { [key: number]: ScheduleValidationErrors } = {};
-      Object.keys(prev).forEach((key) => {
-        const keyNum = Number(key);
-        if (keyNum < index) {
-          newErrors[keyNum] = prev[keyNum];
-        } else if (keyNum > index) {
-          newErrors[keyNum - 1] = prev[keyNum];
-        }
-      });
-      return newErrors;
-    });
-  };
-
-  // Check if a schedule has validation errors
-  const scheduleHasErrors = (index: number): boolean => {
-    const errors = scheduleValidationErrors[index];
-    if (!errors) return false;
-    return Object.keys(errors).length > 0;
-  };
-
-  // Check if all schedules are valid
-  const allSchedulesValid = (): boolean => {
-    for (let i = 0; i < formData.sch.length; i++) {
-      if (scheduleHasErrors(i)) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  // Check if any fields have changed when editing
-  const hasFieldChanges = (() => {
-    // Don't check for changes until form is initialized
-    if (!isFormInitialized) {
-      return false;
-    }
-
-    if (!isEditing || !item) {
-      // For new items, we don't need to check for changes
-      return true;
-    }
-
-    // Normalize values for comparison to handle undefined/null vs empty string
-    const normalizeString = (val: string | null | undefined): string => val || '';
-    const normalizeBool = (val: boolean | null | undefined): boolean => val || false;
-
-    // Check each field for changes
-    const nameChanged = formData.nm.trim() !== item.nm.trim();
-    const descChanged =
-      normalizeString(formData.des).trim() !== normalizeString(item.des).trim();
-    const accountChanged = formData.act !== item.act;
-    const categoryChanged = formData.cat !== item.cat;
-    const autoPayChanged = formData.auto !== item.auto;
-    const trackSpendingChanged =
-      normalizeBool(formData.trk) !== normalizeBool(item.trk);
-    const bankNameChanged =
-      normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
-
-    // Convert both to comparable strings, handling Timestamp objects and property ordering
-    const serializeSchedule = (sch: any[]) => {
-      if (!sch || !Array.isArray(sch)) return '[]';
-
-      return JSON.stringify(
-        sch.map((s) => {
-          // Create a normalized object with consistent property order
-          const normalized: any = {};
-
-          // Add properties in a consistent order
-          if (s.amt !== undefined) normalized.amt = s.amt;
-          if (s.rep !== undefined) normalized.rep = s.rep;
-          if (s.weekly !== undefined) normalized.weekly = s.weekly;
-          if (s.evy !== undefined) normalized.evy = s.evy;
-
-          // Handle Timestamp fields
-          if (s.beg) {
-            normalized.beg = s.beg.toMillis ? s.beg.toMillis() : s.beg;
-          }
-          if (s.end) {
-            normalized.end = s.end.toMillis ? s.end.toMillis() : s.end;
-          }
-
-          // Handle arrays
-          if (s.dts !== undefined) normalized.dts = s.dts;
-          if (s.wks !== undefined) normalized.wks = s.wks;
-
-          // Don't include hasEnd as it's computed, not stored
-          // Skip any other undefined or computed properties
-
-          return normalized;
-        }),
-      );
-    };
-
-    const schedulesChanged =
-      serializeSchedule(formData.sch) !== serializeSchedule(item.sch);
-
-    const hasChanges =
-      nameChanged ||
-      descChanged ||
-      accountChanged ||
-      categoryChanged ||
-      autoPayChanged ||
-      trackSpendingChanged ||
-      bankNameChanged ||
-      schedulesChanged;
-
-    return hasChanges;
-  })();
-
-  // Compute form validity - only validate when form is initialized
-  const selectedCategory = categories.find(c => c.id === formData.cat);
-  const isTransferType = selectedCategory?.typ === 'T';
-
-  const isFormValid = isFormInitialized
-    ? !!formData.nm?.trim() &&
-      !!formData.act &&
-      !!formData.cat &&
-      formData.sch.length > 0 &&
-      !isDuplicateName &&
-      allSchedulesValid() &&
-      hasFieldChanges &&
-      // Transfer validation: require xfr and ensure source ≠ destination
-      (!isTransferType || (!!formData.xfr && formData.act !== formData.xfr))
-    : false;
-
-  // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
-    // Mark that we've attempted to save
     setHasAttemptedSave(true);
-
-    // Mark all fields as touched when attempting to save
-    setTouched({
-      nm: true,
-      cat: true,
-      act: true,
-      xfr: true,
-    });
-
-    // Wait for validation to complete
+    markAllTouched();
     await new Promise((resolve) => setTimeout(resolve, 150));
-
     return isFormValid;
   };
 
-  // Handle save action
   const handleFormSave = async () => {
     try {
-      // Validate the form before saving
       if (!(await validateForm())) {
         return;
       }
 
-      // If there's a significant schedule change, show the confirmation dialog
       if (formData.hasSignificantScheduleChange && item) {
         setShowScheduleChangeDialog(true);
         return;
       }
 
-      // Proceed with normal save
       await performSave('freshStart');
     } catch (error) {
       console.error('Error saving item:', error);
@@ -568,7 +202,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
   };
 
-  // Perform the actual save operation
   const performSave = async (strategy: 'freshStart' | 'preserveSequence') => {
     const account = accounts.find((a) => a.id === formData.act);
     const category = categories.find((c) => c.id === formData.cat);
@@ -577,7 +210,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       throw new Error('Invalid account or category selected');
     }
 
-    // Create item with appropriate strategy
     const baseItem: Item = {
       id: isEditing ? item!.id : '',
       bgt: isEditing ? item!.bgt : '',
@@ -588,56 +220,31 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       xfr: formData.xfr,
       auto: formData.auto,
       sort: isEditing ? item!.sort : (itemsToCheck.length > 0 ? Math.max(...itemsToCheck.map(i => i.sort)) + 1 : 100),
-      bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
+      bnk: formData.bnk?.trim() || undefined,
       trk: formData.trk || false,
-      sch: formData.sch as any, // Type cast: schedules without IDs will get IDs from the database
+      sch: formData.sch as Item['sch'],
       account,
       category,
       upd: new Date().toISOString(),
     };
 
-    // Mark that we just saved to prevent duplicate check false positives
-    setJustSaved(true);
-
-    // Reset validation state BEFORE closing to prevent errors from showing
-    setTouched({
-      nm: false,
-      cat: false,
-      act: false,
-      xfr: false,
-    });
-    setIsDuplicateName(false);
-    isClosingRef.current = true;
-
+    resetTouched();
+    markAsClosing();
     onClose();
 
-    // Defer heavy lifting to allow modal to close smoothly first
     setTimeout(async () => {
       try {
-        // Apply the chosen strategy
-        if (
-          strategy === 'freshStart' &&
-          formData.hasSignificantScheduleChange
-        ) {
-          // Clear res and del arrays for fresh start
+        if (strategy === 'freshStart' && formData.hasSignificantScheduleChange) {
           const itemToSave = { ...baseItem, res: [], del: [] };
-          await budgetTrackerService.saveItemWithScheduleReset(
-            itemToSave,
-            true,
-          );
+          await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
         } else if (strategy === 'preserveSequence') {
-          // Keep existing res and del arrays but clear event changes
           const itemToSave = {
             ...baseItem,
             res: formData.res || [],
             del: formData.del || [],
           };
-          await budgetTrackerService.saveItemWithScheduleReset(
-            itemToSave,
-            true,
-          );
+          await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
         } else {
-          // Normal save (no significant schedule change)
           const itemToSave = {
             ...baseItem,
             res: formData.res || [],
@@ -654,15 +261,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleSave = async () => {
     try {
       setIsSaving(true);
-      // Clear any duplicate error immediately to prevent flash during save
-      setIsDuplicateName(false);
       await handleFormSave();
     } catch {
       setIsSaving(false);
     }
   };
 
-  // Handle delete item
   const handleDeleteItem = () => {
     setShowDeleteConfirmDialog(true);
   };
@@ -675,7 +279,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     try {
       setIsSaving(true);
       setShowDeleteConfirmDialog(false);
-      isClosingRef.current = true;
+      markAsClosing();
       onClose();
 
       setTimeout(() => {
@@ -690,18 +294,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const handleModalClose = () => {
-    // Set ref immediately (synchronous) to prevent validation errors during close
-    isClosingRef.current = true;
-
-    // Reset validation state
-    setTouched({
-      nm: false,
-      cat: false,
-      act: false,
-      xfr: false,
-    });
-    setIsDuplicateName(false);
-
+    markAsClosing();
+    resetTouched();
     onClose();
   };
 
@@ -714,8 +308,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       saveDisabled={isSaving || !isFormValid}
     >
       <IonContent ref={contentRef} className="item-edit-modal">
-          {/* Item Details Form */}
-          <IonList className="eb-form" inset={true}>
+        <IonList className="eb-form" inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
               <FieldLabel
@@ -730,11 +323,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 value={formData.nm}
                 onIonInput={(e) => {
                   setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, nm: true }));
-                }}
-                onIonBlur={() => {
-                  // Don't mark as touched on blur - only on input
-                  // This prevents validation errors when clicking close button causes blur
+                  markTouched('nm');
                 }}
                 placeholder="Enter item name"
                 maxlength={50}
@@ -864,10 +453,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         setFormData((prev) => ({
                           ...prev,
                           cat: selectedCategoryId,
-                          // Clear transfer account if switching away from Transfer type
                           xfr: selectedCategory?.typ === 'T' ? prev.xfr : undefined,
                         }));
-                        setTouched((prev) => ({ ...prev, cat: true }));
+                        markTouched('cat');
                       }}
                       disabled={isSaving}
                       placeholder="Select category"
@@ -890,8 +478,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           </IonItem>
 
           {/* Conditional Account Fields: Show 1 field for Income/Expense, 2 fields for Transfer */}
-          {categories.find(c => c.id === formData.cat)?.typ === 'T' ? (
-            // TRANSFER: Show "From Account" and "To Account"
+          {isTransferType ? (
             <>
               <IonItem>
                 <div style={{ width: '100%' }}>
@@ -962,7 +549,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           value={formData.act}
                           onIonChange={(e) => {
                             setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                            setTouched((prev) => ({ ...prev, act: true }));
+                            markTouched('act');
                           }}
                           disabled={isSaving}
                           placeholder="Select source account"
@@ -1055,7 +642,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           value={formData.xfr}
                           onIonChange={(e) => {
                             setFormData((prev) => ({ ...prev, xfr: e.detail.value! }));
-                            setTouched((prev) => ({ ...prev, xfr: true }));
+                            markTouched('xfr');
                           }}
                           disabled={isSaving}
                           placeholder="Select destination account"
@@ -1086,7 +673,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               </IonItem>
             </>
           ) : (
-            // INCOME/EXPENSE: Show single "Account" field
             <IonItem>
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Account" required={!isReadOnly} />
@@ -1156,7 +742,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         value={formData.act}
                         onIonChange={(e) => {
                           setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                          setTouched((prev) => ({ ...prev, act: true }));
+                          markTouched('act');
                         }}
                         disabled={isSaving}
                         placeholder="Select account"
@@ -1343,7 +929,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           <IonItem
             lines="none"
             button
-            onClick={handleAddSchedule}
+            onClick={onAddSchedule}
             className="add-schedule-item"
           >
             <IonIcon icon={add} slot="start" />
