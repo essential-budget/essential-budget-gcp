@@ -63,28 +63,51 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     budgetId: string,
     includeInHistory = false,
   ): Promise<ItemEventChange[]> {
-    const changes = await this.sqlClient`
-      SELECT
-        c.id,
-        c.budget_id as "budgetId",
-        c.item_id as "itemId",
-        c.position as pos,
-        c.name as nm,
-        c.description as des,
-        c.category_id as cat,
-        c.account_id as act,
-        c.sort_order as sort,
-        c.amount as amt,
-        c.status as sts,
-        c.pay_on_date as "payOn",
-        c.paid_date as "pdOn",
-        c.in_history,
-        c.updated_at
-      FROM item_event_changes c
-      WHERE c.budget_id = ${budgetId}
-        ${includeInHistory ? sql`` : sql`AND c.in_history = false`}
-      ORDER BY c.item_id, c.position
-    `;
+    // Use explicit queries to avoid dynamic SQL fragment issues
+    const changes = includeInHistory
+      ? await this.sqlClient`
+          SELECT
+            c.id,
+            c.budget_id as "budgetId",
+            c.item_id as "itemId",
+            c.position as pos,
+            c.name as nm,
+            c.description as des,
+            c.category_id as cat,
+            c.account_id as act,
+            c.sort_order as sort,
+            c.amount as amt,
+            c.status as sts,
+            c.pay_on_date as "payOn",
+            c.paid_date as "pdOn",
+            c.in_history,
+            c.updated_at
+          FROM item_event_changes c
+          WHERE c.budget_id = ${budgetId}
+          ORDER BY c.item_id, c.position
+        `
+      : await this.sqlClient`
+          SELECT
+            c.id,
+            c.budget_id as "budgetId",
+            c.item_id as "itemId",
+            c.position as pos,
+            c.name as nm,
+            c.description as des,
+            c.category_id as cat,
+            c.account_id as act,
+            c.sort_order as sort,
+            c.amount as amt,
+            c.status as sts,
+            c.pay_on_date as "payOn",
+            c.paid_date as "pdOn",
+            c.in_history,
+            c.updated_at
+          FROM item_event_changes c
+          WHERE c.budget_id = ${budgetId}
+            AND c.in_history = false
+          ORDER BY c.item_id, c.position
+        `;
 
     // Get transactions for all changes (join on item_id + position)
     const changeIds = changes.map((c) => c.id);
