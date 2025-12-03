@@ -75,11 +75,11 @@ app.use('*', async (c, next) => {
     c.header('Access-Control-Allow-Credentials', 'true');
     c.header(
       'Access-Control-Allow-Methods',
-      'GET, POST, PUT, DELETE, OPTIONS, PATCH',
+      'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD',
     );
     c.header(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
+      'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
     );
   }
 
@@ -151,6 +151,14 @@ app.notFound((c) => {
   if (origin && allowedOrigins.includes(origin)) {
     c.header('Access-Control-Allow-Origin', origin);
     c.header('Access-Control-Allow-Credentials', 'true');
+    c.header(
+      'Access-Control-Allow-Methods',
+      'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD',
+    );
+    c.header(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
+    );
   }
 
   return c.json(
@@ -171,11 +179,11 @@ app.onError((err, c) => {
     c.header('Access-Control-Allow-Credentials', 'true');
     c.header(
       'Access-Control-Allow-Methods',
-      'GET, POST, PUT, DELETE, OPTIONS, PATCH',
+      'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD',
     );
     c.header(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
+      'Content-Type, Authorization, Accept, Origin, User-Agent, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone, X-Attestation-ID',
     );
   }
 
