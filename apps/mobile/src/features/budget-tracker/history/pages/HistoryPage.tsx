@@ -359,7 +359,10 @@ const HistoryPage: React.FC = () => {
     [selectedStatuses]
   );
 
-  // Validate undo eligibility when history item is selected
+  // Validate undo eligibility when history item is selected or items change
+  // We need to re-validate when currentItems changes because:
+  // 1. SSE may update items$ after the history item is selected
+  // 2. canUndoHistoryItem checks if the parent item exists and hasn't changed
   useEffect(() => {
     const validateUndo = async () => {
       if (!selectedHistoryItem) {
@@ -374,7 +377,7 @@ const HistoryPage: React.FC = () => {
       }
     };
     validateUndo();
-  }, [selectedHistoryItem, budgetTrackerService]);
+  }, [selectedHistoryItem, budgetTrackerService, currentItems]);
 
   // Optimistic undo - removes item from local state immediately
   const handleUndoSuccess = useCallback((undoneItemId: string) => {

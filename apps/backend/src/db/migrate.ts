@@ -56,17 +56,21 @@ export async function runMigrations() {
 
       // Execute the migration in a transaction
       await sql.begin(async sql => {
-        // Try to switch to db_owner for unified ownership
-        // This ensures all new tables are owned by the group role
-        // Use SET LOCAL so it only lasts for this transaction
-        try {
+        // Check if db_owner role exists before trying to switch to it
+        // This avoids aborting the transaction with a failed SET ROLE
+        const [{ exists }] = await sql<[{ exists: boolean }]>`
+          SELECT EXISTS (
+            SELECT FROM pg_catalog.pg_roles WHERE rolname = 'db_owner'
+          ) as exists
+        `;
+
+        if (exists) {
+          // Switch to db_owner for unified ownership
+          // This ensures all new tables are owned by the group role
+          // Use SET LOCAL so it only lasts for this transaction
           await sql`SET LOCAL ROLE db_owner`;
-        } catch (error) {
-          // Role doesn't exist yet (e.g. running the migration that creates it), 
-          // or we don't have permission. Proceed as current user.
-          // Log at debug level so we can verify behavior if needed
-          const msg = error instanceof Error ? error.message : String(error);
-          console.log(`ℹ️  Running migration as current user (could not switch to db_owner: ${msg})`);
+        } else {
+          console.log(`ℹ️  Running migration as current user (db_owner role does not exist yet)`);
         }
 
         await sql.unsafe(content);

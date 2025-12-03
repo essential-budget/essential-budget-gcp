@@ -6,6 +6,9 @@
 -- 2. Make admins (owner@example.com) and migration runner (compute SA) members
 -- 3. Transfer all existing objects to 'db_owner'
 -- 4. Configure default privileges for future objects
+--
+-- NOTE: This migration is environment-aware. In local development, the
+-- production IAM users don't exist, so we skip user-specific operations.
 -- ============================================================================
 
 -- 1. Create the Group Role (idempotent)
@@ -20,50 +23,70 @@ $$;
 -- Grant schema permissions (REQUIRED before reassigning ownership)
 GRANT ALL ON SCHEMA public TO db_owner;
 
--- 2. Grant Membership
--- Grant to migration runner (current user)
-GRANT db_owner TO "000000000000-compute@developer";
--- Grant to admin user
-GRANT db_owner TO "owner@example.com";
+-- 2. Grant Membership (only if roles exist)
+DO $$
+BEGIN
+  -- Grant to migration runner (compute service account) if it exists
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '000000000000-compute@developer') THEN
+    EXECUTE 'GRANT db_owner TO "000000000000-compute@developer"';
+  END IF;
 
--- 3. Transfer Ownership of ALL objects to db_owner
+  -- Grant to admin user if it exists
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'owner@example.com') THEN
+    EXECUTE 'GRANT db_owner TO "owner@example.com"';
+  END IF;
+END
+$$;
+
+-- 3. Transfer Ownership of ALL objects to db_owner (only if roles exist)
 -- This unifies ownership. The migration runner must have permission to do this.
--- It works because it owns its own tables, and inherits owner@example.com permissions.
+DO $$
+BEGIN
+  -- Reassign objects owned by the runner if it exists
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '000000000000-compute@developer') THEN
+    REASSIGN OWNED BY "000000000000-compute@developer" TO db_owner;
+  END IF;
 
--- Reassign objects owned by the runner
-REASSIGN OWNED BY "000000000000-compute@developer" TO db_owner;
+  -- Reassign objects owned by admin if it exists
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'owner@example.com') THEN
+    REASSIGN OWNED BY "owner@example.com" TO db_owner;
+  END IF;
+END
+$$;
 
--- Reassign objects owned by admin
-REASSIGN OWNED BY "owner@example.com" TO db_owner;
+-- 4-6. Configure Default Privileges (only if app user exists)
+-- In production: Grant to Cloud Run service account
+-- In local: Skip (current user already owns everything)
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'your-firebase-app@appspot') THEN
+    -- 4. Configure Default Privileges for the Group Role (Future-proofing)
+    ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+    GRANT ALL ON TABLES TO "your-firebase-app@appspot";
 
--- 4. Configure Default Privileges for the Group Role (Future-proofing)
--- If we execute 'SET ROLE db_owner', these defaults apply.
-ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
-GRANT ALL ON TABLES TO "your-firebase-app@appspot";
+    ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+    GRANT ALL ON SEQUENCES TO "your-firebase-app@appspot";
 
-ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
-GRANT ALL ON SEQUENCES TO "your-firebase-app@appspot";
+    ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+    GRANT ALL ON FUNCTIONS TO "your-firebase-app@appspot";
 
-ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
-GRANT ALL ON FUNCTIONS TO "your-firebase-app@appspot";
+    -- 5. Configure Default Privileges for the Migration Runner (Current Context)
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT ALL ON TABLES TO "your-firebase-app@appspot";
 
--- 5. Configure Default Privileges for the Migration Runner (Current Context)
--- Since migrations run as this user by default, we must set defaults for it too.
--- This ensures that if it creates a table (owned by itself), the app gets access.
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-GRANT ALL ON TABLES TO "your-firebase-app@appspot";
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT ALL ON SEQUENCES TO "your-firebase-app@appspot";
 
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-GRANT ALL ON SEQUENCES TO "your-firebase-app@appspot";
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT ALL ON FUNCTIONS TO "your-firebase-app@appspot";
 
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-GRANT ALL ON FUNCTIONS TO "your-firebase-app@appspot";
-
--- 6. Grant Access to Existing Objects (now owned by db_owner)
--- Since we transferred ownership, we must ensure the app user has access.
-GRANT ALL ON ALL TABLES IN SCHEMA public TO "your-firebase-app@appspot";
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO "your-firebase-app@appspot";
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO "your-firebase-app@appspot";
+    -- 6. Grant Access to Existing Objects (now owned by db_owner)
+    GRANT ALL ON ALL TABLES IN SCHEMA public TO "your-firebase-app@appspot";
+    GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO "your-firebase-app@appspot";
+    GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO "your-firebase-app@appspot";
+  END IF;
+END
+$$;
 
 -- 7. Ensure db_owner has full control (just in case)
 GRANT ALL ON SCHEMA public TO db_owner;
