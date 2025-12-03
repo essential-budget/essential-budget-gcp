@@ -56,6 +56,19 @@ export async function runMigrations() {
 
       // Execute the migration in a transaction
       await sql.begin(async sql => {
+        // Try to switch to db_owner for unified ownership
+        // This ensures all new tables are owned by the group role
+        // Use SET LOCAL so it only lasts for this transaction
+        try {
+          await sql`SET LOCAL ROLE db_owner`;
+        } catch (error) {
+          // Role doesn't exist yet (e.g. running the migration that creates it), 
+          // or we don't have permission. Proceed as current user.
+          // Log at debug level so we can verify behavior if needed
+          const msg = error instanceof Error ? error.message : String(error);
+          console.log(`ℹ️  Running migration as current user (could not switch to db_owner: ${msg})`);
+        }
+
         await sql.unsafe(content);
         await sql`INSERT INTO migrations (name) VALUES (${file})`;
       });
