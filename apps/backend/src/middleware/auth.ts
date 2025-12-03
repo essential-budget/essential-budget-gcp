@@ -214,7 +214,7 @@ export const requireAuth = createMiddleware<{
     return next();
   }
 
-  const authHeader = c.req.header('Authorization');
+  try {
     const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 
     // Set context - DecodedIdToken type preserved
@@ -260,7 +260,6 @@ export const requirePremium = createMiddleware<{
     return next();
   }
 
-  const authHeader = c.req.header('Authorization');
   try {
     const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 
