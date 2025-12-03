@@ -425,10 +425,20 @@ export class ExportService {
           if (parts.length > 1) {
             const index = parseInt(parts[1]);
             if (index < itemEvent.totals.length) {
-              data[col.key] = NumberUtils.currencyToMajorUnits(
-                itemEvent.totals[index].bal,
-                currency,
-              );
+              const totalEntry = itemEvent.totals[index];
+              const isSourceAccount = totalEntry.nm === itemEvent.item?.account?.nm;
+              const isTransferDestination =
+                itemEvent.item?.category?.typ === 'T' &&
+                itemEvent.item?.xfr === totalEntry.id;
+
+              // Show running total if this is the source account OR the transfer destination
+              if (isSourceAccount || isTransferDestination) {
+                data[col.key] = NumberUtils.currencyToMajorUnits(
+                  totalEntry.bal,
+                  currency,
+                );
+              }
+              // Otherwise leave the cell empty (don't set data[col.key])
             }
           }
         }
@@ -447,7 +457,11 @@ export class ExportService {
           break;
         case 'typ':
           data[col.key] =
-            itemEvent.item.category.typ === 'I' ? 'Income' : 'Expense';
+            itemEvent.item.category.typ === 'I'
+              ? 'Income'
+              : itemEvent.item.category.typ === 'T'
+                ? 'Transfer'
+                : 'Expense';
           break;
         case 'sts':
           data[col.key] = itemEvent.stsFormatted || '';

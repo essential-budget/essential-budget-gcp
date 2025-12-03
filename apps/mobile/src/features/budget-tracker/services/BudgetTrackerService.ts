@@ -12,15 +12,11 @@
  */
 
 import {
-  BehaviorSubject,
-  combineLatest,
   firstValueFrom,
   Observable,
-  take,
-  timeout,
-  filter,
-  of,
   Subscription,
+  take,
+  filter,
 } from 'rxjs';
 
 import { User as FirebaseUser } from 'firebase/auth';
@@ -58,29 +54,26 @@ import {
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
 import { DateUtils } from '@my-eb-app/shared';
-import { calculateItemEvents } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { StorageUtils } from '@/core/utils/StorageUtils';
 import { EntityHasher } from '@my-eb-app/shared';
+import { ItemEventState } from './state/ItemEventState';
+import { BudgetPermissionState } from './state/BudgetPermissionState';
+import { HeaderTypeState } from './state/HeaderTypeState';
 
 export class BudgetTrackerService implements IBudgetTrackerService {
   private static instance: BudgetTrackerService;
   private userId: string | null = null;
   private budgetId: string | null = null;
   private subscriptions: Subscription[] = [];
-  private headerTypeSubject = new BehaviorSubject<PlannerHeaderType>(
-    PlannerHeaderType.None,
-  );
-  public readonly headerType$ = this.headerTypeSubject.asObservable();
 
-  // Core observables
-  private readonly itemEventsSubject = new BehaviorSubject<GridItemEvent[]>([]);
-  private readonly selectedItemEventSubject =
-    new BehaviorSubject<ItemEvent | null>(null);
-  private readonly budgetPermissionSubject = new BehaviorSubject<
-    'view' | 'edit' | 'owner'
-  >('owner');
+  // Core state managers (extracted for separation of concerns)
+  private itemEventState!: ItemEventState;
+  private budgetPermissionState!: BudgetPermissionState;
+  private headerTypeState!: HeaderTypeState;
+
+  // Public observable for header type
+  public readonly headerType$!: Observable<PlannerHeaderType>;
 
   // Guard to prevent concurrent reorder operations
   private isReordering = false;
@@ -102,14 +95,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedCategory$: Observable<Category | null>;
   public readonly items$: Observable<Item[] | null>;
   public readonly selectedItem$: Observable<Item | null>;
-  public readonly itemEvents$: Observable<GridItemEvent[]>;
-  public readonly selectedItemEvent$: Observable<ItemEvent | null>;
+  public readonly itemEvents$!: Observable<GridItemEvent[]>;
+  public readonly selectedItemEvent$!: Observable<ItemEvent | null>;
   public readonly itemChanges$: Observable<ItemEventChange[] | null>;
   public readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   public readonly historyRefreshTrigger$: Observable<number>;
   public readonly historyItemsRemoved$: Observable<string[]>;
   public readonly historyItemsAdded$: Observable<HistoryItem[]>;
-  private currentCalculation?: Subscription;
 
   private constructor(
     private readonly userRepository: UserRepository,
@@ -122,142 +114,51 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     private readonly errorRepository: ErrorRepository,
     private readonly apiService: ApiService,
   ) {
+    // Initialize HeaderTypeState (loads from storage automatically)
+    this.headerTypeState = new HeaderTypeState();
+    this.headerType$ = this.headerTypeState.headerType$;
+
+    // Initialize BudgetPermissionState with dependencies
+    this.budgetPermissionState = new BudgetPermissionState({
+      selectedBudget$: this.budgetRepository.selectedBudget$,
+      getBudgetPermission: (budgetId: string) =>
+        this.budgetRepository.getBudgetPermission(budgetId),
+    });
+
     // Initialize observable streams
     this.user$ = this.userRepository.user$;
     this.budgets$ = this.budgetRepository.budgets$;
     this.selectedBudget$ = this.budgetRepository.selectedBudget$;
-    this.budgetPermission$ = this.budgetPermissionSubject.asObservable();
+    this.budgetPermission$ = this.budgetPermissionState.permission$;
     this.accounts$ = this.accountRepository.accounts$;
     this.selectedAccount$ = this.accountRepository.selectedAccount$;
     this.categories$ = this.categoryRepository.categories$;
     this.selectedCategory$ = this.categoryRepository.selectedCategory$;
     this.items$ = this.itemRepository.items$;
     this.selectedItem$ = this.itemRepository.selectedItem$;
-    this.itemEvents$ = this.itemEventsSubject.asObservable();
-    this.selectedItemEvent$ = this.selectedItemEventSubject.asObservable();
     this.itemChanges$ = this.itemChangeRepository.changes$;
     this.selectedHistoryItem$ = this.historyRepository.selectedHistoryItem$;
     this.historyRefreshTrigger$ = this.apiService.historyRefreshTrigger$;
     this.historyItemsRemoved$ = this.apiService.historyItemsRemoved$;
     this.historyItemsAdded$ = this.apiService.historyItemsAdded$;
 
-    // Load permission when budget changes
-    this.selectedBudget$.subscribe(async (budget) => {
-      if (budget?.id) {
-        try {
-          const permission = await this.budgetRepository.getBudgetPermission(
-            budget.id,
-          );
-          this.budgetPermissionSubject.next(permission);
-        } catch (error) {
-          console.error('Failed to load budget permission:', error);
-          // Default to 'owner' if we can't fetch permission
-          this.budgetPermissionSubject.next('owner');
-        }
-      } else {
-        // No budget selected, default to owner
-        this.budgetPermissionSubject.next('owner');
-      }
+    // Initialize ItemEventState with dependencies
+    this.itemEventState = new ItemEventState({
+      selectedBudget$: this.budgetRepository.selectedBudget$,
+      accounts$: this.accountRepository.accounts$,
+      categories$: this.categoryRepository.categories$,
+      items$: this.itemRepository.items$,
+      changes$: this.itemChangeRepository.changes$,
+      getBudgetId: () => this.budgetId,
+      getHeaderType: () => this.headerTypeState.getCurrentHeaderType(),
+      isLoadingBudget: () => this.isLoadingBudget,
     });
+    this.itemEvents$ = this.itemEventState.itemEvents$;
+    this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
 
-    // Load header type in constructor
-    StorageUtils.getHeaderType().then((headerType) => {
-      this.headerTypeSubject.next(headerType ?? PlannerHeaderType.None);
-      this.recalculateItemEvents(headerType ?? PlannerHeaderType.None);
-    });
-
-    // Create a subscription array to manage all subscriptions
-    // These subscriptions are all needed to keep the planner in sync
-    // with the database when documents are added, updated, or deleted.
-    this.subscriptions = [
-      this.accountRepository.accounts$.subscribe({
-        next: async (accounts) => {
-          // Skip reactive recalculations during budget loading to prevent
-          // premature calculations with partial/mismatched data
-          if (this.isLoadingBudget) {
-            return;
-          }
-
-          if (accounts) {
-            if (accounts.length === 0) {
-              this.itemEventsSubject.next([]);
-            } else {
-              await this.recalculateItemEvents(
-                this.headerTypeSubject.value ?? PlannerHeaderType.None,
-              );
-            }
-          }
-        },
-        error: (error) => {
-          console.error('Error with categories subscription:', error);
-        },
-      }),
-
-      this.categoryRepository.categories$.subscribe({
-        next: async (categories) => {
-          // Skip reactive recalculations during budget loading to prevent
-          // premature calculations with partial/mismatched data
-          if (this.isLoadingBudget) {
-            return;
-          }
-
-          if (categories) {
-            if (categories.length === 0) {
-              this.itemEventsSubject.next([]);
-            } else {
-              await this.recalculateItemEvents(
-                this.headerTypeSubject.value ?? PlannerHeaderType.None,
-              );
-            }
-          }
-        },
-        error: (error) => {
-          console.error('Error with categories subscription:', error);
-        },
-      }),
-
-      this.itemRepository.items$.subscribe({
-        next: async (items) => {
-          // Skip reactive recalculations during budget loading to prevent
-          // premature calculations with partial/mismatched data
-          if (this.isLoadingBudget) {
-            return;
-          }
-
-          if (items) {
-            if (items.length === 0) {
-              this.itemEventsSubject.next([]);
-            } else {
-              await this.recalculateItemEvents(
-                this.headerTypeSubject.value ?? PlannerHeaderType.None,
-              );
-            }
-          }
-        },
-        error: (error) => {
-          console.error('Error with items subscription:', error);
-        },
-      }),
-
-      this.itemChangeRepository.changes$.subscribe({
-        next: async () => {
-          // Skip reactive recalculations during budget loading to prevent
-          // premature calculations with partial/mismatched data
-          if (this.isLoadingBudget) {
-            return;
-          }
-
-          await this.recalculateItemEvents(
-            this.headerTypeSubject.value ?? PlannerHeaderType.None,
-          );
-        },
-        error: (error) => {
-          console.error('Error with changes subscription:', error);
-        },
-      }),
-    ];
-
-    // TODO: Subscribe to history repository
+    // Note: Entity subscriptions for item event calculation are now handled by ItemEventState
+    // Note: Budget permission subscription is now handled by BudgetPermissionState
+    // Note: Header type loading from storage is now handled by HeaderTypeState
   }
 
   /**
@@ -412,10 +313,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   public async setHeaderType(headerType: PlannerHeaderType): Promise<void> {
-    const currentHeaderType = this.headerTypeSubject.value;
-    if (currentHeaderType !== headerType) {
-      await StorageUtils.saveHeaderType(headerType);
-      this.headerTypeSubject.next(headerType);
+    const changed = await this.headerTypeState.setHeaderType(headerType);
+    if (changed) {
       await this.recalculateItemEvents(headerType);
     }
   }
@@ -491,16 +390,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // premature recalculations with partial/mismatched data
       this.isLoadingBudget = true;
 
-      // Cancel any in-flight event calculations to prevent race conditions
-      // when switching budgets rapidly
-      if (this.currentCalculation) {
-        this.currentCalculation.unsubscribe();
-        this.currentCalculation = undefined;
-      }
-
-      // Clear item events for new budget
-      this.itemEventsSubject.next([]);
-      this.selectedItemEventSubject.next(null);
+      // Cancel any in-flight event calculations and clear item events
+      this.itemEventState.cancelCurrentCalculation();
+      this.itemEventState.clearItemEvents();
 
       // CRITICAL: Must set budget FIRST before loading child data
       // If we run these in parallel, child repositories may load data using the OLD budgetId
@@ -518,8 +410,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       this.isLoadingBudget = false;
 
       // After all data is loaded, recalculate events
-      await this.recalculateItemEvents(
-        this.headerTypeSubject.value ?? PlannerHeaderType.None,
+      await this.itemEventState.recalculateItemEvents(
+        this.headerTypeState.getCurrentHeaderType(),
       );
 
       // move into promise.all above when implemented and returns a promise
@@ -1222,7 +1114,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
 
   selectItemEvent(itemEvent: ItemEvent | null): void {
-    this.selectedItemEventSubject.next(itemEvent?.header ? null : itemEvent);
+    this.itemEventState.selectItemEvent(itemEvent);
   }
 
   async payItemEvent(): Promise<void> {
@@ -1231,7 +1123,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       return;
     }
 
-    const itemEvent = this.selectedItemEventSubject.value;
+    const itemEvent = this.itemEventState.getSelectedItemEvent();
 
     try {
       if (!this.budgetId) {
@@ -1296,7 +1188,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     itemId: string,
     position: number,
   ): ItemEvent | null {
-    const events = this.itemEventsSubject.value;
+    const events = this.itemEventState.getCurrentItemEvents();
 
     const itemEvent = events.find((event) => {
       const isHeader = 'header' in event && event.header === true;
@@ -1398,7 +1290,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       return;
     }
 
-    const itemEvent = this.selectedItemEventSubject.value;
+    const itemEvent = this.itemEventState.getSelectedItemEvent();
 
     try {
       if (!itemEvent) {
@@ -1417,7 +1309,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       );
 
       // Clear the selected item event to prevent duplicate operations
-      this.selectedItemEventSubject.next(null);
+      this.itemEventState.clearSelectedItemEvent();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'resolveItemEvent',
@@ -1589,7 +1481,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       await ApiService.getInstance().deleteItemEventAtomic(event);
 
       // Clear the selected item event to prevent duplicate operations
-      this.selectedItemEventSubject.next(null);
+      this.itemEventState.clearSelectedItemEvent();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteItemEvent',
@@ -1873,256 +1765,17 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   /**
    * Recalculates all item events based on current data state.
-   *
-   * Requirements before calculation:
-   * 1. Selected budget must exist
-   * 2. Accounts must have at least 1 record
-   * 3. Categories must have at least 1 record
-   * 4. Items must have at least 1 record
-   * 5. Changes collection must be fully loaded (but can be empty)
-   *
-   * If any of requirements 1-4 are not met, itemEvents will be set to empty array.
-   *
-   * @param headerType - Type of grouping header to use in the planner view
-   * @param forecastYears - Number of years to forecast into the future
+   * Delegates to ItemEventState which handles all calculation logic.
    */
   public recalculateItemEvents(
     headerType: PlannerHeaderType = PlannerHeaderType.PayPeriod,
     forecastYears: number = 5,
   ): Promise<void> {
-    // Class property to track current calculation - add this to your class
-    // private currentCalculation?: Subscription;
-
-    // Cancel any existing calculation in progress
-    if (this.currentCalculation) {
-      this.currentCalculation.unsubscribe();
-      this.currentCalculation = undefined;
-    }
-
-    const processItemEvents = (
-      headerType: PlannerHeaderType,
-      forecastYears: number,
-      resolve: () => void,
-      reject: (error: unknown) => void,
-    ): void => {
-      // The filter operator creates a new Observable that only emits values that pass the predicate
-      // In this case, budget$ will only emit when selectedBudget$ emits a non-null value
-      // If selectedBudget$ emits null, filter prevents that emission from continuing down the stream
-      const budget$ = this.budgetRepository.selectedBudget$.pipe(
-        filter((budget) => budget !== null),
-      );
-
-      // Wait for repositories to load (not null), even if empty
-      // Empty arrays are valid - a budget can have no accounts/categories/items
-      const accounts$ = this.accountRepository.accounts$.pipe(
-        filter((accounts) => accounts !== null),
-      );
-
-      const categories$ = this.categoryRepository.categories$.pipe(
-        filter((categories) => categories !== null),
-      );
-
-      const items$ = this.itemRepository.items$.pipe(
-        filter((items) => items !== null),
-      );
-
-      // Wait for changes to be loaded (not null), similar to other repositories
-      // This ensures we don't calculate with an empty changes array before loadChanges() completes
-      const changes$ = this.itemChangeRepository.changes$.pipe(
-        filter((changes) => changes !== null),
-      );
-
-      // combineLatest creates an Observable that emits an array of the latest values
-      // from all source Observables whenever any source Observable emits
-      // It will not emit until all source Observables have emitted at least once
-      this.currentCalculation = combineLatest([
-        budget$,
-        accounts$,
-        categories$,
-        items$,
-        changes$,
-      ])
-        .pipe(
-          // take(1) to process current state once per call
-          take(1),
-          // timeout operator will error if the source doesn't emit within specified time
-          // The 'with' parameter provides a fallback Observable that will be used if timeout occurs
-          // In this case, we emit null/empty values after 10 seconds
-          timeout({
-            first: 10000, // 10 second timeout
-            with: () => {
-              console.warn('Timeout waiting for collections to load');
-              // of creates an Observable that emits these values then completes
-              return of([null, [], [], [], []]);
-            },
-          }),
-        )
-        .subscribe({
-          // next handler receives the array of latest values from all source Observables
-          // This only runs when we have a complete set of data (or after timeout)
-          next: ([selectedBudget, accounts, categories, items, changes]) => {
-            // Even though our filtered observables ensure data validity,
-            // we double check after timeout just to be safe
-            // Note: Empty arrays are valid - a budget can have no accounts/categories/items
-            if (
-              !selectedBudget ||
-              accounts === null ||
-              accounts === undefined ||
-              categories === null ||
-              categories === undefined ||
-              items === null ||
-              items === undefined
-            ) {
-              this.itemEventsSubject.next([]);
-              this.currentCalculation = undefined;
-              resolve();
-              return;
-            }
-
-            // Validate all data is from the same budget to prevent race conditions
-            // when switching budgets rapidly
-            // Type guard: selectedBudget is guaranteed to be a Budget object here (not null/array)
-            // because we checked it above in the if (!selectedBudget) block
-            const selectedBudgetId = (selectedBudget as Budget).id;
-
-            // Check if any items reference accounts/categories not in the current arrays
-            // This detects mixed data from different budgets
-            const accountIds = new Set(accounts.map((a) => a.id));
-            const categoryIds = new Set(categories.map((c) => c.id));
-
-            const invalidItems = items.filter(
-              (item) => !accountIds.has(item.act) || !categoryIds.has(item.cat),
-            );
-
-            if (invalidItems.length > 0) {
-              console.warn(
-                '[BudgetTrackerService] Skipping event calculation - data mismatch detected:',
-                {
-                  budgetId: selectedBudgetId,
-                  invalidItemCount: invalidItems.length,
-                  invalidItems: invalidItems.map((i) => ({
-                    name: i.nm,
-                    id: i.id,
-                    accountId: i.act,
-                    categoryId: i.cat,
-                    accountExists: accountIds.has(i.act),
-                    categoryExists: categoryIds.has(i.cat),
-                  })),
-                  availableAccountIds: Array.from(accountIds),
-                  availableCategoryIds: Array.from(categoryIds),
-                },
-              );
-
-              // Don't calculate events with mismatched data - keep current events
-              this.currentCalculation = undefined;
-              resolve();
-              return;
-            }
-
-            // console.log('Calculating events with:', {
-            //   itemsCount: items.length,
-            //   categoryCount: categories.length,
-            //   accountsCount: accounts.length,
-            //   changesCount: changes?.length ?? 0,
-            //   headerType,
-            //   forecastYears,
-            // });
-
-            // console.log(`>>> calculating item events with changes:`)
-            // console.log(JSON.stringify(changes, null, 2))
-
-            const events = calculateItemEvents({
-              items,
-              accounts,
-              categories,
-              changes: changes ?? [],
-              settings: {
-                plnHd: headerType,
-              },
-              forecastYears,
-            });
-
-            // Final check: Only emit events if budget hasn't changed during calculation
-            // This prevents race conditions when switching budgets rapidly
-            if (this.budgetId !== selectedBudgetId) {
-              console.warn(
-                'Budget changed during calculation - discarding stale events:',
-                {
-                  calculatedFor: selectedBudgetId,
-                  currentBudget: this.budgetId,
-                },
-              );
-              this.currentCalculation = undefined;
-              resolve();
-              return;
-            }
-
-            // console.log(
-            //   '!!! [REACTIVE] BudgetTrackerService: emitting new events, count:',
-            //   events?.length,
-            // );
-            this.itemEventsSubject.next(events);
-
-            // Update selected item event if one is currently selected
-            const currentSelected = this.selectedItemEventSubject.value;
-            if (currentSelected && events) {
-              const updatedSelected = events.find(
-                (event) =>
-                  !event.header && // Only check ItemEvents, not headers
-                  (event as ItemEvent).item.id === currentSelected.item.id &&
-                  (event as ItemEvent).pos === currentSelected.pos,
-              ) as ItemEvent | undefined;
-              if (updatedSelected) {
-                this.selectedItemEventSubject.next(updatedSelected);
-              }
-            }
-
-            this.currentCalculation = undefined;
-            resolve();
-          },
-          // Error handler catches timeout errors or any other errors in the pipeline
-          error: (error) => {
-            console.error('Error calculating item events:', error);
-            this.itemEventsSubject.next([]);
-            this.currentCalculation = undefined;
-            reject(error);
-          },
-        });
-    };
-
-    return new Promise((resolve, reject) => {
-      this.currentCalculation = this.budgetRepository.selectedBudget$
-        .pipe(take(1))
-        .subscribe({
-          next: (selectedBudget) => {
-            if (!selectedBudget) {
-              // Immediately set item events to empty array and return
-              this.itemEventsSubject.next([]);
-              this.currentCalculation = undefined;
-              resolve();
-              return;
-            }
-
-            // Continue with the normal processing
-            processItemEvents(headerType, forecastYears, resolve, reject);
-          },
-          error: (error) => {
-            console.error('Error checking selected budget:', error);
-            this.itemEventsSubject.next([]);
-            this.currentCalculation = undefined;
-            reject(error);
-          },
-        });
-    });
+    return this.itemEventState.recalculateItemEvents(headerType, forecastYears);
   }
 
   getCurrentItemEvents(): GridItemEvent[] {
-    let currentEvents: GridItemEvent[] = [];
-    // Get the current value synchronously from the BehaviorSubject
-    this.itemEvents$.pipe(take(1)).subscribe((events) => {
-      currentEvents = events;
-    });
-    return currentEvents;
+    return this.itemEventState.getCurrentItemEvents();
   }
 
   /**
@@ -2130,7 +1783,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
 
   async getItemEventsExportData(columns: ColDef[]): Promise<any[]> {
-    const events = this.itemEventsSubject.getValue();
+    const events = this.itemEventState.getCurrentItemEvents();
     const accounts = await firstValueFrom(this.accounts$);
     const selectedBudget = await firstValueFrom(this.selectedBudget$);
 
@@ -2185,9 +1838,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.userId = null;
     this.budgetId = null;
     this.subscriptions.forEach((sub) => sub.unsubscribe());
-    this.headerTypeSubject.complete();
-    this.itemEventsSubject.complete();
-    this.selectedItemEventSubject.complete();
+    this.headerTypeState.dispose();
+    this.itemEventState.dispose();
+    this.budgetPermissionState.dispose();
 
     // Dispose repositories
     this.userRepository.dispose();

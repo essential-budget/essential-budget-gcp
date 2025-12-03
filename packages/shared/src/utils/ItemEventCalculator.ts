@@ -173,7 +173,7 @@ export const calculateItemEvents = ({
   // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
-  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents
+  const totals = accounts.map((act) => ({ id: act.id, nm: act.nm, bal: act.bal })); // Already in cents
   const itemEventsWithHeaders: GridItemEvent[] = [];
   let currentHeader: ItemEventHeader | undefined;
 

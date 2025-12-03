@@ -157,8 +157,12 @@ export const getColumns = (
         return '';
       }
 
-      // If the column's account name doesn't match the row's account name, hide the value
-      if (total.nm !== rowData.item?.account?.nm) {
+      const isSourceAccount = total.nm === rowData.item?.account?.nm;
+      const isTransferDestination =
+        rowData.item?.category?.typ === 'T' && rowData.item?.xfr === total.id;
+
+      // Show balance if this is the source account OR the transfer destination
+      if (!isSourceAccount && !isTransferDestination) {
         return '';
       }
 

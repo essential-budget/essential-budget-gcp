@@ -43,6 +43,7 @@ export const ItemEventSchema = z.object({
   pdOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
   // Running total of balances per account
   totals: z.array(z.object({
+    id: z.string(),
     nm: z.string(),
     bal: z.number(),
   })),
