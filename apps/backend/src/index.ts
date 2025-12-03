@@ -64,16 +64,9 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS.split(',').map((o) =>
 );
 
 // Global middleware (Hono convention: apply in order)
-app.use('*', correlationIdMiddleware); // Add correlation ID
-app.use('*', logger());
-// Compression handled by Cloud Run/Load Balancer in production
-// Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
-// This is actually better for performance as compression at the load balancer level
-// is more efficient than application-level compression
-// app.use('*', compress());
-app.use('*', securityMiddleware);
 
 // Manual CORS middleware (Hono's cors() middleware seems to have issues with Bun)
+// MUST BE FIRST to handle preflight requests immediately
 app.use('*', async (c, next) => {
   const origin = c.req.header('origin');
 
@@ -97,6 +90,15 @@ app.use('*', async (c, next) => {
 
   await next();
 });
+
+app.use('*', correlationIdMiddleware); // Add correlation ID
+app.use('*', logger());
+// Compression handled by Cloud Run/Load Balancer in production
+// Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
+// This is actually better for performance as compression at the load balancer level
+// is more efficient than application-level compression
+// app.use('*', compress());
+app.use('*', securityMiddleware);
 
 // Mount sub-applications (Hono convention: use route() for sub-apps)
 // IMPORTANT: Mount geolocation FIRST before apps with wildcard auth middleware

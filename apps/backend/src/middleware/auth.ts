@@ -209,7 +209,12 @@ export const requireAuth = createMiddleware<{
     pgUserId: string;
   };
 }>(async (c, next) => {
-  try {
+  // Skip auth for OPTIONS requests (CORS preflight)
+  if (c.req.method === 'OPTIONS') {
+    return next();
+  }
+
+  const authHeader = c.req.header('Authorization');
     const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 
     // Set context - DecodedIdToken type preserved
@@ -250,6 +255,12 @@ export const requirePremium = createMiddleware<{
     pgUserId: string;
   };
 }>(async (c, next) => {
+  // Skip auth for OPTIONS requests (CORS preflight)
+  if (c.req.method === 'OPTIONS') {
+    return next();
+  }
+
+  const authHeader = c.req.header('Authorization');
   try {
     const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 

@@ -12,6 +12,11 @@ const usersApp = new Hono<{
 
 // Apply auth middleware to all routes EXCEPT /login
 usersApp.use('*', async (c, next) => {
+  // Skip middleware for OPTIONS requests (CORS preflight)
+  if (c.req.method === 'OPTIONS') {
+    return next();
+  }
+
   // Skip middleware for /login endpoint
   if (c.req.path.endsWith('/login') && c.req.method === 'POST') {
     return next();
