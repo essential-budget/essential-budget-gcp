@@ -12,7 +12,6 @@ import pino, { type Logger as PinoLogger } from 'pino';
 // Log environment immediately to debug startup issues
 console.log('[Logger] Initializing with NODE_ENV:', process.env.NODE_ENV);
 
-const isProduction = process.env.NODE_ENV === 'production';
 const tracingEnabled = process.env.ENABLE_TRACING === 'true';
 
 /**
