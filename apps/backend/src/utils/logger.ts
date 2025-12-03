@@ -9,6 +9,9 @@
  */
 import pino, { type Logger as PinoLogger } from 'pino';
 
+// Log environment immediately to debug startup issues
+console.log('[Logger] Initializing with NODE_ENV:', process.env.NODE_ENV);
+
 const isProduction = process.env.NODE_ENV === 'production';
 const tracingEnabled = process.env.ENABLE_TRACING === 'true';
 
@@ -43,31 +46,17 @@ function formatForGCP(obj: Record<string, unknown>): Record<string, unknown> {
  * Create the base Pino logger with environment-appropriate configuration
  */
 function createBasePinoLogger(): PinoLogger {
-  if (isProduction) {
-    // Production: JSON output with GCP severity formatting
-    return pino({
-      level: tracingEnabled ? 'debug' : 'info',
-      formatters: {
-        level: (label) => ({ severity: gcpSeverityMap[label] || 'INFO' }),
-        log: formatForGCP,
-      },
-      messageKey: 'message',
-      timestamp: () => `,"timestamp":"${new Date().toISOString()}"`,
-    });
-  } else {
-    // Development: Use pino-pretty for readable output
-    return pino({
-      level: tracingEnabled ? 'debug' : 'info',
-      transport: {
-        target: 'pino-pretty',
-        options: {
-          colorize: true,
-          translateTime: 'SYS:HH:MM:ss',
-          ignore: 'pid,hostname',
-        },
-      },
-    });
-  }
+  // Always use JSON logging to prevent 'thread-stream' worker crashes in Bun/Cloud Run
+  // pino-pretty causes issues when bundled or running in restricted environments
+  return pino({
+    level: tracingEnabled ? 'debug' : 'info',
+    formatters: {
+      level: (label) => ({ severity: gcpSeverityMap[label] || 'INFO' }),
+      log: formatForGCP,
+    },
+    messageKey: 'message',
+    timestamp: () => `,"timestamp":"${new Date().toISOString()}"`,
+  });
 }
 
 /**
