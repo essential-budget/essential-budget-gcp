@@ -26,7 +26,8 @@ RUN bun run build
 
 # Build the backend application
 WORKDIR /app/apps/backend
-RUN bun build src/index.ts --target=bun --outdir=dist
+# Explicitly define NODE_ENV='production' to ensure dev-only code (like unsafe auth) is dead-code eliminated
+RUN bun build src/index.ts --target=bun --outdir=dist --define process.env.NODE_ENV="'production'"
 
 # Expose port
 EXPOSE 8000
