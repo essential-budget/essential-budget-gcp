@@ -1,12 +1,12 @@
 /**
- * Transaction History E2E Tests (5 tests)
+ * Transaction History E2E Tests (6 tests)
  *
  * Tests for viewing and navigating resolved transactions.
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { waitForGridToLoad } from '../../utils/test-helpers';
+import { waitForGridToLoad, clickGridRow } from '../../utils/test-helpers';
 
 test.describe('History - View', () => {
   test('should display history page', async ({ authedPage }) => {
@@ -74,5 +74,105 @@ test.describe('History - View', () => {
 
     // Should navigate to reports URL
     await expect(authedPage).toHaveURL(/.*\/reports/, { timeout: 5000 });
+  });
+});
+
+test.describe('History - Undo', () => {
+  test('should enable undo button immediately after resolving event without refresh', async ({
+    authedPage,
+  }) => {
+    // This test validates the fix for the bug where undo was disabled until page refresh
+    // after resolving an event in the planner and navigating to the history tab.
+
+    // Step 1: Navigate to planner
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
+    await authedPage.waitForLoadState('domcontentloaded');
+
+    // Step 2: Wait for planner grid to load
+    const plannerGrid = authedPage.locator('.ag-root-wrapper').first();
+    await expect(plannerGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(plannerGrid);
+
+    // Step 3: Find a scheduled (non-header) row in the planner grid
+    // Header rows have class 'header-row', regular item events don't
+    const itemRow = authedPage
+      .locator('.ag-row:not(.header-row)')
+      .filter({ hasNot: authedPage.locator('.ag-group-row') })
+      .first();
+
+    const hasItemRow = await itemRow.isVisible({ timeout: 5000 }).catch(() => false);
+    if (!hasItemRow) {
+      // Skip test if no scheduled events exist (test data may not have any)
+      test.skip();
+      return;
+    }
+
+    // Step 4: Select the row by clicking on it
+    await clickGridRow(itemRow);
+
+    // Step 5: Verify the row is selected (should have ag-row-selected class)
+    await expect(itemRow).toHaveClass(/ag-row-selected/, { timeout: 3000 });
+
+    // Step 6: Find and click the Resolve button in the toolbar
+    // The resolve button should be enabled when a row is selected
+    const resolveButton = authedPage.locator(
+      'ion-button[aria-label="Resolve"], ion-button:has-text("Resolve")'
+    ).first();
+
+    const resolveVisible = await resolveButton.isVisible({ timeout: 3000 }).catch(() => false);
+    if (!resolveVisible) {
+      // Resolve button not visible, skip test
+      test.skip();
+      return;
+    }
+
+    // Wait for resolve button to be enabled
+    await expect(resolveButton).toBeEnabled({ timeout: 3000 });
+
+    // Step 7: Listen for the resolve API response before clicking
+    const resolvePromise = authedPage.waitForResponse(
+      (response) =>
+        response.url().includes('/api/') &&
+        response.url().includes('resolve') &&
+        response.request().method() === 'POST' &&
+        response.status() >= 200 &&
+        response.status() < 300,
+      { timeout: 10000 }
+    );
+
+    // Click resolve button
+    await resolveButton.dispatchEvent('click');
+
+    // Wait for resolve to complete
+    await resolvePromise;
+
+    // Brief wait for SSE to update state
+    await authedPage.waitForTimeout(500);
+
+    // Step 8: Navigate to history tab WITHOUT refreshing the page
+    await authedPage.locator('ion-tab-button[tab="history"]').click();
+    await expect(authedPage).toHaveURL(/.*\/history/, { timeout: 5000 });
+
+    // Step 9: Wait for history grid to load
+    const historyGrid = authedPage.locator('.ag-root-wrapper').first();
+    await expect(historyGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(historyGrid);
+
+    // Step 10: Select the first row in history (most recent resolved event)
+    const historyRow = authedPage.locator('.ag-row').first();
+    await expect(historyRow).toBeVisible({ timeout: 5000 });
+    await clickGridRow(historyRow);
+
+    // Step 11: Verify the row is selected
+    await expect(historyRow).toHaveClass(/ag-row-selected/, { timeout: 3000 });
+
+    // Step 12: Assert that the Undo button is ENABLED (this is the key assertion)
+    // Before the fix, this would fail because undo was disabled until page refresh
+    const undoButton = authedPage.locator(
+      'ion-button[aria-label="Undo"], ion-button:has-text("Undo")'
+    ).first();
+
+    await expect(undoButton).toBeVisible({ timeout: 5000 });
+    await expect(undoButton).toBeEnabled({ timeout: 5000 });
   });
 });
