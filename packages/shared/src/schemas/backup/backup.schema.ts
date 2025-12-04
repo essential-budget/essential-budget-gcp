@@ -44,12 +44,6 @@ import {
 // Re-export budget type alias
 export type ValidatedBackupBudget = ValidatedBackupData['budget'];
 
-// Re-export custom icon types for backup consumers
-export type {
-  CustomIconBackup as ValidatedBackupCustomIcon,
-  CustomIconCategoryBackup as ValidatedBackupCustomIconCategory,
-} from '../budget-tracker/custom-icon.schema';
-
 // =============================================================================
 // Validation Functions
 // =============================================================================

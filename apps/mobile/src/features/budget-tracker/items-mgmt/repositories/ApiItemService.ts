@@ -74,12 +74,11 @@ export class ApiItemService implements ItemService {
     }
   }
 
-  selectItem(itemId: string | null): void {
+  async selectItem(itemId: string | null): Promise<void> {
     if (itemId) {
-      firstValueFrom(this.items$).then((items) => {
-        const item = items?.find((i) => i.id === itemId) || null;
-        this.apiService.selectItem(item);
-      });
+      const items = await firstValueFrom(this.items$);
+      const item = items?.find((i) => i.id === itemId) || null;
+      this.apiService.selectItem(item);
     } else {
       this.apiService.selectItem(null);
     }

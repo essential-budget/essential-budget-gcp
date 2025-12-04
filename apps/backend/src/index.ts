@@ -37,7 +37,6 @@ import errorsApp from './routes/errors';
 // Import placeholder apps (to be implemented)
 // import { pricesRoutes } from './routes/prices';
 // import { ocrRoutes } from './routes/ocr';
-import customIconsApp from './routes/custom-icons';
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -117,7 +116,6 @@ app.route('/api', itemEventsApp); // Routes are /api/budgets/:budgetId/item-even
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 app.route('/api', bulkResolutionApp); // Routes are /api/budgets/bulk-resolve-transactions
-app.route('/api', customIconsApp); // Routes are /api/budgets/:budgetId/custom-icons
 
 // Mount SSE for real-time updates
 app.route('/api/sse', sseApp); // Routes are /api/sse/events

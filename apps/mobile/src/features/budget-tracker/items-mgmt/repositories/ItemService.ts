@@ -80,7 +80,7 @@ export interface ItemService extends Repository<Item> {
    * Selects an item
    * @param itemId Item ID to select
    */
-  selectItem(itemId: string | null): void;
+  selectItem(itemId: string | null): Promise<void>;
 
   /**
    * Reorders items

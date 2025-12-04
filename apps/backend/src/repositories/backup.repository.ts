@@ -22,7 +22,6 @@ import {
   createAccountRepository,
   createCategoryRepository,
   createItemRepository,
-  createCustomIconRepository,
 } from './index';
 
 /**
@@ -37,33 +36,6 @@ interface ImportResult {
   itemCount: number;
   accountCount: number;
   categoryCount: number;
-  customIconCount: number;
-  customIconCategoryCount: number;
-}
-
-/**
- * Row type for icon_categories table (not yet in generated types)
- */
-interface IconCategoryRow {
-  id: number;
-  name: string;
-  sort_order: number;
-  budget_id: string | null;
-  is_system: boolean;
-}
-
-/**
- * Row type for budget_custom_icons with joined category name
- */
-interface CustomIconWithCategoryRow {
-  id: string;
-  budget_id: string;
-  icon_key: string;
-  svg_content: string;
-  name: string;
-  is_ai_generated: boolean | null;
-  icon_category_id: number | null;
-  icon_category: string | null; // From JOIN with icon_categories
 }
 
 /**
@@ -102,7 +74,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     }
 
     // Fetch all related data in parallel
-    const [accounts, categories, items, schedules, monthlyDates, weekdays, customIcons, customIconCategories] =
+    const [accounts, categories, items, schedules, monthlyDates, weekdays] =
       await Promise.all([
         this.sqlClient<AccountRow[]>`
         SELECT * FROM accounts
@@ -141,19 +113,6 @@ export class BackupRepository extends BaseRepository<unknown> {
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY sw.schedule_id, sw.day_of_week
-      `,
-        // Get custom icons for this budget (use view which includes category name from join)
-        this.sqlClient<CustomIconWithCategoryRow[]>`
-        SELECT * FROM v_budget_custom_icons
-        WHERE budget_id = ${budgetId}
-        ORDER BY icon_key
-      `,
-        // Get custom icon categories for this budget (non-system categories only)
-        this.sqlClient<IconCategoryRow[]>`
-        SELECT * FROM icon_categories
-        WHERE budget_id = ${budgetId}
-          AND is_system = FALSE
-        ORDER BY sort_order, name
       `,
       ]);
 
@@ -303,23 +262,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           sch: itemSchedules, // Include actual schedule data
         };
       }),
-      // Include custom icons if any exist
-      ...(customIcons.length > 0 && {
-        customIcons: customIcons.map((icon) => ({
-          key: icon.icon_key,
-          nm: icon.name,
-          svg: icon.svg_content,
-          ai: icon.is_ai_generated ?? false,
-          cat: icon.icon_category ?? null,
-        })),
-      }),
-      // Include custom icon categories if any exist (user-created only, not system)
-      ...(customIconCategories.length > 0 && {
-        customIconCategories: customIconCategories.map((cat) => ({
-          nm: cat.name,
-          sort: cat.sort_order,
-        })),
-      }),
     };
 
     return backupData;
@@ -359,13 +301,12 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Budget repository sends events (for budgets grid to show new budget)
       const budgetRepo = createBudgetRepository(txOptions);
 
-      // Suppress events for accounts, categories, items, and custom icons during bulk restore
+      // Suppress events for accounts, categories, and items during bulk restore
       // Frontend will fetch these when user selects the budget
       const suppressedOptions = { ...txOptions, suppressEvents: true };
       const accountRepo = createAccountRepository(suppressedOptions);
       const categoryRepo = createCategoryRepository(suppressedOptions);
       const itemRepo = createItemRepository(suppressedOptions);
-      const customIconRepo = createCustomIconRepository(suppressedOptions);
 
       // Create the budget (sort order automatically managed by database trigger)
       const budget = await budgetRepo.create(userId, {
@@ -638,100 +579,11 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
       }
 
-      // Import custom icon categories if present in backup (must be before icons)
-      let customIconCategoryCount = 0;
-      if (
-        validatedData.customIconCategories &&
-        validatedData.customIconCategories.length > 0
-      ) {
-        console.log(
-          `[RESTORE] Creating ${validatedData.customIconCategories.length} custom icon categories for budget ${budgetId}`,
-        );
-
-        for (const catData of validatedData.customIconCategories) {
-          try {
-            // Check if category name already exists for this budget
-            const [existing] = await tx<Array<{ id: number }>>`
-              SELECT id FROM icon_categories
-              WHERE budget_id = ${budgetId} AND name = ${catData.nm}
-            `;
-
-            if (!existing) {
-              await tx`
-                INSERT INTO icon_categories (name, sort_order, budget_id, is_system)
-                VALUES (${catData.nm}, ${catData.sort}, ${budgetId}, FALSE)
-              `;
-              customIconCategoryCount++;
-              console.log(
-                `[RESTORE] Created custom icon category "${catData.nm}"`,
-              );
-            } else {
-              console.log(
-                `[RESTORE] Custom icon category "${catData.nm}" already exists, skipping`,
-              );
-            }
-          } catch (catError) {
-            console.error(
-              `[RESTORE] Failed to create custom icon category "${catData.nm}":`,
-              catError,
-            );
-            // Continue with other categories - don't fail entire restore
-          }
-        }
-
-        console.log(
-          `[RESTORE] Custom icon category creation complete. Created ${customIconCategoryCount} categories.`,
-        );
-      }
-
-      // Import custom icons if present in backup
-      let customIconCount = 0;
-      if (validatedData.customIcons && validatedData.customIcons.length > 0) {
-        console.log(
-          `[RESTORE] Creating ${validatedData.customIcons.length} custom icons for budget ${budgetId}`,
-        );
-
-        for (const iconData of validatedData.customIcons) {
-          try {
-            // Check if key already exists (shouldn't happen for new budget, but be safe)
-            const existingKey = await customIconRepo.keyExists(budgetId, iconData.key);
-            const iconKey = existingKey
-              ? await customIconRepo.generateUniqueKey(budgetId, iconData.nm)
-              : iconData.key;
-
-            await customIconRepo.create(budgetId, {
-              key: iconKey,
-              nm: iconData.nm,
-              svg: iconData.svg,
-              ai: iconData.ai ?? false,
-              cat: iconData.cat ?? null,
-            });
-
-            customIconCount++;
-            console.log(
-              `[RESTORE] Created custom icon "${iconData.nm}" (key: ${iconKey})`,
-            );
-          } catch (iconError) {
-            console.error(
-              `[RESTORE] Failed to create custom icon "${iconData.nm}":`,
-              iconError,
-            );
-            // Continue with other icons - don't fail entire restore for one bad icon
-          }
-        }
-
-        console.log(
-          `[RESTORE] Custom icon creation complete. Created ${customIconCount} icons.`,
-        );
-      }
-
       return {
         budgetId,
         itemCount,
         accountCount: actualAccountCount,
         categoryCount: actualCategoryCount,
-        customIconCount,
-        customIconCategoryCount,
       };
     });
   }

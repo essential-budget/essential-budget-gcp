@@ -9,12 +9,7 @@ import {
   IonSelectOption,
   useIonToast,
 } from '@ionic/react';
-import {
-  Category,
-  isCustomIconReference,
-  extractCustomIconKey,
-  createCustomIconReference,
-} from '@my-eb-app/shared/types/budget-tracker';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
@@ -25,7 +20,6 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import CategoryDeleteConfirmDialog from './CategoryDeleteConfirmDialog';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-import { AIIconGeneratorDialog } from '@/core/components/AIIconGeneratorDialog';
 import { useCategoryForm } from '../hooks/useCategoryForm';
 
 interface CategoryEditModalProps {
@@ -36,7 +30,6 @@ interface CategoryEditModalProps {
   category?: Category;
   parentCategory?: Category;
   isSaving: boolean;
-  budgetId: string;
 }
 
 // Category type options
@@ -54,10 +47,9 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   category,
   parentCategory,
   isSaving,
-  budgetId,
 }) => {
   const [presentToast] = useIonToast();
-  const { budgetTrackerService, canAccessPremiumFeatures } = useApp();
+  const { budgetTrackerService } = useApp();
   const { isReadOnly } = useBudgetPermission();
 
   // Subscribe to categories
@@ -94,8 +86,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
-  const [showAIIconGenerator, setShowAIIconGenerator] = useState(false);
-  const [iconRefreshKey, setIconRefreshKey] = useState(0);
 
   // Refs
   const nameInputRef = useRef<HTMLIonInputElement>(null);
@@ -319,33 +309,15 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         <IonItem>
           <IconPicker
             label="Category Icon"
-            selectedIcon={
-              !formData.icn || !isCustomIconReference(formData.icn)
-                ? BudgetIcons.find((icon) => icon.icon === formData.icn)
-                : undefined
-            }
-            selectedCustomIconKey={
-              formData.icn && isCustomIconReference(formData.icn)
-                ? extractCustomIconKey(formData.icn) ?? undefined
-                : undefined
-            }
+            selectedIcon={BudgetIcons.find((icon) => icon.icon === formData.icn)}
             color={formData.clr || 'black'}
             backgroundColor={formData.bg || 'white'}
-            budgetId={budgetId}
-            refreshKey={iconRefreshKey}
             onIconChange={(icon) =>
               setFormData((prev) => ({
                 ...prev,
                 icn: icon.icon as BudgetingIcons,
               }))
             }
-            onCustomIconChange={(iconKey) =>
-              setFormData((prev) => ({
-                ...prev,
-                icn: createCustomIconReference(iconKey) as unknown as BudgetingIcons,
-              }))
-            }
-            onOpenAIGenerator={() => setShowAIIconGenerator(true)}
             disabled={isSaving || isReadOnly}
           />
         </IonItem>
@@ -393,26 +365,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           onClose={handleDeleteConfirmDialogClose}
           onConfirm={handleDeleteConfirm}
           category={category}
-        />
-      )}
-
-      {/* AI Icon Generator Dialog */}
-      {showAIIconGenerator && budgetId && (
-        <AIIconGeneratorDialog
-          isOpen={showAIIconGenerator}
-          onClose={() => setShowAIIconGenerator(false)}
-          budgetId={budgetId}
-          previewColor={formData.clr || 'white'}
-          previewBackgroundColor={formData.bg || 'navy'}
-          hasIntegratedAI={canAccessPremiumFeatures}
-          onIconCreated={(iconKey: string) => {
-            setFormData((prev) => ({
-              ...prev,
-              icn: createCustomIconReference(iconKey) as unknown as BudgetingIcons,
-            }));
-            setIconRefreshKey((prev) => prev + 1);
-            setShowAIIconGenerator(false);
-          }}
         />
       )}
     </StandardModalLayout>

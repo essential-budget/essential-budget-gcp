@@ -418,7 +418,6 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       itemCount: importResult.itemCount,
       accountCount: importResult.accountCount,
       categoryCount: importResult.categoryCount,
-      customIconCount: importResult.customIconCount,
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });

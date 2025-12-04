@@ -87,19 +87,17 @@ test.describe('Items - Create', () => {
     }
 
     // Switch to One-Time frequency to avoid date selection requirement
+    // The schedule section may be collapsed - scroll to make it visible
     const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
+    await oneTimeTab.scrollIntoViewIfNeeded();
     if (await oneTimeTab.isVisible({ timeout: 2000 })) {
       await oneTimeTab.click();
       // Brief wait for segment switch to take effect
       await modal.page().waitForTimeout(300);
     }
 
-    // Wait for Save button to be enabled before clicking
-    const saveButton = modal.locator('ion-button[aria-label="Save"]');
-    await expect(saveButton).toBeEnabled({ timeout: 5000 });
-
-    // Save
-    await saveButton.click();
+    // Save using helper that handles Ionic shadow DOM pointer interception
+    await clickSaveButton(modal);
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });

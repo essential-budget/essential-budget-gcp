@@ -12,7 +12,6 @@ import type {
   Account,
   Category,
   HistoryItem,
-  CustomIcon,
 } from '@my-eb-app/shared/types/budget-tracker';
 
 // Import Subscription from backend repository
@@ -35,7 +34,6 @@ export interface BaseChangeEvent {
     | 'item'
     | 'item-event'
     | 'history'
-    | 'custom-icon'
     | 'bulk'
     | 'composite';
   operation: 'created' | 'updated' | 'deleted';
@@ -115,16 +113,6 @@ export interface HistoryChangeEvent extends BaseChangeEvent {
   entityId: string;
   budgetId: string;
   data: HistoryItem;
-}
-
-/**
- * Custom icon change event
- */
-export interface CustomIconChangeEvent extends BaseChangeEvent {
-  eventType: 'custom-icon';
-  entityId: string;
-  budgetId: string;
-  data: CustomIcon | null;
 }
 
 /**
@@ -228,7 +216,6 @@ export type DataChangeEvent =
   | ItemChangeEvent
   | ItemEventChangeEvent
   | HistoryChangeEvent
-  | CustomIconChangeEvent
   | BulkChangeEvent
   | CompositeChangeEvent;
 
@@ -275,12 +262,6 @@ export function isHistoryChangeEvent(
   event: DataChangeEvent,
 ): event is HistoryChangeEvent {
   return event.eventType === 'history';
-}
-
-export function isCustomIconChangeEvent(
-  event: DataChangeEvent,
-): event is CustomIconChangeEvent {
-  return event.eventType === 'custom-icon';
 }
 
 export function isBulkChangeEvent(
@@ -495,40 +476,6 @@ export function createCategoryEvent(
     budgetId,
     data,
   } as DataChangeEvent;
-}
-
-/**
- * Helper function to create a custom icon change event
- */
-export function createCustomIconEvent(
-  action: 'create' | 'update' | 'delete',
-  userId: string,
-  budgetId: string,
-  iconId: string,
-  data: CustomIcon | null,
-  correlationId?: string,
-  sharedUserIds?: string[],
-): CustomIconChangeEvent {
-  const operation: BaseChangeEvent['operation'] =
-    action === 'create'
-      ? 'created'
-      : action === 'update'
-      ? 'updated'
-      : 'deleted';
-
-  return {
-    ...createBaseEvent(
-      'custom-icon',
-      operation,
-      userId,
-      sharedUserIds,
-      correlationId,
-    ),
-    eventType: 'custom-icon',
-    entityId: iconId,
-    budgetId,
-    data,
-  };
 }
 
 /**

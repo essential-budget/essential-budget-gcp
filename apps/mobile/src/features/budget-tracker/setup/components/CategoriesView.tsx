@@ -1,9 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import {
-  Category,
-  isCustomIconReference,
-  extractCustomIconKey,
-} from '@my-eb-app/shared/types/budget-tracker';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoriesToolbar, {
   CategoriesToolbarRef,
 } from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
@@ -15,7 +11,6 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-import { useCustomIcons } from '@/features/budget-tracker/hooks/useCustomIcons';
 
 const MAX_CATEGORY_LEVEL = 2;
 
@@ -37,18 +32,11 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const [isReordering, setIsReordering] = useState(false);
   const toolbarRef = useRef<CategoriesToolbarRef>(null);
 
-  // Get budget ID from categories for custom icons
-  const budgetId = categories?.[0]?.bgt || selectedCategory?.bgt;
-  const { icons: customIcons, refresh: refreshCustomIcons } = useCustomIcons(budgetId);
-
   useEffect(() => {
     const subscriptions = [
       budgetTrackerService.categories$.subscribe({
         next: (newCategories) => {
           setCategories(newCategories);
-          // Refresh custom icons when categories change in case new custom icons were added
-          // This ensures custom icon SVGs are available for display
-          refreshCustomIcons();
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -60,7 +48,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     ];
 
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
-  }, [budgetTrackerService, refreshCustomIcons]);
+  }, [budgetTrackerService]);
 
   // Function to get children for a category - ensure they're sorted
   const getChildren = useCallback((category: Category) => {
@@ -106,16 +94,6 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   };
 
   const mapCategory = useCallback((c: Category): TreeItem => {
-    // Check if this category uses a custom icon
-    let customIconSvg: string | undefined;
-    if (c.icn && isCustomIconReference(c.icn)) {
-      const iconKey = extractCustomIconKey(c.icn);
-      if (iconKey) {
-        const customIcon = customIcons.find((icon) => icon.key === iconKey);
-        customIconSvg = customIcon?.svg;
-      }
-    }
-
     return {
       id: c.id,
       text: c.nm,
@@ -123,10 +101,9 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       icon: c.icn,
       iconColor: c.clr,
       iconBackgroundColor: c.bg,
-      customIconSvg,
       children: c.children?.map((child) => mapCategory(child)) ?? [],
     };
-  }, [customIcons]);
+  }, []);
 
   // Memoize tree items to prevent creating new objects on every render
   const treeItems = useMemo(() => {

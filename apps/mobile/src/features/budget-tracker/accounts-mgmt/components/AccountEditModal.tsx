@@ -7,12 +7,7 @@ import {
   IonIcon,
   useIonToast,
 } from '@ionic/react';
-import {
-  Account,
-  isCustomIconReference,
-  extractCustomIconKey,
-  createCustomIconReference,
-} from '@my-eb-app/shared/types/budget-tracker';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
@@ -25,7 +20,6 @@ import FieldLabel from '@/core/components/FieldLabel';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
-import { AIIconGeneratorDialog } from '@/core/components/AIIconGeneratorDialog';
 import { useAccountForm } from '../hooks/useAccountForm';
 
 interface AccountFormProps {
@@ -46,7 +40,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   isSaving,
 }) => {
   const [presentToast] = useIonToast();
-  const { currency, budgetTrackerService, selectedBudget, canAccessPremiumFeatures } = useApp();
+  const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
 
   // Subscribe to accounts for duplicate checking and sort calculation
@@ -81,8 +75,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
-  const [showAIIconGenerator, setShowAIIconGenerator] = useState(false);
-  const [iconRefreshKey, setIconRefreshKey] = useState(0);
 
   // Refs
   const nameInputRef = useRef<HTMLIonInputElement>(null);
@@ -266,33 +258,15 @@ const AccountForm: React.FC<AccountFormProps> = ({
         <IonItem>
           <IconPicker
             label="Account Icon"
-            selectedIcon={
-              !formData.icn || !isCustomIconReference(formData.icn)
-                ? BudgetIcons.find((icon) => icon.icon === formData.icn)
-                : undefined
-            }
-            selectedCustomIconKey={
-              formData.icn && isCustomIconReference(formData.icn)
-                ? extractCustomIconKey(formData.icn) ?? undefined
-                : undefined
-            }
+            selectedIcon={BudgetIcons.find((icon) => icon.icon === formData.icn)}
             color={formData.clr}
             backgroundColor={formData.bg}
-            budgetId={selectedBudget?.id || ''}
-            refreshKey={iconRefreshKey}
             onIconChange={(icon) =>
               setFormData((prev) => ({
                 ...prev,
                 icn: icon.icon as BudgetingIcons,
               }))
             }
-            onCustomIconChange={(iconKey) =>
-              setFormData((prev) => ({
-                ...prev,
-                icn: createCustomIconReference(iconKey) as unknown as BudgetingIcons,
-              }))
-            }
-            onOpenAIGenerator={() => setShowAIIconGenerator(true)}
             disabled={isSaving || isReadOnly}
           />
         </IonItem>
@@ -340,26 +314,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
           onClose={handleDeleteConfirmDialogClose}
           onConfirm={handleDeleteConfirm}
           account={account}
-        />
-      )}
-
-      {/* AI Icon Generator Dialog */}
-      {showAIIconGenerator && selectedBudget?.id && (
-        <AIIconGeneratorDialog
-          isOpen={showAIIconGenerator}
-          onClose={() => setShowAIIconGenerator(false)}
-          budgetId={selectedBudget.id}
-          previewColor={formData.clr || 'white'}
-          previewBackgroundColor={formData.bg || 'navy'}
-          hasIntegratedAI={canAccessPremiumFeatures}
-          onIconCreated={(iconKey: string) => {
-            setFormData((prev) => ({
-              ...prev,
-              icn: createCustomIconReference(iconKey) as unknown as BudgetingIcons,
-            }));
-            setIconRefreshKey((prev) => prev + 1);
-            setShowAIIconGenerator(false);
-          }}
         />
       )}
     </StandardModalLayout>

@@ -10,10 +10,6 @@
 
 import { z } from 'zod';
 import { iconEnumValues, currencyCodeSchema } from '../validation-helpers';
-import {
-  CustomIconBackupSchema,
-  CustomIconCategoryBackupSchema,
-} from '../budget-tracker/custom-icon.schema';
 import { normalizeAIResponse } from './normalize';
 
 // =============================================================================
@@ -184,23 +180,6 @@ export const baseBackupItemSchema = z
   .strip();
 
 // =============================================================================
-// Raw Custom Icon Schemas (for JSON Schema generation - no transforms)
-// =============================================================================
-
-const rawCustomIconBackupSchema = z.object({
-  key: z.string().min(1).max(50),
-  nm: z.string().min(1).max(100),
-  svg: z.string().min(1).max(51200),
-  ai: z.boolean().default(false),
-  cat: z.string().max(50).nullable().optional(),
-});
-
-const rawCustomIconCategoryBackupSchema = z.object({
-  nm: z.string().min(1).max(50),
-  sort: z.number().int().min(0).max(10000).default(0),
-});
-
-// =============================================================================
 // Main Data Schemas
 // =============================================================================
 
@@ -218,8 +197,6 @@ export const aiBudgetDataRawSchema = z
     accounts: z.array(baseAccountSchema).min(1),
     categories: z.array(baseCategorySchema).min(1),
     items: z.array(baseItemSchema),
-    customIcons: z.array(rawCustomIconBackupSchema).optional(),
-    customIconCategories: z.array(rawCustomIconCategoryBackupSchema).optional(),
   })
   .strip();
 
@@ -236,7 +213,6 @@ export const baseBudgetDataSchema = z.preprocess(
 /**
  * Raw backup data schema - supports both recurring and one-time schedules.
  * Use for backup/restore where users may have one-time items.
- * Uses the original CustomIconBackupSchema (with transforms) for validation.
  */
 export const baseBackupDataSchema = z
   .object({
@@ -246,8 +222,6 @@ export const baseBackupDataSchema = z
     accounts: z.array(baseAccountSchema).min(1),
     categories: z.array(baseCategorySchema).min(1),
     items: z.array(baseBackupItemSchema),
-    customIcons: z.array(CustomIconBackupSchema).optional(),
-    customIconCategories: z.array(CustomIconCategoryBackupSchema).optional(),
   })
   .strip();
 

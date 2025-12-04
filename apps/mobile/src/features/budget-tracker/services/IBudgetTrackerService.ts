@@ -94,7 +94,7 @@ export interface IBudgetTrackerService {
   updateCategories(categories: Category[]): Promise<void>;
 
   // Item Operations
-  selectItem(itemId: string | null): void;
+  selectItem(itemId: string | null): Promise<void>;
   saveItem(item: Item, select?: boolean): Promise<void>;
   deleteItem(itemId: string): Promise<void>;
   reorderItems(itemId: string, newPosition: number): Promise<void>;

@@ -10,8 +10,6 @@ export interface TreeItem {
   icon?: string;
   iconColor?: string;
   iconBackgroundColor?: string;
-  /** SVG content for custom icons (when icon starts with "custom:") */
-  customIconSvg?: string;
 }
 
 export interface FlattenedItem extends TreeItem {

@@ -116,11 +116,11 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
     }
   };
 
-  const handleSelect = (item: Item | null) => {
+  const handleSelect = async (item: Item | null) => {
     if (item) {
-      budgetTrackerService.selectItem(item.id);
+      await budgetTrackerService.selectItem(item.id);
     } else {
-      budgetTrackerService.selectItem(null);
+      await budgetTrackerService.selectItem(null);
     }
   };
 

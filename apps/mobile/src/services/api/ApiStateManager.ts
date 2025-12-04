@@ -72,8 +72,6 @@ export class ApiStateManager {
   private historyItemsRemovedSubject = new Subject<string[]>();
   // Signal for when new history items are added (for incremental updates without API call)
   private historyItemsAddedSubject = new Subject<HistoryItem[]>();
-  // Signal for when custom icons should refresh (from SSE events)
-  private customIconRefreshTriggerSubject = new BehaviorSubject<number>(0);
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -95,8 +93,6 @@ export class ApiStateManager {
     this.historyItemsRemovedSubject.asObservable();
   public readonly historyItemsAdded$ =
     this.historyItemsAddedSubject.asObservable();
-  public readonly customIconRefreshTrigger$ =
-    this.customIconRefreshTriggerSubject.asObservable();
 
   // ============= SAFETY GUARDS =============
 
@@ -245,12 +241,6 @@ export class ApiStateManager {
     this.historyItemsAddedSubject.next(items);
   }
 
-  triggerCustomIconRefresh(): void {
-    this.customIconRefreshTriggerSubject.next(
-      this.customIconRefreshTriggerSubject.value + 1,
-    );
-  }
-
   // ============= DATA MANAGEMENT =============
 
   /**
@@ -289,7 +279,6 @@ export class ApiStateManager {
     this.historyRefreshTriggerSubject.complete();
     this.historyItemsRemovedSubject.complete();
     this.historyItemsAddedSubject.complete();
-    this.customIconRefreshTriggerSubject.complete();
   }
 
   // ============= DATE CONVERSION UTILITY =============
@@ -355,10 +344,6 @@ export class ApiStateManager {
     dataSyncSSE.subscribe('item', this.handleItemUpdate.bind(this));
     dataSyncSSE.subscribe('item-event', this.handleItemEventUpdate.bind(this));
     dataSyncSSE.subscribe('history', this.handleHistoryUpdate.bind(this));
-    dataSyncSSE.subscribe(
-      'custom-icon',
-      this.handleCustomIconUpdate.bind(this),
-    );
     dataSyncSSE.subscribe('bulk', this.handleBulkUpdate.bind(this));
     dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
     console.log(
@@ -884,39 +869,6 @@ export class ApiStateManager {
     // Increment the trigger to signal that the history grid should refresh
     this.historyRefreshTriggerSubject.next(
       this.historyRefreshTriggerSubject.value + 1,
-    );
-  }
-
-  private handleCustomIconUpdate(event: {
-    budgetId?: string;
-    timestamp?: string;
-    operation: string;
-    entityId: string;
-  }): void {
-    console.log('[SSE] Custom icon event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      entityId: event.entityId,
-      timestamp: event.timestamp,
-    });
-
-    // CRITICAL: Ignore events for non-selected budgets
-    if (event.budgetId !== this._budgetId) {
-      console.log('[SSE] Ignoring custom-icon event - different budget');
-      return;
-    }
-
-    // Ignore events during refresh
-    if (this._isRefreshing) {
-      console.log('[SSE] Ignoring event - currently refreshing');
-      return;
-    }
-
-    // Increment the trigger to signal that custom icons should refresh
-    // The useCustomIcons hook subscribes to this and calls refresh()
-    this.customIconRefreshTriggerSubject.next(
-      this.customIconRefreshTriggerSubject.value + 1,
     );
   }
 

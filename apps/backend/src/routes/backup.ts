@@ -103,8 +103,7 @@ app.post('/budget', async (c) => {
     );
 
     // Log the import action
-    const iconDetails = result.customIconCount > 0 ? `, ${result.customIconCount} custom icons` : '';
-    const details = `Imported budget: ${newBudgetName} with ${result.accountCount} accounts, ${result.categoryCount} categories, ${result.itemCount} items${iconDetails}`;
+    const details = `Imported budget: ${newBudgetName} with ${result.accountCount} accounts, ${result.categoryCount} categories, ${result.itemCount} items`;
     await backupRepo.logAuditEvent(
       userId,
       'budget_import',
@@ -119,7 +118,6 @@ app.post('/budget', async (c) => {
       itemCount: result.itemCount,
       accountCount: result.accountCount,
       categoryCount: result.categoryCount,
-      customIconCount: result.customIconCount,
     });
   } catch (error) {
     console.error('Error importing budget:', error);

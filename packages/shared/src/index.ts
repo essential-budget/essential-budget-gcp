@@ -103,28 +103,6 @@ export {
   type ShareErrorResponse,
 } from './schemas/budget-tracker/budget-sharing.schema';
 
-export {
-  CustomIconBaseSchema,
-  CustomIconSchema,
-  CreateCustomIconSchema,
-  UpdateCustomIconSchema,
-  AIIconGenerateRequestSchema,
-  AIIconGenerateResponseSchema,
-  CustomIconBackupSchema,
-  type CustomIconBase,
-  type CustomIcon,
-  type CreateCustomIcon,
-  type UpdateCustomIcon,
-  type AIIconGenerateRequest,
-  type AIIconGenerateResponse,
-  type CustomIconBackup,
-  isCustomIconReference,
-  extractCustomIconKey,
-  createCustomIconReference,
-  generateIconKey,
-  CUSTOM_ICON_LIMITS,
-} from './schemas/budget-tracker/custom-icon.schema';
-
 // Constants
 export * from './constants';
 
