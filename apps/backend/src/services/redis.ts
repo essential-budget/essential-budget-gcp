@@ -66,6 +66,74 @@ export class RedisService {
     }
   }
 
+  /**
+   * Check if Redis is healthy (can respond to ping)
+   */
+  public async isHealthy(): Promise<boolean> {
+    try {
+      const result = await this.publisher.ping();
+      return result === 'PONG';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Get Redis status information
+   */
+  public isInitialized(): boolean {
+    return this.initialized;
+  }
+
+  /**
+   * Get Redis memory statistics
+   */
+  public async getMemoryStats(): Promise<{
+    usedMemory: string;
+    usedMemoryBytes: number;
+    maxMemory: string;
+    maxMemoryBytes: number;
+    availableMemory: string;
+    availableMemoryBytes: number;
+    usagePercent: number;
+  }> {
+    if (!this.initialized) await this.initialize();
+
+    const info = await this.publisher.info('memory');
+
+    // Parse INFO memory output
+    const parseBytes = (key: string): number => {
+      const match = info.match(new RegExp(`${key}:(\\d+)`));
+      return match ? parseInt(match[1], 10) : 0;
+    };
+
+    const formatBytes = (bytes: number): string => {
+      if (bytes === 0) return '0 B';
+      const mb = bytes / 1024 / 1024;
+      if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+      return `${mb.toFixed(1)} MB`;
+    };
+
+    const usedMemoryBytes = parseBytes('used_memory');
+    const maxMemoryBytes = parseBytes('maxmemory');
+
+    // If maxmemory is 0, Redis has no limit (use total system memory estimate)
+    // Cloud Memorystore Basic 1GB = 1073741824 bytes
+    const effectiveMaxBytes = maxMemoryBytes > 0 ? maxMemoryBytes : 1073741824;
+    const availableMemoryBytes = Math.max(0, effectiveMaxBytes - usedMemoryBytes);
+    const usagePercent = (usedMemoryBytes / effectiveMaxBytes) * 100;
+
+    return {
+      usedMemory: formatBytes(usedMemoryBytes),
+      usedMemoryBytes,
+      maxMemory: formatBytes(effectiveMaxBytes),
+      maxMemoryBytes: effectiveMaxBytes,
+      availableMemory: formatBytes(availableMemoryBytes),
+      availableMemoryBytes,
+      usagePercent: Math.round(usagePercent * 10) / 10,
+    };
+  }
+
   public async publish(channel: string, event: DataChangeEvent): Promise<void> {
     if (!this.initialized) await this.initialize();
     try {
@@ -117,6 +185,137 @@ export class RedisService {
     await this.publisher.quit();
     await this.subscriber.quit();
     console.log('Redis service shut down');
+  }
+
+  // ============================================
+  // SSE Connection Tracking (cross-instance)
+  // ============================================
+
+  private readonly CONNECTION_TTL = 60; // seconds - connections must refresh within this time
+
+  /**
+   * Register an SSE connection in Redis with TTL
+   * Called when a new SSE connection is established
+   */
+  public async registerConnection(connectionId: string, userId: string): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    const key = `sse:conn:${connectionId}`;
+    await this.publisher.set(key, userId, 'EX', this.CONNECTION_TTL);
+  }
+
+  /**
+   * Refresh connection TTL (called on heartbeat)
+   */
+  public async refreshConnection(connectionId: string): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    const key = `sse:conn:${connectionId}`;
+    await this.publisher.expire(key, this.CONNECTION_TTL);
+  }
+
+  /**
+   * Unregister an SSE connection from Redis
+   * Called when connection is closed
+   */
+  public async unregisterConnection(connectionId: string): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    const key = `sse:conn:${connectionId}`;
+    await this.publisher.del(key);
+  }
+
+  /**
+   * Get global SSE connection stats across all instances
+   * Scans Redis for all active connections
+   */
+  public async getConnectionStats(): Promise<{ total: number; uniqueUsers: number }> {
+    if (!this.initialized) await this.initialize();
+
+    const users = new Set<string>();
+    let total = 0;
+    let cursor = '0';
+
+    // SCAN through all connection keys
+    do {
+      const [nextCursor, keys] = await this.publisher.scan(cursor, 'MATCH', 'sse:conn:*', 'COUNT', 100);
+      cursor = nextCursor;
+
+      if (keys.length > 0) {
+        // Get all user IDs for these connections
+        const userIds = await this.publisher.mget(...keys);
+        for (const userId of userIds) {
+          if (userId) {
+            total++;
+            users.add(userId);
+          }
+        }
+      }
+    } while (cursor !== '0');
+
+    return {
+      total,
+      uniqueUsers: users.size,
+    };
+  }
+
+  // ============================================
+  // Instance Tracking (for monitoring)
+  // ============================================
+
+  private readonly INSTANCE_TTL = 90; // seconds - longer than heartbeat interval
+
+  /**
+   * Update instance stats in Redis
+   * Called periodically by each instance to report its connection count
+   */
+  public async updateInstanceStats(instanceId: string, connectionCount: number): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    const key = `sse:instance:${instanceId}`;
+    const value = JSON.stringify({
+      connections: connectionCount,
+      lastSeen: new Date().toISOString(),
+    });
+    await this.publisher.set(key, value, 'EX', this.INSTANCE_TTL);
+  }
+
+  /**
+   * Get stats for all active instances
+   */
+  public async getInstanceStats(): Promise<Array<{ instanceId: string; connections: number; lastSeen: string }>> {
+    if (!this.initialized) await this.initialize();
+
+    const instances: Array<{ instanceId: string; connections: number; lastSeen: string }> = [];
+    let cursor = '0';
+
+    // SCAN through all instance keys
+    do {
+      const [nextCursor, keys] = await this.publisher.scan(cursor, 'MATCH', 'sse:instance:*', 'COUNT', 100);
+      cursor = nextCursor;
+
+      if (keys.length > 0) {
+        const values = await this.publisher.mget(...keys);
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i];
+          const value = values[i];
+          if (value) {
+            try {
+              const data = JSON.parse(value) as { connections: number; lastSeen: string };
+              const instanceId = key.replace('sse:instance:', '');
+              instances.push({
+                instanceId,
+                connections: data.connections,
+                lastSeen: data.lastSeen,
+              });
+            } catch {
+              // Skip malformed data
+            }
+          }
+        }
+      }
+    } while (cursor !== '0');
+
+    // Sort by instance ID for consistent ordering
+    instances.sort((a, b) => a.instanceId.localeCompare(b.instanceId));
+
+    return instances;
   }
 }
 

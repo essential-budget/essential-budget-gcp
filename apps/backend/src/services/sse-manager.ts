@@ -47,7 +47,14 @@ export class SSEConnectionManager {
   // Redis subscription initialized flag
   private redisInitialized = false;
 
+  // Unique instance ID (Cloud Run instance name or generated)
+  private readonly instanceId: string;
+
   private constructor() {
+    // Generate instance ID from Cloud Run revision or random ID for local dev
+    // K_REVISION format: service-name-00001-xxx
+    this.instanceId = process.env.K_REVISION || `local-${Math.random().toString(36).substring(2, 8)}`;
+
     // Start heartbeat
     this.startHeartbeat();
 
@@ -123,6 +130,11 @@ export class SSEConnectionManager {
     // Add to connection ID map
     this.connectionById.set(connectionId, connection);
 
+    // Register in Redis for cross-instance tracking
+    redisService.registerConnection(connectionId, userId).catch((err) => {
+      console.error('Failed to register connection in Redis:', err);
+    });
+
     // Send initial connection event
     this.sendToConnection(connection, {
       type: 'connected',
@@ -133,7 +145,7 @@ export class SSEConnectionManager {
     console.log(
       `SSE connection established for user ${userId} (${connectionId})`,
     );
-    console.log(`Total connections: ${this.connectionById.size}`);
+    console.log(`Total connections (this instance): ${this.connectionById.size}`);
 
     return connectionId;
   }
@@ -159,10 +171,15 @@ export class SSEConnectionManager {
     // Remove from connection ID map
     this.connectionById.delete(connectionId);
 
+    // Unregister from Redis
+    redisService.unregisterConnection(connectionId).catch((err) => {
+      console.error('Failed to unregister connection from Redis:', err);
+    });
+
     console.log(
       `SSE connection closed for user ${connection.userId} (${connectionId})`,
     );
-    console.log(`Total connections: ${this.connectionById.size}`);
+    console.log(`Total connections (this instance): ${this.connectionById.size}`);
   }
 
   /**
@@ -323,6 +340,11 @@ export class SSEConnectionManager {
         });
         // Update activity timestamp on successful heartbeat
         connection.lastActivity = new Date();
+
+        // Refresh Redis TTL for this connection
+        redisService.refreshConnection(connectionId).catch((err) => {
+          console.error('Failed to refresh connection TTL in Redis:', err);
+        });
       } catch {
         // Connection is dead
         deadConnections.add(connectionId);
@@ -337,6 +359,11 @@ export class SSEConnectionManager {
     if (deadConnections.size > 0) {
       console.log(`Removed ${deadConnections.size} dead connections`);
     }
+
+    // Report instance stats to Redis for cross-instance monitoring
+    redisService.updateInstanceStats(this.instanceId, this.connectionById.size).catch((err) => {
+      console.error('Failed to update instance stats in Redis:', err);
+    });
   }
 
   /**
@@ -363,7 +390,7 @@ export class SSEConnectionManager {
   }
 
   /**
-   * Get connection statistics
+   * Get connection statistics (local instance only)
    */
   public getStats(): {
     totalConnections: number;
@@ -381,6 +408,41 @@ export class SSEConnectionManager {
       uniqueUsers: this.connections.size,
       connectionsByUser,
     };
+  }
+
+  /**
+   * Get global connection statistics across all instances (from Redis)
+   * Uses TTL-based keys so stale connections auto-expire
+   */
+  public async getGlobalStats(): Promise<{ total: number; uniqueUsers: number }> {
+    try {
+      return await redisService.getConnectionStats();
+    } catch (err) {
+      console.error('Failed to get global stats from Redis:', err);
+      // Fall back to local stats
+      return {
+        total: this.connectionById.size,
+        uniqueUsers: this.connections.size,
+      };
+    }
+  }
+
+  /**
+   * Get per-instance connection statistics across all instances (from Redis)
+   * Each instance reports its stats with TTL, stale instances auto-expire
+   */
+  public async getInstanceStats(): Promise<Array<{ instanceId: string; connections: number; lastSeen: string }>> {
+    try {
+      return await redisService.getInstanceStats();
+    } catch (err) {
+      console.error('Failed to get instance stats from Redis:', err);
+      // Fall back to local instance only
+      return [{
+        instanceId: this.instanceId,
+        connections: this.connectionById.size,
+        lastSeen: new Date().toISOString(),
+      }];
+    }
   }
 
   /**

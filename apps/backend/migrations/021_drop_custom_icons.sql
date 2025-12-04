@@ -16,9 +16,22 @@ BEGIN
   END IF;
 
   -- Grant db_owner to current user (so we can drop objects owned by db_owner)
-  -- This is idempotent - no error if already granted
-  EXECUTE format('GRANT db_owner TO %I', current_user);
-  RAISE NOTICE 'Granted db_owner to %', current_user;
+  -- Skip if:
+  --   1. Current user IS db_owner (can't grant a role to itself)
+  --   2. Current user is already a member of db_owner
+  IF current_user = 'db_owner' THEN
+    RAISE NOTICE 'Current user IS db_owner, no grant needed';
+  ELSIF EXISTS (
+    SELECT 1 FROM pg_auth_members am
+    JOIN pg_roles r ON am.roleid = r.oid
+    JOIN pg_roles m ON am.member = m.oid
+    WHERE r.rolname = 'db_owner' AND m.rolname = current_user
+  ) THEN
+    RAISE NOTICE 'User % is already a member of db_owner', current_user;
+  ELSE
+    EXECUTE format('GRANT db_owner TO %I', current_user);
+    RAISE NOTICE 'Granted db_owner to %', current_user;
+  END IF;
 END $$;
 
 -- =============================================================================
