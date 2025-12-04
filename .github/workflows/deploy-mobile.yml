@@ -25,6 +25,7 @@ jobs:
     permissions:
       contents: write # Required to commit version bump back to repo
       id-token: write # Required for Google Cloud auth
+      actions: read # Required for workflow_run trigger to access workflow run info
 
     steps:
       - name: Checkout code
