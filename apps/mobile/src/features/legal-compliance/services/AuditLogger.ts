@@ -1,5 +1,5 @@
-import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 export interface AuditEvent {
   userId: string;
@@ -71,17 +71,6 @@ class AuditLoggerService {
   private readonly COLLECTION = 'audit_logs';
 
   /**
-   * Get user's timezone using browser API
-   */
-  private getUserTimezone(): string {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return 'UTC';
-    }
-  }
-
-  /**
    * Log an audit event
    * IMPORTANT: Never include sensitive data like transaction amounts, account numbers, etc.
    */
@@ -90,22 +79,10 @@ class AuditLoggerService {
       // Sanitize the event to ensure no sensitive data is logged
       const sanitizedEvent = this.sanitizeEvent(event);
 
-      const user = auth.currentUser;
-      if (!user) {
-        console.warn('[AUDIT] Cannot log event - user not authenticated');
-        return;
-      }
-
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/legal/audit');
 
-      await fetch(url, {
+      await fetchWithAuth(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
         body: JSON.stringify({
           action: sanitizedEvent.action,
           resource: 'user_action', // Generic resource
@@ -156,21 +133,10 @@ class AuditLoggerService {
    */
   async getUserActivity(): Promise<AuditLogEntry[]> {
     try {
-      const user = auth.currentUser;
-      if (!user) {
-        return [];
-      }
-
-      const token = await user.getIdToken();
       const url = buildApiUrl(`/api/legal/audit?limit=100&offset=0`);
 
-      const response = await fetch(url, {
+      const response = await fetchWithAuth(url, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
       });
 
       if (!response.ok) {

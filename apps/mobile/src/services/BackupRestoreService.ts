@@ -1,8 +1,8 @@
 import { format } from 'date-fns';
 import { saveFile } from '../utils/fileSaver';
 import { DateUtils, validateBackupData as validateBackupDataSchema } from '@my-eb-app/shared';
-import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type {
   ValidatedBackupData,
   ValidatedBackupBudget,
@@ -51,33 +51,11 @@ export type BackupItem = ValidatedBackupItem;
 export type BackupSchedule = ValidatedBackupSchedule;
 
 export class BackupRestoreService {
-  private getUserTimezone(): string {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return 'UTC';
-    }
-  }
-
-  private async getAuthToken(): Promise<string> {
-    const user = auth.currentUser;
-    if (!user) {
-      throw new Error('Not authenticated');
-    }
-    return user.getIdToken();
-  }
-
   private async request<T>(method: string, path: string, body?: any): Promise<T> {
-    const token = await this.getAuthToken();
     const url = buildApiUrl(path);
 
-    const response = await fetch(url, {
+    const response = await fetchWithAuth(url, {
       method,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        'X-Timezone': this.getUserTimezone(),
-      },
       body: body ? JSON.stringify(body) : undefined,
     });
 

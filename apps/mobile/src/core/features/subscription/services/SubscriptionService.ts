@@ -7,6 +7,7 @@ import { auth } from '@/core/config/firebase-config';
 import type { User } from 'firebase/auth';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import {
   dataSyncSSE,
   isSubscriptionChangeEvent,
@@ -150,16 +151,8 @@ export class SubscriptionService {
         return;
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/subscription/status');
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await fetchWithAuth(url);
 
       if (!response.ok) {
         const errorText = await response.text();

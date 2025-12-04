@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
-import { auth } from '@/core/config/firebase-config';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type { AIErrorInfo } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import type { LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
@@ -35,12 +35,6 @@ export function useAIBudgetCreation() {
     setAiError(null);
 
     try {
-      const currentUser = auth.currentUser;
-      if (!currentUser) {
-        throw new Error('User not authenticated');
-      }
-      const token = await currentUser.getIdToken();
-
       const transactionText = fileSections.map((f) => f.content).join('\n\n');
       AILogger.logAIRequest({
         iconTheme: colorTheme,
@@ -59,14 +53,10 @@ export function useAIBudgetCreation() {
       console.log('[AI Budget] Starting fetch request to backend...');
 
       try {
-        const response = await fetch(
+        const response = await fetchWithAuth(
           buildApiUrl('/api/budgets/create-with-ai'),
           {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
             body: JSON.stringify({
               budgetName,
               currency,
@@ -74,7 +64,6 @@ export function useAIBudgetCreation() {
               fileSections,
               scheduleStartDate,
             }),
-            signal: controller.signal,
           },
         );
 

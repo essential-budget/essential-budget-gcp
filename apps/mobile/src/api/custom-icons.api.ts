@@ -6,7 +6,7 @@
  */
 
 import { buildApiUrl } from '@/config/api';
-import { auth } from '@/core/config/firebase-config';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type {
   CustomIcon,
   CreateCustomIcon,
@@ -14,27 +14,6 @@ import type {
   AIIconGenerateRequest,
   AIIconGenerateResponse,
 } from '@my-eb-app/shared';
-
-/**
- * Get authentication token for API requests
- */
-async function getAuthToken(): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('User not authenticated');
-  }
-  return user.getIdToken();
-}
-
-/**
- * Get correlation ID header
- */
-function getCorrelationHeaders(): Record<string, string> {
-  const correlationId = `web-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-  return {
-    'X-Correlation-ID': correlationId,
-  };
-}
 
 // ====================================================================
 // TYPES
@@ -67,17 +46,8 @@ export interface AIIconGenerateResult extends AIIconGenerateResponse {
  * Get all custom icons for a budget
  */
 export async function getCustomIcons(budgetId: string): Promise<CustomIcon[]> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons`),
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
-    },
   );
 
   if (!response.ok) {
@@ -96,17 +66,8 @@ export async function getCustomIconByKey(
   budgetId: string,
   iconKey: string,
 ): Promise<CustomIcon | null> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons/${iconKey}`),
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
-    },
   );
 
   if (response.status === 404) {
@@ -125,17 +86,8 @@ export async function getCustomIconByKey(
  * Get user's custom icon limit information
  */
 export async function getIconLimitInfo(budgetId: string): Promise<IconLimitInfo> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons-limit`),
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
-    },
   );
 
   if (!response.ok) {
@@ -153,16 +105,10 @@ export async function createCustomIcon(
   budgetId: string,
   icon: CreateCustomIcon,
 ): Promise<CustomIcon> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons`),
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
       body: JSON.stringify(icon),
     },
   );
@@ -193,16 +139,10 @@ export async function updateCustomIcon(
   iconId: string,
   updates: UpdateCustomIcon,
 ): Promise<CustomIcon> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons/${iconId}`),
     {
       method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
       body: JSON.stringify(updates),
     },
   );
@@ -222,16 +162,10 @@ export async function deleteCustomIcon(
   budgetId: string,
   iconId: string,
 ): Promise<void> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons/${iconId}`),
     {
       method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
     },
   );
 
@@ -248,16 +182,10 @@ export async function generateCustomIcon(
   budgetId: string,
   request: AIIconGenerateRequest,
 ): Promise<AIIconGenerateResult> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/budgets/${budgetId}/custom-icons/generate`),
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...getCorrelationHeaders(),
-      },
       body: JSON.stringify(request),
     },
   );

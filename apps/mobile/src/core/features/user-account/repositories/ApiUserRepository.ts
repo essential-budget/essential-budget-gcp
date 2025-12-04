@@ -6,8 +6,8 @@ import { UserRepository } from './UserRepository';
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
 import { BehaviorSubject } from 'rxjs';
-import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth, generateCorrelationId } from '@/services/api/fetchWithAuth';
 import { AuthService } from '../services/AuthService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
@@ -18,31 +18,6 @@ export class ApiUserRepository implements UserRepository {
   public readonly user$ = this.userSubject.asObservable();
 
   /**
-   * Get the current authentication token
-   */
-  private async getAuthToken(): Promise<string> {
-    const user = auth.currentUser;
-    if (!user) {
-      throw new Error('Not authenticated');
-    }
-    return user.getIdToken();
-  }
-
-  /**
-   * Get user's timezone using browser API
-   */
-  private getUserTimezone(): string {
-    try {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      console.log('[ApiUserRepository] Detected timezone:', timezone);
-      return timezone;
-    } catch (error) {
-      console.error('[ApiUserRepository] Failed to detect timezone:', error);
-      return 'UTC';
-    }
-  }
-
-  /**
    * Make an authenticated API request
    */
   private async request<T>(
@@ -50,25 +25,24 @@ export class ApiUserRepository implements UserRepository {
     path: string,
     body?: any,
   ): Promise<T> {
-    const token = await this.getAuthToken();
     const url = buildApiUrl(path);
 
     // Include attestation ID if present (for geo-blocking)
     const attestationId = await StorageUtils.get('attestationId');
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      'X-Timezone': this.getUserTimezone(),
-    };
+    const headers: Record<string, string> = {};
 
     if (attestationId) {
       headers['X-Attestation-ID'] = attestationId;
     }
 
-    const response = await fetch(url, {
+    // Use shared correlation ID for this request chain
+    const correlationId = generateCorrelationId();
+
+    const response = await fetchWithAuth(url, {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
+      correlationId,
     });
 
     if (!response.ok) {

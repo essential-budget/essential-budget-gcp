@@ -6,18 +6,7 @@
  */
 
 import { buildApiUrl } from '@/config/api';
-import { auth } from '@/core/config/firebase-config';
-
-/**
- * Get authentication token for API requests
- */
-async function getAuthToken(): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('User not authenticated');
-  }
-  return user.getIdToken();
-}
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 // ====================================================================
 // TYPES
@@ -165,13 +154,8 @@ export async function detectDeterministicOffers(
   method: string;
   usedAI: boolean;
 }> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/offers/analyze'), {
+  const response = await fetchWithAuth(buildApiUrl('/api/offers/analyze'), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify({ budgetId, useAI }),
   });
 
@@ -215,13 +199,8 @@ export async function detectAIEnhancedOffers(budgetId: string): Promise<{
  * Update user's AI consent setting
  */
 export async function updateAIConsent(dontAskAgain: boolean): Promise<void> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/users/settings'), {
+  const response = await fetchWithAuth(buildApiUrl('/api/users/settings'), {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify({
       dontAskAiOffers: dontAskAgain,
     }),
@@ -240,10 +219,7 @@ export async function checkAffiliatesAvailable(): Promise<{
   available: boolean;
   count: number;
 }> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/offers/available'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await fetchWithAuth(buildApiUrl('/api/offers/available'));
 
   if (!response.ok) {
     // Return false on error to prevent unnecessary AI calls
@@ -259,13 +235,8 @@ export async function checkAffiliatesAvailable(): Promise<{
 export async function analyzeOffers(
   itemEvents: OfferDataPoint[],
 ): Promise<AnalysisResponse> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/offers/analyze'), {
+  const response = await fetchWithAuth(buildApiUrl('/api/offers/analyze'), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify({ itemEvents }),
   });
 
@@ -283,16 +254,12 @@ export async function getAffiliatePrograms(
   tier?: number,
   category?: string,
 ): Promise<{ affiliates: AffiliateProgram[]; count: number }> {
-  const token = await getAuthToken();
   const params = new URLSearchParams();
   if (tier !== undefined) params.append('tier', tier.toString());
   if (category) params.append('category', category);
 
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl(`/api/offers/affiliates?${params.toString()}`),
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    },
   );
 
   if (!response.ok) {
@@ -310,10 +277,7 @@ export async function getAffiliateStats(): Promise<{
   byTier: Array<{ tier: number; count: number }>;
   byCategory: Array<{ category: string; count: number }>;
 }> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/offers/stats'), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await fetchWithAuth(buildApiUrl('/api/offers/stats'));
 
   if (!response.ok) {
     throw new Error(`Failed to get stats: ${response.statusText}`);
@@ -328,13 +292,8 @@ export async function getAffiliateStats(): Promise<{
 export async function trackAnalyticsEvent(
   event: AnalyticsEvent,
 ): Promise<{ success: boolean }> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/offers/analytics'), {
+  const response = await fetchWithAuth(buildApiUrl('/api/offers/analytics'), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify(event),
   });
 
@@ -351,12 +310,8 @@ export async function trackAnalyticsEvent(
 export async function getPerformanceMetrics(): Promise<{
   performance: PerformanceMetric[];
 }> {
-  const token = await getAuthToken();
-  const response = await fetch(
+  const response = await fetchWithAuth(
     buildApiUrl('/api/offers/analytics/performance'),
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    },
   );
 
   if (!response.ok) {

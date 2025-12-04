@@ -27,6 +27,7 @@ import { PlatformService } from '@/core/features/platform/services/PlatformServi
 import { ROUTES } from '@/core/features/app/Routes';
 import GoogleSignInButton from '@/core/features/user-account/components/GoogleSignInButton';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
 import './LoginPage.scss';
@@ -105,7 +106,9 @@ const LoginPage: React.FC = () => {
   useEffect(() => {
     const fetchGeolocation = async () => {
       try {
-        const response = await fetch(buildApiUrl('/api/geolocation'));
+        const response = await fetchWithAuth(buildApiUrl('/api/geolocation'), {
+          skipAuth: true, // Public endpoint
+        });
         const data = await response.json();
         setUserCountry(data.country);
 
@@ -146,14 +149,14 @@ const LoginPage: React.FC = () => {
   const logAttestation = async () => {
     try {
       const newAttestationId = crypto.randomUUID();
-      const geoResponse = await fetch(buildApiUrl('/api/geolocation'));
+      const geoResponse = await fetchWithAuth(buildApiUrl('/api/geolocation'), {
+        skipAuth: true, // Public endpoint
+      });
       const geoData = await geoResponse.json();
 
-      await fetch(buildApiUrl('/api/geolocation/attest'), {
+      await fetchWithAuth(buildApiUrl('/api/geolocation/attest'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        skipAuth: true, // Public endpoint
         body: JSON.stringify({
           attestationId: newAttestationId,
           ipCountry: geoData.country,

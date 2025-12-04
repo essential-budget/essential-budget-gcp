@@ -4,8 +4,8 @@
  */
 
 import { ErrorRepository, ErrorRecord } from './ErrorRepository';
-import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type { FrontendError } from '@my-eb-app/shared/schemas';
 
 export class ApiErrorRepository implements ErrorRepository {
@@ -51,15 +51,6 @@ export class ApiErrorRepository implements ErrorRepository {
     _context: { operation: string; entity: string; data?: any },
   ): Promise<void> {
     try {
-      // Get auth token (required for API)
-      const user = auth.currentUser;
-      if (!user) {
-        console.warn('[ApiErrorRepository] No authenticated user - skipping backend logging');
-        return;
-      }
-
-      const token = await user.getIdToken();
-
       // Get app version from package.json if available
       const appVersion = import.meta.env.VITE_APP_VERSION || 'unknown';
 
@@ -74,13 +65,9 @@ export class ApiErrorRepository implements ErrorRepository {
         app_version: appVersion,
       };
 
-      // Send to backend
-      const response = await fetch(buildApiUrl('/api/errors'), {
+      // Send to backend using fetchWithAuth (handles auth and correlation ID)
+      const response = await fetchWithAuth(buildApiUrl('/api/errors'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify(errorPayload),
       });
 

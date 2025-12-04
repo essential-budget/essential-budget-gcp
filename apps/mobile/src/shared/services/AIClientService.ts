@@ -11,7 +11,7 @@
  * NO AI provider logic should exist in frontend features - they should all use this service.
  */
 
-import { auth } from '@/core/config/firebase-config';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
 
@@ -99,31 +99,12 @@ class AIClientService {
   }
 
   /**
-   * Get authorization header with Firebase token
-   */
-  private async getAuthHeader(): Promise<HeadersInit> {
-    const user = auth.currentUser;
-    if (!user) {
-      throw new Error('User not authenticated');
-    }
-
-    const token = await user.getIdToken();
-    return {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    };
-  }
-
-  /**
    * Generic AI chat/completion request
    * Used by ai-assistant feature
    */
   async generateCompletion(request: AIRequest): Promise<AIResponse> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/ai-assistant/chat`, {
+    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/chat`, {
       method: 'POST',
-      headers,
       body: JSON.stringify(request),
     });
 
@@ -140,11 +121,8 @@ class AIClientService {
    * Used by ai-assistant feature for real-time responses
    */
   async *streamCompletion(request: AIRequest): AsyncGenerator<string> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/ai-assistant/chat/stream`, {
+    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/chat/stream`, {
       method: 'POST',
-      headers,
       body: JSON.stringify(request),
     });
 
@@ -191,11 +169,8 @@ class AIClientService {
    * Used by receipt-scanner feature
    */
   async scanReceipt(request: ReceiptScanRequest): Promise<any> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/receipts/scan`, {
+    const response = await fetchWithAuth(`${this.baseUrl}/receipts/scan`, {
       method: 'POST',
-      headers,
       body: JSON.stringify({
         image: request.imageBase64,
         shareAnonymously: request.shareAnonymously,
@@ -218,11 +193,8 @@ class AIClientService {
    * Used by price-intelligence feature
    */
   async generateGroceryList(request: GroceryListRequest): Promise<any> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/grocery-lists/generate`, {
+    const response = await fetchWithAuth(`${this.baseUrl}/grocery-lists/generate`, {
       method: 'POST',
-      headers,
       body: JSON.stringify({
         timeframe: request.timeframe,
         includesSuggestions: request.includeSuggestions,
@@ -251,11 +223,8 @@ class AIClientService {
     transactions: string,
     settings?: AISettings,
   ): Promise<any> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/ai-assistant/analyze`, {
+    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/analyze`, {
       method: 'POST',
-      headers,
       body: JSON.stringify({
         data: transactions,
         type: 'bank_transactions',
@@ -277,12 +246,7 @@ class AIClientService {
    * Get AI usage statistics for the current user
    */
   async getUsageStats(): Promise<any> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/ai-assistant/usage`, {
-      method: 'GET',
-      headers,
-    });
+    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/usage`);
 
     if (!response.ok) {
       const error = await response.json();
@@ -300,12 +264,7 @@ class AIClientService {
     remaining: number;
     resetAt: Date;
   }> {
-    const headers = await this.getAuthHeader();
-
-    const response = await fetch(`${this.baseUrl}/ai-assistant/rate-limit`, {
-      method: 'GET',
-      headers,
-    });
+    const response = await fetchWithAuth(`${this.baseUrl}/ai-assistant/rate-limit`);
 
     if (!response.ok) {
       const error = await response.json();

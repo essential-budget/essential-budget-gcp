@@ -1,5 +1,6 @@
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 export interface ConsentRecord {
   userId: string;
@@ -28,21 +29,10 @@ class ConsentManagerService {
   private readonly PRIVACY_VERSION = '1.0';
 
   /**
-   * Get user's timezone using browser API
-   */
-  private getUserTimezone(): string {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return 'UTC';
-    }
-  }
-
-  /**
    * Records initial consent during signup/login
    */
   async recordInitialConsent(
-    userId: string,
+    _userId: string,
     termsAccepted: boolean,
     privacyAccepted: boolean,
     isOver18: boolean
@@ -53,16 +43,10 @@ class ConsentManagerService {
         throw new Error('User not authenticated');
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/legal/consent');
 
-      await fetch(url, {
+      await fetchWithAuth(url, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
         body: JSON.stringify({
           analyticsConsent: termsAccepted,
           marketingConsent: privacyAccepted,
@@ -85,16 +69,10 @@ class ConsentManagerService {
         throw new Error('User not authenticated');
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/legal/consent');
 
-      await fetch(url, {
+      await fetchWithAuth(url, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
         body: JSON.stringify({
           dataSharingConsent: true, // Use data sharing for bank upload
         }),
@@ -115,16 +93,10 @@ class ConsentManagerService {
         throw new Error('User not authenticated');
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/legal/consent');
 
-      await fetch(url, {
+      await fetchWithAuth(url, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
         body: JSON.stringify({
           analyticsConsent: true, // Use analytics for AI features
         }),
@@ -171,17 +143,8 @@ class ConsentManagerService {
         return null;
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/legal/consent');
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
-      });
+      const response = await fetchWithAuth(url);
 
       if (!response.ok) {
         return null;

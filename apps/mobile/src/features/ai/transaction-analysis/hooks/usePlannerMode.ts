@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { auth } from '@/core/config/firebase-config';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type {
   Account,
@@ -13,6 +12,7 @@ import {
   extractJsonFromAIResponse,
 } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 // Transaction type for backend communication
 interface Transaction {
@@ -330,12 +330,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
         const parsedTxData = parseResult.transactions;
 
-        // Get auth token
-        const currentUser = auth.currentUser;
-        if (!currentUser) {
-          throw new Error('User not authenticated');
-        }
-        const token = await currentUser.getIdToken();
 
         setLoadingMessage(
           'Matching transactions to your scheduled expenses...',
@@ -605,20 +599,15 @@ export function usePlannerMode(config: PlannerModeConfig) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
 
-        const response = await fetch(
+        const response = await fetchWithAuth(
           buildApiUrl('/api/budgets/match-transactions'),
           {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
             body: JSON.stringify({
               accountSections, // Send structured data instead of prompt
               budgetId: config.budgetId, // Required for security scoping
               budgetCurrency: config.budgetCurrency,
             }),
-            signal: controller.signal,
           },
         ).finally(() => clearTimeout(timeoutId));
 

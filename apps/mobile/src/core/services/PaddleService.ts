@@ -10,6 +10,7 @@
 
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
 import { auth } from '@/core/config/firebase-config';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 class PaddleService {
   private paddle: Paddle | undefined;
@@ -94,8 +95,6 @@ class PaddleService {
         throw new Error('User not authenticated');
       }
 
-      const token = await user.getIdToken();
-
       // Get backend URL from environment
       const backendUrl = import.meta.env.VITE_BACKEND_URL;
       if (!backendUrl) {
@@ -103,12 +102,8 @@ class PaddleService {
       }
 
       // Get portal URL from backend
-      const response = await fetch(`${backendUrl}/api/subscription/portal`, {
+      const response = await fetchWithAuth(`${backendUrl}/api/subscription/portal`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
       });
 
       if (!response.ok) {

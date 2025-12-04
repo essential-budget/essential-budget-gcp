@@ -1,5 +1,5 @@
-import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 
 interface RateLimitConfig {
@@ -24,17 +24,6 @@ class RateLimiterService {
   };
 
   /**
-   * Get user's timezone using browser API
-   */
-  private getUserTimezone(): string {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone;
-    } catch {
-      return 'UTC';
-    }
-  }
-
-  /**
    * Check if an action can be attempted based on rate limits
    * @param userId User ID
    * @param action Action to check (e.g., 'bank_upload', 'ai_chat')
@@ -45,22 +34,10 @@ class RateLimiterService {
     const limit = customLimit || this.getLimitForAction(action);
 
     try {
-      const user = auth.currentUser;
-      if (!user) {
-        console.warn('[RateLimiter] User not authenticated');
-        return false;
-      }
-
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/legal/rate-limit');
 
-      const response = await fetch(url, {
+      const response = await fetchWithAuth(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-          'X-Timezone': this.getUserTimezone(),
-        },
         body: JSON.stringify({
           operation: action,
           maxRequests: limit,

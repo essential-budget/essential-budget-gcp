@@ -1,8 +1,8 @@
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useIonToast } from '@ionic/react';
 import { take } from 'rxjs/operators';
-import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-app/shared';
@@ -15,13 +15,6 @@ export function useTransactionResolver() {
     resolutions: any[], // Matches with isTracking and transaction fields
     itemEvents: ItemEvent[],
   ) => {
-    // Get current user token
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
-      throw new Error('User not authenticated');
-    }
-    const token = await currentUser.getIdToken();
-
     // Get current budget ID
     const budgetId = budgetTrackerService.getCurrentBudgetId();
     if (!budgetId) {
@@ -82,12 +75,8 @@ export function useTransactionResolver() {
     );
 
     // Call NEW bulk resolution endpoint (budgetId in URL path)
-    const response = await fetch(buildApiUrl(`/api/budgets/${budgetId}/bulk-resolve-transactions`), {
+    const response = await fetchWithAuth(buildApiUrl(`/api/budgets/${budgetId}/bulk-resolve-transactions`), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
       body: JSON.stringify(requestData),
     });
 

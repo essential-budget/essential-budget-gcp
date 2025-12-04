@@ -41,8 +41,8 @@ function validateCorrelationId(id: string): string | null {
 
 /**
  * Correlation ID middleware for request tracing
- * Requires a valid correlation ID on every request
- * Returns 400 Bad Request without details if missing or invalid
+ * Requires a valid X-Correlation-ID, X-Request-ID, or X-Trace-ID header
+ * Returns 400 Bad Request if missing or invalid
  */
 export async function correlationIdMiddleware(c: Context, next: Next) {
   // Check for correlation ID in headers
@@ -51,25 +51,17 @@ export async function correlationIdMiddleware(c: Context, next: Next) {
     c.req.header('x-request-id') ||
     c.req.header('x-trace-id');
 
-  // Missing correlation ID - generate one in development, require in production
-  let correlationId: string;
-
+  // Missing correlation ID - reject the request
   if (!headerValue) {
-    if (process.env.NODE_ENV === 'production') {
-      return c.json({ error: 'Bad Request' }, 400);
-    }
-    // Generate a correlation ID in development
-    correlationId = `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
-  } else {
-    // Validate the provided correlation ID
-    const validatedId = validateCorrelationId(headerValue);
+    return c.json({ error: 'Bad Request' }, 400);
+  }
 
-    // Invalid correlation ID - return generic bad request
-    if (!validatedId) {
-      return c.json({ error: 'Bad Request' }, 400);
-    }
+  // Validate the provided correlation ID
+  const correlationId = validateCorrelationId(headerValue);
 
-    correlationId = validatedId;
+  // Invalid correlation ID - return generic bad request
+  if (!correlationId) {
+    return c.json({ error: 'Bad Request' }, 400);
   }
 
   // Store in context for use throughout request lifecycle

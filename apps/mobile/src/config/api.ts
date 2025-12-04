@@ -3,6 +3,8 @@
  * Handles environment-specific API endpoints
  */
 
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+
 /**
  * Get the backend API base URL from environment variable
  * VITE_BACKEND_URL must be set in .env for all environments
@@ -76,9 +78,8 @@ export function buildApiUrl(endpoint: string): string {
  */
 export async function checkApiHealth(): Promise<boolean> {
   try {
-    const response = await fetch(buildApiUrl(API_CONFIG.endpoints.health), {
-      method: 'GET',
-      headers: API_CONFIG.headers,
+    const response = await fetchWithAuth(buildApiUrl(API_CONFIG.endpoints.health), {
+      skipAuth: true,
     });
     return response.ok;
   } catch (error) {

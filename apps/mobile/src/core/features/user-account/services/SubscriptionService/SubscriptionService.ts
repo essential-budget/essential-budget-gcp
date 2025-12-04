@@ -2,6 +2,7 @@ import { Browser } from '@capacitor/browser';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import { buildApiUrl } from '@/config/api';
 import { auth } from '@/core/config/firebase-config';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { Product } from '@/core/features/user-account/services/SubscriptionService/CordovaPurchaseTypes';
 import {
   SubscriptionPlatform,
@@ -378,16 +379,8 @@ export class SubscriptionService {
         };
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/subscription/status');
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await fetchWithAuth(url);
 
       if (response.ok) {
         const data = await response.json();
@@ -563,15 +556,10 @@ Thank you,`);
         throw new Error('User not authenticated');
       }
 
-      const token = await user.getIdToken();
       const url = buildApiUrl('/api/subscription/verify-purchase');
 
-      await fetch(url, {
+      await fetchWithAuth(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({
           platform: 'google-play',
           purchaseToken: purchaseInfo.purchaseToken,
