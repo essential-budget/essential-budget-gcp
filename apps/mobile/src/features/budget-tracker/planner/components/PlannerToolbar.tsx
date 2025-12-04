@@ -479,7 +479,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
           {/* Download popover - only render when in grid view */}
           {viewMode === 'grid' && (
-            <IonPopover trigger="download-select">
+            <IonPopover trigger="download-select" dismissOnSelect={true}>
               <IonList>
                 <IonItem button onClick={handleExcelExport}>
                   <IonIcon

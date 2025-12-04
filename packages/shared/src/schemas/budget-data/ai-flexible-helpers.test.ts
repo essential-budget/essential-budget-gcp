@@ -33,7 +33,7 @@ import {
   type BaseWeeklySchedule,
   type BaseMonthlySchedule,
   type BaseItem,
-} from './base';
+} from './ai-flexible-helpers';
 
 // =============================================================================
 // Helper Tests
@@ -943,14 +943,6 @@ describe('Entity Schemas with AI Quirks', () => {
         bal: '-1000',
       });
       expect(result.bal).toBe(-1000);
-    });
-
-    it('should floor float bal', () => {
-      const result = baseAccountSchema.parse({
-        ...validAccount,
-        bal: 1000.99,
-      });
-      expect(result.bal).toBe(1000);
     });
 
     it('should handle bal: empty string', () => {

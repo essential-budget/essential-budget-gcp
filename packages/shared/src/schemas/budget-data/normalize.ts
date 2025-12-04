@@ -32,6 +32,14 @@ const BOOLEAN_FIELDS = new Set(['auto', 'trk', 'hasEnd']);
 // Array fields with numeric elements
 const NUMERIC_ARRAY_FIELDS = new Set(['dys', 'dts']);
 
+// Default values for missing fields
+const DEFAULT_VALUES: Record<string, unknown> = {
+  auto: false,
+  trk: false,
+  hasEnd: false,
+  rep: true, // For recurring schedules
+};
+
 /**
  * Normalizes AI response data before Zod validation.
  */
@@ -47,6 +55,19 @@ export function normalizeAIResponse(data: unknown): unknown {
 
   for (const [key, value] of Object.entries(obj)) {
     result[key] = normalizeField(key, value);
+  }
+
+  // Add default values for missing fields
+  for (const [key, defaultValue] of Object.entries(DEFAULT_VALUES)) {
+    if (!(key in result)) {
+      result[key] = defaultValue;
+    }
+  }
+
+  // Add default beg date if missing and this looks like a schedule object
+  // (has amt or dys/dts fields which indicate it's a schedule)
+  if (!('beg' in result) && ('amt' in result || 'dys' in result || 'dts' in result)) {
+    result['beg'] = getTodayDateString();
   }
 
   return result;
