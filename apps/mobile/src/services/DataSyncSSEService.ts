@@ -18,6 +18,7 @@
 
 import { auth } from '@/core/config/firebase-config';
 import { getApiBaseUrl } from '@/config/api';
+import { generateCorrelationId } from '@/services/api/fetchWithAuth';
 import {
   fetchEventSource,
   EventSourceMessage,
@@ -329,10 +330,12 @@ export class DataSyncSSEService {
       // Use fetchEventSource with Authorization header
       // Note: fetchEventSource returns a Promise that doesn't resolve until connection closes
       // So we need to set flags in onopen, not after await
+      const correlationId = generateCorrelationId();
       fetchEventSource(url, {
         signal: this.abortController.signal,
         headers: {
           Authorization: `Bearer ${token}`,
+          'X-Correlation-ID': correlationId,
           'X-Timezone': this.getUserTimezone(),
         },
 
