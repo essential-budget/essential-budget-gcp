@@ -615,9 +615,13 @@ EOF
     local PRIVATE_ID=$(echo "$PRIVATE_BUDGET" | jq -r '.id')
 
     print_step "Starting SSE clients for both users..."
+    local SSE_CORRELATION_A="sse-auth-$(uuidgen)"
+    local SSE_CORRELATION_B="sse-auth-$(uuidgen)"
+
     print_trace "User A token (first 20 chars): ${USER_A_TOKEN:0:20}..."
     curl -N -s \
         -H "Authorization: Bearer $USER_A_TOKEN" \
+        -H "X-Correlation-Id: $SSE_CORRELATION_A" \
         "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-userA.log" 2>&1 &
     local SSE_A=$!
     print_trace "User A SSE PID: $SSE_A"
@@ -625,6 +629,7 @@ EOF
     print_trace "User B token (first 20 chars): ${USER_B_TOKEN:0:20}..."
     curl -N -s \
         -H "Authorization: Bearer $USER_B_TOKEN" \
+        -H "X-Correlation-Id: $SSE_CORRELATION_B" \
         "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-userB.log" 2>&1 &
     local SSE_B=$!
     print_trace "User B SSE PID: $SSE_B"

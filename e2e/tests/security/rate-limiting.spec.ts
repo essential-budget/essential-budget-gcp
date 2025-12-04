@@ -20,16 +20,18 @@ test.describe('Rate Limiting', () => {
     // Make multiple rapid API calls with credentials included
     const results = await authedPage.evaluate(async (budgetId) => {
       // Make 20 rapid requests with credentials
-      const requests = Array.from({ length: 20 }, () =>
-        fetch(`/api/budgets/${budgetId}/accounts`, {
+      const requests = Array.from({ length: 20 }, (_, i) => {
+        const correlationId = `e2e-rate-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 9)}`;
+        return fetch(`/api/budgets/${budgetId}/accounts`, {
           credentials: 'include', // Include auth cookies
           headers: {
             'Accept': 'application/json',
+            'X-Correlation-ID': correlationId,
           },
         })
           .then(res => res.status)
-          .catch(() => 0)
-      );
+          .catch(() => 0);
+      });
 
       const statuses = await Promise.all(requests);
       return statuses;

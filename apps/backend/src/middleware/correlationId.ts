@@ -39,28 +39,46 @@ function validateCorrelationId(id: string): string | null {
   return id;
 }
 
+/** Paths that don't require a correlation ID header (one will be generated) */
+const EXEMPT_PATHS = ['/api/sys-check-'];
+
+function isExemptPath(path: string): boolean {
+  return EXEMPT_PATHS.some((exempt) => path.startsWith(exempt));
+}
+
+function generateCorrelationId(): string {
+  return `auto-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+}
+
 /**
  * Correlation ID middleware for request tracing
  * Requires a valid X-Correlation-ID, X-Request-ID, or X-Trace-ID header
- * Returns 400 Bad Request if missing or invalid
+ * Returns 400 Bad Request if missing or invalid (except for exempt paths like health checks)
  */
 export async function correlationIdMiddleware(c: Context, next: Next) {
+  const path = c.req.path;
+
   // Check for correlation ID in headers
   const headerValue =
     c.req.header('x-correlation-id') ||
     c.req.header('x-request-id') ||
     c.req.header('x-trace-id');
 
-  // Missing correlation ID - reject the request
-  if (!headerValue) {
-    return c.json({ error: 'Bad Request' }, 400);
-  }
+  let correlationId: string | null = null;
 
-  // Validate the provided correlation ID
-  const correlationId = validateCorrelationId(headerValue);
+  if (headerValue) {
+    // Validate the provided correlation ID
+    correlationId = validateCorrelationId(headerValue);
 
-  // Invalid correlation ID - return generic bad request
-  if (!correlationId) {
+    // Invalid correlation ID - return generic bad request
+    if (!correlationId) {
+      return c.json({ error: 'Bad Request' }, 400);
+    }
+  } else if (isExemptPath(path)) {
+    // Generate correlation ID for exempt paths (health checks, etc.)
+    correlationId = generateCorrelationId();
+  } else {
+    // Missing correlation ID on non-exempt path - reject the request
     return c.json({ error: 'Bad Request' }, 400);
   }
 

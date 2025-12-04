@@ -49,7 +49,12 @@ test.describe('Authorization - Budget Access', () => {
 
     const response = await authedPage.evaluate(async (budgetId) => {
       try {
-        const res = await fetch(`/api/budgets/${budgetId}/accounts`);
+        const correlationId = `e2e-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        const res = await fetch(`/api/budgets/${budgetId}/accounts`, {
+          headers: {
+            'X-Correlation-ID': correlationId,
+          },
+        });
         return { status: res.status, ok: res.ok };
       } catch (e) {
         return { status: 0, ok: false, error: String(e) };

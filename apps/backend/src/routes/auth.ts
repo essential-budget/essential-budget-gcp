@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireAuth } from '../middleware/auth';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { sql } from '../db/config';
+import { sseManager } from '../services/sse-manager';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 // Hono convention: create typed app with Variables
@@ -12,8 +13,17 @@ type Variables = {
 
 const app = new Hono<{ Variables: Variables }>();
 
-// Health check endpoint (no auth required)
+// System check endpoint (secured with API key)
+// Only administrators should have the SYS_CHECK_API_KEY
 app.get('/sys-check-7f3x9k', async (c) => {
+  // Verify API key
+  const apiKey = c.req.header('X-Sys-Check-Key');
+  const expectedKey = process.env.SYS_CHECK_API_KEY;
+
+  if (!expectedKey || apiKey !== expectedKey) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
   try {
     // Test PostgreSQL connection
     let databaseOk = false;
@@ -23,6 +33,8 @@ app.get('/sys-check-7f3x9k', async (c) => {
     } catch {
       databaseOk = false;
     }
+
+    const stats = sseManager.getStats();
 
     return c.json({
       status: 'healthy',
@@ -34,16 +46,23 @@ app.get('/sys-check-7f3x9k', async (c) => {
         paddle: process.env.PADDLE_API_KEY ? 'configured' : 'not_configured',
         gemini: process.env.GEMINI_API_KEY ? 'configured' : 'not_configured',
       },
+      connections: {
+        total: stats.totalConnections,
+        uniqueUsers: stats.uniqueUsers,
+      },
       environment: process.env.NODE_ENV || 'production',
       version: '1.0.0',
     });
   } catch (error) {
     console.error('Health check error:', error);
-    return c.json({
-      status: 'unhealthy',
-      timestamp: new Date().toISOString(),
-      error: error instanceof Error ? error.message : 'Unknown error',
-    }, 503);
+    return c.json(
+      {
+        status: 'unhealthy',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error',
+      },
+      503,
+    );
   }
 });
 
@@ -54,7 +73,9 @@ app.get('/auth-verify-9m2p4v', requireAuth, async (c) => {
 
   try {
     const subscriptionService = createSubscriptionService();
-    const subscriptionStatus = await subscriptionService.getSubscriptionStatus(pgUserId);
+    const subscriptionStatus = await subscriptionService.getSubscriptionStatus(
+      pgUserId,
+    );
 
     return c.json({
       authenticated: true,
