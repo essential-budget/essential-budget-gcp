@@ -178,9 +178,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }) || [];
 
     // Hash only the timing-critical schedule properties
-    const itmHash = await EntityHasher.hash(scheduleTimingProps);
-
-    return itmHash;
+    return await EntityHasher.hash(scheduleTimingProps);
   }
 
   /**
@@ -253,7 +251,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       return { canUndo: true };
-    } catch {
+    } catch (error) {
+      console.error('[canUndoHistoryItem] Error:', error);
       return {
         canUndo: false,
         reason: 'Error validating undo eligibility',

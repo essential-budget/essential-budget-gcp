@@ -14,11 +14,7 @@ import {
   time,
   barChart /*pricetag*/,
 } from 'ionicons/icons';
-import {
-  Account,
-  Category,
-  Item,
-} from '@my-eb-app/shared/types/budget-tracker';
+import { combineLatest } from 'rxjs';
 import { ROUTES } from '@/core/features/app/Routes';
 import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
 import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
@@ -51,62 +47,39 @@ const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
   const { budgetId } = useParams<RouteParams>();
 
-  // State to track data for both rendering and tab enabling/disabling
-  const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [categories, setCategories] = useState<Category[] | null>(null);
-  const [items, setItems] = useState<Item[] | null>(null);
+  // Use single state for tab enablement derived from combined observables
+  // This ensures all three data sources are in sync before enabling tabs
+  const [isDataTabsEnabled, setIsDataTabsEnabled] = useState(false);
 
   useEffect(() => {
-    // Central subscriptions for both tab state and component data
-    const subscriptions = [
-      // Accounts subscription
-      budgetTrackerService.accounts$.subscribe({
-        next: (newAccounts: Account[] | null) => {
-          setAccounts(newAccounts);
-        },
-        error: (error) => {
-          console.error('Error subscribing to accounts:', error);
-        },
-      }),
+    // Use combineLatest to ensure all observables emit together
+    // This prevents tab flicker from out-of-order state updates
+    const subscription = combineLatest([
+      budgetTrackerService.accounts$,
+      budgetTrackerService.categories$,
+      budgetTrackerService.items$,
+    ]).subscribe({
+      next: ([accounts, categories, items]) => {
+        const hasAccounts = accounts !== null && accounts.length > 0;
+        const hasCategories = categories !== null && categories.length > 0;
+        const hasItems = items !== null && items.length > 0;
+        setIsDataTabsEnabled(hasAccounts && hasCategories && hasItems);
+      },
+      error: (error) => {
+        console.error('Error subscribing to budget data:', error);
+        setIsDataTabsEnabled(false);
+      },
+    });
 
-      // Categories subscription
-      budgetTrackerService.categories$.subscribe({
-        next: (newCategories: Category[] | null) => {
-          setCategories(newCategories);
-        },
-        error: (error) => {
-          console.error('Error subscribing to categories:', error);
-        },
-      }),
-
-      // Items subscription
-      budgetTrackerService.items$.subscribe({
-        next: (newItems: Item[] | null) => {
-          setItems(newItems);
-        },
-        error: (error) => {
-          console.error('Error subscribing to items:', error);
-        },
-      }),
-    ];
-
-    // Clean up subscriptions on component unmount
-    return () => {
-      subscriptions.forEach((sub) => sub.unsubscribe());
-    };
+    return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-
-  // Tab availability based on actual data
-  const hasAccounts = accounts !== null && accounts.length > 0;
-  const hasCategories = categories !== null && categories.length > 0;
-  const hasItems = items !== null && items.length > 0;
 
   // Tab enablement based on data dependencies
   const isSetupTabEnabled = true; // Setup tab is always enabled
-  const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
+  const isPlannerTabEnabled = isDataTabsEnabled;
   const isHistoryTabEnabled = true; // History tab is always enabled
-  const isChartsTabEnabled = hasAccounts && hasCategories && hasItems; // Charts need data to display
-  // const isOffersTabEnabled = hasAccounts && hasCategories && hasItems; // Offers need budget data to analyze
+  const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
+  // const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
 
   return (
     <IonTabs>

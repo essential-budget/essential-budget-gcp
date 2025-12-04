@@ -360,24 +360,38 @@ const HistoryPage: React.FC = () => {
   );
 
   // Validate undo eligibility when history item is selected or items change
-  // We need to re-validate when currentItems changes because:
-  // 1. SSE may update items$ after the history item is selected
-  // 2. canUndoHistoryItem checks if the parent item exists and hasn't changed
+  // Subscribe directly to items$ to ensure we re-validate when SSE updates arrive,
+  // regardless of React state update timing.
   useEffect(() => {
-    const validateUndo = async () => {
-      if (!selectedHistoryItem) {
-        setCanUndo(false);
-        return;
-      }
-      try {
-        const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
-        setCanUndo(validation.canUndo);
-      } catch {
-        setCanUndo(false);
-      }
-    };
-    validateUndo();
-  }, [selectedHistoryItem, budgetTrackerService, currentItems]);
+    if (!selectedHistoryItem) {
+      setCanUndo(false);
+      return;
+    }
+
+    // Subscribe to items$ so validation re-runs whenever items are updated via SSE
+    const subscription = budgetTrackerService.items$.subscribe({
+      next: async (items) => {
+        try {
+          const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
+          console.log('[HistoryPage] Undo validation result:', {
+            canUndo: validation.canUndo,
+            reason: validation.reason,
+            historyItemId: selectedHistoryItem.id,
+            historyItemItmId: selectedHistoryItem.itmId,
+            itemsCount: items?.length ?? 0,
+            itemExists: items?.some(i => i.id === selectedHistoryItem.itmId) ?? false,
+          });
+          setCanUndo(validation.canUndo);
+        } catch (error) {
+          console.error('[HistoryPage] Undo validation error:', error);
+          setCanUndo(false);
+        }
+      },
+      error: () => setCanUndo(false),
+    });
+
+    return () => subscription.unsubscribe();
+  }, [selectedHistoryItem, budgetTrackerService]);
 
   // Optimistic undo - removes item from local state immediately
   const handleUndoSuccess = useCallback((undoneItemId: string) => {

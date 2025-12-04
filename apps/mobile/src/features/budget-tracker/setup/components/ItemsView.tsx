@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { combineLatest } from 'rxjs';
 import ItemsGrid from '@/features/budget-tracker/items-mgmt/components/ItemsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -26,59 +27,45 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
   const [items, setItems] = useState<Item[]>([]);
-  const [itemsLoaded, setItemsLoaded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
   const [isReordering, setIsReordering] = useState(false);
 
-  // Subscribe to all required data
+  // Subscribe to all required data using combineLatest to ensure sync
   useEffect(() => {
-    const subscriptions = [
-      budgetTrackerService.items$.subscribe({
-        next: (items) => {
-          setItems(items || []);
-          setItemsLoaded(true);
-        },
-        error: (error) => {
-          console.error('Error loading items:', error);
-          setItemsLoaded(true);
-        },
-      }),
-      budgetTrackerService.selectedItem$.subscribe({
-        next: setSelectedItem,
-        error: (error) => console.error('Error with selected item:', error),
-      }),
-      budgetTrackerService.accounts$.subscribe({
-        next: (accounts) => {
-          if (accounts) {
-            setAccounts(accounts);
-            setAccountsLoaded(true);
-          }
-        },
-        error: (error) => {
-          console.error('Error loading accounts:', error);
-          setAccountsLoaded(true);
-        },
-      }),
-      budgetTrackerService.categories$.subscribe({
-        next: (categories) => {
-          if (categories) {
-            setCategories(categories);
-            setCategoriesLoaded(true);
-          }
-        },
-        error: (error) => {
-          console.error('Error loading categories:', error);
-          setCategoriesLoaded(true);
-        },
-      }),
-    ];
-    return () => subscriptions.forEach((sub) => sub.unsubscribe());
+    // Use combineLatest to ensure all data arrives together
+    // This prevents rendering with partial/mismatched data
+    const dataSubscription = combineLatest([
+      budgetTrackerService.items$,
+      budgetTrackerService.accounts$,
+      budgetTrackerService.categories$,
+    ]).subscribe({
+      next: ([itms, accts, cats]) => {
+        setItems(itms || []);
+        setAccounts(accts || []);
+        setCategories(cats || []);
+        setIsDataLoaded(true);
+      },
+      error: (error) => {
+        console.error('Error loading items data:', error);
+        setIsDataLoaded(true);
+      },
+    });
+
+    // Selected item subscription can remain separate
+    const selectedSubscription = budgetTrackerService.selectedItem$.subscribe({
+      next: setSelectedItem,
+      error: (error) => console.error('Error with selected item:', error),
+    });
+
+    return () => {
+      dataSubscription.unsubscribe();
+      selectedSubscription.unsubscribe();
+    };
   }, [budgetTrackerService]);
 
   // Track sorted items
@@ -143,7 +130,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   };
 
   // Wait for all required data to load before rendering
-  if (!itemsLoaded || !accountsLoaded || !categoriesLoaded) {
+  if (!isDataLoaded) {
     return <DelayedSpinner delay={500} />;
   }
 

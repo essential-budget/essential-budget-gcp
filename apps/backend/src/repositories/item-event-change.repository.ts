@@ -439,6 +439,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         upd: result.updated_at.toISOString(),
       } as ItemEventChange;
 
+      // Fetch existing transactions to include in SSE event
+      // This ensures SSE events contain complete data and don't cause txs to disappear
+      const existingTransactions = await this.sqlClient`
+        SELECT t.id, t.amount, t.date, t.description
+        FROM transactions t
+        WHERE t.item_id = ${change.itemId}
+          AND t.position = ${change.pos}
+          AND t.in_history = false
+        ORDER BY t.date DESC
+      `;
+
+      if (existingTransactions.length > 0) {
+        transformed.txs = existingTransactions.map((tx) => ({
+          id: tx.id,
+          amount: Number(tx.amount),
+          date: this.normalizeDateToNoonUTC(tx.date)!,
+          ...(tx.description !== null && tx.description !== undefined
+            ? { description: tx.description }
+            : {}),
+        }));
+      }
+
       this.emit('change:updated', transformed);
 
       // Get shared users for SSE event distribution
@@ -951,6 +973,49 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         results.push(transformed);
       }
     });
+
+    // Fetch existing transactions for all changes to include in SSE event
+    // This ensures SSE events contain complete data and don't cause txs to disappear
+    if (results.length > 0) {
+      const itemIds = results.map((r) => r.itemId);
+      const positions = results.map((r) => r.pos);
+
+      const allTransactions = await this.sqlClient`
+        SELECT t.id, t.item_id, t.position, t.amount, t.date, t.description
+        FROM transactions t
+        WHERE t.item_id = ANY(${itemIds})
+          AND t.position = ANY(${positions})
+          AND t.in_history = false
+        ORDER BY t.date DESC
+      `;
+
+      // Group transactions by itemId+position
+      type TxRow = { id: string; item_id: string; position: number; amount: number; date: Date; description: string | null };
+      const txsByKey = new Map<string, TxRow[]>();
+      for (const tx of allTransactions) {
+        const key = `${tx.item_id}|${tx.position}`;
+        if (!txsByKey.has(key)) {
+          txsByKey.set(key, []);
+        }
+        txsByKey.get(key)!.push(tx as TxRow);
+      }
+
+      // Add transactions to each result
+      for (const result of results) {
+        const key = `${result.itemId}|${result.pos}`;
+        const txs = txsByKey.get(key);
+        if (txs && txs.length > 0) {
+          result.txs = txs.map((tx) => ({
+            id: tx.id,
+            amount: Number(tx.amount),
+            date: this.normalizeDateToNoonUTC(tx.date)!,
+            ...(tx.description !== null && tx.description !== undefined
+              ? { description: tx.description }
+              : {}),
+          }));
+        }
+      }
+    }
 
     // Publish a single bulk event
     // Get shared users for SSE event distribution

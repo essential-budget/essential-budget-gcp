@@ -146,8 +146,8 @@ test.describe('History - Undo', () => {
     // Wait for resolve to complete
     await resolvePromise;
 
-    // Brief wait for SSE to update state
-    await authedPage.waitForTimeout(500);
+    // NO artificial wait here - navigate immediately like a real user would
+    // The bug was that undo stayed disabled even after waiting arbitrarily long
 
     // Step 8: Navigate to history tab WITHOUT refreshing the page
     await authedPage.locator('ion-tab-button[tab="history"]').click();
@@ -166,13 +166,17 @@ test.describe('History - Undo', () => {
     // Step 11: Verify the row is selected
     await expect(historyRow).toHaveClass(/ag-row-selected/, { timeout: 3000 });
 
-    // Step 12: Assert that the Undo button is ENABLED (this is the key assertion)
-    // Before the fix, this would fail because undo was disabled until page refresh
+    // Step 12: Assert that the Undo button is ENABLED IMMEDIATELY
+    // Use isEnabled() directly instead of toBeEnabled() with retry timeout
+    // This catches the bug where undo is disabled until page refresh
     const undoButton = authedPage.locator(
       'ion-button[aria-label="Undo"], ion-button:has-text("Undo")'
     ).first();
 
     await expect(undoButton).toBeVisible({ timeout: 5000 });
-    await expect(undoButton).toBeEnabled({ timeout: 5000 });
+
+    // Check immediate state - no retry. If this fails, the bug exists.
+    const isUndoEnabled = await undoButton.isEnabled();
+    expect(isUndoEnabled).toBe(true);
   });
 });

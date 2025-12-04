@@ -19,6 +19,8 @@ export {
 
 // Budget data schemas (unified)
 export {
+  // Raw schema (for JSON Schema generation - no transforms)
+  aiBudgetDataRawSchema,
   // Main schemas
   budgetDataSchema,
   aiBudgetDataSchema, // Alias for backward compatibility
@@ -31,13 +33,10 @@ export {
   baseItemSchema,
   baseRecurringScheduleSchema,
   baseFullScheduleSchema,
-  // Nullable helpers
-  nullableString,
-  nullableNumber,
-  nullableBoolean,
-  nullableDate,
   // Refinement functions
   applyRefinements,
+  // Normalizer (for testing)
+  normalizeAIResponse,
   // Types
   type BaseBudgetData,
   type AIBudgetData, // Alias

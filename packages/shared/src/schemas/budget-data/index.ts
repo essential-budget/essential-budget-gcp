@@ -11,7 +11,9 @@
  */
 
 export {
-  // Base schema (flexible, for AI - recurring only)
+  // Raw schema (for JSON Schema generation - no transforms)
+  aiBudgetDataRawSchema,
+  // Validation schema (with preprocess for AI quirks)
   baseBudgetDataSchema as budgetDataSchema,
   baseBudgetDataSchema as aiBudgetDataSchema, // Alias for backward compatibility
   // Backup schema (supports one-time schedules)
@@ -27,11 +29,6 @@ export {
   baseRecurringScheduleSchema,
   baseWeeklyScheduleSchema,
   baseMonthlyScheduleSchema,
-  // Nullable helpers (for extending schemas)
-  nullableString,
-  nullableNumber,
-  nullableBoolean,
-  nullableDate,
   // Types - AI (recurring only)
   type BaseBudgetData,
   type BaseBudgetData as AIBudgetData, // Alias for backward compatibility
@@ -50,6 +47,9 @@ export {
   type BaseFullSchedule,
   type BaseOneTimeSchedule,
 } from './base';
+
+// Export normalizer for testing
+export { normalizeAIResponse } from './normalize';
 
 export {
   // Individual refinement functions (for custom validation pipelines)

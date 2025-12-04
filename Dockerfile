@@ -22,6 +22,10 @@ COPY . .
 # This ensures .env.local never accidentally loads in production
 RUN find /app -name ".env*" -type f -delete
 
+# Set NODE_ENV=production BEFORE build so Bun inlines the correct value
+# Bun's bundler evaluates process.env.* at compile time for dead-code elimination
+ENV NODE_ENV=production
+
 # Build shared package
 WORKDIR /app/packages/shared
 RUN bun run build
@@ -36,8 +40,7 @@ RUN bun build src/db/migrate.ts --target=bun --outdir=dist --outfile=dist/migrat
 # Remove node_modules after build (not needed in production, reduces image size and attack surface)
 RUN rm -rf /app/node_modules
 
-# Set production environment
-ENV NODE_ENV=production
+# Runtime configuration (NODE_ENV already set above before build)
 ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
 

@@ -1,188 +1,85 @@
 /**
  * Base Budget Data Schema
  *
- * Flexible schema that accepts AI quirks (null for optional fields).
- * Used as the foundation for both AI budget creation and backup/restore.
+ * Raw schemas (no transforms) for budget data validation.
+ * These generate proper JSON Schema for Gemini structured outputs.
  *
- * Key design decisions:
- * - Optional fields accept null and normalize to undefined
- * - Required fields remain strict
- * - No cross-entity refinements here (added by backup schema)
+ * For AI responses, use aiBudgetDataSchema which wraps with z.preprocess()
+ * to normalize AI quirks (null→undefined, string→number, etc.) before validation.
  */
 
 import { z } from 'zod';
-import {
-  dateStringSchema,
-  iconEnumValues,
-  colorRequiredSchema,
-} from '../validation-helpers';
-import { BudgetBaseSchema } from '../budget-tracker/budget.schema';
-import { AccountBaseSchema } from '../budget-tracker/account.schema';
-import { CategoryBaseSchema } from '../budget-tracker/category.schema';
+import { iconEnumValues, currencyCodeSchema } from '../validation-helpers';
 import {
   CustomIconBackupSchema,
   CustomIconCategoryBackupSchema,
 } from '../budget-tracker/custom-icon.schema';
+import { normalizeAIResponse } from './normalize';
 
 // =============================================================================
-// AI-Flexible Helpers
+// Constants
 // =============================================================================
-// These handle common AI response quirks:
-// - null for optional fields → normalized to undefined or default
-// - empty strings → treated as undefined
-// - strings for numbers → coerced to numbers
-// - whitespace in strings → trimmed
 
 /**
- * String that trims whitespace and treats empty/null as undefined
+ * Maximum amount in cents ($10 billion = 1 trillion cents)
+ * Explicit bounds prevent Zod from using MAX_SAFE_INTEGER which causes
+ * Gemini structured outputs to fail with "too many states" errors.
  */
-export const nullableString = (maxLength: number) =>
-  z
-    .union([z.string(), z.null()])
-    .optional()
-    .transform((val) => {
-      if (val === null || val === undefined) return undefined;
-      const trimmed = val.trim();
-      return trimmed === '' ? undefined : trimmed.slice(0, maxLength);
-    });
+const MAX_AMOUNT_CENTS = 1_000_000_000_000;
 
 /**
- * Required string with trimming (for names, etc.)
+ * Date string pattern (YYYY-MM-DD or ISO 8601)
+ * Raw version without transforms for JSON Schema generation.
  */
-export const requiredString = (minLength: number, maxLength: number) =>
-  z
-    .string()
-    .transform((val) => val.trim())
-    .pipe(z.string().min(minLength).max(maxLength));
-
-/**
- * Number that coerces strings and handles null
- */
-export const nullableNumber = (min: number, max: number) =>
-  z
-    .union([z.number(), z.string(), z.null()])
-    .optional()
-    .transform((val) => {
-      if (val === null || val === undefined || val === '') return undefined;
-      const num = typeof val === 'string' ? parseInt(val, 10) : val;
-      if (isNaN(num) || num < min || num > max) return undefined;
-      return num;
-    });
-
-/**
- * Required integer that coerces strings
- */
-export const coercedInt = (min: number) =>
-  z
-    .union([z.number(), z.string()])
-    .transform((val) => (typeof val === 'string' ? parseInt(val, 10) : val))
-    .pipe(z.number().int().min(min));
-
-/**
- * Boolean that accepts null and defaults to false
- */
-export const nullableBoolean = z
-  .union([z.boolean(), z.null()])
-  .optional()
-  .transform((val) => val ?? false);
-
-/**
- * Date string that handles null
- */
-export const nullableDate = z
-  .union([dateStringSchema, z.null()])
-  .optional()
-  .transform((val) => (val === null ? undefined : val));
-
-/**
- * Date string that defaults to today when missing/null
- * Used for schedule begin dates where AI often omits the value
- */
-export const dateWithDefault = z
-  .union([dateStringSchema, z.literal(''), z.null()])
-  .optional()
-  .transform((val) => {
-    if (val === null || val === undefined || val === '') {
-      // Default to today's date in YYYY-MM-DD format
-      return new Date().toISOString().split('T')[0];
-    }
-    return val;
-  });
-
-/**
- * Literal true that defaults when missing/null
- * Used for `rep` field in recurring schedules - AI often omits it
- * thinking "obviously it's recurring"
- */
-export const literalTrueWithDefault = z
-  .union([z.literal(true), z.null()])
-  .optional()
-  .transform(() => true as const);
-
-/**
- * Flexible icon schema that falls back to default when AI uses invalid icon
- * AI often uses icons like "ArrowRight", "ArrowLeftRight" that aren't in our set
- */
-const DEFAULT_ICON = 'GripHorizontal' as const; // Neutral fallback icon
-export const flexibleIconSchema = z
+const rawDateStringSchema = z
   .string()
-  .transform((val) => {
-    // Check if it's a valid icon
-    if (iconEnumValues.includes(val as any)) {
-      return val as (typeof iconEnumValues)[number];
-    }
-    // Fallback to default for invalid icons
-    console.warn(`Invalid icon "${val}" - using default "${DEFAULT_ICON}"`);
-    return DEFAULT_ICON;
-  });
-
-// =============================================================================
-// Schedule Schemas
-// =============================================================================
+  .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/);
 
 /**
- * Coerced array element (handles strings in numeric arrays)
+ * Color validation - hex (#RRGGBB) or HTML color name
+ * Raw version without transforms.
  */
-const coercedArrayInt = (min: number, max: number) =>
-  z.union([z.number(), z.string()])
-    .transform((val) => (typeof val === 'string' ? parseInt(val, 10) : val))
-    .pipe(z.number().int().min(min).max(max));
+const rawColorSchema = z.string().min(1);
+
+// =============================================================================
+// Schedule Schemas (Raw - No Transforms)
+// =============================================================================
 
 /**
  * Weekly schedule - requires dys array
  */
 export const baseWeeklyScheduleSchema = z.object({
-  amt: coercedInt(0),
-  rep: literalTrueWithDefault, // Defaults to true if AI omits it
+  amt: z.number().int().min(0).max(MAX_AMOUNT_CENTS),
+  rep: z.literal(true),
   weekly: z.literal(true),
-  dys: z.array(coercedArrayInt(1, 7)).min(1).max(7),
-  evy: nullableNumber(1, 99),
-  beg: dateWithDefault, // Defaults to today if AI omits it
-  end: nullableDate,
-  hasEnd: nullableBoolean,
+  dys: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+  evy: z.number().int().min(1).max(99).optional(),
+  beg: rawDateStringSchema,
+  end: rawDateStringSchema.optional(),
+  hasEnd: z.boolean().optional(),
 });
 
 /**
  * Monthly schedule - requires dts array
  */
 export const baseMonthlyScheduleSchema = z.object({
-  amt: coercedInt(0),
-  rep: literalTrueWithDefault, // Defaults to true if AI omits it
+  amt: z.number().int().min(0).max(MAX_AMOUNT_CENTS),
+  rep: z.literal(true),
   weekly: z.literal(false),
-  dts: z.array(coercedArrayInt(1, 32)).min(1).max(32),
-  evy: nullableNumber(1, 99),
-  beg: dateWithDefault, // Defaults to today if AI omits it
-  end: nullableDate,
-  hasEnd: nullableBoolean,
+  dts: z.array(z.number().int().min(1).max(32)).min(1).max(32),
+  evy: z.number().int().min(1).max(99).optional(),
+  beg: rawDateStringSchema,
+  end: rawDateStringSchema.optional(),
+  hasEnd: z.boolean().optional(),
 });
 
 /**
  * One-time schedule - requires on date
  */
 export const baseOneTimeScheduleSchema = z.object({
-  amt: coercedInt(0),
+  amt: z.number().int().min(0).max(MAX_AMOUNT_CENTS),
   rep: z.literal(false),
-  on: dateStringSchema,
+  on: rawDateStringSchema,
 });
 
 /**
@@ -203,48 +100,52 @@ export const baseFullScheduleSchema = z.union([
 ]);
 
 // =============================================================================
-// Entity Schemas
+// Entity Schemas (Raw - No Transforms for JSON Schema Generation)
 // =============================================================================
 
 /**
- * Budget schema - core budget metadata
+ * Raw budget schema - core budget metadata
+ * Standalone without imports from budget.schema.ts to avoid transforms.
  */
-export const baseBudgetSchema = BudgetBaseSchema.omit({ sort: true }).strip();
-
-/**
- * Nullable integer that coerces strings (for balance, etc.)
- */
-const nullableCoercedInt = z
-  .union([z.number(), z.string(), z.null()])
-  .optional()
-  .transform((val) => {
-    if (val === null || val === undefined || val === '') return undefined;
-    const num = typeof val === 'string' ? parseInt(val, 10) : val;
-    return isNaN(num) ? undefined : Math.floor(num);
-  });
-
-/**
- * Account schema - bank accounts
- */
-export const baseAccountSchema = AccountBaseSchema.omit({ sort: true })
-  .extend({
-    icn: flexibleIconSchema, // Falls back to default for invalid icons
-    clr: colorRequiredSchema,
-    bg: colorRequiredSchema,
-    des: nullableString(1000),
-    bal: nullableCoercedInt,
+export const baseBudgetSchema = z
+  .object({
+    nm: z.string().min(1).max(50),
+    cur: currencyCodeSchema,
+    des: z.string().max(1000).optional(),
+    ai: z.boolean().optional(), // AI-generated budget flag
+    int: z.boolean().optional(), // Integrated AI (vs BYOAI) flag
   })
   .strip();
 
 /**
- * Category schema - income/expense/transfer categories
+ * Raw account schema - bank accounts
+ * Standalone without imports from account.schema.ts to avoid transforms.
  */
-export const baseCategorySchema = CategoryBaseSchema.omit({ sort: true })
-  .extend({
-    icn: flexibleIconSchema, // Falls back to default for invalid icons
-    clr: colorRequiredSchema,
-    bg: colorRequiredSchema,
-    des: nullableString(1000),
+export const baseAccountSchema = z
+  .object({
+    nm: z.string().min(1).max(50),
+    icn: z.enum(iconEnumValues),
+    clr: rawColorSchema,
+    bg: rawColorSchema,
+    des: z.string().max(1000).optional(),
+    // Balance in cents - explicit bounds to avoid MAX_SAFE_INTEGER in JSON Schema
+    bal: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).optional(),
+  })
+  .strip();
+
+/**
+ * Raw category schema - income/expense/transfer categories
+ * Standalone without imports from category.schema.ts to avoid transforms.
+ */
+export const baseCategorySchema = z
+  .object({
+    nm: z.string().min(1).max(50),
+    typ: z.enum(['I', 'E', 'T']),
+    icn: z.enum(iconEnumValues),
+    clr: rawColorSchema,
+    bg: rawColorSchema,
+    des: z.string().max(1000).optional(),
+    par: z.string().optional(),
   })
   .strip();
 
@@ -253,14 +154,14 @@ export const baseCategorySchema = CategoryBaseSchema.omit({ sort: true })
  */
 export const baseItemSchema = z
   .object({
-    nm: requiredString(1, 50),
-    des: nullableString(1000),
-    act: requiredString(1, 50), // Account name
-    cat: requiredString(1, 50), // Category name
-    xfr: nullableString(50), // Transfer destination account
-    auto: nullableBoolean,
-    trk: nullableBoolean,
-    bnk: nullableString(100), // Bank merchant pattern
+    nm: z.string().min(1).max(50),
+    des: z.string().max(1000).optional(),
+    act: z.string().min(1).max(50), // Account name
+    cat: z.string().min(1).max(50), // Category name
+    xfr: z.string().max(50).optional(), // Transfer destination account
+    auto: z.boolean().optional(),
+    trk: z.boolean().optional(),
+    bnk: z.string().max(100).optional(), // Bank merchant pattern
     sch: z.array(baseRecurringScheduleSchema).min(1),
   })
   .strip();
@@ -270,47 +171,76 @@ export const baseItemSchema = z
  */
 export const baseBackupItemSchema = z
   .object({
-    nm: requiredString(1, 50),
-    des: nullableString(1000),
-    act: requiredString(1, 50), // Account name
-    cat: requiredString(1, 50), // Category name
-    xfr: nullableString(50), // Transfer destination account
-    auto: nullableBoolean,
-    trk: nullableBoolean,
-    bnk: nullableString(100), // Bank merchant pattern
+    nm: z.string().min(1).max(50),
+    des: z.string().max(1000).optional(),
+    act: z.string().min(1).max(50), // Account name
+    cat: z.string().min(1).max(50), // Category name
+    xfr: z.string().max(50).optional(), // Transfer destination account
+    auto: z.boolean().optional(),
+    trk: z.boolean().optional(),
+    bnk: z.string().max(100).optional(), // Bank merchant pattern
     sch: z.array(baseFullScheduleSchema).min(1),
   })
   .strip();
 
 // =============================================================================
-// Main Data Schema (Base - No Refinements)
+// Raw Custom Icon Schemas (for JSON Schema generation - no transforms)
+// =============================================================================
+
+const rawCustomIconBackupSchema = z.object({
+  key: z.string().min(1).max(50),
+  nm: z.string().min(1).max(100),
+  svg: z.string().min(1).max(51200),
+  ai: z.boolean().default(false),
+  cat: z.string().max(50).nullable().optional(),
+});
+
+const rawCustomIconCategoryBackupSchema = z.object({
+  nm: z.string().min(1).max(50),
+  sort: z.number().int().min(0).max(10000).default(0),
+});
+
+// =============================================================================
+// Main Data Schemas
 // =============================================================================
 
 /**
- * Base budget data schema - flexible, no cross-entity validation
- * Use this for AI responses where we just need to parse the data.
+ * Raw budget data schema - clean types for JSON Schema generation.
+ * Use this with z.toJSONSchema() for Gemini structured outputs.
  * Only supports recurring schedules.
+ * All schemas are raw (no transforms) so JSON Schema is properly generated.
  */
-export const baseBudgetDataSchema = z
+export const aiBudgetDataRawSchema = z
   .object({
-    backupDate: dateStringSchema,
+    backupDate: rawDateStringSchema,
     backupType: z.enum(['partial', 'complete']),
     budget: baseBudgetSchema,
     accounts: z.array(baseAccountSchema).min(1),
     categories: z.array(baseCategorySchema).min(1),
     items: z.array(baseItemSchema),
-    customIcons: z.array(CustomIconBackupSchema).optional(),
-    customIconCategories: z.array(CustomIconCategoryBackupSchema).optional(),
+    customIcons: z.array(rawCustomIconBackupSchema).optional(),
+    customIconCategories: z.array(rawCustomIconCategoryBackupSchema).optional(),
   })
   .strip();
 
 /**
- * Full backup data schema - supports both recurring and one-time schedules
- * Use this for backup/restore where users may have one-time items.
+ * AI budget data schema with preprocessing.
+ * Use this for parsing/validating AI responses.
+ * The preprocess function normalizes AI quirks before Zod validates.
+ */
+export const baseBudgetDataSchema = z.preprocess(
+  normalizeAIResponse,
+  aiBudgetDataRawSchema
+);
+
+/**
+ * Raw backup data schema - supports both recurring and one-time schedules.
+ * Use for backup/restore where users may have one-time items.
+ * Uses the original CustomIconBackupSchema (with transforms) for validation.
  */
 export const baseBackupDataSchema = z
   .object({
-    backupDate: dateStringSchema,
+    backupDate: rawDateStringSchema,
     backupType: z.enum(['partial', 'complete']),
     budget: baseBudgetSchema,
     accounts: z.array(baseAccountSchema).min(1),
@@ -326,7 +256,7 @@ export const baseBackupDataSchema = z
 // =============================================================================
 
 // AI schema types (recurring only)
-export type BaseBudgetData = z.infer<typeof baseBudgetDataSchema>;
+export type BaseBudgetData = z.infer<typeof aiBudgetDataRawSchema>;
 export type BaseRecurringSchedule = z.infer<typeof baseRecurringScheduleSchema>;
 export type BaseWeeklySchedule = z.infer<typeof baseWeeklyScheduleSchema>;
 export type BaseMonthlySchedule = z.infer<typeof baseMonthlyScheduleSchema>;

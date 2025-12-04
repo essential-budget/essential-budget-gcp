@@ -10,6 +10,7 @@ import type { AIMessage } from '../lib/ai-providers';
 import {
   PromptGenerationService,
   type FileSection,
+  aiBudgetDataRawSchema,
   aiBudgetDataSchema,
   aiTransactionMatchingResponseSchema,
   aiTransactionMatchingRawSchema,
@@ -148,13 +149,11 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       .join('\n\n');
 
     // Convert Zod schema to JSON Schema for structured outputs (premium users)
-    // Using AI-specific schema that only allows recurring schedules
-    // This generates proper oneOf for weekly/monthly with required dys/dts fields
+    // Using RAW schema (no transforms) for proper JSON Schema generation
+    // The validation schema (with preprocess) is used later to handle AI quirks
     let responseSchema: Record<string, unknown>;
     try {
-      responseSchema = z.toJSONSchema(aiBudgetDataSchema, {
-        unrepresentable: 'any', // Use "any" type for fields with transforms (e.g., date conversions)
-      }) as Record<string, unknown>;
+      responseSchema = z.toJSONSchema(aiBudgetDataRawSchema) as Record<string, unknown>;
 
       // Debug: Log the generated schema to understand what Gemini is receiving
       const schemaStr = JSON.stringify(responseSchema, null, 2);

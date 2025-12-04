@@ -191,8 +191,8 @@ export const CustomIconBackupSchema = z.object({
 export const CustomIconCategoryBackupSchema = z.object({
   // Category name
   nm: z.string().min(1).max(50),
-  // Sort order within the icon picker
-  sort: z.number().int().min(0).default(0),
+  // Sort order within the icon picker (explicit max prevents Gemini "too many states" error)
+  sort: z.number().int().min(0).max(10000).default(0),
 });
 
 /**

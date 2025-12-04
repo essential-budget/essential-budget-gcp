@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, ReactNode } from 'rea
 import { IonContent, IonText, IonIcon } from '@ionic/react';
 import { useParams, useHistory } from 'react-router-dom';
 import { barChart, analytics } from 'ionicons/icons';
+import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -94,72 +95,48 @@ const ChartsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const subscriptions = [
-      budgetTrackerService.itemEvents$.subscribe({
-        next: (events) => {
-          if (events) {
-            setItemEvents(events);
-          }
-        },
-        error: (error) =>
-          console.error('Error subscribing to item events:', error),
-      }),
-      budgetTrackerService.items$.subscribe({
-        next: (itms) => {
-          if (itms) {
-            setItems(itms);
-          }
-        },
-        error: (error) => console.error('Error subscribing to items:', error),
-      }),
-      budgetTrackerService.itemChanges$.subscribe({
-        next: (changes) => {
-          if (changes) {
-            setItemChanges(changes);
-          }
-        },
-        error: (error) =>
-          console.error('Error subscribing to item changes:', error),
-      }),
-      budgetTrackerService.accounts$.subscribe({
-        next: (accts) => {
-          if (accts) {
-            setAccounts(accts);
-          }
-        },
-        error: (error) =>
-          console.error('Error subscribing to accounts:', error),
-      }),
-      budgetTrackerService.categories$.subscribe({
-        next: (cats) => {
-          if (cats) {
-            setCategories(cats);
-          }
-        },
-        error: (error) =>
-          console.error('Error subscribing to categories:', error),
-      }),
-      budgetTrackerService.selectedBudget$.subscribe({
-        next: (budget) => {
-          setSelectedBudget(budget);
-          if (budget?.cur) {
-            setCurrency(budget.cur);
-          }
-        },
-        error: (error) =>
-          console.error('Error subscribing to selected budget:', error),
-      }),
-    ];
+    // Use combineLatest to ensure all core data arrives together
+    // This prevents chart calculations with mismatched data
+    const coreDataSubscription = combineLatest([
+      budgetTrackerService.items$,
+      budgetTrackerService.accounts$,
+      budgetTrackerService.categories$,
+      budgetTrackerService.itemChanges$,
+      budgetTrackerService.itemEvents$,
+    ]).subscribe({
+      next: ([itms, accts, cats, changes, events]) => {
+        // Update all state atomically
+        setItems(itms || []);
+        setAccounts(accts || []);
+        setCategories(cats || []);
+        setItemChanges(changes || []);
+        setItemEvents(events || []);
+        // Mark as loaded only when all core data is present
+        const hasData = (itms?.length ?? 0) > 0 &&
+                       (accts?.length ?? 0) > 0 &&
+                       (cats?.length ?? 0) > 0;
+        setIsDataLoaded(hasData);
+      },
+      error: (error) => console.error('Error subscribing to chart data:', error),
+    });
 
-    return () => subscriptions.forEach((sub) => sub.unsubscribe());
+    // Budget subscription can remain separate as it doesn't affect chart calculations
+    const budgetSubscription = budgetTrackerService.selectedBudget$.subscribe({
+      next: (budget) => {
+        setSelectedBudget(budget);
+        if (budget?.cur) {
+          setCurrency(budget.cur);
+        }
+      },
+      error: (error) =>
+        console.error('Error subscribing to selected budget:', error),
+    });
+
+    return () => {
+      coreDataSubscription.unsubscribe();
+      budgetSubscription.unsubscribe();
+    };
   }, [budgetTrackerService]);
-
-  // Mark data as loaded once we have accounts, categories, and items
-  useEffect(() => {
-    if (accounts.length > 0 && categories.length > 0 && items.length > 0) {
-      setIsDataLoaded(true);
-    }
-  }, [accounts, categories, items]);
 
   // Calculate events with headers for account balance chart
   // This ensures the chart always has headers for proper balance calculations,

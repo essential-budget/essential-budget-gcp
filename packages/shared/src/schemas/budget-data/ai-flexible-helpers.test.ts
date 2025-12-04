@@ -181,7 +181,7 @@ describe('AI-Flexible Helpers', () => {
   });
 
   describe('coercedInt', () => {
-    const schema = coercedInt(0);
+    const schema = coercedInt(0, 1_000_000_000_000);
 
     it('should pass through valid integer', () => {
       expect(schema.parse(42)).toBe(42);
@@ -1030,7 +1030,7 @@ describe('Type Safety Verification', () => {
   });
 
   it('coercedInt output is always number', () => {
-    const schema = coercedInt(0);
+    const schema = coercedInt(0, 1_000_000_000_000);
     type CoercedIntOutput = z.output<typeof schema>;
 
     // Compile-time type check

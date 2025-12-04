@@ -35,10 +35,11 @@ const rawTransactionMatchSchema = z.object({
 
 /**
  * Raw item event match - clean types for JSON Schema
+ * NOTE: pos has explicit max to avoid Gemini "too many states" error from MAX_SAFE_INTEGER
  */
 const rawItemEventMatchSchema = z.object({
   itmId: z.string().min(1).describe('UUID of the scheduled item'),
-  pos: z.number().int().min(0).describe('Event position (0-based index)'),
+  pos: z.number().int().min(0).max(10000).describe('Event position (0-based index)'),
   trk: z.boolean().describe('Whether this is a tracking item'),
   matches: z.array(rawTransactionMatchSchema).min(1).describe('Matched transactions'),
 });
@@ -82,11 +83,12 @@ const nullableBoolean = z
 
 /**
  * Integer that coerces strings
+ * NOTE: explicit max to avoid Gemini "too many states" error from MAX_SAFE_INTEGER
  */
 const coercedInt = z
   .union([z.number(), z.string()])
   .transform((val) => (typeof val === 'string' ? parseInt(val, 10) : val))
-  .pipe(z.number().int().min(0));
+  .pipe(z.number().int().min(0).max(10000));
 
 /**
  * Individual transaction match - only hash is needed

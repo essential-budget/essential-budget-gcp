@@ -47,6 +47,13 @@ export class EntityHasher {
       return obj;
     }
 
+    // Handle Date objects - return as-is (will be converted to ISO string in sortObjectKeys)
+    // Must check BEFORE Object.keys() because Object.keys(date) returns [] and would
+    // convert the Date to an empty object {}
+    if (obj instanceof Date) {
+      return obj;
+    }
+
     if (Array.isArray(obj)) {
       const filteredArray = obj
         .map((item) => this.excludeKeys(item, keysToExclude, currentPath))
@@ -121,31 +128,33 @@ export class EntityHasher {
 
   /**
    * Determines if a value should be considered "empty" and excluded from hashing.
-   * Returns true for null, empty strings, and empty arrays.
+   * Returns true for undefined, null, empty strings, and empty arrays.
+   * Including undefined ensures consistent hashing whether a key exists with undefined value
+   * (backend) or the key doesn't exist at all (frontend after JSON parsing).
    */
   private static isEmptyValue(value: any): boolean {
-    if (value === null) {
-      return true;
-    }
-
-    if (typeof value === 'string' && value === '') {
-      return true;
-    }
-
-    if (Array.isArray(value) && value.length === 0) {
-      return true;
-    }
-
+    if (value === undefined || value === null) return true;
+    if (typeof value === 'string' && value === '') return true;
+    if (Array.isArray(value) && value.length === 0) return true;
     return false;
   }
 
   /**
    * Recursively sorts object keys at all nesting levels for deterministic serialization.
    * Preserves arrays and handles null values safely.
+   * Converts Date objects to ISO strings for consistent hashing across environments
+   * (backend has Date objects, frontend has strings from JSON parsing).
    */
   private static sortObjectKeys(obj: any): any {
     if (obj === null || typeof obj !== 'object') {
       return obj;
+    }
+
+    // Handle Date objects by converting to ISO string
+    // This ensures consistent hashing whether the input is a Date object (backend)
+    // or an ISO string (frontend after JSON parsing)
+    if (obj instanceof Date) {
+      return obj.toISOString();
     }
 
     if (Array.isArray(obj)) {

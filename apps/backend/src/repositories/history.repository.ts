@@ -568,8 +568,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }) || [];
 
     // Hash only the timing-critical schedule properties
-    const itmHash = await EntityHasher.hash(scheduleTimingProps);
-    return itmHash;
+    return await EntityHasher.hash(scheduleTimingProps);
   }
 
   /**
@@ -940,6 +939,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_id as "catId",
           h.category_type as "catTyp",
           h.category_name as "catNm",
+          h.item_hash as "itmHash",
           c.foreground_color as clr,
           c.background_color as bg,
           c.icon_name as icn,
@@ -965,6 +965,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catId: historyRecord.catId || '',
         catTyp: historyRecord.catTyp,
         catNm: historyRecord.catNm,
+        // Item hash for undo validation
+        ...(historyRecord.itmHash && { itmHash: historyRecord.itmHash }),
         // Icon fields for frontend rendering
         ...(historyRecord.icn && { icn: historyRecord.icn }),
         ...(historyRecord.clr && { clr: historyRecord.clr }),
