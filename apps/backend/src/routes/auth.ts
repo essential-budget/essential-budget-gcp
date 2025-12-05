@@ -99,17 +99,9 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       });
     }
 
-    // Warning: High memory usage (heap > 80% of total)
-    const heapUsagePercent = (memoryUsage.heapUsed / memoryUsage.heapTotal) * 100;
-    if (heapUsagePercent > 80) {
-      alerts.push({
-        level: 'warning',
-        message: `High heap usage: ${heapUsagePercent.toFixed(1)}% of allocated heap`,
-        action: 'Monitor for memory leaks. Consider increasing instance memory or investigating large object retention.',
-      });
-    }
-
     // Warning: High RSS (process memory > 400MB on 512MB instance)
+    // Note: We don't alert on heapUsed/heapTotal because heapUsed can temporarily
+    // exceed heapTotal during GC cycles, causing false positives. RSS is more reliable.
     const rssMB = memoryUsage.rss / 1024 / 1024;
     if (rssMB > 400) {
       alerts.push({
