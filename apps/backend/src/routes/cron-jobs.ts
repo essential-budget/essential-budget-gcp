@@ -22,10 +22,28 @@
  * ### DELETE /cron/transaction-hashes
  * Delete transaction hashes older than 90 days.
  * Schedule: Daily at 4:00 AM UTC
+ *
+ * ### POST /cron/stats-hourly
+ * Aggregate audit_logs to stats_aggregates, manage partitions.
+ * Schedule: Every hour at :05
+ *
+ * ### POST /cron/stats-daily
+ * Aggregate hourly stats to daily, clean up old hourly records.
+ * Schedule: Daily at 00:15 UTC
+ *
+ * ### POST /cron/stats-weekly
+ * Aggregate daily stats to weekly, clean up old daily records.
+ * Schedule: Monday at 01:00 UTC
+ *
+ * ### POST /cron/stats-monthly
+ * Aggregate daily stats to monthly, finalize MAU/MAB, clean up old records.
+ * Schedule: 1st of month at 02:00 UTC
  */
 
 import { Hono } from 'hono';
 import { sql } from '../db/config';
+import { statsAggregationService } from '../services/stats-aggregation';
+import { gcloudLogsService } from '../services/gcloud-logs';
 
 const app = new Hono();
 
@@ -218,6 +236,163 @@ app.delete('/ai-metadata', async (c) => {
     return c.json(
       {
         error: 'Failed to delete AI metadata',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+// ============================================
+// Stats Aggregation Cron Jobs
+// ============================================
+
+/**
+ * Hourly stats aggregation
+ *
+ * - Aggregates audit_logs to hourly stats in stats_aggregates
+ * - Cleans up old audit_logs (48h retention)
+ * - Aggregates backend errors from GCloud Logs
+ *
+ * Schedule: Every hour at :05 (to allow current hour data to settle)
+ */
+app.post('/stats-hourly', async (c) => {
+  try {
+    console.log('[Cron] Starting hourly stats aggregation...');
+
+    // Aggregate audit_logs and clean up old entries
+    const { metrics, auditLogsDeleted } = await statsAggregationService.aggregateHourly();
+
+    // Aggregate backend errors from GCloud Logs for the last hour
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const twoHoursAgo = new Date(hourAgo.getTime() - 60 * 60 * 1000);
+    const errorResult = await gcloudLogsService.aggregateErrorCounts(twoHoursAgo, hourAgo);
+
+    // Store error count in stats_aggregates
+    await sql`
+      INSERT INTO stats_aggregates (period_type, period_start, metric_type, count)
+      VALUES ('hourly', ${twoHoursAgo.toISOString()}, 'backend_error', ${errorResult.count})
+      ON CONFLICT (period_type, period_start, metric_type)
+      DO UPDATE SET count = ${errorResult.count}, updated_at = now()
+    `;
+
+    console.log(`[Cron] Hourly aggregation complete: ${metrics} metrics, ${errorResult.count} errors, ${auditLogsDeleted} old audit logs deleted`);
+
+    return c.json({
+      success: true,
+      metricsAggregated: metrics,
+      errorsAggregated: errorResult.count,
+      auditLogsDeleted,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error in hourly stats aggregation:', error);
+    return c.json(
+      {
+        error: 'Failed to aggregate hourly stats',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+/**
+ * Daily stats aggregation
+ *
+ * - Aggregates hourly stats to daily in stats_aggregates
+ * - Cleans up hourly stats older than 7 days
+ *
+ * Schedule: Daily at 00:15 UTC
+ */
+app.post('/stats-daily', async (c) => {
+  try {
+    console.log('[Cron] Starting daily stats aggregation...');
+
+    const { metrics, cleanedUp } = await statsAggregationService.aggregateDaily();
+
+    console.log(`[Cron] Daily aggregation complete: ${metrics} metrics, ${cleanedUp} hourly records cleaned`);
+
+    return c.json({
+      success: true,
+      metricsAggregated: metrics,
+      hourlyRecordsCleaned: cleanedUp,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error in daily stats aggregation:', error);
+    return c.json(
+      {
+        error: 'Failed to aggregate daily stats',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+/**
+ * Weekly stats aggregation
+ *
+ * - Aggregates daily stats to weekly in stats_aggregates
+ * - Cleans up daily stats older than 90 days
+ *
+ * Schedule: Monday at 01:00 UTC
+ */
+app.post('/stats-weekly', async (c) => {
+  try {
+    console.log('[Cron] Starting weekly stats aggregation...');
+
+    const { metrics, cleanedUp } = await statsAggregationService.aggregateWeekly();
+
+    console.log(`[Cron] Weekly aggregation complete: ${metrics} metrics, ${cleanedUp} daily records cleaned`);
+
+    return c.json({
+      success: true,
+      metricsAggregated: metrics,
+      dailyRecordsCleaned: cleanedUp,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error in weekly stats aggregation:', error);
+    return c.json(
+      {
+        error: 'Failed to aggregate weekly stats',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+/**
+ * Monthly stats aggregation
+ *
+ * - Aggregates daily stats to monthly in stats_aggregates
+ * - Finalizes MAU/MAB from Redis HyperLogLog
+ * - Cleans up weekly stats older than 1 year
+ *
+ * Schedule: 1st of month at 02:00 UTC
+ */
+app.post('/stats-monthly', async (c) => {
+  try {
+    console.log('[Cron] Starting monthly stats aggregation...');
+
+    const { metrics, cleanedUp } = await statsAggregationService.aggregateMonthly();
+
+    console.log(`[Cron] Monthly aggregation complete: ${metrics} metrics, ${cleanedUp} weekly records cleaned`);
+
+    return c.json({
+      success: true,
+      metricsAggregated: metrics,
+      weeklyRecordsCleaned: cleanedUp,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error in monthly stats aggregation:', error);
+    return c.json(
+      {
+        error: 'Failed to aggregate monthly stats',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       500,

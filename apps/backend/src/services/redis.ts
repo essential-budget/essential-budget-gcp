@@ -86,6 +86,14 @@ export class RedisService {
   }
 
   /**
+   * Get the publisher Redis client for direct operations
+   * Used by stats-redis.ts for counters, HLL, and caching
+   */
+  public getPublisher(): Redis {
+    return this.publisher;
+  }
+
+  /**
    * Get Redis memory statistics
    */
   public async getMemoryStats(): Promise<{

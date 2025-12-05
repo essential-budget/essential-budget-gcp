@@ -702,17 +702,15 @@ describe('Real API Integration Tests', () => {
     it('should preserve shares when making public budget private', async () => {
       console.log('🔒 Testing: Share preservation when making private');
 
-      // Ensure budget is public first (idempotent check)
-      try {
-        await apiCall({
-          method: 'POST',
-          path: `/api/budgets/${sharedBudgetId}/make-public`,
-          token: testUser1.token,
-          expectedStatus: 200,
-        });
-      } catch {
-        // Ignore if already public
-      }
+      // Ensure budget is public first (idempotent - accept 200 or 400 if already public)
+      const makePublicResponse = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/make-public`,
+        token: testUser1.token,
+        // Don't specify expectedStatus - we accept 200 (success) or 400 (already public)
+      });
+      // Verify it's either success or already public
+      expect([200, 400]).toContain(makePublicResponse.status);
 
       // Get share count before making private
       const beforeShares = await apiCall({

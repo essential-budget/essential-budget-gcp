@@ -33,6 +33,10 @@ import geolocationApp from './routes/geolocation';
 import offersApp from './routes/offers.routes';
 import offersAnalyticsApp from './routes/offers-analytics.routes';
 import errorsApp from './routes/errors';
+import statsApp from './routes/stats';
+
+// Import audit flush worker for stats
+import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
 
 // Import placeholder apps (to be implemented)
 // import { pricesRoutes } from './routes/prices';
@@ -103,6 +107,7 @@ app.use('*', securityMiddleware);
 app.route('/api/geolocation', geolocationApp); // UNAUTHENTICATED - must be before auth routes
 
 app.route('/api', authApp);
+app.route('/api', statsApp); // Analytics stats endpoint (same API key as sys-check)
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
@@ -232,9 +237,30 @@ try {
   }
 }
 
+// Start the audit flush worker (flushes buffered events to PostgreSQL)
+startAuditFlushWorker();
+
 console.log(`🚀 Server starting on port ${port}`);
 console.log(`📝 Environment: ${process.env.NODE_ENV}`);
 console.log(`🔗 ALLOWED_ORIGINS: ${process.env.ALLOWED_ORIGINS}`);
+
+// Graceful shutdown handler - flush audit buffer before exit
+async function gracefulShutdown(signal: string): Promise<void> {
+  console.log(`\n${signal} received. Starting graceful shutdown...`);
+
+  // Stop the worker from processing new batches
+  stopAuditFlushWorker();
+
+  // Flush any remaining events in the buffer
+  const flushed = await forceFlushAuditBuffer();
+  console.log(`[Shutdown] Flushed ${flushed} remaining audit events`);
+
+  console.log('[Shutdown] Graceful shutdown complete');
+  process.exit(0);
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 // Export for Bun (Hono convention for Bun)
 export default {

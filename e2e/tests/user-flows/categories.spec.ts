@@ -192,6 +192,8 @@ test.describe('Categories - Edit', () => {
 
     // Now edit it - click on the category text to select and then double-click
     const tempItem = authedPage.locator('.tree-container').getByText(tempCategoryName, { exact: true }).first();
+    // Wait for element to be attached (tree may re-render after category creation)
+    await expect(tempItem).toBeAttached({ timeout: 5000 });
     await tempItem.scrollIntoViewIfNeeded();
     await tempItem.dblclick({ force: true });
 

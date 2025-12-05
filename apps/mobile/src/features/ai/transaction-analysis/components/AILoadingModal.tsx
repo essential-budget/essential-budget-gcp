@@ -17,7 +17,12 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
   loadingMessage,
 }) => {
   return (
-    <IonModal isOpen={isOpen} backdropDismiss={false} showBackdrop={true}>
+    <IonModal
+      isOpen={isOpen}
+      backdropDismiss={false}
+      showBackdrop={true}
+      style={{ '--backdrop-opacity': '0.7' } as React.CSSProperties}
+    >
       <IonContent className="ion-padding">
         <div
           style={{

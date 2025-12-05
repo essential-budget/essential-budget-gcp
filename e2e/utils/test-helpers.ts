@@ -14,12 +14,21 @@ import { expect, Locator, Page } from '@playwright/test';
  *
  * Ionic's ion-button has a shadow DOM that can cause click issues.
  * This helper uses dispatchEvent for reliable triggering across browsers.
+ *
+ * On mobile-safari, the modal content (including the Save button) may not be
+ * immediately attached to the DOM even after the modal is visible. We first
+ * wait for the button to exist, then wait for it to be enabled.
  */
 export async function clickSaveButton(
   modal: Locator,
   timeout = 5000
 ): Promise<void> {
   const saveButton = modal.locator('ion-button[aria-label="Save"]');
+
+  // First wait for button to exist in DOM (mobile-safari renders modal content slower)
+  await expect(saveButton).toBeAttached({ timeout });
+
+  // Then wait for it to be enabled (form validation may be async)
   await expect(saveButton).toBeEnabled({ timeout });
 
   // Brief stabilization - Ionic modals need time after form changes
@@ -203,6 +212,11 @@ export async function clickSaveAndWaitForResponse(
   timeout = 10000
 ): Promise<void> {
   const saveButton = modal.locator('ion-button[aria-label="Save"]');
+
+  // First wait for button to exist in DOM (mobile-safari renders modal content slower)
+  await expect(saveButton).toBeAttached({ timeout: 5000 });
+
+  // Then wait for it to be enabled (form validation may be async)
   await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
   // Brief stabilization - Ionic modals need time after form changes

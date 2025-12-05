@@ -324,3 +324,21 @@ export const requirePremium = createMiddleware<{
 
 // Export alias for compatibility with existing routes
 export const authMiddleware = requireAuth;
+
+/**
+ * Middleware for system check endpoints (sys-check and stats).
+ * Validates the X-Sys-Check-Key header against SYS_CHECK_API_KEY environment variable.
+ *
+ * Usage:
+ *   app.get('/my-endpoint', requireSysCheckKey, async (c) => { ... })
+ */
+export const requireSysCheckKey = createMiddleware(async (c, next) => {
+  const apiKey = c.req.header('X-Sys-Check-Key');
+  const expectedKey = process.env.SYS_CHECK_API_KEY;
+
+  if (!expectedKey || apiKey !== expectedKey) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  await next();
+});
