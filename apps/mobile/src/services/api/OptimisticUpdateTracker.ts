@@ -117,8 +117,6 @@ export class OptimisticUpdateTracker {
     // Auto-cleanup old entries periodically
     this.cleanupOldEntries();
 
-    console.log(`[OptimisticUpdateTracker] Tracked ${entityType}:${entityId} with version ${version}`);
-
     return version;
   }
 
@@ -171,7 +169,6 @@ export class OptimisticUpdateTracker {
 
     // Version matches - safe to rollback
     this.updates.delete(key);
-    console.log(`[OptimisticUpdateTracker] Rollback approved for ${entityType}:${entityId} version ${version}`);
     return true;
   }
 
@@ -198,13 +195,7 @@ export class OptimisticUpdateTracker {
    */
   confirm(entityType: string, entityId: string): void {
     const key = this.getKey(entityType, entityId);
-    const wasTracked = this.updates.has(key);
-
     this.updates.delete(key);
-
-    if (wasTracked) {
-      console.log(`[OptimisticUpdateTracker] Confirmed ${entityType}:${entityId}`);
-    }
   }
 
   /**
@@ -232,7 +223,6 @@ export class OptimisticUpdateTracker {
 
     if (keysToDelete.length > 0) {
       keysToDelete.forEach(key => this.updates.delete(key));
-      console.log(`[OptimisticUpdateTracker] Cleaned up ${keysToDelete.length} old entries`);
     }
   }
 

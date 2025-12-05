@@ -16,6 +16,7 @@ import {
   clickSaveButton,
   clickGridRow,
   clickIonSelectAndWaitForDialog,
+  clickIonSegmentButton,
   waitForGridToLoad,
 } from '../../utils/test-helpers';
 
@@ -91,9 +92,8 @@ test.describe('Items - Rename', () => {
       .locator('ion-segment-button')
       .filter({ hasText: 'One-Time' });
     if (await oneTimeTab.isVisible({ timeout: 2000 })) {
-      await oneTimeTab.click();
-      // Brief wait for segment switch to take effect
-      await createModal.page().waitForTimeout(300);
+      // Use helper for reliable segment button click (Firefox needs special handling)
+      await clickIonSegmentButton(oneTimeTab);
     }
 
     // Wait for Save button to be enabled before clicking
@@ -228,9 +228,8 @@ test.describe('Items - Delete', () => {
       .locator('ion-segment-button')
       .filter({ hasText: 'One-Time' });
     if (await oneTimeTab.isVisible({ timeout: 2000 })) {
-      await oneTimeTab.click();
-      // Brief wait for segment switch to take effect
-      await createModal.page().waitForTimeout(300);
+      // Use helper for reliable segment button click (Firefox needs special handling)
+      await clickIonSegmentButton(oneTimeTab);
     }
 
     // Wait for Save button to be enabled before clicking

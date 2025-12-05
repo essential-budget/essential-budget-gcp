@@ -120,7 +120,6 @@ export class ApiClient {
               errorData.code === 'AUTH_INVALID' ||
               errorData.code === 'AUTH_REQUIRED'
             ) {
-              console.log('[ApiClient] Auth invalid, signing out user');
               await AuthService.logout();
               throw new Error('Session expired');
             }

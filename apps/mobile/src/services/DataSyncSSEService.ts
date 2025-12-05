@@ -252,25 +252,8 @@ export class DataSyncSSEService {
 
   constructor(baseUrl?: string) {
     this.baseUrl = baseUrl || getApiBaseUrl();
-
-    // Listen for online/offline events
-    if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => {
-        console.log(
-          '!!! [SSE] Browser back online, attempting to reconnect...',
-        );
-        this.reconnectAttempts = 0; // Reset attempts when back online
-        this.reconnectDelay = 1000; // Reset delay
-        if (!this.isConnected() && !this.isConnecting) {
-          this.connect();
-        }
-      });
-
-      window.addEventListener('offline', () => {
-        console.log('!!! [SSE] Browser offline, disconnecting SSE');
-        this.disconnect();
-      });
-    }
+    // Note: online/offline event handling is now managed by useAppLifecycle hook
+    // to centralize all connection lifecycle management in one place
   }
 
   /**
@@ -288,12 +271,13 @@ export class DataSyncSSEService {
    * Connect to the SSE endpoint using fetch-event-source with Authorization header
    */
   async connect(): Promise<void> {
+    // Atomic guard - set flag immediately to prevent race conditions
     if (this.abortController || this.isConnecting) {
       return;
     }
+    this.isConnecting = true;
 
     try {
-      this.isConnecting = true;
       console.log('!!! [SSE] Starting connection process...');
 
       const user = auth.currentUser;
@@ -678,8 +662,13 @@ export class DataSyncSSEService {
       this.connectionState = 'reconnecting-silent';
     }
 
+    // Calculate delay with jitter (±30%) to prevent thundering herd
+    // When many clients reconnect simultaneously, jitter spreads the load
+    const jitter = 0.7 + (Math.random() * 0.6); // 0.7 to 1.3
+    const jitteredDelay = Math.floor(this.reconnectDelay * jitter);
+
     console.log(
-      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts} in ${this.reconnectDelay}ms (reason: ${this.disconnectReason})`,
+      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts} in ${jitteredDelay}ms (base: ${this.reconnectDelay}ms, reason: ${this.disconnectReason})`,
     );
 
     this.reconnectTimer = setTimeout(() => {
@@ -688,9 +677,9 @@ export class DataSyncSSEService {
       );
       this.reconnectTimer = null;
       this.connect();
-    }, this.reconnectDelay);
+    }, jitteredDelay);
 
-    // Exponential backoff
+    // Exponential backoff for base delay (before jitter)
     this.reconnectDelay = Math.min(
       this.reconnectDelay * 2,
       this.maxReconnectDelay,

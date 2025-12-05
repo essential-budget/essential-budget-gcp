@@ -121,10 +121,13 @@ const TABLE_SCOPES = {
   ],
 
   // Public/lookup tables: No filtering required
+  // System tables that have explicit access control in their endpoints
   public: [
     'budget_access',
     'public_budget_users',
     'admin_audit_logs',
+    'audit_logs', // System logging table - user endpoints filter by user_id, system jobs aggregate across users
+    'stats_aggregates', // System analytics table - aggregated from audit_logs
     'rate_limit_log',
     'market_intelligence_data',
     'intelligence_sources',

@@ -101,7 +101,6 @@ export class BudgetApiService {
         },
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:update-budget] Updating budget ${id}`);
           const optimisticBudget = { ...currentBudget, ...updates };
           const updatedBudgets = currentBudgets.map((b) =>
             b.id === id ? optimisticBudget : b,
@@ -116,13 +115,10 @@ export class BudgetApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:update-budget] Calling backend for budget ${id}`);
           await this.apiClient.request('PUT', `/api/budgets/${id}`, updates);
-          console.log(`[API:update-budget] Success`);
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:update-budget] Rolling back budget ${id}`);
           this.stateManager.setBudgets(currentBudgets);
 
           if (currentSelectedBudget?.id === id) {
@@ -158,13 +154,16 @@ export class BudgetApiService {
 
   selectBudget(budget: Budget | null): void {
     const oldBudgetId = this.stateManager.budgetId;
-    this.stateManager.setSelectedBudget(budget);
-    this.stateManager.budgetId = budget?.id ?? null;
+    const newBudgetId = budget?.id ?? null;
 
-    console.log('[BudgetApiService] Budget switched:', {
-      from: oldBudgetId,
-      to: this.stateManager.budgetId,
-    });
+    // Skip if selecting the same budget (e.g., during refresh)
+    // This avoids unnecessarily clearing child collections
+    if (oldBudgetId === newBudgetId && newBudgetId !== null) {
+      return;
+    }
+
+    this.stateManager.setSelectedBudget(budget);
+    this.stateManager.budgetId = newBudgetId;
 
     // ⚠️ CRITICAL: Clear all child collections when switching budgets
     // Prevents showing Budget A data while Budget B is loading

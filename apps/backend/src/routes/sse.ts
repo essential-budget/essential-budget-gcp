@@ -33,27 +33,30 @@ sseApp.get('/events', async (c) => {
     // Log connection with correlation ID
     logger.info('SSE connection established', { userId, connectionId });
 
-    // Keep the connection open indefinitely
-    // The SSE manager handles heartbeats and cleanup
-    try {
-      // Wait indefinitely (or until client disconnects)
-      await new Promise((resolve) => {
-        // This promise never resolves, keeping the connection open
-        // The connection will be closed when the client disconnects
-        const req = c.req as { raw?: { on?: (event: string, handler: () => void) => void } }; // Hono's request type doesn't expose the raw request
-        if (req.raw && req.raw.on) {
-          req.raw.on('close', () => {
-            resolve(undefined);
-          });
-        } else {
-          // Fallback: just keep the connection open
-          // The SSE manager will handle cleanup via heartbeat
-        }
-      });
-    } finally {
-      // Clean up the connection when it closes
+    // Register cleanup callback using Hono's native API
+    // This is called reliably when the client disconnects (closes tab, network failure, etc.)
+    stream.onAbort(() => {
       sseManager.removeConnection(connectionId);
-      logger.info('SSE connection closed', { userId, connectionId });
+      logger.info('SSE connection closed (client abort)', { userId, connectionId });
+    });
+
+    try {
+      // Keep the connection open indefinitely
+      // The stream will be closed when:
+      // 1. Client disconnects (triggers onAbort)
+      // 2. Server calls stream.close()
+      // 3. Server shuts down
+      await new Promise(() => {
+        // This promise intentionally never resolves
+        // Connection stays open until abort
+      });
+    } catch (error) {
+      // Handle any unexpected errors during streaming
+      logger.warn('SSE stream error', { userId, connectionId, error });
+    } finally {
+      // Defensive cleanup - removeConnection is idempotent so double-calling is safe
+      sseManager.removeConnection(connectionId);
+      logger.info('SSE connection closed (finally)', { userId, connectionId });
     }
   });
 });

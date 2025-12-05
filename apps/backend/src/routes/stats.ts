@@ -13,6 +13,7 @@ import { statsRedisService, type StatsResponse, type DatabaseHealth } from '../s
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
 import { requireSysCheckKey } from '../middleware/auth';
+import { sseManager } from '../services/sse-manager';
 
 const app = new Hono();
 
@@ -525,5 +526,54 @@ async function getDatabaseHealth(skipStorage: boolean = false): Promise<Database
     };
   }
 }
+
+/**
+ * SSE connection stats endpoint
+ * Returns real-time connection statistics for monitoring SSE connection health
+ * Secured with requireSysCheckKey middleware
+ *
+ * GET /api/sse-stats-8k4m2n
+ */
+app.get('/sse-stats-8k4m2n', requireSysCheckKey, async (c) => {
+  try {
+    // Get local instance stats
+    const localStats = sseManager.getStats();
+
+    // Get global stats from Redis (across all instances)
+    const globalStats = await sseManager.getGlobalStats();
+
+    // Get per-instance breakdown from Redis
+    const instanceStats = await sseManager.getInstanceStats();
+
+    // Convert Map to object for JSON serialization
+    const connectionsByUser: Record<string, number> = {};
+    for (const [userId, count] of localStats.connectionsByUser) {
+      connectionsByUser[userId] = count;
+    }
+
+    return c.json({
+      timestamp: new Date().toISOString(),
+      local: {
+        totalConnections: localStats.totalConnections,
+        uniqueUsers: localStats.uniqueUsers,
+        connectionsByUser,
+      },
+      global: {
+        totalConnections: globalStats.total,
+        uniqueUsers: globalStats.uniqueUsers,
+      },
+      instances: instanceStats,
+    });
+  } catch (error) {
+    console.error('[Stats] Error getting SSE stats:', error);
+    return c.json(
+      {
+        error: 'Failed to get SSE stats',
+        message: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
 
 export default app;

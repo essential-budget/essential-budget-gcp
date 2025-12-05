@@ -13,7 +13,7 @@ import { expect, Locator, Page } from '@playwright/test';
  * Prevents flaky tests when form validation is async.
  *
  * Ionic's ion-button has a shadow DOM that can cause click issues.
- * This helper uses dispatchEvent for reliable triggering across browsers.
+ * This helper tries multiple click methods for cross-browser compatibility.
  *
  * On mobile-safari, the modal content (including the Save button) may not be
  * immediately attached to the DOM even after the modal is visible. We first
@@ -32,11 +32,16 @@ export async function clickSaveButton(
   await expect(saveButton).toBeEnabled({ timeout });
 
   // Brief stabilization - Ionic modals need time after form changes
-  await modal.page().waitForTimeout(200);
+  await modal.page().waitForTimeout(300);
 
-  // Use dispatchEvent for reliable click on Ionic shadow DOM components
-  // This bypasses potential click interception issues with force:true
-  await saveButton.dispatchEvent('click');
+  // Try multiple click methods for cross-browser compatibility
+  // Firefox needs force:true to bypass Ionic's shadow DOM click interception
+  try {
+    await saveButton.click({ force: true, timeout: 2000 });
+  } catch {
+    // Fall back to dispatchEvent for other browsers
+    await saveButton.dispatchEvent('click');
+  }
 }
 
 /**
@@ -164,6 +169,50 @@ export async function clickIonSelectAndWaitForDialog(
 }
 
 /**
+ * Click an Ionic segment button and verify it becomes selected.
+ * Ionic's ion-segment-button has shadow DOM that can cause click issues in Firefox.
+ * This helper uses dispatchEvent for reliable triggering and verifies selection.
+ *
+ * Note: Ionic uses 'segment-button-checked' class for selection state, not aria-selected.
+ */
+export async function clickIonSegmentButton(
+  segmentButton: Locator,
+  timeout = 5000
+): Promise<void> {
+  // Wait for segment button to be visible
+  await expect(segmentButton).toBeVisible({ timeout });
+
+  // Brief stabilization for Ionic's shadow DOM
+  await segmentButton.page().waitForTimeout(100);
+
+  // Try standard click first
+  await segmentButton.click();
+
+  // Check if it became selected (Ionic uses 'segment-button-checked' class)
+  try {
+    await expect(segmentButton).toHaveClass(/segment-button-checked/, {
+      timeout: 1000,
+    });
+  } catch {
+    // Firefox sometimes needs dispatchEvent instead of click
+    await segmentButton.dispatchEvent('click');
+    await segmentButton.page().waitForTimeout(200);
+
+    // Still not selected? Try force click as last resort
+    try {
+      await expect(segmentButton).toHaveClass(/segment-button-checked/, {
+        timeout: 1000,
+      });
+    } catch {
+      await segmentButton.click({ force: true });
+      await expect(segmentButton).toHaveClass(/segment-button-checked/, {
+        timeout,
+      });
+    }
+  }
+}
+
+/**
  * Wait for AG Grid to finish loading/rendering.
  * Waits for loading overlay to disappear and rows to be present.
  */
@@ -199,7 +248,7 @@ export async function waitForModalInteractive(
 /**
  * Perform a save action and wait for the API response.
  * More deterministic than just waiting for modal to close.
- * Uses dispatchEvent for reliable click on Ionic shadow DOM components.
+ * Tries multiple click methods for cross-browser compatibility.
  *
  * @param page - Playwright page
  * @param modal - The modal containing the save button
@@ -220,7 +269,7 @@ export async function clickSaveAndWaitForResponse(
   await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
   // Brief stabilization - Ionic modals need time after form changes
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
 
   // Listen for POST or PUT/PATCH response
   const savePromise = page.waitForResponse(
@@ -235,7 +284,14 @@ export async function clickSaveAndWaitForResponse(
     { timeout }
   );
 
-  // Use dispatchEvent for reliable click on Ionic shadow DOM components
-  await saveButton.dispatchEvent('click');
+  // Try multiple click strategies for cross-browser compatibility
+  // Firefox has issues with Ionic's shadow DOM buttons
+  try {
+    // Use JavaScript click which bypasses all event interception issues
+    await saveButton.evaluate((el: HTMLElement) => el.click());
+  } catch {
+    // Fallback to Playwright click with force
+    await saveButton.click({ force: true });
+  }
   await savePromise;
 }

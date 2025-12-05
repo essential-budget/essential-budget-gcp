@@ -75,8 +75,9 @@ async function insertAuditEvents(events: AuditEvent[]): Promise<void> {
 
   // Use postgres.js bulk insert with ON CONFLICT to handle duplicates
   // (duplicates can occur if process crashes after insert but before removing from buffer)
+  // sql-injection-ignore: postgres.js bulk insert helper with hardcoded column names (safe)
   await sql`
-    INSERT INTO audit_logs ${sql(rows, 'id', 'user_id', 'action', 'resource', 'resource_id', 'ip_address', 'user_agent', 'correlation_id', 'metadata', 'created_at')}
+    INSERT INTO audit_logs ${sql(rows, 'id', 'user_id', 'action', 'resource', 'resource_id', 'ip_address', 'user_agent', 'correlation_id', 'metadata', 'created_at')} -- sql-injection-ignore: bulk insert helper
     ON CONFLICT (id) DO NOTHING
   `;
 }

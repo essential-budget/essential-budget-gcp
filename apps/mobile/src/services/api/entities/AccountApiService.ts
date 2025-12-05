@@ -43,8 +43,6 @@ export class AccountApiService {
       return;
     }
 
-    console.log('[AccountApiService] loadAccounts() called - fetching latest account data');
-
     try {
       const response = await this.apiClient.request<{ accounts: Account[] }>(
         'GET',
@@ -53,11 +51,9 @@ export class AccountApiService {
 
       // Verify budget is still selected (prevents stale data)
       if (this.stateManager.budgetId !== budgetId) {
-        console.log('[AccountApiService] Ignoring stale loadAccounts response - budget changed');
         return;
       }
 
-      console.log('[AccountApiService] Received accounts data:', response.accounts.length, 'accounts');
       const sortedAccounts = response.accounts.sort((a, b) => a.sort - b.sort);
       this.stateManager.setAccounts(sortedAccounts);
     } catch (error) {
@@ -119,7 +115,6 @@ export class AccountApiService {
         },
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:update-account] Updating account ${id}`);
           const optimisticAccount = { ...currentAccount, ...updates };
           const updatedAccounts = currentAccounts.map((a) =>
             a.id === id ? optimisticAccount : a,
@@ -134,17 +129,14 @@ export class AccountApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:update-account] Calling backend for account ${id}`);
           await this.apiClient.request(
             'PUT',
             `/api/budgets/${this.stateManager.budgetId}/accounts/${id}`,
             updates,
           );
-          console.log(`[API:update-account] Success`);
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:update-account] Rolling back account ${id}`);
           this.stateManager.setAccounts(currentAccounts);
 
           if (currentSelectedAccount?.id === id) {

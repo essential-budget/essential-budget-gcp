@@ -70,7 +70,6 @@ export class CategoryApiService {
       );
 
       if (this.stateManager.budgetId !== budgetId) {
-        console.log('[CategoryApiService] Ignoring stale loadCategories response - budget changed');
         return;
       }
 
@@ -127,7 +126,6 @@ export class CategoryApiService {
         },
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:create-category] Adding category with temp ID: ${tempId}`);
           const updated = rebuildHierarchy([
             ...currentCategories,
             { ...optimisticCategory, children: [] as Category[] },
@@ -137,23 +135,19 @@ export class CategoryApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:create-category] Calling backend...`);
           const created = await this.apiClient.request<Category>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/categories`,
             category,
           );
-          console.log(`[API:create-category] Response:`, created.id);
 
           const currentCategories = this.stateManager.currentCategories!;
           const realCategoryExists = currentCategories.some((c) => c.id === created.id);
 
           if (realCategoryExists) {
-            console.log(`[API:create-category] Real category already exists from SSE, removing temp: ${tempId}`);
             const updated = rebuildHierarchy(currentCategories.filter((c) => c.id !== tempId));
             this.stateManager.setCategories(updated);
           } else {
-            console.log(`[API:create-category] Real category not yet in array, replacing temp with real`);
             const updated = rebuildHierarchy(
               currentCategories.map((c) =>
                 c.id === tempId ? { ...created, children: [] as Category[] } : c,
@@ -166,7 +160,6 @@ export class CategoryApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:create-category] Removing temp category: ${tempId}`);
           this.stateManager.setCategories(currentCategories);
         },
       },
@@ -226,7 +219,6 @@ export class CategoryApiService {
         },
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:update-category] Updating category ${id}`);
           const optimisticCategory = {
             ...currentCategory,
             ...updates,
@@ -250,17 +242,14 @@ export class CategoryApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:update-category] Calling backend for category ${id}`);
           await this.apiClient.request(
             'PUT',
             `/api/budgets/${this.stateManager.budgetId}/categories/${id}`,
             updates,
           );
-          console.log(`[API:update-category] Success`);
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:update-category] Rolling back category ${id}`);
           this.stateManager.setCategories(currentCategories);
 
           if (currentSelectedCategory?.id === id) {

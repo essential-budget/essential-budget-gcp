@@ -39,9 +39,7 @@ async function saveFile(
       await writable.close();
       return;
     } catch {
-      console.log(
-        'Native file save cancelled or failed, falling back to download',
-      );
+      // Native file save cancelled or failed, falling back to download
     }
   }
 

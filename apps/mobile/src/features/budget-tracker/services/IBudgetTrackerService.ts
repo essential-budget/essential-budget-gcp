@@ -46,6 +46,12 @@ export interface IBudgetTrackerService {
 
   // Budget Operations
   selectBudget(budgetId: string): Promise<void>;
+  /**
+   * Refreshes data for the currently selected budget.
+   * Used by useAppLifecycle for multi-tab sync on focus.
+   * Unlike selectBudget(), this always fetches fresh data even if already selected.
+   */
+  refreshCurrentBudget(): Promise<void>;
   saveBudget(budget: Budget, select?: boolean): Promise<void>;
   loadBudgets(): Promise<void>;
   deleteBudget(budgetId: string): Promise<void>;

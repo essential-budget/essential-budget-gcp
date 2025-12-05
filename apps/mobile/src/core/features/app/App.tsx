@@ -67,7 +67,6 @@ import '../../../theme/variables.scss';
 import { loadLocaleTranslations } from '../../../translations';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import { useConnectionManager } from '@/hooks/useConnectionManager';
 import { ThemeContext } from '@/core/contexts/ThemeContext';
 import { startVersionChecking } from '@/core/utils/VersionUtils';
 import { ConnectionToast } from '../../components/ConnectionToast';
@@ -174,11 +173,8 @@ const AppContent: React.FC = () => {
   // This hook automatically applies the user's font size preference from settings
   useFontSize();
 
-  // Handle app lifecycle events to refresh data when app becomes active
+  // Handle app lifecycle events (visibility, inactivity, online/offline)
   useAppLifecycle();
-
-  // Handle connection management (tab visibility + inactivity detection)
-  useConnectionManager();
 
   // Connection toast state management
   const [showConnectionToast, setShowConnectionToast] = useState(false);

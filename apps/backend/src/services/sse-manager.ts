@@ -38,11 +38,18 @@ export class SSEConnectionManager {
   private heartbeatInterval: ReturnType<typeof globalThis.setInterval> | null =
     null;
 
-  // Connection timeout (5 minutes)
-  private readonly CONNECTION_TIMEOUT = 5 * 60 * 1000;
+  // Connection timeout (2 minutes) - safety net if stream.onAbort() doesn't fire
+  private readonly CONNECTION_TIMEOUT = 2 * 60 * 1000;
 
   // Heartbeat frequency (30 seconds)
   private readonly HEARTBEAT_FREQUENCY = 30 * 1000;
+
+  // Max connections per user (prevents runaway tab scenarios)
+  // Set to 10 to accommodate multi-device usage + brief grace period overlap
+  private readonly MAX_CONNECTIONS_PER_USER = 10;
+
+  // Heartbeat counter for throttling Redis stats updates
+  private heartbeatCount = 0;
 
   // Redis subscription initialized flag
   private redisInitialized = false;
@@ -109,9 +116,40 @@ export class SSEConnectionManager {
   }
 
   /**
+   * Find the oldest connection in a set (by lastActivity timestamp)
+   */
+  private findOldestConnection(connections: Set<SSEConnection>): SSEConnection | null {
+    let oldest: SSEConnection | null = null;
+    let oldestTime = Date.now();
+
+    for (const conn of connections) {
+      if (conn.lastActivity.getTime() < oldestTime) {
+        oldestTime = conn.lastActivity.getTime();
+        oldest = conn;
+      }
+    }
+
+    return oldest;
+  }
+
+  /**
    * Add a new SSE connection
+   * Enforces per-user connection limit by closing oldest connection if exceeded
    */
   public addConnection(userId: string, stream: SSEStreamingApi): string {
+    // Check user's existing connections and enforce limit
+    const userConnections = this.connections.get(userId);
+    if (userConnections && userConnections.size >= this.MAX_CONNECTIONS_PER_USER) {
+      // Find and remove the oldest connection to make room
+      const oldestConnection = this.findOldestConnection(userConnections);
+      if (oldestConnection) {
+        console.log(
+          `[SSE] User ${userId} at connection limit (${this.MAX_CONNECTIONS_PER_USER}), closing oldest connection`,
+        );
+        this.removeConnection(oldestConnection.connectionId);
+      }
+    }
+
     const connectionId = `${userId}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
 
     const connection: SSEConnection = {
@@ -152,10 +190,12 @@ export class SSEConnectionManager {
 
   /**
    * Remove an SSE connection
+   * This method is idempotent - safe to call multiple times for the same connectionId
    */
   public removeConnection(connectionId: string): void {
     const connection = this.connectionById.get(connectionId);
     if (!connection) {
+      // Already removed - this is fine, just return silently
       return;
     }
 
@@ -321,8 +361,10 @@ export class SSEConnectionManager {
 
   /**
    * Send heartbeat to all connections
+   * Redis stats updated only every other heartbeat (60s) to reduce load
    */
   private async sendHeartbeat(): Promise<void> {
+    this.heartbeatCount++;
     const deadConnections = new Set<string>();
     const now = Date.now();
 
@@ -360,10 +402,13 @@ export class SSEConnectionManager {
       console.log(`Removed ${deadConnections.size} dead connections`);
     }
 
-    // Report instance stats to Redis for cross-instance monitoring
-    redisService.updateInstanceStats(this.instanceId, this.connectionById.size).catch((err) => {
-      console.error('Failed to update instance stats in Redis:', err);
-    });
+    // Report instance stats to Redis only every other heartbeat (60s instead of 30s)
+    // This reduces Redis operations by 50% while maintaining acceptable freshness
+    if (this.heartbeatCount % 2 === 0) {
+      redisService.updateInstanceStats(this.instanceId, this.connectionById.size).catch((err) => {
+        console.error('Failed to update instance stats in Redis:', err);
+      });
+    }
   }
 
   /**

@@ -7,9 +7,10 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
-  clickSaveButton,
+  clickSaveAndWaitForResponse,
   clickGridRow,
   clickIonSelectAndWaitForDialog,
+  clickIonSegmentButton,
   waitForGridToLoad,
 } from '../../utils/test-helpers';
 
@@ -91,13 +92,12 @@ test.describe('Items - Create', () => {
     const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
     await oneTimeTab.scrollIntoViewIfNeeded();
     if (await oneTimeTab.isVisible({ timeout: 2000 })) {
-      await oneTimeTab.click();
-      // Brief wait for segment switch to take effect
-      await modal.page().waitForTimeout(300);
+      // Use helper for reliable segment button click (Firefox needs special handling)
+      await clickIonSegmentButton(oneTimeTab);
     }
 
-    // Save using helper that handles Ionic shadow DOM pointer interception
-    await clickSaveButton(modal);
+    // Save and wait for API response (more robust than just clicking)
+    await clickSaveAndWaitForResponse(authedPage, modal, 'item');
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });

@@ -110,7 +110,6 @@ class RateLimiterService {
 
     // Clear local cache (backend handles persistence)
     this.attempts.delete(key);
-    console.log(`[RateLimiter] Reset limit for ${action}`);
   }
 
   /**

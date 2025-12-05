@@ -369,6 +369,69 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Budget Operations
    */
+
+  /**
+   * Internal method to load all data for a budget.
+   * Extracted to avoid duplication between selectBudget() and refreshCurrentBudget().
+   */
+  private async loadBudgetData(budgetId: string): Promise<void> {
+    // Set loading flag to prevent reactive subscriptions from triggering
+    // premature recalculations with partial/mismatched data
+    this.isLoadingBudget = true;
+
+    // Cancel any in-flight event calculations and clear item events
+    this.itemEventState.cancelCurrentCalculation();
+    this.itemEventState.clearItemEvents();
+
+    // CRITICAL: Must set budget FIRST before loading child data
+    // If we run these in parallel, child repositories may load data using the OLD budgetId
+    await this.budgetRepository.selectBudget(budgetId);
+
+    // Now load all child data in parallel (budgetId is already set)
+    await Promise.all([
+      this.accountRepository.setBudgetId(this.userId!, budgetId),
+      this.categoryRepository.setBudgetId(this.userId!, budgetId),
+      this.itemRepository.setBudgetId(this.userId!, budgetId),
+      this.itemChangeRepository.setBudgetId(this.userId!, budgetId),
+    ]);
+
+    // Clear loading flag before recalculation
+    this.isLoadingBudget = false;
+
+    // After all data is loaded, recalculate events
+    await this.itemEventState.recalculateItemEvents(
+      this.headerTypeState.getCurrentHeaderType(),
+    );
+
+    // move into promise.all above when implemented and returns a promise
+    this.historyRepository.setBudgetId(this.userId!, budgetId);
+  }
+
+  /**
+   * Refreshes data for the currently selected budget.
+   * Used by useAppLifecycle for multi-tab sync on focus.
+   * Unlike selectBudget(), this always fetches fresh data even if already selected.
+   */
+  async refreshCurrentBudget(): Promise<void> {
+    if (!this.budgetId || !this.userId) {
+      return;
+    }
+
+    try {
+      console.log('[BudgetTrackerService] Refreshing current budget data...');
+      await this.loadBudgetData(this.budgetId);
+    } catch (error) {
+      // Clear loading flag on error
+      this.isLoadingBudget = false;
+
+      await this.handleError(error as Error, {
+        operation: 'refreshCurrentBudget',
+        entity: 'Budget',
+        data: { budgetId: this.budgetId },
+      });
+    }
+  }
+
   async selectBudget(budgetId: string): Promise<void> {
     try {
       if (!this.userId) {
@@ -385,36 +448,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       this.budgetId = budgetId;
 
-      // Set loading flag to prevent reactive subscriptions from triggering
-      // premature recalculations with partial/mismatched data
-      this.isLoadingBudget = true;
-
-      // Cancel any in-flight event calculations and clear item events
-      this.itemEventState.cancelCurrentCalculation();
-      this.itemEventState.clearItemEvents();
-
-      // CRITICAL: Must set budget FIRST before loading child data
-      // If we run these in parallel, child repositories may load data using the OLD budgetId
-      await this.budgetRepository.selectBudget(budgetId);
-
-      // Now load all child data in parallel (budgetId is already set)
-      await Promise.all([
-        this.accountRepository.setBudgetId(this.userId, budgetId),
-        this.categoryRepository.setBudgetId(this.userId, budgetId),
-        this.itemRepository.setBudgetId(this.userId, budgetId),
-        this.itemChangeRepository.setBudgetId(this.userId, budgetId),
-      ]);
-
-      // Clear loading flag before recalculation
-      this.isLoadingBudget = false;
-
-      // After all data is loaded, recalculate events
-      await this.itemEventState.recalculateItemEvents(
-        this.headerTypeState.getCurrentHeaderType(),
-      );
-
-      // move into promise.all above when implemented and returns a promise
-      this.historyRepository.setBudgetId(this.userId, budgetId);
+      await this.loadBudgetData(budgetId);
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;

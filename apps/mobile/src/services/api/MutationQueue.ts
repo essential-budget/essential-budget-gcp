@@ -123,8 +123,6 @@ export class MutationQueue {
 
     // Delete them all
     keysToDelete.forEach(key => this.queues.delete(key));
-
-    console.log(`[MutationQueue] Cleared ${keysToDelete.length} pending mutations for budget ${budgetId}`);
   }
 
   /**
