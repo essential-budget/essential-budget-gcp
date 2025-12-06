@@ -289,7 +289,9 @@ export class DataSyncSSEService {
       const token = await user.getIdToken();
 
       // Create abort controller for this connection
-      this.abortController = new AbortController();
+      // Store reference to detect stale error handlers from previous connections
+      const currentAbortController = new AbortController();
+      this.abortController = currentAbortController;
 
       const url = `${this.baseUrl}/api/sse/events`;
       console.log('!!! [SSE] Connecting to SSE endpoint:', url);
@@ -299,7 +301,7 @@ export class DataSyncSSEService {
       // So we need to set flags in onopen, not after await
       const correlationId = generateCorrelationId();
       fetchEventSource(url, {
-        signal: this.abortController.signal,
+        signal: currentAbortController.signal,
         headers: {
           Authorization: `Bearer ${token}`,
           'X-Correlation-ID': correlationId,
@@ -307,6 +309,13 @@ export class DataSyncSSEService {
         },
 
         onopen: (response) => {
+          // Guard: If abort was called while waiting for response, ignore this callback
+          // This prevents a race where disconnect() is called right as the connection succeeds
+          if (currentAbortController.signal.aborted) {
+            console.log('!!! [SSE] Connection aborted before onopen completed, ignoring');
+            throw new Error('Connection aborted during handshake');
+          }
+
           if (response.ok) {
             console.log(
               '!!! [SSE] DataSyncSSEService: connection established successfully',
@@ -396,6 +405,28 @@ export class DataSyncSSEService {
         // Custom retry logic
         openWhenHidden: true, // Keep connection open when tab is hidden
       }).catch((error) => {
+        // CRITICAL: Check if this error is from the current connection or a stale one
+        // When disconnect() is called and then connect() is called immediately,
+        // the old connection's .catch() can fire AFTER the new connection is established,
+        // which would incorrectly clobber the new connection's state.
+        const isStaleConnection = this.abortController !== currentAbortController;
+        if (isStaleConnection) {
+          console.log('!!! [SSE] Ignoring error from stale connection (new connection already exists)');
+          return;
+        }
+
+        // Check if this was an intentional abort (from disconnect())
+        // AbortError is thrown when abortController.abort() is called
+        const isAbortError = error?.name === 'AbortError' ||
+          (error instanceof DOMException && error.name === 'AbortError') ||
+          currentAbortController.signal.aborted;
+
+        if (isAbortError) {
+          console.log('!!! [SSE] Connection aborted (intentional disconnect), not scheduling reconnect');
+          // State already cleared by disconnect(), just return
+          return;
+        }
+
         console.error('!!! [SSE] fetchEventSource error:', error);
         this.isConnectedFlag = false;
         this.isConnecting = false;
