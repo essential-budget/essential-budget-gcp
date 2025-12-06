@@ -38,15 +38,17 @@ export class SSEConnectionManager {
   private heartbeatInterval: ReturnType<typeof globalThis.setInterval> | null =
     null;
 
-  // Connection timeout (2 minutes) - safety net if stream.onAbort() doesn't fire
-  private readonly CONNECTION_TIMEOUT = 2 * 60 * 1000;
+  // Connection timeout (5 minutes) - matches frontend's INACTIVITY_THRESHOLD_MS in useAppLifecycle.ts
+  // This is a safety net - frontend should disconnect first, but if stream.onAbort()
+  // doesn't fire reliably, this ensures cleanup after the same inactivity period.
+  private readonly CONNECTION_TIMEOUT = 5 * 60 * 1000;
 
   // Heartbeat frequency (30 seconds)
   private readonly HEARTBEAT_FREQUENCY = 30 * 1000;
 
-  // Max connections per user (prevents runaway tab scenarios)
-  // Set to 10 to accommodate multi-device usage + brief grace period overlap
-  private readonly MAX_CONNECTIONS_PER_USER = 10;
+  // Max connections per user per instance (prevents runaway tab scenarios)
+  // 5 is enough for: phone + laptop + tablet + 2 extra tabs
+  private readonly MAX_CONNECTIONS_PER_USER = 5;
 
   // Heartbeat counter for throttling Redis stats updates
   private heartbeatCount = 0;
@@ -380,15 +382,19 @@ export class SSEConnectionManager {
           event: 'heartbeat',
           data: '',
         });
-        // Update activity timestamp on successful heartbeat
-        connection.lastActivity = new Date();
-
-        // Refresh Redis TTL for this connection
-        redisService.refreshConnection(connectionId).catch((err) => {
-          console.error('Failed to refresh connection TTL in Redis:', err);
-        });
+        // NOTE: We intentionally do NOT update lastActivity or refresh Redis TTL on heartbeat.
+        //
+        // Why: TCP/HTTP buffering means writes can "succeed" even when the client is gone.
+        // Cloud Run's load balancer buffers data, so writeSSE() returns success even if
+        // the client has closed their browser. This causes:
+        // 1. lastActivity to keep updating → connection never times out
+        // 2. Redis TTL to keep refreshing → stale connections persist in stats
+        //
+        // Solution: Only update lastActivity when sending REAL events (in broadcastToUser).
+        // Let Redis keys expire naturally (60s TTL) if no real activity.
+        // The CONNECTION_TIMEOUT (2 min) will clean up stale in-memory connections.
       } catch {
-        // Connection is dead
+        // Connection is dead - write actually failed
         deadConnections.add(connectionId);
       }
     }
