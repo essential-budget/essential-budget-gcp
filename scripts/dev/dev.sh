@@ -81,8 +81,11 @@ echo -e "${CYAN}Checking and clearing ports...${NC}"
 
 # Stop Docker containers first (to avoid killing Docker daemon)
 echo -e "${CYAN}Stopping Docker containers...${NC}"
-docker-compose down --remove-orphans 2>/dev/null || true
-docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
+docker compose down --remove-orphans 2>/dev/null || docker-compose down --remove-orphans 2>/dev/null || true
+docker compose --profile multi-instance down --remove-orphans 2>/dev/null || docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
+
+# Remove any stale containers with our names (from other project directories)
+docker rm -f my-eb-app-redis my-eb-app-nginx 2>/dev/null || true
 
 # Kill any leftover processes from previous runs
 pkill -f "firebase.*emulators" 2>/dev/null || true
@@ -274,29 +277,43 @@ start_postgres() {
 start_redis() {
     echo -e "${CYAN}Starting Redis via Docker Compose...${NC}"
 
-    # Check if already running
-    if lsof -Pi :$REDIS_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+    # Check if Docker daemon is running
+    if ! docker info >/dev/null 2>&1; then
+        echo -e "${RED}✗ Docker is not running${NC}"
+        echo -e "${RED}   Please start Docker Desktop and try again${NC}"
+        exit 1
+    fi
+
+    # Check if already running (by container name from docker-compose.yml)
+    if docker exec my-eb-app-redis redis-cli ping >/dev/null 2>&1; then
         echo -e "${GREEN}✓ Redis already running${NC}"
         return
     fi
 
-    # Start Redis via Docker Compose
-    if ! docker-compose up -d redis 2>/dev/null; then
-        echo -e "${RED}✗ Failed to start Redis${NC}"
-        exit 1
-    fi
+    # Start Redis via Docker Compose (create container if needed)
+    echo -e "${CYAN}  Creating/starting Redis container...${NC}"
+    docker compose up -d redis 2>&1 || {
+        # Fallback to legacy docker-compose command
+        docker-compose up -d redis 2>&1 || {
+            echo -e "${RED}✗ Failed to start Redis${NC}"
+            echo -e "${RED}   Try running manually: docker compose up -d redis${NC}"
+            exit 1
+        }
+    }
 
-    # Wait for Redis to be healthy
+    # Wait for Redis to be healthy (check container directly)
+    echo -e "${CYAN}  Waiting for Redis to be ready...${NC}"
     for i in {1..30}; do
-        if docker-compose exec -T redis redis-cli ping >/dev/null 2>&1; then
+        if docker exec my-eb-app-redis redis-cli ping >/dev/null 2>&1; then
             echo -e "${GREEN}✓ Redis started and healthy${NC}"
             return
         fi
         sleep 1
     done
 
-    echo -e "${YELLOW}⚠️  Redis may not have started properly${NC}"
-    echo -e "${YELLOW}   Continuing anyway...${NC}"
+    echo -e "${RED}✗ Redis failed to start within 30 seconds${NC}"
+    echo -e "${RED}   Check Docker logs: docker compose logs redis${NC}"
+    exit 1
 }
 
 # Function to start nginx load balancer
@@ -304,18 +321,24 @@ start_nginx() {
     echo -e "${CYAN}Starting nginx load balancer...${NC}"
 
     # Check if already running
-    if lsof -Pi :$NGINX_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+    if docker exec my-eb-app-nginx nginx -t >/dev/null 2>&1; then
         echo -e "${GREEN}✓ Nginx already running${NC}"
         return
     fi
 
     # Start nginx via Docker Compose with multi-instance profile
-    if ! docker-compose --profile multi-instance up -d nginx 2>/dev/null; then
-        echo -e "${RED}✗ Failed to start nginx${NC}"
-        exit 1
-    fi
+    echo -e "${CYAN}  Creating/starting nginx container...${NC}"
+    docker compose --profile multi-instance up -d nginx 2>&1 || {
+        # Fallback to legacy docker-compose command
+        docker-compose --profile multi-instance up -d nginx 2>&1 || {
+            echo -e "${RED}✗ Failed to start nginx${NC}"
+            echo -e "${RED}   Try running manually: docker compose --profile multi-instance up -d nginx${NC}"
+            exit 1
+        }
+    }
 
     # Wait for nginx to start
+    echo -e "${CYAN}  Waiting for nginx to be ready...${NC}"
     for i in {1..30}; do
         if curl -s http://localhost:$NGINX_PORT/nginx-health >/dev/null 2>&1; then
             echo -e "${GREEN}✓ Nginx started and healthy${NC}"
@@ -330,6 +353,20 @@ start_nginx() {
 
 # Trap exit signals to cleanup (INT for Ctrl+C, EXIT for any script termination)
 trap cleanup INT EXIT
+
+# Create SSL certs for HTTPS if they don't exist
+CERTS_DIR="apps/mobile/certs"
+if [ ! -f "$CERTS_DIR/localhost.key" ] || [ ! -f "$CERTS_DIR/localhost.crt" ]; then
+    echo -e "${CYAN}Creating SSL certificates for HTTPS...${NC}"
+    mkdir -p "$CERTS_DIR"
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+        -keyout "$CERTS_DIR/localhost.key" \
+        -out "$CERTS_DIR/localhost.crt" \
+        -subj "/CN=localhost" \
+        -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
+    echo -e "${GREEN}✓ SSL certificates created${NC}"
+    echo ""
+fi
 
 # Start PostgreSQL first (backend needs this)
 start_postgres
@@ -361,8 +398,10 @@ if [ "$MULTI_INSTANCE" = true ]; then
 else
     echo "  • Backend (http://localhost:$BACKEND_PORT_1)"
 fi
-echo "  • Frontend (http://localhost:4000)"
+echo "  • Frontend (https://localhost:4000)"
 echo "  • Firebase Auth Emulator (localhost:$FIREBASE_AUTH_PORT)"
+echo ""
+echo -e "${GREEN}Open in browser: https://localhost:4000/${NC}"
 # DISABLED: Stripe functionality temporarily disabled
 # if [ "$SKIP_STRIPE" = false ]; then
 #     echo "  • Stripe Webhook Listener"

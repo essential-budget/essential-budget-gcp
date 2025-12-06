@@ -46,9 +46,6 @@ export type CategoryRowInput = CategoriesInput;
 export type EmailPreferencesRow = EmailPreferences;
 export type EmailPreferencesRowInput = EmailPreferencesInput;
 
-export type FeatureFlagRow = FeatureFlags;
-export type FeatureFlagRowInput = FeatureFlagsInput;
-
 export type HistoryRow = History;
 export type HistoryRowInput = HistoryInput;
 
@@ -69,9 +66,6 @@ export type MigrationRowInput = MigrationsInput;
 
 export type PublicBudgetUserRow = PublicBudgetUsers;
 export type PublicBudgetUserRowInput = PublicBudgetUsersInput;
-
-export type RateLimitLogRow = RateLimitLog;
-export type RateLimitLogRowInput = RateLimitLogInput;
 
 export type ScheduleMonthlyDateRow = ScheduleMonthlyDates;
 export type ScheduleMonthlyDateRowInput = ScheduleMonthlyDatesInput;

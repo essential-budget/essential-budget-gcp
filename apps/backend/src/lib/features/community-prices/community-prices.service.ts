@@ -78,17 +78,9 @@ export class CommunityPricesService {
    */
   async submitPrices(
     submission: PriceSubmission,
-    userId?: string // Only used for rate limiting, not stored
+    _userId?: string // Rate limiting handled by Cloud Armor
   ): Promise<{ submitted: number; failed: number }> {
     const results = { submitted: 0, failed: 0 };
-
-    // Rate limiting check (if userId provided)
-    if (userId) {
-      const canSubmit = await this.checkRateLimit(userId);
-      if (!canSubmit) {
-        throw new Error('Rate limit exceeded. Please wait before submitting more prices.');
-      }
-    }
 
     // Process each item
     for (const item of submission.items) {
@@ -370,13 +362,4 @@ export class CommunityPricesService {
     return 'low';
   }
 
-  /**
-   * Check rate limiting for price submissions
-   */
-  private async checkRateLimit(_userId: string): Promise<boolean> {
-    // const _key = `rate-limit:${userId}`;
-    // const _now = Date.now();
-
-    return true;
-  }
 }

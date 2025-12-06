@@ -128,7 +128,6 @@ const TABLE_SCOPES = {
     'admin_audit_logs',
     'audit_logs', // System logging table - user endpoints filter by user_id, system jobs aggregate across users
     'stats_aggregates', // System analytics table - aggregated from audit_logs
-    'rate_limit_log',
     'market_intelligence_data',
     'intelligence_sources',
     'intelligence_keywords',

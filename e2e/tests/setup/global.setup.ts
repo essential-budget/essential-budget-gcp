@@ -176,22 +176,48 @@ setup('setup infrastructure', async () => {
     }
   } else {
     // Local: Use Docker Compose
+    // Container name is 'my-eb-app-redis' (set in docker-compose.yml)
+    let redisRunning = false;
     try {
-      execSync('docker exec my-eb-app-redis-1 redis-cli ping', {
+      execSync('docker exec my-eb-app-redis redis-cli ping', {
         stdio: 'ignore',
       });
+      redisRunning = true;
       console.log('  ✓ Redis already running');
     } catch {
+      // Redis not running, need to start it
+    }
+
+    if (!redisRunning) {
       console.log('  Starting Redis via Docker Compose...');
-      execSync('docker-compose up -d redis', {
-        cwd: PROJECT_ROOT,
-        stdio: 'inherit',
-      });
-      await waitForHttp('http://localhost:6379', 30).catch(() => {
-        // Redis doesn't have HTTP, just wait a bit
-      });
-      await new Promise((r) => setTimeout(r, 2000));
-      console.log('  ✓ Redis started');
+      try {
+        execSync('docker-compose up -d redis', {
+          cwd: PROJECT_ROOT,
+          stdio: 'inherit',
+        });
+        // Wait for Redis to be ready (check every 500ms, up to 30 seconds)
+        let attempts = 0;
+        const maxAttempts = 60;
+        while (attempts < maxAttempts) {
+          try {
+            execSync('docker exec my-eb-app-redis redis-cli ping', {
+              stdio: 'ignore',
+            });
+            break;
+          } catch {
+            attempts++;
+            await new Promise((r) => setTimeout(r, 500));
+          }
+        }
+        if (attempts >= maxAttempts) {
+          throw new Error('Redis failed to start within 30 seconds');
+        }
+        console.log('  ✓ Redis started');
+      } catch (error) {
+        throw new Error(
+          `Failed to start Redis. Ensure Docker is running and try: docker-compose up -d redis\n${error}`
+        );
+      }
     }
   }
 
