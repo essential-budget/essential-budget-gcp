@@ -8,7 +8,7 @@
  * - Handles both create and edit operations
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   IonButton,
   IonIcon,
@@ -31,7 +31,6 @@ import {
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import { Icon } from '@/core/components/Icon/Icon';
-import { useModalSession } from '@/core/hooks/useModalSession';
 import { useAIQuota } from '@/core/hooks/useAIQuota';
 import {
   useIconGeneration,
@@ -177,15 +176,14 @@ export function IconEditDialog({
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
 
-  // Session management - prevents race conditions when parent updates props before dialog closes
-  const {
-    initialData: originalIcon,
-    didSave,
-    markSaved,
-    createOperation,
-  } = useModalSession(isOpen, icon);
-
+  // Capture icon at open time to prevent stale comparisons during close animation
+  const [originalIcon, setOriginalIcon] = useState<IconRowData | null>(null);
   const isEditing = originalIcon !== null;
+
+  // Ref to track if modal is closing (prevents validation flash during close)
+  const isClosingRef = useRef(false);
+  // Ref to track if save was successful this session (bypasses dirty check)
+  const didSaveRef = useRef(false);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -208,27 +206,38 @@ export function IconEditDialog({
 
   const { hasCredits } = useAIQuota();
 
-  // Initialize form state when dialog opens
+  // Initialize/reset form state when dialog opens or closes
   useEffect(() => {
-    if (!isOpen) return;
+    if (isOpen) {
+      // Reset refs for new session
+      isClosingRef.current = false;
+      didSaveRef.current = false;
 
-    clearError();
-    setDiscardConfirmed(false);
+      // Capture the icon prop at open time
+      setOriginalIcon(icon);
 
-    if (originalIcon) {
-      setName(originalIcon.nm);
-      setDescription(originalIcon.desc);
-      setGeneratedSvg(originalIcon.svg);
+      // Initialize form fields
+      clearError();
+      setDiscardConfirmed(false);
+
+      if (icon) {
+        setName(icon.nm);
+        setDescription(icon.desc);
+        setGeneratedSvg(icon.svg);
+      } else {
+        setName('');
+        setDescription('');
+        setGeneratedSvg(null);
+      }
+      setGeneratedModeration(undefined);
+
+      // Load quality preference
+      StorageUtils.getImagenQuality().then(setQuality);
     } else {
-      setName('');
-      setDescription('');
-      setGeneratedSvg(null);
+      // Reset state when dialog closes
+      setDiscardConfirmed(false);
     }
-    setGeneratedModeration(undefined);
-
-    // Load quality preference
-    StorageUtils.getImagenQuality().then(setQuality);
-  }, [isOpen, originalIcon, clearError]);
+  }, [isOpen, icon, clearError]);
 
   // Derive key from name (only for new icons): "Coffee Shop" -> "CoffeeShop"
   // Keys use PascalCase to match Lucide icon names
@@ -252,7 +261,7 @@ export function IconEditDialog({
 
   // Confirm discard changes before closing
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
-    if (didSave) return true;
+    if (didSaveRef.current) return true;
     if (!isDirty) return true;
     // Already confirmed discard - allow dismiss without prompting again
     if (discardConfirmed) return true;
@@ -275,7 +284,7 @@ export function IconEditDialog({
         ],
       });
     });
-  }, [didSave, isDirty, discardConfirmed, presentAlert]);
+  }, [isDirty, discardConfirmed, presentAlert]);
 
   // Handle quality change - save to storage and notify parent
   const handleQualityChange = useCallback(
@@ -310,7 +319,7 @@ export function IconEditDialog({
   const handleSave = useCallback(async () => {
     if (!name.trim() || !derivedKey) return;
 
-    const op = createOperation();
+    isClosingRef.current = true;
     setSaving(true);
 
     try {
@@ -322,19 +331,13 @@ export function IconEditDialog({
         moderation: generatedModeration,
       });
 
-      // Only proceed if this is still the same session
-      if (op.isStale()) return;
-
-      markSaved();
+      didSaveRef.current = true;
       onClose();
     } catch (error) {
-      if (!op.isStale()) {
-        console.error('Error saving icon:', error);
-      }
+      console.error('Error saving icon:', error);
+      isClosingRef.current = false;
     } finally {
-      if (!op.isStale()) {
-        setSaving(false);
-      }
+      setSaving(false);
     }
   }, [
     name,
@@ -344,8 +347,6 @@ export function IconEditDialog({
     generatedModeration,
     onSave,
     onClose,
-    createOperation,
-    markSaved,
   ]);
 
   // Don't reset state here - let the initialization useEffect handle it when dialog reopens

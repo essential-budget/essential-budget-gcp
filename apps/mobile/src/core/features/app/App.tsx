@@ -63,7 +63,7 @@ const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({ childr
         searchQuery={config.searchQuery}
         filteredCount={config.filteredCount}
         additionalToolbar={config.additionalToolbar}
-        subtitle={config.subtitle}
+        contextName={config.contextName}
       />
       {children}
     </>

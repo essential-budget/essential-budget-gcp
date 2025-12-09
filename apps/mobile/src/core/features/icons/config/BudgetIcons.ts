@@ -266,13 +266,6 @@ export const BudgetIcons: BudgetIcon[] = [
     synonyms: ['electricity', 'power', 'energy', 'utility', 'electric'],
   },
   {
-    name: 'Water',
-    icon: 'Droplet',
-    prevIcon: 'water-fountain-drop',
-    category: CATEGORIES.UTILITIES,
-    synonyms: ['water', 'utility', 'plumbing', 'hydro', 'utilities'],
-  },
-  {
     name: 'Internet',
     icon: 'Wifi',
     prevIcon: 'wifi-monitor-1',
@@ -322,13 +315,6 @@ export const BudgetIcons: BudgetIcon[] = [
     prevIcon: null,
     category: CATEGORIES.FOOD,
     synonyms: ['coffee', 'cafe', 'drinks', 'beverages', 'snacks'],
-  },
-  {
-    name: 'FastFood',
-    icon: 'Pizza',
-    prevIcon: 'fast-food-double-burger',
-    category: CATEGORIES.FOOD,
-    synonyms: ['fast food', 'takeout', 'quick meal', 'burger', 'pizza'],
   },
   {
     name: 'Bar',

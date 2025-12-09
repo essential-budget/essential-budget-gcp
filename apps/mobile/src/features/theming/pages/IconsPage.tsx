@@ -138,13 +138,13 @@ const IconsPage: React.FC = () => {
       searchFields: [{ field: 'nm' }, { field: 'desc' }],
     });
 
-  // Configure AppHeader with subtitle (icon set name)
+  // Configure AppHeader with contextName (icon set name)
   useEffect(() => {
     setConfig({
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
-      subtitle: iconSet?.nm,
+      contextName: iconSet?.nm,
     });
   }, [handleSearch, searchQuery, filteredCount, setConfig, iconSet?.nm]);
 

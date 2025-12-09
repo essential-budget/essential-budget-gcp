@@ -116,15 +116,16 @@ const IconSetsPage: React.FC = () => {
     [segment],
   );
 
-  // Configure AppHeader with search and segment control
+  // Configure AppHeader with search, segment control, and selected icon set name
   useEffect(() => {
     setConfig({
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
       additionalToolbar: segmentControl,
+      contextName: selectedIconSet?.nm,
     });
-  }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig]);
+  }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig, selectedIconSet?.nm]);
 
   // Clear config on unmount
   useEffect(() => {

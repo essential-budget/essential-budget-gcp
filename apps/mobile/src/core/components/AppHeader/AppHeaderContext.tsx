@@ -5,8 +5,8 @@ export interface AppHeaderConfig {
   searchQuery?: string;
   filteredCount?: number;
   additionalToolbar?: ReactNode;
-  /** Subtitle to show in header (e.g., icon set name when viewing icons) */
-  subtitle?: string;
+  /** Context name to show in header (e.g., budget name, icon set name, theme name) */
+  contextName?: string;
 }
 
 interface AppHeaderContextType {

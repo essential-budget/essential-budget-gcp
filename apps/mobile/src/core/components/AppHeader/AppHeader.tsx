@@ -10,22 +10,20 @@ import {
 import { search, menu } from 'ionicons/icons';
 import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
 import './AppHeader.scss';
-import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface AppHeaderProps {
   additionalToolbar?: ReactNode;
   onSearch?: (query: string) => void;
   searchQuery?: string;
   filteredCount?: number;
-  /** Subtitle to show in header (e.g., icon set name) */
-  subtitle?: string;
+  /** Context name to show in header (e.g., budget name, icon set name, theme name) */
+  contextName?: string;
 }
 
 const AppHeader: React.FC<AppHeaderProps> = ({
@@ -33,22 +31,11 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   onSearch,
   searchQuery = '',
   filteredCount = 0,
-  subtitle,
+  contextName,
 }) => {
-  const { budgetTrackerService } = useApp();
   const { user } = useAuth();
   const history = useHistory();
   const [showSearch, setShowSearch] = useState(false);
-  // Initialize with current value from observable to prevent flicker during tab navigation
-  const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>(
-    () => {
-      let currentBudget: Budget | null = null;
-      budgetTrackerService.selectedBudget$
-        .subscribe((b) => (currentBudget = b))
-        .unsubscribe();
-      return currentBudget ?? undefined;
-    },
-  );
   const [showPopover, setShowPopover] = useState<any>(null);
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
@@ -88,20 +75,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       }
     };
   }, []);
-
-  useEffect(() => {
-    const subscriptions = [
-      budgetTrackerService.selectedBudget$.subscribe({
-        next: (b) => setSelectedBudget(b ?? undefined),
-        error: (error) =>
-          console.error('Selected budget subscription error:', error),
-      }),
-    ];
-
-    return () => {
-      subscriptions.forEach((subscription) => subscription.unsubscribe());
-    };
-  }, [budgetTrackerService]);
 
   // Focus search input when shown
   useEffect(() => {
@@ -158,24 +131,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             />
             <div className="title-container">
               <div
-                className={`app-title desktop-only ${(selectedBudget || subtitle) && 'budget-selected'}`}
+                className={`app-title desktop-only ${contextName && 'budget-selected'}`}
               >
                 Essential Budget
               </div>
-              {selectedBudget && (
-                <div className="budget-name" title={selectedBudget.nm}>
-                  <span className="budget-chip desktop-only">
-                    {selectedBudget.nm}
-                  </span>
-                  <span className="budget-text mobile-only">
-                    {selectedBudget.nm}
-                  </span>
-                </div>
-              )}
-              {!selectedBudget && subtitle && (
-                <div className="budget-name" title={subtitle}>
-                  <span className="budget-chip desktop-only">{subtitle}</span>
-                  <span className="budget-text mobile-only">{subtitle}</span>
+              {contextName && (
+                <div className="budget-name" title={contextName}>
+                  <span className="budget-chip desktop-only">{contextName}</span>
+                  <span className="budget-text mobile-only">{contextName}</span>
                 </div>
               )}
             </div>
@@ -186,16 +149,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           <div className="right-buttons">
-            {/* {!isInHomeRoute && (
-              <IonButton
-                onClick={goToBudgets}
-                aria-label="All Budgets"
-                title="All Budgets"
-              >
-                <IonIcon slot="icon-only" src="/icons/home.svg" />
-              </IonButton>
-            )} */}
-
             {onSearch && (
               <div>
                 {filteredCount > 0 && (
@@ -255,7 +208,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           />
         </IonToolbar>
       )}
-      {(selectedBudget || subtitle) && additionalToolbar}
+      {contextName && additionalToolbar}
     </IonHeader>
   );
 };
