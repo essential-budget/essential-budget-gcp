@@ -210,16 +210,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         const isIncome = itemEvent.item?.category?.typ === 'I';
         const amount = Math.abs(itemEvent.amt);
 
-        // Use category colors if available, otherwise fallback to default colors
-        const categoryBg = itemEvent.item?.category?.bg;
+        // Use category color if available, otherwise fallback to default colors
         const categoryClr = itemEvent.item?.category?.clr;
 
         // Fallback colors: green for income, blue for expenses
-        const defaultBg = isIncome ? '#10b981' : '#3b82f6';
-        const defaultClr = '#ffffff';
+        const defaultColor = isIncome ? '#10b981' : '#3b82f6';
 
-        const color = categoryBg || defaultBg;
-        const textColor = categoryClr || defaultClr;
+        const color = categoryClr || defaultColor;
+        const textColor = '#ffffff';
         const borderColor =
           itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
 

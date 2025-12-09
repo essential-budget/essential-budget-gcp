@@ -20,7 +20,7 @@ export interface AIResponse {
     total: number;
   };
   provider: string; // Provider identifier (e.g., 'gemini', 'gemini-thinking')
-  model: string; // Model name (e.g., 'gemini-2.0-flash-exp')
+  model: string; // Model name (e.g., 'gemini-2.5-flash')
   temperature?: number;
 }
 

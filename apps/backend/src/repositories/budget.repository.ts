@@ -71,6 +71,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           user_permission: string;
           share_details_visible_to_all: boolean;
           is_public: boolean;
+          theme_id: string | null;
+          icon_set_id: string | null;
           updated_at: Date;
         }
       >
@@ -85,6 +87,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.is_public,
+          b.theme_id,
+          b.icon_set_id,
           b.updated_at,
           ba.permission::text as user_permission
         FROM budgets b
@@ -103,6 +107,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.is_public,
+          b.theme_id,
+          b.icon_set_id,
           b.updated_at,
           'view'::text as user_permission
         FROM budgets b
@@ -141,6 +147,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       perm: b.user_permission as 'owner' | 'edit' | 'view',
       shrVis: b.share_details_visible_to_all || false,
       ...(b.is_public && { isPub: true }),
+      ...(b.theme_id && { thmId: b.theme_id }),
+      ...(b.icon_set_id && { icnSetId: b.icon_set_id }),
       upd: b.updated_at.toISOString(),
     }));
 
@@ -206,6 +214,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_integrated_ai: boolean | null;
         share_details_visible_to_all: boolean | null;
         is_public: boolean | null;
+        theme_id: string | null;
+        icon_set_id: string | null;
         updated_at: Date;
         share_count?: number;
       }>
@@ -218,6 +228,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.is_integrated_ai,
         b.share_details_visible_to_all,
         b.is_public,
+        b.theme_id,
+        b.icon_set_id,
         b.updated_at
         ${
           forUserId
@@ -255,6 +267,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         budget.share_count > 0 && { shrCnt: budget.share_count }),
       shrVis: budget.share_details_visible_to_all || false,
       ...(budget.is_public && { isPub: true }),
+      ...(budget.theme_id && { thmId: budget.theme_id }),
+      ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       upd: budget.updated_at.toISOString(),
     };
 
@@ -270,7 +284,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async create(
     userId: string,
-    data: { nm: string; cur?: string },
+    data: { nm: string; cur?: string; thmId?: string; icnSetId?: string },
   ): Promise<Budget> {
     return this.executeInTransaction(async () => {
       // Insert budget (user_id removed - ownership established via budget_access)
@@ -283,6 +297,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           currency: string;
           is_ai_generated: boolean;
           is_integrated_ai: boolean;
+          theme_id: string | null;
+          icon_set_id: string | null;
           updated_at: Date;
         }>
       >`
@@ -291,13 +307,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
           name,
           currency,
           is_ai_generated,
-          is_integrated_ai
+          is_integrated_ai,
+          theme_id,
+          icon_set_id
         ) VALUES (
           ${budgetId}::uuid,
           ${data.nm},
           ${data.cur || 'USD'},
           false,
-          false
+          false,
+          ${data.thmId || null}::uuid,
+          ${data.icnSetId || null}::uuid
         )
         RETURNING *
       `;
@@ -345,6 +365,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         cur: created.currency,
         ...(created.is_ai_generated && { ai: true }),
         ...(created.is_integrated_ai && { int: true }),
+        ...(created.theme_id && { thmId: created.theme_id }),
+        ...(created.icon_set_id && { icnSetId: created.icon_set_id }),
         upd: created.updated_at.toISOString(),
       };
 
@@ -384,6 +406,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ai?: boolean;
       int?: boolean;
       shrVis?: boolean;
+      thmId?: string | null;
+      icnSetId?: string | null;
     }>,
   ): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
@@ -399,6 +423,47 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${updates.shrVis ?? null}::boolean
         )
       `;
+
+      // Handle theme_id and icon_set_id updates separately (not in fn_update_budget yet)
+      if (updates.thmId !== undefined || updates.icnSetId !== undefined) {
+        // Verify user has edit permission before updating
+        const hasAccess = await this.checkAccess(userId, budgetId, 'edit');
+        if (!hasAccess) {
+          throw new Error('User does not have permission to edit this budget');
+        }
+
+        // Update theme_id if provided
+        if (updates.thmId !== undefined) {
+          await this.sqlClient`
+            UPDATE budgets b
+            SET theme_id = ${updates.thmId}::uuid, updated_at = NOW()
+            WHERE b.id = ${budgetId}::uuid
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = b.id
+                  AND ba.shared_with_user_id = ${userId}::uuid
+                  AND ba.permission IN ('owner', 'edit')
+                  AND ba.accepted_at IS NOT NULL
+              )
+          `;
+        }
+
+        // Update icon_set_id if provided
+        if (updates.icnSetId !== undefined) {
+          await this.sqlClient`
+            UPDATE budgets b
+            SET icon_set_id = ${updates.icnSetId}::uuid, updated_at = NOW()
+            WHERE b.id = ${budgetId}::uuid
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = b.id
+                  AND ba.shared_with_user_id = ${userId}::uuid
+                  AND ba.permission IN ('owner', 'edit')
+                  AND ba.accepted_at IS NOT NULL
+              )
+          `;
+        }
+      }
 
       // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
@@ -1117,6 +1182,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_ai_generated: boolean | null;
         is_integrated_ai: boolean | null;
         is_public: boolean;
+        theme_id: string | null;
+        icon_set_id: string | null;
         updated_at: Date;
       }>
     >`
@@ -1127,6 +1194,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_ai_generated,
         is_integrated_ai,
         is_public,
+        theme_id,
+        icon_set_id,
         updated_at
       FROM budgets
       WHERE id = ${budgetId}::uuid
@@ -1144,6 +1213,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
       isPub: true,
+      ...(budget.theme_id && { thmId: budget.theme_id }),
+      ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       upd: budget.updated_at.toISOString(),
     };
   }

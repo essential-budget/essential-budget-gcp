@@ -59,3 +59,6 @@ export {
 
 // Export budgeting icons
 export * from './BudgetingIcons';
+
+// Export budgeting icon descriptions
+export * from './BudgetingIconDescriptions';

@@ -7,6 +7,7 @@
 
 import { GoogleGenAI } from '@google/genai';
 import AI_BACKEND_CONFIG, { getGeminiModel } from '../config/ai.config';
+import { getModelMaxOutputTokens } from '../config/ai-pricing.config';
 import {
   AIProvider,
   type AIMessage,
@@ -78,9 +79,10 @@ export class GeminiProvider extends AIProvider {
     // Build generation config
     const effectiveTemperature =
       config?.temperature ?? this.getDefaultTemperature(level);
+    const maxOutputTokens = getModelMaxOutputTokens(model);
     const generationConfig: Record<string, unknown> = {
       temperature: effectiveTemperature,
-      maxOutputTokens: 65536,
+      maxOutputTokens,
       responseMimeType: 'application/json', // Required for JSON output
       systemInstruction: systemMessage?.content, // @google/genai SDK uses string format
     };

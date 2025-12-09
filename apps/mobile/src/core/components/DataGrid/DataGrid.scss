@@ -118,8 +118,8 @@
               }
             }
 
-            // Hide resize handle on first column
-            &:first-child .ag-header-cell-resize {
+            // Hide resize handle on icon column (first column when dragging enabled)
+            &[col-id="icon"] .ag-header-cell-resize {
               visibility: hidden;
             }
           }
@@ -168,8 +168,8 @@
       --current-border-color: var(--border-color-normal);
     }
 
-    // Hover state - invert colors/borders
-    &:hover .icon-cell .drag-handle.default-grip {
+    // Hover state - invert colors/borders (disabled while dragging)
+    &:hover:not(.ag-row-dragging) .icon-cell .drag-handle.default-grip {
       --current-icon-color: var(--icon-color-inverted);
 
       svg {
@@ -177,7 +177,7 @@
       }
     }
 
-    &:hover .icon-cell .drag-handle.custom-icon {
+    &:hover:not(.ag-row-dragging) .icon-cell .drag-handle.custom-icon {
       --current-border-color: var(--border-color-inverted);
     }
 
@@ -443,6 +443,21 @@
     gap: 8px;
   }
 
+  // Grid cell button base styles
+  .grid-cell-button {
+    --padding-start: 6px;
+    --padding-end: 6px;
+    --padding-top: 6px;
+    --padding-bottom: 6px;
+    --border-radius: 50%;
+    min-height: 36px;
+    min-width: 36px;
+
+    &:hover {
+      --background: rgba(0, 0, 0, 0.08);
+    }
+  }
+
   // =====================================
   // Group Cell Styles (AG Grid built-in grouping)
   // =====================================
@@ -464,12 +479,72 @@
     }
   }
 
+  // Sort icons in header - use CSS-based arrows instead of AG Grid icon font
+  .ag-header-cell .ag-sort-indicator-container {
+    .ag-sort-indicator-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    // Hide the default icon content and use CSS arrows
+    .ag-icon-asc::before,
+    .ag-icon-desc::before,
+    .ag-icon-none::before {
+      content: '' !important;
+    }
+
+    .ag-icon-asc::after {
+      content: '▲';
+      font-size: 0.6rem;
+      color: var(--ion-text-color);
+      opacity: 0.8;
+    }
+
+    .ag-icon-desc::after {
+      content: '▼';
+      font-size: 0.6rem;
+      color: var(--ion-text-color);
+      opacity: 0.8;
+    }
+
+    // Hide the "no sort" indicator completely
+    .ag-icon-none {
+      display: none;
+    }
+  }
+
+  // Hide sort indicator on non-sortable columns
+  .ag-header-cell[col-id="checkbox"] .ag-sort-indicator-container,
+  .ag-header-cell[col-id="generate"] .ag-sort-indicator-container,
+  .ag-header-cell[col-id="icon"] .ag-sort-indicator-container {
+    display: none;
+  }
+
   // =====================================
   // Drag and Drop
   // =====================================
   .ag-dnd-ghost {
     opacity: 0 !important;
     transform: translateY(-99999px);
+  }
+
+  // Disable hover effects on all rows while dragging
+  &.is-dragging .ag-row:hover:not(.ag-row-selected):not(.ag-row-dragging) {
+    background-color: var(--ion-background-color) !important;
+    color: var(--ion-text-color) !important;
+
+    svg {
+      color: var(--icon-color-normal) !important;
+    }
+
+    .icon-cell .drag-handle.default-grip {
+      --current-icon-color: var(--icon-color-normal);
+    }
+
+    .icon-cell .drag-handle.custom-icon {
+      --current-border-color: var(--border-color-normal);
+    }
   }
 
   // =====================================

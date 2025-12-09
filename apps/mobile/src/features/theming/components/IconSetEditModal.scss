@@ -1,0 +1,26 @@
+/**
+ * IconSetEditModal styles
+ */
+
+.loading-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+}
+
+.placeholder-text {
+  color: var(--ion-color-medium);
+  font-style: italic;
+}
+
+.icons-toolbar {
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin-top: 16px;
+}
+
+.icons-grid-container {
+  height: 300px;
+  width: 100%;
+}

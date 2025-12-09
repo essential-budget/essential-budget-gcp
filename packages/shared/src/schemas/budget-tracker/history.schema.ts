@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { ItemEventChange } from './change.schema';
 
 /**
  * HistoryItem Schema - Matches HistoryItem interface from budget-tracker.ts
@@ -42,7 +41,6 @@ export const HistoryItemBaseSchema = z.object({
   txHsh: z.string().optional(),
   // these will be copied from the Category in the schedule
   clr: z.string().optional(),
-  bg: z.string().optional(),
   icn: z.string().optional(),
 });
 

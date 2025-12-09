@@ -32,6 +32,10 @@ export const BudgetBaseSchema = z.object({
   shrVis: z.boolean().optional(),
   // Whether this budget is public (unlimited subscribers via opt-in)
   isPub: z.boolean().optional(),
+  // Theme ID (optional - reference to user_themes table)
+  thmId: z.string().uuid().optional(),
+  // Icon Set ID (optional - reference to user_icon_sets table)
+  icnSetId: z.string().uuid().optional(),
 });
 
 // Runtime budget schema (includes ID and timestamp)
@@ -47,6 +51,8 @@ export const BudgetSchema = BudgetBaseSchema.extend({
 export const CreateBudgetSchema = z.object({
   nm: z.string().min(1, 'Budget name is required'),
   cur: z.literal('USD').optional().default('USD'),
+  thmId: z.string().uuid().optional(),
+  icnSetId: z.string().uuid().optional(),
 });
 
 // Budget update schema (for API)
@@ -60,6 +66,8 @@ export const UpdateBudgetSchema = z.object({
   int: z.boolean().optional(),
   shrVis: z.boolean().optional(),
   isPub: z.boolean().optional(),
+  thmId: z.string().uuid().nullable().optional(),
+  icnSetId: z.string().uuid().nullable().optional(),
 });
 
 // Type exports

@@ -34,6 +34,9 @@ import offersApp from './routes/offers.routes';
 import offersAnalyticsApp from './routes/offers-analytics.routes';
 import errorsApp from './routes/errors';
 import statsApp from './routes/stats';
+import themesApp from './routes/themes';
+import iconSetsApp from './routes/icon-sets';
+import generationApp from './routes/theme-generation.routes';
 
 // Import audit flush worker for stats
 import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
@@ -138,6 +141,11 @@ app.route('/api/errors', errorsApp); // Routes are /api/errors/*
 // Mount offers routes
 app.route('/api/offers', offersApp); // Routes are /api/offers/*
 app.route('/api/offers/analytics', offersAnalyticsApp); // Routes are /api/offers/analytics/*
+
+// Mount theme and icon set routes
+app.route('/api/themes', themesApp); // Routes are /api/themes/*
+app.route('/api/icon-sets', iconSetsApp); // Routes are /api/icon-sets/*
+app.route('/api/generate', generationApp); // Routes are /api/generate/* (AI generation endpoints)
 
 // Legacy routes (to be refactored)
 // app.route('/api/prices', pricesRoutes);

@@ -19,6 +19,10 @@ export const ROUTES = {
     '/tracker/budget/:budgetId/reports/charts/:chartName',
   BUDGET_TRACKER_OFFERS: '/tracker/budget/:budgetId/offers',
   ABOUT: '/about',
+  // Theming
+  THEMES: '/themes',
+  ICON_SETS: '/icon-sets',
+  ICON_SET_DETAIL: '/icon-sets/:iconSetId',
   // Receipt Scanner (ON HOLD)
   // RECEIPT_SCANNER: '/receipt-scanner',
   // RECEIPT_DETAILS: '/receipt/:id',

@@ -243,6 +243,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   value={currentCalendarView}
                   onIonChange={(e) => onCalendarViewChange?.(e.detail.value)}
                   interface="alert"
+                  interfaceOptions={{
+                    header: 'Calendar View',
+                  }}
                   style={{
                     '--padding-start': '12px',
                     '--padding-end': '12px',

@@ -23,7 +23,7 @@ import { getCorrelationId } from '../middleware/correlationId';
 import {
   calculateTokenCost,
   formatCost,
-} from '../lib/config/gemini-pricing.config';
+} from '../lib/config/ai-pricing.config';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 

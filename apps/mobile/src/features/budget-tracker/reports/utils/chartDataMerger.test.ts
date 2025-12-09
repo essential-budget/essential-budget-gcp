@@ -247,7 +247,6 @@ describe('chartDataMerger', () => {
           catNm: 'Deleted Category',
           catTyp: 'E',
           clr: '#ff0000',
-          bg: '#ffcccc',
           icn: 'home',
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
@@ -276,7 +275,6 @@ describe('chartDataMerger', () => {
       expect(event.item.category?.nm).toBe('Deleted Category');
       expect(event.item.category?.typ).toBe('E');
       expect(event.item.category?.clr).toBe('#ff0000');
-      expect(event.item.category?.bg).toBe('#ffcccc');
       expect(event.item.category?.icn).toBe('home');
     });
 

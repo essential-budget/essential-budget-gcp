@@ -5,10 +5,25 @@ import { HelpCircle } from 'lucide-react';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
 
+/**
+ * Basic SVG validation - ensures content is SVG and has no script tags.
+ * SVG content comes from our backend AI generation, so this is a safety check.
+ */
+function isValidSvg(content: string): boolean {
+  if (!content || typeof content !== 'string') return false;
+  const trimmed = content.trim().toLowerCase();
+  if (!trimmed.startsWith('<svg')) return false;
+  const hasScript = trimmed.includes('<script');
+  const hasJsUrl = /javascript\s*:/i.test(content);
+  return !hasScript && !hasJsUrl;
+}
+
 export interface IconProps {
   className?: string;
-  /** The icon name from the LucideIcons enum */
-  icon: BudgetingIcons | string;
+  /** The icon name from the LucideIcons enum (ignored if svg is provided) */
+  icon?: BudgetingIcons | string;
+  /** Custom SVG content to render instead of a Lucide icon */
+  svg?: string | null;
   /** Optional custom stroke width. If not provided, uses platform-specific default */
   strokeWidth?: number;
   /** Optional slot for positioning within Ionic components */
@@ -21,72 +36,102 @@ export interface IconProps {
   width?: string;
   /** Allow CSS to control border color via custom properties */
   useCssBorderColor?: boolean;
+  /** Remove the 10% outer padding around the icon content */
+  addPadding?: boolean;
 }
 
 export const Icon: FC<IconProps> = ({
   className,
   icon,
+  svg,
   strokeWidth = 2,
   color = 'var(--ion-text-color)',
-  border = true,
-  borderColor = 'var(--ion-text-color)',
-  backgroundColor,
-  width = '1.5625rem', // 25px at 100%, scales from 21.25px (85%) to 50px (200%)
+  border = false,
+  borderColor, // = 'var(--ion-text-color)',
+  backgroundColor: _backgroundColor, // Preserved for API compatibility but not currently rendered
+  width = '1.875rem', // at 100%
   useCssBorderColor = false,
+  addPadding = false,
 }) => {
-  // const { settings } = usePlatformIcon();
   const [IconComponent, setIconComponent] = useState<LucideIcon | null>(null);
 
-  // Increase the default stroke width from the context
-  // const defaultStrokeWidth = settings.strokeWidth * 1.2;
-
-  // Increase the default size from the context
-  // const defaultSize = Math.round(settings.size * 1.25);
-
   useEffect(() => {
+    // Skip loading Lucide icon if we have custom SVG
+    if (svg) {
+      setIconComponent(null);
+      return;
+    }
+
     // Reset states
     setIconComponent(null);
 
+    if (!icon) return;
+
     try {
       // Get the Lucide icon component from the map
-      const IconComponent = getBudgetingIcon(icon);
-      setIconComponent(IconComponent);
+      const component = getBudgetingIcon(icon);
+      setIconComponent(component);
     } catch (err) {
       console.warn(`Icon ${icon} not found:`, err);
     }
-  }, [icon]);
+  }, [icon, svg]);
 
-  const iconStyle = {
-    strokeWidth,
-    // Use a CSS variable that is more visible in both light and dark themes
-    // --ion-text-color provides good contrast in both themes
+  const containerStyle: React.CSSProperties = {
     color,
-    backgroundColor,
-    // transform: settings.transform,
     transition: 'all 0.2s ease',
-    // Add opacity to make it slightly softer
-    // opacity: 0.85,
-    // Allow CSS to control border color when useCssBorderColor is true
     border: border
       ? useCssBorderColor
         ? '1px solid var(--current-border-color, var(--ion-text-color))'
         : `1px solid ${borderColor}`
       : 'unset',
-    borderRadius: border ? '0.25rem' : 'none', // 4px at 100%, scales from 3.4px (85%) to 8px (200%)
-    padding: '0.25rem', // 4px at 100%, scales from 3.4px (85%) to 8px (200%)
+    borderRadius: border ? '0.25rem' : 'none',
+    padding: addPadding ? '0.25rem' : 0,
     width,
     minWidth: width,
     height: width,
     minHeight: width,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
   };
 
-  // If icon is a component, use it directly
+  const iconStyle: React.CSSProperties = {
+    ...containerStyle,
+    strokeWidth,
+  };
+
+  // If custom SVG is provided, render it
+  if (svg) {
+    if (!isValidSvg(svg)) {
+      return (
+        <div className={className} style={containerStyle} aria-hidden="true">
+          <HelpCircle style={{ width: '100%', height: '100%' }} />
+        </div>
+      );
+    }
+
+    // Ensure SVG fills the container
+    let normalizedSvg = svg;
+    if (!svg.includes('width="100%"')) {
+      normalizedSvg = svg.replace('<svg', '<svg width="100%" height="100%"');
+    }
+
+    return (
+      <div
+        className={className}
+        style={containerStyle}
+        aria-hidden="true"
+        dangerouslySetInnerHTML={{ __html: normalizedSvg }}
+      />
+    );
+  }
+
+  // If Lucide icon component is loaded, render it
   if (IconComponent) {
     return (
       <IconComponent
         className={className}
         style={iconStyle}
-        // Add aria-hidden since these are decorative icons
         aria-hidden="true"
       />
     );

@@ -75,6 +75,9 @@ export class ApiBudgetService implements BudgetService {
     if (budget.int !== undefined) updates.int = budget.int;
     if (budget.shrVis !== undefined) updates.shrVis = budget.shrVis;
     if ((budget as any).isPub !== undefined) (updates as any).isPub = (budget as any).isPub;
+    // Theme and Icon Set - nullable (null means "default")
+    if (budget.thmId !== undefined) updates.thmId = budget.thmId;
+    if (budget.icnSetId !== undefined) updates.icnSetId = budget.icnSetId;
 
     return updates;
   }

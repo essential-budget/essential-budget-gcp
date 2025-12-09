@@ -47,9 +47,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const [accounts, setAccounts] = useState<Account[]>([]);
   useEffect(() => {
     if (!selectedBudget) return;
-    const subscription = budgetTrackerService.accounts$.subscribe((accountList) => {
-      setAccounts(accountList || []);
-    });
+    const subscription = budgetTrackerService.accounts$.subscribe(
+      (accountList) => {
+        setAccounts(accountList || []);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, selectedBudget]);
 
@@ -109,9 +111,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
         des: formData.des.trim(),
         bal,
         clr: formData.clr,
-        bg: formData.bg,
         icn: formData.icn,
-        sort: isEditing ? account!.sort : Math.max(...accounts.map(a => a.sort), 99) + 1,
+        sort: isEditing
+          ? account!.sort
+          : Math.max(...accounts.map((a) => a.sort), 99) + 1,
         upd: new Date().toISOString(),
       };
 
@@ -144,9 +147,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
       onClose();
 
       setTimeout(() => {
-        budgetTrackerService.deleteAccount(account!.id, replacementAccountId).catch(error => {
-          console.error('Background delete account failed:', error);
-        });
+        budgetTrackerService
+          .deleteAccount(account!.id, replacementAccountId)
+          .catch((error) => {
+            console.error('Background delete account failed:', error);
+          });
       }, 50);
     } catch (error) {
       console.error('Error preparing delete account:', error);
@@ -163,7 +168,13 @@ const AccountForm: React.FC<AccountFormProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleModalClose}
-      title={isEditing ? (isReadOnly ? 'View Account' : 'Edit Account') : 'New Account'}
+      title={
+        isEditing
+          ? isReadOnly
+            ? 'View Account'
+            : 'Edit Account'
+          : 'New Account'
+      }
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !isFormValid}
     >
@@ -198,7 +209,12 @@ const AccountForm: React.FC<AccountFormProps> = ({
                     ? `An account named "${formData.nm.trim()}" already exists`
                     : ''
               }
-              show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
+              show={
+                !isClosingRef.current &&
+                isOpen &&
+                touched.nm &&
+                (!formData.nm.trim() || isDuplicateName)
+              }
             />
           </div>
         </IonItem>
@@ -258,24 +274,15 @@ const AccountForm: React.FC<AccountFormProps> = ({
         <IonItem>
           <IconPicker
             label="Account Icon"
-            selectedIcon={BudgetIcons.find((icon) => icon.icon === formData.icn)}
+            selectedIcon={BudgetIcons.find(
+              (icon) => icon.icon === formData.icn,
+            )}
             color={formData.clr}
-            backgroundColor={formData.bg}
             onIconChange={(icon) =>
               setFormData((prev) => ({
                 ...prev,
                 icn: icon.icon as BudgetingIcons,
               }))
-            }
-            disabled={isSaving || isReadOnly}
-          />
-        </IonItem>
-        <IonItem>
-          <ColorPicker
-            label="Icon Background"
-            selectedColor={formData.bg ?? 'navy'}
-            onColorChange={(color) =>
-              setFormData((prev) => ({ ...prev, bg: color }))
             }
             disabled={isSaving || isReadOnly}
           />
@@ -301,7 +308,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
             onClick={handleDeleteAccount}
             disabled={isSaving}
           >
-            <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+            <IonIcon
+              className="lucide-icon"
+              slot="start"
+              src="/assets/icons/trash.svg"
+            />
             Delete Account
           </IonButton>
         </div>

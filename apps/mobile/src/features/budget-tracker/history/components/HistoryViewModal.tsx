@@ -18,7 +18,7 @@ import {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { Icon } from '@/core/components/Icon';
+import { BudgetIcon } from '@/core/components/BudgetIcon';
 import FieldLabel from '@/core/components/FieldLabel';
 import ProgressBar from '@/core/components/ProgressBar';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -210,7 +210,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                       }}
                     >
                       <div className="icon-container">
-                        <Icon
+                        <BudgetIcon
                           icon={
                             parentItem?.account?.icn ??
                             getAccountById(historyItem.actId)?.icn ??
@@ -221,11 +221,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             getAccountById(historyItem.actId)?.clr ??
                             (isDark ? 'white' : 'black')
                           }
-                          backgroundColor={
-                            parentItem?.account?.bg ??
-                            getAccountById(historyItem.actId)?.bg ??
-                            'transparent'
-                          }
+                          backgroundColor="transparent"
                           border={
                             !!(
                               parentItem?.account?.icn ??
@@ -255,7 +251,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                       }}
                     >
                       <div className="icon-container">
-                        <Icon
+                        <BudgetIcon
                           icon={
                             parentItem?.category?.icn ??
                             getCategoryById(historyItem.catId)?.icn ??
@@ -266,11 +262,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             getCategoryById(historyItem.catId)?.clr ??
                             (isDark ? 'white' : 'black')
                           }
-                          backgroundColor={
-                            parentItem?.category?.bg ??
-                            getCategoryById(historyItem.catId)?.bg ??
-                            'transparent'
-                          }
+                          backgroundColor="transparent"
                           border={
                             !!(
                               parentItem?.category?.icn ??
@@ -631,15 +623,13 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     }}
                   >
                     <div className="icon-container">
-                      <Icon
+                      <BudgetIcon
                         icon={parentItem.account?.icn ?? 'Landmark'}
                         color={
                           parentItem.account?.clr ??
                           (isDark ? 'white' : 'black')
                         }
-                        backgroundColor={
-                          parentItem.account?.bg ?? 'transparent'
-                        }
+                        backgroundColor="transparent"
                         border={!!parentItem.account?.icn}
                       />
                     </div>
@@ -662,15 +652,13 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     }}
                   >
                     <div className="icon-container">
-                      <Icon
+                      <BudgetIcon
                         icon={parentItem.category?.icn ?? 'FolderKanban'}
                         color={
                           parentItem.category?.clr ??
                           (isDark ? 'white' : 'black')
                         }
-                        backgroundColor={
-                          parentItem.category?.bg ?? 'transparent'
-                        }
+                        backgroundColor="transparent"
                         border={!!parentItem.category?.icn}
                       />
                     </div>

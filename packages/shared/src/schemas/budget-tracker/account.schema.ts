@@ -23,8 +23,6 @@ export const AccountBaseSchema = z.object({
     .int('Balance must be an integer (stored in minor units, e.g., cents)'),
   // Foreground color of icon as hex or HTML color name
   clr: colorOptionalSchema,
-  // Background color of icon as hex or HTML color name
-  bg: colorOptionalSchema,
   // Icon name (from BudgetingIcons enum)
   icn: iconNameOptionalSchema,
   // The sort order in the AccountsGrid.

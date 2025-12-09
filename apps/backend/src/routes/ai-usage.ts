@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import { requirePremium, requireAuth } from '../middleware/auth';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
-import { getMonthlyTokenLimit, formatCost } from '../lib/config/gemini-pricing.config';
+import { getMonthlyTokenLimit, formatCost } from '../lib/config/ai-pricing.config';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 

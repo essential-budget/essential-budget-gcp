@@ -225,8 +225,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
 
             <IonText color="warning">
               <p style={{ marginBottom: '1rem' }}>
-                <strong>Note:</strong> Subscriptions are not available during
-                the beta period.
+                <strong>Note:</strong> Premium subscriptions are coming soon.
               </p>
             </IonText>
 

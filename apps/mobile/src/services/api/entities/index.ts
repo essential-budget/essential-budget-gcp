@@ -13,3 +13,5 @@ export { CategoryApiService } from './CategoryApiService';
 export { ItemApiService } from './ItemApiService';
 export { ChangeApiService } from './ChangeApiService';
 export { HistoryApiService } from './HistoryApiService';
+export { ThemeApiService } from './ThemeApiService';
+export { IconSetApiService } from './IconSetApiService';

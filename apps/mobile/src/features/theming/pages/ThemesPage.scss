@@ -1,0 +1,29 @@
+/**
+ * ThemesPage styles
+ */
+
+@import '../components/ThemeCard.scss';
+
+.themes-toolbar {
+  --padding-start: 8px;
+  --padding-end: 8px;
+
+  .sort-select {
+    min-width: 140px;
+    --padding-start: 8px;
+  }
+}
+
+.grid-container {
+  height: calc(100% - 56px);
+  width: 100%;
+}
+
+.theme-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+  padding: 8px 16px;
+  max-width: 1400px;
+  margin: 0 auto;
+}

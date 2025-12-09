@@ -27,7 +27,6 @@ export class CategoryRepository extends BaseRepository<Category> {
       description: string | null;
       icon_name: string | null;
       foreground_color: string | null;
-      background_color: string | null;
       sort_order: number;
       updated_at: Date;
     },
@@ -41,7 +40,6 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(row.description && { des: row.description }),
       ...(row.icon_name && { icn: row.icon_name }),
       ...(row.foreground_color && { clr: row.foreground_color }),
-      ...(row.background_color && { bg: row.background_color }),
       sort: Number(row.sort_order),
       ...(row.parent_id && { par: row.parent_id }),
       children,
@@ -64,7 +62,6 @@ export class CategoryRepository extends BaseRepository<Category> {
         description,
         icon_name,
         foreground_color,
-        background_color,
         sort_order,
         updated_at
       FROM categories
@@ -104,7 +101,6 @@ export class CategoryRepository extends BaseRepository<Category> {
         description,
         icon_name,
         foreground_color,
-        background_color,
         sort_order,
         updated_at
       FROM categories
@@ -145,7 +141,6 @@ export class CategoryRepository extends BaseRepository<Category> {
           description,
           icon_name,
           foreground_color,
-          background_color,
           sort_order
         ) VALUES (
           ${category.bgt},
@@ -155,7 +150,6 @@ export class CategoryRepository extends BaseRepository<Category> {
           ${category.des || null},
           ${category.icn || null},
           ${category.clr || null},
-          ${category.bg || null},
           ${category.sort ?? 0}
         )
         RETURNING *
@@ -206,7 +200,6 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (updates.des !== undefined) updateFields.description = updates.des;
     if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
     if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
-    if (updates.bg !== undefined) updateFields.background_color = updates.bg;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
     if (updates.par !== undefined) updateFields.parent_id = updates.par || null;
 

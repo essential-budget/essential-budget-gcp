@@ -36,12 +36,14 @@ export type EventType =
   | 'item-event'
   | 'history'
   | 'bulk'
-  | 'composite';
+  | 'composite'
+  | 'ai-quota'
+  | 'icon-generation-progress';
 
 /**
  * Operation types for data changes
  */
-export type OperationType = 'created' | 'updated' | 'deleted';
+export type OperationType = 'created' | 'updated' | 'deleted' | 'progress';
 
 /**
  * Base structure for all data change events
@@ -165,6 +167,41 @@ export interface SubscriptionChangeEvent extends DataChangeEvent {
 }
 
 /**
+ * AI Quota change event
+ */
+export interface AiQuotaChangeEvent extends DataChangeEvent {
+  eventType: 'ai-quota';
+  operation: 'updated';
+  data: {
+    percentUsed: number;
+    usedCents: number;
+    limitCents: number;
+    remainingCents: number;
+  };
+}
+
+/**
+ * Icon generation step types
+ */
+export type IconGenerationStep =
+  | 'text-moderation'
+  | 'image-generation'
+  | 'image-moderation'
+  | 'svg-conversion';
+
+/**
+ * Icon generation progress event - sent during AI icon generation
+ */
+export interface IconGenerationProgressEvent extends DataChangeEvent {
+  eventType: 'icon-generation-progress';
+  operation: 'progress';
+  iconSetId: string;
+  iconKey: string;
+  step: IconGenerationStep;
+  status: 'complete';
+}
+
+/**
  * System events from SSE connection
  */
 export interface SystemEvent {
@@ -229,6 +266,18 @@ export function isSubscriptionChangeEvent(
   event: DataChangeEvent,
 ): event is SubscriptionChangeEvent {
   return event.eventType === 'subscription';
+}
+
+export function isAiQuotaChangeEvent(
+  event: DataChangeEvent,
+): event is AiQuotaChangeEvent {
+  return event.eventType === 'ai-quota';
+}
+
+export function isIconGenerationProgressEvent(
+  event: DataChangeEvent,
+): event is IconGenerationProgressEvent {
+  return event.eventType === 'icon-generation-progress';
 }
 
 /**
@@ -495,6 +544,8 @@ export class DataSyncSSEService {
       'custom-icon',
       'bulk',
       'composite',
+      'ai-quota',
+      'icon-generation-progress',
     ];
     if (dataEventTypes.includes(eventType)) {
       this.handleDataChangeEvent(data);

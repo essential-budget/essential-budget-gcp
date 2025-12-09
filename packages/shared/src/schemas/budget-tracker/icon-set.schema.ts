@@ -1,0 +1,333 @@
+import { z } from 'zod';
+import { nameSchema, descriptionSchema } from '../validation-helpers';
+
+/**
+ * Icon Set Schema - AI Theme Generation Feature
+ * Uses abbreviated field names for wire format (API)
+ */
+
+// =====================================================
+// Imagen Model Quality
+// =====================================================
+
+/**
+ * AI image generation quality levels
+ * - fast: Quick generation, lower quality ($0.02/image)
+ * - standard: Balanced quality/speed ($0.04/image)
+ * - high: Best quality, slower ($0.06/image)
+ */
+export const ImagenQualitySchema = z.enum(['fast', 'standard', 'high']);
+export type ImagenQuality = z.infer<typeof ImagenQualitySchema>;
+
+/**
+ * Line thickness options for generated icons
+ * Values represent SVG stroke-width in a 512 viewBox
+ * - thin: Light, delicate lines (4)
+ * - medium: Balanced weight (8)
+ * - thick: Bold, chunky lines like Lucide (12)
+ */
+export const LineThicknessSchema = z.enum(['thin', 'medium', 'thick']);
+export type LineThickness = z.infer<typeof LineThicknessSchema>;
+
+/** Maps line thickness option to SVG stroke-width value */
+export const LINE_THICKNESS_VALUES: Record<LineThickness, number> = {
+  thin: 4,
+  medium: 8,
+  thick: 12,
+};
+
+// =====================================================
+// Icon Status and Source
+// =====================================================
+
+export const IconSourceSchema = z.enum(['ai-generated', 'uploaded']);
+export type IconSource = z.infer<typeof IconSourceSchema>;
+
+export const IconStatusSchema = z.enum(['pending', 'generating', 'generated', 'failed']);
+export type IconStatus = z.infer<typeof IconStatusSchema>;
+
+// =====================================================
+// Icon Item Schema (base icon in a set)
+// =====================================================
+
+export const IconItemBaseSchema = z.object({
+  key: z.string().min(1).max(50),
+  nm: z.string().min(1).max(50),
+  desc: z.string().min(3).max(300),
+  svg: z.string().nullable().optional(),
+  src: IconSourceSchema.optional(),
+  sts: IconStatusSchema.default('pending'),
+  err: z.string().nullable().optional(),
+  sort: z.number().default(0),
+  genAt: z.string().nullable().optional(),
+});
+
+export type IconItemBase = z.infer<typeof IconItemBaseSchema>;
+
+export const IconItemSchema = IconItemBaseSchema.extend({
+  id: z.string().uuid(),
+  setId: z.string().uuid(),
+  crt: z.string(),
+});
+
+export type IconItem = z.infer<typeof IconItemSchema>;
+
+// =====================================================
+// Effective Icon Schema (merged base + overrides)
+// =====================================================
+
+export const EffectiveIconSchema = z.object({
+  key: z.string(),
+  nm: z.string(),
+  desc: z.string(),
+  svg: z.string().nullable(),
+  src: z.string().nullable(),
+  sts: z.string(),
+  sort: z.number().nullable(),
+  isOvr: z.boolean(),
+  isAdd: z.boolean(),
+  baseId: z.string().uuid().nullable(),
+  ovrId: z.string().uuid().nullable(),
+  /** AI prompt used for generation */
+  aiPmt: z.string().nullable().optional(),
+  /** Timestamp when text moderation passed */
+  txtModAt: z.string().nullable().optional(),
+  /** Timestamp when image moderation passed */
+  modAt: z.string().nullable().optional(),
+  /** Icon name frozen at moderation time (for safe publishing) */
+  modNm: z.string().nullable().optional(),
+  /** Icon description frozen at moderation time (for safe publishing) */
+  modDesc: z.string().nullable().optional(),
+});
+
+export type EffectiveIcon = z.infer<typeof EffectiveIconSchema>;
+
+// =====================================================
+// Icon Set Base Schema (without ID for creation/backup)
+// =====================================================
+
+export const IconSetBaseSchema = z.object({
+  nm: nameSchema,
+  desc: descriptionSchema,
+  icnStyle: z.string().max(100).optional(),
+  lineThk: LineThicknessSchema.default('thick'),
+  pub: z.boolean().default(false),
+  parId: z.string().uuid().optional().nullable(),
+  cpCnt: z.number().default(0),
+  likeCnt: z.number().default(0),
+  ver: z.number().default(1),
+});
+
+export type IconSetBase = z.infer<typeof IconSetBaseSchema>;
+
+// =====================================================
+// Icon Set Schema (includes ID and timestamps)
+// =====================================================
+
+export const IconSetSchema = IconSetBaseSchema.extend({
+  id: z.string().uuid(),
+  creatorId: z.string().uuid(),
+  creatorUn: z.string().optional(),
+  icnUpd: z.string(),
+  crt: z.string(),
+  upd: z.string(),
+});
+
+export type IconSet = z.infer<typeof IconSetSchema>;
+
+// =====================================================
+// Icon Set List Item Schema (lightweight for lists)
+// =====================================================
+
+export const IconSetListItemSchema = z.object({
+  id: z.string().uuid(),
+  nm: z.string(),
+  desc: z.string().optional().nullable(),
+  icnStyle: z.string().optional().nullable(),
+  lineThk: LineThicknessSchema.default('thick'),
+  icnCnt: z.number(),
+  creatorUn: z.string().optional().nullable(),
+  pub: z.boolean(),
+  cpCnt: z.number(),
+  likeCnt: z.number(),
+  isMine: z.boolean().optional(),
+  isLiked: z.boolean().optional(),
+  ver: z.number(),
+  upd: z.string(),
+});
+
+export type IconSetListItem = z.infer<typeof IconSetListItemSchema>;
+
+// =====================================================
+// Icon Set with Icons Schema (full detail)
+// =====================================================
+
+export const IconSetWithIconsSchema = IconSetSchema.extend({
+  icons: z.array(IconItemSchema),
+});
+
+export type IconSetWithIcons = z.infer<typeof IconSetWithIconsSchema>;
+
+// =====================================================
+// User Icon Override Schema (sparse override)
+// =====================================================
+
+export const IconOverrideSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().uuid(),
+  setId: z.string().uuid(),
+  baseId: z.string().uuid().nullable(),
+  key: z.string(),
+  nm: z.string().nullable().optional(),
+  desc: z.string().nullable().optional(),
+  svg: z.string().nullable().optional(),
+  src: IconSourceSchema.nullable().optional(),
+  isHid: z.boolean().default(false),
+  isAdd: z.boolean().default(false),
+  sort: z.number().nullable().optional(),
+  crt: z.string(),
+  upd: z.string(),
+});
+
+export type IconOverride = z.infer<typeof IconOverrideSchema>;
+
+// =====================================================
+// Create/Update Schemas
+// =====================================================
+
+export const CreateIconSetSchema = z.object({
+  nm: z.string().min(1, 'Icon set name is required').max(50),
+  desc: z.string().max(1000).optional(),
+  icnStyle: z.string().max(100).optional(),
+  lineThk: LineThicknessSchema.optional(),
+});
+
+export type CreateIconSet = z.infer<typeof CreateIconSetSchema>;
+
+export const UpdateIconSetSchema = z.object({
+  nm: z.string().min(1).max(50).optional(),
+  desc: z.string().max(1000).optional(),
+  icnStyle: z.string().max(100).optional(),
+  lineThk: LineThicknessSchema.optional(),
+  pub: z.boolean().optional(),
+});
+
+export type UpdateIconSet = z.infer<typeof UpdateIconSetSchema>;
+
+// =====================================================
+// Icon CRUD Schemas
+// =====================================================
+
+export const CreateIconSchema = z.object({
+  key: z.string().min(1).max(50).regex(/^[A-Z][a-zA-Z0-9]*$/,
+    'Key must be PascalCase (e.g., ShoppingCart)'),
+  nm: z.string().min(1).max(50),
+  desc: z.string().min(3).max(300),
+  sort: z.number().optional().default(0),
+});
+
+export type CreateIcon = z.infer<typeof CreateIconSchema>;
+
+export const UpdateIconSchema = z.object({
+  nm: z.string().min(1).max(50).optional(),
+  desc: z.string().min(3).max(300).optional(),
+  sort: z.number().optional(),
+  svg: z.string().min(1).max(20480).optional(), // Max 20KB for AI-generated SVGs
+});
+
+export type UpdateIcon = z.infer<typeof UpdateIconSchema>;
+
+export const UploadIconSvgSchema = z.object({
+  svg: z.string().min(1).max(10240), // Max 10KB
+});
+
+export type UploadIconSvg = z.infer<typeof UploadIconSvgSchema>;
+
+/**
+ * Schema for saving AI-generated icons with moderation data
+ * Used when saving preview icons with a real key
+ */
+export const SaveAIGeneratedIconSchema = z.object({
+  svg: z.string().min(1).max(20480), // Max 20KB for AI-generated SVGs
+  nm: z.string().min(1).max(50), // User's name for the icon
+  desc: z.string().max(300), // User's description
+  textModeratedAt: z.string().optional(), // ISO timestamp when text was moderated
+  moderatedAt: z.string().optional(), // ISO timestamp when image was moderated
+  moderatedAiPrompt: z.string().max(1000).optional(), // The moderated AI prompt (name + description)
+});
+
+export type SaveAIGeneratedIcon = z.infer<typeof SaveAIGeneratedIconSchema>;
+
+// =====================================================
+// Icon Override Schemas
+// =====================================================
+
+export const CreateIconOverrideSchema = z.object({
+  baseId: z.string().uuid().optional().nullable(),
+  key: z.string().min(1).max(50),
+  nm: z.string().max(50).optional(),
+  desc: z.string().max(300).optional(),
+  svg: z.string().max(10240).optional(),
+  src: IconSourceSchema.optional(),
+  isHid: z.boolean().optional(),
+  isAdd: z.boolean().optional(),
+  sort: z.number().optional(),
+});
+
+export type CreateIconOverride = z.infer<typeof CreateIconOverrideSchema>;
+
+export const UpdateIconOverrideSchema = z.object({
+  nm: z.string().max(50).optional().nullable(),
+  desc: z.string().max(300).optional().nullable(),
+  svg: z.string().max(10240).optional().nullable(),
+  src: IconSourceSchema.optional().nullable(),
+  isHid: z.boolean().optional(),
+  sort: z.number().optional().nullable(),
+});
+
+export type UpdateIconOverride = z.infer<typeof UpdateIconOverrideSchema>;
+
+// =====================================================
+// Version Check Schema
+// =====================================================
+
+export const IconSetVersionSchema = z.object({
+  baseVer: z.number(),
+  usrVer: z.number(),
+  cacheKey: z.string(),
+});
+
+export type IconSetVersion = z.infer<typeof IconSetVersionSchema>;
+
+// =====================================================
+// Search/Filter Schemas
+// =====================================================
+
+export const IconSetSearchSchema = z.object({
+  q: z.string().max(100).optional(),
+  sortBy: z.enum(['popular', 'copies', 'likes', 'recent']).default('popular'),
+  limit: z.number().min(1).max(100).default(20),
+  offset: z.number().min(0).default(0),
+});
+
+export type IconSetSearch = z.infer<typeof IconSetSearchSchema>;
+
+// =====================================================
+// Like/Unlike Schemas
+// =====================================================
+
+export const IconSetLikeSchema = z.object({
+  setId: z.string().uuid(),
+});
+
+export type IconSetLike = z.infer<typeof IconSetLikeSchema>;
+
+// =====================================================
+// Publish Schema
+// =====================================================
+
+export const PublishIconSetSchema = z.object({
+  nm: z.string().min(1).max(50),
+});
+
+export type PublishIconSet = z.infer<typeof PublishIconSetSchema>;

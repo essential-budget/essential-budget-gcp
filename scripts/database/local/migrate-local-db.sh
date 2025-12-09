@@ -37,8 +37,8 @@ if ! "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -lqt | cut -d \| -f 1 | grep 
     exit 1
 fi
 
-# Set DATABASE_URL for local development
-export DATABASE_URL="postgresql://localhost:5432/$DATABASE_NAME"
+# Set DATABASE_URL for local development (include user for ownership)
+export DATABASE_URL="postgresql://$DATABASE_USER@localhost:5432/$DATABASE_NAME"
 
 echo "Running migrations..."
 cd "$(dirname "$0")/../../../apps/backend"

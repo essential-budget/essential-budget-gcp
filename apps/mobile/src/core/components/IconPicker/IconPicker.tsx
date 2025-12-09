@@ -7,9 +7,9 @@ import {
   IonCol,
   IonItem,
 } from '@ionic/react';
-import { Icon } from '@/core/components/Icon';
+import { BudgetIcon } from '@/core/components/BudgetIcon';
 import {
-  BudgetIcon,
+  BudgetIcon as BudgetIconConfig,
   BudgetIcons,
 } from '@/core/features/icons/config/BudgetIcons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -19,27 +19,27 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 interface IconPickerProps {
   label?: string;
   color: string;
-  backgroundColor: string;
-  selectedIcon?: BudgetIcon;
+  // backgroundColor: string;
+  selectedIcon?: BudgetIconConfig;
   disabled?: boolean;
-  onIconChange: (icon: BudgetIcon) => void;
+  onIconChange: (icon: BudgetIconConfig) => void;
 }
 
 interface GroupedIcons {
-  [key: string]: BudgetIcon[];
+  [key: string]: BudgetIconConfig[];
 }
 
 const IconPicker: React.FC<IconPickerProps> = ({
   label,
   color,
-  backgroundColor,
+  // backgroundColor,
   selectedIcon,
   disabled,
   onIconChange,
 }) => {
   const [searchText, setSearchText] = useState('');
   const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
-  const [tempIcon, setTempIcon] = useState<BudgetIcon | undefined>();
+  const [tempIcon, setTempIcon] = useState<BudgetIconConfig | undefined>();
 
   useEffect(() => {
     if (selectedIcon) {
@@ -99,7 +99,7 @@ const IconPicker: React.FC<IconPickerProps> = ({
     handleClose();
   };
 
-  const handleSelectBuiltinIcon = (icon: BudgetIcon) => {
+  const handleSelectBuiltinIcon = (icon: BudgetIconConfig) => {
     setTempIcon(icon);
   };
 
@@ -130,7 +130,7 @@ const IconPicker: React.FC<IconPickerProps> = ({
           </IonLabel>
         )}
         <div className="icon-picker-preview">
-          <Icon
+          <BudgetIcon
             className="icon-picker-preview-icon"
             icon={
               selectedIcon
@@ -138,9 +138,6 @@ const IconPicker: React.FC<IconPickerProps> = ({
                 : BudgetingIcons.Landmark
             }
             color={color}
-            backgroundColor={backgroundColor}
-            border={true}
-            width="1.875rem"
           />
           <span className="icon-picker-name">{previewName}</span>
         </div>
@@ -168,45 +165,44 @@ const IconPicker: React.FC<IconPickerProps> = ({
           {/* Built-in Icons */}
           <div className="icon-grid-container">
             {Object.entries(filteredAndGroupedIcons).map(
-                ([category, categoryIcons]) => (
-                  <div key={category}>
-                    <IonLabel color="medium" className="ion-padding-horizontal">
-                      <h2>{category}</h2>
-                    </IonLabel>
+              ([category, categoryIcons]) => (
+                <div key={category}>
+                  <IonLabel color="medium" className="ion-padding-horizontal">
+                    <h2>{category}</h2>
+                  </IonLabel>
 
-                    <IonGrid>
-                      <IonRow>
-                        {categoryIcons.map((icon) => (
-                          <IonCol
-                            size="1.5"
-                            size-sm="1"
-                            key={icon.name}
-                            className="ion-text-center"
-                            style={{ padding: 0 }}
+                  <IonGrid>
+                    <IonRow>
+                      {categoryIcons.map((icon) => (
+                        <IonCol
+                          size="1.5"
+                          size-sm="1"
+                          key={icon.name}
+                          className="ion-text-center"
+                          style={{ padding: 0 }}
+                        >
+                          <div
+                            onClick={() => handleSelectBuiltinIcon(icon)}
+                            className={`icon-wrapper ${
+                              tempIcon?.icon === icon.icon
+                                ? 'selected-icon'
+                                : ''
+                            }`}
+                            title={icon.name}
                           >
-                            <div
-                              onClick={() => handleSelectBuiltinIcon(icon)}
-                              className={`icon-wrapper ${
-                                tempIcon?.icon === icon.icon ? 'selected-icon' : ''
-                              }`}
-                              title={icon.name}
-                            >
-                              <Icon
-                                className="icon-picker-grid-icon"
-                                icon={icon.icon as BudgetingIcons}
-                                color={color}
-                                backgroundColor={backgroundColor}
-                                width="1.875rem"
-                                border={true}
-                              />
-                            </div>
-                          </IonCol>
-                        ))}
-                      </IonRow>
-                    </IonGrid>
-                  </div>
-                ),
-              )}
+                            <BudgetIcon
+                              className="icon-picker-grid-icon"
+                              icon={icon.icon as BudgetingIcons}
+                              color={color}
+                            />
+                          </div>
+                        </IonCol>
+                      ))}
+                    </IonRow>
+                  </IonGrid>
+                </div>
+              ),
+            )}
           </div>
         </div>
       </StandardModalLayout>

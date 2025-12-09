@@ -133,7 +133,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         des: formData.des?.trim() ?? '',
         typ: formData.typ,
         clr: formData.clr,
-        bg: formData.bg,
         icn: formData.icn,
         sort: isEditing ? (category!.sort ?? 100) : 0,
         par: formData.par || undefined,
@@ -169,9 +168,11 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       onClose();
 
       setTimeout(() => {
-        budgetTrackerService.deleteCategory(category!.id, replacementCategoryId).catch(error => {
-          console.error('Background delete category failed:', error);
-        });
+        budgetTrackerService
+          .deleteCategory(category!.id, replacementCategoryId)
+          .catch((error) => {
+            console.error('Background delete category failed:', error);
+          });
       }, 50);
     } catch (error) {
       console.error('Error preparing delete category:', error);
@@ -188,7 +189,13 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleModalClose}
-      title={isEditing ? (isReadOnly ? 'View Category' : 'Edit Category') : 'New Category'}
+      title={
+        isEditing
+          ? isReadOnly
+            ? 'View Category'
+            : 'Edit Category'
+          : 'New Category'
+      }
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !isFormValid}
     >
@@ -223,7 +230,12 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                     ? `A category named "${formData.nm.trim()}" already exists`
                     : ''
               }
-              show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
+              show={
+                !isClosingRef.current &&
+                isOpen &&
+                touched.nm &&
+                (!formData.nm.trim() || isDuplicateName)
+              }
             />
           </div>
         </IonItem>
@@ -309,24 +321,15 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         <IonItem>
           <IconPicker
             label="Category Icon"
-            selectedIcon={BudgetIcons.find((icon) => icon.icon === formData.icn)}
+            selectedIcon={BudgetIcons.find(
+              (icon) => icon.icon === formData.icn,
+            )}
             color={formData.clr || 'black'}
-            backgroundColor={formData.bg || 'white'}
             onIconChange={(icon) =>
               setFormData((prev) => ({
                 ...prev,
                 icn: icon.icon as BudgetingIcons,
               }))
-            }
-            disabled={isSaving || isReadOnly}
-          />
-        </IonItem>
-        <IonItem>
-          <ColorPicker
-            label="Icon Background"
-            selectedColor={formData.bg ?? 'navy'}
-            onColorChange={(color) =>
-              setFormData((prev) => ({ ...prev, bg: color }))
             }
             disabled={isSaving || isReadOnly}
           />
@@ -352,7 +355,11 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             onClick={handleDeleteCategory}
             disabled={isSaving}
           >
-            <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+            <IonIcon
+              className="lucide-icon"
+              slot="start"
+              src="/assets/icons/trash.svg"
+            />
             Delete Category
           </IonButton>
         </div>

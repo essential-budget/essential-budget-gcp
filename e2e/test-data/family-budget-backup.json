@@ -12,8 +12,7 @@
       "desc": "Primary household account",
       "bal": 850000,
       "sort": 1,
-      "clr": "#FFFFFF",
-      "bg": "#3880ff",
+      "clr": "#3880ff",
       "icn": "card"
     },
     {
@@ -21,8 +20,7 @@
       "desc": "6-month expenses",
       "bal": 2500000,
       "sort": 2,
-      "clr": "#FFFFFF",
-      "bg": "#2dd36f",
+      "clr": "#2dd36f",
       "icn": "shield-checkmark"
     },
     {
@@ -30,8 +28,7 @@
       "desc": "College fund",
       "bal": 1500000,
       "sort": 3,
-      "clr": "#FFFFFF",
-      "bg": "#ffc409",
+      "clr": "#ffc409",
       "icn": "school"
     }
   ],
@@ -41,22 +38,19 @@
       "typ": "I",
       "sort": 1,
       "icn": "trending-up",
-      "clr": "#FFFFFF",
-      "bg": "#2dd36f",
+      "clr": "#2dd36f",
       "children": [
         {
           "nm": "Parent 1 Salary",
           "sort": 1,
           "icn": "briefcase",
-          "clr": "#FFFFFF",
-          "bg": "#3CB371"
+          "clr": "#3CB371"
         },
         {
           "nm": "Parent 2 Salary",
           "sort": 2,
           "icn": "briefcase",
-          "clr": "#FFFFFF",
-          "bg": "#228B22"
+          "clr": "#228B22"
         }
       ]
     },
@@ -65,29 +59,25 @@
       "typ": "E",
       "sort": 2,
       "icn": "home",
-      "clr": "#FFFFFF",
-      "bg": "#eb445a",
+      "clr": "#eb445a",
       "children": [
         {
           "nm": "Mortgage",
           "sort": 1,
           "icn": "business",
-          "clr": "#FFFFFF",
-          "bg": "#006994"
+          "clr": "#006994"
         },
         {
           "nm": "Property Tax",
           "sort": 2,
           "icn": "document-text",
-          "clr": "#FFFFFF",
-          "bg": "#4169E1"
+          "clr": "#4169E1"
         },
         {
           "nm": "Home Insurance",
           "sort": 3,
           "icn": "shield",
-          "clr": "#FFFFFF",
-          "bg": "#5F9EA0"
+          "clr": "#5F9EA0"
         }
       ]
     },
@@ -96,29 +86,25 @@
       "typ": "E",
       "sort": 3,
       "icn": "people",
-      "clr": "#FFFFFF",
-      "bg": "#ff6b6b",
+      "clr": "#ff6b6b",
       "children": [
         {
           "nm": "School Tuition",
           "sort": 1,
           "icn": "school",
-          "clr": "#FFFFFF",
-          "bg": "#9932CC"
+          "clr": "#9932CC"
         },
         {
           "nm": "Activities",
           "sort": 2,
           "icn": "football",
-          "clr": "#FFFFFF",
-          "bg": "#FF6347"
+          "clr": "#FF6347"
         },
         {
           "nm": "Childcare",
           "sort": 3,
           "icn": "happy",
-          "clr": "#FFFFFF",
-          "bg": "#FFB6C1"
+          "clr": "#FFB6C1"
         }
       ]
     },
@@ -127,22 +113,19 @@
       "typ": "T",
       "sort": 4,
       "icn": "swap-horizontal",
-      "clr": "#FFFFFF",
-      "bg": "#3880ff",
+      "clr": "#3880ff",
       "children": [
         {
           "nm": "Emergency Fund",
           "sort": 1,
           "icn": "arrow-forward",
-          "clr": "#FFFFFF",
-          "bg": "#5F9EA0"
+          "clr": "#5F9EA0"
         },
         {
           "nm": "College Fund",
           "sort": 2,
           "icn": "arrow-forward",
-          "clr": "#FFFFFF",
-          "bg": "#DAA520"
+          "clr": "#DAA520"
         }
       ]
     }

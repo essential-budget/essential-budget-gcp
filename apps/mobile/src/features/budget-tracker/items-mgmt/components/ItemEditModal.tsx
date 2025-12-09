@@ -17,7 +17,7 @@ import {
   IonCheckbox,
 } from '@ionic/react';
 import { add, alertCircle, chevronDown } from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
+import { BudgetIcon } from '@/core/components/BudgetIcon';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -103,7 +103,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const firstInputRef = useRef<HTMLIonInputElement>(null);
 
   // Dialog states
-  const [showScheduleChangeDialog, setShowScheduleChangeDialog] = useState(false);
+  const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
+    useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   // Focus name input when modal opens
@@ -219,7 +220,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       cat: formData.cat,
       xfr: formData.xfr,
       auto: formData.auto,
-      sort: isEditing ? item!.sort : (itemsToCheck.length > 0 ? Math.max(...itemsToCheck.map(i => i.sort)) + 1 : 100),
+      sort: isEditing
+        ? item!.sort
+        : itemsToCheck.length > 0
+          ? Math.max(...itemsToCheck.map((i) => i.sort)) + 1
+          : 100,
       bnk: formData.bnk?.trim() || undefined,
       trk: formData.trk || false,
       sch: formData.sch as Item['sch'],
@@ -234,16 +239,25 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     setTimeout(async () => {
       try {
-        if (strategy === 'freshStart' && formData.hasSignificantScheduleChange) {
+        if (
+          strategy === 'freshStart' &&
+          formData.hasSignificantScheduleChange
+        ) {
           const itemToSave = { ...baseItem, res: [], del: [] };
-          await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
+          await budgetTrackerService.saveItemWithScheduleReset(
+            itemToSave,
+            true,
+          );
         } else if (strategy === 'preserveSequence') {
           const itemToSave = {
             ...baseItem,
             res: formData.res || [],
             del: formData.del || [],
           };
-          await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
+          await budgetTrackerService.saveItemWithScheduleReset(
+            itemToSave,
+            true,
+          );
         } else {
           const itemToSave = {
             ...baseItem,
@@ -344,7 +358,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       ? `An item named "${formData.nm.trim()}" already exists`
                       : ''
                 }
-                show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
+                show={
+                  !isClosingRef.current &&
+                  isOpen &&
+                  touched.nm &&
+                  (!formData.nm.trim() || isDuplicateName)
+                }
               />
             </div>
           </IonItem>
@@ -393,7 +412,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 >
                   {formData.cat &&
                     categories.find((c) => c.id === formData.cat) && (
-                      <Icon
+                      <BudgetIcon
                         icon={
                           categories.find((c) => c.id === formData.cat)?.icn ||
                           'FolderKanban'
@@ -402,12 +421,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           categories.find((c) => c.id === formData.cat)?.clr ||
                           'white'
                         }
-                        backgroundColor={
-                          categories.find((c) => c.id === formData.cat)?.bg ||
-                          'navy'
-                        }
-                        border={true}
-                        useCssBorderColor={true}
                       />
                     )}
                   <span style={{ fontSize: '16px' }}>
@@ -426,21 +439,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   >
                     {formData.cat &&
                       categories.find((c) => c.id === formData.cat) && (
-                        <Icon
+                        <BudgetIcon
                           icon={
-                            categories.find((c) => c.id === formData.cat)?.icn ||
-                            'FolderKanban'
+                            categories.find((c) => c.id === formData.cat)
+                              ?.icn || 'FolderKanban'
                           }
                           color={
-                            categories.find((c) => c.id === formData.cat)?.clr ||
-                            'white'
+                            categories.find((c) => c.id === formData.cat)
+                              ?.clr || 'white'
                           }
-                          backgroundColor={
-                            categories.find((c) => c.id === formData.cat)?.bg ||
-                            'navy'
-                          }
-                          border={true}
-                          useCssBorderColor={true}
                         />
                       )}
                     <IonSelect
@@ -448,12 +455,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       value={formData.cat}
                       onIonChange={(e) => {
                         const selectedCategoryId = e.detail.value!;
-                        const selectedCategory = categories.find(c => c.id === selectedCategoryId);
+                        const selectedCategory = categories.find(
+                          (c) => c.id === selectedCategoryId,
+                        );
 
                         setFormData((prev) => ({
                           ...prev,
                           cat: selectedCategoryId,
-                          xfr: selectedCategory?.typ === 'T' ? prev.xfr : undefined,
+                          xfr:
+                            selectedCategory?.typ === 'T'
+                              ? prev.xfr
+                              : undefined,
                         }));
                         markTouched('cat');
                       }}
@@ -470,7 +482,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   </div>
                   <FormError
                     message="Required"
-                    show={!isClosingRef.current && isOpen && touched.cat && !formData.cat}
+                    show={
+                      !isClosingRef.current &&
+                      isOpen &&
+                      touched.cat &&
+                      !formData.cat
+                    }
                   />
                 </>
               )}
@@ -494,25 +511,20 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     >
                       {formData.act &&
                         accounts.find((a) => a.id === formData.act) && (
-                          <Icon
+                          <BudgetIcon
                             icon={
-                              accounts.find((a) => a.id === formData.act)?.icn ||
-                              'Wallet'
+                              accounts.find((a) => a.id === formData.act)
+                                ?.icn || 'Wallet'
                             }
                             color={
-                              accounts.find((a) => a.id === formData.act)?.clr ||
-                              'white'
+                              accounts.find((a) => a.id === formData.act)
+                                ?.clr || 'white'
                             }
-                            backgroundColor={
-                              accounts.find((a) => a.id === formData.act)?.bg ||
-                              'green'
-                            }
-                            border={true}
-                            useCssBorderColor={true}
                           />
                         )}
                       <span style={{ fontSize: '16px' }}>
-                        {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
+                        {accounts.find((a) => a.id === formData.act)?.nm ||
+                          'N/A'}
                       </span>
                     </div>
                   ) : (
@@ -527,28 +539,25 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       >
                         {formData.act &&
                           accounts.find((a) => a.id === formData.act) && (
-                            <Icon
+                            <BudgetIcon
                               icon={
-                                accounts.find((a) => a.id === formData.act)?.icn ||
-                                'Wallet'
+                                accounts.find((a) => a.id === formData.act)
+                                  ?.icn || 'Wallet'
                               }
                               color={
-                                accounts.find((a) => a.id === formData.act)?.clr ||
-                                'white'
+                                accounts.find((a) => a.id === formData.act)
+                                  ?.clr || 'white'
                               }
-                              backgroundColor={
-                                accounts.find((a) => a.id === formData.act)?.bg ||
-                                'green'
-                              }
-                              border={true}
-                              useCssBorderColor={true}
                             />
                           )}
                         <IonSelect
                           interface="alert"
                           value={formData.act}
                           onIonChange={(e) => {
-                            setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                            setFormData((prev) => ({
+                              ...prev,
+                              act: e.detail.value!,
+                            }));
                             markTouched('act');
                           }}
                           disabled={isSaving}
@@ -556,9 +565,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           style={{ flex: 1 }}
                         >
                           {accounts
-                            .filter((account) => !formData.xfr || account.id !== formData.xfr)
+                            .filter(
+                              (account) =>
+                                !formData.xfr || account.id !== formData.xfr,
+                            )
                             .map((account) => (
-                              <IonSelectOption key={account.id} value={account.id}>
+                              <IonSelectOption
+                                key={account.id}
+                                value={account.id}
+                              >
                                 {account.nm}
                               </IonSelectOption>
                             ))}
@@ -566,7 +581,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       </div>
                       <FormError
                         message="Required"
-                        show={!isClosingRef.current && isOpen && touched.act && !formData.act}
+                        show={
+                          !isClosingRef.current &&
+                          isOpen &&
+                          touched.act &&
+                          !formData.act
+                        }
                       />
                     </>
                   )}
@@ -587,25 +607,20 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     >
                       {formData.xfr &&
                         accounts.find((a) => a.id === formData.xfr) && (
-                          <Icon
+                          <BudgetIcon
                             icon={
-                              accounts.find((a) => a.id === formData.xfr)?.icn ||
-                              'Wallet'
+                              accounts.find((a) => a.id === formData.xfr)
+                                ?.icn || 'Wallet'
                             }
                             color={
-                              accounts.find((a) => a.id === formData.xfr)?.clr ||
-                              'white'
+                              accounts.find((a) => a.id === formData.xfr)
+                                ?.clr || 'white'
                             }
-                            backgroundColor={
-                              accounts.find((a) => a.id === formData.xfr)?.bg ||
-                              'green'
-                            }
-                            border={true}
-                            useCssBorderColor={true}
                           />
                         )}
                       <span style={{ fontSize: '16px' }}>
-                        {accounts.find((a) => a.id === formData.xfr)?.nm || 'N/A'}
+                        {accounts.find((a) => a.id === formData.xfr)?.nm ||
+                          'N/A'}
                       </span>
                     </div>
                   ) : (
@@ -620,28 +635,25 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       >
                         {formData.xfr &&
                           accounts.find((a) => a.id === formData.xfr) && (
-                            <Icon
+                            <BudgetIcon
                               icon={
-                                accounts.find((a) => a.id === formData.xfr)?.icn ||
-                                'Wallet'
+                                accounts.find((a) => a.id === formData.xfr)
+                                  ?.icn || 'Wallet'
                               }
                               color={
-                                accounts.find((a) => a.id === formData.xfr)?.clr ||
-                                'white'
+                                accounts.find((a) => a.id === formData.xfr)
+                                  ?.clr || 'white'
                               }
-                              backgroundColor={
-                                accounts.find((a) => a.id === formData.xfr)?.bg ||
-                                'green'
-                              }
-                              border={true}
-                              useCssBorderColor={true}
                             />
                           )}
                         <IonSelect
                           interface="alert"
                           value={formData.xfr}
                           onIonChange={(e) => {
-                            setFormData((prev) => ({ ...prev, xfr: e.detail.value! }));
+                            setFormData((prev) => ({
+                              ...prev,
+                              xfr: e.detail.value!,
+                            }));
                             markTouched('xfr');
                           }}
                           disabled={isSaving}
@@ -649,9 +661,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           style={{ flex: 1 }}
                         >
                           {accounts
-                            .filter((account) => !formData.act || account.id !== formData.act)
+                            .filter(
+                              (account) =>
+                                !formData.act || account.id !== formData.act,
+                            )
                             .map((account) => (
-                              <IonSelectOption key={account.id} value={account.id}>
+                              <IonSelectOption
+                                key={account.id}
+                                value={account.id}
+                              >
                                 {account.nm}
                               </IonSelectOption>
                             ))}
@@ -659,14 +677,21 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       </div>
                       <FormError
                         message="Required"
-                        show={!isClosingRef.current && isOpen && touched.xfr && !formData.xfr}
+                        show={
+                          !isClosingRef.current &&
+                          isOpen &&
+                          touched.xfr &&
+                          !formData.xfr
+                        }
                       />
-                      {formData.act && formData.xfr && formData.act === formData.xfr && (
-                        <FormError
-                          message="Source and destination accounts must be different"
-                          show={true}
-                        />
-                      )}
+                      {formData.act &&
+                        formData.xfr &&
+                        formData.act === formData.xfr && (
+                          <FormError
+                            message="Source and destination accounts must be different"
+                            show={true}
+                          />
+                        )}
                     </>
                   )}
                 </div>
@@ -687,7 +712,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   >
                     {formData.act &&
                       accounts.find((a) => a.id === formData.act) && (
-                        <Icon
+                        <BudgetIcon
                           icon={
                             accounts.find((a) => a.id === formData.act)?.icn ||
                             'Wallet'
@@ -696,12 +721,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                             accounts.find((a) => a.id === formData.act)?.clr ||
                             'white'
                           }
-                          backgroundColor={
-                            accounts.find((a) => a.id === formData.act)?.bg ||
-                            'green'
-                          }
-                          border={true}
-                          useCssBorderColor={true}
                         />
                       )}
                     <span style={{ fontSize: '16px' }}>
@@ -720,28 +739,25 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     >
                       {formData.act &&
                         accounts.find((a) => a.id === formData.act) && (
-                          <Icon
+                          <BudgetIcon
                             icon={
-                              accounts.find((a) => a.id === formData.act)?.icn ||
-                              'Wallet'
+                              accounts.find((a) => a.id === formData.act)
+                                ?.icn || 'Wallet'
                             }
                             color={
-                              accounts.find((a) => a.id === formData.act)?.clr ||
-                              'white'
+                              accounts.find((a) => a.id === formData.act)
+                                ?.clr || 'white'
                             }
-                            backgroundColor={
-                              accounts.find((a) => a.id === formData.act)?.bg ||
-                              'green'
-                            }
-                            border={true}
-                            useCssBorderColor={true}
                           />
                         )}
                       <IonSelect
                         interface="alert"
                         value={formData.act}
                         onIonChange={(e) => {
-                          setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                          setFormData((prev) => ({
+                            ...prev,
+                            act: e.detail.value!,
+                          }));
                           markTouched('act');
                         }}
                         disabled={isSaving}
@@ -757,7 +773,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     </div>
                     <FormError
                       message="Required"
-                      show={!isClosingRef.current && isOpen && touched.act && !formData.act}
+                      show={
+                        !isClosingRef.current &&
+                        isOpen &&
+                        touched.act &&
+                        !formData.act
+                      }
                     />
                   </>
                 )}
@@ -902,7 +923,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       fill="clear"
                       color="danger"
                     >
-                      <IonIcon className="lucide-icon" src="/assets/icons/trash.svg" slot="icon-only" />
+                      <IonIcon
+                        className="lucide-icon"
+                        src="/assets/icons/trash.svg"
+                        slot="icon-only"
+                      />
                     </IonButton>
                   </IonButtons>
                 )}
@@ -946,7 +971,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               onClick={handleDeleteItem}
               disabled={isSaving}
             >
-              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+              <IonIcon
+                className="lucide-icon"
+                slot="start"
+                src="/assets/icons/trash.svg"
+              />
               Delete Item
             </IonButton>
           </div>

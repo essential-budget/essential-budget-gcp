@@ -24,6 +24,8 @@ interface AppHeaderProps {
   onSearch?: (query: string) => void;
   searchQuery?: string;
   filteredCount?: number;
+  /** Subtitle to show in header (e.g., icon set name) */
+  subtitle?: string;
 }
 
 const AppHeader: React.FC<AppHeaderProps> = ({
@@ -31,6 +33,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   onSearch,
   searchQuery = '',
   filteredCount = 0,
+  subtitle,
 }) => {
   const { budgetTrackerService } = useApp();
   const { user } = useAuth();
@@ -161,7 +164,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             />
             <div className="title-container">
               <div
-                className={`app-title desktop-only ${selectedBudget && 'budget-selected'}`}
+                className={`app-title desktop-only ${(selectedBudget || subtitle) && 'budget-selected'}`}
               >
                 Essential Budget
               </div>
@@ -175,6 +178,12 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                   </span>
                 </div>
               )}
+              {!selectedBudget && subtitle && (
+                <div className="budget-name" title={subtitle}>
+                  <span className="budget-chip desktop-only">{subtitle}</span>
+                  <span className="budget-text mobile-only">{subtitle}</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -183,7 +192,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           <div className="right-buttons">
-            {!isInHomeRoute && (
+            {/* {!isInHomeRoute && (
               <IonButton
                 onClick={goToBudgets}
                 aria-label="All Budgets"
@@ -191,7 +200,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               >
                 <IonIcon slot="icon-only" src="/icons/home.svg" />
               </IonButton>
-            )}
+            )} */}
 
             {onSearch && (
               <div>
@@ -252,7 +261,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           />
         </IonToolbar>
       )}
-      {selectedBudget && additionalToolbar}
+      {(selectedBudget || subtitle) && additionalToolbar}
     </IonHeader>
   );
 };

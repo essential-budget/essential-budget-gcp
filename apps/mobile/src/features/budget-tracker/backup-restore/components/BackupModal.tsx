@@ -284,8 +284,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                                     width: '40px',
                                     height: '40px',
                                     borderRadius: '50%',
-                                    backgroundColor:
-                                      category.bg || 'var(--ion-color-medium)',
+                                    backgroundColor: 'var(--ion-color-medium)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',

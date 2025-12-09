@@ -79,6 +79,9 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
       value={value}
       onIonChange={(e) => handleChange(e.detail.value)}
       interface="alert"
+      interfaceOptions={{
+        header: 'Time Period',
+      }}
       style={{
         '--padding-start': '0',
         '--padding-end': '0',

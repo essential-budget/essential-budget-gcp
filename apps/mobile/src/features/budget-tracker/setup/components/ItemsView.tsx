@@ -33,7 +33,6 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
-  const [isReordering, setIsReordering] = useState(false);
 
   // Subscribe to all required data using combineLatest to ensure sync
   useEffect(() => {
@@ -104,15 +103,12 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const item = draggedData as Item;
-    setIsReordering(true);
     try {
       if (item) {
         await budgetTrackerService.reorderItems(item.id, toIndex);
       }
     } catch (error) {
       console.error('Error reordering items:', error);
-    } finally {
-      setIsReordering(false);
     }
   };
 
@@ -177,7 +173,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
               items={itemsToDisplay}
               selectedItem={selectedItem ?? undefined}
               onReorder={canEdit ? handleReorder : undefined}
-              disableDragging={!canEdit || isReordering}
+              disableDragging={!canEdit}
               onSelect={handleSelect}
               onEdit={handleEdit}
             />

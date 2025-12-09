@@ -7,7 +7,7 @@
 
 import { aiProvider as baseAIProvider } from '../ai-providers';
 import { createAIUsageRepository, type AIUsageRepository } from '../../repositories/ai-usage.repository';
-import { calculateTokenCost, getMonthlyTokenLimit } from '../config/gemini-pricing.config';
+import { calculateTokenCost, getMonthlyTokenLimit } from '../config/ai-pricing.config';
 import { HTTPException } from 'hono/http-exception';
 import type { RepositoryOptions } from '../../repositories/base.repository';
 import type { AIMessage, AIResponse, ReasoningLevel } from '../ai-providers';
@@ -161,7 +161,7 @@ export class TrackedAIProvider {
     const limit = getMonthlyTokenLimit();
     const usage = await this.repository.getUserMonthlyUsage(userId);
     const remaining = Math.max(0, limit - usage.totalTokens);
-    const percentUsed = (usage.totalTokens / limit) * 100;
+    const percentUsed = Math.ceil((usage.totalTokens / limit) * 100);
 
     return {
       used: usage.totalTokens,

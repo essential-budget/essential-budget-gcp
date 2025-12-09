@@ -19,12 +19,44 @@
       background-color: transparent;
     }
 
-    &:hover {
+    &:hover:not(.ag-row-dragging) {
       background-color: $very-light-gold;
+      color: #333;
+      --current-border-color: #333;
+
+      // Force SVG colors for icons using currentColor
+      svg {
+        color: #333 !important;
+      }
+
+      // Make grid cell buttons visible on yellow background
+      .grid-cell-button {
+        --background: rgba(0, 0, 0, 0.1);
+        --background-hover: rgba(0, 0, 0, 0.2);
+        --border-radius: 50%;
+        --padding-start: 8px;
+        --padding-end: 8px;
+      }
     }
 
     &.ag-row-selected {
       background-color: $medium-gold;
+      color: #333;
+      --current-border-color: #333;
+
+      // Force SVG colors for icons using currentColor
+      svg {
+        color: #333 !important;
+      }
+
+      // Make grid cell buttons visible on yellow background
+      .grid-cell-button {
+        --background: rgba(0, 0, 0, 0.12);
+        --background-hover: rgba(0, 0, 0, 0.22);
+        --border-radius: 50%;
+        --padding-start: 8px;
+        --padding-end: 8px;
+      }
     }
 
     // Column Headers

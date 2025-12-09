@@ -25,7 +25,6 @@ interface BudgetBackupData {
     bal?: number;
     des?: string;
     clr?: string;
-    bg?: string;
     icn?: string;
   }>;
   categories: Array<{
@@ -33,7 +32,6 @@ interface BudgetBackupData {
     typ: 'I' | 'E' | 'T';
     icn: string;
     clr: string;
-    bg: string;
     des?: string;
     par?: string; // parent category NAME (not id)
   }>;
@@ -111,7 +109,7 @@ describe('Backup & Restore', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: testUser,
-      body: { nm: 'Checking Account', bal: 100000, sort: 1, clr: '#4A90D9', bg: '#FFFFFF', icn: 'Wallet' },
+      body: { nm: 'Checking Account', bal: 100000, sort: 1, clr: '#4A90D9', icn: 'Wallet' },
     });
     accountId = accountRes.data.id;
 
@@ -120,7 +118,7 @@ describe('Backup & Restore', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       user: testUser,
-      body: { nm: 'Savings Account', bal: 50000, sort: 2, clr: '#50C878', bg: '#FFFFFF', icn: 'PiggyBank' },
+      body: { nm: 'Savings Account', bal: 50000, sort: 2, clr: '#50C878', icn: 'PiggyBank' },
     });
 
     // Create parent category with required fields for backup schema
@@ -134,7 +132,6 @@ describe('Backup & Restore', () => {
         sort: 1,
         icn: 'Wallet',
         clr: '#FF5733',
-        bg: '#FFFFFF',
       },
     });
     categoryId = categoryRes.data.id;
@@ -151,7 +148,6 @@ describe('Backup & Restore', () => {
         sort: 1,
         icn: 'ShoppingCart',
         clr: '#33FF57',
-        bg: '#FFFFFF',
       },
     });
     childCategoryId = childCategoryRes.data.id;

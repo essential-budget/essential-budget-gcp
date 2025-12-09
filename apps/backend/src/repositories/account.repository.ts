@@ -25,7 +25,6 @@ export class AccountRepository extends BaseRepository<Account> {
     description: string | null;
     balance: number | string;
     foreground_color: string | null;
-    background_color: string | null;
     icon_name: string | null;
     sort_order: number;
     updated_at: Date;
@@ -37,7 +36,6 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(row.description && { des: row.description }),
       bal: Number(row.balance),
       ...(row.foreground_color && { clr: row.foreground_color }),
-      ...(row.background_color && { bg: row.background_color }),
       ...(row.icon_name && { icn: row.icon_name }),
       sort: Number(row.sort_order),
       upd: row.updated_at.toISOString(),
@@ -57,7 +55,6 @@ export class AccountRepository extends BaseRepository<Account> {
         description,
         balance,
         foreground_color,
-        background_color,
         icon_name,
         sort_order,
         updated_at
@@ -81,7 +78,6 @@ export class AccountRepository extends BaseRepository<Account> {
         description,
         balance,
         foreground_color,
-        background_color,
         icon_name,
         sort_order,
         updated_at
@@ -106,7 +102,6 @@ export class AccountRepository extends BaseRepository<Account> {
         description: string | null;
         balance: string;
         foreground_color: string | null;
-        background_color: string | null;
         icon_name: string | null;
         sort_order: number;
         updated_at: Date;
@@ -117,7 +112,6 @@ export class AccountRepository extends BaseRepository<Account> {
           description,
           balance,
           foreground_color,
-          background_color,
           icon_name,
           sort_order
         ) VALUES (
@@ -126,7 +120,6 @@ export class AccountRepository extends BaseRepository<Account> {
           ${account.des || null},
           ${account.bal},
           ${account.clr || null},
-          ${account.bg || null},
           ${account.icn || null},
           ${account.sort}
         )
@@ -159,7 +152,6 @@ export class AccountRepository extends BaseRepository<Account> {
     if (updates.des !== undefined) updateFields.description = updates.des;
     if (updates.bal !== undefined) updateFields.balance = updates.bal;
     if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
-    if (updates.bg !== undefined) updateFields.background_color = updates.bg;
     if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
 
@@ -175,7 +167,6 @@ export class AccountRepository extends BaseRepository<Account> {
         description: string | null;
         balance: string;
         foreground_color: string | null;
-        background_color: string | null;
         icon_name: string | null;
         sort_order: number;
         updated_at: Date;

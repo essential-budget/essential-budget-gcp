@@ -23,7 +23,6 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
-  const [isReordering, setIsReordering] = useState(false);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
   const { canEdit } = useBudgetPermission();
 
@@ -69,15 +68,12 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const account = draggedData as Account;
-    setIsReordering(true);
     try {
       if (account) {
         await budgetTrackerService.reorderAccounts(account.id, toIndex);
       }
     } catch (error) {
       console.error('Error reordering accounts:', error);
-    } finally {
-      setIsReordering(false);
     }
   };
 
@@ -135,7 +131,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
               accounts={accountsToDisplay}
               selectedAccount={selectedAccount ?? undefined}
               onReorder={canEdit ? handleReorder : undefined}
-              disableDragging={!canEdit || isReordering}
+              disableDragging={!canEdit}
               onSelect={handleSelected}
               onRowDoubleClick={handleRowDoubleClick}
             />

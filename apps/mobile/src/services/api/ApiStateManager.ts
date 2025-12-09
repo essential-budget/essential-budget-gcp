@@ -20,6 +20,7 @@ import {
   type CategoryChangeEvent,
   type ItemChangeEvent,
   type ItemEventChangeEvent,
+  type IconGenerationProgressEvent,
 } from '../DataSyncSSEService';
 import type {
   Budget,
@@ -72,6 +73,10 @@ export class ApiStateManager {
   private historyItemsRemovedSubject = new Subject<string[]>();
   // Signal for when new history items are added (for incremental updates without API call)
   private historyItemsAddedSubject = new Subject<HistoryItem[]>();
+  // Signal for when AI quota should be refreshed (after icon generation)
+  private aiQuotaRefreshSubject = new Subject<void>();
+  // Signal for icon generation progress (SSE events during AI icon generation)
+  private iconGenerationProgressSubject = new Subject<IconGenerationProgressEvent>();
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -93,6 +98,10 @@ export class ApiStateManager {
     this.historyItemsRemovedSubject.asObservable();
   public readonly historyItemsAdded$ =
     this.historyItemsAddedSubject.asObservable();
+  public readonly aiQuotaRefresh$ =
+    this.aiQuotaRefreshSubject.asObservable();
+  public readonly iconGenerationProgress$ =
+    this.iconGenerationProgressSubject.asObservable();
 
   // ============= SAFETY GUARDS =============
 
@@ -241,6 +250,10 @@ export class ApiStateManager {
     this.historyItemsAddedSubject.next(items);
   }
 
+  emitAiQuotaRefresh(): void {
+    this.aiQuotaRefreshSubject.next();
+  }
+
   // ============= DATA MANAGEMENT =============
 
   /**
@@ -281,6 +294,26 @@ export class ApiStateManager {
     this.historyItemsAddedSubject.complete();
   }
 
+  // Keys that should be treated as timestamps (preserved as-is or parsed to Date without time normalization)
+  // These represent specific points in time, not "dates" like "payment date"
+  private readonly TIMESTAMP_KEYS = new Set([
+    'textModeratedAt',
+    'moderatedAt',
+    'txtModAt',
+    'modAt',
+    'generatedAt',
+    'genAt',
+    'timestamp',
+    'crt', // Created at
+    'upd', // Updated at
+    'created_at',
+    'updated_at',
+    'last_login', // Users table
+    'icnUpd', // Icon sets updated at
+    'in', // User last login (abbreviated)
+    'up' // User sign up (abbreviated)
+  ]);
+
   // ============= DATE CONVERSION UTILITY =============
 
   /**
@@ -309,8 +342,14 @@ export class ApiStateManager {
           typeof value === 'string' &&
           /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)
         ) {
-          // Normalize to noon UTC for consistent date handling across timezones
-          converted[key] = DateUtils.toDateAtNoon(value);
+          // For timestamp fields, preserve the exact time
+          if (this.TIMESTAMP_KEYS.has(key)) {
+            converted[key] = new Date(value);
+          } else {
+            // For other date fields (likely business dates like payOn, periodStart),
+            // normalize to noon UTC for consistent date handling across timezones
+            converted[key] = DateUtils.toDateAtNoon(value);
+          }
         } else if (typeof value === 'object') {
           converted[key] = this.convertDatesToObjects(value);
         } else {
@@ -346,6 +385,8 @@ export class ApiStateManager {
     dataSyncSSE.subscribe('history', this.handleHistoryUpdate.bind(this));
     dataSyncSSE.subscribe('bulk', this.handleBulkUpdate.bind(this));
     dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
+    dataSyncSSE.subscribe('ai-quota', this.handleAiQuotaUpdate.bind(this));
+    dataSyncSSE.subscribe('icon-generation-progress', this.handleIconGenerationProgress.bind(this));
     console.log(
       '[SSE] SSE listeners setup complete, isConnected:',
       dataSyncSSE.isConnected(),
@@ -1388,5 +1429,37 @@ export class ApiStateManager {
         }
       }
     }
+  }
+
+  /**
+   * Handle AI quota update events from SSE
+   * This enables real-time quota sync across multiple browser sessions
+   */
+  private handleAiQuotaUpdate(event: {
+    data: {
+      percentUsed: number;
+      usedCents: number;
+      limitCents: number;
+      remainingCents: number;
+    };
+  }): void {
+    console.log('[SSE] AI quota update received:', event.data);
+    // Emit the refresh event to notify subscribers (e.g., HamburgerMenu)
+    this.emitAiQuotaRefresh();
+  }
+
+  /**
+   * Handle icon generation progress events from SSE
+   * Emits progress updates during AI icon generation
+   */
+  private handleIconGenerationProgress(event: IconGenerationProgressEvent): void {
+    console.log('[SSE] Icon generation progress received:', {
+      iconSetId: event.iconSetId,
+      iconKey: event.iconKey,
+      step: event.step,
+      status: event.status,
+    });
+    // Emit the progress event to notify subscribers (e.g., useIconGeneration hook)
+    this.iconGenerationProgressSubject.next(event);
   }
 }

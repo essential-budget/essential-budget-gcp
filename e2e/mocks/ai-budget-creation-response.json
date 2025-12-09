@@ -9,13 +9,13 @@
       "name": "Primary Checking",
       "balance": 350000,
       "icon": "card",
-      "backgroundColor": "#3880ff"
+      "color": "#3880ff"
     },
     {
       "name": "Emergency Savings",
       "balance": 1000000,
       "icon": "shield-checkmark",
-      "backgroundColor": "#2dd36f"
+      "color": "#2dd36f"
     }
   ],
   "categories": [
@@ -23,17 +23,17 @@
       "name": "Income",
       "type": "I",
       "icon": "trending-up",
-      "backgroundColor": "#2dd36f",
+      "color": "#2dd36f",
       "children": [
         {
           "name": "Salary",
           "icon": "briefcase",
-          "backgroundColor": "#3CB371"
+          "color": "#3CB371"
         },
         {
           "name": "Side Income",
           "icon": "cash",
-          "backgroundColor": "#228B22"
+          "color": "#228B22"
         }
       ]
     },
@@ -41,22 +41,22 @@
       "name": "Fixed Expenses",
       "type": "E",
       "icon": "calendar",
-      "backgroundColor": "#eb445a",
+      "color": "#eb445a",
       "children": [
         {
           "name": "Rent",
           "icon": "home",
-          "backgroundColor": "#006994"
+          "color": "#006994"
         },
         {
           "name": "Utilities",
           "icon": "flash",
-          "backgroundColor": "#FF6347"
+          "color": "#FF6347"
         },
         {
           "name": "Insurance",
           "icon": "shield",
-          "backgroundColor": "#4169E1"
+          "color": "#4169E1"
         }
       ]
     },
@@ -64,22 +64,22 @@
       "name": "Variable Expenses",
       "type": "E",
       "icon": "cart",
-      "backgroundColor": "#ff6b6b",
+      "color": "#ff6b6b",
       "children": [
         {
           "name": "Groceries",
           "icon": "basket",
-          "backgroundColor": "#191970"
+          "color": "#191970"
         },
         {
           "name": "Transportation",
           "icon": "car",
-          "backgroundColor": "#8B4513"
+          "color": "#8B4513"
         },
         {
           "name": "Entertainment",
           "icon": "game-controller",
-          "backgroundColor": "#9932CC"
+          "color": "#9932CC"
         }
       ]
     },
@@ -87,12 +87,12 @@
       "name": "Transfers",
       "type": "T",
       "icon": "swap-horizontal",
-      "backgroundColor": "#3880ff",
+      "color": "#3880ff",
       "children": [
         {
           "name": "Savings Transfer",
           "icon": "arrow-forward",
-          "backgroundColor": "#5F9EA0"
+          "color": "#5F9EA0"
         }
       ]
     }

@@ -122,7 +122,6 @@ export const baseAccountSchema = z
     nm: z.string().min(1).max(50),
     icn: z.enum(iconEnumValues),
     clr: rawColorSchema,
-    bg: rawColorSchema,
     des: z.string().max(1000).optional(),
     // Balance in cents - explicit bounds to avoid MAX_SAFE_INTEGER in JSON Schema
     bal: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).optional(),
@@ -139,7 +138,6 @@ export const baseCategorySchema = z
     typ: z.enum(['I', 'E', 'T']),
     icn: z.enum(iconEnumValues),
     clr: rawColorSchema,
-    bg: rawColorSchema,
     des: z.string().max(1000).optional(),
     par: z.string().optional(),
   })

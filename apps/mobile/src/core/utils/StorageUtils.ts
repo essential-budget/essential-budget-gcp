@@ -1,11 +1,13 @@
 // src/utils/StorageUtils.ts
 import { Preferences } from '@capacitor/preferences';
 import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
+import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
+const IMAGEN_QUALITY_KEY = 'imagen-quality';
 
 export const StorageUtils = {
   /**
@@ -252,6 +254,37 @@ export const StorageUtils = {
     } catch (error) {
       console.error('Error retrieving Sankey settings:', error);
       return null;
+    }
+  },
+
+  /**
+   * Saves AI image generation quality preference
+   */
+  saveImagenQuality: async (quality: ImagenQuality): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: IMAGEN_QUALITY_KEY,
+        value: quality,
+      });
+    } catch (error) {
+      console.error('Error saving imagen quality preference:', error);
+    }
+  },
+
+  /**
+   * Retrieves AI image generation quality preference
+   * Returns 'standard' as default if no preference is stored
+   */
+  getImagenQuality: async (): Promise<ImagenQuality> => {
+    try {
+      const { value } = await Preferences.get({ key: IMAGEN_QUALITY_KEY });
+      if (value && ['fast', 'standard', 'high'].includes(value)) {
+        return value as ImagenQuality;
+      }
+      return 'standard';
+    } catch (error) {
+      console.error('Error retrieving imagen quality preference:', error);
+      return 'standard';
     }
   },
 };

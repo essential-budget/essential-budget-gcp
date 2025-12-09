@@ -893,7 +893,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       des: '',
       sort: 0,
       clr: '#ccc',
-      bg: '#f5f5f5',
       icn: 'folder',
       upd: new Date().toISOString(),
     };
@@ -1665,7 +1664,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       catNm: event.item.category.nm,
       actId: event.item.account.id,
       actNm: event.item.account.nm,
-      bg: event.item.category.bg,
       clr: event.item.category.clr,
       icn: event.item.category.icn,
       // Item hash for undo resolve/delete validation

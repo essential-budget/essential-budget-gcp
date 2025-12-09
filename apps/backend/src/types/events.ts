@@ -35,8 +35,11 @@ export interface BaseChangeEvent {
     | 'item-event'
     | 'history'
     | 'bulk'
-    | 'composite';
-  operation: 'created' | 'updated' | 'deleted';
+    | 'composite'
+    | 'ai-quota'
+    | 'icon-set'
+    | 'icon-generation-progress';
+  operation: 'created' | 'updated' | 'deleted' | 'progress';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
   timestamp: string; // ISO 8601 timestamp
@@ -206,6 +209,63 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * AI Quota change event
+ * Sent when a user's AI usage quota is updated (after image generation, etc.)
+ */
+export interface AiQuotaChangeEvent extends BaseChangeEvent {
+  eventType: 'ai-quota';
+  operation: 'updated';
+  data: {
+    percentUsed: number;
+    usedCents: number;
+    limitCents: number;
+    remainingCents: number;
+  };
+}
+
+/**
+ * Icon Set change event
+ * Sent when an icon set is modified (icons added, updated, or deleted)
+ * Used to sync custom icons across all users who have budgets using this icon set
+ */
+export interface IconSetChangeEvent extends BaseChangeEvent {
+  eventType: 'icon-set';
+  entityId: string; // Icon set ID
+  data: {
+    id: string;
+    version: number;
+    // Icons are included for created/updated operations so clients don't need to refetch
+    icons?: Array<{
+      key: string;
+      nm: string;
+      desc: string;
+      svg: string | null;
+      sort: number;
+    }>;
+  };
+}
+
+/**
+ * Icon Generation Progress event
+ * Sent during AI icon generation to show real-time progress
+ * Routed ONLY to the requesting user via Firebase UID
+ */
+export type IconGenerationStep =
+  | 'text-moderation'
+  | 'image-generation'
+  | 'image-moderation'
+  | 'svg-conversion';
+
+export interface IconGenerationProgressEvent extends BaseChangeEvent {
+  eventType: 'icon-generation-progress';
+  operation: 'progress';
+  iconSetId: string;
+  iconKey: string;
+  step: IconGenerationStep;
+  status: 'complete';
+}
+
+/**
  * Discriminated union for type-safe event handling
  */
 export type DataChangeEvent =
@@ -217,7 +277,10 @@ export type DataChangeEvent =
   | ItemEventChangeEvent
   | HistoryChangeEvent
   | BulkChangeEvent
-  | CompositeChangeEvent;
+  | CompositeChangeEvent
+  | AiQuotaChangeEvent
+  | IconSetChangeEvent
+  | IconGenerationProgressEvent;
 
 /**
  * Type guard functions for narrowing event types
@@ -274,6 +337,24 @@ export function isCompositeChangeEvent(
   event: DataChangeEvent,
 ): event is CompositeChangeEvent {
   return event.eventType === 'composite';
+}
+
+export function isAiQuotaChangeEvent(
+  event: DataChangeEvent,
+): event is AiQuotaChangeEvent {
+  return event.eventType === 'ai-quota';
+}
+
+export function isIconSetChangeEvent(
+  event: DataChangeEvent,
+): event is IconSetChangeEvent {
+  return event.eventType === 'icon-set';
+}
+
+export function isIconGenerationProgressEvent(
+  event: DataChangeEvent,
+): event is IconGenerationProgressEvent {
+  return event.eventType === 'icon-generation-progress';
 }
 
 /**
@@ -606,8 +687,8 @@ export function createCompositeEvent(
     Object.assign(formattedEntities, affectedEntities);
   }
 
-  const validOperation = ['created', 'updated', 'deleted'].includes(operation)
-    ? (operation as BaseChangeEvent['operation'])
+  const validOperation: CompositeChangeEvent['operation'] = ['created', 'updated', 'deleted'].includes(operation)
+    ? (operation as CompositeChangeEvent['operation'])
     : 'updated';
 
   // Create a valid context object
@@ -681,5 +762,63 @@ export function createRepositoryItemEventChangeEvent(
     budgetId,
     itemId,
     data,
+  };
+}
+
+/**
+ * Create an AI quota change event
+ */
+export function createAiQuotaChangeEvent(
+  userId: string,
+  data: AiQuotaChangeEvent['data'],
+  correlationId?: string,
+): AiQuotaChangeEvent {
+  return {
+    ...createBaseEvent('ai-quota', 'updated', userId, undefined, correlationId),
+    eventType: 'ai-quota',
+    operation: 'updated',
+    data,
+  };
+}
+
+/**
+ * Create an icon set change event
+ * Used to notify clients when icons in an icon set are modified
+ */
+export function createIconSetChangeEvent(
+  operation: BaseChangeEvent['operation'],
+  entityId: string,
+  data: IconSetChangeEvent['data'],
+  userId?: string,
+  correlationId?: string,
+): IconSetChangeEvent {
+  return {
+    ...createBaseEvent('icon-set', operation, userId, undefined, correlationId),
+    eventType: 'icon-set',
+    entityId,
+    data,
+  };
+}
+
+/**
+ * Create an icon generation progress event
+ * Used to send real-time progress updates during AI icon generation
+ * Routed ONLY to the requesting user via Firebase UID
+ */
+export function createIconGenerationProgressEvent(
+  userId: string,
+  iconSetId: string,
+  iconKey: string,
+  step: IconGenerationStep,
+  correlationId?: string,
+): IconGenerationProgressEvent {
+  return {
+    ...createBaseEvent('icon-generation-progress', 'progress', userId, undefined, correlationId),
+    eventType: 'icon-generation-progress',
+    operation: 'progress',
+    iconSetId,
+    iconKey,
+    step,
+    status: 'complete',
   };
 }

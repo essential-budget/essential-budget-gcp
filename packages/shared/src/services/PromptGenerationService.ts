@@ -397,27 +397,15 @@ COLORS:
   "budget": {"nm": "${budgetName}", "cur": "${currency}"},
   "accounts": [{"nm": "${
     accountNames[0]
-  }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF", "bg": "#E5F4FF"}],
+  }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF"}],
   "categories": [
-    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${
-      incomeColorEx.text
-    }", "bg": "${incomeColorEx.background}"},
-    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${
-      incomeColorEx.text
-    }", "bg": "${incomeColorEx.background}"},
-    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "#FFFFFF", "bg": "#0066FF"},
-    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${
-      theme.examples[0].text
-    }", "bg": "${theme.examples[0].background}"},
-    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${
-      theme.examples[0].text
-    }", "bg": "${theme.examples[0].background}"},
-    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${
-      theme.examples[1].text
-    }", "bg": "${theme.examples[1].background}"},
-    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${
-      theme.examples[1].text
-    }", "bg": "${theme.examples[1].background}"}
+    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${incomeColorEx.text}"},
+    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${incomeColorEx.text}"},
+    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "#0066FF"},
+    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${theme.examples[0].text}"},
+    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${theme.examples[0].text}"},
+    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${theme.examples[1].text}"},
+    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${theme.examples[1].text}"}
   ],
   "items": [
     {"nm": "Paycheck", "act": "${

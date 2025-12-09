@@ -904,7 +904,6 @@ describe('Entity Schemas with AI Quirks', () => {
       nm: 'Checking',
       icn: 'CreditCard',
       clr: '#FF5733',
-      bg: '#FFFFFF',
     };
 
     it('should parse valid account', () => {
@@ -960,7 +959,6 @@ describe('Entity Schemas with AI Quirks', () => {
       typ: 'E' as const,
       icn: 'ShoppingCart',
       clr: '#33FF57',
-      bg: '#FFFFFF',
     };
 
     it('should parse valid category', () => {

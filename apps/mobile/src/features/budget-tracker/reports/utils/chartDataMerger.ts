@@ -147,7 +147,6 @@ export function mergeResolvedItemsIntoEvents(
               bgt: event.item.category?.bgt || '',
               // Use styling from history
               clr: historyItem.clr,
-              bg: historyItem.bg,
               icn: historyItem.icn,
               sort: 999,
             },
@@ -181,7 +180,6 @@ export function mergeResolvedItemsIntoEvents(
         typ: (historyItem.catTyp as 'I' | 'E') || 'E',
         bgt: '',
         clr: historyItem.clr || '',
-        bg: historyItem.bg || '',
         icn: historyItem.icn || '',
         sort: 999,
         upd: new Date().toISOString(),

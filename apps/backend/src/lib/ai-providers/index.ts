@@ -18,6 +18,25 @@ export type {
 export { GeminiProvider } from './gemini.provider';
 export { MockAIProvider } from './mock.provider';
 
+// Image generation provider
+export {
+  ImageGenerationProvider,
+  getImageGenerationProvider,
+  clearImageGenerationProvider,
+  type ImageGenerationConfig,
+  type ImageGenerationResult,
+  type ImagenQuality,
+} from './image-generation.provider';
+
+// Content moderation provider
+export {
+  ContentModerationProvider,
+  getContentModerationProvider,
+  clearContentModerationProvider,
+  type ModerationResult,
+  type TextModerationResult,
+} from './content-moderation.provider';
+
 // Provider factory
 export {
   getProvider,

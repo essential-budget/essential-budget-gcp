@@ -1,10 +1,15 @@
 /**
- * Gemini Pricing Configuration
+ * AI Pricing Configuration
  *
- * Pricing as of January 2025 (in USD per 1M tokens)
- * Source: https://ai.google.dev/gemini-api/docs/pricing
+ * Centralized pricing for all AI services:
+ * - Gemini (text generation) - per token
+ * - Imagen (image generation) - per image
+ * - Vision SafeSearch (content moderation) - per image
  *
- * All prices are stored as cents per 1M tokens to avoid floating point issues
+ * Sources:
+ * - Gemini: https://ai.google.dev/gemini-api/docs/pricing
+ * - Imagen: https://cloud.google.com/vertex-ai/generative-ai/pricing
+ * - Vision: https://cloud.google.com/vision/pricing
  */
 
 export interface ModelPricing {
@@ -40,46 +45,58 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
     outputTokenLimit: 8192,
   },
 
-  // Gemini 2.0 Flash (Experimental - Free while in preview)
-  'gemini-2.0-flash-exp': {
-    promptCentsPerMillion: 0, // Free during experimental phase
-    completionCentsPerMillion: 0, // Free during experimental phase
-    contextWindow: 1048576, // 1M tokens
-    outputTokenLimit: 8192,
-  },
-
-  // Gemini 1.5 Flash (Legacy)
-  'gemini-1.5-flash': {
-    promptCentsPerMillion: 7.5, // $0.075 per 1M tokens (≤128k), $0.15 (>128k)
-    completionCentsPerMillion: 30, // $0.30 per 1M tokens (≤128k), $0.60 (>128k)
-    contextWindow: 1048576, // 1M tokens
-    outputTokenLimit: 8192,
-  },
-
-  // Gemini 1.5 Flash 8B (Legacy)
-  'gemini-1.5-flash-8b': {
-    promptCentsPerMillion: 3.75, // $0.0375 per 1M tokens (≤128k), $0.075 (>128k)
-    completionCentsPerMillion: 15, // $0.15 per 1M tokens (≤128k), $0.30 (>128k)
-    contextWindow: 1048576, // 1M tokens
-    outputTokenLimit: 8192,
-  },
-
-  // Gemini 1.5 Pro (Legacy)
-  'gemini-1.5-pro': {
-    promptCentsPerMillion: 125, // $1.25 per 1M tokens (≤128k), $2.50 (>128k)
-    completionCentsPerMillion: 500, // $5.00 per 1M tokens (≤128k), $10.00 (>128k)
-    contextWindow: 2097152, // 2M tokens
-    outputTokenLimit: 8192,
-  },
-
-  // Gemini 1.0 Pro (Deprecated)
-  'gemini-1.0-pro': {
-    promptCentsPerMillion: 50, // $0.50 per 1M tokens
-    completionCentsPerMillion: 150, // $1.50 per 1M tokens
-    contextWindow: 32768, // 32K tokens
-    outputTokenLimit: 8192,
-  },
 };
+
+// ============================================================================
+// IMAGE GENERATION PRICING (Imagen)
+// ============================================================================
+
+/**
+ * Imagen pricing in cents per image
+ * Source: https://cloud.google.com/vertex-ai/generative-ai/pricing
+ */
+export const IMAGEN_PRICING: Record<string, number> = {
+  'imagen-4.0-fast-generate-001': 2,   // $0.02 per image
+  'imagen-4.0-generate-001': 4,        // $0.04 per image
+  'imagen-4.0-ultra-generate-001': 6,  // $0.06 per image
+};
+
+/**
+ * Get cost in cents for image generation
+ */
+export function getImageGenerationCost(model: string, imageCount: number): number {
+  const costPerImage = IMAGEN_PRICING[model];
+  if (costPerImage === undefined) {
+    console.warn(`[AI Pricing] Unknown Imagen model: ${model}, using default pricing`);
+    return imageCount * 4; // Default to standard quality pricing
+  }
+  return imageCount * costPerImage;
+}
+
+// ============================================================================
+// CONTENT MODERATION PRICING (Vision SafeSearch)
+// ============================================================================
+
+/**
+ * Vision API pricing in cents per image
+ * $1.50 per 1000 images = 0.15 cents per image
+ * Source: https://cloud.google.com/vision/pricing
+ */
+export const VISION_PRICING: Record<string, number> = {
+  'vision-safesearch': 0.15,  // $0.0015 per image ($1.50 per 1000)
+};
+
+/**
+ * Get cost in cents for content moderation
+ */
+export function getContentModerationCost(model: string, imageCount: number): number {
+  const costPerImage = VISION_PRICING[model];
+  if (costPerImage === undefined) {
+    console.warn(`[AI Pricing] Unknown Vision model: ${model}, using default pricing`);
+    return imageCount * 0.15; // Default to SafeSearch pricing
+  }
+  return imageCount * costPerImage;
+}
 
 /**
  * Calculate cost in cents for token usage
@@ -103,7 +120,7 @@ export function calculateTokenCost(
   if (!pricing) {
     console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
     // Default to Flash pricing if model not found
-    const defaultPricing = GEMINI_PRICING['gemini-1.5-flash'];
+    const defaultPricing = GEMINI_PRICING['gemini-2.5-flash'];
     return calculateTokenCostWithPricing(defaultPricing, promptTokens, completionTokens);
   }
 
@@ -160,7 +177,7 @@ export function calculateCachedTokenCost(
   if (!pricing) {
     console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
     // Default to Flash pricing if model not found
-    const defaultPricing = GEMINI_PRICING['gemini-1.5-flash'];
+    const defaultPricing = GEMINI_PRICING['gemini-2.5-flash'];
     return calculateCachedTokenCostWithPricing(
       defaultPricing,
       promptTokens,
@@ -216,6 +233,19 @@ function calculateCachedTokenCostWithPricing(
  */
 export function getModelPricing(model: string): ModelPricing | undefined {
   return GEMINI_PRICING[model];
+}
+
+/**
+ * Get max output tokens for a model
+ * Falls back to 8192 (most common limit) if model not found
+ */
+export function getModelMaxOutputTokens(model: string): number {
+  const pricing = GEMINI_PRICING[model];
+  if (!pricing) {
+    console.warn(`[Gemini Config] Unknown model: ${model}, using default maxOutputTokens: 8192`);
+    return 8192;
+  }
+  return pricing.outputTokenLimit;
 }
 
 /**

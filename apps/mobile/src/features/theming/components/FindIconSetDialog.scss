@@ -1,0 +1,97 @@
+.find-icon-set-content {
+  .sort-selector {
+    --padding-start: 16px;
+    --padding-end: 16px;
+  }
+
+  .loading-container,
+  .empty-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: var(--ion-color-medium);
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .icon-set-list {
+    padding: 0;
+  }
+
+  .icon-set-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --inner-padding-end: 0;
+  }
+
+  .icon-set-info {
+    width: 100%;
+    padding: 12px 0;
+  }
+
+  .icon-set-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .icon-set-name {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--ion-color-dark);
+  }
+
+  .icon-set-creator {
+    font-size: 12px;
+    color: var(--ion-color-medium);
+  }
+
+  .icon-set-description {
+    margin: 4px 0 8px;
+    font-size: 14px;
+    color: var(--ion-color-medium-shade);
+    line-height: 1.4;
+
+    // Limit to 2 lines
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .icon-set-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    ion-chip {
+      height: 24px;
+      font-size: 12px;
+      margin: 0;
+
+      ion-icon {
+        font-size: 14px;
+        margin-right: 4px;
+      }
+
+      ion-label {
+        margin: 0;
+      }
+    }
+  }
+
+  .load-more {
+    --background: var(--ion-color-light);
+    margin: 8px 16px;
+    border-radius: 8px;
+
+    ion-label {
+      font-size: 14px;
+      color: var(--ion-color-primary);
+    }
+  }
+}

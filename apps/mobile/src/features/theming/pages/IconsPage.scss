@@ -1,0 +1,35 @@
+/**
+ * IconsPage styles
+ */
+
+.page-layout {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .grid-container {
+    flex: 1;
+    overflow: hidden;
+  }
+}
+
+.generating-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  background: var(--ion-color-light);
+  border-top: 1px solid var(--ion-color-light-shade);
+
+  ion-spinner {
+    width: 20px;
+    height: 20px;
+  }
+
+  span {
+    font-size: 14px;
+    color: var(--ion-color-medium);
+  }
+}
+

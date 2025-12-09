@@ -6,22 +6,30 @@ import { useFormState } from '@/core/hooks/useFormState';
 export interface BudgetFormData {
   name: string;
   cur: string;
+  thmId: string | null;
+  icnSetId: string | null;
 }
 
 /** Touched fields for budget form validation */
 export interface BudgetTouchedFields {
   name: boolean;
   cur: boolean;
+  thmId: boolean;
+  icnSetId: boolean;
 }
 
 const DEFAULT_BUDGET_FORM: BudgetFormData = {
   name: '',
   cur: 'USD',
+  thmId: null,
+  icnSetId: null,
 };
 
 const DEFAULT_TOUCHED: BudgetTouchedFields = {
   name: false,
   cur: false,
+  thmId: false,
+  icnSetId: false,
 };
 
 interface UseBudgetFormProps {
@@ -73,9 +81,11 @@ export function useBudgetForm({
     resetForm({
       name: budget?.nm ?? '',
       cur: budget?.cur || 'USD',
+      thmId: budget?.thmId ?? null,
+      icnSetId: budget?.icnSetId ?? null,
     });
     setIsDuplicateName(false);
-  }, [budget?.cur, budget?.nm, resetForm]);
+  }, [budget?.cur, budget?.nm, budget?.thmId, budget?.icnSetId, resetForm]);
 
   // Reset form when modal opens/closes
   useEffect(() => {

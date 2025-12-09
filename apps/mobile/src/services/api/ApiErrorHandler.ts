@@ -114,7 +114,7 @@ export class ApiErrorHandler {
 
         case 429:
           return {
-            message: 'Too many requests. Please slow down and try again.',
+            message: this.extractUserMessage(data) || 'Too many requests. Please slow down and try again.',
             code: 'RATE_LIMITED',
           };
 

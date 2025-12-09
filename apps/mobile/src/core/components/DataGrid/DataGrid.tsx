@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+} from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import {
   ColDef,
@@ -13,7 +19,7 @@ import {
   RowDragEndEvent,
   RowDragEnterEvent,
 } from 'ag-grid-community';
-import { Icon } from '@/core/components/Icon';
+import { BudgetIcon } from '@/core/components/BudgetIcon';
 import { DateUtils } from '@my-eb-app/shared';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import 'ag-grid-community/styles/ag-grid.min.css';
@@ -21,6 +27,11 @@ import 'ag-grid-community/styles/ag-grid.min.css';
 import './DataGrid.scss';
 import { OrderedEntityWithId } from '@/core/types';
 import ButtonCellRenderer from './ButtonCellRenderer';
+import CheckboxCellRenderer from './CheckboxCellRenderer';
+import LucideIconCellRenderer from './LucideIconCellRenderer';
+import SvgPreviewCellRenderer from './SvgPreviewCellRenderer';
+import EditableTextCellRenderer from './EditableTextCellRenderer';
+import DateTimeCellRenderer from './DateTimeCellRenderer';
 import StatusCellRenderer from '@/features/budget-tracker/planner/components/StatusCellRenderer';
 import AutoPayCellRenderer from '@/features/budget-tracker/items-mgmt/components/AutoPayCellRenderer';
 import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
@@ -29,6 +40,7 @@ import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
+import PublishedCellRenderer from '@/features/theming/components/PublishedCellRenderer';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -40,7 +52,10 @@ import 'ag-grid-community/styles/ag-grid.css';
  * Converts rem to pixels using current font scale.
  */
 function getScaledPixels(remValue: number): number {
-  const cssValue = getComputedStyle(document.documentElement).getPropertyValue('--user-font-scale') || '16px';
+  const cssValue =
+    getComputedStyle(document.documentElement).getPropertyValue(
+      '--user-font-scale',
+    ) || '16px';
   const userFontScale = parseFloat(cssValue);
   return remValue * userFontScale;
 }
@@ -61,6 +76,16 @@ export interface DataGridColumn {
   // Button column properties for simplified syntax
   buttonText?: string;
   onClick?: (data: any) => void;
+  // Sorting options
+  sort?: 'asc' | 'desc';
+  sortable?: boolean;
+  comparator?: (
+    valueA: any,
+    valueB: any,
+    nodeA: any,
+    nodeB: any,
+    isDescending: boolean,
+  ) => number;
 }
 
 export interface IconData {
@@ -156,12 +181,10 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
             }}
             onMouseDown={handleMouseDown}
           >
-            <Icon
+            <BudgetIcon
               icon={data.icn ?? 'GripHorizontal'}
               color={iconColor}
-              backgroundColor={data.bg ?? 'transparent'}
-              border={!!data.icn}
-              useCssBorderColor={!!data.icn}
+              width={data.icn ? undefined : '1.2rem'}
             />
           </div>
         </>
@@ -193,23 +216,28 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const { dateFormat } = useDateFormatContext();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
+  const [isDraggingState, setIsDraggingState] = useState(false);
   const isDragging = useRef(false);
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
+  const prevFontSize = useRef<number>(fontSize);
 
   // Calculate scaled row height based on font size (3rem = 48px at 100%)
   const scaledRowHeight = rowHeight ?? getScaledPixels(3);
   const scaledIconWidth = getScaledPixels(3);
 
   // Field value formatter that uses the user's date format preference
-  const fieldFormatter = useCallback((params: ValueFormatterParams) => {
-    if (!params.value) return '';
-    if (params.value instanceof Date) {
-      return DateUtils.formatDateCompact(params.value, dateFormat);
-    }
-    return params.value;
-  }, [dateFormat]);
+  const fieldFormatter = useCallback(
+    (params: ValueFormatterParams) => {
+      if (!params.value) return '';
+      if (params.value instanceof Date) {
+        return DateUtils.formatDateCompact(params.value, dateFormat);
+      }
+      return params.value;
+    },
+    [dateFormat],
+  );
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -232,32 +260,34 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
   // Configure column definitions
   const columnDefs = useMemo<ColDef[]>(() => {
-    // Icon column configuration
-    const iconColumn: ColDef = {
-      headerName: '',
-      field: 'icon',
-      cellRenderer: IconCellRenderer,
-      // use custom logic, not this
-      rowDrag: false,
-      colSpan: (params) => (params.data?.header ? columns.length + 1 : 1),
-      width: scaledIconWidth,
-      minWidth: scaledIconWidth,
-      maxWidth: scaledIconWidth,
-      suppressSizeToFit: true,
-      suppressMovable: true,
-      lockPosition: true,
-      suppressNavigable: true,
-      cellClass: (params) => {
-        const classes = [];
-        if (params.data?.header) {
-          classes.push('header-cell');
-        } else {
-          classes.push('icon-cell');
-        }
-        if (disableDragging) classes.push('drag-disabled');
-        return classes;
-      },
-    };
+    // Icon column configuration - only include when dragging is enabled
+    const iconColumn: ColDef | null = disableDragging
+      ? null
+      : {
+          headerName: '',
+          field: 'icon',
+          cellRenderer: IconCellRenderer,
+          // use custom logic, not this
+          rowDrag: false,
+          colSpan: (params) => (params.data?.header ? columns.length + 1 : 1),
+          width: scaledIconWidth,
+          minWidth: scaledIconWidth,
+          maxWidth: scaledIconWidth,
+          suppressSizeToFit: true,
+          suppressMovable: true,
+          lockPosition: true,
+          suppressNavigable: true,
+          sortable: false,
+          cellClass: (params) => {
+            const classes = [];
+            if (params.data?.header) {
+              classes.push('header-cell');
+            } else {
+              classes.push('icon-cell');
+            }
+            return classes;
+          },
+        };
 
     // Data columns configuration
     const dataColumns: ColDef[] = columns.map((col) => {
@@ -265,7 +295,16 @@ export const DataGrid: React.FC<DataGridProps> = ({
       const isButtonColumn = 'buttonText' in col || 'onClick' in col;
 
       // Destructure to exclude custom properties that aren't valid ColDef properties
-      const { key, buttonText, onClick, align, ...validColDefProps } = col;
+      const {
+        key,
+        buttonText,
+        onClick,
+        align,
+        sort,
+        sortable,
+        comparator,
+        ...validColDefProps
+      } = col;
 
       return {
         // Use key as colId for consistent identification
@@ -296,6 +335,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         suppressSizeToFit: !!col.width,
         valueFormatter: col.valueFormatter || fieldFormatter,
         flex: col.flex,
+        // Sorting configuration
+        ...(sort && { sort }),
+        ...(sortable !== undefined && { sortable }),
+        ...(comparator && { comparator }),
         // Auto-configure button columns using the simplified syntax
         ...(isButtonColumn && {
           cellRenderer: ButtonCellRenderer,
@@ -341,19 +384,57 @@ export const DataGrid: React.FC<DataGridProps> = ({
           cellRenderer: AmountCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
+        ...(col.cellRenderer === 'CheckboxCellRenderer' && {
+          cellRenderer: CheckboxCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'LucideIconCellRenderer' && {
+          cellRenderer: LucideIconCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'SvgPreviewCellRenderer' && {
+          cellRenderer: SvgPreviewCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'EditableTextCellRenderer' && {
+          cellRenderer: EditableTextCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'PublishedCellRenderer' && {
+          cellRenderer: PublishedCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'DateTimeCellRenderer' && {
+          cellRenderer: DateTimeCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
       };
     });
 
-    return [iconColumn, ...dataColumns];
+    return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
   }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter]);
+
+  // Default comparator for case-insensitive string sorting
+  const defaultComparator = useCallback((valueA: any, valueB: any) => {
+    if (valueA === null && valueB === null) return 0;
+    if (valueA === null) return -1;
+    if (valueB === null) return 1;
+
+    if (typeof valueA === 'string' && typeof valueB === 'string') {
+      return valueA.toLowerCase().localeCompare(valueB.toLowerCase());
+    }
+
+    return valueA < valueB ? -1 : valueA > valueB ? 1 : 0;
+  }, []);
 
   // Default column configuration
   const defaultColDef = useMemo(
     () => ({
-      sortable: false,
+      sortable: true,
       resizable: true,
+      comparator: defaultComparator,
     }),
-    [],
+    [defaultComparator],
   );
 
   // Grid options configuration
@@ -403,6 +484,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         ? undefined
         : (event) => {
             isDragging.current = true;
+            setIsDraggingState(true);
             lastValidRowIndex.current = event.node.rowIndex;
           },
       // Track when drag enters a valid position
@@ -410,6 +492,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         ? undefined
         : (event: RowDragEnterEvent) => {
             isDragging.current = true;
+            setIsDraggingState(true);
             lastValidRowIndex.current = event.node.rowIndex;
             draggedData.current = event.node.data;
           },
@@ -418,6 +501,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         ? undefined
         : (event: RowDragEndEvent) => {
             isDragging.current = false;
+            setIsDraggingState(false);
             const toIndex = event.node.rowIndex;
             if (draggedData.current !== null && toIndex !== null) {
               onReorder?.(draggedData.current, toIndex);
@@ -435,9 +519,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
               draggedData.current !== null
             ) {
               isDragging.current = false;
+              setIsDraggingState(false);
               onReorder?.(draggedData.current, lastValidRowIndex.current);
               lastValidRowIndex.current = null;
               draggedData.current = null;
+            } else {
+              // Ensure dragging state is cleared even if no reorder happened
+              setIsDraggingState(false);
             }
           },
       onRowClicked: (event: RowClickedEvent) => {
@@ -526,13 +614,17 @@ export const DataGrid: React.FC<DataGridProps> = ({
           setTimeout(() => {
             try {
               // Only size columns if grid container has valid dimensions
-              const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
+              const gridElement = document.querySelector(
+                '.ag-root-wrapper',
+              ) as HTMLElement;
               if (gridElement && gridElement.offsetWidth > 0) {
                 params.api.sizeColumnsToFit();
               }
             } catch {
               // Silently fail if grid not ready yet
-              console.debug(`[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`);
+              console.debug(
+                `[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`,
+              );
             }
           }, 0);
         }
@@ -547,18 +639,26 @@ export const DataGrid: React.FC<DataGridProps> = ({
           existingCleanup?.();
         };
       } catch (error) {
-        console.error(`[DataGrid ${gridId}] Error loading column state:`, error);
+        console.error(
+          `[DataGrid ${gridId}] Error loading column state:`,
+          error,
+        );
         // Even if column state fails, size columns to fit
         // Use setTimeout to ensure grid is fully rendered with valid dimensions
         setTimeout(() => {
           try {
             // Only size columns if grid container has valid dimensions
-            const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
+            const gridElement = document.querySelector(
+              '.ag-root-wrapper',
+            ) as HTMLElement;
             if (gridElement && gridElement.offsetWidth > 0) {
               params.api.sizeColumnsToFit();
             }
           } catch (sizeError) {
-            console.error(`[DataGrid ${gridId}] Error sizing columns:`, sizeError);
+            console.error(
+              `[DataGrid ${gridId}] Error sizing columns:`,
+              sizeError,
+            );
           }
         }, 0);
       } finally {
@@ -625,11 +725,17 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Refresh grid when font size changes to recalculate row heights and column widths
   useEffect(() => {
     if (gridApi) {
+      const fontSizeChanged = prevFontSize.current !== fontSize;
+      prevFontSize.current = fontSize;
+
       // Update column definitions with new scaled widths
       gridApi.setGridOption('columnDefs', columnDefs);
 
-      // Force columns to apply the new widths by clearing any saved column state
-      gridApi.resetColumnState();
+      // Only reset column state if font size actually changed
+      // Otherwise we lose saved column widths/ordering when regular updates happen
+      if (fontSizeChanged) {
+        gridApi.resetColumnState();
+      }
 
       // Update grid properties for new row height
       gridApi.setGridOption('headerHeight', scaledRowHeight);
@@ -664,7 +770,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
   return (
     <div
-      className={`custom-grid-theme ${isDark ? 'dark-theme' : 'light-theme'} ${className}`}
+      className={`custom-grid-theme ${isDark ? 'dark-theme' : 'light-theme'} ${isDraggingState ? 'is-dragging' : ''} ${className}`}
       style={gridStyle}
       data-testid={dataTestId}
     >

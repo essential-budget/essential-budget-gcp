@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
 import {
   IonApp,
@@ -6,6 +6,7 @@ import {
   IonPage,
   IonContent,
   isPlatform,
+  useIonToast,
 } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -30,6 +31,7 @@ import { PlatformIconProvider } from '@/core/features/platform/contexts/Platform
 import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
+import { IconService } from '@/core/services/IconService';
 
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
 const BudgetTrackerLayout = lazy(
@@ -43,6 +45,30 @@ const UserSettingsPage = lazy(
 );
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
+const ThemesPage = lazy(() => import('@/features/theming/pages/ThemesPage'));
+const IconSetsPage = lazy(() => import('@/features/theming/pages/IconSetsPage'));
+const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
+import { AppHeaderProvider, useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import AppHeader from '@/core/components/AppHeader/AppHeader';
+
+/**
+ * Wrapper for standalone pages that need AppHeader (outside BudgetTrackerLayout)
+ */
+const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { config } = useAppHeaderConfig();
+  return (
+    <>
+      <AppHeader
+        onSearch={config.onSearch}
+        searchQuery={config.searchQuery}
+        filteredCount={config.filteredCount}
+        additionalToolbar={config.additionalToolbar}
+        subtitle={config.subtitle}
+      />
+      {children}
+    </>
+  );
+};
 // Receipt Scanner and Price Intelligence (ON HOLD)
 
 // const PriceInsightsPage = lazy(() => import('@/features/price-intelligence').then(m => ({ default: m.PriceInsightsPage })));
@@ -64,10 +90,16 @@ import '@ionic/react/css/display.css';
 import '@ionic/react/css/palettes/dark.class.css';
 /* Theme variables */
 import '../../../theme/variables.scss';
+import '../../../theme/global.scss';
 import { loadLocaleTranslations } from '../../../translations';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import { ThemeContext } from '@/core/contexts/ThemeContext';
+import {
+  ThemeContext,
+  useThemeApplication,
+  type CustomThemeState,
+} from '@/core/contexts/ThemeContext';
+import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import { startVersionChecking } from '@/core/utils/VersionUtils';
 import { ConnectionToast } from '../../components/ConnectionToast';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
@@ -168,6 +200,7 @@ const AppContent: React.FC = () => {
   const history = useHistory();
   const { user, loading } = useAuth();
   const { budgetTrackerService } = useApp();
+  const [presentToast] = useIonToast();
 
   // Initialize font size accessibility setting
   // This hook automatically applies the user's font size preference from settings
@@ -175,6 +208,23 @@ const AppContent: React.FC = () => {
 
   // Handle app lifecycle events (visibility, inactivity, online/offline)
   useAppLifecycle();
+
+  // Global rate limit toast handler
+  useEffect(() => {
+    const handleRateLimit = (event: CustomEvent<{ message: string }>) => {
+      presentToast({
+        message: event.detail.message,
+        duration: 5000,
+        color: 'warning',
+        position: 'top',
+      });
+    };
+
+    window.addEventListener('api:rate-limit', handleRateLimit as EventListener);
+    return () => {
+      window.removeEventListener('api:rate-limit', handleRateLimit as EventListener);
+    };
+  }, [presentToast]);
 
   // Connection toast state management
   const [showConnectionToast, setShowConnectionToast] = useState(false);
@@ -331,6 +381,51 @@ const AppContent: React.FC = () => {
               </Suspense>
             )}
           />
+          <PrivateRoute
+            exact
+            path={ROUTES.THEMES}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ThemesPage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.ICON_SETS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <IconSetsPage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.ICON_SET_DETAIL}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <IconsPage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
           {/* Receipt Scanner and Price Intelligence (ON HOLD) */}
           {/* <PrivateRoute
             exact
@@ -379,6 +474,35 @@ const App: React.FC = () => {
   // Initialize theme state with loading
   const [isDark, setIsDark] = useState<boolean | null>(null);
 
+  // Custom theme state for budget-specific themes
+  const [customTheme, setCustomTheme] = useState<CustomThemeState>({
+    themeId: null,
+    themeData: null,
+    isLoading: false,
+  });
+
+  // Apply custom theme to DOM when it changes
+  useThemeApplication(isDark ?? false, customTheme);
+
+  const applyCustomTheme = useCallback(
+    (themeId: string | null, themeData: ThemeData | null) => {
+      setCustomTheme({
+        themeId,
+        themeData,
+        isLoading: false,
+      });
+    },
+    [],
+  );
+
+  const clearCustomTheme = useCallback(() => {
+    setCustomTheme({
+      themeId: null,
+      themeData: null,
+      isLoading: false,
+    });
+  }, []);
+
   // Initialize theme on mount
   useEffect(() => {
     getInitialTheme().then(setIsDark);
@@ -426,6 +550,14 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // Initialize IconService singleton
+  useEffect(() => {
+    IconService.initialize();
+    return () => {
+      IconService.destroy();
+    };
+  }, []);
+
   // Enhanced toggle theme function with immediate status bar updates
   const toggleTheme = async () => {
     const newTheme = !isDark;
@@ -448,7 +580,15 @@ const App: React.FC = () => {
 
   return (
     <IonApp className={darkClasses.join(' ')}>
-      <ThemeContext.Provider value={{ isDark, toggleTheme }}>
+      <ThemeContext.Provider
+        value={{
+          isDark,
+          toggleTheme,
+          customTheme,
+          applyCustomTheme,
+          clearCustomTheme,
+        }}
+      >
         <DateFormatProvider>
           <PlatformIconProvider>
             <AuthProvider>

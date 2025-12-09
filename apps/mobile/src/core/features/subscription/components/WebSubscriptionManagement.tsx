@@ -269,8 +269,8 @@ export const WebSubscriptionManagement: React.FC = () => {
                 >
                   <IonText color="dark">
                     <p style={{ margin: 0, fontSize: '0.9rem' }}>
-                      <strong>Note:</strong> Subscriptions are not available
-                      during the beta period.
+                      <strong>Note:</strong> Premium subscriptions are coming
+                      soon.
                     </p>
                   </IonText>
                 </div>

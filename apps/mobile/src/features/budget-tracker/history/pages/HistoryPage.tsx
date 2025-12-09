@@ -59,6 +59,8 @@ const HistoryPage: React.FC = () => {
   const [hasMoreItems, setHasMoreItems] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredItems, setFilteredItems] = useState<HistoryItem[]>([]);
+  const [arePreferencesLoaded, setArePreferencesLoaded] = useState(false);
+  const [areColumnsLoaded, setAreColumnsLoaded] = useState(false);
 
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<HistoryItem | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
@@ -133,10 +135,11 @@ const HistoryPage: React.FC = () => {
   // Note: loadHistoryItems changes identity when selectedStatuses changes
   // Uses ref for searchQuery to avoid re-running on search changes (debounced search handles that)
   useEffect(() => {
+    if (!arePreferencesLoaded || !areColumnsLoaded) return;
     setIsLoading(true);
     setHasMoreItems(true);
     loadHistoryItems(searchQueryRef.current);
-  }, [loadHistoryItems]);
+  }, [loadHistoryItems, arePreferencesLoaded, areColumnsLoaded]);
 
   // Debounced server-side search
   const debouncedSearch = useMemo(() => {
@@ -147,10 +150,7 @@ const HistoryPage: React.FC = () => {
     }, 300);
   }, [loadHistoryItems]);
 
-  // Handle search query changes - trigger server-side search
-  useEffect(() => {
-    debouncedSearch(searchQuery);
-  }, [searchQuery, debouncedSearch]);
+
 
   // Load column preferences
   useEffect(() => {
@@ -169,6 +169,8 @@ const HistoryPage: React.FC = () => {
       } catch (error) {
         console.error('Error loading history column preferences:', error);
         setVisibleColumns(new Set(baseColumns.map((col) => col.key)));
+      } finally {
+        setAreColumnsLoaded(true);
       }
     };
     loadPreferences();
@@ -187,6 +189,8 @@ const HistoryPage: React.FC = () => {
         }
       } catch (error) {
         console.error('Error loading history status preference:', error);
+      } finally {
+        setArePreferencesLoaded(true);
       }
     };
     loadStatusPreference();
@@ -445,7 +449,8 @@ const HistoryPage: React.FC = () => {
 
   const handleSearch = useCallback((query: string) => {
     setSearchQuery(query);
-  }, []);
+    debouncedSearch(query);
+  }, [debouncedSearch]);
 
   const onGridReady = useCallback((params: GridReadyEvent) => {
     gridApiRef.current = params.api;
@@ -480,22 +485,21 @@ const HistoryPage: React.FC = () => {
             canUndo={canUndo}
           />
 
-          {/* Grid container - always mounted for performance */}
-          <div
-            className="grid-container"
-            style={{ display: hasData ? 'block' : 'none' }}
-          >
-            <HistoryItemsGrid
-              historyItems={filteredItems}
-              selectedHistoryItem={selectedHistoryItem || undefined}
-              onGridReady={onGridReady}
-              columns={activeColumns}
-              onRowSelect={handleRowSelect}
-              onRowDoubleClick={handleRowDoubleClick}
-              onLoadMore={loadMoreItems}
-              hasMoreItems={hasMoreItems}
-            />
-          </div>
+          {/* Grid container - mounted only when data exists to ensure correct transition */}
+          {hasData && (
+            <div className="grid-container">
+              <HistoryItemsGrid
+                historyItems={filteredItems}
+                selectedHistoryItem={selectedHistoryItem || undefined}
+                onGridReady={onGridReady}
+                columns={activeColumns}
+                onRowSelect={handleRowSelect}
+                onRowDoubleClick={handleRowDoubleClick}
+                onLoadMore={loadMoreItems}
+                hasMoreItems={hasMoreItems}
+              />
+            </div>
+          )}
 
           {/* Empty state message */}
           {isEmpty && (

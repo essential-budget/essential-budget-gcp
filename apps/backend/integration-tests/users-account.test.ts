@@ -561,7 +561,7 @@ describe('User Account Management', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/categories`,
         user: deleteUser,
-        body: { nm: 'Category To Delete', typ: 'E', icn: 'Wallet', clr: '#FF5733', bg: '#FFFFFF' },
+        body: { nm: 'Category To Delete', typ: 'E', icn: 'Wallet', clr: '#FF5733' },
       });
 
       // Create item (requires both act and cat)

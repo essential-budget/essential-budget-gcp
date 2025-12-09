@@ -19,7 +19,6 @@ interface DbCategory {
   description?: string | null;
   icon_name?: string | null;
   foreground_color?: string | null;
-  background_color?: string | null;
   sort_order: number;
   parent_id?: string | null;
   created_at: Date;
@@ -33,7 +32,6 @@ interface DbAccount {
   description?: string | null;
   balance: number;
   foreground_color?: string | null;
-  background_color?: string | null;
   icon_name?: string | null;
   sort_order: number;
   created_at: Date;
@@ -1361,6 +1359,7 @@ export class ItemRepository extends BaseRepository<Item> {
 
     // Transform schedules
     const schedules = item.schedules.map((schedule) => ({
+      id: schedule.id,
       amt: schedule.amount,
       rep: schedule.is_repeating,
       weekly: schedule.is_weekly,
@@ -1394,7 +1393,6 @@ export class ItemRepository extends BaseRepository<Item> {
       nm: item.category.name,
       icn: item.category.icon_name,
       clr: item.category.foreground_color,
-      bg: item.category.background_color,
       typ: item.category.type,
       sort: Number(item.category.sort_order),
       upd: item.category.updated_at.toISOString(),
@@ -1408,7 +1406,6 @@ export class ItemRepository extends BaseRepository<Item> {
       bal: item.account.balance,
       icn: item.account.icon_name,
       clr: item.account.foreground_color,
-      bg: item.account.background_color,
       sort: Number(item.account.sort_order),
       upd: item.account.updated_at.toISOString(),
     };
@@ -1461,7 +1458,6 @@ export class ItemRepository extends BaseRepository<Item> {
       category_name: string | null;
       category_type: string | null;
       foreground_color: string | null;
-      background_color: string | null;
       icon_name: string | null;
     }>
   > {
@@ -1480,7 +1476,6 @@ export class ItemRepository extends BaseRepository<Item> {
         cat.name as category_name,
         cat.type as category_type,
         cat.foreground_color,
-        cat.background_color,
         cat.icon_name
       FROM items i
       LEFT JOIN accounts a ON i.account_id = a.id

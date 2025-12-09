@@ -5,6 +5,8 @@
  */
 
 import { sql } from '../db/config';
+import { redisService } from '../services/redis';
+import { createAiQuotaChangeEvent } from '../types/events';
 import type {
   AIUsageRow,
   AIUsageStatsRow,
@@ -13,11 +15,14 @@ import type {
   AIUsageByModelRow
 } from './ai-usage.types';
 
+export type UsageType = 'text' | 'image';
+
 export interface AIUsageEntry {
   id?: string;
   userId: string;
   endpoint: string;
   model: string;
+  usageType?: UsageType;
   reasoningLevel?: 'minimal' | 'low' | 'medium' | 'high';
   promptTokens: number;
   completionTokens: number;
@@ -26,6 +31,8 @@ export interface AIUsageEntry {
   promptCostCents: number;
   completionCostCents: number;
   totalCostCents: number;
+  // Image generation fields
+  imageCount?: number;
   // Context caching fields
   cacheHit?: boolean;
   cachedTokens?: number;
@@ -39,6 +46,18 @@ export interface AIUsageEntry {
   createdAt?: Date;
 }
 
+export interface ImageUsageEntry {
+  userId: string;
+  endpoint: string;
+  model: string;
+  imageCount: number;
+  costCents: number;
+  responseTimeMs: number;
+  correlationId?: string;
+  error?: string;
+  metadata?: Record<string, unknown>;
+}
+
 export interface UserMonthlyUsage {
   totalTokens: number;
   promptTokens: number;
@@ -47,12 +66,26 @@ export interface UserMonthlyUsage {
   totalCostCents: number;
   promptCostCents: number;
   completionCostCents: number;
+  textCostCents: number;
+  imageCostCents: number;
+  imageCount: number;
   lastRequestAt?: Date;
+}
+
+export interface MonthlyBudgetCheck {
+  allowed: boolean;
+  usedCents: number;
+  limitCents: number;
+  remainingCents: number;
+  textCostCents: number;
+  imageCostCents: number;
+  requestCount: number;
+  imageCount: number;
 }
 
 export class AIUsageRepository {
   /**
-   * Record AI usage for a user
+   * Record AI text generation usage for a user
    */
   async recordUsage(usage: AIUsageEntry): Promise<void> {
     try {
@@ -61,6 +94,7 @@ export class AIUsageRepository {
           user_id,
           endpoint,
           model,
+          usage_type,
           reasoning_level,
           prompt_tokens,
           completion_tokens,
@@ -69,6 +103,7 @@ export class AIUsageRepository {
           prompt_cost_cents,
           completion_cost_cents,
           total_cost_cents,
+          image_count,
           cache_hit,
           cached_tokens,
           cache_name,
@@ -81,6 +116,7 @@ export class AIUsageRepository {
           ${usage.userId}::UUID,
           ${usage.endpoint},
           ${usage.model},
+          ${usage.usageType || 'text'},
           ${usage.reasoningLevel || null},
           ${usage.promptTokens},
           ${usage.completionTokens},
@@ -89,6 +125,7 @@ export class AIUsageRepository {
           ${usage.promptCostCents},
           ${usage.completionCostCents},
           ${usage.totalCostCents},
+          ${usage.imageCount || 0},
           ${usage.cacheHit || false},
           ${usage.cachedTokens || 0},
           ${usage.cacheName || null},
@@ -110,6 +147,154 @@ export class AIUsageRepository {
   }
 
   /**
+   * Record AI image generation usage for a user
+   */
+  async recordImageUsage(usage: ImageUsageEntry): Promise<void> {
+    try {
+      await sql`
+        INSERT INTO ai_usage (
+          user_id,
+          endpoint,
+          model,
+          usage_type,
+          prompt_tokens,
+          completion_tokens,
+          total_tokens,
+          response_time_ms,
+          prompt_cost_cents,
+          completion_cost_cents,
+          total_cost_cents,
+          image_count,
+          correlation_id,
+          error,
+          metadata
+        ) VALUES (
+          ${usage.userId}::UUID,
+          ${usage.endpoint},
+          ${usage.model},
+          'image',
+          0,
+          0,
+          0,
+          ${usage.responseTimeMs},
+          0,
+          0,
+          ${usage.costCents},
+          ${usage.imageCount},
+          ${usage.correlationId || null},
+          ${usage.error || null},
+          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB
+        )
+      `;
+
+      const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
+      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded IMAGE: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model} - ${usage.imageCount} image(s) (${formatCost(usage.costCents)})`);
+    } catch (error) {
+      console.error('[AI Usage] Failed to record image usage:', error);
+      // Don't throw - we don't want to break the AI request if logging fails
+    }
+  }
+
+  /**
+   * Record AI image generation usage and broadcast SSE event with updated quota
+   * This enables real-time quota sync across multiple browser sessions
+   *
+   * @param usage - Image usage entry (userId is PostgreSQL UUID)
+   * @param limitCents - Monthly budget limit in cents
+   * @param firebaseUid - Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+   */
+  async recordImageUsageWithQuotaEvent(
+    usage: ImageUsageEntry,
+    limitCents: number,
+    firebaseUid: string,
+  ): Promise<void> {
+    // Record the usage first
+    await this.recordImageUsage(usage);
+
+    // Fetch updated quota and broadcast SSE event
+    try {
+      const budget = await this.checkMonthlyBudget(usage.userId, limitCents);
+      const percentUsed = Math.ceil((budget.usedCents / budget.limitCents) * 100);
+
+      // Use Firebase UID for event routing (SSE connections are keyed by Firebase UID)
+      const event = createAiQuotaChangeEvent(
+        firebaseUid,
+        {
+          percentUsed,
+          usedCents: budget.usedCents,
+          limitCents: budget.limitCents,
+          remainingCents: budget.remainingCents,
+        },
+        usage.correlationId,
+      );
+
+      await redisService.publish('data-changes', event);
+      console.log(`[AI Usage] Published ai-quota SSE event for firebaseUid=${firebaseUid}, percentUsed=${percentUsed}%`);
+    } catch (error) {
+      console.error('[AI Usage] Failed to publish quota SSE event:', error);
+      // Don't throw - SSE notification is best-effort
+    }
+  }
+
+  /**
+   * Check if user is within monthly AI budget
+   */
+  async checkMonthlyBudget(userId: string, limitCents: number): Promise<MonthlyBudgetCheck> {
+    try {
+      const result = await sql<Array<{
+        allowed: boolean;
+        used_cents: string;
+        limit_cents: string;
+        remaining_cents: string;
+        text_cost_cents: string;
+        image_cost_cents: string;
+        request_count: string;
+        image_count: string;
+      }>>`
+        SELECT * FROM fn_check_monthly_ai_budget(${userId}::UUID, ${limitCents})
+      `;
+
+      if (result.length === 0) {
+        return {
+          allowed: true,
+          usedCents: 0,
+          limitCents,
+          remainingCents: limitCents,
+          textCostCents: 0,
+          imageCostCents: 0,
+          requestCount: 0,
+          imageCount: 0,
+        };
+      }
+
+      const row = result[0];
+      return {
+        allowed: row.allowed,
+        usedCents: parseFloat(row.used_cents),
+        limitCents: parseFloat(row.limit_cents),
+        remainingCents: parseFloat(row.remaining_cents),
+        textCostCents: parseFloat(row.text_cost_cents),
+        imageCostCents: parseFloat(row.image_cost_cents),
+        requestCount: parseInt(row.request_count),
+        imageCount: parseInt(row.image_count),
+      };
+    } catch (error) {
+      console.error('[AI Usage] Failed to check monthly budget:', error);
+      // On error, allow the request but log the issue
+      return {
+        allowed: true,
+        usedCents: 0,
+        limitCents,
+        remainingCents: limitCents,
+        textCostCents: 0,
+        imageCostCents: 0,
+        requestCount: 0,
+        imageCount: 0,
+      };
+    }
+  }
+
+  /**
    * Get current month's usage for a user
    */
   async getUserMonthlyUsage(userId: string): Promise<UserMonthlyUsage> {
@@ -126,6 +311,9 @@ export class AIUsageRepository {
         COALESCE(SUM(total_cost_cents), 0)::TEXT AS total_cost_cents,
         COALESCE(SUM(prompt_cost_cents), 0)::TEXT AS prompt_cost_cents,
         COALESCE(SUM(completion_cost_cents), 0)::TEXT AS completion_cost_cents,
+        COALESCE(SUM(total_cost_cents) FILTER (WHERE usage_type = 'text'), 0)::TEXT AS text_cost_cents,
+        COALESCE(SUM(total_cost_cents) FILTER (WHERE usage_type = 'image'), 0)::TEXT AS image_cost_cents,
+        COALESCE(SUM(image_count), 0)::TEXT AS image_count,
         MAX(created_at) AS last_request_at
       FROM ai_usage
       WHERE user_id = ${userId}::UUID
@@ -141,6 +329,9 @@ export class AIUsageRepository {
       totalCostCents: parseInt(row?.total_cost_cents || '0'),
       promptCostCents: parseInt(row?.prompt_cost_cents || '0'),
       completionCostCents: parseInt(row?.completion_cost_cents || '0'),
+      textCostCents: parseInt(row?.text_cost_cents || '0'),
+      imageCostCents: parseInt(row?.image_cost_cents || '0'),
+      imageCount: parseInt(row?.image_count || '0'),
       lastRequestAt: row?.last_request_at || undefined,
     };
   }

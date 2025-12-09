@@ -14,3 +14,5 @@ export * from './ai.schema';
 export * from './transaction.schema';
 export * from './budget-sharing.schema';
 export * from './transaction-matching.schema';
+export * from './theme.schema';
+export * from './icon-set.schema';

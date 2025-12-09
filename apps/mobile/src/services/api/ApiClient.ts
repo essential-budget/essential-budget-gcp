@@ -40,6 +40,17 @@ export class SanitizedApiError extends Error {
 }
 
 /**
+ * Dispatch a global event for rate limit errors
+ * This allows the App component to show a toast notification
+ */
+function dispatchRateLimitEvent(message: string): void {
+  window.dispatchEvent(
+    new CustomEvent('api:rate-limit', { detail: { message } })
+  );
+}
+
+
+/**
  * HTTP client for authenticated API requests
  */
 export class ApiClient {
@@ -112,19 +123,20 @@ export class ApiClient {
       if (!response.ok) {
         const errorText = await response.text();
 
+        // Try to parse error response as JSON for better error messages
+        let errorData: unknown = errorText;
+        try {
+          errorData = JSON.parse(errorText);
+        } catch {
+          // Keep as raw text if not valid JSON
+        }
+
         // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
-        if (response.status === 401) {
-          try {
-            const errorData = JSON.parse(errorText);
-            if (
-              errorData.code === 'AUTH_INVALID' ||
-              errorData.code === 'AUTH_REQUIRED'
-            ) {
-              await AuthService.logout();
-              throw new Error('Session expired');
-            }
-          } catch {
-            // If JSON parse fails, continue with normal error handling
+        if (response.status === 401 && typeof errorData === 'object' && errorData !== null) {
+          const authError = errorData as { code?: string };
+          if (authError.code === 'AUTH_INVALID' || authError.code === 'AUTH_REQUIRED') {
+            await AuthService.logout();
+            throw new Error('Session expired');
           }
         }
 
@@ -135,9 +147,14 @@ export class ApiClient {
         const sanitized = this.errorHandler.sanitize({
           response: {
             status: response.status,
-            data: errorText,
+            data: errorData,
           },
         });
+
+        // Dispatch global event for rate limit errors so UI can show toast
+        if (response.status === 429) {
+          dispatchRateLimitEvent(sanitized.message);
+        }
 
         throw new SanitizedApiError(sanitized.message, sanitized.code);
       }
@@ -156,10 +173,9 @@ export class ApiClient {
       // Check if this is likely a rate limit error masked as CORS
       if (this.isLikelyRateLimit(error)) {
         this.recordRequestFailure('Rate limit (detected)');
-        throw new SanitizedApiError(
-          'Too many requests. Please wait a moment and try again.',
-          'RATE_LIMITED',
-        );
+        const message = 'Too many requests. Please wait a moment and try again.';
+        dispatchRateLimitEvent(message);
+        throw new SanitizedApiError(message, 'RATE_LIMITED');
       }
 
       // Record failure

@@ -29,7 +29,6 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     null,
   );
   const [categories, setCategories] = useState<Category[] | null>(null);
-  const [isReordering, setIsReordering] = useState(false);
   const toolbarRef = useRef<CategoriesToolbarRef>(null);
 
   useEffect(() => {
@@ -100,7 +99,6 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       collapsed: false,
       icon: c.icn,
       iconColor: c.clr,
-      iconBackgroundColor: c.bg,
       children: c.children?.map((child) => mapCategory(child)) ?? [],
     };
   }, []);
@@ -121,7 +119,6 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     _overId: string | null,
     items: TreeItem[],
   ) => {
-    setIsReordering(true);
     try {
       // Extract the IDs at the target level from the already-sorted tree
       const getOrderedIds = (
@@ -227,8 +224,6 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       console.error('Error updating categories:', error);
       // Re-throw so SortableTree can revert optimistic update
       throw error;
-    } finally {
-      setIsReordering(false);
     }
   };
 
@@ -281,7 +276,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
               maxLevel={MAX_CATEGORY_LEVEL}
               maxLevelMessage="Only two category levels are supported."
               onDrop={
-                canEdit && !isReordering
+                canEdit
                   ? (activeId, parentId, overId, items) =>
                       handleDrop(activeId, parentId, overId, items)
                   : undefined

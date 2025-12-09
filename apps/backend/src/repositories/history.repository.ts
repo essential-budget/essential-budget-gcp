@@ -63,7 +63,6 @@ interface SearchHistoryRow {
   category_type: string;
   category_name: string;
   foreground_color: string | null;
-  background_color: string | null;
   icon_name: string | null;
   item_hash: string | null;
   account_hash: string | null;
@@ -101,7 +100,6 @@ interface HistoryRow {
   catTyp: string;
   catNm: string;
   clr: string | null;
-  bg: string | null;
   icn: string | null;
   itmHash: string | null;
   actHash: string | null;
@@ -234,7 +232,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_type as "catTyp",
         h.category_name as "catNm",
         h.foreground_color as clr,
-        h.background_color as bg,
         h.icon_name as icn,
         h.item_hash as "itmHash",
         h.account_hash as "actHash",
@@ -412,7 +409,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catTyp: h.category_type,
         catNm: h.category_name,
         ...(h.foreground_color && { clr: h.foreground_color }),
-        ...(h.background_color && { bg: h.background_color }),
         ...(h.icon_name && { icn: h.icon_name }),
         ...(h.item_hash && { itmHash: h.item_hash }),
         ...(h.account_hash && { actHash: h.account_hash }),
@@ -520,7 +516,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catTyp: h.catTyp,
         catNm: h.catNm,
         ...(h.clr && { clr: h.clr }),
-        ...(h.bg && { bg: h.bg }),
         ...(h.icn && { icn: h.icn }),
         ...(h.itmHash && { itmHash: h.itmHash }),
         ...(h.actHash && { actHash: h.actHash }),
@@ -627,7 +622,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       `;
 
       const [category] = await this.sqlClient`
-        SELECT id, name, type, foreground_color, background_color, icon_name
+        SELECT id, name, type, foreground_color, icon_name
         FROM categories WHERE id = ${change?.cat || item.cat || null} AND budget_id = ${budgetId}
       `;
 
@@ -725,7 +720,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           category_type,
           category_name,
           foreground_color,
-          background_color,
           icon_name,
           item_hash,
           change_id,
@@ -749,7 +743,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.type || null},
           ${category?.name || null},
           ${category?.foreground_color || null},
-          ${category?.background_color || null},
           ${category?.icon_name || null},
           ${itmHash || null},
           ${changeId},
@@ -941,7 +934,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_name as "catNm",
           h.item_hash as "itmHash",
           c.foreground_color as clr,
-          c.background_color as bg,
           c.icon_name as icn,
           h.created_at
         FROM history h
@@ -970,7 +962,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Icon fields for frontend rendering
         ...(historyRecord.icn && { icn: historyRecord.icn }),
         ...(historyRecord.clr && { clr: historyRecord.clr }),
-        ...(historyRecord.bg && { bg: historyRecord.bg }),
         upd: (historyRecord as { created_at: Date }).created_at.toISOString(),
       } : null;
 

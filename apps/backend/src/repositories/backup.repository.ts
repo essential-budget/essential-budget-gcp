@@ -214,7 +214,6 @@ export class BackupRepository extends BaseRepository<unknown> {
         des: a.description || '',
         bal: a.balance,
         clr: a.foreground_color || '',
-        bg: a.background_color || '',
         icn: a.icon_name || '',
       })),
       categories: categories.map((c) => {
@@ -234,7 +233,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           nm: c.name,
           icn: c.icon_name || '',
           clr: c.foreground_color || '',
-          bg: c.background_color || '',
           des: c.description ?? undefined,
           par: parentName,
         };
@@ -334,7 +332,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           des: accountData.des || '',
           bal: accountData.bal || 0,
           clr: accountData.clr || '',
-          bg: accountData.bg || '',
           icn: accountData.icn || '',
           sort: 100 + i,
         });
@@ -369,7 +366,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           des: catData.des || '',
           icn: catData.icn || '',
           clr: catData.clr || '',
-          bg: catData.bg || '',
           sort: 100 + i,
         });
 
@@ -413,7 +409,6 @@ export class BackupRepository extends BaseRepository<unknown> {
             des: 'Auto-created from item',
             bal: 0,
             clr: '',
-            bg: '',
             icn: 'wallet-outline',
             sort: 100 + Object.keys(accountIdMap).length,
           });
@@ -440,7 +435,6 @@ export class BackupRepository extends BaseRepository<unknown> {
             des: 'Auto-created from item',
             icn: isIncome ? 'cash-outline' : 'cart-outline',
             clr: '',
-            bg: '',
             sort: 100 + Object.keys(categoryIdMap).length,
           });
 

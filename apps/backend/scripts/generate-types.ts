@@ -107,7 +107,8 @@ async function generateTypesWithPgToTs() {
     const { stdout, stderr } = await execAsync(`
       pg-to-ts generate \
         -c "${databaseUrl}" \
-        -o ./src/db/types.generated.ts
+        -o ./src/db/types.generated.ts \
+        --type-map '{"tsvector": "string"}'
     `);
 
     if (stderr) {

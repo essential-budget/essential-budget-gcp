@@ -37,7 +37,7 @@ import { SortableTreeItem } from '.';
 import { useIonToast } from '@ionic/react';
 import './SortableTree.scss';
 import { useTheme } from '@/core/contexts/ThemeContext';
-import { Icon } from '../Icon';
+import { BudgetIcon } from '../BudgetIcon';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 const measuring = {
@@ -90,7 +90,9 @@ export function SortableTree({
   const [collapsedItems, setCollapsedItems] = useState<Record<string, boolean>>(
     {},
   );
-  const [optimisticItems, setOptimisticItems] = useState<TreeItem[] | null>(null);
+  const [optimisticItems, setOptimisticItems] = useState<TreeItem[] | null>(
+    null,
+  );
   const [isReady, setIsReady] = useState(false);
 
   const { isDark } = useTheme();
@@ -159,20 +161,24 @@ export function SortableTree({
   // Disable sensors when onDrop is not provided (read-only mode)
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: onDrop ? {
-        distance: 8,
-      } : {
-        distance: 999999, // Effectively disable by requiring impossible drag distance
-      },
+      activationConstraint: onDrop
+        ? {
+            distance: 8,
+          }
+        : {
+            distance: 999999, // Effectively disable by requiring impossible drag distance
+          },
     }),
     useSensor(TouchSensor, {
-      activationConstraint: onDrop ? {
-        delay: 150,
-        tolerance: 5,
-      } : {
-        delay: 999999, // Effectively disable
-        tolerance: 0,
-      },
+      activationConstraint: onDrop
+        ? {
+            delay: 150,
+            tolerance: 5,
+          }
+        : {
+            delay: 999999, // Effectively disable
+            tolerance: 0,
+          },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: onDrop ? coordinateGetter : () => ({ x: 0, y: 0 }), // Disable keyboard dragging
@@ -229,7 +235,7 @@ export function SortableTree({
         className={`sortable-tree-wrapper ${isDark ? 'dark-theme' : 'light-theme'}`}
         style={{
           opacity: isReady ? 1 : 0,
-          transition: 'opacity 0.5s ease-in'
+          transition: 'opacity 0.5s ease-in',
         }}
       >
         <div className="sortable-tree-header">
@@ -248,10 +254,10 @@ export function SortableTree({
               depth,
               icon,
               iconColor,
-              iconBackgroundColor,
+              // iconBackgroundColor,
             }) => {
               // Check if this has any icon styling (not default/undefined)
-              const hasIconStyling = icon && icon !== 'GripHorizontal';
+              // const hasIconStyling = icon && icon !== 'GripHorizontal';
 
               return (
                 <SortableTreeItem
@@ -269,17 +275,22 @@ export function SortableTree({
                   }
                   onRemove={removable ? () => handleRemove(id) : undefined}
                   onSelect={() => handleSelect(id)}
-                  onDoubleClick={onDoubleClick ? () => onDoubleClick(id) : undefined}
+                  onDoubleClick={
+                    onDoubleClick ? () => onDoubleClick(id) : undefined
+                  }
                   selected={id === selectedId}
                   disableDragging={!onDrop}
                   grabHandle={
-                    <span style={{ display: 'inline-flex', alignItems: 'center', opacity: !onDrop ? 0.5 : 1 }}>
-                      <Icon
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        opacity: !onDrop ? 0.5 : 1,
+                      }}
+                    >
+                      <BudgetIcon
                         icon={icon as BudgetingIcons}
                         color={iconColor}
-                        backgroundColor={iconBackgroundColor}
-                        border={hasIconStyling || undefined}
-                        useCssBorderColor={hasIconStyling || undefined}
                       />
                     </span>
                   }
@@ -360,7 +371,8 @@ export function SortableTree({
       projected.parentId !== activeItem.parentId
     ) {
       presentToast({
-        message: 'Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.',
+        message:
+          'Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.',
         duration: 3000,
         position: 'bottom',
         color: 'warning',
@@ -403,9 +415,16 @@ export function SortableTree({
         );
 
         // If onDrop returns a promise, wait for it and revert on error
-        if (dropResult && typeof dropResult === 'object' && 'catch' in dropResult) {
+        if (
+          dropResult &&
+          typeof dropResult === 'object' &&
+          'catch' in dropResult
+        ) {
           (dropResult as Promise<void>).catch((error: Error) => {
-            console.error('[SortableTree] Drop failed, reverting optimistic update:', error);
+            console.error(
+              '[SortableTree] Drop failed, reverting optimistic update:',
+              error,
+            );
             setOptimisticItems(null);
             presentToast({
               message: error.message || 'Failed to update category',
@@ -428,7 +447,7 @@ export function SortableTree({
     setActiveId(null);
     setOffsetLeft(0);
     setCurrentPosition(null);
-    
+
     // Restore body styles
     document.body.style.setProperty('cursor', '');
     document.body.style.overflow = '';

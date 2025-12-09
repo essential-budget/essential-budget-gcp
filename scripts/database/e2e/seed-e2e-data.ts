@@ -182,14 +182,13 @@ async function seedE2EData() {
     console.log('Creating accounts...');
 
     const [checkingAccount] = await sql`
-      INSERT INTO accounts (id, budget_id, name, description, balance, foreground_color, background_color, icon_name, sort_order)
+      INSERT INTO accounts (id, budget_id, name, description, balance, foreground_color, icon_name, sort_order)
       VALUES (
         'a0000000-0000-0000-0000-000000000001'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'Checking',
         'Primary checking account',
         500000,
-        '#FFFFFF',
         '#3880ff',
         'card',
         1
@@ -199,14 +198,13 @@ async function seedE2EData() {
     `;
 
     const [savingsAccount] = await sql`
-      INSERT INTO accounts (id, budget_id, name, description, balance, foreground_color, background_color, icon_name, sort_order)
+      INSERT INTO accounts (id, budget_id, name, description, balance, foreground_color, icon_name, sort_order)
       VALUES (
         'a0000000-0000-0000-0000-000000000002'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'Savings',
         'High-yield savings account',
         1000000,
-        '#FFFFFF',
         '#2dd36f',
         'cash',
         2
@@ -223,14 +221,13 @@ async function seedE2EData() {
 
     // Parent categories
     const [incomeCategory] = await sql`
-      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000001'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'I',
         'Income',
         'trending-up',
-        '#FFFFFF',
         '#2dd36f',
         1
       )
@@ -239,14 +236,13 @@ async function seedE2EData() {
     `;
 
     const [expenseCategory] = await sql`
-      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000002'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'E',
         'Expenses',
         'cart',
-        '#FFFFFF',
         '#eb445a',
         2
       )
@@ -255,14 +251,13 @@ async function seedE2EData() {
     `;
 
     const [transferCategory] = await sql`
-      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000003'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'T',
         'Transfers',
         'swap-horizontal',
-        '#FFFFFF',
         '#3880ff',
         3
       )
@@ -272,7 +267,7 @@ async function seedE2EData() {
 
     // Child categories
     const [salaryCategory] = await sql`
-      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000011'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -280,7 +275,6 @@ async function seedE2EData() {
         'Salary',
         ${incomeCategory.id},
         'briefcase',
-        '#FFFFFF',
         '#3CB371',
         1
       )
@@ -289,7 +283,7 @@ async function seedE2EData() {
     `;
 
     const [housingCategory] = await sql`
-      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000021'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -297,7 +291,6 @@ async function seedE2EData() {
         'Housing',
         ${expenseCategory.id},
         'home',
-        '#FFFFFF',
         '#006994',
         1
       )
@@ -306,7 +299,7 @@ async function seedE2EData() {
     `;
 
     const [groceriesCategory] = await sql`
-      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000022'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -314,7 +307,6 @@ async function seedE2EData() {
         'Groceries',
         ${expenseCategory.id},
         'basket',
-        '#FFFFFF',
         '#191970',
         2
       )
@@ -499,7 +491,7 @@ async function seedE2EData() {
       INSERT INTO history (
         budget_id, item_id, position, status, due_date, name, description, amount, budgeted_amount,
         account_id, account_name, category_id, category_type, category_name,
-        foreground_color, background_color, icon_name, search_text
+        foreground_color, icon_name, search_text
       )
       VALUES (
         ${TEST_BUDGET_ID}::uuid,
@@ -516,7 +508,6 @@ async function seedE2EData() {
         ${salaryCategory.id},
         'I',
         'Salary',
-        '#FFFFFF',
         '#3CB371',
         'briefcase',
         'Paycheck Bi-weekly salary deposit Salary Checking $3,245.00 Sep 15, 2025 Resolved'
@@ -528,7 +519,7 @@ async function seedE2EData() {
       INSERT INTO history (
         budget_id, item_id, position, status, due_date, name, description, amount, budgeted_amount,
         account_id, account_name, category_id, category_type, category_name,
-        foreground_color, background_color, icon_name, search_text
+        foreground_color, icon_name, search_text
       )
       VALUES (
         ${TEST_BUDGET_ID}::uuid,
@@ -545,7 +536,6 @@ async function seedE2EData() {
         ${housingCategory.id},
         'E',
         'Housing',
-        '#FFFFFF',
         '#006994',
         'home',
         'Rent Monthly apartment rent Housing Checking $1,500.00 Sep 01, 2025 Resolved'
@@ -559,13 +549,12 @@ async function seedE2EData() {
     console.log('Creating stranger budget data...');
 
     await sql`
-      INSERT INTO accounts (id, budget_id, name, balance, foreground_color, background_color, icon_name, sort_order)
+      INSERT INTO accounts (id, budget_id, name, balance, foreground_color, icon_name, sort_order)
       VALUES (
         'a0000000-0000-0000-0000-000000000099'::uuid,
         ${STRANGER_BUDGET_ID}::uuid,
         'Stranger Checking',
         250000,
-        '#FFFFFF',
         '#ff6b6b',
         'card',
         1
@@ -574,14 +563,13 @@ async function seedE2EData() {
     `;
 
     await sql`
-      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, sort_order)
       VALUES (
         'c0000000-0000-0000-0000-000000000099'::uuid,
         ${STRANGER_BUDGET_ID}::uuid,
         'E',
         'Stranger Expenses',
         'cart',
-        '#FFFFFF',
         '#ff6b6b',
         1
       )

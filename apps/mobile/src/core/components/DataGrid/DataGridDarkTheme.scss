@@ -19,14 +19,26 @@
       background-color: transparent;
     }
 
-    &:hover {
+    &:hover:not(.ag-row-dragging) {
       background-color: $very-light-gold;
-      color: var(--ion-background-color);
+      color: #333;
+      --current-border-color: #333;
+
+      // Force SVG colors for icons using currentColor
+      svg {
+        color: #333 !important;
+      }
     }
 
     &.ag-row-selected {
       background-color: $medium-gold;
-      color: black; // var(--ion-background-color);
+      color: #333;
+      --current-border-color: #333;
+
+      // Force SVG colors for icons using currentColor
+      svg {
+        color: #333 !important;
+      }
     }
 
     // Column Headers

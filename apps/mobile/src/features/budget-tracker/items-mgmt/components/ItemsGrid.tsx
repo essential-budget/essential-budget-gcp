@@ -80,7 +80,6 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
         // Icons come from the category (safe to access after filter)
         icn: item.category.icn,
         clr: item.category.clr,
-        bg: item.category.bg,
       }));
   }, [items]);
 

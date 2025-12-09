@@ -78,7 +78,6 @@ describe('Transfer Items', () => {
         typ: 'T',
         des: 'Money transfers between accounts',
         clr: 'white',
-        bg: 'blue',
       },
       testName: 'create-transfer-category',
     });

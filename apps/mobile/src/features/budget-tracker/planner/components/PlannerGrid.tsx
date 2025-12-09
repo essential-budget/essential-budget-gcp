@@ -29,6 +29,12 @@ export const getColumns = (
 ): DataGridColumn[] => {
   const baseColumns: DataGridColumn[] = [
     {
+      key: 'catNm',
+      field: 'item.category.nm',
+      headerName: 'Category',
+      width: 150,
+    },
+    {
       key: 'nm',
       field: 'displayName',
       headerName: 'Name',
@@ -42,13 +48,11 @@ export const getColumns = (
       headerName: 'Type',
       width: 100,
       valueFormatter: (params: { value: string }) =>
-        params.value === 'I' ? 'Income' : params.value === 'T' ? 'Transfer' : 'Expense',
-    },
-    {
-      key: 'catNm',
-      field: 'item.category.nm',
-      headerName: 'Category',
-      width: 150,
+        params.value === 'I'
+          ? 'Income'
+          : params.value === 'T'
+            ? 'Transfer'
+            : 'Expense',
     },
     {
       key: 'actNm',
@@ -324,7 +328,6 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         // Icons come from the category (use optional chaining to prevent crashes)
         icn: event.item.category?.icn || 'FolderKanban',
         clr: event.item.category?.clr || 'white',
-        bg: event.item.category?.bg || 'navy',
         category: {
           nm: event.item.category?.nm || 'Uncategorized',
           typ: event.item.category?.typ,

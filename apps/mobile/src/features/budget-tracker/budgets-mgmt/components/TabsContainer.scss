@@ -27,3 +27,7 @@ ion-router-outlet {
   height: 100%;
   overflow: hidden;
 }
+
+ion-router-outlet > .ion-page {
+  animation: fadeIn 0.2s ease-in-out;
+}

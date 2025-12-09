@@ -36,6 +36,9 @@ export interface AIUsageMonthlyRow {
   total_cost_cents: string | null;
   prompt_cost_cents: string | null;
   completion_cost_cents: string | null;
+  text_cost_cents: string | null;
+  image_cost_cents: string | null;
+  image_count: string | null;
   last_request_at: Date | null;
 }
 

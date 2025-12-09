@@ -1,0 +1,159 @@
+import React, { useMemo, useRef } from 'react';
+import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
+import type { IconRowData } from '../utils/icon-row-utils';
+
+interface IconsGridProps {
+  icons: IconRowData[];
+  selectedIcon: IconRowData | null;
+  selectedKeys: Set<string>;
+  generatingKeys: Set<string>;
+  onRowClick: (icon: IconRowData) => void;
+  onRowDoubleClick: (icon: IconRowData) => void;
+  onToggleSelect: (key: string, checked: boolean) => void;
+  onGenerateIcon: (icon: IconRowData) => void;
+}
+
+const IconsGrid: React.FC<IconsGridProps> = ({
+  icons,
+  selectedIcon,
+  selectedKeys,
+  generatingKeys,
+  onRowClick,
+  onRowDoubleClick,
+  onToggleSelect,
+  onGenerateIcon,
+}) => {
+  // Use refs for dynamic values to keep column definitions stable
+  // This prevents AG Grid from recreating columns on every state change
+  const selectedKeysRef = useRef(selectedKeys);
+  const generatingKeysRef = useRef(generatingKeys);
+  const onToggleSelectRef = useRef(onToggleSelect);
+  const onGenerateIconRef = useRef(onGenerateIcon);
+
+  // Keep refs up to date
+  selectedKeysRef.current = selectedKeys;
+  generatingKeysRef.current = generatingKeys;
+  onToggleSelectRef.current = onToggleSelect;
+  onGenerateIconRef.current = onGenerateIcon;
+
+  const columns: DataGridColumn[] = useMemo(
+    () => [
+      {
+        key: 'checkbox',
+        headerName: '',
+        width: 50,
+        sortable: false,
+        cellRenderer: 'CheckboxCellRenderer',
+        cellRendererParams: {
+          onCheckChange: (data: IconRowData, checked: boolean) =>
+            onToggleSelectRef.current(data.key, checked),
+          isChecked: (data: IconRowData) => selectedKeysRef.current.has(data.key),
+        },
+      },
+      {
+        key: 'lucideIcon',
+        field: 'key',
+        headerName: 'Default',
+        width: 100,
+        cellRenderer: 'LucideIconCellRenderer',
+        cellRendererParams: {
+          iconField: 'lucideIcon',
+          useDefaultOnly: true, // Always show Lucide icon, not custom
+        },
+      },
+      {
+        key: 'svg',
+        field: 'svg',
+        headerName: 'Custom',
+        width: 100,
+        cellRenderer: 'SvgPreviewCellRenderer',
+        cellRendererParams: {
+          svgField: 'svg',
+          size: '1.875rem',
+        },
+        comparator: (
+          _valueA: string | null,
+          _valueB: string | null,
+          nodeA,
+          nodeB,
+        ) => {
+          const hasA = nodeA.data?.svg ? 1 : 0;
+          const hasB = nodeB.data?.svg ? 1 : 0;
+          if (hasA !== hasB) return hasB - hasA;
+          const keyA = nodeA.data?.key || '';
+          const keyB = nodeB.data?.key || '';
+          return keyA.localeCompare(keyB);
+        },
+      },
+      {
+        key: 'nm',
+        field: 'nm',
+        headerName: 'Name',
+        width: 200,
+        sort: 'asc',
+      },
+      {
+        key: 'category',
+        field: 'category',
+        headerName: 'Category',
+        width: 200,
+      },
+      {
+        key: 'desc',
+        field: 'desc',
+        headerName: 'Description',
+        minWidth: 200,
+        flex: 1,
+      },
+      {
+        key: 'txtModAt',
+        field: 'txtModAt',
+        headerName: 'Text Moderated',
+        width: 160,
+        cellRenderer: 'DateTimeCellRenderer',
+        cellRendererParams: {
+          format: 'short',
+        },
+      },
+      {
+        key: 'modAt',
+        field: 'modAt',
+        headerName: 'Image Moderated',
+        width: 160,
+        cellRenderer: 'DateTimeCellRenderer',
+        cellRendererParams: {
+          format: 'short',
+        },
+      },
+      {
+        key: 'generate',
+        headerName: '',
+        width: 50,
+        sortable: false,
+        cellRenderer: 'ButtonCellRenderer',
+        cellRendererParams: {
+          iconSrc: '/ai-wand.svg',
+          ariaLabel: 'Generate icon',
+          onClick: (data: IconRowData) => onGenerateIconRef.current(data),
+          isLoading: (data: IconRowData) => generatingKeysRef.current.has(data.key),
+          // Selection state handled by AG Grid's node.isSelected()
+        },
+      },
+    ],
+    [], // No dependencies - column definitions are now stable
+  );
+
+  return (
+    <DataGrid
+      columns={columns}
+      rows={icons}
+      selectedRow={selectedIcon}
+      onRowClick={(row) => onRowClick(row as IconRowData)}
+      onRowDoubleClick={(row) => onRowDoubleClick(row as IconRowData)}
+      disableDragging
+      gridId="icons"
+    />
+  );
+};
+
+export default IconsGrid;
