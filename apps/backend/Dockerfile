@@ -65,7 +65,12 @@ RUN mkdir -p /app/node_modules_runtime && \
         if [ -d "node_modules/$dep" ]; then \
             cp -r "node_modules/$dep" /app/node_modules_runtime/; \
         fi; \
-    done
+    done && \
+    # Also copy from bun's cache to ensure prebuilt binaries are available
+    if [ -d "/root/.bun/install/cache" ]; then \
+        mkdir -p /app/bun_cache && \
+        cp -r /root/.bun/install/cache/@img /app/bun_cache/ 2>/dev/null || true; \
+    fi
 
 # =============================================================================
 # STAGE 2: Runtime - Minimal image with only what's needed to run
@@ -75,9 +80,12 @@ FROM oven/bun:1-alpine AS runtime
 # Set environment to production
 ENV NODE_ENV=production
 
-# Install vips runtime library from edge repository for latest version
-# Sharp 0.34.x requires libvips 8.17+, which is only in Alpine edge
-RUN apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community vips
+# Install vips 8.17+ from Alpine edge (required by sharp 0.34.x)
+# The main Alpine repos have older vips, but sharp's prebuilt binaries need 8.17+
+RUN apk add --no-cache \
+    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
+    --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+    vips
 
 WORKDIR /app
 
@@ -86,6 +94,9 @@ COPY --from=builder /app/apps/backend/dist ./dist
 
 # Copy only the required native modules and their dependencies
 COPY --from=builder /app/node_modules_runtime ./node_modules
+
+# Copy bun's cache for prebuilt sharp binaries (bun resolves from here)
+COPY --from=builder /app/bun_cache /root/.bun/install/cache
 
 # Expose port (Cloud Run injects PORT=8080)
 EXPOSE 8080
