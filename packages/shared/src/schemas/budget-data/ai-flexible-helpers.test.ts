@@ -366,13 +366,13 @@ describe('AI-Flexible Helpers', () => {
 
     it('should fallback to default for invalid icon', () => {
       // AI often uses icons that don't exist in our set
-      expect(flexibleIconSchema.parse('ArrowRight')).toBe('GripHorizontal');
-      expect(flexibleIconSchema.parse('ArrowLeftRight')).toBe('GripHorizontal');
-      expect(flexibleIconSchema.parse('InvalidIcon')).toBe('GripHorizontal');
+      expect(flexibleIconSchema.parse('ArrowRight')).toBe('Wallet');
+      expect(flexibleIconSchema.parse('ArrowLeftRight')).toBe('Wallet');
+      expect(flexibleIconSchema.parse('InvalidIcon')).toBe('Wallet');
     });
 
     it('should handle empty string with fallback', () => {
-      expect(flexibleIconSchema.parse('')).toBe('GripHorizontal');
+      expect(flexibleIconSchema.parse('')).toBe('Wallet');
     });
 
     // Type assertion: output is always a valid icon

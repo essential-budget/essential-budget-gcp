@@ -133,9 +133,9 @@ export const literalTrueWithDefault = z.preprocess(
 /**
  * Flexible icon schema.
  * - Valid icons pass through
- * - Invalid icons fall back to default (GripHorizontal)
+ * - Invalid icons fall back to default (Wallet)
  */
-const DEFAULT_ICON = 'GripHorizontal';
+const DEFAULT_ICON = 'Wallet';
 export const flexibleIconSchema = z.preprocess((val) => {
   if (typeof val !== 'string' || val.trim() === '') return DEFAULT_ICON;
   const trimmed = val.trim();
