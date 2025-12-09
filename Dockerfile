@@ -1,8 +1,12 @@
-# Production Dockerfile using Bun for maximum performance
-FROM oven/bun:1.3.3-alpine
+# =============================================================================
+# Production Dockerfile - run TypeScript directly for reliability
+# Bun handles TS natively, avoiding native module bundling issues (sharp, potrace)
+# =============================================================================
+# Pin to specific version for reproducible builds and security auditing
+FROM oven/bun:1.3.4-debian
 
-# Update Alpine packages to fix known CVEs (busybox)
-RUN apk upgrade --no-cache
+# Set environment to production BEFORE installing dependencies
+ENV NODE_ENV=production
 
 WORKDIR /app
 
@@ -11,9 +15,8 @@ COPY package.json bun.lock turbo.json ./
 COPY apps/backend/package.json apps/backend/
 COPY packages/shared/package.json packages/shared/
 
-# Install dependencies using Bun (much faster than npm)
-# Using --no-save to allow platform-specific dependencies while keeping lockfile unchanged
-RUN bun install --no-save
+# Install production dependencies only
+RUN bun install --production
 
 # Copy source code
 COPY . .
@@ -22,29 +25,22 @@ COPY . .
 # This ensures .env.local never accidentally loads in production
 RUN find /app -name ".env*" -type f -delete
 
-# Set NODE_ENV=production BEFORE build so Bun inlines the correct value
-# Bun's bundler evaluates process.env.* at compile time for dead-code elimination
-ENV NODE_ENV=production
-
-# Build shared package
+# Build shared package (required for @my-eb-app/shared imports)
 WORKDIR /app/packages/shared
 RUN bun run build
 
-# Build backend (creates optimized bundle)
+# Set working directory to backend
 WORKDIR /app/apps/backend
-RUN bun run build
 
-# Build migration script separately (for Cloud Run Jobs)
-RUN bun build src/db/migrate.ts --target=bun --outdir=dist --outfile=dist/migrate.js
+# Change ownership to bun user and switch to non-root for security
+RUN chown -R bun:bun /app
+USER bun
 
-# Remove node_modules after build (not needed in production, reduces image size and attack surface)
-RUN rm -rf /app/node_modules
-
-# Runtime configuration (NODE_ENV already set above before build)
+# Runtime configuration
 ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
 
 EXPOSE 8080
 
-# Use Bun runtime for production
-CMD ["bun", "run", "dist/index.js"]
+# Run TypeScript directly - bun handles TS natively
+CMD ["bun", "run", "src/index.ts"]
