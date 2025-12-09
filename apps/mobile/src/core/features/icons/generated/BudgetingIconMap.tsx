@@ -31,7 +31,6 @@ import {
   Diamond as L_Diamond,
   Dog as L_Dog,
   DollarSign as L_DollarSign,
-  Droplet as L_Droplet,
   Dumbbell as L_Dumbbell,
   Eye as L_Eye,
   FileCheck as L_FileCheck,
@@ -44,7 +43,6 @@ import {
   Gamepad2 as L_Gamepad2,
   Gift as L_Gift,
   GraduationCap as L_GraduationCap,
-  GripHorizontal as L_GripHorizontal,
   Handshake as L_Handshake,
   Heart as L_Heart,
   House as L_House,
@@ -60,7 +58,6 @@ import {
   Phone as L_Phone,
   PiggyBank as L_PiggyBank,
   Pill as L_Pill,
-  Pizza as L_Pizza,
   Plane as L_Plane,
   Rabbit as L_Rabbit,
   Receipt as L_Receipt,
@@ -122,7 +119,6 @@ const iconMap = new Map<string, LucideIcon>([
   [BudgetingIcons.Diamond, L_Diamond],
   [BudgetingIcons.Dog, L_Dog],
   [BudgetingIcons.DollarSign, L_DollarSign],
-  [BudgetingIcons.Droplet, L_Droplet],
   [BudgetingIcons.Dumbbell, L_Dumbbell],
   [BudgetingIcons.Eye, L_Eye],
   [BudgetingIcons.FileCheck, L_FileCheck],
@@ -135,7 +131,6 @@ const iconMap = new Map<string, LucideIcon>([
   [BudgetingIcons.Gamepad2, L_Gamepad2],
   [BudgetingIcons.Gift, L_Gift],
   [BudgetingIcons.GraduationCap, L_GraduationCap],
-  [BudgetingIcons.GripHorizontal, L_GripHorizontal],
   [BudgetingIcons.Handshake, L_Handshake],
   [BudgetingIcons.Heart, L_Heart],
   [BudgetingIcons.House, L_House],
@@ -151,7 +146,6 @@ const iconMap = new Map<string, LucideIcon>([
   [BudgetingIcons.Phone, L_Phone],
   [BudgetingIcons.PiggyBank, L_PiggyBank],
   [BudgetingIcons.Pill, L_Pill],
-  [BudgetingIcons.Pizza, L_Pizza],
   [BudgetingIcons.Plane, L_Plane],
   [BudgetingIcons.Rabbit, L_Rabbit],
   [BudgetingIcons.Receipt, L_Receipt],
@@ -185,9 +179,18 @@ const iconMap = new Map<string, LucideIcon>([
 ]);
 
 /**
+ * Checks if an icon exists in the budgeting icon set.
+ * @param icon The icon name to check
+ * @returns True if the icon is a budgeting icon
+ */
+export function isBudgetingIcon(icon: string): boolean {
+  return iconMap.has(icon);
+}
+
+/**
  * Gets the Lucide icon component for a given budgeting icon name.
  * @param icon The icon name from BudgetingIcons enum
- * @returns The corresponding Lucide icon component
+ * @returns The corresponding Lucide icon component, or L_X fallback if not found
  */
 export function getBudgetingIcon(icon: BudgetingIcons | string): LucideIcon {
   if (typeof icon === 'string') {

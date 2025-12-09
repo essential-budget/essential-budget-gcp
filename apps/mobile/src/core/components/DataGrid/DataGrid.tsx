@@ -20,6 +20,7 @@ import {
   RowDragEnterEvent,
 } from 'ag-grid-community';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
+import { GripHorizontal } from 'lucide-react';
 import { DateUtils } from '@my-eb-app/shared';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import 'ag-grid-community/styles/ag-grid.min.css';
@@ -182,11 +183,13 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
             }}
             onMouseDown={handleMouseDown}
           >
-            <BudgetIcon
-              icon={data.icn ?? 'GripHorizontal'}
-              color={iconColor}
-              width={data.icn ? undefined : '1.2rem'}
-            />
+            {data.icn ? (
+              <BudgetIcon icon={data.icn} color={iconColor} />
+            ) : (
+              <GripHorizontal
+                style={{ color: iconColor, width: '1.2rem', height: '1.2rem' }}
+              />
+            )}
           </div>
         </>
       )}

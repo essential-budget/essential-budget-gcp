@@ -167,7 +167,6 @@ const VALID_ICONS = [
   'Diamond',
   'Dog',
   'DollarSign',
-  'Droplet',
   'Dumbbell',
   'Eye',
   'FileCheck',
@@ -180,7 +179,6 @@ const VALID_ICONS = [
   'Gamepad2',
   'Gift',
   'GraduationCap',
-  'GripHorizontal',
   'Handshake',
   'Heart',
   'House',
@@ -196,7 +194,6 @@ const VALID_ICONS = [
   'Phone',
   'PiggyBank',
   'Pill',
-  'Pizza',
   'Plane',
   'Rabbit',
   'Receipt',
@@ -399,13 +396,25 @@ COLORS:
     accountNames[0]
   }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF"}],
   "categories": [
-    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${incomeColorEx.text}"},
-    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${incomeColorEx.text}"},
+    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${
+      incomeColorEx.text
+    }"},
+    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${
+      incomeColorEx.text
+    }"},
     {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "#0066FF"},
-    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${theme.examples[0].text}"},
-    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${theme.examples[0].text}"},
-    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${theme.examples[1].text}"},
-    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${theme.examples[1].text}"}
+    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${
+      theme.examples[0].text
+    }"},
+    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${
+      theme.examples[0].text
+    }"},
+    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${
+      theme.examples[1].text
+    }"},
+    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${
+      theme.examples[1].text
+    }"}
   ],
   "items": [
     {"nm": "Paycheck", "act": "${
@@ -467,7 +476,9 @@ COLORS:
     const sectionsText = accountSections
       .map(
         (section, idx) => `
-[ACCOUNT ${idx + 1}: "${section.accountName}" | actId: ${section.accountId || 'unknown'}]
+[ACCOUNT ${idx + 1}: "${section.accountName}" | actId: ${
+          section.accountId || 'unknown'
+        }]
 
 SCHEDULED ITEMS (use itmId and pos values exactly as shown):
 ${
@@ -478,7 +489,13 @@ ${
           const name = event.itemName || event.nm || 'Unknown';
           const amount = event.amount || event.amt || 0;
           // date field from transformed format, or extract from dueOn
-          const date = event.date || (event.dueOn ? (typeof event.dueOn === 'string' ? event.dueOn.split('T')[0] : event.dueOn.toISOString().split('T')[0]) : 'Unknown');
+          const date =
+            event.date ||
+            (event.dueOn
+              ? typeof event.dueOn === 'string'
+                ? event.dueOn.split('T')[0]
+                : event.dueOn.toISOString().split('T')[0]
+              : 'Unknown');
           // itemId from transformed format, or from nested item object
           const itmId = event.itemId || event.item?.id || event.id;
           const pos = event.pos ?? 0;
@@ -487,7 +504,9 @@ ${
           // trk from transformed format or nested item
           const trk = event.trk || event.item?.trk;
 
-          return `${i + 1}. ${name} | $${(amount / 100).toFixed(2)} | ${date} | itmId:${itmId} | pos:${pos}${
+          return `${i + 1}. ${name} | $${(amount / 100).toFixed(
+            2,
+          )} | ${date} | itmId:${itmId} | pos:${pos}${
             bnk ? ` | BNK:${bnk}` : ''
           }${trk ? ' | trk:true' : ''}${
             event.periodStart

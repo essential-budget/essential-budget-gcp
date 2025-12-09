@@ -30,7 +30,6 @@ export const BUDGETING_ICON_DESCRIPTIONS: Record<string, string> = {
   // Food & Beverages
   Beer: 'A beer mug',
   Coffee: 'A steaming coffee cup',
-  Pizza: 'A pizza slice',
   UtensilsCrossed: 'Crossed fork and knife for dining',
 
   // Transportation
@@ -85,7 +84,6 @@ export const BUDGETING_ICON_DESCRIPTIONS: Record<string, string> = {
   Shirt: 'A shirt',
 
   // Nature & Environment
-  Droplet: 'A water droplet for water utilities',
   Flower2: 'A flower',
   Trees: 'Trees outdoors',
   Umbrella: 'An umbrella',
@@ -114,7 +112,6 @@ export const BUDGETING_ICON_DESCRIPTIONS: Record<string, string> = {
   PenTool: 'A pen',
 
   // Miscellaneous
-  GripHorizontal: 'Horizontal grip bars',
   Shield: 'A shield for insurance or protection',
   ShieldCheck: 'A checked shield for verified security or insurance',
   Target: 'A target for goals',

@@ -733,10 +733,4 @@ export const BudgetIcons: BudgetIcon[] = [
     category: CATEGORIES.TRACKING,
     synonyms: ['calendar', 'schedule', 'dates', 'planning', 'timeline'],
   },
-  {
-    name: 'Drag Handle',
-    icon: 'GripHorizontal',
-    prevIcon: null,
-    systemOnly: true,
-  },
 ];

@@ -3,7 +3,11 @@ import { LucideIcon } from 'lucide-react';
 // import { usePlatformIcon } from '@/core/contexts/PlatformIconContext';
 import { HelpCircle } from 'lucide-react';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
-import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
+import {
+  getBudgetingIcon,
+  isBudgetingIcon,
+} from '@/core/features/icons/generated/BudgetingIconMap';
+import { getLucideIcon } from '@/core/features/icons/generated/LucideIconMap';
 
 /**
  * Basic SVG validation - ensures content is SVG and has no script tags.
@@ -67,12 +71,12 @@ export const Icon: FC<IconProps> = ({
 
     if (!icon) return;
 
-    try {
-      // Get the Lucide icon component from the map
-      const component = getBudgetingIcon(icon);
-      setIconComponent(component);
-    } catch (err) {
-      console.warn(`Icon ${icon} not found:`, err);
+    // Try budgeting icons first, then fall back to full Lucide icon set
+    if (isBudgetingIcon(icon)) {
+      setIconComponent(getBudgetingIcon(icon));
+    } else {
+      // Fall back to full Lucide icon set for non-budgeting icons (e.g., GripHorizontal)
+      setIconComponent(getLucideIcon(icon));
     }
   }, [icon, svg]);
 
