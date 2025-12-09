@@ -44,6 +44,29 @@ RUN bun build src/index.ts --target=bun --outdir=dist \
     --external sharp \
     --external potrace
 
+# Create minimal node_modules with only sharp, potrace and their dependencies
+WORKDIR /app
+RUN mkdir -p /app/node_modules_runtime && \
+    # Copy sharp and potrace with all their transitive dependencies
+    for pkg in sharp potrace; do \
+        if [ -d "node_modules/$pkg" ]; then \
+            cp -r "node_modules/$pkg" /app/node_modules_runtime/; \
+        fi; \
+    done && \
+    # Copy @-scoped packages (sharp's @img deps, potrace's @jimp deps)
+    for scope in @img @jimp @babel; do \
+        if [ -d "node_modules/$scope" ]; then \
+            cp -r "node_modules/$scope" /app/node_modules_runtime/; \
+        fi; \
+    done && \
+    # Copy known dependencies of sharp and potrace
+    for dep in detect-libc semver jimp regenerator-runtime any-base buffer exif-parser \
+               file-type load-bmfont mkdirp phin pixelmatch tinycolor2 bmp-js; do \
+        if [ -d "node_modules/$dep" ]; then \
+            cp -r "node_modules/$dep" /app/node_modules_runtime/; \
+        fi; \
+    done
+
 # =============================================================================
 # STAGE 2: Runtime - Minimal image with only what's needed to run
 # =============================================================================
@@ -52,23 +75,17 @@ FROM oven/bun:1-alpine AS runtime
 # Set environment to production
 ENV NODE_ENV=production
 
-# Install only runtime dependencies for native modules (no build tools)
-# vips is needed by sharp at runtime
-RUN apk add --no-cache vips
+# Install vips runtime library from edge repository for latest version
+# Sharp 0.34.x requires libvips 8.17+, which is only in Alpine edge
+RUN apk add --no-cache --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community vips
 
 WORKDIR /app
 
 # Copy the bundled application
 COPY --from=builder /app/apps/backend/dist ./dist
 
-# Copy native modules and their dependencies from builder
-# These are the only node_modules needed at runtime
-COPY --from=builder /app/node_modules/sharp ./node_modules/sharp
-COPY --from=builder /app/node_modules/potrace ./node_modules/potrace
-# Sharp's dependencies
-COPY --from=builder /app/node_modules/@img ./node_modules/@img
-COPY --from=builder /app/node_modules/detect-libc ./node_modules/detect-libc
-COPY --from=builder /app/node_modules/semver ./node_modules/semver
+# Copy only the required native modules and their dependencies
+COPY --from=builder /app/node_modules_runtime ./node_modules
 
 # Expose port (Cloud Run injects PORT=8080)
 EXPOSE 8080
