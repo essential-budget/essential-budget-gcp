@@ -149,7 +149,7 @@ jobs:
             --vpc-egress private-ranges-only \
             --set-env-vars "DATABASE_URL=postgresql://000000000000-compute%40developer@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
             --command "bun" \
-            --args "run,dist/migrate.js" \
+            --args "run,src/db/migrate.ts" \
             --max-retries 0 \
             --task-timeout 300 \
             --project ${{ env.PROJECT_ID }} \
