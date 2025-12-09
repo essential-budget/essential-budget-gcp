@@ -15,8 +15,9 @@ COPY package.json bun.lock turbo.json ./
 COPY apps/backend/package.json apps/backend/
 COPY packages/shared/package.json packages/shared/
 
-# Install production dependencies only
-RUN bun install --production
+# Install dependencies
+# Using --no-save to allow platform-specific deps while keeping lockfile unchanged
+RUN bun install --no-save
 
 # Copy source code
 COPY . .
