@@ -232,7 +232,7 @@ export const UpdateIconSchema = z.object({
   nm: z.string().min(1).max(50).optional(),
   desc: z.string().min(3).max(300).optional(),
   sort: z.number().optional(),
-  svg: z.string().min(1).max(20480).optional(), // Max 20KB for AI-generated SVGs
+  svg: z.string().min(1).max(32768).optional(), // Max 32KB for AI-generated SVGs
 });
 
 export type UpdateIcon = z.infer<typeof UpdateIconSchema>;
@@ -248,7 +248,7 @@ export type UploadIconSvg = z.infer<typeof UploadIconSvgSchema>;
  * Used when saving preview icons with a real key
  */
 export const SaveAIGeneratedIconSchema = z.object({
-  svg: z.string().min(1).max(20480), // Max 20KB for AI-generated SVGs
+  svg: z.string().min(1).max(32768), // Max 32KB for AI-generated SVGs
   nm: z.string().min(1).max(50), // User's name for the icon
   desc: z.string().max(300), // User's description
   textModeratedAt: z.string().optional(), // ISO timestamp when text was moderated

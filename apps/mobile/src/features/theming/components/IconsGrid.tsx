@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import type { IconRowData } from '../utils/icon-row-utils';
 
@@ -35,6 +35,13 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   generatingKeysRef.current = generatingKeys;
   onToggleSelectRef.current = onToggleSelect;
   onGenerateIconRef.current = onGenerateIcon;
+
+  // Track refresh trigger to force cell re-renders when selectedKeys or generatingKeys change
+  // Using a counter that increments on any change to either Set
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  useEffect(() => {
+    setRefreshTrigger((prev) => prev + 1);
+  }, [selectedKeys, generatingKeys]);
 
   const columns: DataGridColumn[] = useMemo(
     () => [
@@ -152,6 +159,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
       onRowDoubleClick={(row) => onRowDoubleClick(row as IconRowData)}
       disableDragging
       gridId="icons"
+      refreshTrigger={refreshTrigger}
     />
   );
 };

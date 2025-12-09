@@ -195,6 +195,8 @@ export function IconEditDialog({
   >(undefined);
   const [saving, setSaving] = useState(false);
   const [quality, setQuality] = useState<ImagenQuality>('standard');
+  // Track if user confirmed discard to prevent infinite alert loop
+  const [discardConfirmed, setDiscardConfirmed] = useState(false);
 
   const {
     generateSingleIcon,
@@ -211,6 +213,7 @@ export function IconEditDialog({
     if (!isOpen) return;
 
     clearError();
+    setDiscardConfirmed(false);
 
     if (originalIcon) {
       setName(originalIcon.nm);
@@ -251,6 +254,8 @@ export function IconEditDialog({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (didSave) return true;
     if (!isDirty) return true;
+    // Already confirmed discard - allow dismiss without prompting again
+    if (discardConfirmed) return true;
 
     return new Promise((resolve) => {
       presentAlert({
@@ -262,12 +267,15 @@ export function IconEditDialog({
           {
             text: 'Discard',
             role: 'destructive',
-            handler: () => resolve(true),
+            handler: () => {
+              setDiscardConfirmed(true);
+              resolve(true);
+            },
           },
         ],
       });
     });
-  }, [didSave, isDirty, presentAlert]);
+  }, [didSave, isDirty, discardConfirmed, presentAlert]);
 
   // Handle quality change - save to storage and notify parent
   const handleQualityChange = useCallback(

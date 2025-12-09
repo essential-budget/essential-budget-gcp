@@ -12,7 +12,7 @@ import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
-import { useHistory, useLocation } from 'react-router';
+import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
@@ -38,7 +38,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const { budgetTrackerService } = useApp();
   const { user } = useAuth();
   const history = useHistory();
-  const location = useLocation();
   const [showSearch, setShowSearch] = useState(false);
   // Initialize with current value from observable to prevent flicker during tab navigation
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>(
@@ -51,7 +50,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     },
   );
   const [showPopover, setShowPopover] = useState<any>(null);
-  const isInHomeRoute = location.pathname === ROUTES.HOME;
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -127,10 +125,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       window.removeEventListener('resize', handleResize);
     };
   }, [showPopover]);
-
-  const goToBudgets = () => {
-    history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
-  };
 
   const goToHome = () => {
     history.push(ROUTES.HOME);

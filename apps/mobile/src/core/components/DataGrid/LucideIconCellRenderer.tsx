@@ -29,7 +29,6 @@ const LucideIconCellRenderer: React.FC<LucideIconCellRendererProps> = (
 ) => {
   const {
     data,
-    node,
     iconField = 'lucideIcon',
     useDefaultOnly = false,
     size = '1.875rem',
@@ -41,11 +40,8 @@ const LucideIconCellRenderer: React.FC<LucideIconCellRendererProps> = (
 
   if (!iconName) return null;
 
-  // Check if row is selected for color adjustment
-  const isSelected = node?.isSelected() ?? false;
-  const iconColor = isSelected ? 'black' : 'var(--ion-text-color)';
-
   // Use Icon (Lucide only) or BudgetIcon (with custom icon lookup)
+  // Let CSS handle hover/select color changes via svg { color: ... } rules
   const IconComponent = useDefaultOnly ? Icon : BudgetIcon;
 
   return (
@@ -60,7 +56,7 @@ const LucideIconCellRenderer: React.FC<LucideIconCellRendererProps> = (
       <IconComponent
         icon={iconName}
         width={size}
-        color={iconColor}
+        color="currentColor"
       />
     </div>
   );

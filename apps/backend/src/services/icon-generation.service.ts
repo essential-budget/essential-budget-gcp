@@ -10,7 +10,12 @@ import {
   getContentModerationProvider,
   type ImagenQuality,
 } from '../lib/ai-providers';
-import { pngToOptimizedSvg, validateSvg, generateFallbackIcon, normalizeIconSvg } from './potrace.service';
+import {
+  pngToOptimizedSvg,
+  validateSvg,
+  generateFallbackIcon,
+  normalizeIconSvg,
+} from './potrace.service';
 
 /** Text moderation usage info */
 export interface TextModerationUsage {
@@ -32,7 +37,11 @@ export interface ImageModerationUsage {
 }
 
 /** Which step in the generation pipeline failed */
-export type IconGenerationStep = 'text-moderation' | 'image-generation' | 'image-moderation' | 'svg-conversion';
+export type IconGenerationStep =
+  | 'text-moderation'
+  | 'image-generation'
+  | 'image-moderation'
+  | 'svg-conversion';
 
 export interface IconGenerationResult {
   success: boolean;
@@ -66,6 +75,9 @@ export interface IconGenerationResult {
  * Note: Imagen does NOT support system prompts, so all instructions must be in the main prompt.
  * We request black lines on white background because potrace needs high contrast.
  * The final SVG will use currentColor for theming.
+ *
+ * @param description - What the icon should depict
+ * @param style - Optional style theme for the icon set
  */
 function buildIconPrompt(description: string, style?: string): string {
   // Core visual description from user
@@ -92,7 +104,10 @@ function buildIconPrompt(description: string, style?: string): string {
  */
 function mapApiErrorToUserMessage(error: string): string {
   // Google API rate limiting / capacity issues
-  if (error.includes('RESOURCE_EXHAUSTED') || error.includes('out of capacity')) {
+  if (
+    error.includes('RESOURCE_EXHAUSTED') ||
+    error.includes('out of capacity')
+  ) {
     return 'The AI image service is temporarily busy. Please try again in a few moments.';
   }
 
@@ -102,7 +117,10 @@ function mapApiErrorToUserMessage(error: string): string {
   }
 
   // Invalid API key or auth issues
-  if (error.includes('PERMISSION_DENIED') || error.includes('API_KEY_INVALID')) {
+  if (
+    error.includes('PERMISSION_DENIED') ||
+    error.includes('API_KEY_INVALID')
+  ) {
     return 'Service configuration error. Please contact support.';
   }
 
@@ -136,7 +154,9 @@ function mapApiErrorToUserMessage(error: string): string {
 }
 
 /** Progress callback for streaming step completion (can be async) */
-export type IconGenerationProgressCallback = (step: IconGenerationStep) => void | Promise<void>;
+export type IconGenerationProgressCallback = (
+  step: IconGenerationStep,
+) => void | Promise<void>;
 
 export interface IconGenerationOptions {
   style?: string;
@@ -160,27 +180,42 @@ export async function generateSingleIcon(
   description: string,
   options: IconGenerationOptions = {},
 ): Promise<IconGenerationResult> {
-  const { style, quality = 'standard', noPadding = false, strokeWidth, onProgress } = options;
+  const {
+    style,
+    quality = 'standard',
+    noPadding = false,
+    strokeWidth,
+    onProgress,
+  } = options;
   const moderationProvider = getContentModerationProvider();
 
   try {
-    console.log(`[IconGeneration] Generating icon: "${description}" with quality: ${quality}`);
+    console.log(
+      `[IconGeneration] Generating icon: "${description}" with quality: ${quality}`,
+    );
 
     // =========================================================================
     // TEXT MODERATION - Must pass before generating the image
     // Uses Gemini AI to check if the prompt is appropriate
     // =========================================================================
-    console.log(`[IconGeneration] Running text moderation for: "${description}"`);
-    const textModerationResult = await moderationProvider.moderateText(description);
+    console.log(
+      `[IconGeneration] Running text moderation for: "${description}"`,
+    );
+    const textModerationResult = await moderationProvider.moderateText(
+      description,
+    );
 
     // Extract text moderation usage for billing
     const textModerationUsage = textModerationResult.usage;
 
     if (!textModerationResult.approved) {
-      console.warn(`[IconGeneration] Text moderation rejected: "${description}"`, {
-        reason: textModerationResult.rejectionReason,
-        flaggedCategories: textModerationResult.flaggedCategories,
-      });
+      console.warn(
+        `[IconGeneration] Text moderation rejected: "${description}"`,
+        {
+          reason: textModerationResult.rejectionReason,
+          flaggedCategories: textModerationResult.flaggedCategories,
+        },
+      );
       return {
         success: false,
         error: textModerationResult.rejectionReason || 'Text moderation failed',
@@ -193,7 +228,9 @@ export async function generateSingleIcon(
 
     // Record text moderation success timestamp
     const textModeratedAt = new Date();
-    console.log(`[IconGeneration] Text moderation passed at ${textModeratedAt.toISOString()}`);
+    console.log(
+      `[IconGeneration] Text moderation passed at ${textModeratedAt.toISOString()}`,
+    );
     await onProgress?.('text-moderation');
 
     // =========================================================================
@@ -204,7 +241,13 @@ export async function generateSingleIcon(
     console.log(`[IconGeneration] Full prompt: "${prompt}"`);
 
     const imageResult = await provider.generateIcon(prompt, quality);
-    console.log(`[IconGeneration] Imagen result: success=${imageResult.success}, imageCount=${imageResult.images.length}, error=${imageResult.error || 'none'}`);
+    console.log(
+      `[IconGeneration] Imagen result: success=${
+        imageResult.success
+      }, imageCount=${imageResult.images.length}, error=${
+        imageResult.error || 'none'
+      }`,
+    );
 
     // Extract cost info from provider
     const costInfo = {
@@ -219,29 +262,35 @@ export async function generateSingleIcon(
     // - MODERATION_REJECTED: Content violates safety guidelines
     // - Content filtered: The prompt or its response has been blocked for safety reasons
     // - No images generated - content may have been filtered
-    const isContentFiltered = imageResult.error && (
-      imageResult.error.includes('MODERATION_REJECTED') ||
-      imageResult.error.includes('Content filtered') ||
-      imageResult.error.includes('content may have been filtered') ||
-      imageResult.error.includes('blocked for safety')
-    );
+    const isContentFiltered =
+      imageResult.error &&
+      (imageResult.error.includes('MODERATION_REJECTED') ||
+        imageResult.error.includes('Content filtered') ||
+        imageResult.error.includes('content may have been filtered') ||
+        imageResult.error.includes('blocked for safety'));
 
     if (isContentFiltered) {
-      console.warn(`[IconGeneration] Imagen content filter triggered: "${description}"`, {
-        error: imageResult.error,
-      });
+      console.warn(
+        `[IconGeneration] Imagen content filter triggered: "${description}"`,
+        {
+          error: imageResult.error,
+        },
+      );
 
       // Build a helpful user-facing message
       // The AI image generator can be overly cautious with certain words
       let userMessage = 'The image generator flagged this description.';
 
       // Extract the specific reason if available (e.g., "Content filtered: reason here")
-      const reasonMatch = imageResult.error?.match(/Content filtered:\s*(.+?)(?:\.|$)/i);
+      const reasonMatch = imageResult.error?.match(
+        /Content filtered:\s*(.+?)(?:\.|$)/i,
+      );
       if (reasonMatch?.[1]) {
         userMessage += ` Reason: "${reasonMatch[1].trim()}"`;
       }
 
-      userMessage += '\n\nTry:\n• Rephrasing with different words\n• Being more specific about what you want\n• Using simpler, more literal terms';
+      userMessage +=
+        '\n\nTry:\n• Rephrasing with different words\n• Being more specific about what you want\n• Using simpler, more literal terms';
 
       return {
         success: false,
@@ -258,7 +307,9 @@ export async function generateSingleIcon(
     if (!imageResult.success || imageResult.images.length === 0) {
       return {
         success: false,
-        error: mapApiErrorToUserMessage(imageResult.error || 'Image generation failed'),
+        error: mapApiErrorToUserMessage(
+          imageResult.error || 'Image generation failed',
+        ),
         failedStep: 'image-generation',
         textModeratedAt,
         textModerationUsage,
@@ -273,21 +324,29 @@ export async function generateSingleIcon(
     // IMAGE MODERATION - Must pass before proceeding to potrace
     // Uses Google Vision AI SafeSearch to ensure App Store compliance
     // =========================================================================
-    console.log(`[IconGeneration] Running image moderation for: "${description}"`);
-    const imageModerationResult = await moderationProvider.moderateImage(pngBase64);
+    console.log(
+      `[IconGeneration] Running image moderation for: "${description}"`,
+    );
+    const imageModerationResult = await moderationProvider.moderateImage(
+      pngBase64,
+    );
 
     // Extract image moderation usage for billing
     const imageModerationUsage = imageModerationResult.usage;
 
     if (!imageModerationResult.approved) {
-      console.warn(`[IconGeneration] Image moderation rejected: "${description}"`, {
-        reason: imageModerationResult.rejectionReason,
-        categories: imageModerationResult.categories,
-      });
+      console.warn(
+        `[IconGeneration] Image moderation rejected: "${description}"`,
+        {
+          reason: imageModerationResult.rejectionReason,
+          categories: imageModerationResult.categories,
+        },
+      );
       return {
         success: false,
         png: pngBase64, // Return PNG so user can see what was generated
-        error: imageModerationResult.rejectionReason || 'Image moderation failed',
+        error:
+          imageModerationResult.rejectionReason || 'Image moderation failed',
         failedStep: 'image-moderation',
         moderationRejection: true,
         moderationDetails: imageModerationResult.rejectionDetails,
@@ -300,13 +359,18 @@ export async function generateSingleIcon(
 
     // Record moderation success timestamp
     const moderatedAt = new Date();
-    console.log(`[IconGeneration] Content moderation passed at ${moderatedAt.toISOString()}`);
+    console.log(
+      `[IconGeneration] Content moderation passed at ${moderatedAt.toISOString()}`,
+    );
     await onProgress?.('image-moderation');
 
     // =========================================================================
     // Convert PNG to SVG using potrace (only if moderation passed)
     // =========================================================================
-    const svgResult = await pngToOptimizedSvg(pngBase64, { noPadding, strokeWidth });
+    const svgResult = await pngToOptimizedSvg(pngBase64, {
+      noPadding,
+      strokeWidth,
+    });
 
     if (!svgResult.success || !svgResult.svg) {
       console.error(`[IconGeneration] Potrace failed for: "${description}"`);
@@ -326,7 +390,9 @@ export async function generateSingleIcon(
     // Validate SVG output
     const validation = validateSvg(svgResult.svg);
     if (!validation.valid) {
-      console.error(`[IconGeneration] Invalid SVG for: "${description}" - ${validation.error}`);
+      console.error(
+        `[IconGeneration] Invalid SVG for: "${description}" - ${validation.error}`,
+      );
       return {
         success: false,
         png: pngBase64, // Still return PNG even if SVG validation failed
@@ -344,7 +410,9 @@ export async function generateSingleIcon(
     const normalizedSvg = normalizeIconSvg(svgResult.svg);
     await onProgress?.('svg-conversion');
 
-    console.log(`[IconGeneration] Successfully generated icon: "${description}", pngLength=${pngBase64?.length}`);
+    console.log(
+      `[IconGeneration] Successfully generated icon: "${description}", pngLength=${pngBase64?.length}`,
+    );
     return {
       success: true,
       svg: normalizedSvg,
@@ -357,8 +425,12 @@ export async function generateSingleIcon(
       ...costInfo,
     };
   } catch (error) {
-    console.error(`[IconGeneration] Error generating icon: "${description}"`, error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error(
+      `[IconGeneration] Error generating icon: "${description}"`,
+      error,
+    );
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
     return {
       success: false,
       error: mapApiErrorToUserMessage(errorMessage),

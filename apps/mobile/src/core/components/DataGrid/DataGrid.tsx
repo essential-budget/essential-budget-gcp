@@ -110,6 +110,7 @@ export interface DataGridProps {
   gridId?: string; // Unique identifier for this grid instance
   scrollToSelection?: boolean; // Explicitly scroll to selected row (e.g., when switching from calendar view)
   'data-testid'?: string; // For E2E testing
+  refreshTrigger?: number; // Increment to force cell refresh (for cell renderers that read external state)
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
@@ -210,6 +211,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   gridId = 'default',
   scrollToSelection = false,
   'data-testid': dataTestId,
+  refreshTrigger,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -684,6 +686,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
       gridApi.refreshCells({ force: true });
     }
   }, [rows, gridApi, isGridReady]);
+
+  // Refresh cells when refreshTrigger changes (for cell renderers that read external state via refs)
+  useEffect(() => {
+    if (gridApi && isGridReady && refreshTrigger !== undefined) {
+      gridApi.refreshCells({ force: true });
+    }
+  }, [refreshTrigger, gridApi, isGridReady]);
 
   // Note: Column state is automatically saved by ColumnStateService.setupAutoSave()
   // No need to manually save/restore on every row change - that was causing issues

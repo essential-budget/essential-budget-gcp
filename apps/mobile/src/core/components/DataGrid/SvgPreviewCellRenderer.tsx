@@ -20,14 +20,11 @@ export interface SvgPreviewCellRendererProps
 const SvgPreviewCellRenderer: React.FC<SvgPreviewCellRendererProps> = (
   props,
 ) => {
-  const { data, node, svgField = 'svg', size = '1.875rem' } = props;
+  const { data, svgField = 'svg', size = '1.875rem' } = props;
 
   if (!data || data.header) return null;
 
   const svgContent = data[svgField];
-
-  // Check if row is selected for color adjustment
-  const isSelected = node?.isSelected() ?? false;
 
   if (!svgContent) {
     return (
@@ -46,6 +43,7 @@ const SvgPreviewCellRenderer: React.FC<SvgPreviewCellRendererProps> = (
     );
   }
 
+  // Let CSS handle hover/select color changes via svg { color: ... } rules
   return (
     <div
       style={{
@@ -58,7 +56,7 @@ const SvgPreviewCellRenderer: React.FC<SvgPreviewCellRendererProps> = (
       <Icon
         svg={svgContent}
         width={size}
-        color={isSelected ? 'black' : 'var(--ion-text-color)'}
+        color="currentColor"
       />
     </div>
   );

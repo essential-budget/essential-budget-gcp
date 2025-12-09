@@ -116,6 +116,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
     closeMenuAndNavigate(ROUTES.BUDGET_TRACKER_BUDGETS);
   };
 
+  // eslint-disable-next-line unused-imports/no-unused-vars
   const handleThemesClick = () => {
     closeMenuAndNavigate(ROUTES.THEMES);
   };
