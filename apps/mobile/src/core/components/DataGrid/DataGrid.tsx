@@ -435,7 +435,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Default column configuration
   const defaultColDef = useMemo(
     () => ({
-      sortable: true,
+      sortable: false,
       resizable: true,
       comparator: defaultComparator,
     }),

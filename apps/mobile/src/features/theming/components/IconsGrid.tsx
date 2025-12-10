@@ -62,6 +62,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         field: 'key',
         headerName: 'Default',
         width: 100,
+        sortable: false,
         cellRenderer: 'LucideIconCellRenderer',
         cellRendererParams: {
           iconField: 'lucideIcon',
@@ -73,6 +74,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         field: 'svg',
         headerName: 'Custom',
         width: 100,
+        sortable: true,
         cellRenderer: 'SvgPreviewCellRenderer',
         cellRendererParams: {
           svgField: 'svg',
@@ -97,6 +99,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         field: 'nm',
         headerName: 'Name',
         width: 200,
+        sortable: true,
         sort: 'asc',
       },
       {
@@ -104,6 +107,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         field: 'category',
         headerName: 'Category',
         width: 200,
+        sortable: true,
       },
       {
         key: 'desc',
@@ -111,12 +115,14 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         headerName: 'Description',
         minWidth: 200,
         flex: 1,
+        sortable: true,
       },
       {
         key: 'txtModAt',
         field: 'txtModAt',
         headerName: 'Text Moderated',
         width: 160,
+        sortable: true,
         cellRenderer: 'DateTimeCellRenderer',
         cellRendererParams: {
           format: 'short',
@@ -127,6 +133,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         field: 'modAt',
         headerName: 'Image Moderated',
         width: 160,
+        sortable: true,
         cellRenderer: 'DateTimeCellRenderer',
         cellRendererParams: {
           format: 'short',
