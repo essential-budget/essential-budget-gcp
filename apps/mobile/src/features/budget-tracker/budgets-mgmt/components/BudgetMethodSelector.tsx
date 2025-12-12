@@ -91,9 +91,9 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
               <div className="method-icon-circle">
                 {method.icon === 'bot-accent' ? (
                   <IonIcon
-                    src="/ebpigbot.svg?v=14"
+                    src="/eb-pig.svg?v=1"
                     className="icon-primary"
-                    style={{ fontSize: '96px' }}
+                    style={{ fontSize: '96px', margin: '20px' }}
                   />
                 ) : method.icon === 'copy-accent' ? (
                   <IonIcon icon={copy} className="icon-primary" />

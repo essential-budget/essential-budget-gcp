@@ -65,26 +65,28 @@ const COLOR_CSS_MAP: Record<keyof ColorPalette, string> = {
 };
 
 /**
- * Map of font family abbreviations to CSS-safe values
+ * System fonts with their native fallback stacks.
+ * These don't need loading - they're built into the OS.
  */
-const FONT_FAMILY_MAP: Record<string, string> = {
+const SYSTEM_FONT_STACKS: Record<string, string> = {
   'system-ui': 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  'Inter': '"Inter", system-ui, sans-serif',
-  'Roboto': '"Roboto", system-ui, sans-serif',
-  'SF Pro': '"SF Pro Display", system-ui, sans-serif',
-  'Helvetica Neue': '"Helvetica Neue", Helvetica, Arial, sans-serif',
-  'Open Sans': '"Open Sans", system-ui, sans-serif',
-  'Lato': '"Lato", system-ui, sans-serif',
-  'Poppins': '"Poppins", system-ui, sans-serif',
-  'Nunito': '"Nunito", system-ui, sans-serif',
-  'Montserrat': '"Montserrat", system-ui, sans-serif',
-  // Serif
   'Georgia': 'Georgia, "Times New Roman", serif',
-  'Merriweather': '"Merriweather", Georgia, serif',
-  'Playfair Display': '"Playfair Display", Georgia, serif',
-  'Source Serif Pro': '"Source Serif Pro", Georgia, serif',
-  'Lora': '"Lora", Georgia, serif',
+  'monospace': 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace',
 };
+
+/**
+ * Get the CSS font-family value for any font.
+ * Works with system fonts (native fallback stacks) or any Google Font (loaded on demand).
+ * If offline and the Google Font isn't cached, the fallback will be used.
+ */
+function getFontFamilyStack(fontName: string): string {
+  // Check if it's a system font with a predefined stack
+  if (fontName in SYSTEM_FONT_STACKS) {
+    return SYSTEM_FONT_STACKS[fontName];
+  }
+  // For Google Fonts - quote the name and add system fallback
+  return `"${fontName}", system-ui, sans-serif`;
+}
 
 
 /**
@@ -123,11 +125,16 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
 }
 
 /**
- * Convert typography settings to CSS custom properties
+ * Convert typography settings to CSS custom properties.
  */
 function typographyToCss(typography: Typography): Record<string, string> {
   return {
-    [`${CSS_PREFIX}-font-family`]: FONT_FAMILY_MAP[typography.font] || typography.font,
+    // Individual font families
+    [`${CSS_PREFIX}-font-heading`]: getFontFamilyStack(typography.heading),
+    [`${CSS_PREFIX}-font-body`]: getFontFamilyStack(typography.body),
+    [`${CSS_PREFIX}-font-data`]: getFontFamilyStack(typography.data),
+    // Legacy single font variable (maps to body font for backwards compatibility)
+    [`${CSS_PREFIX}-font-family`]: getFontFamilyStack(typography.body),
   };
 }
 
@@ -192,13 +199,21 @@ export function generateThemeCss(
  * Get font family CSS value from font name
  */
 export function getFontFamilyCss(fontName: string): string {
-  return FONT_FAMILY_MAP[fontName] || fontName;
+  return getFontFamilyStack(fontName);
 }
 
 /**
- * Generate Ionic framework color overrides from theme colors
- * Maps theme colors to Ionic's CSS variables
+ * Generate Ionic framework font overrides from theme typography
+ * Maps theme fonts to Ionic's CSS variables
  */
+export function generateIonicFontOverrides(typography: Typography): Record<string, string> {
+  return {
+    // --ion-font-family is used by Ionic for all default text
+    // We set it to the body font for general UI text
+    '--ion-font-family': getFontFamilyStack(typography.body),
+  };
+}
+
 export function generateIonicColorOverrides(colors: ColorPalette): Record<string, string> {
   // Calculate RGB values for colors that need them (for rgba() usage)
   const primaryRgb = hexToRgb(colors.primary);

@@ -1,0 +1,73 @@
+/**
+ * FontSelectionModal styles
+ */
+
+.font-selection-modal {
+  --height: 80%;
+  --max-height: 600px;
+  --border-radius: 0;
+
+  &__search-toolbar {
+    --padding-start: 8px;
+    --padding-end: 8px;
+  }
+
+  &__content {
+    --padding-top: 0;
+  }
+
+  &__divider {
+    --background: var(--ion-background-color-step-50, #f4f5f8);
+    --color: var(--ion-color-medium);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    --padding-top: 12px;
+    --padding-bottom: 8px;
+  }
+
+  &__item {
+    --padding-start: 16px;
+    --inner-padding-end: 16px;
+    --min-height: 52px;
+
+    &--selected {
+      --background: var(--ion-color-primary-tint, rgba(var(--ion-color-primary-rgb), 0.08));
+    }
+  }
+
+  &__font-preview {
+    font-size: 18px;
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  &__custom-input-section {
+    width: 100%;
+    padding: 8px 0;
+  }
+
+  &__custom-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  &__custom-input {
+    flex: 1;
+    --padding-start: 0;
+    font-size: 16px;
+  }
+
+  &__custom-preview {
+    margin: 12px 0 4px 0;
+    font-size: 18px;
+    line-height: 1.4;
+    color: var(--ion-text-color);
+    padding: 8px 12px;
+    background: var(--ion-background-color-step-50, rgba(0, 0, 0, 0.05));
+    border-radius: 8px;
+  }
+}

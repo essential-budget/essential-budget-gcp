@@ -3,25 +3,27 @@
  *
  * Used by both ThemeEditModal (manual) and AIThemeCreationModal (AI-assisted)
  * Contains:
- * - Font selection
+ * - Font selection (curated list + custom Google Font input via modal)
  * - Light/Dark mode segment toggle
  * - Color groups (Background, Text, Borders, Primary, Secondary, Tertiary, Semantic, Grid, Palette)
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import {
   IonItem,
   IonLabel,
   IonList,
   IonSegment,
   IonSegmentButton,
-  IonSelect,
-  IonSelectOption,
   IonAccordionGroup,
   IonAccordion,
+  IonIcon,
 } from '@ionic/react';
+import { chevronForward } from 'ionicons/icons';
 import { HexColorInput } from './tabs/HexColorInput';
+import { FontSelectionModal } from './FontSelectionModal';
 import type { ThemeData, ColorPalette } from '@my-eb-app/shared/schemas/budget-tracker';
+import { loadGoogleFont } from '../utils/google-fonts-loader';
 import './ThemeColorsEditor.scss';
 
 type VariantMode = 'light' | 'dark';
@@ -102,20 +104,6 @@ const GRID_COLORS = [
   { key: 'colBorder', label: 'Column Border', desc: 'Vertical lines between columns' },
 ] as const;
 
-// Font options - web-safe fonts with fallbacks
-const FONT_OPTIONS = [
-  { value: 'system-ui', label: 'System Default' },
-  { value: 'Inter', label: 'Inter' },
-  { value: 'Roboto', label: 'Roboto' },
-  { value: 'Open Sans', label: 'Open Sans' },
-  { value: 'Lato', label: 'Lato' },
-  { value: 'Poppins', label: 'Poppins' },
-  { value: 'Nunito', label: 'Nunito' },
-  { value: 'Montserrat', label: 'Montserrat' },
-  { value: 'Georgia', label: 'Georgia (Serif)' },
-  { value: 'Merriweather', label: 'Merriweather (Serif)' },
-] as const;
-
 interface ThemeColorsEditorProps {
   themeData: ThemeData;
   onThemeDataChange: (themeData: ThemeData) => void;
@@ -123,6 +111,16 @@ interface ThemeColorsEditorProps {
   onVariantModeChange: (mode: VariantMode) => void;
   disabled?: boolean;
 }
+
+// Font type for the selector
+type FontType = 'heading' | 'body' | 'data';
+
+// Font type labels for display
+const FONT_TYPE_LABELS: Record<FontType, { label: string; description: string }> = {
+  heading: { label: 'Heading Font', description: 'Titles, headers, card titles' },
+  body: { label: 'Body Font', description: 'Labels, descriptions, general text' },
+  data: { label: 'Data Font', description: 'Dollar amounts, numbers, grid values' },
+};
 
 export function ThemeColorsEditor({
   themeData,
@@ -133,6 +131,15 @@ export function ThemeColorsEditor({
 }: ThemeColorsEditorProps) {
   const currentVariant = themeData[variantMode];
   const colors = currentVariant?.colors;
+  const typography = themeData.light.typography;
+
+  // Track which font picker modal is open
+  const [fontModalOpen, setFontModalOpen] = useState<FontType | null>(null);
+
+  // Get font for each type
+  const getFont = (type: FontType): string => {
+    return typography[type] || 'system-ui';
+  };
 
   // Color change handler for palette colors
   const handleColorsChange = useCallback(
@@ -190,42 +197,67 @@ export function ThemeColorsEditor({
 
   // Font change handler - applies to both light and dark variants
   const handleFontChange = useCallback(
-    (font: string) => {
+    (fontType: FontType, font: string) => {
+      // Load the font if it's a Google Font
+      loadGoogleFont(font);
+
       onThemeDataChange({
         ...themeData,
         light: {
           ...themeData.light,
-          typography: { font },
+          typography: {
+            ...themeData.light.typography,
+            [fontType]: font,
+          },
         },
         dark: {
           ...themeData.dark,
-          typography: { font },
+          typography: {
+            ...themeData.dark.typography,
+            [fontType]: font,
+          },
         },
       });
     },
     [themeData, onThemeDataChange],
   );
 
+  // Render font selector that opens the font selection modal
+  const renderFontSelector = (fontType: FontType) => {
+    const { label, description } = FONT_TYPE_LABELS[fontType];
+    const currentFont = getFont(fontType);
+
+    return (
+      <IonItem
+        key={fontType}
+        button
+        onClick={() => !disabled && setFontModalOpen(fontType)}
+        className="font-selector-item"
+        detail={false}
+        disabled={disabled}
+      >
+        <IonLabel>
+          <p className="font-label">{label}</p>
+          <h2
+            className="font-value"
+            style={{ fontFamily: `"${currentFont}", system-ui, sans-serif` }}
+          >
+            {currentFont}
+          </h2>
+          <p className="font-description">{description}</p>
+        </IonLabel>
+        <IonIcon icon={chevronForward} slot="end" color="medium" />
+      </IonItem>
+    );
+  };
+
   return (
     <div className="theme-colors-editor">
       {/* Font Selection */}
       <IonList className="font-section">
-        <IonItem>
-          <IonSelect
-            label="Font"
-            labelPlacement="stacked"
-            value={themeData.light.typography.font}
-            onIonChange={(e) => handleFontChange(e.detail.value)}
-            disabled={disabled}
-            interface="popover"
-          >
-            {FONT_OPTIONS.map((opt) => (
-              <IonSelectOption key={opt.value} value={opt.value}>
-                {opt.label}
-              </IonSelectOption>
-            ))}
-          </IonSelect>
-        </IonItem>
+        {renderFontSelector('heading')}
+        {renderFontSelector('body')}
+        {renderFontSelector('data')}
       </IonList>
 
       {/* Colors Section */}
@@ -328,6 +360,15 @@ export function ThemeColorsEditor({
           </IonAccordion>
         </IonAccordionGroup>
       </div>
+
+      {/* Font Selection Modal */}
+      <FontSelectionModal
+        isOpen={fontModalOpen !== null}
+        onClose={() => setFontModalOpen(null)}
+        onSelect={(font) => fontModalOpen && handleFontChange(fontModalOpen, font)}
+        title={fontModalOpen ? FONT_TYPE_LABELS[fontModalOpen].label : 'Select Font'}
+        selectedFont={fontModalOpen ? getFont(fontModalOpen) : undefined}
+      />
     </div>
   );
 }

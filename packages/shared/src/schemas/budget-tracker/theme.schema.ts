@@ -73,11 +73,21 @@ const ColorPaletteSchema = z.object({
 export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
 
 // =====================================================
-// Typography Schema (Font Family Only)
+// Typography Schema (Multiple Font Families)
 // =====================================================
 
+/**
+ * Typography supports three font categories for flexible theming:
+ * - heading: Display/heading font for titles, headers, card titles (decorative fonts work well)
+ * - body: Body text font for labels, descriptions, general content (readable fonts)
+ * - data: Data/numeric font for dollar amounts, grid values, numbers (tabular-friendly)
+ *
+ * All three are required. AI uses VALID_FONTS list when generating themes.
+ */
 const TypographySchema = z.object({
-  font: z.string(), // Any web-friendly font family
+  heading: z.string(), // Display/heading font
+  body: z.string(), // Body text font
+  data: z.string(), // Data/numeric font
 });
 
 export type Typography = z.infer<typeof TypographySchema>;
@@ -303,7 +313,9 @@ const ColorPaletteRawSchema = z.object({
 });
 
 const TypographyRawSchema = z.object({
-  font: z.string(),
+  heading: z.string(), // Display/heading font
+  body: z.string(), // Body text font
+  data: z.string(), // Data/numeric font
 });
 
 const GridColorsRawSchema = z.object({

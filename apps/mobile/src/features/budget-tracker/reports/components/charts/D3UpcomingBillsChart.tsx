@@ -322,7 +322,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const tempText = svg
       .append('text')
       .style('font-size', `${scaledFontSizes.xAxisTick}px`)
-      .style('font-family', 'var(--ion-font-family)')
+      .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family))')
       .style('visibility', 'hidden')
       .text(longestLabel);
 
@@ -530,7 +530,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       const tempText = yAxisSvg
         .append('text')
         .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-        .style('font-family', 'var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)')
+        .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))')
         .style('visibility', 'hidden')
         .text(labelText);
       const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;

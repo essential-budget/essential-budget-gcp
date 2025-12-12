@@ -9,6 +9,7 @@
  * - AI color generation
  */
 
+import { Subject } from 'rxjs';
 import { ApiClient } from '../ApiClient';
 import {
   CreateThemeSchema,
@@ -44,6 +45,10 @@ interface CopyThemeResponse {
 export class ThemeApiService {
   private static instance: ThemeApiService;
   private apiClient = ApiClient.getInstance();
+
+  // Subject for theme update notifications (emits themeId when a theme is updated)
+  private themeUpdatedSubject = new Subject<string>();
+  public readonly themeUpdated$ = this.themeUpdatedSubject.asObservable();
 
   private constructor() {}
 
@@ -134,11 +139,16 @@ export class ThemeApiService {
       throw new Error('Invalid theme data. Please check all fields and try again.');
     }
 
-    return this.apiClient.request<ThemeResponse>(
+    const response = await this.apiClient.request<ThemeResponse>(
       'PUT',
       `/api/themes/${themeId}`,
       updates,
     );
+
+    // Notify subscribers that this theme was updated
+    this.themeUpdatedSubject.next(themeId);
+
+    return response;
   }
 
   /**

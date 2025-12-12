@@ -236,8 +236,22 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
   /**
    * Delete a theme
+   * Also clears theme_id from any budgets that reference this theme
    */
   async delete(userId: string, themeId: string): Promise<boolean> {
+    // First, clear theme_id from any budgets using this theme
+    // Note: budgets ownership is via budget_access.shared_with_user_id + permission='owner'
+    await this.sqlClient`
+      UPDATE budgets b
+      SET theme_id = NULL, updated_at = NOW()
+      FROM budget_access ba
+      WHERE b.id = ba.budget_id
+        AND ba.shared_with_user_id = ${userId}
+        AND ba.permission = 'owner'
+        AND b.theme_id = ${themeId}
+    `;
+
+    // Then delete the theme
     const result = await this.sqlClient`
       DELETE FROM user_themes
       WHERE id = ${themeId} AND user_id = ${userId}

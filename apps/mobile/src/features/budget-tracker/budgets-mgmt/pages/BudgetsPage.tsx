@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   IonButton,
   IonIcon,
@@ -29,6 +29,9 @@ import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AI
 import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { useThemeList } from '@/features/theming/hooks/useThemeList';
+import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -61,6 +64,28 @@ const BudgetsPage: React.FC = () => {
     setAiError,
     createBudget,
   } = useAIBudgetCreation();
+
+  // Load themes for grid display
+  const { themes } = useThemeList({ segment: 'my' });
+
+  // Load icon sets for grid display
+  const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
+  useEffect(() => {
+    IconSetApiService.getInstance()
+      .listWithDiscovered()
+      .then((response) => setIconSets(response.iconSets))
+      .catch(() => setIconSets([]));
+  }, []);
+
+  // Create lookup maps for theme and icon set names
+  const themeNames = useMemo(
+    () => new Map(themes.map((t) => [t.id, t.nm])),
+    [themes],
+  );
+  const iconSetNames = useMemo(
+    () => new Map(iconSets.map((s) => [s.id, s.nm])),
+    [iconSets],
+  );
 
   // Use the simplified search hook
   const {
@@ -279,6 +304,8 @@ const BudgetsPage: React.FC = () => {
                 onSelect={handleSelected}
                 onOpen={handleOpen}
                 onRowDoubleClick={handleRowDoubleClick}
+                themeNames={themeNames}
+                iconSetNames={iconSetNames}
               />
             </div>
           </>

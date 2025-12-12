@@ -101,6 +101,8 @@ import {
 } from '@/core/contexts/ThemeContext';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { preconnectGoogleFonts } from '@/features/theming/utils/google-fonts-loader';
+import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import {
   getThemePaletteFromColors,
   DEFAULT_PALETTE,
@@ -112,6 +114,9 @@ import { ConnectionToast } from '../../components/ConnectionToast';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 setupIonicReact();
+
+// Preconnect to Google Fonts for faster font loading when themes are applied
+preconnectGoogleFonts();
 
 // Force subscription service initialization to check status on app load
 // The service constructor sets up auth listener that checks subscription on login
@@ -606,6 +611,33 @@ const App: React.FC = () => {
       IconService.destroy();
     };
   }, []);
+
+  // Listen for theme updates and refresh if the updated theme is currently active
+  // This handles the case where user edits a theme from ThemesPage (outside BudgetTrackerLayout)
+  useEffect(() => {
+    const themeApi = ThemeApiService.getInstance();
+    const subscription = themeApi.themeUpdated$.subscribe(async (updatedThemeId) => {
+      // Only refresh if the updated theme is the currently active theme
+      if (updatedThemeId && updatedThemeId === customTheme.themeId) {
+        try {
+          const response = await themeApi.get(updatedThemeId);
+          if (response.theme.data) {
+            // Update state and cache with fresh theme data
+            setCustomTheme({
+              themeId: updatedThemeId,
+              themeData: response.theme.data,
+              isLoading: false,
+            });
+            StorageUtils.saveCachedTheme(updatedThemeId, response.theme.data);
+          }
+        } catch (error) {
+          console.error('[App] Failed to refresh theme after update:', error);
+        }
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [customTheme.themeId]);
 
   // Enhanced toggle theme function with immediate status bar updates
   const toggleTheme = async () => {

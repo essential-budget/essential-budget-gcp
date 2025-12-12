@@ -45,7 +45,7 @@ export const AI_BACKEND_CONFIG = {
   // Token limits per request (reference values - actual limits come from ai-pricing.config.ts)
   tokenLimits: {
     maxInputTokens: 1048576, // 1M tokens (Gemini 2.5 Flash/Lite), Pro supports 2M
-    maxOutputTokens: 65536, // 64k tokens (all Gemini 2.5 models)
+    maxOutputTokens: 65535, // 64k tokens (API max is exclusive)
     maxTotalTokens: 1114112, // ~1M input + 64k output
   },
 

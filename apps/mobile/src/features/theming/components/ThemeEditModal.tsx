@@ -127,7 +127,7 @@ export function ThemeEditModal({
       const dataToSave = themeData || getDefaultThemeData();
 
       if (themeId && theme) {
-        // Update existing theme
+        // Update existing theme (ThemeApiService emits themeUpdated$ automatically)
         await themeApi.update(themeId, {
           nm: name,
           desc: description || undefined,

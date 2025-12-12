@@ -113,6 +113,18 @@ export function useBudgetTheme(): UseBudgetThemeResult {
       });
   }, [selectedBudget?.id, selectedBudget?.thmId, customTheme.themeId, loadTheme, applyCustomTheme, clearCustomTheme]);
 
+  // Listen for theme update events from ThemeApiService (when a theme is edited and saved)
+  useEffect(() => {
+    const subscription = themeApiRef.current.themeUpdated$.subscribe((updatedThemeId) => {
+      // If the updated theme is the currently active theme, refresh it
+      if (updatedThemeId && updatedThemeId === customTheme.themeId) {
+        refreshTheme();
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [customTheme.themeId, refreshTheme]);
+
   // Clear theme when component unmounts
   useEffect(() => {
     return () => {

@@ -344,7 +344,11 @@ const ThemesPage: React.FC = () => {
         duration: 2000,
         color: 'success',
       });
+      // Refresh themes list
       fetchThemes();
+      // Refresh budgets to clear theme_id (backend nulls it on delete)
+      // This triggers useBudgetTheme to clear the custom theme
+      await budgetTrackerService.loadBudgets();
     } catch (err) {
       console.error('Error deleting theme:', err);
       presentToast({
@@ -353,7 +357,7 @@ const ThemesPage: React.FC = () => {
         color: 'danger',
       });
     }
-  }, [selectedTheme, themeApi, presentToast, fetchThemes]);
+  }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
 
   const handleDeleteCancel = useCallback(() => {
     setIsDeleteDialogOpen(false);

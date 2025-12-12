@@ -79,18 +79,9 @@ export function getDefaultThemeData(): ThemeData {
       income: '#10b981',
     },
     typography: {
-      font: 'system-ui',
-      fontMono: 'ui-monospace',
-      fontWeightNormal: '400',
-      fontWeightMedium: '500',
-      fontWeightBold: '600',
-      fontScale: 1,
-      lineHeight: 1.5,
-      letterSpacing: 0,
-      headingStyle: 'normal',
-      headingTransform: 'none',
-      numberFont: 'tabular',
-      currencyWeight: 'bold',
+      heading: 'system-ui', // Display/heading font for titles
+      body: 'system-ui', // Body text font
+      data: 'system-ui', // Data/numeric font for dollar amounts
     },
     spacing: {
       borderRadiusSmall: 4,

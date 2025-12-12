@@ -13,6 +13,10 @@ interface BudgetsGridProps {
   onOpen?: (data: any) => void;
   onRowDoubleClick?: (budget: Budget) => void;
   className?: string;
+  /** Map of theme ID to theme name for display */
+  themeNames?: Map<string, string>;
+  /** Map of icon set ID to icon set name for display */
+  iconSetNames?: Map<string, string>;
 }
 
 const BudgetsGrid: React.FC<BudgetsGridProps> = ({
@@ -22,6 +26,8 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   onSelect,
   onOpen,
   onRowDoubleClick,
+  themeNames,
+  iconSetNames,
 }) => {
   const { fontSize } = useFontSize();
 
@@ -34,6 +40,28 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         headerName: 'Budget',
         minWidth: 100,
         flex: 1,
+      },
+      {
+        key: 'theme',
+        field: 'thmId',
+        headerName: 'Theme',
+        minWidth: 300,
+        width: 200,
+        valueFormatter: ({ value }) => {
+          if (!value) return 'Default';
+          return themeNames?.get(value) || 'Custom';
+        },
+      },
+      {
+        key: 'iconSet',
+        field: 'icnSetId',
+        headerName: 'Icon Set',
+        minWidth: 300,
+        width: 200,
+        valueFormatter: ({ value }) => {
+          if (!value) return 'Default';
+          return iconSetNames?.get(value) || 'Custom';
+        },
       },
       // {
       //   key: 'share-info',
@@ -53,7 +81,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         },
       },
     ],
-    [fontSize, onOpen],
+    [fontSize, onOpen, themeNames, iconSetNames],
   );
 
   return (

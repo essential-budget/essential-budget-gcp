@@ -40,7 +40,7 @@ function validateCorrelationId(id: string): string | null {
 }
 
 /** Paths that don't require a correlation ID header (one will be generated) */
-const EXEMPT_PATHS = ['/api/sys-check-', '/api/stats-'];
+const EXEMPT_PATHS = ['/api/sys-check-', '/api/stats-', '/cron/'];
 
 function isExemptPath(path: string): boolean {
   return EXEMPT_PATHS.some((exempt) => path.startsWith(exempt));

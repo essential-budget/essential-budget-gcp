@@ -621,12 +621,34 @@ GRID COLORS (for data tables):
 - col/colAlt: Alternating column backgrounds (optional, for complex tables)
 - rowBorder/colBorder: Optional borders between rows/columns
 
-TYPOGRAPHY:
-- font: Web-safe font family name (e.g., "system-ui", "Inter", "Roboto", "Georgia")
+TYPOGRAPHY (Three separate fonts for different UI elements):
+- heading: Font for headers, card titles, page titles
+- body: Font for labels, descriptions, general UI text
+- data: Font for dollar amounts, grid values, numbers
+
+FONTS - System fonts or any Google Font:
+System fonts (always available):
+- system-ui: Native platform font (San Francisco on iOS, Roboto on Android)
+- Georgia: Classic serif font
+- monospace: Fixed-width font for tabular data
+
+Google Fonts (loaded on demand - use the exact Google Font name):
+You can use ANY font from Google Fonts. Choose fonts that complement the theme style:
+- Elegant themes: Playfair Display, Merriweather, Lora, Libre Baskerville
+- Modern themes: Roboto, Open Sans, Lato, Poppins, Montserrat
+- Bold themes: Oswald, Bebas Neue, Righteous
+- Playful themes: Pacifico, Dancing Script, Caveat
+- Retro/gaming themes: Press Start 2P, Pixelify Sans, VT323, Silkscreen
+- Fantasy/medieval themes: Cinzel, MedievalSharp, Uncial Antiqua, Almendra
+
+FONT GUIDANCE:
+- Choose fonts that complement the theme style - be creative!
+- Decorative/display fonts are best for headings, not body text
+- For data (numbers), prefer system-ui or monospace for readability
+- Mix fonts thoughtfully: different fonts for heading vs body adds character
 
 DESIGN RULES:
-- Colors can be hex (#RRGGBB, #RRGGBBAA) or CSS color names (transparent, white, coral, etc.)
-- Use alpha channel sparingly - mainly for subtle overlays or transparency effects
+- Colors can be hex (#RRGGBB, #RRGGBBAA), CSS names (transparent, coral), rgb/rgba, or hsl/hsla
 - Contrast colors (e.g., primaryContrast) must be readable on their base color
 - Dark mode: Use tinted backgrounds (not pure #000000) to match theme mood
 - Light mode: Avoid pure white (#FFFFFF) for backgrounds - use slight tints
