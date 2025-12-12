@@ -25,7 +25,8 @@ export function useAIBudgetCreation() {
   const createBudget = async (
     budgetName: string,
     currency: string,
-    colorTheme: string,
+    themeId: string,
+    iconSetId: string,
     fileSections: FileSection[],
     scheduleStartDate: string,
   ) => {
@@ -37,7 +38,6 @@ export function useAIBudgetCreation() {
     try {
       const transactionText = fileSections.map((f) => f.content).join('\n\n');
       AILogger.logAIRequest({
-        iconTheme: colorTheme,
         csvLines: transactionText.split('\n').length,
         csvPreview: transactionText.split('\n').slice(0, 10).join('\n'),
         prompt: `Budget: ${budgetName}`,
@@ -60,7 +60,8 @@ export function useAIBudgetCreation() {
             body: JSON.stringify({
               budgetName,
               currency,
-              colorTheme,
+              themeId,
+              iconSetId,
               fileSections,
               scheduleStartDate,
             }),

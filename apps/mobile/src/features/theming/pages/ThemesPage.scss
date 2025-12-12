@@ -4,6 +4,18 @@
 
 @import '../components/ThemeCard.scss';
 
+.themes-page-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  // Ensure the inner scroll container fills the space
+  &::part(scroll) {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
 .themes-toolbar {
   --padding-start: 8px;
   --padding-end: 8px;
@@ -26,4 +38,29 @@
   padding: 8px 16px;
   max-width: 1400px;
   margin: 0 auto;
+}
+
+// Theme creation options (method selector)
+.theme-creation-options {
+  flex: 1;
+  overflow: auto;
+  background: var(--ion-background-color);
+
+  .page-header {
+    text-align: center;
+    padding-bottom: 0;
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem 0;
+      color: var(--ion-text-color);
+    }
+
+    p {
+      font-size: 1rem;
+      color: var(--ion-color-medium);
+      margin: 0;
+    }
+  }
 }

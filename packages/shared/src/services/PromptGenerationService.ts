@@ -8,126 +8,13 @@
 import { toJSONSchema } from 'zod';
 import { aiBudgetDataSchema } from '../schemas/budget-data';
 import { aiTransactionMatchingRawSchema } from '../schemas/ai-transaction-matching.schema';
+import { ThemeDataRawSchema } from '../schemas/budget-tracker/theme.schema';
 
-export type ColorTheme =
-  | 'vibrant'
-  | 'pastel'
-  | 'dark'
-  | 'earth'
-  | 'ocean'
-  | 'sunset';
-
-interface ColorThemeConfig {
-  name: string;
-  description: string;
-  examples: Array<{
-    text: string;
-    background: string;
-  }>;
-  incomeColors: Array<{
-    text: string;
-    background: string;
-  }>;
-}
-
-export const COLOR_THEMES: Record<ColorTheme, ColorThemeConfig> = {
-  vibrant: {
-    name: 'Vibrant',
-    description: 'Bright, high-contrast colors',
-    examples: [
-      { text: '#FFFFFF', background: '#0066FF' },
-      { text: '#FFFFFF', background: '#8800FF' },
-      { text: '#000000', background: '#FFD700' },
-      { text: '#FFFFFF', background: '#FF0044' },
-      { text: '#FFFFFF', background: '#FF6600' },
-      { text: '#FFFFFF', background: '#4B0082' },
-    ],
-    incomeColors: [
-      { text: '#FFFFFF', background: '#00AA00' },
-      { text: '#FFFFFF', background: '#228B22' },
-    ],
-  },
-  pastel: {
-    name: 'Pastel',
-    description: 'Soft colors with contrast',
-    examples: [
-      { text: '#2C3E50', background: '#FFE5E5' },
-      { text: '#1B4F72', background: '#E5F4FF' },
-      { text: '#7D3C98', background: '#F4E5FF' },
-      { text: '#B85450', background: '#FFF5E5' },
-      { text: '#8B4513', background: '#FFE5CC' },
-      { text: '#355C7D', background: '#FFF8DC' },
-    ],
-    incomeColors: [
-      { text: '#145A32', background: '#E8F8E8' },
-      { text: '#006400', background: '#E0FFE0' },
-    ],
-  },
-  dark: {
-    name: 'Dark',
-    description: 'Deep colors with light text',
-    examples: [
-      { text: '#FFFFFF', background: '#1A1A2E' },
-      { text: '#FFFFFF', background: '#16213E' },
-      { text: '#FFD700', background: '#0F3460' },
-      { text: '#FF6B6B', background: '#1E1E1E' },
-      { text: '#FFE66D', background: '#4A0080' },
-      { text: '#FFA502', background: '#2F2F2F' },
-    ],
-    incomeColors: [
-      { text: '#00FF88', background: '#1A3A1A' },
-      { text: '#90EE90', background: '#0D2818' },
-    ],
-  },
-  earth: {
-    name: 'Earthy',
-    description: 'Natural colors',
-    examples: [
-      { text: '#FFFFFF', background: '#8B4513' },
-      { text: '#000000', background: '#DEB887' },
-      { text: '#FFFFFF', background: '#A0522D' },
-      { text: '#000000', background: '#F4A460' },
-      { text: '#FFFFFF', background: '#704214' },
-      { text: '#000000', background: '#D2B48C' },
-    ],
-    incomeColors: [
-      { text: '#FFFFFF', background: '#556B2F' },
-      { text: '#FFFFFF', background: '#6B8E23' },
-    ],
-  },
-  ocean: {
-    name: 'Ocean',
-    description: 'Marine colors',
-    examples: [
-      { text: '#FFFFFF', background: '#006994' },
-      { text: '#FFFFFF', background: '#0077BE' },
-      { text: '#000000', background: '#87CEEB' },
-      { text: '#FFFFFF', background: '#4682B4' },
-      { text: '#FFFFFF', background: '#4169E1' },
-      { text: '#FFFFFF', background: '#000080' },
-    ],
-    incomeColors: [
-      { text: '#FFFFFF', background: '#2E8B57' },
-      { text: '#FFFFFF', background: '#3CB371' },
-    ],
-  },
-  sunset: {
-    name: 'Sunset',
-    description: 'Warm sunset colors',
-    examples: [
-      { text: '#FFFFFF', background: '#FF6B35' },
-      { text: '#000000', background: '#FFD23F' },
-      { text: '#FFFFFF', background: '#F77F00' },
-      { text: '#FFFFFF', background: '#D62828' },
-      { text: '#000000', background: '#FCBF49' },
-      { text: '#FFFFFF', background: '#FB5607' },
-    ],
-    incomeColors: [
-      { text: '#FFFFFF', background: '#228B22' },
-      { text: '#FFFFFF', background: '#008000' },
-    ],
-  },
-};
+/**
+ * Default placeholder color for AI-generated budgets.
+ * The actual colors will be applied by the selected theme.
+ */
+const PLACEHOLDER_COLOR = '#888888';
 
 export interface FileSection {
   accountName: string;
@@ -284,7 +171,6 @@ ${JSON.stringify(jsonSchema, null, 2)}`;
    */
   static generateBudgetPromptWithContext(
     transactionText: string,
-    colorTheme: ColorTheme,
     budgetName: string,
     currency: string,
     fileSections: FileSection[],
@@ -292,7 +178,6 @@ ${JSON.stringify(jsonSchema, null, 2)}`;
     const systemContext = this.getBudgetCreationSystemContext();
     const userPrompt = this.generateBudgetPrompt(
       transactionText,
-      colorTheme,
       budgetName,
       currency,
       fileSections,
@@ -314,13 +199,11 @@ ${jsonSchema}`;
    */
   static generateBudgetPrompt(
     transactionText: string,
-    colorTheme: ColorTheme,
     budgetName: string,
     currency: string,
     fileSections: FileSection[],
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
-    const theme = COLOR_THEMES[colorTheme];
 
     // Build account names
     const accountNames =
@@ -342,13 +225,6 @@ ${content || transactionText}`,
       transactionData = transactionText;
     }
 
-    // Color examples (compact)
-    const incomeColorEx = theme.incomeColors[0];
-    const expenseColorExamples = theme.examples
-      .slice(0, 4)
-      .map((c) => `clr="${c.text}" bg="${c.background}"`)
-      .join(', ');
-
     return `TASK: Analyze transactions and output a valid JSON budget with ONLY recurring transactions.
 
 ACCOUNTS TO CREATE (use these exact names):
@@ -362,7 +238,7 @@ ${transactionData}
 Field names are ABBREVIATED. Use exactly as shown:
 - "nm" (name), "des" (description), "cur" (currency)
 - "typ" (type: "I"=Income, "E"=Expense, "T"=Transfer)
-- "icn" (icon), "clr" (text color), "bg" (background color)
+- "icn" (icon), "clr" (use "${PLACEHOLDER_COLOR}" - colors are applied by theme)
 - "act" (account name), "cat" (category name)
 - "sch" (schedules array), "amt" (amount in CENTS)
 - "rep" (recurring=true), "evy" (every N periods)
@@ -379,42 +255,20 @@ VALID ICONS (use ONLY these exact names):
 ${VALID_ICONS.join(', ')}
 Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→UtensilsCrossed
 
-COLORS:
-- Income categories: Use GREEN (clr="${incomeColorEx.text}" bg="${
-      incomeColorEx.background
-    }")
-- Expense categories: NO green allowed. Use: ${expenseColorExamples}
-- Transfer categories: Use blue/purple (clr="#FFFFFF" bg="#0066FF")
-- Each category needs unique colors with high contrast
-
 === EXAMPLE ===
 {
   "backupDate": "${currentDate}T00:00:00.000Z",
   "backupType": "complete",
   "budget": {"nm": "${budgetName}", "cur": "${currency}"},
-  "accounts": [{"nm": "${
-    accountNames[0]
-  }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "#0066FF"}],
+  "accounts": [{"nm": "${accountNames[0]}", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "${PLACEHOLDER_COLOR}"}],
   "categories": [
-    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${
-      incomeColorEx.text
-    }"},
-    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${
-      incomeColorEx.text
-    }"},
-    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "#0066FF"},
-    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${
-      theme.examples[0].text
-    }"},
-    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${
-      theme.examples[0].text
-    }"},
-    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${
-      theme.examples[1].text
-    }"},
-    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${
-      theme.examples[1].text
-    }"}
+    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${PLACEHOLDER_COLOR}"},
+    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${PLACEHOLDER_COLOR}"},
+    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "${PLACEHOLDER_COLOR}"},
+    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${PLACEHOLDER_COLOR}"},
+    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${PLACEHOLDER_COLOR}"},
+    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${PLACEHOLDER_COLOR}"},
+    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${PLACEHOLDER_COLOR}"}
   ],
   "items": [
     {"nm": "Paycheck", "act": "${
@@ -458,7 +312,7 @@ COLORS:
    - Transfer (typ="T"): Only checking↔savings. Requires "xfr" matching an account "nm". Must be top-level (no "par"). Only if 2+ accounts.
    - Expense (typ="E"): Credit cards, investments, loans, all outflows. No "xfr".
 
-9. CATEGORIES: Create parent+subcategories. Subcategory names ≠ parent name. Item names ≠ category name. Use 2+ subcategories or make top-level. Income=green, Expense=no green, Transfer=blue/purple+top-level.
+9. CATEGORIES: Create parent+subcategories. Subcategory names ≠ parent name. Item names ≠ category name. Use 2+ subcategories or make top-level. Transfer categories must be top-level (no "par").
 
 10. BNK FIELD: Include "bnk" for all non-tracking items. Extract the merchant name from the transaction description, removing dates/amounts/refs. Omit for tracking items (trk: true).
 
@@ -681,5 +535,135 @@ INSTRUCTIONS:
 ${refinementInstructions}
 
 Return ONLY valid JSON.`;
+  }
+
+  // =====================================================
+  // Theme Generation Prompts
+  // =====================================================
+
+  /**
+   * Style preset descriptions for theme generation.
+   */
+  private static readonly THEME_STYLE_PRESETS: Record<string, string> = {
+    americana: 'Red, white, and blue, stars and stripes, bold and patriotic',
+    candyPink: 'Hot pink accents, glamorous, bold and fun with high energy',
+    christmas: 'Festive red and green, candy cane stripes, warm and cheerful',
+    classic: 'Traditional look with warm colors, softer edges, and a timeless feel',
+    easter: 'Soft pastels, spring greens, lavender and pink, light and fresh',
+    fuchsia: 'Fuchsia and pastels, soft pinks, playful and whimsical aesthetic',
+    halloween: 'Orange and black, spooky purples, eerie greens, dark and mysterious',
+    mechanic: 'Industrial grays, oil black, metallic accents, rugged and tough',
+    minimal: 'Monochromatic or near-monochromatic, lots of whitespace, ultra-clean',
+    modern: 'Clean, minimal design with sharp edges, subtle shadows, and a professional color palette',
+    neon: 'Electric neon colors, glowing accents, dark backgrounds, retro 80s vibes',
+    newyears: 'Midnight black, champagne gold, silver sparkles, elegant and celebratory',
+    playful: 'Vibrant colors, rounded corners, and a fun, energetic appearance',
+    primary: 'Bold red, blue, and yellow, simple and striking, classic color theory',
+    professional: 'Corporate feel with muted colors, clean lines, and business-like aesthetics',
+    rustic: 'Earthy browns and greens, natural wood tones, warm and organic',
+    thanksgiving: 'Harvest oranges, deep reds, golden yellows, warm autumn browns',
+    tropical: 'Turquoise waters, palm greens, beige sands, warm sunset hues, bright and breezy',
+    tuxedo: 'Black and white elegance, high contrast, sophisticated and formal',
+    vibrant: 'Bold, saturated colors with high contrast and visual impact',
+  };
+
+  /**
+   * Get the system context for theme generation.
+   */
+  static getThemeGenerationSystemContext(): string {
+    return 'You are a UI/UX designer creating color themes. Generate a complete theme with light and dark variants. Only respond with pure JSON.';
+  }
+
+  /**
+   * Generate theme creation prompt with design guidelines.
+   * The prompt explains what each field is for - the JSON schema (if included) defines the structure.
+   */
+  static generateThemePrompt(description: string, preset?: string): string {
+    // Build theme description from preset and/or user description
+    const presetDesc = preset ? this.THEME_STYLE_PRESETS[preset] : '';
+    const userDesc = description?.trim() || '';
+
+    let themeDescription: string;
+    if (presetDesc && userDesc) {
+      themeDescription = `${presetDesc}. Additional details: ${userDesc}`;
+    } else if (presetDesc) {
+      themeDescription = presetDesc;
+    } else {
+      themeDescription = userDesc || 'A clean, modern theme';
+    }
+
+    return `Generate a complete UI color theme with light and dark variants.
+
+COLOR PURPOSES:
+- primary/primaryContrast/primaryShade/primaryTint: Main action buttons, links, active states
+- secondary/secondaryContrast: Secondary buttons, less prominent actions
+- tertiary/tertiaryContrast: Accent color for highlights, badges
+- success/successContrast: Positive actions, confirmations, completed states
+- warning/warningContrast: Caution states, pending actions
+- danger/dangerContrast: Destructive actions, errors, delete buttons
+- info/infoContrast: Informational messages, help text
+- background: Main page background color
+- backgroundAlt: Slightly different background for sections/cards
+- surface: Card/panel backgrounds, elevated content
+- surfaceAlt: Alternative surface for nested cards
+- text: Primary text color (must contrast with background)
+- textSecondary: Less prominent text, labels
+- textMuted: Disabled text, placeholders
+- textInverse: Text on dark/colored backgrounds
+- border: Default border color for inputs, dividers
+- borderLight: Subtle borders, separators
+- borderFocus: Input focus ring color (usually matches primary)
+- palette: Array of 8-12 distinct colors for charts, category icons, account badges (avoid greens)
+- income: Green shade for income categories (always green, even in themed designs)
+
+GRID COLORS (for data tables):
+- row/rowAlt: Alternating row backgrounds (subtle difference for readability)
+- col/colAlt: Alternating column backgrounds (optional, for complex tables)
+- rowBorder/colBorder: Optional borders between rows/columns
+
+TYPOGRAPHY:
+- font: Web-safe font family name (e.g., "system-ui", "Inter", "Roboto", "Georgia")
+
+DESIGN RULES:
+- All colors must be valid hex format: #RRGGBB or #RRGGBBAA (with alpha)
+- Use alpha channel sparingly - mainly for subtle overlays or transparency effects
+- Contrast colors (e.g., primaryContrast) must be readable on their base color
+- Dark mode: Use tinted backgrounds (not pure #000000) to match theme mood
+- Light mode: Avoid pure white (#FFFFFF) for backgrounds - use slight tints
+- Grid alternating colors should be subtle (e.g., 2-5% brightness difference)
+- Palette colors should be visually distinct from each other
+
+THEME STYLE: ${themeDescription}`;
+  }
+
+  /**
+   * Get the JSON schema for AI theme generation validation.
+   * Only included in BYOAI prompts (not integrated AI which uses structured outputs).
+   * Dynamically generated from the Zod schema to stay in sync.
+   */
+  static getThemeJsonSchema(): string {
+    const jsonSchema = toJSONSchema(ThemeDataRawSchema);
+    const cleanedSchema = this.removeAdditionalProperties(jsonSchema);
+    return `=== JSON SCHEMA (your response MUST validate against this) ===
+
+${JSON.stringify(cleanedSchema, null, 2)}`;
+  }
+
+  /**
+   * Generate theme prompt with system context and JSON schema.
+   * Use for user-provided AI (BYOAI) where system messages aren't available.
+   */
+  static generateThemePromptWithContext(description: string, preset?: string): string {
+    const systemContext = this.getThemeGenerationSystemContext();
+    const basePrompt = this.generateThemePrompt(description, preset);
+    const jsonSchema = this.getThemeJsonSchema();
+
+    return `${systemContext}
+
+---
+
+${basePrompt}
+
+${jsonSchema}`;
   }
 }

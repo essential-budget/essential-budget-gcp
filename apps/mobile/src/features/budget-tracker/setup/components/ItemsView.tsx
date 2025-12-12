@@ -171,6 +171,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
             />
             <ItemsGrid
               items={itemsToDisplay}
+              categories={categories}
               selectedItem={selectedItem ?? undefined}
               onReorder={canEdit ? handleReorder : undefined}
               disableDragging={!canEdit}

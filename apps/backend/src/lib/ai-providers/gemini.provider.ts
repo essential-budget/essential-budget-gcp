@@ -104,8 +104,24 @@ export class GeminiProvider extends AIProvider {
       `[GeminiProvider] Response received in ${Date.now() - startTime}ms`,
     );
 
+    // Extract finish reason for debugging truncated responses
+    const finishReason = result.candidates?.[0]?.finishReason;
+    if (finishReason && finishReason !== 'STOP') {
+      console.warn(
+        `[GeminiProvider] Non-standard finish reason: ${finishReason}`,
+      );
+    }
+
     // Extract usage metadata
     const usage = result.usageMetadata;
+
+    // Log if response seems short relative to limit
+    const outputTokens = usage?.candidatesTokenCount || 0;
+    if (outputTokens > 0 && outputTokens < maxOutputTokens * 0.5) {
+      console.log(
+        `[GeminiProvider] Output tokens (${outputTokens}) well below limit (${maxOutputTokens}), finishReason: ${finishReason || 'unknown'}`,
+      );
+    }
 
     return {
       content: result.text || '',
@@ -118,6 +134,7 @@ export class GeminiProvider extends AIProvider {
       provider: this.providerId,
       model,
       temperature: effectiveTemperature,
+      finishReason,
     };
   }
 

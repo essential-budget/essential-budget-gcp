@@ -85,3 +85,6 @@ e2e/storage/
 e2e/test-results/
 e2e/playwright-report/
 e2e/.auth/
+
+# Debug logs
+logs/

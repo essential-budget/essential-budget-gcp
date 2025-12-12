@@ -75,7 +75,7 @@ test.describe('Budgets - Create', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget button in the toolbar (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[aria-label="Create Budget"]').click();
+    await authedPage.locator('ion-button[title="Create Budget"]').click();
 
     // Wait for the method selector to appear and select "Create Manually"
     const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
@@ -100,7 +100,7 @@ test.describe('Budgets - Create', () => {
     await nameInput.fill(budgetName);
 
     // Click Save button (checkmark icon in header)
-    const saveButton = modal.locator('ion-button[aria-label="Save"], ion-button ion-icon[name="checkmark-outline"]').first();
+    const saveButton = modal.locator('ion-button[title="Save"], ion-button ion-icon[name="checkmark-outline"]').first();
     await saveButton.click();
 
     // Wait for the modal to close and verify budget appears in list
@@ -131,7 +131,7 @@ test.describe('Budgets - Create', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget button (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[aria-label="Create Budget"]').click();
+    await authedPage.locator('ion-button[title="Create Budget"]').click();
 
     // Wait for method selector and click "Bring Your Own AI" (BYOAI - free)
     const byoaiCard = authedPage.locator('.method-card').filter({ hasText: 'Bring Your Own AI' });
@@ -173,7 +173,7 @@ test.describe('Budgets - Edit', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.locator('ion-button[aria-label="Edit Budget"]');
+    const editButton = authedPage.locator('ion-button[title="Edit Budget"]');
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Double-click to open edit modal
@@ -201,7 +201,7 @@ test.describe('Budgets - Edit', () => {
     const renamedRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Renamed Test Budget' }).first();
     await clickGridRow(renamedRow);
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    await expect(authedPage.locator('ion-button[aria-label="Edit Budget"]')).toBeEnabled({ timeout: 5000 });
+    await expect(authedPage.locator('ion-button[title="Edit Budget"]')).toBeEnabled({ timeout: 5000 });
     await renamedRow.dblclick();
 
     // Re-query modal and wait for it to be interactive
@@ -226,7 +226,7 @@ test.describe('Budgets - Edit', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.locator('ion-button[aria-label="Edit Budget"]');
+    const editButton = authedPage.locator('ion-button[title="Edit Budget"]');
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click edit button in toolbar
@@ -251,7 +251,7 @@ test.describe('Budgets - Delete', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // First create a budget to delete (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[aria-label="Create Budget"]').click();
+    await authedPage.locator('ion-button[title="Create Budget"]').click();
 
     // Select manual creation
     const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
@@ -274,7 +274,7 @@ test.describe('Budgets - Delete', () => {
     await clickGridRow(budgetToDeleteRow);
 
     // Click delete button in toolbar (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[aria-label="Delete Budget"]').click();
+    await authedPage.locator('ion-button[title="Delete Budget"]').click();
 
     // Confirm deletion in the warning dialog
     const confirmDialog = authedPage.locator('ion-alert, ion-modal').filter({ hasText: /delete|confirm/i });

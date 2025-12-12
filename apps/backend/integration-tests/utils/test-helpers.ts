@@ -242,7 +242,6 @@ export const testData = {
       nm: `Category ${timestamp}`,
       typ: type,
       des: `Test category ${timestamp}`,
-      clr: '#FF5733',
     };
   },
 

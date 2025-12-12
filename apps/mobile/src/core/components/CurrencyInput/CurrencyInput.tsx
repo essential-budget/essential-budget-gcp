@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, forwardRef } from 'react';
 import { IonInput } from '@ionic/react';
 import { InputInputEventDetail, IonInputCustomEvent } from '@ionic/core';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -24,19 +24,23 @@ interface CurrencyInputProps
   labelSide?: 'left' | 'top'; // Custom prop for label placement
 }
 
-const CurrencyInput: React.FC<CurrencyInputProps> = ({
-  value,
-  onIonChange,
-  onIonInput,
-  onIonBlur,
-  onValidityChange,
-  required = false,
-  disabled = false,
-  autofocus = false,
-  currency,
-  touched = false,
-  ...restProps
-}) => {
+const CurrencyInput = forwardRef<HTMLIonInputElement, CurrencyInputProps>(
+  (
+    {
+      value,
+      onIonChange,
+      onIonInput,
+      onIonBlur,
+      onValidityChange,
+      required = false,
+      disabled = false,
+      autofocus = false,
+      currency,
+      touched = false,
+      ...restProps
+    },
+    ref,
+  ) => {
   // Track whether component has been initialized
   const isInitialized = useRef(false);
 
@@ -172,24 +176,28 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     : '';
 
   // Generate validation classes
-  return (
-    <>
-      <IonInput
-        type="text"
-        value={value}
-        onIonInput={handleInput}
-        onIonBlur={handleBlur}
-        placeholder={getDefaultPlaceholder()}
-        disabled={disabled}
-        required={required}
-        autofocus={autofocus}
-        autocorrect="off"
-        autocapitalize="off"
-        {...restProps}
-      />
-      {validationError && <FormError message={validationError} show={true} />}
-    </>
-  );
-};
+    return (
+      <>
+        <IonInput
+          ref={ref}
+          type="text"
+          value={value}
+          onIonInput={handleInput}
+          onIonBlur={handleBlur}
+          placeholder={getDefaultPlaceholder()}
+          disabled={disabled}
+          required={required}
+          autofocus={autofocus}
+          autocorrect="off"
+          autocapitalize="off"
+          {...restProps}
+        />
+        {validationError && <FormError message={validationError} show={true} />}
+      </>
+    );
+  },
+);
+
+CurrencyInput.displayName = 'CurrencyInput';
 
 export default CurrencyInput;

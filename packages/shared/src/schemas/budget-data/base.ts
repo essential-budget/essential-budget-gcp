@@ -31,12 +31,6 @@ const rawDateStringSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/);
 
-/**
- * Color validation - hex (#RRGGBB) or HTML color name
- * Raw version without transforms.
- */
-const rawColorSchema = z.string().min(1);
-
 // =============================================================================
 // Schedule Schemas (Raw - No Transforms)
 // =============================================================================
@@ -116,12 +110,12 @@ export const baseBudgetSchema = z
 /**
  * Raw account schema - bank accounts
  * Standalone without imports from account.schema.ts to avoid transforms.
+ * Note: clr (color) removed - colors are now computed dynamically from theme palette.
  */
 export const baseAccountSchema = z
   .object({
     nm: z.string().min(1).max(50),
     icn: z.enum(iconEnumValues),
-    clr: rawColorSchema,
     des: z.string().max(1000).optional(),
     // Balance in cents - explicit bounds to avoid MAX_SAFE_INTEGER in JSON Schema
     bal: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).optional(),
@@ -131,13 +125,13 @@ export const baseAccountSchema = z
 /**
  * Raw category schema - income/expense/transfer categories
  * Standalone without imports from category.schema.ts to avoid transforms.
+ * Note: clr (color) removed - colors are now computed dynamically from theme palette.
  */
 export const baseCategorySchema = z
   .object({
     nm: z.string().min(1).max(50),
     typ: z.enum(['I', 'E', 'T']),
     icn: z.enum(iconEnumValues),
-    clr: rawColorSchema,
     des: z.string().max(1000).optional(),
     par: z.string().optional(),
   })

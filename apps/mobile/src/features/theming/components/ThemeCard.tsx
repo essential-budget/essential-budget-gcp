@@ -57,13 +57,13 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({
       return ['#3880ff', '#5260ff', '#2dd36f', '#ffc409', '#eb445a'];
     }
 
-    const variant = isDark ? themeData.dk : themeData.lt;
+    const variant = isDark ? themeData.dark : themeData.light;
     return [
-      variant.clr.pri,
-      variant.clr.sec,
-      variant.clr.ter,
-      variant.clr.suc,
-      variant.clr.dng,
+      variant.colors.primary,
+      variant.colors.secondary,
+      variant.colors.tertiary,
+      variant.colors.success,
+      variant.colors.danger,
     ];
   }, [themeData, isDark]);
 

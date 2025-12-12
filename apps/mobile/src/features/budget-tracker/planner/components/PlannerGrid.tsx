@@ -4,10 +4,16 @@ import {
   GridItemEvent,
   ItemEvent,
   ItemEventHeader,
+  Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { OrderedEntityWithId } from '@/core/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
+import {
+  getCategoryColor,
+  type CategoryForColor,
+} from '@my-eb-app/shared';
 import {
   IonIcon,
   IonPopover,
@@ -26,6 +32,8 @@ function isItemEventHeader(item: GridItemEvent): item is ItemEventHeader {
 export const getColumns = (
   events: GridItemEvent[] = [],
   currency: string,
+  accounts: { id: string; nm: string; bal: number }[] = [],
+  onAccountDoubleClick?: (accountId: string) => void,
 ): DataGridColumn[] => {
   const baseColumns: DataGridColumn[] = [
     {
@@ -146,12 +154,24 @@ export const getColumns = (
     return baseColumns;
   }
 
-  const totalColumns = firstEvent.totals.map((total, index) => ({
-    key: `tot_${index}_${total.nm.replace(/\s+/g, '_')}`,
-    field: `totals.${index}.bal`,
-    headerName: total.nm,
-    width: 120,
-    align: 'right' as const,
+  const totalColumns = firstEvent.totals.map((total, index) => {
+    // Find the account's current balance from accounts list
+    const account = accounts.find((a) => a.id === total.id);
+    const currentBalance = account?.bal ?? 0;
+    const formattedBalance = NumberUtils.formatCurrency(currentBalance, currency);
+
+    return {
+      key: `tot_${index}_${total.nm.replace(/\s+/g, '_')}`,
+      field: `totals.${index}.bal`,
+      headerName: `${total.nm}\n${formattedBalance}`,
+      headerClass: 'account-balance-header',
+      headerComponent: 'AccountBalanceHeader',
+      headerComponentParams: {
+        accountId: total.id,
+        onAccountDoubleClick,
+      },
+      width: 120,
+      align: 'right' as const,
     valueFormatter: (params: any) => {
       // Hide the running balance if this is not the account associated with the event
       const rowData = params.data as GridItemEvent;
@@ -177,7 +197,8 @@ export const getColumns = (
       if (params.value < 0) classes.push('negative-value');
       return classes.join(' ');
     },
-  }));
+  };
+  });
 
   return [...baseColumns, ...totalColumns];
 };
@@ -272,6 +293,7 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
 
 interface PlannerGridProps {
   events?: GridItemEvent[];
+  categories: Category[];
   selectedItemEvent?: ItemEvent;
   onReorder?: (draggedData: OrderedEntityWithId, toIndex: number) => void;
   onSelect?: (itemEvent: ItemEvent) => void;
@@ -284,6 +306,7 @@ interface PlannerGridProps {
 
 const PlannerGrid: React.FC<PlannerGridProps> = ({
   events = [],
+  categories,
   selectedItemEvent,
   onReorder,
   onSelect,
@@ -294,6 +317,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   scrollToSelection = false,
 }) => {
   const { currency } = useApp();
+  const { palette, backgroundColor } = useTheme();
   const [popoverData, setPopoverDataState] = useState<{
     headerData: ItemEventHeader | null;
     event: Event | null;
@@ -310,7 +334,21 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
     };
   }, []);
 
+  // Convert categories to CategoryForColor format for color resolution
+  const categoriesForColor = useMemo(
+    () =>
+      categories.map((c) => ({
+        id: c.id,
+        typ: c.typ,
+        sort: c.sort,
+        par: c.par,
+      })) as (CategoryForColor & { id: string })[],
+    [categories],
+  );
+
   const preparedRows = useMemo(() => {
+    const context = { palette, backgroundColor };
+
     return events.map((event, index) => {
       if (isItemEventHeader(event)) {
         return {
@@ -321,13 +359,30 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         };
       }
 
+      // Get dynamic color from theme palette
+      const category = event.item.category;
+      let dynamicColor = palette.pal[0]; // Default fallback
+      if (category) {
+        const categoryForColor: CategoryForColor & { id: string } = {
+          id: category.id,
+          typ: category.typ,
+          sort: category.sort,
+          ...(category.par !== undefined && { par: category.par }),
+        };
+        dynamicColor = getCategoryColor(
+          categoryForColor,
+          categoriesForColor,
+          context,
+        );
+      }
+
       return {
         ...event,
         index,
         id: event.id || `event-${index}`,
         // Icons come from the category (use optional chaining to prevent crashes)
         icn: event.item.category?.icn || 'FolderKanban',
-        clr: event.item.category?.clr || 'white',
+        clr: dynamicColor,
         category: {
           nm: event.item.category?.nm || 'Uncategorized',
           typ: event.item.category?.typ,
@@ -337,7 +392,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         },
       };
     });
-  }, [events]);
+  }, [events, categoriesForColor, palette, backgroundColor]);
 
   return (
     <>

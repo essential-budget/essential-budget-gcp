@@ -12,7 +12,7 @@ import { ApiClient } from '../ApiClient';
 import { ApiStateManager } from '../ApiStateManager';
 import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
 import {
-  BudgetSchema,
+  CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -54,13 +54,24 @@ export class BudgetApiService {
 
   async createBudget(budget: Budget): Promise<Budget> {
     // Validate before sending to backend (cost optimization - prevents invalid API calls)
-    const validationResult = BudgetSchema.safeParse(budget);
+    // Use CreateBudgetSchema since id and upd don't exist yet
+    const validationResult = CreateBudgetSchema.safeParse(budget);
     if (!validationResult.success) {
-      console.error('[createBudget] Validation failed:', validationResult.error);
-      throw new Error('Invalid budget data. Please check all fields and try again.');
+      console.error(
+        '[createBudget] Validation failed:',
+        validationResult.error,
+      );
+      throw new Error(
+        'Invalid budget data. Please check all fields and try again.',
+      );
     }
 
-    const created = await this.apiClient.request<Budget>('POST', '/api/budgets', budget);
+    // Send only the validated/allowed fields for creation
+    const created = await this.apiClient.request<Budget>(
+      'POST',
+      '/api/budgets',
+      validationResult.data,
+    );
 
     // Update local state
     const current = this.stateManager.currentBudgets ?? [];

@@ -15,7 +15,7 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Transform database row to frontend Category format
-   * Extracted from 6 duplicate implementations
+   * Note: foreground_color removed - colors are now computed dynamically from theme palette
    */
   private transformToFrontend(
     row: {
@@ -26,7 +26,6 @@ export class CategoryRepository extends BaseRepository<Category> {
       name: string;
       description: string | null;
       icon_name: string | null;
-      foreground_color: string | null;
       sort_order: number;
       updated_at: Date;
     },
@@ -39,7 +38,6 @@ export class CategoryRepository extends BaseRepository<Category> {
       nm: row.name,
       ...(row.description && { des: row.description }),
       ...(row.icon_name && { icn: row.icon_name }),
-      ...(row.foreground_color && { clr: row.foreground_color }),
       sort: Number(row.sort_order),
       ...(row.parent_id && { par: row.parent_id }),
       children,
@@ -61,7 +59,6 @@ export class CategoryRepository extends BaseRepository<Category> {
         name,
         description,
         icon_name,
-        foreground_color,
         sort_order,
         updated_at
       FROM categories
@@ -100,7 +97,6 @@ export class CategoryRepository extends BaseRepository<Category> {
         name,
         description,
         icon_name,
-        foreground_color,
         sort_order,
         updated_at
       FROM categories
@@ -140,7 +136,6 @@ export class CategoryRepository extends BaseRepository<Category> {
           name,
           description,
           icon_name,
-          foreground_color,
           sort_order
         ) VALUES (
           ${category.bgt},
@@ -149,7 +144,6 @@ export class CategoryRepository extends BaseRepository<Category> {
           ${category.nm},
           ${category.des || null},
           ${category.icn || null},
-          ${category.clr || null},
           ${category.sort ?? 0}
         )
         RETURNING *
@@ -199,7 +193,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.des !== undefined) updateFields.description = updates.des;
     if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
-    if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
+    // Note: clr removed - colors are now computed dynamically from theme palette
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
     if (updates.par !== undefined) updateFields.parent_id = updates.par || null;
 

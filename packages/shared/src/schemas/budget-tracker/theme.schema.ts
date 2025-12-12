@@ -3,215 +3,110 @@ import { nameSchema, descriptionSchema } from '../validation-helpers';
 
 /**
  * Theme Schema - AI Theme Generation Feature
- * Uses abbreviated field names for wire format (API)
+ *
+ * Themes consist of:
+ * - Colors (all UI colors including palette for categories/charts)
+ * - Font families (main font and monospace font)
+ * - Grid colors (row/column alternating colors)
  */
 
 // =====================================================
 // Color Palette Schema
 // =====================================================
 
-const HexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Must be valid hex color');
+// Supports 6-digit (#RRGGBB) or 8-digit with alpha (#RRGGBBAA)
+const HexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/, 'Must be valid hex color');
 
 const ColorPaletteSchema = z.object({
   // Primary colors
-  pri: HexColorSchema,
-  priC: HexColorSchema,
-  priS: HexColorSchema,
-  priT: HexColorSchema,
+  primary: HexColorSchema,
+  primaryContrast: HexColorSchema,
+  primaryShade: HexColorSchema,
+  primaryTint: HexColorSchema,
 
   // Secondary colors
-  sec: HexColorSchema,
-  secC: HexColorSchema,
+  secondary: HexColorSchema,
+  secondaryContrast: HexColorSchema,
 
   // Tertiary colors
-  ter: HexColorSchema,
-  terC: HexColorSchema,
+  tertiary: HexColorSchema,
+  tertiaryContrast: HexColorSchema,
 
   // Semantic colors
-  suc: HexColorSchema,
-  sucC: HexColorSchema,
-  wrn: HexColorSchema,
-  wrnC: HexColorSchema,
-  dng: HexColorSchema,
-  dngC: HexColorSchema,
-  inf: HexColorSchema,
-  infC: HexColorSchema,
+  success: HexColorSchema,
+  successContrast: HexColorSchema,
+  warning: HexColorSchema,
+  warningContrast: HexColorSchema,
+  danger: HexColorSchema,
+  dangerContrast: HexColorSchema,
+  info: HexColorSchema,
+  infoContrast: HexColorSchema,
 
   // Background colors
-  bg: HexColorSchema,
-  bgAlt: HexColorSchema,
-  srf: HexColorSchema,
-  srfAlt: HexColorSchema,
+  background: HexColorSchema,
+  backgroundAlt: HexColorSchema,
+  surface: HexColorSchema,
+  surfaceAlt: HexColorSchema,
 
   // Text colors
-  txt: HexColorSchema,
-  txtSec: HexColorSchema,
-  txtMut: HexColorSchema,
-  txtInv: HexColorSchema,
+  text: HexColorSchema,
+  textSecondary: HexColorSchema,
+  textMuted: HexColorSchema,
+  textInverse: HexColorSchema,
 
   // Border colors
-  brd: HexColorSchema,
-  brdLt: HexColorSchema,
-  brdFcs: HexColorSchema,
+  border: HexColorSchema,
+  borderLight: HexColorSchema,
+  borderFocus: HexColorSchema,
 
-  // Chart colors (8-12 for data visualization)
-  chrt: z.array(HexColorSchema).min(8).max(12),
+  // Palette colors (8-12) for categories, accounts, and charts
+  // Used for: Expense/Transfer categories by index, Accounts by index, Chart segments
+  // Should NOT contain green shades (reserved for income)
+  palette: z.array(HexColorSchema).min(8).max(12).optional(),
+
+  // Income color - used for all Income categories
+  // Default: green (#10b981), AI can override for special themes (e.g., grayscale)
+  income: HexColorSchema.optional(),
 });
 
 export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
 
 // =====================================================
-// Typography Schema
+// Typography Schema (Font Family Only)
 // =====================================================
 
-const FontFamilySchema = z.enum([
-  'system-ui',
-  'Inter',
-  'Roboto',
-  'SF Pro',
-  'Helvetica Neue',
-  'Open Sans',
-  'Lato',
-  'Poppins',
-  'Nunito',
-  'Montserrat',
-  // Serif options
-  'Georgia',
-  'Merriweather',
-  'Playfair Display',
-  'Source Serif Pro',
-  'Lora',
-]);
-
-const MonoFontFamilySchema = z.enum([
-  'ui-monospace',
-  'SF Mono',
-  'Fira Code',
-  'JetBrains Mono',
-  'Consolas',
-  'Monaco',
-  'Source Code Pro',
-]);
-
 const TypographySchema = z.object({
-  // Font families
-  fnt: FontFamilySchema,
-  fntMono: MonoFontFamilySchema,
-
-  // Font weights
-  fwNorm: z.enum(['300', '400', '500']),
-  fwMed: z.enum(['500', '600']),
-  fwBold: z.enum(['600', '700', '800']),
-
-  // Sizing
-  fntScale: z.number().min(0.85).max(1.15),
-  lnHgt: z.number().min(1.2).max(1.8),
-  ltrSpc: z.number().min(-0.02).max(0.05),
-
-  // Heading styles
-  hdStyle: z.enum(['normal', 'italic']).default('normal'),
-  hdTrans: z.enum(['none', 'uppercase', 'capitalize']).default('none'),
-
-  // Number display (critical for finance app)
-  numFnt: z.enum(['tabular', 'proportional']).default('tabular'),
-  curWgt: z.enum(['normal', 'bold']).default('bold'),
+  font: z.string(), // Any web-friendly font family
 });
 
 export type Typography = z.infer<typeof TypographySchema>;
 
 // =====================================================
-// Spacing Schema
+// Grid Colors Schema
 // =====================================================
 
-const SpacingSchema = z.object({
-  brSm: z.number().min(0).max(8),
-  brMd: z.number().min(0).max(16),
-  brLg: z.number().min(0).max(24),
-  brFull: z.boolean(), // Pill-shaped buttons
-  spcScale: z.number().min(0.8).max(1.2),
-  brWidth: z.enum(['1px', '2px']),
+const GridColorsSchema = z.object({
+  // Row colors
+  row: HexColorSchema.optional(), // Default row background color
+  rowAlt: HexColorSchema, // Alternating row background color
+  rowBorder: HexColorSchema.optional(), // Row border color (horizontal lines between rows)
+  // Column colors
+  col: HexColorSchema.optional(), // Default column background color
+  colAlt: HexColorSchema, // Alternating column background color
+  colBorder: HexColorSchema.optional(), // Column border color (vertical lines between columns)
+  // Note: rowHover and rowSelected are auto-derived in CSS using color-mix()
 });
 
-export type Spacing = z.infer<typeof SpacingSchema>;
-
-// =====================================================
-// Component Styles Schema
-// =====================================================
-
-const ComponentStylesSchema = z.object({
-  btnStyle: z.enum(['filled', 'outlined', 'soft', 'ghost']),
-  inpStyle: z.enum(['filled', 'outlined', 'underlined']),
-  cardStyle: z.enum(['flat', 'raised', 'bordered', 'glass']),
-  listStyle: z.enum(['default', 'cards', 'minimal', 'separated']),
-  hdrStyle: z.enum(['solid', 'transparent', 'blurred', 'gradient']),
-  tabStyle: z.enum(['solid', 'transparent', 'blurred', 'floating']),
-});
-
-export type ComponentStyles = z.infer<typeof ComponentStylesSchema>;
-
-// =====================================================
-// Effects Schema
-// =====================================================
-
-const EffectsSchema = z.object({
-  shdInt: z.enum(['none', 'subtle', 'medium', 'strong']),
-  glass: z.boolean(), // Enable glassmorphism where supported
-});
-
-export type Effects = z.infer<typeof EffectsSchema>;
-
-// =====================================================
-// Grid Layout Schema
-// =====================================================
-
-const GridLayoutSchema = z.object({
-  grdDens: z.enum(['compact', 'default', 'comfortable']).default('default'),
-  grdLine: z.enum(['none', 'horizontal', 'full', 'zebra']).default('horizontal'),
-  cardGap: z.enum(['tight', 'default', 'loose']).default('default'),
-});
-
-export type GridLayout = z.infer<typeof GridLayoutSchema>;
-
-// =====================================================
-// Chart Style Schema
-// =====================================================
-
-const ChartStyleSchema = z.object({
-  chrtStyle: z.enum(['filled', 'outlined', 'gradient']).default('filled'),
-  legStyle: z.enum(['default', 'minimal', 'hidden']).default('default'),
-  tipStyle: z.enum(['default', 'minimal', 'detailed']).default('default'),
-  grdLines: z.enum(['none', 'horizontal', 'both', 'subtle']).default('horizontal'),
-  dpStyle: z.enum(['none', 'dot', 'ring']).default('dot'),
-  lnThick: z.enum(['thin', 'default', 'thick']).default('default'),
-});
-
-export type ChartStyle = z.infer<typeof ChartStyleSchema>;
-
-// =====================================================
-// Icon Style Schema
-// =====================================================
-
-const IconStyleSchema = z.object({
-  icnSize: z.enum(['small', 'default', 'large']).default('default'),
-  icnWgt: z.enum(['light', 'regular', 'bold']).default('regular'),
-  icnFill: z.enum(['outlined', 'filled', 'duotone']).default('outlined'),
-});
-
-export type IconStyle = z.infer<typeof IconStyleSchema>;
+export type GridColors = z.infer<typeof GridColorsSchema>;
 
 // =====================================================
 // Complete Theme Variant Schema (Single Variant - Light or Dark)
 // =====================================================
 
 export const ThemeVariantSchema = z.object({
-  clr: ColorPaletteSchema,
-  typ: TypographySchema,
-  spc: SpacingSchema,
-  cmp: ComponentStylesSchema,
-  eff: EffectsSchema,
-  grd: GridLayoutSchema,
-  chrt: ChartStyleSchema,
-  icn: IconStyleSchema,
+  colors: ColorPaletteSchema,
+  typography: TypographySchema,
+  grid: GridColorsSchema,
 });
 
 export type ThemeVariant = z.infer<typeof ThemeVariantSchema>;
@@ -221,53 +116,36 @@ export type ThemeVariant = z.infer<typeof ThemeVariantSchema>;
 // =====================================================
 
 export const ThemeDataSchema = z.object({
-  lt: ThemeVariantSchema,
-  dk: ThemeVariantSchema,
+  light: ThemeVariantSchema,
+  dark: ThemeVariantSchema,
 });
 
 export type ThemeData = z.infer<typeof ThemeDataSchema>;
 
 // =====================================================
-// Theme Generation Prompts Schema
+// Style Preset Schema
+// =====================================================
+
+export const StylePresetSchema = z.enum([
+  'americana', 'candyPink', 'christmas', 'classic', 'easter', 'fuchsia',
+  'halloween', 'mechanic', 'minimal', 'modern', 'neon', 'newyears',
+  'playful', 'primary', 'professional', 'rustic', 'thanksgiving',
+  'tropical', 'tuxedo', 'vibrant',
+]);
+
+export type StylePreset = z.infer<typeof StylePresetSchema>;
+
+// =====================================================
+// Theme Generation Prompts Schema (legacy, kept for backwards compatibility)
 // =====================================================
 
 export const ThemePromptsSchema = z.object({
-  desc: z.string().min(10).max(500),
-  icnStyle: z.string().min(3).max(100),
+  desc: z.string().max(500).optional(),
   addl: z.string().max(500).optional(),
-  preset: z.enum(['modern', 'classic', 'playful', 'professional', 'minimal', 'vibrant']).optional(),
+  preset: StylePresetSchema.optional(),
 });
 
 export type ThemePrompts = z.infer<typeof ThemePromptsSchema>;
-
-// =====================================================
-// Background Image Schema
-// =====================================================
-
-export const BackgroundImageSchema = z.object({
-  data: z.string().optional(),
-  desc: z.string().max(500).optional(),
-  src: z.enum(['ai-generated', 'uploaded']).default('ai-generated'),
-  sts: z.enum(['pending', 'generating', 'generated', 'failed']).default('pending'),
-  err: z.string().optional(),
-  genAt: z.string().optional(),
-});
-
-export type BackgroundImage = z.infer<typeof BackgroundImageSchema>;
-
-export const BackgroundVariantSchema = z.object({
-  hdr: BackgroundImageSchema.optional(),
-  ftr: BackgroundImageSchema.optional(),
-});
-
-export type BackgroundVariant = z.infer<typeof BackgroundVariantSchema>;
-
-export const ThemeBackgroundsSchema = z.object({
-  lt: BackgroundVariantSchema.optional(),
-  dk: BackgroundVariantSchema.optional(),
-});
-
-export type ThemeBackgrounds = z.infer<typeof ThemeBackgroundsSchema>;
 
 // =====================================================
 // Theme Base Schema (without ID for creation/backup)
@@ -277,8 +155,8 @@ export const ThemeBaseSchema = z.object({
   nm: nameSchema,
   desc: descriptionSchema,
   icnSetId: z.string().uuid().optional().nullable(),
+  stylePreset: StylePresetSchema.optional().nullable(),
   data: ThemeDataSchema,
-  bgs: ThemeBackgroundsSchema.optional(),
   prm: ThemePromptsSchema.optional(),
   ai: z.boolean().default(false),
   pub: z.boolean().default(false),
@@ -331,8 +209,8 @@ export const CreateThemeSchema = z.object({
   nm: z.string().min(1, 'Theme name is required').max(50),
   desc: z.string().max(200).optional(),
   icnSetId: z.string().uuid().optional().nullable(),
+  stylePreset: StylePresetSchema.optional().nullable(),
   data: ThemeDataSchema,
-  prm: ThemePromptsSchema.optional(),
   ai: z.boolean().optional().default(false),
 });
 
@@ -342,8 +220,8 @@ export const UpdateThemeSchema = z.object({
   nm: z.string().min(1).max(50).optional(),
   desc: z.string().max(200).optional(),
   icnSetId: z.string().uuid().optional().nullable(),
+  stylePreset: StylePresetSchema.optional().nullable(),
   data: ThemeDataSchema.optional(),
-  prm: ThemePromptsSchema.optional(),
   pub: z.boolean().optional(),
 });
 
@@ -378,20 +256,85 @@ export const THEME_LIMITS = {
   free: 10,
   premium: 50,
   maxPublished: 10,
-  maxBackgroundSizeKB: 50,
-  backgroundQuality: 0.7,
   maxIconSizeKB: 10,
-  dailyBackgroundGenerationLimit: 20,
   dailyIconGenerationLimit: 50,
 };
+
+// =====================================================
+// AI Generation Raw Schema (for structured output)
+// =====================================================
+// Simplified schema for Gemini structured output.
+// Uses z.string() for font families to avoid enum state explosion.
+// The full ThemeDataSchema is used for validation after generation.
+
+const HexColorRawSchema = z.string();
+
+const ColorPaletteRawSchema = z.object({
+  primary: HexColorRawSchema,
+  primaryContrast: HexColorRawSchema,
+  primaryShade: HexColorRawSchema,
+  primaryTint: HexColorRawSchema,
+  secondary: HexColorRawSchema,
+  secondaryContrast: HexColorRawSchema,
+  tertiary: HexColorRawSchema,
+  tertiaryContrast: HexColorRawSchema,
+  success: HexColorRawSchema,
+  successContrast: HexColorRawSchema,
+  warning: HexColorRawSchema,
+  warningContrast: HexColorRawSchema,
+  danger: HexColorRawSchema,
+  dangerContrast: HexColorRawSchema,
+  info: HexColorRawSchema,
+  infoContrast: HexColorRawSchema,
+  background: HexColorRawSchema,
+  backgroundAlt: HexColorRawSchema,
+  surface: HexColorRawSchema,
+  surfaceAlt: HexColorRawSchema,
+  text: HexColorRawSchema,
+  textSecondary: HexColorRawSchema,
+  textMuted: HexColorRawSchema,
+  textInverse: HexColorRawSchema,
+  border: HexColorRawSchema,
+  borderLight: HexColorRawSchema,
+  borderFocus: HexColorRawSchema,
+  palette: z.array(HexColorRawSchema).optional(),
+  income: HexColorRawSchema.optional(),
+});
+
+const TypographyRawSchema = z.object({
+  font: z.string(),
+});
+
+const GridColorsRawSchema = z.object({
+  row: HexColorRawSchema.optional(),
+  rowAlt: HexColorRawSchema,
+  rowBorder: HexColorRawSchema.optional(),
+  col: HexColorRawSchema.optional(),
+  colAlt: HexColorRawSchema,
+  colBorder: HexColorRawSchema.optional(),
+});
+
+const ThemeVariantRawSchema = z.object({
+  colors: ColorPaletteRawSchema,
+  typography: TypographyRawSchema,
+  grid: GridColorsRawSchema,
+});
+
+/**
+ * Raw schema for AI theme generation (structured output).
+ * Uses z.string() for fonts to avoid Gemini's state limit.
+ * After generation, validate with ThemeDataSchema for type safety.
+ */
+export const ThemeDataRawSchema = z.object({
+  light: ThemeVariantRawSchema,
+  dark: ThemeVariantRawSchema,
+});
 
 export const FEATURE_AVAILABILITY = {
   free: {
     createThemes: true,
     generateColors: false,
     byoaiColors: true,
-    generateBackgrounds: false,
-    uploadBackgrounds: true,
     generateIcons: false,
     uploadIcons: true,
     useTemplates: true,
@@ -402,8 +345,6 @@ export const FEATURE_AVAILABILITY = {
     createThemes: true,
     generateColors: true,
     byoaiColors: true,
-    generateBackgrounds: true,
-    uploadBackgrounds: true,
     generateIcons: true,
     uploadIcons: true,
     useTemplates: true,

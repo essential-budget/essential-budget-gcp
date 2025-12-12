@@ -4,58 +4,48 @@
 @import '../../../theme/variables.scss';
 
 &.light-theme {
+  // Grid row/column colors from theme with fallbacks
+  --grid-row-bg: var(--eb-theme-grid-row, var(--ion-background-color));
+  --grid-row-border: var(--eb-theme-grid-row-border, #{$medium-gray});
+  --grid-col-border: var(--eb-theme-grid-col-border, #{$medium-gray});
+
+  // AG Grid overrides
+  --ag-column-border-color: var(--grid-col-border);
+
   .ag-header {
-    border-top: 1px solid #1e1e1e2c;
-    border-bottom: 1px solid #1e1e1e2c;
+    border-top: 1px solid var(--grid-row-border);
+    border-bottom: 1px solid var(--grid-row-border);
     background-color: $medium-gray;
   }
 
   .ag-row {
-    background-color: var(--ion-background-color);
+    background-color: var(--grid-row-bg);
     color: var(--ion-text-color);
-    border-bottom: 1px solid $medium-gray !important;
+    border-bottom: 1px solid var(--grid-row-border) !important;
 
     &.ag-row-focus {
       background-color: transparent;
     }
 
-    &:hover:not(.ag-row-dragging) {
-      background-color: $very-light-gold;
-      color: #333;
-      --current-border-color: #333;
+    &:hover:not(.ag-row-dragging):not(.ag-row-selected) {
+      // Darken the background by mixing with black (10% darker for light theme)
+      background: color-mix(in srgb, var(--grid-row-bg) 90%, black) !important;
+      background-color: color-mix(in srgb, var(--grid-row-bg) 90%, black) !important;
 
-      // Force SVG colors for icons using currentColor
-      svg {
-        color: #333 !important;
-      }
-
-      // Make grid cell buttons visible on yellow background
-      .grid-cell-button {
-        --background: rgba(0, 0, 0, 0.1);
-        --background-hover: rgba(0, 0, 0, 0.2);
-        --border-radius: 50%;
-        --padding-start: 8px;
-        --padding-end: 8px;
+      > .ag-cell {
+        background: transparent !important;
+        background-color: transparent !important;
       }
     }
 
     &.ag-row-selected {
-      background-color: $medium-gold;
-      color: #333;
-      --current-border-color: #333;
+      // Darken the background more for selected (20% darker)
+      background: color-mix(in srgb, var(--grid-row-bg) 80%, black) !important;
+      background-color: color-mix(in srgb, var(--grid-row-bg) 80%, black) !important;
 
-      // Force SVG colors for icons using currentColor
-      svg {
-        color: #333 !important;
-      }
-
-      // Make grid cell buttons visible on yellow background
-      .grid-cell-button {
-        --background: rgba(0, 0, 0, 0.12);
-        --background-hover: rgba(0, 0, 0, 0.22);
-        --border-radius: 50%;
-        --padding-start: 8px;
-        --padding-end: 8px;
+      > .ag-cell {
+        background: transparent !important;
+        background-color: transparent !important;
       }
     }
 
@@ -67,8 +57,8 @@
     // Custom Grouping Header
     &.header-row {
       background-color: $medium-gray;
-      border-top: 1px solid $dark-gray !important;
-      border-bottom: 1px solid $dark-gray !important;
+      border-top: 1px solid var(--grid-row-border) !important;
+      border-bottom: 1px solid var(--grid-row-border) !important;
     }
   }
 }

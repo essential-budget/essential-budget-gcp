@@ -9,12 +9,12 @@ import {
 } from '@ionic/react';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
 import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
@@ -29,6 +29,7 @@ interface AccountFormProps {
   isEditing: boolean;
   account?: Account;
   isSaving: boolean;
+  focusField?: 'name' | 'balance';
 }
 
 const AccountForm: React.FC<AccountFormProps> = ({
@@ -38,10 +39,12 @@ const AccountForm: React.FC<AccountFormProps> = ({
   isEditing,
   account,
   isSaving,
+  focusField = 'name',
 }) => {
   const [presentToast] = useIonToast();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
+  const { palette } = useTheme();
 
   // Subscribe to accounts for duplicate checking and sort calculation
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -80,16 +83,21 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   // Refs
   const nameInputRef = useRef<HTMLIonInputElement>(null);
+  const balanceInputRef = useRef<HTMLIonInputElement>(null);
 
-  // Focus name input when modal opens
+  // Focus appropriate input when modal opens
   useEffect(() => {
     if (isOpen && !isReadOnly) {
       const timer = setTimeout(() => {
-        nameInputRef.current?.setFocus();
+        if (focusField === 'balance') {
+          balanceInputRef.current?.setFocus();
+        } else {
+          nameInputRef.current?.setFocus();
+        }
       }, 300);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, isReadOnly]);
+  }, [isOpen, isReadOnly, focusField]);
 
   const validateForm = async (): Promise<boolean> => {
     markAllTouched();
@@ -110,7 +118,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
         nm: formData.nm.trim(),
         des: formData.des.trim(),
         bal,
-        clr: formData.clr,
         icn: formData.icn,
         sort: isEditing
           ? account!.sort
@@ -228,6 +235,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
               </div>
             ) : (
               <CurrencyInput
+                ref={balanceInputRef}
                 value={formData.bal}
                 onIonChange={(e: CustomEvent<{ value: string }>) => {
                   setFormData((prev) => ({
@@ -277,22 +285,12 @@ const AccountForm: React.FC<AccountFormProps> = ({
             selectedIcon={BudgetIcons.find(
               (icon) => icon.icon === formData.icn,
             )}
-            color={formData.clr}
+            color={palette.pal[0]}
             onIconChange={(icon) =>
               setFormData((prev) => ({
                 ...prev,
                 icn: icon.icon as BudgetingIcons,
               }))
-            }
-            disabled={isSaving || isReadOnly}
-          />
-        </IonItem>
-        <IonItem>
-          <ColorPicker
-            label="Icon Color"
-            selectedColor={formData.clr || 'white'}
-            onColorChange={(color) =>
-              setFormData((prev) => ({ ...prev, clr: color }))
             }
             disabled={isSaving || isReadOnly}
           />

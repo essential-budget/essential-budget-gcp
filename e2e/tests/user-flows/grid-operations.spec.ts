@@ -15,9 +15,10 @@ import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
   clickSaveButton,
   clickGridRow,
-  clickIonSelectAndWaitForDialog,
   clickIonSegmentButton,
   waitForGridToLoad,
+  selectFromSelectionModal,
+  clickIonSelectAndWaitForDialog,
 } from '../../utils/test-helpers';
 
 test.describe('Items - Rename', () => {
@@ -53,39 +54,21 @@ test.describe('Items - Rename', () => {
       .first()
       .fill(tempItemName);
 
-    // Select category if required
-    const categorySelect = createModal
-      .locator('ion-select[placeholder="Select category"]')
-      .first();
-    if (await categorySelect.isVisible()) {
-      const categoryDialog = await clickIonSelectAndWaitForDialog(
-        authedPage,
-        categorySelect
-      );
-      await categoryDialog
-        .locator('ion-radio, button')
-        .filter({ hasText: /Expense|Housing|Groceries/i })
-        .first()
-        .click();
-      await categoryDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
+    // Select category using the new SelectionModal UI
+    await selectFromSelectionModal(
+      authedPage,
+      'Select category',
+      /Housing|Groceries|Expense/i,
+      createModal
+    );
 
-    // Select account if required
-    const accountSelect = createModal
-      .locator('ion-select[placeholder="Select account"]')
-      .first();
-    if (await accountSelect.isVisible()) {
-      const accountDialog = await clickIonSelectAndWaitForDialog(
-        authedPage,
-        accountSelect
-      );
-      await accountDialog
-        .locator('ion-radio, button')
-        .filter({ hasText: /Checking/i })
-        .first()
-        .click();
-      await accountDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
+    // Select account using the new SelectionModal UI
+    await selectFromSelectionModal(
+      authedPage,
+      'Select account',
+      /Checking/i,
+      createModal
+    );
 
     // Switch to One-Time frequency to avoid date selection requirement
     const oneTimeTab = createModal
@@ -97,7 +80,7 @@ test.describe('Items - Rename', () => {
     }
 
     // Wait for Save button to be enabled before clicking
-    const saveButton = createModal.locator('ion-button[aria-label="Save"]');
+    const saveButton = createModal.locator('ion-button[title="Save"]');
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     await saveButton.click();
@@ -189,39 +172,21 @@ test.describe('Items - Delete', () => {
       .first()
       .fill(itemToDeleteName);
 
-    // Select category if required
-    const categorySelect = createModal
-      .locator('ion-select[placeholder="Select category"]')
-      .first();
-    if (await categorySelect.isVisible()) {
-      const categoryDialog = await clickIonSelectAndWaitForDialog(
-        authedPage,
-        categorySelect
-      );
-      await categoryDialog
-        .locator('ion-radio, button')
-        .filter({ hasText: /Expense|Housing|Groceries/i })
-        .first()
-        .click();
-      await categoryDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
+    // Select category using the new SelectionModal UI
+    await selectFromSelectionModal(
+      authedPage,
+      'Select category',
+      /Housing|Groceries|Expense/i,
+      createModal
+    );
 
-    // Select account if required
-    const accountSelect = createModal
-      .locator('ion-select[placeholder="Select account"]')
-      .first();
-    if (await accountSelect.isVisible()) {
-      const accountDialog = await clickIonSelectAndWaitForDialog(
-        authedPage,
-        accountSelect
-      );
-      await accountDialog
-        .locator('ion-radio, button')
-        .filter({ hasText: /Checking/i })
-        .first()
-        .click();
-      await accountDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
+    // Select account using the new SelectionModal UI
+    await selectFromSelectionModal(
+      authedPage,
+      'Select account',
+      /Checking/i,
+      createModal
+    );
 
     // Switch to One-Time frequency to avoid date selection requirement
     const oneTimeTab = createModal
@@ -233,7 +198,7 @@ test.describe('Items - Delete', () => {
     }
 
     // Wait for Save button to be enabled before clicking
-    const saveButton = createModal.locator('ion-button[aria-label="Save"]');
+    const saveButton = createModal.locator('ion-button[title="Save"]');
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     await saveButton.click();
@@ -300,7 +265,7 @@ test.describe('Categories - Delete', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // First create a category to delete
-    await authedPage.locator('ion-button[aria-label="Add Category"]').click();
+    await authedPage.locator('ion-button[title="Add Category"]').click();
 
     const createModal = authedPage.locator('ion-modal.show-modal').last();
     await expect(createModal).toBeVisible({ timeout: 5000 });

@@ -16,11 +16,66 @@ env:
   VITE_FIREBASE_PROJECT_ID: your-firebase-app
 
 jobs:
+  # Check if mobile-related files changed
+  check-changes:
+    name: Check for Mobile Changes
+    runs-on: ubuntu-latest
+    # Only run if CI succeeded or manual trigger
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    outputs:
+      should_deploy: ${{ steps.check.outputs.should_deploy }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for mobile changes
+        id: check
+        run: |
+          # For manual trigger, always deploy
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "Manual trigger - deploying"
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # Get the commit SHA from the workflow run that triggered this
+          HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
+
+          # Get the previous commit on main before this one
+          git fetch origin main
+          PREV_SHA=$(git rev-parse "${HEAD_SHA}^" 2>/dev/null || echo "")
+
+          if [ -z "$PREV_SHA" ]; then
+            echo "Could not determine previous commit - deploying to be safe"
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          echo "Comparing $PREV_SHA to $HEAD_SHA"
+
+          # Check if any mobile-related files changed
+          # Mobile depends on: apps/mobile/*, packages/shared/*, package.json
+          CHANGED_FILES=$(git diff --name-only "$PREV_SHA" "$HEAD_SHA" || echo "")
+
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          # Check for mobile-relevant changes
+          if echo "$CHANGED_FILES" | grep -qE '^(apps/mobile/|packages/shared/|package\.json|bun\.lockb)'; then
+            echo "Mobile-related files changed - deploying"
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+          else
+            echo "No mobile-related files changed - skipping deploy"
+            echo "should_deploy=false" >> $GITHUB_OUTPUT
+          fi
+
   deploy:
     name: Build and Deploy Mobile App
     runs-on: ubuntu-latest
-    # Only deploy if CI succeeded (not just completed - completed includes failures)
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    needs: check-changes
+    if: ${{ needs.check-changes.outputs.should_deploy == 'true' }}
 
     permissions:
       contents: write # Required to commit version bump back to repo

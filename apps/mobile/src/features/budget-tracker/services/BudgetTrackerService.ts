@@ -53,7 +53,7 @@ import {
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, getPaletteIndexForHistory } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
@@ -892,7 +892,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       nm: 'Uncategorized',
       des: '',
       sort: 0,
-      clr: '#ccc',
       icn: 'folder',
       upd: new Date().toISOString(),
     };
@@ -1645,6 +1644,25 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       throw new Error(`Item ${event.item.id} is missing account reference`);
     }
 
+    // Get palette index for color theming (stores index, not hex, so colors match current theme)
+    const categories = await firstValueFrom(this.categories$);
+    const categoryForPalette = {
+      id: event.item.category.id,
+      typ: event.item.category.typ,
+      sort: event.item.category.sort,
+      par: event.item.category.par,
+    };
+    const allCategoriesForPalette = (categories || []).map((c) => ({
+      id: c.id,
+      typ: c.typ,
+      sort: c.sort,
+      par: c.par,
+    }));
+    const { palIdx, catPar } = getPaletteIndexForHistory(
+      categoryForPalette,
+      allCategoriesForPalette,
+    );
+
     return {
       bgtId: event.item.bgt,
       id: Date.now().toString(36) + Math.random().toString(36).substring(2),
@@ -1664,7 +1682,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       catNm: event.item.category.nm,
       actId: event.item.account.id,
       actNm: event.item.account.nm,
-      clr: event.item.category.clr,
+      // Palette index for dynamic color theming (null for income categories)
+      palIdx: palIdx ?? undefined,
+      // Parent category ID for subcategory color lightening (derive isIncome from catTyp)
+      catPar,
       icn: event.item.category.icn,
       // Item hash for undo resolve/delete validation
       itmHash,

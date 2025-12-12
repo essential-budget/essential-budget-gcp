@@ -13,6 +13,7 @@ import {
   BudgetIcons,
 } from '@/core/features/icons/config/BudgetIcons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 import './IconPicker.scss';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
@@ -124,11 +125,7 @@ const IconPicker: React.FC<IconPickerProps> = ({
         aria-label={label || 'Select icon'}
         aria-disabled={disabled}
       >
-        {label && (
-          <IonLabel position="stacked" className="icon-picker-label">
-            {label}
-          </IonLabel>
-        )}
+        {label && <FieldLabel label={label} required={false} />}
         <div className="icon-picker-preview">
           <BudgetIcon
             className="icon-picker-preview-icon"

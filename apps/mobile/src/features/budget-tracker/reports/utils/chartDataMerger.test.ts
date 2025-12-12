@@ -246,7 +246,10 @@ describe('chartDataMerger', () => {
           catId: 'deleted-cat',
           catNm: 'Deleted Category',
           catTyp: 'E',
-          clr: '#ff0000',
+          // palIdx/isInc/isSub used for dynamic color resolution (clr is deprecated)
+          palIdx: 0,
+          isInc: false,
+          isSub: false,
           icn: 'home',
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
@@ -271,10 +274,10 @@ describe('chartDataMerger', () => {
       const event = result[0];
 
       // Should create placeholder category from history data
+      // Note: clr is no longer stored - colors are computed dynamically from theme palette
       expect(event.item.category).toBeDefined();
       expect(event.item.category?.nm).toBe('Deleted Category');
       expect(event.item.category?.typ).toBe('E');
-      expect(event.item.category?.clr).toBe('#ff0000');
       expect(event.item.category?.icn).toBe('home');
     });
 

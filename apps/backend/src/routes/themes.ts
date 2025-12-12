@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { createThemeRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
-import { z } from 'zod';
 import {
   CreateThemeSchema,
   UpdateThemeSchema,
@@ -394,87 +393,6 @@ themeRoutes.get('/:id/liked', async (c) => {
   } catch (error) {
     console.error('Error checking like status:', error);
     return c.json({ error: 'Failed to check like status' }, 500);
-  }
-});
-
-// ============================================================================
-// BACKGROUNDS
-// ============================================================================
-
-const UploadBackgroundSchema = z.object({
-  imageType: z.enum(['header', 'tab_bar']),
-  variant: z.enum(['light', 'dark']),
-  imageData: z.string().max(70000), // ~50KB base64
-  description: z.string().max(500).optional(),
-});
-
-// POST /api/themes/:id/backgrounds - Upload a background image
-themeRoutes.post('/:id/backgrounds', jsonValidator(UploadBackgroundSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const themeId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const themeRepository = createThemeRepository(options);
-
-    // Verify ownership
-    const theme = await themeRepository.findByIdForUser(pgUser.id, themeId);
-    if (!theme || theme.userId !== pgUser.id) {
-      return c.json({ error: 'Theme not found or not owned by user' }, 404);
-    }
-
-    await themeRepository.upsertBackground(themeId, validated.imageType, validated.variant, {
-      imageData: validated.imageData,
-      description: validated.description,
-      isUploaded: true,
-      status: 'generated',
-    });
-
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error uploading background:', error);
-    return c.json({ error: 'Failed to upload background' }, 500);
-  }
-});
-
-// DELETE /api/themes/:id/backgrounds/:imageType/:variant - Delete a background
-themeRoutes.delete('/:id/backgrounds/:imageType/:variant', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const themeId = c.req.param('id');
-  const imageType = c.req.param('imageType') as 'header' | 'tab_bar';
-  const variant = c.req.param('variant') as 'light' | 'dark';
-  const options = getRepositoryOptions(c);
-
-  if (!['header', 'tab_bar'].includes(imageType) || !['light', 'dark'].includes(variant)) {
-    return c.json({ error: 'Invalid image type or variant' }, 400);
-  }
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const themeRepository = createThemeRepository(options);
-
-    // Verify ownership
-    const theme = await themeRepository.findByIdForUser(pgUser.id, themeId);
-    if (!theme || theme.userId !== pgUser.id) {
-      return c.json({ error: 'Theme not found or not owned by user' }, 404);
-    }
-
-    await themeRepository.deleteBackground(themeId, imageType, variant);
-
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error deleting background:', error);
-    return c.json({ error: 'Failed to delete background' }, 500);
   }
 });
 

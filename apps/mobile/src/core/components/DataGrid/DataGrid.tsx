@@ -4,6 +4,7 @@ import React, {
   useMemo,
   useRef,
   useCallback,
+  memo,
 } from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import {
@@ -21,7 +22,11 @@ import {
 } from 'ag-grid-community';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
 import { GripHorizontal } from 'lucide-react';
-import { DateUtils } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  ensureIconContrast,
+  getDefaultIconColor,
+} from '@my-eb-app/shared';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';
@@ -38,15 +43,47 @@ import AutoPayCellRenderer from '@/features/budget-tracker/items-mgmt/components
 import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
 import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/components/NameWithBadgeCellRenderer';
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
+import HistoryIconCellRenderer from '@/features/budget-tracker/history/components/HistoryIconCellRenderer';
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
 import PublishedCellRenderer from '@/features/theming/components/PublishedCellRenderer';
+import AICellRenderer from '@/features/theming/components/AICellRenderer';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 import 'ag-grid-community/styles/ag-grid.css';
+
+// Custom header component for account balance columns (two-line header)
+interface AccountBalanceHeaderProps {
+  displayName: string;
+  accountId?: string;
+  onAccountDoubleClick?: (accountId: string) => void;
+}
+
+const AccountBalanceHeader: React.FC<AccountBalanceHeaderProps> = ({
+  displayName,
+  accountId,
+  onAccountDoubleClick,
+}) => {
+  const [name, balance] = displayName.split('\n');
+
+  const handleClick = () => {
+    if (accountId && onAccountDoubleClick) {
+      onAccountDoubleClick(accountId);
+    }
+  };
+
+  return (
+    <div className="account-balance-header-content">
+      <div className="account-name">{name}</div>
+      <div className="account-balance" onClick={handleClick}>
+        {balance}
+      </div>
+    </div>
+  );
+};
 
 /**
  * Calculates scaled pixel value based on current font size setting.
@@ -71,6 +108,9 @@ export interface DataGridColumn {
   minWidth?: number;
   flex?: number;
   cellClass?: string | ((params: CellClassParams) => string);
+  headerClass?: string;
+  headerComponent?: string;
+  headerComponentParams?: Record<string, unknown>;
   valueFormatter?: (params: { value: any }) => string;
   cellRenderer?: string;
   cellRendererParams?: any;
@@ -114,11 +154,27 @@ export interface DataGridProps {
   refreshTrigger?: number; // Increment to force cell refresh (for cell renderers that read external state)
 }
 
-const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
+const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
   const { data, node } = props;
   const dragHandleRef = useRef<HTMLDivElement>(null);
-  const { isDark } = useTheme();
+  const { isDark, customTheme } = useTheme();
   const disableDragging = props.context?.disableDragging || false;
+
+  // Get background color from theme for contrast calculation
+  const backgroundColor = useMemo(() => {
+    const variant = isDark
+      ? customTheme?.themeData?.dark
+      : customTheme?.themeData?.light;
+    return variant?.colors?.background ?? (isDark ? '#1F1F1F' : '#FFFFFF');
+  }, [isDark, customTheme?.themeData]);
+
+  // Ensure icon color has sufficient contrast against background
+  const iconColor = useMemo(() => {
+    if (data?.clr) {
+      return ensureIconContrast(data.clr, backgroundColor);
+    }
+    return getDefaultIconColor(backgroundColor);
+  }, [data?.clr, backgroundColor]);
 
   // Register drag handle after mount, but only if dragging is not disabled
   useEffect(() => {
@@ -141,9 +197,6 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
     const GroupHeader = props.context.groupHeaderRenderer;
     return <GroupHeader data={data} />;
   }
-
-  // Simple icon color logic - CSS will handle hover/selection inversion
-  const iconColor = data.clr ? data.clr : isDark ? 'white' : 'black';
 
   // Render icon cell with drag handle (if dragging is not disabled)
   return (
@@ -195,7 +248,7 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
       )}
     </div>
   );
-};
+});
 
 // Main DataGrid Component
 export const DataGrid: React.FC<DataGridProps> = ({
@@ -230,7 +283,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
   // Calculate scaled row height based on font size (3rem = 48px at 100%)
   const scaledRowHeight = rowHeight ?? getScaledPixels(3);
-  const scaledIconWidth = getScaledPixels(3);
+  const scaledIconWidth = getScaledPixels(4.5);
 
   // Field value formatter that uses the user's date format preference
   const fieldFormatter = useCallback(
@@ -308,6 +361,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
         sort,
         sortable,
         comparator,
+        headerClass: customHeaderClass,
+        headerComponent,
+        headerComponentParams,
         ...validColDefProps
       } = col;
 
@@ -335,7 +391,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
           }
           return classes.join(' ');
         },
-        headerClass: align ? `text-${align}` : undefined,
+        headerClass:
+          [align ? `text-${align}` : '', customHeaderClass || '']
+            .filter(Boolean)
+            .join(' ') || undefined,
+        // Custom header component for special headers (e.g., account balance)
+        ...(headerComponent === 'AccountBalanceHeader' && {
+          headerComponent: AccountBalanceHeader,
+          headerComponentParams: headerComponentParams || {},
+        }),
         cellStyle: align ? { textAlign: align } : undefined,
         suppressSizeToFit: !!col.width,
         valueFormatter: col.valueFormatter || fieldFormatter,
@@ -377,6 +441,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
           cellRenderer: HistoryNameWithBadgeCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
+        ...(col.cellRenderer === 'HistoryIconCellRenderer' && {
+          cellRenderer: HistoryIconCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
         ...(col.cellRenderer === 'DueDateCellRenderer' && {
           cellRenderer: DueDateCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
@@ -407,6 +475,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'PublishedCellRenderer' && {
           cellRenderer: PublishedCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'AICellRenderer' && {
+          cellRenderer: AICellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
         ...(col.cellRenderer === 'DateTimeCellRenderer' && {

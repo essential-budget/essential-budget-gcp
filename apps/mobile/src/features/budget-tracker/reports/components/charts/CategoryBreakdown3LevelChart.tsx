@@ -22,6 +22,7 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface CategoryBreakdown3LevelChartProps {
   itemEvents: GridItemEvent[];
@@ -36,7 +37,8 @@ interface CategoryBreakdown3LevelChartProps {
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
 
-const COLORS = [
+// Fallback colors if theme palette is not available
+const DEFAULT_COLORS = [
   '#3b82f6', // blue
   '#10b981', // emerald
   '#f59e0b', // amber
@@ -84,6 +86,10 @@ const CategoryBreakdown3LevelChart: React.FC<
 
   const { isMobile } = useApp();
   const { fontSize } = useFontSize();
+  const { palette } = useTheme();
+
+  // Use theme palette colors or fallback to defaults
+  const colors = palette.pal.length > 0 ? palette.pal : DEFAULT_COLORS;
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
   const containerRef = useRef<HTMLDivElement>(null);
   const setDimensions = useState({ width: 500, height: 500 })[1];
@@ -304,7 +310,7 @@ const CategoryBreakdown3LevelChart: React.FC<
       .sort((a, b) => b[1] - a[1])
       .map(([catId], index) => {
         const cat = categories.find((c) => c.id === catId);
-        const baseColor = COLORS[index % COLORS.length];
+        const baseColor = colors[index % colors.length];
 
         // Get subcategories for this category
         const subcatsForThisCategory = Array.from(subcategoryTotals.entries())
@@ -383,7 +389,7 @@ const CategoryBreakdown3LevelChart: React.FC<
         categoryCount: categoryEntries.length,
       },
     };
-  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset, colors]);
 
   // Use NumberUtils.formatCurrency which converts minor units to major units and formats
   const formatCurrency = (valueInMinorUnits: number) => {

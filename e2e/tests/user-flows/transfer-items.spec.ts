@@ -26,7 +26,7 @@ test.describe('Transfer Items - Category Creation', () => {
     await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 10000 });
 
     // Click add category button - wait for it to be enabled first
-    const addCategoryBtn = authedPage.locator('ion-button[aria-label="Add Category"]');
+    const addCategoryBtn = authedPage.locator('ion-button[title="Add Category"]');
     await expect(addCategoryBtn).toBeEnabled({ timeout: 5000 });
     await addCategoryBtn.click();
 
@@ -67,7 +67,7 @@ test.describe('Transfer Items - Item UI', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item button
-    await authedPage.locator('ion-button[aria-label="Add Item"]').click();
+    await authedPage.locator('ion-button[title="Add Item"]').click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -208,7 +208,7 @@ test.describe('Transfer Items - Backup & Restore', () => {
     await clickGridRow(testBudgetRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.locator('ion-button[aria-label="Edit Budget"]');
+    const editButton = authedPage.locator('ion-button[title="Edit Budget"]');
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click Create Backup button

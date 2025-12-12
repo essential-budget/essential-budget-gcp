@@ -1,0 +1,44 @@
+/**
+ * ThemeColorsEditor styles
+ */
+
+.theme-colors-editor {
+  .font-section {
+    margin-bottom: 16px;
+  }
+
+  .colors-section {
+    padding: 0 16px;
+
+    .variant-segment {
+      margin-bottom: 16px;
+    }
+  }
+
+  // Accordion headers styled to use theme-aware colors
+  // Uses surface color (toolbar/header background) for consistency
+  .theme-accordion-group {
+    .accordion-header {
+      --background: var(--ion-toolbar-background, var(--ion-background-color-step-50, #f4f5f8));
+      --color: var(--ion-text-color, #000);
+
+      &::part(native) {
+        background: var(--ion-toolbar-background, var(--ion-background-color-step-50, #f4f5f8));
+        color: var(--ion-text-color, #000);
+      }
+    }
+
+    ion-accordion {
+      margin-bottom: 4px;
+    }
+  }
+
+  .color-group-content {
+    padding: 8px 16px;
+  }
+
+  .color-item {
+    --padding-start: 0;
+    --inner-padding-end: 0;
+  }
+}

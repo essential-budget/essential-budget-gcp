@@ -90,9 +90,9 @@ const handleError = (error: Error, errorInfo: ErrorInfo) => {
 };
 
 root.render(
-  // <React.StrictMode>
+  // Note: StrictMode disabled - causes double effect invocation that breaks SSE connections in E2E tests
+  // Enable for local development debugging if needed: wrap with <StrictMode>...</StrictMode>
   <ErrorBoundary onError={handleError}>
     <App />
   </ErrorBoundary>,
-  // </React.StrictMode>,
 );

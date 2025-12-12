@@ -15,8 +15,10 @@ import {
   IonContent,
 } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
+import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
@@ -35,6 +37,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   budgetId,
 }) => {
   const { budgetTrackerService } = useApp();
+  const { palette, backgroundColor } = useTheme();
   const [present] = useIonToast();
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -278,6 +281,11 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                               const IconComponent = getBudgetingIcon(
                                 category.icn || BudgetingIcons.FolderKanban,
                               );
+                              const categoryColor = getCategoryColor(
+                                category as CategoryForColor,
+                                categories as CategoryForColor[],
+                                { palette, backgroundColor },
+                              );
                               return (
                                 <div
                                   style={{
@@ -293,7 +301,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                                 >
                                   <IconComponent
                                     size={24}
-                                    color={category.clr || 'white'}
+                                    color={categoryColor}
                                   />
                                 </div>
                               );

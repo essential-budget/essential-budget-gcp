@@ -3,7 +3,7 @@
  *
  * Features:
  * - List user's themes, templates, and community themes
- * - Create new themes
+ * - Create new themes (manual or AI-assisted)
  * - Edit existing themes
  * - Copy community/template themes
  * - Visual theme cards for community browsing
@@ -18,18 +18,28 @@ import {
   IonToolbar,
   IonButton,
   IonIcon,
+  IonList,
+  IonItem,
+  IonCheckbox,
   useIonToast,
 } from '@ionic/react';
-import { refreshOutline } from 'ionicons/icons';
+import { refreshOutline, close } from 'ionicons/icons';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid/DataGrid';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useSearch } from '@/core/hooks/useSearch';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { ThemeEditModal } from '../components/ThemeEditModal';
+import { AIThemeCreationModal } from '../components/AIThemeCreationModal';
 import { ThemeCard } from '../components/ThemeCard';
 import ThemesToolbar from '../components/ThemesToolbar';
+import ThemeMethodSelector, { type ThemeCreationMethod } from '../components/ThemeMethodSelector';
+import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
+import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
+import type { LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './ThemesPage.scss';
 
@@ -39,6 +49,7 @@ type SortOption = 'popular' | 'copies' | 'likes' | 'recent';
 
 const ThemesPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
+  const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
   const [presentToast] = useIonToast();
 
@@ -49,9 +60,29 @@ const ThemesPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [selectedTheme, setSelectedTheme] = useState<ThemeListItem | null>(null);
   const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [likedThemes, setLikedThemes] = useState<Set<string>>(new Set());
+
+  // Method selector state
+  const [showMethodSelector, setShowMethodSelector] = useState(false);
+
+  // AI creation modal state
+  const [isAIModalOpen, setIsAIModalOpen] = useState(false);
+  const [initialUseIntegratedAI, setInitialUseIntegratedAI] = useState<boolean | undefined>(undefined);
+
+  // Manual creation modal state
+  const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+
+  // AI Loading modal state
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiLoadingStage, setAiLoadingStage] = useState<LoadingStage>('analyzing');
+  const [aiLoadingMessage, setAiLoadingMessage] = useState('');
+
+  // Success modal state
+  const [successInfo, setSuccessInfo] = useState<{ themeId: string; themeName: string } | null>(null);
+  const [selectedBudgetIds, setSelectedBudgetIds] = useState<Set<string>>(new Set());
+  const [applyingTheme, setApplyingTheme] = useState(false);
 
   // Fetch themes based on segment
   const fetchThemes = useCallback(async () => {
@@ -162,21 +193,7 @@ const ThemesPage: React.FC = () => {
         field: 'ai',
         headerName: 'AI',
         width: 60,
-        valueFormatter: (params) => (params.value ? 'Yes' : ''),
-      },
-      {
-        key: 'pub',
-        field: 'pub',
-        headerName: 'Published',
-        width: 90,
-        valueFormatter: (params) => (params.value ? 'Yes' : ''),
-      },
-      {
-        key: 'likeCnt',
-        field: 'likeCnt',
-        headerName: 'Likes',
-        width: 70,
-        align: 'right',
+        cellRenderer: 'AICellRenderer',
       },
     ],
     [],
@@ -192,14 +209,61 @@ const ThemesPage: React.FC = () => {
     setEditingThemeId(theme.id);
   }, []);
 
-  const handleCreate = useCallback(() => {
-    setIsCreating(true);
-    setEditingThemeId('new');
+  // Show method selector
+  const handleShowMethodSelector = useCallback(() => {
+    setShowMethodSelector(true);
   }, []);
 
-  const handleModalClose = useCallback(() => {
+  // Handle method selection
+  const handleMethodSelected = useCallback((method: ThemeCreationMethod) => {
+    setShowMethodSelector(false);
+
+    switch (method) {
+      case 'manual':
+        setIsManualModalOpen(true);
+        break;
+      case 'byoai':
+        setInitialUseIntegratedAI(false);
+        setIsAIModalOpen(true);
+        break;
+      case 'integrated-ai':
+        setInitialUseIntegratedAI(true);
+        setIsAIModalOpen(true);
+        break;
+    }
+  }, []);
+
+  const handleEdit = useCallback(() => {
+    if (selectedTheme) {
+      setEditingThemeId(selectedTheme.id);
+    }
+  }, [selectedTheme]);
+
+  const handleEditModalClose = useCallback(() => {
     setEditingThemeId(null);
-    setIsCreating(false);
+    fetchThemes();
+  }, [fetchThemes]);
+
+  const handleManualModalClose = useCallback(() => {
+    setIsManualModalOpen(false);
+    fetchThemes();
+  }, [fetchThemes]);
+
+  const handleAIModalClose = useCallback(() => {
+    setIsAIModalOpen(false);
+    setInitialUseIntegratedAI(undefined);
+  }, []);
+
+  // AI loading state handler
+  const handleAILoadingChange = useCallback((isLoading: boolean, stage?: string, message?: string) => {
+    setAiLoading(isLoading);
+    if (stage) setAiLoadingStage(stage as LoadingStage);
+    if (message) setAiLoadingMessage(message);
+  }, []);
+
+  // AI success handler
+  const handleAISuccess = useCallback((themeId: string, themeName: string) => {
+    setSuccessInfo({ themeId, themeName });
     fetchThemes();
   }, [fetchThemes]);
 
@@ -261,6 +325,95 @@ const ThemesPage: React.FC = () => {
     setEditingThemeId(theme.id);
   }, []);
 
+  // Delete handlers
+  const handleDelete = useCallback(() => {
+    if (selectedTheme) {
+      setIsDeleteDialogOpen(true);
+    }
+  }, [selectedTheme]);
+
+  const handleDeleteConfirm = useCallback(async () => {
+    if (!selectedTheme) return;
+
+    try {
+      await themeApi.delete(selectedTheme.id);
+      setIsDeleteDialogOpen(false);
+      setSelectedTheme(null);
+      presentToast({
+        message: 'Theme deleted successfully',
+        duration: 2000,
+        color: 'success',
+      });
+      fetchThemes();
+    } catch (err) {
+      console.error('Error deleting theme:', err);
+      presentToast({
+        message: 'Failed to delete theme',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
+  }, [selectedTheme, themeApi, presentToast, fetchThemes]);
+
+  const handleDeleteCancel = useCallback(() => {
+    setIsDeleteDialogOpen(false);
+  }, []);
+
+  // Success modal handlers
+  const handleToggleBudget = useCallback((budgetId: string, checked: boolean) => {
+    setSelectedBudgetIds((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(budgetId);
+      } else {
+        next.delete(budgetId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleApplyTheme = useCallback(async () => {
+    if (!successInfo || selectedBudgetIds.size === 0) return;
+
+    setApplyingTheme(true);
+    try {
+      // Get the budgets that need to be updated
+      const budgetsToUpdate = appBudgets?.filter((b) => selectedBudgetIds.has(b.id)) ?? [];
+
+      // Update each selected budget with the new theme
+      for (const budget of budgetsToUpdate) {
+        await budgetTrackerService.saveBudget({
+          ...budget,
+          thmId: successInfo.themeId,
+        });
+      }
+
+      presentToast({
+        message: `Theme applied to ${budgetsToUpdate.length} budget${budgetsToUpdate.length === 1 ? '' : 's'}`,
+        duration: 2000,
+        color: 'success',
+      });
+
+      // Close modal and reset state
+      setSuccessInfo(null);
+      setSelectedBudgetIds(new Set());
+    } catch (err) {
+      console.error('Error applying theme to budgets:', err);
+      presentToast({
+        message: 'Failed to apply theme to some budgets',
+        duration: 2000,
+        color: 'danger',
+      });
+    } finally {
+      setApplyingTheme(false);
+    }
+  }, [successInfo, selectedBudgetIds, appBudgets, budgetTrackerService, presentToast]);
+
+  const handleCloseSuccessModal = useCallback(() => {
+    setSuccessInfo(null);
+    setSelectedBudgetIds(new Set());
+  }, []);
+
   // Loading state
   if (loading && !themes) {
     return <DelayedSpinner delay={500} />;
@@ -288,35 +441,75 @@ const ThemesPage: React.FC = () => {
 
   return (
     <>
-      <div
-        className="page-layout"
-        style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
-      >
+      <IonContent className="themes-page-content">
         <ThemesToolbar
           segment={segment}
           sortBy={sortBy}
           loading={loading}
+          selectedTheme={selectedTheme}
           onSortChange={setSortBy}
-          onRefresh={fetchThemes}
-          onCreate={handleCreate}
+          onShowMethodSelector={handleShowMethodSelector}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
         />
 
-        {/* Grid or Empty State */}
-        {itemsToDisplay.length === 0 ? (
+        {/* Method Selector (shown when + is clicked) */}
+        {showMethodSelector ? (
+          <div className="theme-creation-options" style={{ position: 'relative' }}>
+            <IonButton
+              fill="clear"
+              onClick={() => setShowMethodSelector(false)}
+              style={{
+                position: 'absolute',
+                top: '8px',
+                right: '8px',
+                zIndex: 10,
+                '--color': 'var(--ion-color-medium)',
+              }}
+              title="Cancel"
+              aria-label="Cancel and return to themes"
+            >
+              <IonIcon
+                slot="icon-only"
+                icon={close}
+                style={{ fontSize: '24px' }}
+              />
+            </IonButton>
+            <div className="page-header ion-padding">
+              <h1>Create a New Theme</h1>
+              <p>Choose how you'd like to get started:</p>
+            </div>
+            <ThemeMethodSelector
+              onMethodSelected={handleMethodSelected}
+              showTimeEstimates={true}
+            />
+          </div>
+        ) : itemsToDisplay.length === 0 ? (
+          /* Empty state */
           searchQuery.trim() ? (
             <EmptyListMessage
               listName="Results"
               description="No themes match your search query."
             />
+          ) : segment === 'my' ? (
+            /* Show method selector when no themes exist */
+            <div className="theme-creation-options">
+              <div className="page-header ion-padding">
+                <h1>Create Your First Theme</h1>
+                <p>Choose how you'd like to get started:</p>
+              </div>
+              <ThemeMethodSelector
+                onMethodSelected={handleMethodSelected}
+                showTimeEstimates={true}
+              />
+            </div>
           ) : (
             <EmptyListMessage
               listName="Themes"
               description={
-                segment === 'my'
-                  ? 'Create your first theme to customize the app appearance.'
-                  : segment === 'templates'
-                    ? 'No templates available yet.'
-                    : 'No community themes found. Be the first to publish a theme!'
+                segment === 'templates'
+                  ? 'No templates available yet.'
+                  : 'No community themes found. Be the first to publish a theme!'
               }
             />
           )
@@ -349,15 +542,109 @@ const ThemesPage: React.FC = () => {
             />
           </div>
         )}
-      </div>
+      </IonContent>
 
-      {/* Edit Modal */}
+      {/* Manual Edit Modal (for editing existing themes or manual creation) */}
       {editingThemeId && (
         <ThemeEditModal
           isOpen={!!editingThemeId}
-          themeId={isCreating ? null : editingThemeId}
+          themeId={editingThemeId}
           isOwner={isOwner}
-          onClose={handleModalClose}
+          onClose={handleEditModalClose}
+        />
+      )}
+
+      {/* Manual Creation Modal */}
+      {isManualModalOpen && (
+        <ThemeEditModal
+          isOpen={isManualModalOpen}
+          themeId={null}
+          isOwner={true}
+          onClose={handleManualModalClose}
+        />
+      )}
+
+      {/* AI Theme Creation Modal */}
+      <AIThemeCreationModal
+        isOpen={isAIModalOpen}
+        onClose={handleAIModalClose}
+        initialUseIntegratedAI={initialUseIntegratedAI}
+        onLoadingChange={handleAILoadingChange}
+        onSuccess={handleAISuccess}
+      />
+
+      {/* AI Loading Modal */}
+      <AILoadingModal
+        isOpen={aiLoading}
+        isProcessingAI={aiLoading}
+        loadingStage={aiLoadingStage}
+        loadingMessage={aiLoadingMessage}
+      />
+
+      {/* Theme Creation Success Modal */}
+      <StandardModalLayout
+        isOpen={!!successInfo}
+        onClose={handleCloseSuccessModal}
+        title="Theme Created Successfully!"
+      >
+        <IonContent>
+          <div className="ion-padding">
+            <p style={{ fontSize: '16px', lineHeight: '1.5', marginTop: 0 }}>
+              <strong>{successInfo?.themeName}</strong> has been created and is ready to use!
+            </p>
+
+            {appBudgets && appBudgets.length > 0 && (
+              <>
+                <p style={{ fontSize: '14px', lineHeight: '1.5', color: 'var(--ion-color-medium)', marginBottom: '8px' }}>
+                  Which budgets would you like to apply this theme to?
+                </p>
+                <IonList style={{ marginBottom: '16px' }}>
+                  {appBudgets.map((budget) => (
+                    <IonItem key={budget.id} lines="none">
+                      <IonCheckbox
+                        slot="start"
+                        checked={selectedBudgetIds.has(budget.id)}
+                        onIonChange={(e) => handleToggleBudget(budget.id, e.detail.checked)}
+                      />
+                      <IonLabel>{budget.nm}</IonLabel>
+                    </IonItem>
+                  ))}
+                </IonList>
+              </>
+            )}
+          </div>
+
+          <div className="action-buttons">
+            {selectedBudgetIds.size > 0 ? (
+              <IonButton
+                expand="block"
+                className="responsive-button"
+                onClick={handleApplyTheme}
+                disabled={applyingTheme}
+              >
+                {applyingTheme ? 'Applying...' : `Apply to ${selectedBudgetIds.size} Budget${selectedBudgetIds.size === 1 ? '' : 's'}`}
+              </IonButton>
+            ) : (
+              <IonButton
+                expand="block"
+                className="responsive-button"
+                fill="outline"
+                onClick={handleCloseSuccessModal}
+              >
+                Close
+              </IonButton>
+            )}
+          </div>
+        </IonContent>
+      </StandardModalLayout>
+
+      {/* Delete Confirm Dialog */}
+      {selectedTheme && (
+        <ThemeDeleteConfirmDialog
+          isOpen={isDeleteDialogOpen}
+          onClose={handleDeleteCancel}
+          onConfirm={handleDeleteConfirm}
+          theme={selectedTheme}
         />
       )}
     </>

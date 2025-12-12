@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   IonList,
   IonItem,
@@ -9,16 +9,23 @@ import {
   IonSelectOption,
   useIonToast,
 } from '@ionic/react';
+import { chevronExpand } from 'ionicons/icons';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
+import { getCategoryColor } from '@my-eb-app/shared';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
+import { BudgetIcon } from '@/core/components/BudgetIcon';
 import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import CategoryDeleteConfirmDialog from './CategoryDeleteConfirmDialog';
+import {
+  SelectionModal,
+  type SelectionOption,
+} from '@/core/components/SelectionModal';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useCategoryForm } from '../hooks/useCategoryForm';
 
@@ -51,6 +58,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   const [presentToast] = useIonToast();
   const { budgetTrackerService } = useApp();
   const { isReadOnly } = useBudgetPermission();
+  const { palette, backgroundColor } = useTheme();
 
   // Subscribe to categories
   const [categories, setCategories] = useState<Category[]>([]);
@@ -86,9 +94,77 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  const [showParentCategorySelect, setShowParentCategorySelect] = useState(false);
 
   // Refs
   const nameInputRef = useRef<HTMLIonInputElement>(null);
+
+  // Memoized parent category options (sorted alphabetically with dynamic colors)
+  const parentCategoryOptions: SelectionOption[] = useMemo(() => {
+    const categoriesForColor = categories.map((c) => ({
+      typ: c.typ,
+      sort: c.sort,
+      par: c.par,
+      id: c.id,
+    }));
+    const context = { palette, backgroundColor };
+
+    const noneOption: SelectionOption = {
+      id: 'none',
+      label: 'None (Top-level)',
+      icon: 'FolderKanban',
+    };
+
+    const filteredCategories = [...categories]
+      .filter((c) => {
+        // Exclude self when editing
+        if (isEditing && category && c.id === category.id) {
+          return false;
+        }
+        // Only show top-level categories as potential parents
+        return !c.par;
+      })
+      .sort((a, b) => a.nm.localeCompare(b.nm))
+      .map((c) => {
+        const categoryForColor = categoriesForColor.find((cf) => cf.id === c.id)!;
+        return {
+          id: c.id,
+          label: c.nm,
+          icon: c.icn || 'FolderKanban',
+          color: getCategoryColor(categoryForColor, categoriesForColor, context),
+        };
+      });
+
+    return [noneOption, ...filteredCategories];
+  }, [categories, isEditing, category, palette, backgroundColor]);
+
+  // Helper to get the color for the selected parent category
+  const selectedParentCategoryColor = useMemo(() => {
+    if (!formData.par) return palette.pal[0];
+    const option = parentCategoryOptions.find((o) => o.id === formData.par);
+    return option?.color || palette.pal[0];
+  }, [formData.par, parentCategoryOptions, palette.pal]);
+
+  // Helper to get the color for the current category being edited
+  const currentCategoryColor = useMemo(() => {
+    const categoriesForColor = categories.map((c) => ({
+      typ: c.typ,
+      sort: c.sort,
+      par: c.par,
+      id: c.id,
+    }));
+    const context = { palette, backgroundColor };
+
+    // Create a temporary category object with current form data
+    const tempCategory = {
+      typ: formData.typ,
+      sort: formData.sort ?? 0,
+      par: formData.par,
+      id: category?.id || 'temp',
+    };
+
+    return getCategoryColor(tempCategory, categoriesForColor, context);
+  }, [formData.typ, formData.sort, formData.par, category?.id, categories, palette, backgroundColor]);
 
   // Focus name input when modal opens
   useEffect(() => {
@@ -132,7 +208,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         nm: formData.nm.trim(),
         des: formData.des?.trim() ?? '',
         typ: formData.typ,
-        clr: formData.clr,
         icn: formData.icn,
         sort: isEditing ? (category!.sort ?? 100) : 0,
         par: formData.par || undefined,
@@ -289,32 +364,43 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         <IonItem>
           <div style={{ width: '100%' }}>
             <FieldLabel label="Parent Category" required={false} />
-            <IonSelect
-              value={formData.par || 'none'}
-              onIonChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  par: e.detail.value === 'none' ? '' : e.detail.value,
-                }))
+            <div
+              className="selection-trigger"
+              onClick={() =>
+                !isReadOnly && !isSaving && !hasChildren && setShowParentCategorySelect(true)
               }
-              interface="alert"
-              disabled={isSaving || isReadOnly || hasChildren}
-              placeholder="None (Top-level)"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 0',
+                cursor: isReadOnly || isSaving || hasChildren ? 'default' : 'pointer',
+                opacity: hasChildren ? 0.5 : 1,
+              }}
             >
-              <IonSelectOption value="none">None (Top-level)</IonSelectOption>
-              {categories
-                .filter((c) => {
-                  if (isEditing && category && c.id === category.id) {
-                    return false;
-                  }
-                  return !c.par;
-                })
-                .map((c) => (
-                  <IonSelectOption key={c.id} value={c.id}>
-                    {c.nm}
-                  </IonSelectOption>
-                ))}
-            </IonSelect>
+              {formData.par &&
+                categories.find((c) => c.id === formData.par) && (
+                  <BudgetIcon
+                    icon={
+                      categories.find((c) => c.id === formData.par)?.icn ||
+                      'FolderKanban'
+                    }
+                    color={selectedParentCategoryColor}
+                  />
+                )}
+              <span style={{ fontSize: '16px', flex: 1 }}>
+                {formData.par
+                  ? categories.find((c) => c.id === formData.par)?.nm || 'N/A'
+                  : 'None (Top-level)'}
+              </span>
+              {!isReadOnly && !hasChildren && (
+                <IonIcon
+                  icon={chevronExpand}
+                  color="medium"
+                  style={{ fontSize: '18px' }}
+                />
+              )}
+            </div>
           </div>
         </IonItem>
 
@@ -324,22 +410,12 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             selectedIcon={BudgetIcons.find(
               (icon) => icon.icon === formData.icn,
             )}
-            color={formData.clr || 'black'}
+            color={currentCategoryColor}
             onIconChange={(icon) =>
               setFormData((prev) => ({
                 ...prev,
                 icn: icon.icon as BudgetingIcons,
               }))
-            }
-            disabled={isSaving || isReadOnly}
-          />
-        </IonItem>
-        <IonItem>
-          <ColorPicker
-            label="Icon Color"
-            selectedColor={formData.clr || 'white'}
-            onColorChange={(color) =>
-              setFormData((prev) => ({ ...prev, clr: color }))
             }
             disabled={isSaving || isReadOnly}
           />
@@ -374,6 +450,24 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           category={category}
         />
       )}
+
+      {/* Parent Category Selection Modal */}
+      <SelectionModal
+        isOpen={showParentCategorySelect}
+        onClose={() => setShowParentCategorySelect(false)}
+        onSelect={(id) => {
+          setFormData((prev) => ({
+            ...prev,
+            par: id === 'none' ? '' : id,
+          }));
+        }}
+        title="Select Parent Category"
+        options={parentCategoryOptions}
+        selectedId={formData.par || 'none'}
+        iconColor={palette.pal[0]}
+        searchPlaceholder="Search categories..."
+        emptyMessage="No categories available"
+      />
     </StandardModalLayout>
   );
 };

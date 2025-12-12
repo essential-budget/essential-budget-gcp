@@ -3,10 +3,12 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
+  cursor: pointer;
 
-  .icon-picker-label {
-    margin-bottom: 8px;
+  &[aria-disabled='true'] {
+    cursor: default;
   }
+
   .icon-picker-content {
     display: flex;
     flex-direction: column;
@@ -49,7 +51,7 @@
   align-items: center;
 
   .icon-picker-preview-icon {
-    margin: 8px 16px 10px 8px;
+    margin: 8px 8px 10px 0;
     // box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 
     &.icon-loading {
@@ -70,8 +72,7 @@
   }
 
   .icon-picker-name {
-    font-size: 0.875rem;
-    color: var(--ion-color-medium);
+    font-size: 16px;
   }
 }
 

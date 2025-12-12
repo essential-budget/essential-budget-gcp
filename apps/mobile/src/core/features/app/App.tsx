@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
+import { useEffect, useState, useCallback, useMemo, lazy, Suspense } from 'react';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
 import {
   IonApp,
@@ -100,6 +100,13 @@ import {
   type CustomThemeState,
 } from '@/core/contexts/ThemeContext';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import { StorageUtils } from '@/core/utils/StorageUtils';
+import {
+  getThemePaletteFromColors,
+  DEFAULT_PALETTE,
+  DEFAULT_INCOME_COLOR,
+  type ThemePalette,
+} from '@my-eb-app/shared';
 import { startVersionChecking } from '@/core/utils/VersionUtils';
 import { ConnectionToast } from '../../components/ConnectionToast';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
@@ -484,6 +491,29 @@ const App: React.FC = () => {
   // Apply custom theme to DOM when it changes
   useThemeApplication(isDark ?? false, customTheme);
 
+  // Compute palette and background color for dynamic category/account colors
+  const { palette, backgroundColor } = useMemo(() => {
+    const currentIsDark = isDark ?? false;
+    const defaultPalette: ThemePalette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR };
+    const defaultBg = currentIsDark ? '#1e1e1e' : '#ffffff';
+
+    if (!customTheme.themeData) {
+      return { palette: defaultPalette, backgroundColor: defaultBg };
+    }
+
+    const variant = currentIsDark ? customTheme.themeData.dark : customTheme.themeData.light;
+
+    // Defensive check: variant or variant.colors might be undefined if theme data is malformed
+    if (!variant?.colors) {
+      return { palette: defaultPalette, backgroundColor: defaultBg };
+    }
+
+    const themePalette = getThemePaletteFromColors(variant.colors);
+    const bg = variant.colors.background ?? defaultBg;
+
+    return { palette: themePalette, backgroundColor: bg };
+  }, [isDark, customTheme.themeData]);
+
   const applyCustomTheme = useCallback(
     (themeId: string | null, themeData: ThemeData | null) => {
       setCustomTheme({
@@ -491,6 +521,8 @@ const App: React.FC = () => {
         themeData,
         isLoading: false,
       });
+      // Cache theme data for instant loading on next app start
+      StorageUtils.saveCachedTheme(themeId, themeData);
     },
     [],
   );
@@ -501,11 +533,28 @@ const App: React.FC = () => {
       themeData: null,
       isLoading: false,
     });
+    // Clear cached theme
+    StorageUtils.clearCachedTheme();
   }, []);
 
-  // Initialize theme on mount
+  // Initialize theme on mount - load both isDark and cached custom theme
   useEffect(() => {
-    getInitialTheme().then(setIsDark);
+    const initializeThemes = async () => {
+      // Load light/dark preference
+      const darkMode = await getInitialTheme();
+      setIsDark(darkMode);
+
+      // Load cached custom theme for instant application
+      const cachedTheme = await StorageUtils.getCachedTheme();
+      if (cachedTheme?.themeId && cachedTheme?.themeData) {
+        setCustomTheme({
+          themeId: cachedTheme.themeId,
+          themeData: cachedTheme.themeData as ThemeData,
+          isLoading: false,
+        });
+      }
+    };
+    initializeThemes();
   }, []);
 
   useEffect(() => {
@@ -587,6 +636,8 @@ const App: React.FC = () => {
           customTheme,
           applyCustomTheme,
           clearCustomTheme,
+          palette,
+          backgroundColor,
         }}
       >
         <DateFormatProvider>

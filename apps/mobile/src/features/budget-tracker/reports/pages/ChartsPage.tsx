@@ -327,6 +327,7 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
+            onToolbarSettingsButtonChange={setToolbarSettingsButton}
           />
         );
       case 'unpaid-expenses':
@@ -397,6 +398,7 @@ const ChartsPage: React.FC = () => {
               <h2
                 style={{
                   margin: 0,
+                  marginTop: '16px',
                   marginBottom: '20px',
                   fontSize: `${scaledFontSizes.pageTitle}px`,
                   fontWeight: 600,

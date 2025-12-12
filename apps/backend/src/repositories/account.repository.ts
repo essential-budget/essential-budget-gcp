@@ -16,7 +16,7 @@ export class AccountRepository extends BaseRepository<Account> {
 
   /**
    * Transform database row to frontend Account format
-   * Extracted from 4 duplicate implementations
+   * Note: foreground_color removed - colors are now computed dynamically from theme palette
    */
   private transformToFrontend(row: {
     id: string;
@@ -24,7 +24,6 @@ export class AccountRepository extends BaseRepository<Account> {
     name: string;
     description: string | null;
     balance: number | string;
-    foreground_color: string | null;
     icon_name: string | null;
     sort_order: number;
     updated_at: Date;
@@ -35,7 +34,6 @@ export class AccountRepository extends BaseRepository<Account> {
       nm: row.name,
       ...(row.description && { des: row.description }),
       bal: Number(row.balance),
-      ...(row.foreground_color && { clr: row.foreground_color }),
       ...(row.icon_name && { icn: row.icon_name }),
       sort: Number(row.sort_order),
       upd: row.updated_at.toISOString(),
@@ -54,7 +52,6 @@ export class AccountRepository extends BaseRepository<Account> {
         name,
         description,
         balance,
-        foreground_color,
         icon_name,
         sort_order,
         updated_at
@@ -77,7 +74,6 @@ export class AccountRepository extends BaseRepository<Account> {
         name,
         description,
         balance,
-        foreground_color,
         icon_name,
         sort_order,
         updated_at
@@ -101,7 +97,6 @@ export class AccountRepository extends BaseRepository<Account> {
         name: string;
         description: string | null;
         balance: string;
-        foreground_color: string | null;
         icon_name: string | null;
         sort_order: number;
         updated_at: Date;
@@ -111,7 +106,6 @@ export class AccountRepository extends BaseRepository<Account> {
           name,
           description,
           balance,
-          foreground_color,
           icon_name,
           sort_order
         ) VALUES (
@@ -119,7 +113,6 @@ export class AccountRepository extends BaseRepository<Account> {
           ${account.nm},
           ${account.des || null},
           ${account.bal},
-          ${account.clr || null},
           ${account.icn || null},
           ${account.sort}
         )
@@ -151,7 +144,7 @@ export class AccountRepository extends BaseRepository<Account> {
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.des !== undefined) updateFields.description = updates.des;
     if (updates.bal !== undefined) updateFields.balance = updates.bal;
-    if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
+    // Note: clr removed - colors are now computed dynamically from theme palette
     if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
 
@@ -166,7 +159,6 @@ export class AccountRepository extends BaseRepository<Account> {
         name: string;
         description: string | null;
         balance: string;
-        foreground_color: string | null;
         icon_name: string | null;
         sort_order: number;
         updated_at: Date;

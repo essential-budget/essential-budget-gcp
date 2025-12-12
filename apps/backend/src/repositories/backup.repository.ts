@@ -213,7 +213,6 @@ export class BackupRepository extends BaseRepository<unknown> {
         nm: a.name,
         des: a.description || '',
         bal: a.balance,
-        clr: a.foreground_color || '',
         icn: a.icon_name || '',
       })),
       categories: categories.map((c) => {
@@ -232,7 +231,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           typ: c.type as 'I' | 'E' | 'T',
           nm: c.name,
           icn: c.icon_name || '',
-          clr: c.foreground_color || '',
           des: c.description ?? undefined,
           par: parentName,
         };
@@ -306,10 +304,18 @@ export class BackupRepository extends BaseRepository<unknown> {
       const categoryRepo = createCategoryRepository(suppressedOptions);
       const itemRepo = createItemRepository(suppressedOptions);
 
+      // Extract budget data with optional theme/icon set IDs (added post-validation)
+      const budgetData = validatedData.budget as typeof validatedData.budget & {
+        thmId?: string;
+        icnSetId?: string;
+      };
+
       // Create the budget (sort order automatically managed by database trigger)
       const budget = await budgetRepo.create(userId, {
         nm: newBudgetName,
-        cur: validatedData.budget.cur,
+        cur: budgetData.cur,
+        ...(budgetData.thmId && { thmId: budgetData.thmId }),
+        ...(budgetData.icnSetId && { icnSetId: budgetData.icnSetId }),
       });
 
       const budgetId = budget.id;
@@ -331,7 +337,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           nm: accountData.nm,
           des: accountData.des || '',
           bal: accountData.bal || 0,
-          clr: accountData.clr || '',
           icn: accountData.icn || '',
           sort: 100 + i,
         });
@@ -365,7 +370,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           nm: catData.nm,
           des: catData.des || '',
           icn: catData.icn || '',
-          clr: catData.clr || '',
           sort: 100 + i,
         });
 
@@ -408,7 +412,6 @@ export class BackupRepository extends BaseRepository<unknown> {
             nm: itemData.act,
             des: 'Auto-created from item',
             bal: 0,
-            clr: '',
             icn: 'wallet-outline',
             sort: 100 + Object.keys(accountIdMap).length,
           });
@@ -434,7 +437,6 @@ export class BackupRepository extends BaseRepository<unknown> {
             nm: itemData.cat,
             des: 'Auto-created from item',
             icn: isIncome ? 'cash-outline' : 'cart-outline',
-            clr: '',
             sort: 100 + Object.keys(categoryIdMap).length,
           });
 

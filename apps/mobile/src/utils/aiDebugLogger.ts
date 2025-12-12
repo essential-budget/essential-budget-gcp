@@ -40,7 +40,6 @@ function logDivider(): void {
  * Log AI request details
  */
 export function logAIRequest(params: {
-  iconTheme: string;
   csvLines: number;
   csvPreview?: string;
   prompt: string;
@@ -48,7 +47,6 @@ export function logAIRequest(params: {
   if (!isDebugLoggingEnabled) return;
 
   logSection('SENDING TO GEMINI API (via backend)');
-  console.log('>>> Icon Theme:', params.iconTheme);
   console.log('>>> CSV Lines:', params.csvLines);
 
   if (params.csvPreview) {

@@ -1,10 +1,13 @@
 import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
-import { Item } from '@my-eb-app/shared/types/budget-tracker';
+import { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityWithId } from '@/core/types';
+import { useTheme } from '@/core/contexts/ThemeContext';
+import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
 
 interface ItemsGridProps {
   items: Item[];
+  categories: Category[];
   selectedItem?: Item;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   disableDragging?: boolean;
@@ -15,12 +18,15 @@ interface ItemsGridProps {
 
 const ItemsGrid: React.FC<ItemsGridProps> = ({
   items = [],
+  categories,
   selectedItem,
   onReorder,
   disableDragging,
   onSelect,
   onEdit,
 }) => {
+  const { palette, backgroundColor } = useTheme();
+
   const columns: DataGridColumn[] = [
     {
       key: 'nm',
@@ -59,8 +65,22 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
     },
   ];
 
+  // Convert categories to CategoryForColor format for color resolution
+  const categoriesForColor = useMemo(
+    () =>
+      categories.map((c) => ({
+        id: c.id,
+        typ: c.typ,
+        sort: c.sort,
+        par: c.par,
+      })) as (CategoryForColor & { id: string })[],
+    [categories],
+  );
+
   // Prepare rows with category visual properties at top level for DataGrid
   const preparedRows = useMemo(() => {
+    const context = { palette, backgroundColor };
+
     return items
       .filter((item) => {
         // Filter out items with missing category or account references
@@ -75,13 +95,28 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
         }
         return true;
       })
-      .map((item) => ({
-        ...item,
-        // Icons come from the category (safe to access after filter)
-        icn: item.category.icn,
-        clr: item.category.clr,
-      }));
-  }, [items]);
+      .map((item) => {
+        // Get dynamic color from theme palette
+        const categoryForColor = {
+          id: item.category.id,
+          typ: item.category.typ,
+          sort: item.category.sort,
+          par: item.category.par,
+        };
+        const dynamicColor = getCategoryColor(
+          categoryForColor,
+          categoriesForColor,
+          context,
+        );
+
+        return {
+          ...item,
+          // Icons come from the category (safe to access after filter)
+          icn: item.category.icn,
+          clr: dynamicColor,
+        };
+      });
+  }, [items, categoriesForColor, palette, backgroundColor]);
 
   return (
     <DataGrid

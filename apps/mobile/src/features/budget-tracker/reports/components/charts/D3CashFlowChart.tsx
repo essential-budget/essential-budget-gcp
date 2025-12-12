@@ -19,6 +19,7 @@ import {
 } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
@@ -98,6 +99,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   const { isMobile } = useApp();
+  const { palette } = useTheme();
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const [scrollContainerNode, setScrollContainerNode] =
@@ -411,9 +413,20 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       displayLevels,
     ]);
 
+  // Chart colors from theme palette
+  const chartColors = useMemo(() => ({
+    income: palette.inc,
+    expense: palette.pal[0] || '#ef4444',
+    net: palette.pal.length > 1 ? palette.pal[1] : '#3b82f6',
+  }), [palette]);
+
   // Legend items (Income and Expenses only - Net Flow shown separately above)
   const legendItems = useMemo<TreeLegendItem[]>(() => {
     const items: TreeLegendItem[] = [];
+
+    // Use theme colors for income and first palette color for expenses
+    const incomeColor = chartColors.income;
+    const expenseColor = chartColors.expense;
 
     // Convert totals from major units (dollars) back to minor units (cents)
     // because children (event.amt) are in minor units and formatValue expects minor units
@@ -430,14 +443,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       id: event.id,
       name: event.item?.nm || 'Unknown',
       value: event.amt || 0,
-      color: '#10b981',
+      color: incomeColor,
     }));
 
     items.push({
       id: 'income',
       name: 'Income',
       value: totalIncomeInMinorUnits,
-      color: '#10b981',
+      color: incomeColor,
       children: incomeChildren,
     });
 
@@ -446,19 +459,19 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       id: event.id,
       name: event.item?.nm || 'Unknown',
       value: event.amt || 0,
-      color: '#ef4444',
+      color: expenseColor,
     }));
 
     items.push({
       id: 'expense',
       name: 'Expenses',
       value: totalExpenseInMinorUnits,
-      color: '#ef4444',
+      color: expenseColor,
       children: expenseChildren,
     });
 
     return items;
-  }, [summaryStats, allIncomeEvents, allExpenseEvents, currency]);
+  }, [summaryStats, allIncomeEvents, allExpenseEvents, currency, chartColors]);
 
   // Render chart
   useEffect(() => {
@@ -495,6 +508,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         showAmounts: showAmountsInDiagram,
         displayLevels,
         hoveredEventId: hoveredLegendItem?.id || null,
+        palette,
       });
 
       // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
@@ -508,6 +522,11 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     }
 
     // Handle bars mode (original implementation)
+    // Use theme colors from chartColors useMemo
+    const incomeBarColor = chartColors.income;
+    const expenseBarColor = chartColors.expense;
+    const netLineColor = chartColors.net;
+
     const isMobileView = dimensions.width < 768;
 
     // Calculate required width based on number of data points
@@ -601,7 +620,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .attr('width', barWidth)
       .attr('y', yScale(0))
       .attr('height', 0)
-      .attr('fill', '#10b981')
+      .attr('fill', incomeBarColor)
       .attr('rx', 4)
       .attr('ry', 4)
       .style('pointer-events', 'none');
@@ -631,7 +650,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .attr('width', barWidth)
       .attr('y', yScale(0))
       .attr('height', 0)
-      .attr('fill', '#ef4444')
+      .attr('fill', expenseBarColor)
       .attr('rx', 4)
       .attr('ry', 4)
       .style('pointer-events', 'none');
@@ -655,10 +674,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .datum(chartData)
       .attr('class', 'line-net')
       .attr('fill', 'none')
-      .attr('stroke', '#3b82f6')
+      .attr('stroke', netLineColor)
       .attr('stroke-width', 3)
       .attr('d', netLine)
-      .style('filter', 'drop-shadow(0 2px 4px rgba(59, 130, 246, 0.3))');
+      .style('filter', `drop-shadow(0 2px 4px ${netLineColor}4D)`);
 
     // Animate net line
     const totalLength = (netPath.node() as SVGPathElement).getTotalLength();
@@ -693,7 +712,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .append('circle')
       .attr('class', 'dot-net')
       .attr('r', 0)
-      .attr('fill', (d) => (d.net >= 0 ? '#3b82f6' : '#ef4444'))
+      .attr('fill', (d) => (d.net >= 0 ? netLineColor : expenseBarColor))
       .attr('stroke', 'var(--ion-background-color)')
       .attr('stroke-width', 2)
       .transition()
@@ -708,7 +727,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .attr('transform', 'translate(6, -6)')
       .each(function (d) {
         const badge = select(this);
-        const badgeColor = d.net >= 0 ? '#3b82f6' : '#ef4444';
+        const badgeColor = d.net >= 0 ? netLineColor : expenseBarColor;
 
         // Background circle for count
         badge
@@ -928,6 +947,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     categories,
     displayLevels,
     showAmountsInDiagram,
+    chartColors,
   ]);
 
   // Handle hover effects
@@ -1200,7 +1220,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   style={{
                     margin: '4px 0',
                     fontSize: `${scaledFontSizes.tooltip}px`,
-                    color: '#10b981',
+                    color: chartColors.income,
                     fontWeight: 600,
                   }}
                 >
@@ -1213,7 +1233,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   style={{
                     margin: '4px 0',
                     fontSize: `${scaledFontSizes.tooltip}px`,
-                    color: '#ef4444',
+                    color: chartColors.expense,
                     fontWeight: 600,
                   }}
                 >
@@ -1230,7 +1250,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                         style={{
                           margin: '4px 0',
                           fontSize: `${scaledFontSizes.tooltip}px`,
-                          color: '#10b981',
+                          color: chartColors.income,
                           fontWeight: 600,
                         }}
                       >
@@ -1292,7 +1312,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                         style={{
                           margin: '4px 0',
                           fontSize: `${scaledFontSizes.tooltip}px`,
-                          color: '#ef4444',
+                          color: chartColors.expense,
                           fontWeight: 600,
                         }}
                       >
@@ -1353,7 +1373,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                       margin: '4px 0',
                       fontSize: `${scaledFontSizes.tooltip}px`,
                       fontWeight: 600,
-                      color: tooltipData.data.net >= 0 ? '#3b82f6' : '#ef4444',
+                      color: tooltipData.data.net >= 0 ? chartColors.net : chartColors.expense,
                       borderTop: '1px solid var(--ion-color-light)',
                       paddingTop: '4px',
                       marginTop: '8px',
@@ -1476,7 +1496,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         style={{
           fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
           fontWeight: '600',
-          color: summaryStats.netFlow >= 0 ? '#10b981' : '#ef4444',
+          color: summaryStats.netFlow >= 0 ? chartColors.income : chartColors.expense,
           paddingLeft: '4px',
           marginBottom: '8px',
           flexShrink: 0,

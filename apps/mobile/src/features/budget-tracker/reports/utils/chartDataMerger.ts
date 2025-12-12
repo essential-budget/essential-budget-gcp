@@ -145,8 +145,7 @@ export function mergeResolvedItemsIntoEvents(
                 event.item.category?.typ ||
                 'E',
               bgt: event.item.category?.bgt || '',
-              // Use styling from history
-              clr: historyItem.clr,
+              // Icon from history (color computed dynamically from theme palette)
               icn: historyItem.icn,
               sort: 999,
             },
@@ -174,12 +173,12 @@ export function mergeResolvedItemsIntoEvents(
       category = existingCategory;
     } else {
       // Category was deleted, create from history data
+      // Note: clr is omitted - colors are computed dynamically from theme palette
       category = {
         id: historyItem.catId,
         nm: historyItem.catNm,
         typ: (historyItem.catTyp as 'I' | 'E') || 'E',
         bgt: '',
-        clr: historyItem.clr || '',
         icn: historyItem.icn || '',
         sort: 999,
         upd: new Date().toISOString(),

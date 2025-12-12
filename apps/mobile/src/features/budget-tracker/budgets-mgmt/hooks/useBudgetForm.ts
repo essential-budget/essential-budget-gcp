@@ -45,6 +45,7 @@ interface UseBudgetFormResult {
   isAddMode: boolean;
   isDuplicateName: boolean;
   isFormValid: boolean;
+  isDirty: boolean;
   setFormData: React.Dispatch<React.SetStateAction<BudgetFormData>>;
   markTouched: (field: keyof BudgetTouchedFields) => void;
   markAllTouched: () => void;
@@ -128,6 +129,20 @@ export function useBudgetForm({
     );
   }, [formData.name, formData.cur, isAddMode, isDuplicateName]);
 
+  // Track if form has unsaved changes
+  const isDirty = useMemo(() => {
+    if (isAddMode) {
+      // For new budgets, dirty if name has content
+      return formData.name.trim().length > 0;
+    }
+    // For existing budgets, compare against original
+    return (
+      formData.name !== (budget?.nm ?? '') ||
+      formData.thmId !== (budget?.thmId ?? null) ||
+      formData.icnSetId !== (budget?.icnSetId ?? null)
+    );
+  }, [formData.name, formData.thmId, formData.icnSetId, budget, isAddMode]);
+
   return {
     formData,
     touched,
@@ -135,6 +150,7 @@ export function useBudgetForm({
     isAddMode,
     isDuplicateName,
     isFormValid,
+    isDirty,
     setFormData,
     markTouched,
     markAllTouched,

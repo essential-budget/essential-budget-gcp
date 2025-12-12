@@ -7,8 +7,35 @@ import {
   SankeyLink,
 } from 'd3-sankey';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
-import { NumberUtils } from '@my-eb-app/shared';
+import { NumberUtils, type ThemePalette, DEFAULT_PALETTE, DEFAULT_INCOME_COLOR } from '@my-eb-app/shared';
 import { calculateDimensions } from './d3ChartUtils';
+
+/**
+ * Adjust color brightness by a percentage (-100 to 100)
+ * Positive = lighter, Negative = darker
+ */
+function adjustColorBrightness(hex: string, percent: number): string {
+  // Remove # if present
+  const cleanHex = hex.replace('#', '');
+
+  // Parse RGB values
+  const r = parseInt(cleanHex.substring(0, 2), 16);
+  const g = parseInt(cleanHex.substring(2, 4), 16);
+  const b = parseInt(cleanHex.substring(4, 6), 16);
+
+  // Adjust each channel
+  const adjust = (value: number) => {
+    const adjusted = value + Math.round((percent / 100) * 255);
+    return Math.max(0, Math.min(255, adjusted));
+  };
+
+  const newR = adjust(r);
+  const newG = adjust(g);
+  const newB = adjust(b);
+
+  // Convert back to hex
+  return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
+}
 
 interface SankeyDataNode {
   id: string;
@@ -51,6 +78,7 @@ function buildSankeyData(
   chartData: ChartDataPoint[],
   categories: Category[],
   displayLevels: DisplayLevels,
+  palette: ThemePalette,
 ): SankeyData {
   const nodes: SankeyDataNode[] = [];
   const links: SankeyDataLink[] = [];
@@ -61,33 +89,23 @@ function buildSankeyData(
     if (cat.id) categoryMap.set(cat.id, cat);
   });
 
-  // Define color palette
-  const accountColors = [
-    '#3b82f6', // blue-500
-    '#8b5cf6', // violet-500
-    '#ec4899', // pink-500
-    '#14b8a6', // teal-500
-  ];
+  // Use theme palette colors
+  // Account colors use the first few palette colors
+  const accountColors = palette.pal.slice(0, 4);
 
+  // Income colors use the theme's income color with variations
+  const incomeBase = palette.inc;
   const incomeColors = [
-    '#10b981', // emerald-500
-    '#059669', // emerald-600
-    '#047857', // emerald-700
-    '#34d399', // emerald-400
+    incomeBase,
+    adjustColorBrightness(incomeBase, -10),
+    adjustColorBrightness(incomeBase, -20),
+    adjustColorBrightness(incomeBase, 10),
   ];
 
-  const categoryColors = [
-    '#fbbf24', // amber-400
-    '#f9a8d4', // pink-300
-    '#c4b5fd', // violet-300
-    '#93c5fd', // blue-300
-    '#fdba74', // orange-300
-    '#fca5a5', // red-300
-    '#d8b4fe', // purple-300
-    '#fde047', // yellow-300
-  ];
+  // Category colors use the full theme palette
+  const categoryColors = palette.pal;
 
-  const transferColor = '#6b7280'; // gray-500
+  const transferColor = '#6b7280'; // gray-500 (neutral)
 
   // Aggregate all events across all periods
   const allIncomeEvents: ItemEvent[] = [];
@@ -642,6 +660,7 @@ interface RenderSankeyChartOptions {
   onLinkHover?: (link: SankeyDataLink | null) => void;
   onNodeHover?: (node: SankeyDataNode | null) => void;
   hoveredEventId?: string | null;
+  palette?: ThemePalette;
 }
 
 export interface SankeyChartElements {
@@ -680,6 +699,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     onLinkHover,
     onNodeHover,
     hoveredEventId,
+    palette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR },
   } = options;
 
   const svg = select(svgElement);
@@ -693,7 +713,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   }
 
   // Build Sankey data
-  const sankeyData = buildSankeyData(chartData, categories, displayLevels);
+  const sankeyData = buildSankeyData(chartData, categories, displayLevels, palette);
 
   console.log('[Sankey] Built data:', JSON.stringify({
     nodeCount: sankeyData.nodes.length,

@@ -6,32 +6,24 @@ import {
   IonCardContent,
   IonSpinner,
   useIonToast,
-  IonToggle,
-  IonList,
   IonItem,
   IonLabel,
   useIonAlert,
   IonAccordion,
   IonAccordionGroup,
-  IonIcon,
 } from '@ionic/react';
-import { shieldCheckmarkOutline, warningOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import FieldLabel from '@/core/components/FieldLabel';
+import { AIModeToggle } from '@/core/components/AIModeToggle';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { useFormValidationHighlight } from '@/core/hooks/useFormValidationHighlight';
-import {
-  TransactionAnalysisService,
-  type ColorTheme,
-} from '../services/TransactionAnalysisService';
+import { TransactionAnalysisService } from '../services/TransactionAnalysisService';
 import {
   DateUtils,
   PromptGenerationService,
   extractJsonFromAIResponse,
   aiTransactionMatchingResponseSchema,
 } from '@my-eb-app/shared';
-import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import type {
   User,
   Budget,
@@ -87,7 +79,8 @@ interface AITransactionAnalysisDialogProps {
   onCreateBudget?: (
     budgetName: string,
     currency: string,
-    colorTheme: string,
+    themeId: string,
+    iconSetId: string,
     fileSections: FileSection[],
     scheduleStartDate: string,
   ) => Promise<void>;
@@ -128,7 +121,8 @@ const AITransactionAnalysisDialog: React.FC<
   const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
   const [touched, setTouched] = useState({ name: false, cur: false });
   const [isDuplicateName, setIsDuplicateName] = useState(false);
-  const [colorTheme, setColorTheme] = useState<ColorTheme>('ocean');
+  const [themeId, setThemeId] = useState<string | null>(null);
+  const [iconSetId, setIconSetId] = useState<string | null>(null);
   const [scheduleStartDate, setScheduleStartDate] = useState(
     DateUtils.toDateAtNoon(new Date()).toISOString(),
   );
@@ -193,6 +187,9 @@ const AITransactionAnalysisDialog: React.FC<
       setLocalUseIntegratedAI(null);
       // Reset initial match count
       setInitialMatchCount(0);
+      // Reset theme/icon set selections
+      setThemeId(null);
+      setIconSetId(null);
       // Reset file handling state (uploaded files, account names, etc.)
       fileHandling.reset();
       // Reset workflow state (step, prompts, responses, errors)
@@ -301,7 +298,6 @@ const AITransactionAnalysisDialog: React.FC<
     // The context provides domain knowledge about account models and categorization rules
     const prompt = PromptGenerationService.generateBudgetPromptWithContext(
       fileHandling.transactionText,
-      colorTheme,
       formData.name.trim(),
       formData.cur,
       fileSections,
@@ -585,6 +581,12 @@ const AITransactionAnalysisDialog: React.FC<
     // If onCreateBudget is provided (from parent BudgetsPage), use it
     // This ensures the creation logic persists even after dialog closes
     if (onCreateBudget) {
+      // Theme and icon set are required
+      if (!themeId || !iconSetId) {
+        setError('Please select a theme and icon set');
+        return;
+      }
+
       const fileSections = fileHandling.fileNames.map((fileName) => ({
         accountName:
           fileHandling.accountNames[fileName] ||
@@ -595,7 +597,8 @@ const AITransactionAnalysisDialog: React.FC<
       await onCreateBudget(
         formData.name.trim(),
         formData.cur,
-        colorTheme,
+        themeId,
+        iconSetId,
         fileSections,
         scheduleStartDate,
       );
@@ -747,12 +750,6 @@ const AITransactionAnalysisDialog: React.FC<
     return titles[mode];
   };
 
-  const getSubTitle = () => {
-    return useIntegratedAI
-      ? 'Integrated AI (Premium) '
-      : 'Bring Your Own AI (Free)';
-  };
-
   if (isLoadingUser) {
     return (
       <StandardModalLayout
@@ -777,15 +774,6 @@ const AITransactionAnalysisDialog: React.FC<
       </StandardModalLayout>
     );
   }
-
-  const itemStyle = {
-    display: 'flex',
-    flexDirection: 'column',
-    '--padding-start': '0',
-    '--padding-end': '0',
-    // '--padding-top': '8px',
-    '--padding-bottom': '8px',
-  };
 
   const handleSave = () => {
     if (effectiveUseIntegratedAI) {
@@ -949,141 +937,92 @@ const AITransactionAnalysisDialog: React.FC<
 
             {/* Show AI Mode Toggle only on first step */}
             {step === 'input' && (
-              <IonList>
-                <IonItem style={itemStyle}>
-                  <div style={{ paddingTop: '16px', paddingBottom: '16px' }}>
-                    <FieldLabel label="AI Mode" stacked />
-                    <div
-                      style={{
-                        marginTop: '8px',
-                        display: 'flex',
-                        gap: '16px',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <span>{getSubTitle()}</span>
-                      <IonToggle
-                        checked={useIntegratedAI}
-                        onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
-                        color="primary"
-                      />
-                    </div>
-                    {useIntegratedAI ? (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          marginTop: '8px',
-                          color: 'var(--ion-color-success)',
-                          fontSize: '0.85em',
-                        }}
-                      >
-                        <IonIcon
-                          icon={shieldCheckmarkOutline}
-                          style={{ fontSize: '18px' }}
-                        />
-                        <span>Your data is never sold or used for AI training</span>
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          marginTop: '8px',
-                          color: 'var(--ion-color-warning-shade)',
-                          fontSize: '0.85em',
-                        }}
-                      >
-                        <IonIcon
-                          icon={warningOutline}
-                          style={{ fontSize: '18px' }}
-                        />
-                        <span>You are responsible for reviewing your AI provider's privacy policy</span>
-                      </div>
-                    )}
-                  </div>
-                </IonItem>
-              </IonList>
+              <AIModeToggle
+                label="AI Mode"
+                isPremium={isPremium}
+                useIntegratedAI={useIntegratedAI}
+                onToggle={handleAIModeToggle}
+                onCancelPremiumGate={() => setLocalUseIntegratedAI(false)}
+              />
             )}
 
-            {/* Show SubscriptionView if free user has switch ON */}
-            {useIntegratedAI && !isPremium ? (
-              <SubscriptionView
-                onClose={() => setLocalUseIntegratedAI(false)}
-              />
-            ) : effectiveUseIntegratedAI || step === 'input' ? (
-              <div>
-                <BudgetFormSection
-                  mode={mode}
-                  formData={formData}
-                  colorTheme={colorTheme}
-                  touched={touched}
-                  isDuplicateName={isDuplicateName}
-                  scheduleStartDate={scheduleStartDate}
-                  onFormChange={(field, value) => {
-                    setFormData((prev) => ({ ...prev, [field]: value }));
-                    if (field === 'name')
-                      setTouched((prev) => ({ ...prev, name: true }));
-                  }}
-                  onColorThemeChange={setColorTheme}
-                  onFieldBlur={(field) =>
-                    setTouched((prev) => ({ ...prev, [field]: true }))
-                  }
-                  onScheduleStartDateChange={setScheduleStartDate}
-                />
-                <FileUploadArea
-                  fileNames={fileHandling.fileNames}
-                  fileSizes={fileHandling.fileSizes}
-                  accountNames={fileHandling.accountNames}
-                  budgetAccounts={budgetAccounts}
-                  mode={mode}
-                  useIntegratedAI={effectiveUseIntegratedAI}
-                  userIsPremium={userIsPremium}
-                  isDragging={fileHandling.isDragging}
-                  error={fileHandling.error}
-                  onFileSelect={(files, append) =>
-                    fileHandling.handleFileSelect(
-                      files,
-                      append,
-                      mode,
-                      budgetAccounts,
-                    )
-                  }
-                  onRemoveFile={fileHandling.handleRemoveFile}
-                  onAccountNameChange={(fileName, value) =>
-                    fileHandling.setAccountNames((prev) => ({
-                      ...prev,
-                      [fileName]: value,
-                    }))
-                  }
-                  onDragOver={fileHandling.handleDragOver}
-                  onDragLeave={fileHandling.handleDragLeave}
-                  onDrop={fileHandling.handleDrop}
-                />
-              </div>
-            ) : step === 'prompt' ? (
-              <PromptCopySection
-                generatedPrompt={generatedPrompt}
-                copied={copied}
-                onCopy={handleCopyPrompt}
-              />
-            ) : (
-              <PasteResponseSection
-                aiResponse={aiResponse}
-                validationErrors={[
-                  ...validationErrors,
-                  ...aiHandlers.validationErrors,
-                  // Include planner mode errors - use originalError for detailed message
-                  ...(plannerMode.error ? [plannerMode.error.originalError] : []),
-                ]}
-                error={error || fileHandling.error || aiHandlers.error}
-                copied={copied}
-                onCopyErrors={handleCopyErrors}
-                onResponseChange={handleAIResponseChange}
-              />
+            {/* Show content only if premium gate is not active */}
+            {!(useIntegratedAI && !isPremium) && (
+              <>
+                {(effectiveUseIntegratedAI || step === 'input') ? (
+                  <div>
+                    <BudgetFormSection
+                      mode={mode}
+                      formData={formData}
+                      touched={touched}
+                      isDuplicateName={isDuplicateName}
+                      scheduleStartDate={scheduleStartDate}
+                      themeId={themeId}
+                      iconSetId={iconSetId}
+                      onFormChange={(field, value) => {
+                        setFormData((prev) => ({ ...prev, [field]: value }));
+                        if (field === 'name')
+                          setTouched((prev) => ({ ...prev, name: true }));
+                      }}
+                      onThemeIdChange={setThemeId}
+                      onIconSetIdChange={setIconSetId}
+                      onFieldBlur={(field) =>
+                        setTouched((prev) => ({ ...prev, [field]: true }))
+                      }
+                      onScheduleStartDateChange={setScheduleStartDate}
+                    />
+                    <FileUploadArea
+                      fileNames={fileHandling.fileNames}
+                      fileSizes={fileHandling.fileSizes}
+                      accountNames={fileHandling.accountNames}
+                      budgetAccounts={budgetAccounts}
+                      mode={mode}
+                      useIntegratedAI={effectiveUseIntegratedAI}
+                      userIsPremium={userIsPremium}
+                      isDragging={fileHandling.isDragging}
+                      error={fileHandling.error}
+                      onFileSelect={(files, append) =>
+                        fileHandling.handleFileSelect(
+                          files,
+                          append,
+                          mode,
+                          budgetAccounts,
+                        )
+                      }
+                      onRemoveFile={fileHandling.handleRemoveFile}
+                      onAccountNameChange={(fileName, value) =>
+                        fileHandling.setAccountNames((prev) => ({
+                          ...prev,
+                          [fileName]: value,
+                        }))
+                      }
+                      onDragOver={fileHandling.handleDragOver}
+                      onDragLeave={fileHandling.handleDragLeave}
+                      onDrop={fileHandling.handleDrop}
+                    />
+                  </div>
+                ) : step === 'prompt' ? (
+                  <PromptCopySection
+                    generatedPrompt={generatedPrompt}
+                    copied={copied}
+                    onCopy={handleCopyPrompt}
+                  />
+                ) : (
+                  <PasteResponseSection
+                    aiResponse={aiResponse}
+                    validationErrors={[
+                      ...validationErrors,
+                      ...aiHandlers.validationErrors,
+                      // Include planner mode errors - use originalError for detailed message
+                      ...(plannerMode.error ? [plannerMode.error.originalError] : []),
+                    ]}
+                    error={error || fileHandling.error || aiHandlers.error}
+                    copied={copied}
+                    onCopyErrors={handleCopyErrors}
+                    onResponseChange={handleAIResponseChange}
+                  />
+                )}
+              </>
             )}
           </div>
 

@@ -39,6 +39,10 @@ import './SortableTree.scss';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { BudgetIcon } from '../BudgetIcon';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
+import {
+  ensureIconContrast,
+  getDefaultIconColor,
+} from '@my-eb-app/shared';
 
 const measuring = {
   droppable: {
@@ -95,7 +99,13 @@ export function SortableTree({
   );
   const [isReady, setIsReady] = useState(false);
 
-  const { isDark } = useTheme();
+  const { isDark, customTheme } = useTheme();
+
+  // Get background color from theme for contrast calculation
+  const backgroundColor = useMemo(() => {
+    const variant = isDark ? customTheme?.themeData?.dark : customTheme?.themeData?.light;
+    return variant?.colors?.background ?? (isDark ? '#1F1F1F' : '#FFFFFF');
+  }, [isDark, customTheme?.themeData]);
 
   // Clear optimistic state when items change from parent
   useEffect(() => {
@@ -254,10 +264,11 @@ export function SortableTree({
               depth,
               icon,
               iconColor,
-              // iconBackgroundColor,
             }) => {
-              // Check if this has any icon styling (not default/undefined)
-              // const hasIconStyling = icon && icon !== 'GripHorizontal';
+              // Ensure icon color has sufficient contrast against background
+              const adjustedIconColor = iconColor
+                ? ensureIconContrast(iconColor, backgroundColor)
+                : getDefaultIconColor(backgroundColor);
 
               return (
                 <SortableTreeItem
@@ -290,7 +301,7 @@ export function SortableTree({
                     >
                       <BudgetIcon
                         icon={icon as BudgetingIcons}
-                        color={iconColor}
+                        color={adjustedIconColor}
                       />
                     </span>
                   }

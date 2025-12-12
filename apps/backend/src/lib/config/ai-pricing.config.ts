@@ -20,13 +20,14 @@ export interface ModelPricing {
 }
 
 // Pricing in cents per 1M tokens (multiply USD price by 100 * 100)
+// Output token limits from: https://ai.google.dev/gemini-api/docs/models
 export const GEMINI_PRICING: Record<string, ModelPricing> = {
   // Gemini 2.5 Pro (Standard Paid Tier)
   'gemini-2.5-pro': {
     promptCentsPerMillion: 125, // $1.25 per 1M tokens (≤200k), $2.50 (>200k)
     completionCentsPerMillion: 1000, // $10.00 per 1M tokens (≤200k), $15.00 (>200k)
     contextWindow: 2097152, // 2M tokens
-    outputTokenLimit: 8192,
+    outputTokenLimit: 65536, // 64k output tokens
   },
 
   // Gemini 2.5 Flash (Standard Paid Tier)
@@ -34,7 +35,7 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
     promptCentsPerMillion: 30, // $0.30 per 1M tokens
     completionCentsPerMillion: 250, // $2.50 per 1M tokens
     contextWindow: 1048576, // 1M tokens
-    outputTokenLimit: 8192,
+    outputTokenLimit: 65536, // 64k output tokens
   },
 
   // Gemini 2.5 Flash Lite (Standard Paid Tier)
@@ -42,7 +43,7 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
     promptCentsPerMillion: 10, // $0.10 per 1M tokens
     completionCentsPerMillion: 40, // $0.40 per 1M tokens
     contextWindow: 1048576, // 1M tokens
-    outputTokenLimit: 8192,
+    outputTokenLimit: 65536, // 64k output tokens
   },
 
 };
@@ -237,13 +238,13 @@ export function getModelPricing(model: string): ModelPricing | undefined {
 
 /**
  * Get max output tokens for a model
- * Falls back to 8192 (most common limit) if model not found
+ * Falls back to 65536 (Gemini 2.5 standard) if model not found
  */
 export function getModelMaxOutputTokens(model: string): number {
   const pricing = GEMINI_PRICING[model];
   if (!pricing) {
-    console.warn(`[Gemini Config] Unknown model: ${model}, using default maxOutputTokens: 8192`);
-    return 8192;
+    console.warn(`[Gemini Config] Unknown model: ${model}, using default maxOutputTokens: 65536`);
+    return 65536;
   }
   return pricing.outputTokenLimit;
 }

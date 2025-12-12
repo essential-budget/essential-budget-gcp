@@ -8,7 +8,7 @@
  * - Round-trip validation (export → import → verify)
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
@@ -64,35 +64,8 @@ describe('Backup & Restore', () => {
   let categoryId: string;
   let childCategoryId: string;
 
-  beforeAll(async () => {
-    console.log('\x1b[34mCreating test users...\x1b[0m');
-    testUser = await createTestUser({ displayName: 'Backup Test User' });
-    testUser2 = await createTestUser({ displayName: 'Backup Test User 2' });
-    console.log('\x1b[32m✓ Created test users\x1b[0m');
-
-    // Login users
-    await apiRequest({
-      method: 'POST',
-      path: '/api/users/login',
-      user: testUser,
-      headers: { 'X-Client-Region': 'US' },
-    });
-    await apiRequest({
-      method: 'POST',
-      path: '/api/users/login',
-      user: testUser2,
-      headers: { 'X-Client-Region': 'US' },
-    });
-  });
-
-  afterAll(async () => {
-    console.log('\x1b[34mCleaning up test users...\x1b[0m');
-    await cleanupTestUsers([testUser, testUser2]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
-  });
-
-  beforeEach(async () => {
-    // Create a complete budget with all entity types
+  // Helper to create a full test budget with all entities
+  async function createTestBudget(): Promise<void> {
     console.log('\x1b[34mCreating test budget with entities...\x1b[0m');
 
     // Create budget
@@ -174,10 +147,38 @@ describe('Backup & Restore', () => {
     });
 
     console.log('\x1b[32m✓ Created test budget with entities\x1b[0m');
+  }
+
+  beforeAll(async () => {
+    console.log('\x1b[34mCreating test users...\x1b[0m');
+    testUser = await createTestUser({ displayName: 'Backup Test User' });
+    testUser2 = await createTestUser({ displayName: 'Backup Test User 2' });
+    console.log('\x1b[32m✓ Created test users\x1b[0m');
+
+    // Login users
+    await apiRequest({
+      method: 'POST',
+      path: '/api/users/login',
+      user: testUser,
+      headers: { 'X-Client-Region': 'US' },
+    });
+    await apiRequest({
+      method: 'POST',
+      path: '/api/users/login',
+      user: testUser2,
+      headers: { 'X-Client-Region': 'US' },
+    });
+  });
+
+  afterAll(async () => {
+    console.log('\x1b[34mCleaning up test users...\x1b[0m');
+    await cleanupTestUsers([testUser, testUser2]);
+    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
   });
 
   describe('GET /api/backup/budget/:budgetId', () => {
     it('should export budget with all accounts', async () => {
+      await createTestBudget();
       const response = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -192,6 +193,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should export budget with all categories including hierarchy', async () => {
+      await createTestBudget();
       const response = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -209,6 +211,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should export budget with all items and schedules', async () => {
+      await createTestBudget();
       const response = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -225,6 +228,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should require budget ownership', async () => {
+      await createTestBudget();
       // testUser2 should not be able to export testUser's budget
       const response = await apiRequest({
         method: 'GET',
@@ -248,6 +252,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should require authentication', async () => {
+      await createTestBudget();
       const response = await apiRequest({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -259,6 +264,7 @@ describe('Backup & Restore', () => {
 
   describe('POST /api/backup/budget', () => {
     it('should import valid backup data', async () => {
+      await createTestBudget();
       // First export to get valid backup data
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
@@ -292,6 +298,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should create new budget with specified name', async () => {
+      await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -322,6 +329,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should remap all entity IDs correctly', async () => {
+      await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -364,6 +372,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should preserve category hierarchy', async () => {
+      await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,
@@ -408,6 +417,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should reject invalid backup format', async () => {
+      // No budget setup needed - testing validation only
       const response = await apiRequest<{ error: string }>({
         method: 'POST',
         path: '/api/backup/budget',
@@ -422,6 +432,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should reject backup with missing required fields', async () => {
+      // No budget setup needed - testing validation only
       const response = await apiRequest<{ error: string }>({
         method: 'POST',
         path: '/api/backup/budget',
@@ -439,6 +450,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should require authentication', async () => {
+      // No budget setup needed - testing auth only
       const response = await apiRequest({
         method: 'POST',
         path: '/api/backup/budget',
@@ -454,6 +466,7 @@ describe('Backup & Restore', () => {
 
   describe('Round-trip validation', () => {
     it('should export and re-import budget with identical data', async () => {
+      await createTestBudget();
       // Export original budget
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
@@ -513,6 +526,7 @@ describe('Backup & Restore', () => {
     });
 
     it('should preserve all item schedules after round-trip', async () => {
+      await createTestBudget();
       // Export
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
@@ -554,6 +568,7 @@ describe('Backup & Restore', () => {
 
   describe('Import error handling', () => {
     it('should handle missing newBudgetName gracefully', async () => {
+      await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
         method: 'GET',
         path: `/api/backup/budget/${budgetId}`,

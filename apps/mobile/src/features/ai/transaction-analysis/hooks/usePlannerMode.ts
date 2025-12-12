@@ -586,7 +586,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
         // Log request after generating prompt with filtered transactions
         AILogger.logAIRequest({
-          iconTheme: 'default',
           csvLines: uniqueParsedTxData.length + 1, // +1 for header
           csvPreview: uniqueParsedTxData
             .slice(0, 10)

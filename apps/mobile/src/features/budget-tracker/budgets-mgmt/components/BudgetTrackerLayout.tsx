@@ -7,6 +7,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import TabsLayout from './TabsLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useBudgetTheme } from '@/features/budget-tracker/hooks/useBudgetTheme';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import './BudgetTrackerLayout.scss';
 
@@ -22,6 +23,9 @@ const BudgetTrackerLayoutInner: React.FC = () => {
   const { config } = useAppHeaderConfig();
   const { budgetTrackerService } = useApp();
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
+
+  // Load and apply the selected budget's theme (works on both BudgetsPage and TabsLayout)
+  useBudgetTheme();
 
   // Subscribe to selected budget to show in header
   useEffect(() => {

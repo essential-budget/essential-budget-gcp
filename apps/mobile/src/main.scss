@@ -1,26 +1,32 @@
 :root {
   --logo-bg-color: #0b25f5;
   --logo-text-color: #f3b53f;
+}
+
+// Default light theme colors (only when NOT using a custom theme)
+:root:not(.eb-custom-theme) {
   --ion-background-color: #ffffff;
   --ion-text-color: #000000;
 }
 
-// Override all text in the app
 // Dark theme overrides using Ionic's dark palette
-html.ion-palette-dark,
-body.ion-palette-dark,
-.ion-palette-dark {
+// Only apply when NOT using a custom theme (eb-custom-theme class)
+html.ion-palette-dark:not(.eb-custom-theme),
+body.ion-palette-dark:not(.eb-custom-theme),
+.ion-palette-dark:not(.eb-custom-theme) {
   --ion-text-color: #f4f5f8 !important;
   --ion-background-color: #1f1f1f !important;
 }
 
-// Override body background for dark theme
-body.ion-palette-dark {
+// Override body background for dark theme (only when not using custom theme)
+body.ion-palette-dark:not(.eb-custom-theme) {
   background-color: #1f1f1f !important;
 }
 
 // Fix modal form field background colors to match modal content in dark theme
-.ion-palette-dark ion-modal {
+// Apply to both ion-palette-dark and eb-custom-theme (custom themes)
+.ion-palette-dark ion-modal,
+.eb-custom-theme ion-modal {
   ion-item {
     --ion-item-background: transparent !important;
     --background: transparent !important;
@@ -47,7 +53,8 @@ body.ion-palette-dark {
 ==================================== */
 
 // Modal specific overrides to maintain transparency
-.ion-palette-dark ion-modal {
+.ion-palette-dark ion-modal,
+.eb-custom-theme ion-modal {
   ion-input,
   ion-textarea {
     --background: transparent !important;

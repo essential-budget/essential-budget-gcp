@@ -47,6 +47,9 @@ const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
   const { budgetId } = useParams<RouteParams>();
 
+  // Note: useBudgetTheme() is called at BudgetTrackerLayout level to handle
+  // theme changes on both BudgetsPage (budget selection) and here (TabsContainer)
+
   // Use single state for tab enablement derived from combined observables
   // This ensures all three data sources are in sync before enabling tabs
   const [isDataTabsEnabled, setIsDataTabsEnabled] = useState(false);

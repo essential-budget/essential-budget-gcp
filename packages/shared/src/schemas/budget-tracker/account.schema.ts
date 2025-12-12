@@ -2,13 +2,16 @@ import { z } from 'zod';
 import {
   nameSchema,
   descriptionSchema,
-  colorOptionalSchema,
   iconNameOptionalSchema,
   sortOrderSchema,
 } from '../validation-helpers';
 
 /**
  * Account Schema - Matches Account interface from budget-tracker.ts
+ *
+ * Note: clr (color) field was removed in favor of dynamic palette-based colors.
+ * Colors are now computed at render time from the theme's palette based on
+ * account sort order. See palette-color.utils.ts for details.
  */
 
 // Base account schema (for backups - no ID, no bgt)
@@ -21,8 +24,6 @@ export const AccountBaseSchema = z.object({
   bal: z.coerce
     .number()
     .int('Balance must be an integer (stored in minor units, e.g., cents)'),
-  // Foreground color of icon as hex or HTML color name
-  clr: colorOptionalSchema,
   // Icon name (from BudgetingIcons enum)
   icn: iconNameOptionalSchema,
   // The sort order in the AccountsGrid.

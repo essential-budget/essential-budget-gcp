@@ -75,11 +75,6 @@
   align-items: center;
   padding: var(--vertical-padding) 0.75rem; // 12px at 100%, scales from 10.2px (85%) to 24px (200%)
   box-sizing: border-box;
-
-  &:hover {
-    background-color: $very-light-gold;
-    color: var(--ion-background-color);
-  }
 }
 
 .text {

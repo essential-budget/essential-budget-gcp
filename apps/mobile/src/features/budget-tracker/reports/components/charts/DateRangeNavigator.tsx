@@ -22,34 +22,13 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
 
-  // Optionally remove current year from single period formats (not date ranges)
-  const formatDateText = (text: string) => {
-    // Check if this looks like a date range (contains a dash)
-    const isDateRange = text.includes(' - ');
-
-    // Check if this is a quarterly format (starts with Q)
-    const isQuarterly = text.startsWith('Q');
-
-    // Keep year for date ranges, single dates, and quarterly periods
-    // Only remove current year for monthly formats like "Jan 2025"
-    if (!isDateRange && !text.includes(',') && !isQuarterly) {
-      const currentYear = new Date().getFullYear();
-      // Remove year from formats like "Jan 2025" if current year
-      const formattedText = text.replace(
-        new RegExp(` ${currentYear}$`, 'g'),
-        '',
-      );
-      return formattedText;
-    }
-
-    return text;
-  };
   return (
     <div
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '0px',
+        justifyContent: 'space-between',
+        minWidth: '160px',
         fontSize: `${scaledFontSizes.legend}px`,
         color: 'var(--ion-text-color)',
       }}
@@ -76,9 +55,11 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
           fontSize: `${scaledFontSizes.legend}px`,
           padding: '0 4px',
           margin: 0,
+          textAlign: 'center',
+          flex: 1,
         }}
       >
-        {formatDateText(dateRangeText)}
+        {dateRangeText}
       </span>
       <IonButton
         fill="clear"

@@ -9,139 +9,172 @@ import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
  */
 export function getDefaultThemeData(): ThemeData {
   const defaultVariant = {
-    clr: {
+    colors: {
       // Primary colors
-      pri: '#3880ff',
-      priC: '#ffffff',
-      priS: '#3171e0',
-      priT: '#4c8dff',
+      primary: '#3880ff',
+      primaryContrast: '#ffffff',
+      primaryShade: '#3171e0',
+      primaryTint: '#4c8dff',
 
       // Secondary colors
-      sec: '#3dc2ff',
-      secC: '#ffffff',
+      secondary: '#3dc2ff',
+      secondaryContrast: '#ffffff',
 
       // Tertiary colors
-      ter: '#5260ff',
-      terC: '#ffffff',
+      tertiary: '#5260ff',
+      tertiaryContrast: '#ffffff',
 
       // Semantic colors
-      suc: '#2dd36f',
-      sucC: '#ffffff',
-      wrn: '#ffc409',
-      wrnC: '#000000',
-      dng: '#eb445a',
-      dngC: '#ffffff',
-      inf: '#3dc2ff',
-      infC: '#ffffff',
+      success: '#2dd36f',
+      successContrast: '#ffffff',
+      warning: '#ffc409',
+      warningContrast: '#000000',
+      danger: '#eb445a',
+      dangerContrast: '#ffffff',
+      info: '#3dc2ff',
+      infoContrast: '#ffffff',
 
       // Background colors
-      bg: '#ffffff',
-      bgAlt: '#f4f5f8',
-      srf: '#ffffff',
-      srfAlt: '#f4f5f8',
+      background: '#ffffff',
+      backgroundAlt: '#f4f5f8',
+      surface: '#ffffff',
+      surfaceAlt: '#f4f5f8',
 
       // Text colors
-      txt: '#000000',
-      txtSec: '#666666',
-      txtMut: '#999999',
-      txtInv: '#ffffff',
+      text: '#000000',
+      textSecondary: '#666666',
+      textMuted: '#999999',
+      textInverse: '#ffffff',
 
       // Border colors
-      brd: '#c8c7cc',
-      brdLt: '#e5e5e5',
-      brdFcs: '#3880ff',
+      border: '#c8c7cc',
+      borderLight: '#e5e5e5',
+      borderFocus: '#3880ff',
 
-      // Chart colors
-      chrt: [
+      // Chart colors (deprecated - use palette instead)
+      chart: [
         '#3880ff',
         '#3dc2ff',
         '#5260ff',
-        '#2dd36f',
         '#ffc409',
         '#eb445a',
         '#92949c',
-        '#222428',
+        '#f4a261',
+        '#8b5cf6',
       ],
+
+      // Palette colors for categories/accounts/charts (no greens - reserved for income)
+      palette: [
+        '#3880ff', // Blue
+        '#5260ff', // Indigo
+        '#eb445a', // Red
+        '#ffc409', // Yellow
+        '#3dc2ff', // Cyan
+        '#92949c', // Gray
+        '#f4a261', // Orange
+        '#8b5cf6', // Purple
+      ],
+
+      // Income color (green)
+      income: '#10b981',
     },
-    typ: {
-      fnt: 'system-ui',
-      fntMono: 'ui-monospace',
-      fwNorm: '400',
-      fwMed: '500',
-      fwBold: '600',
-      fntScale: 1,
-      lnHgt: 1.5,
-      ltrSpc: 0,
-      hdStyle: 'normal',
-      hdTrans: 'none',
-      numFnt: 'tabular',
-      curWgt: 'bold',
+    typography: {
+      font: 'system-ui',
+      fontMono: 'ui-monospace',
+      fontWeightNormal: '400',
+      fontWeightMedium: '500',
+      fontWeightBold: '600',
+      fontScale: 1,
+      lineHeight: 1.5,
+      letterSpacing: 0,
+      headingStyle: 'normal',
+      headingTransform: 'none',
+      numberFont: 'tabular',
+      currencyWeight: 'bold',
     },
-    spc: {
-      brSm: 4,
-      brMd: 8,
-      brLg: 12,
-      brFull: false,
-      spcScale: 1,
-      brWidth: '1px',
+    spacing: {
+      borderRadiusSmall: 4,
+      borderRadiusMedium: 8,
+      borderRadiusLarge: 12,
+      borderRadiusFull: false,
+      spacingScale: 1,
+      borderWidth: '1px',
     },
-    cmp: {
-      btnStyle: 'filled',
-      inpStyle: 'outlined',
+    components: {
+      buttonStyle: 'filled',
+      inputStyle: 'outlined',
       cardStyle: 'bordered',
       listStyle: 'default',
-      hdrStyle: 'solid',
+      headerStyle: 'solid',
       tabStyle: 'solid',
     },
-    eff: {
-      shdInt: 'subtle',
+    effects: {
+      shadowIntensity: 'subtle',
       glass: false,
     },
-    grd: {
-      grdDens: 'default',
-      grdLine: 'horizontal',
+    grid: {
+      gridDensity: 'default',
+      row: '#ffffff', // Default row background (light theme)
+      rowAlt: '#f9f9f9', // Light gray for alternating rows (light theme)
+      rowBorder: '#e0e0e0', // Row border color (light theme)
+      col: '#ffffff', // Default column background
+      colAlt: '#f5f5f5', // Slightly different gray for alternating columns
+      colBorder: '#e0e0e0', // Column border color (light theme)
+      rowHover: '#e8f0fe', // Light blue tint for row hover
+      rowSelected: '#d0e3ff', // Stronger blue for row selected (primary-based)
       cardGap: 'default',
     },
-    chrt: {
-      chrtStyle: 'filled',
-      legStyle: 'default',
-      tipStyle: 'default',
-      grdLines: 'horizontal',
-      dpStyle: 'dot',
-      lnThick: 'default',
+    charts: {
+      chartStyle: 'filled',
+      legendStyle: 'default',
+      tooltipStyle: 'default',
+      gridLines: 'horizontal',
+      dataPointStyle: 'dot',
+      lineThickness: 'default',
     },
-    icn: {
-      icnSize: 'default',
-      icnWgt: 'regular',
-      icnFill: 'outlined',
+    icons: {
+      iconSize: 'default',
+      iconWeight: 'regular',
+      iconFill: 'outlined',
     },
   };
 
   // Dark variant with adjusted colors
   const darkVariant = {
     ...defaultVariant,
-    clr: {
-      ...defaultVariant.clr,
+    colors: {
+      ...defaultVariant.colors,
       // Background colors for dark mode
-      bg: '#1e1e1e',
-      bgAlt: '#2d2d2d',
-      srf: '#2d2d2d',
-      srfAlt: '#3d3d3d',
+      background: '#1e1e1e',
+      backgroundAlt: '#2d2d2d',
+      surface: '#2d2d2d',
+      surfaceAlt: '#3d3d3d',
 
       // Text colors for dark mode
-      txt: '#ffffff',
-      txtSec: '#b0b0b0',
-      txtMut: '#808080',
-      txtInv: '#000000',
+      text: '#ffffff',
+      textSecondary: '#b0b0b0',
+      textMuted: '#808080',
+      textInverse: '#000000',
 
       // Border colors for dark mode
-      brd: '#444444',
-      brdLt: '#333333',
+      border: '#444444',
+      borderLight: '#333333',
+    },
+    grid: {
+      ...defaultVariant.grid,
+      row: '#1e1e1e', // Default row background (dark theme)
+      rowAlt: '#252525', // Dark gray for alternating rows (dark theme)
+      rowBorder: '#3a3a3a', // Row border color (dark theme)
+      col: '#1e1e1e', // Default column background (dark theme)
+      colAlt: '#2a2a2a', // Slightly different dark gray for alternating columns
+      colBorder: '#3a3a3a', // Column border color (dark theme)
+      rowHover: '#2a3a4a', // Dark blue tint for row hover
+      rowSelected: '#3a5070', // Stronger blue for row selected (primary-based)
     },
   };
 
   return {
-    lt: defaultVariant,
-    dk: darkVariant,
+    light: defaultVariant,
+    dark: darkVariant,
   } as ThemeData;
 }

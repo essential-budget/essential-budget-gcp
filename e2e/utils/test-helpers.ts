@@ -23,7 +23,7 @@ export async function clickSaveButton(
   modal: Locator,
   timeout = 5000
 ): Promise<void> {
-  const saveButton = modal.locator('ion-button[aria-label="Save"]');
+  const saveButton = modal.locator('ion-button[title="Save"]');
 
   // First wait for button to exist in DOM (mobile-safari renders modal content slower)
   await expect(saveButton).toBeAttached({ timeout });
@@ -246,6 +246,52 @@ export async function waitForModalInteractive(
 }
 
 /**
+ * Click a selection trigger (custom dropdown) and select an option from the modal.
+ * The app uses SelectionModal components instead of ion-select.
+ *
+ * @param page - Playwright page
+ * @param triggerText - Text displayed in the trigger (e.g., "Select category")
+ * @param optionPattern - Regex pattern to match the option to select
+ * @param parentModal - Optional parent modal to scope the trigger search
+ */
+export async function selectFromSelectionModal(
+  page: Page,
+  triggerText: string,
+  optionPattern: RegExp,
+  parentModal?: Locator
+): Promise<void> {
+  const container = parentModal || page;
+
+  // Find the selection trigger by its text
+  const trigger = container
+    .locator('.selection-trigger, [class*="selection-trigger"]')
+    .filter({ hasText: triggerText });
+
+  // Wait for trigger to be visible and click it
+  await expect(trigger).toBeVisible({ timeout: 5000 });
+  await trigger.click();
+
+  // Wait for the selection modal to appear
+  // The SelectionModal has class 'selection-modal'
+  const selectionModal = page.locator('ion-modal.selection-modal').last();
+  await expect(selectionModal).toBeVisible({ timeout: 5000 });
+
+  // Brief wait for modal animation
+  await page.waitForTimeout(300);
+
+  // Find and click the option matching the pattern
+  const option = selectionModal
+    .locator('ion-item')
+    .filter({ hasText: optionPattern })
+    .first();
+  await expect(option).toBeVisible({ timeout: 5000 });
+  await option.click();
+
+  // Wait for modal to close
+  await expect(selectionModal).not.toBeVisible({ timeout: 5000 });
+}
+
+/**
  * Perform a save action and wait for the API response.
  * More deterministic than just waiting for modal to close.
  * Tries multiple click methods for cross-browser compatibility.
@@ -260,7 +306,7 @@ export async function clickSaveAndWaitForResponse(
   entityType: 'budget' | 'account' | 'categor' | 'item',
   timeout = 10000
 ): Promise<void> {
-  const saveButton = modal.locator('ion-button[aria-label="Save"]');
+  const saveButton = modal.locator('ion-button[title="Save"]');
 
   // First wait for button to exist in DOM (mobile-safari renders modal content slower)
   await expect(saveButton).toBeAttached({ timeout: 5000 });

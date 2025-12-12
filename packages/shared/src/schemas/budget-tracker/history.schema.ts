@@ -39,9 +39,20 @@ export const HistoryItemBaseSchema = z.object({
   // Transaction hash if this resolution was from transaction matching
   // Used for audit trail and undo operations
   txHsh: z.string().optional(),
-  // these will be copied from the Category in the schedule
-  clr: z.string().optional(),
+  // Icon name copied from the Category at resolution time
   icn: z.string().optional(),
+
+  // Palette-based color fields (for dynamic theme colors)
+  // palIdx: Index into theme's palette array (for expense/transfer categories)
+  palIdx: z.number().int().min(0).optional(),
+  // catPar: Parent category ID if this was a subcategory (for color lightening)
+  // Derive isSubcategory from: catPar !== undefined
+  // Derive isIncome from: catTyp === 'I'
+  catPar: z.string().optional(),
+
+  // Legacy color field (deprecated - kept for backward compatibility with old records)
+  // @deprecated Use palIdx + catTyp + catPar instead for dynamic theme colors
+  clr: z.string().optional(),
 });
 
 // Runtime history schema (includes ID and timestamp)

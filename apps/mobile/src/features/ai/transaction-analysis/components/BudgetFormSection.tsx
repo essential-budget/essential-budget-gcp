@@ -1,37 +1,40 @@
 import React from 'react';
 import { IonItem, IonInput, IonList } from '@ionic/react';
-import { lockClosed } from 'ionicons/icons';
 import FormError from '@/core/components/FormError';
-import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
-import { type ColorTheme, DateUtils } from '@my-eb-app/shared';
+import { DateUtils } from '@my-eb-app/shared';
 import DatePicker from '@/core/components/DatePicker';
 import FieldLabel from '@/core/components/FieldLabel';
-import ColorThemeField from './ColorThemeField';
+import ThemeSelectField from './ThemeSelectField';
+import IconSetSelectField from './IconSetSelectField';
 
 interface BudgetFormSectionProps {
   mode: 'budget' | 'accounts' | 'planner';
   formData: { name: string; cur: string };
-  colorTheme: ColorTheme;
   touched: { name: boolean; cur: boolean };
   isDuplicateName: boolean;
   scheduleStartDate?: string;
+  themeId?: string | null;
+  iconSetId?: string | null;
   onFormChange: (field: 'name' | 'cur', value: string) => void;
-  onColorThemeChange: (theme: ColorTheme) => void;
   onFieldBlur: (field: 'name' | 'cur') => void;
   onScheduleStartDateChange?: (date: string) => void;
+  onThemeIdChange?: (themeId: string) => void;
+  onIconSetIdChange?: (iconSetId: string) => void;
 }
 
 export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
   mode,
   formData,
-  colorTheme,
   touched,
   isDuplicateName,
   scheduleStartDate,
+  themeId,
+  iconSetId,
   onFormChange,
-  onColorThemeChange,
   onFieldBlur,
   onScheduleStartDateChange,
+  onThemeIdChange,
+  onIconSetIdChange,
 }) => {
   const itemStyle = {
     display: 'flex',
@@ -47,11 +50,7 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
   }
 
   if (mode === 'accounts') {
-    return (
-      <IonList style={{ padding: 0, margin: 0 }}>
-        <ColorThemeField value={colorTheme} onChange={onColorThemeChange} />
-      </IonList>
-    );
+    return null;
   }
 
   // Budget mode - show all fields
@@ -86,32 +85,15 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
         </div>
       </IonItem>
 
-      <IonItem style={itemStyle}>
-        <div style={{ width: '100%' }}>
-          <FieldLabel
-            label="Currency"
-            icon={lockClosed}
-            info="Due to legal restrictions, Essential Budget is only available to United States residents and supports USD exclusively."
-            infoTriggerId="currency-restriction-info-ai"
-            stacked
-          />
-          <div
-            style={{
-              padding: '10px 0',
-              fontSize: '16px',
-              color: 'var(--ion-color-medium)',
-            }}
-          >
-            {
-              getSupportedCurrencies().find((c) => c.code === formData.cur)
-                ?.label
-            }{' '}
-            ({formData.cur})
-          </div>
-        </div>
-      </IonItem>
+      <ThemeSelectField
+        value={themeId ?? null}
+        onChange={(id) => onThemeIdChange?.(id)}
+      />
 
-      <ColorThemeField value={colorTheme} onChange={onColorThemeChange} />
+      <IconSetSelectField
+        value={iconSetId ?? null}
+        onChange={(id) => onIconSetIdChange?.(id)}
+      />
 
       <IonItem style={itemStyle}>
         <div style={{ width: '100%' }}>

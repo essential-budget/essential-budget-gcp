@@ -1,5 +1,6 @@
 import React from 'react';
 import { IonModal, IonContent, IonIcon } from '@ionic/react';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -16,6 +17,9 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
   loadingStage,
   loadingMessage,
 }) => {
+  const { palette } = useTheme();
+  const primaryColor = palette.pal[0];
+
   return (
     <IonModal
       isOpen={isOpen}
@@ -47,7 +51,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
               src="/ebpigbot-animated.svg?v=4"
               style={{
                 fontSize: '160px',
-                color: '#E8A0A0',
+                color: primaryColor,
               }}
             />
             {/* Rotating circle animation */}
@@ -58,9 +62,9 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                 left: '-10px',
                 right: '-10px',
                 bottom: '-10px',
-                border: '6px solid rgba(232, 160, 160, 0.3)',
+                border: `6px solid ${primaryColor}30`,
                 borderRadius: '50%',
-                borderTopColor: '#E8A0A0',
+                borderTopColor: primaryColor,
                 animation: 'spin 1s linear infinite',
               }}
             />

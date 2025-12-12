@@ -694,7 +694,6 @@ export class AtomicOperations {
               account_name: item!.account_name,
               category_name: item!.category_name,
               category_type: item!.category_type,
-              foreground_color: item!.foreground_color,
               icon_name: item!.icon_name,
               amt: scheduledAmount,
               pay_on_date: null,
@@ -839,10 +838,8 @@ export class AtomicOperations {
               h.category_id as "catId",
               h.category_type as "catTyp",
               h.category_name as "catNm",
-              c.foreground_color as clr,
-              c.icon_name as icn
+              h.icon_name as icn
             FROM history h
-            LEFT JOIN categories c ON h.category_id = c.id
             WHERE h.id = ANY(${createdHistoryIds}) AND h.budget_id = ${budgetId}
           `;
 
@@ -863,7 +860,6 @@ export class AtomicOperations {
             catTyp: h.catTyp,
             catNm: h.catNm,
             ...(h.icn && { icn: h.icn }),
-            ...(h.clr && { clr: h.clr }),
             upd: (h.dt instanceof Date ? h.dt : new Date(h.dt as string)).toISOString(),
           }));
         }

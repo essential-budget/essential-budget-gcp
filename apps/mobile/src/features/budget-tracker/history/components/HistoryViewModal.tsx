@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IonContent,
   IonList,
@@ -28,6 +28,11 @@ import HistoryUndoConfirmDialog from './HistoryUndoConfirmDialog';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { format } from 'date-fns';
+import {
+  getCategoryColor,
+  getAccountColor,
+  type CategoryForColor,
+} from '@my-eb-app/shared';
 import './HistoryViewModal.scss';
 
 interface HistoryViewModalProps {
@@ -50,9 +55,46 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   onUndoSuccess,
 }) => {
   const { currency, budgetTrackerService } = useApp();
-  const { isDark } = useTheme();
+  const { isDark, palette, backgroundColor } = useTheme();
 
   const [activeTab, setActiveTab] = useState<'history' | 'item'>('history');
+
+  // Convert categories to CategoryForColor format for color resolution
+  const categoriesForColor = useMemo(
+    () =>
+      categories.map((c) => ({
+        id: c.id,
+        typ: c.typ,
+        sort: c.sort,
+        par: c.par,
+      })) as (CategoryForColor & { id: string })[],
+    [categories],
+  );
+
+  // Helper function to get dynamic category color
+  const getDynamicCategoryColor = (category: Category | undefined): string => {
+    if (!category) return isDark ? 'white' : 'black';
+    const categoryForColor = {
+      id: category.id,
+      typ: category.typ,
+      sort: category.sort,
+      par: category.par,
+    };
+    return getCategoryColor(categoryForColor, categoriesForColor, {
+      palette,
+      backgroundColor,
+    });
+  };
+
+  // Helper function to get dynamic account color
+  const getDynamicAccountColor = (account: Account | undefined): string => {
+    if (!account) return isDark ? 'white' : 'black';
+    const accountIndex = accounts.findIndex((a) => a.id === account.id);
+    return getAccountColor(accountIndex >= 0 ? accountIndex : 0, {
+      palette,
+      backgroundColor,
+    });
+  };
 
   // Helper functions to lookup account and category data by ID
   const getAccountById = (id?: string): Account | undefined => {
@@ -216,11 +258,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             getAccountById(historyItem.actId)?.icn ??
                             'Landmark'
                           }
-                          color={
-                            parentItem?.account?.clr ??
-                            getAccountById(historyItem.actId)?.clr ??
-                            (isDark ? 'white' : 'black')
-                          }
+                          color={getDynamicAccountColor(
+                            parentItem?.account ?? getAccountById(historyItem.actId),
+                          )}
                           backgroundColor="transparent"
                           border={
                             !!(
@@ -257,11 +297,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             getCategoryById(historyItem.catId)?.icn ??
                             'FolderKanban'
                           }
-                          color={
-                            parentItem?.category?.clr ??
-                            getCategoryById(historyItem.catId)?.clr ??
-                            (isDark ? 'white' : 'black')
-                          }
+                          color={getDynamicCategoryColor(
+                            parentItem?.category ?? getCategoryById(historyItem.catId),
+                          )}
                           backgroundColor="transparent"
                           border={
                             !!(
@@ -625,10 +663,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     <div className="icon-container">
                       <BudgetIcon
                         icon={parentItem.account?.icn ?? 'Landmark'}
-                        color={
-                          parentItem.account?.clr ??
-                          (isDark ? 'white' : 'black')
-                        }
+                        color={getDynamicAccountColor(parentItem.account)}
                         backgroundColor="transparent"
                         border={!!parentItem.account?.icn}
                       />
@@ -654,10 +689,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     <div className="icon-container">
                       <BudgetIcon
                         icon={parentItem.category?.icn ?? 'FolderKanban'}
-                        color={
-                          parentItem.category?.clr ??
-                          (isDark ? 'white' : 'black')
-                        }
+                        color={getDynamicCategoryColor(parentItem.category)}
                         backgroundColor="transparent"
                         border={!!parentItem.category?.icn}
                       />

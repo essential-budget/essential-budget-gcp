@@ -186,7 +186,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                 <h3>Free Plan</h3>
               </IonLabel>
               {!isPremium && (
-                <IonBadge color="medium" slot="end">
+                <IonBadge color="primary" slot="end">
                   Current Plan
                 </IonBadge>
               )}
@@ -238,10 +238,10 @@ export const WebSubscriptionManagement: React.FC = () => {
               style={{
                 marginTop: '16px',
                 padding: '12px',
-                backgroundColor: '#ffebee',
+                backgroundColor: 'var(--ion-color-danger-tint)',
                 borderRadius: '8px',
-                border: '1px solid #ef5350',
-                color: '#c62828',
+                border: '1px solid var(--ion-color-danger)',
+                color: 'var(--ion-color-danger-shade)',
               }}
             >
               <strong>Error:</strong> {error}
@@ -261,13 +261,13 @@ export const WebSubscriptionManagement: React.FC = () => {
                 <div
                   style={{
                     padding: '12px 16px',
-                    backgroundColor: 'var(--ion-color-light)',
+                    backgroundColor: 'var(--ion-background-color-step-50)',
                     borderRadius: '8px',
-                    border: '1px solid var(--ion-color-medium)',
+                    border: '1px solid var(--ion-border-color)',
                     marginBottom: '8px',
                   }}
                 >
-                  <IonText color="dark">
+                  <IonText>
                     <p style={{ margin: 0, fontSize: '0.9rem' }}>
                       <strong>Note:</strong> Premium subscriptions are coming
                       soon.

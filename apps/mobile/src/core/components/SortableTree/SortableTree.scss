@@ -39,68 +39,76 @@
 
   // Light theme specific colors
   &.light-theme {
+    // Grid row colors from theme with fallbacks (shared with DataGrid)
+    --grid-row-bg: var(--eb-theme-grid-row, var(--ion-background-color));
+    --grid-row-border: var(--eb-theme-grid-row-border, #{$medium-gray});
     --border-color-normal: black;
     --border-color-inverted: black;
 
     .sortable-tree-header {
-      border-top: 1px solid #1e1e1e2c;
-      border-bottom: 1px solid #1e1e1e2c;
+      border-top: 1px solid var(--grid-row-border);
+      border-bottom: 1px solid var(--grid-row-border);
       background-color: darken(#f4f5f8, 10%); // $medium-gray
     }
 
     .tree-item {
-      border-bottom: 1px solid #1e1e1e2c;
+      background-color: var(--grid-row-bg);
+      border-bottom: 1px solid var(--grid-row-border);
       color: black;
+
+      &:hover:not(.selected) {
+        // Darken the background for light theme (10% darker)
+        background: color-mix(in srgb, var(--grid-row-bg) 90%, black) !important;
+        background-color: color-mix(in srgb, var(--grid-row-bg) 90%, black) !important;
+      }
+
+      &.selected {
+        // Darken more for selected (20% darker)
+        background: color-mix(in srgb, var(--grid-row-bg) 80%, black) !important;
+        background-color: color-mix(in srgb, var(--grid-row-bg) 80%, black) !important;
+      }
     }
   }
 
   // Dark theme styles
   &.dark-theme {
+    // Grid row colors from theme with fallbacks (shared with DataGrid)
+    --grid-row-bg: var(--eb-theme-grid-row, var(--ion-background-color));
+    --grid-row-border: var(--eb-theme-grid-row-border, #{$light-slate});
     --border-color-normal: white;
     --border-color-inverted: black;
 
     .sortable-tree-header {
       border-top: 1px solid rgba(255, 255, 255, 0.08);
-      border-bottom: 1px solid lighten(#1f1f1f, 20%); // $light-slate
+      border-bottom: 1px solid var(--grid-row-border);
       background-color: var(--ion-background-color);
     }
 
     .tree-item {
-      border-bottom: 1px solid $light-slate;
+      background-color: var(--grid-row-bg);
+      border-bottom: 1px solid var(--grid-row-border);
       color: #f4f5f8;
+
+      &:hover:not(.selected) {
+        // Lighten the background for dark theme (15% lighter)
+        background: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
+        background-color: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
+      }
+
+      &.selected {
+        // Lighten more for selected (25% lighter)
+        background: color-mix(in srgb, var(--grid-row-bg) 75%, white) !important;
+        background-color: color-mix(in srgb, var(--grid-row-bg) 75%, white) !important;
+      }
     }
   }
 
   // =====================================
-  // Tree Item Border & Text Color Inversion Logic
+  // Tree Item Base Styles
   // =====================================
   .tree-item {
     color: var(--ion-color-dark);
-    transition:
-      background-color 0.2s ease,
-      color 0.2s ease;
-
-    // Normal state - custom icons and text get normal colors
     --current-border-color: var(--border-color-normal);
-
-    // Hover state - invert both border and text colors
-    &:hover {
-      color: var(--border-color-inverted);
-      --current-border-color: var(--border-color-inverted);
-    }
-
-    // Selected state - invert colors and add background
-    &.selected {
-      background-color: $medium-gold;
-      color: var(--border-color-inverted);
-      --current-border-color: var(--border-color-inverted);
-    }
-
-    // Both selected and hover - keep inverted colors
-    &.selected:hover {
-      color: var(--border-color-inverted);
-      --current-border-color: var(--border-color-inverted);
-    }
   }
 }
 

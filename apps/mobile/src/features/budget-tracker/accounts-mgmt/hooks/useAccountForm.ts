@@ -11,7 +11,6 @@ export interface AccountFormData {
   nm: string;
   des: string;
   bal: string;
-  clr: string;
   icn: BudgetingIcons | string;
   sort: number;
 }
@@ -28,7 +27,6 @@ const DEFAULT_ACCOUNT_FORM: AccountFormData = {
   nm: '',
   des: '',
   bal: '',
-  clr: 'white',
   icn: BudgetingIcons.Landmark,
   sort: 0,
 };
@@ -96,7 +94,6 @@ export function useAccountForm({
           nm: account.nm,
           des: account.des || '',
           bal,
-          clr: account.clr || 'white',
           icn: (account.icn as BudgetingIcons) || BudgetingIcons.Landmark,
           sort: account.sort,
         });

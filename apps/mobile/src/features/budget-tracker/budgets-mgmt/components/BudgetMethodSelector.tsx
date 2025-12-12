@@ -1,10 +1,9 @@
 import React from 'react';
-import {
-  IonIcon,
-  IonBadge,
-  IonButton,
-} from '@ionic/react';
+import { IonIcon, IonBadge, IonButton } from '@ionic/react';
 import { create, time, copy } from 'ionicons/icons';
+import { useHistory } from 'react-router';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { ROUTES } from '@/core/features/app/Routes';
 
 export type BudgetCreationMethod = 'manual' | 'byoai' | 'integrated-ai';
 
@@ -19,13 +18,15 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
   showTimeEstimates = true,
   className = '',
 }) => {
+  const history = useHistory();
+  const isPremium = subscriptionService.isPremium();
   const methods = [
     {
       id: 'integrated-ai' as BudgetCreationMethod,
       title: 'Integrated AI',
       subtitle: 'Premium',
-      description: 'Let our AI automatically create your budget instantly',
-      icon: 'bot-green',
+      description: 'Let our integrated AI automatically create your budget',
+      icon: 'bot-accent',
       timeEstimate: '2-3 minutes',
       features: [
         'Best quality AI generation',
@@ -33,14 +34,14 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
         'Premium feature',
       ],
       badge: 'Premium',
-      badgeColor: 'success',
+      badgeColor: 'primary',
     },
     {
       id: 'byoai' as BudgetCreationMethod,
       title: 'Bring Your Own AI',
       subtitle: 'Copy & Paste',
       description: 'Use your preferred AI assistant to generate your budget',
-      icon: 'copy-blue',
+      icon: 'copy-accent',
       timeEstimate: '10-15 minutes',
       features: [
         'Use any AI',
@@ -48,7 +49,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
         'Completely free',
       ],
       badge: 'Free',
-      badgeColor: 'primary',
+      badgeColor: 'medium',
     },
     {
       id: 'manual' as BudgetCreationMethod,
@@ -64,6 +65,11 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
   ];
 
   const handleMethodClick = (methodId: BudgetCreationMethod) => {
+    // If non-premium user clicks integrated AI, navigate to account page
+    if (methodId === 'integrated-ai' && !isPremium) {
+      history.push(ROUTES.USER_ACCOUNT);
+      return;
+    }
     onMethodSelected(methodId);
   };
 
@@ -82,11 +88,13 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
               </IonBadge>
 
               <div className="method-icon-circle">
-                {method.icon === 'bot-green' ? (
-                  <IonIcon src="/ebpigbot.svg?v=14" className="icon-success" style={{ fontSize: '96px' }} />
-                ) : method.icon === 'bot-blue' ? (
-                  <IonIcon src="/ebpigbot.svg?v=14" className="icon-primary" style={{ fontSize: '96px' }} />
-                ) : method.icon === 'copy-blue' ? (
+                {method.icon === 'bot-accent' ? (
+                  <IonIcon
+                    src="/ebpigbot.svg?v=14"
+                    className="icon-primary"
+                    style={{ fontSize: '96px' }}
+                  />
+                ) : method.icon === 'copy-accent' ? (
                   <IonIcon icon={copy} className="icon-primary" />
                 ) : (
                   <IonIcon icon={method.icon} />
@@ -112,14 +120,8 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
 
               <IonButton
                 expand="block"
-                fill="solid"
-                color={
-                  method.id === 'integrated-ai'
-                    ? 'success'
-                    : method.id === 'byoai'
-                      ? 'primary'
-                      : 'medium'
-                }
+                fill={method.id === 'manual' ? 'outline' : 'solid'}
+                color="primary"
                 className="select-method-button"
                 size="large"
                 onClick={(e) => {
@@ -127,7 +129,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                   handleMethodClick(method.id);
                 }}
               >
-                {method.id === 'integrated-ai'
+                {method.id === 'integrated-ai' && !isPremium
                   ? 'Start Premium'
                   : 'Get Started'}
               </IonButton>

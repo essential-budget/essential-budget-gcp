@@ -19,15 +19,22 @@ import {
   GridItemEvent,
   ItemEvent,
   ItemEventStatus,
+  Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { IonIcon, IonBadge } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { parseItemName } from '@/utils/itemNameUtils';
-import { DateUtils } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  getCategoryColor,
+  type CategoryForColor,
+} from '@my-eb-app/shared';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface PlannerCalendarProps {
   events: GridItemEvent[];
+  categories: Category[];
   selectedItemEvent?: ItemEvent;
   onSelect: (event: ItemEvent | null) => void;
   onDoubleClick: () => void;
@@ -75,6 +82,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
   (
     {
       events,
+      categories,
       selectedItemEvent,
       onSelect,
       onDoubleClick,
@@ -86,6 +94,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     },
     ref,
   ) => {
+    const { palette, backgroundColor } = useTheme();
     const calendarRef = useRef<FullCalendar>(null);
     const draggedEventRef = useRef<ItemEvent | null>(null);
     const draggedHarnessRef = useRef<HTMLElement | null>(null);
@@ -194,10 +203,23 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       }),
       [onTitleChange],
     );
+    // Convert categories to CategoryForColor format for color resolution
+    const categoriesForColor = useMemo(
+      () =>
+        categories.map((c) => ({
+          id: c.id,
+          typ: c.typ,
+          sort: c.sort,
+          par: c.par,
+        })) as (CategoryForColor & { id: string })[],
+      [categories],
+    );
+
     // Convert GridItemEvents to FullCalendar events
     const calendarEvents = useMemo((): CalendarEvent[] => {
       // Keep track of the original index in the events array
       const calEvents: CalendarEvent[] = [];
+      const context = { palette, backgroundColor };
 
       localEvents.forEach((event, originalIndex) => {
         // Skip header events
@@ -210,13 +232,23 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         const isIncome = itemEvent.item?.category?.typ === 'I';
         const amount = Math.abs(itemEvent.amt);
 
-        // Use category color if available, otherwise fallback to default colors
-        const categoryClr = itemEvent.item?.category?.clr;
+        // Get dynamic color from theme palette
+        const category = itemEvent.item?.category;
+        let color = palette.pal[0]; // Default fallback
+        if (category) {
+          const categoryForColor: CategoryForColor & { id: string } = {
+            id: category.id,
+            typ: category.typ,
+            sort: category.sort,
+            ...(category.par !== undefined && { par: category.par }),
+          };
+          color = getCategoryColor(
+            categoryForColor,
+            categoriesForColor,
+            context,
+          );
+        }
 
-        // Fallback colors: green for income, blue for expenses
-        const defaultColor = isIncome ? '#10b981' : '#3b82f6';
-
-        const color = categoryClr || defaultColor;
         const textColor = '#ffffff';
         const borderColor =
           itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
@@ -265,7 +297,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       // ));
 
       return calEvents;
-    }, [localEvents, currency, selectedItemEvent]);
+    }, [localEvents, currency, selectedItemEvent, categoriesForColor, palette, backgroundColor]);
 
     // Debug: Log when calendarEvents changes (this triggers FullCalendar re-render)
     React.useEffect(() => {

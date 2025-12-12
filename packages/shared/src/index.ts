@@ -121,6 +121,8 @@ export * from './utils/ScheduleFormatUtils';
 export * from './utils/ItemEventCalculator';
 export * from './utils/JsonUtils';
 export * from './utils/theme-css.utils';
+export * from './utils/ColorContrastUtils';
+export * from './utils/palette-color.utils';
 
 // Services
 export * from './services/PromptGenerationService';

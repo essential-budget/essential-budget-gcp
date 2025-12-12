@@ -16,7 +16,7 @@ test.describe('SQL Injection Prevention', () => {
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add budget
-    await authedPage.locator('ion-button[aria-label="Create Budget"]').click();
+    await authedPage.locator('ion-button[title="Create Budget"]').click();
 
     // Select manual creation
     const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
@@ -39,7 +39,7 @@ test.describe('SQL Injection Prevention', () => {
     await nameInput.fill(sqlInjectionName);
 
     // Wait for form to be valid (Save button enabled)
-    const saveButton = modal.locator('ion-button[aria-label="Save"]');
+    const saveButton = modal.locator('ion-button[title="Save"]');
     await expect(saveButton).toBeEnabled({ timeout: 5000 });
 
     // Save
@@ -64,7 +64,7 @@ test.describe('SQL Injection Prevention', () => {
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add account
-    await authedPage.locator('ion-button[aria-label="Add Account"]').click();
+    await authedPage.locator('ion-button[title="Add Account"]').click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -91,7 +91,7 @@ test.describe('SQL Injection Prevention', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Click add category
-    await authedPage.locator('ion-button[aria-label="Add Category"]').click();
+    await authedPage.locator('ion-button[title="Add Category"]').click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -115,7 +115,7 @@ test.describe('SQL Injection Prevention', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item
-    await authedPage.locator('ion-button[aria-label="Add Item"]').click();
+    await authedPage.locator('ion-button[title="Add Item"]').click();
 
     // Wait for modal
     const modal = authedPage.locator('ion-modal.show-modal').last();

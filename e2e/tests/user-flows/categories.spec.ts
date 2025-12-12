@@ -98,7 +98,7 @@ test.describe('Categories - Create', () => {
 
     // Save button should be disabled without name
     // Note: Ionic's ion-button uses disabled attribute, not native HTML disabled
-    const saveButton = modal.locator('ion-button[aria-label="Save"]');
+    const saveButton = modal.locator('ion-button[title="Save"]');
     await expect(saveButton).toHaveAttribute('disabled', '');
 
     // Close modal
@@ -165,7 +165,7 @@ test.describe('Categories - Edit', () => {
     await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 15000 });
 
     // First create a category to rename
-    const addCategoryBtn = authedPage.locator('ion-button[aria-label="Add Category"]');
+    const addCategoryBtn = authedPage.locator('ion-button[title="Add Category"]');
     await expect(addCategoryBtn).toBeEnabled({ timeout: 5000 });
     await addCategoryBtn.click();
 

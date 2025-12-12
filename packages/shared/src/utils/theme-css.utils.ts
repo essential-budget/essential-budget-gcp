@@ -2,10 +2,10 @@
  * Theme CSS Utilities
  *
  * Converts theme data to CSS custom properties for dynamic theming.
- * Maps abbreviated schema field names to semantic CSS variable names.
+ * Maps schema field names to semantic CSS variable names.
  */
 
-import type { ThemeVariant, ColorPalette, Typography, Spacing, Effects } from '../schemas/budget-tracker/theme.schema';
+import type { ThemeVariant, ColorPalette, Typography, GridColors } from '../schemas/budget-tracker/theme.schema';
 
 /**
  * CSS variable prefix for theme properties
@@ -13,52 +13,55 @@ import type { ThemeVariant, ColorPalette, Typography, Spacing, Effects } from '.
 const CSS_PREFIX = '--eb-theme';
 
 /**
- * Map of abbreviated color keys to CSS variable names
+ * Map of color keys to CSS variable names
  */
 const COLOR_CSS_MAP: Record<keyof ColorPalette, string> = {
   // Primary
-  pri: 'primary',
-  priC: 'primary-contrast',
-  priS: 'primary-shade',
-  priT: 'primary-tint',
+  primary: 'primary',
+  primaryContrast: 'primary-contrast',
+  primaryShade: 'primary-shade',
+  primaryTint: 'primary-tint',
 
   // Secondary
-  sec: 'secondary',
-  secC: 'secondary-contrast',
+  secondary: 'secondary',
+  secondaryContrast: 'secondary-contrast',
 
   // Tertiary
-  ter: 'tertiary',
-  terC: 'tertiary-contrast',
+  tertiary: 'tertiary',
+  tertiaryContrast: 'tertiary-contrast',
 
   // Semantic
-  suc: 'success',
-  sucC: 'success-contrast',
-  wrn: 'warning',
-  wrnC: 'warning-contrast',
-  dng: 'danger',
-  dngC: 'danger-contrast',
-  inf: 'info',
-  infC: 'info-contrast',
+  success: 'success',
+  successContrast: 'success-contrast',
+  warning: 'warning',
+  warningContrast: 'warning-contrast',
+  danger: 'danger',
+  dangerContrast: 'danger-contrast',
+  info: 'info',
+  infoContrast: 'info-contrast',
 
   // Backgrounds
-  bg: 'background',
-  bgAlt: 'background-alt',
-  srf: 'surface',
-  srfAlt: 'surface-alt',
+  background: 'background',
+  backgroundAlt: 'background-alt',
+  surface: 'surface',
+  surfaceAlt: 'surface-alt',
 
   // Text
-  txt: 'text',
-  txtSec: 'text-secondary',
-  txtMut: 'text-muted',
-  txtInv: 'text-inverse',
+  text: 'text',
+  textSecondary: 'text-secondary',
+  textMuted: 'text-muted',
+  textInverse: 'text-inverse',
 
   // Borders
-  brd: 'border',
-  brdLt: 'border-light',
-  brdFcs: 'border-focus',
+  border: 'border',
+  borderLight: 'border-light',
+  borderFocus: 'border-focus',
 
-  // Chart colors handled separately
-  chrt: 'chart',
+  // Palette colors for categories/accounts/charts
+  palette: 'palette',
+
+  // Income color (for income categories)
+  income: 'income',
 };
 
 /**
@@ -83,28 +86,6 @@ const FONT_FAMILY_MAP: Record<string, string> = {
   'Lora': '"Lora", Georgia, serif',
 };
 
-/**
- * Map of monospace font family abbreviations to CSS-safe values
- */
-const MONO_FONT_FAMILY_MAP: Record<string, string> = {
-  'ui-monospace': 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-  'SF Mono': '"SF Mono", ui-monospace, Menlo, Monaco, monospace',
-  'Fira Code': '"Fira Code", ui-monospace, monospace',
-  'JetBrains Mono': '"JetBrains Mono", ui-monospace, monospace',
-  'Consolas': 'Consolas, ui-monospace, monospace',
-  'Monaco': 'Monaco, ui-monospace, monospace',
-  'Source Code Pro': '"Source Code Pro", ui-monospace, monospace',
-};
-
-/**
- * Shadow intensity map for box-shadow values
- */
-const SHADOW_MAP: Record<Effects['shdInt'], string> = {
-  none: 'none',
-  subtle: '0 1px 3px rgba(0, 0, 0, 0.08)',
-  medium: '0 2px 8px rgba(0, 0, 0, 0.12)',
-  strong: '0 4px 16px rgba(0, 0, 0, 0.16)',
-};
 
 /**
  * Convert a color palette to CSS custom properties
@@ -114,7 +95,8 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
 
   // Map all single-value colors
   for (const [key, value] of Object.entries(colors)) {
-    if (key === 'chrt') continue; // Handle chart colors separately
+    // Skip array fields - handled separately below
+    if (key === 'palette') continue;
 
     const cssName = COLOR_CSS_MAP[key as keyof ColorPalette];
     if (cssName && typeof value === 'string') {
@@ -122,12 +104,19 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
     }
   }
 
-  // Handle chart colors array
-  if (colors.chrt && Array.isArray(colors.chrt)) {
-    colors.chrt.forEach((color, index) => {
+  // Handle palette colors array
+  const paletteColors = colors.palette;
+  if (paletteColors && Array.isArray(paletteColors)) {
+    paletteColors.forEach((color, index) => {
+      css[`${CSS_PREFIX}-palette-${index + 1}`] = color;
+    });
+    css[`${CSS_PREFIX}-palette-count`] = String(paletteColors.length);
+
+    // Also set chart colors for backward compatibility
+    paletteColors.forEach((color, index) => {
       css[`${CSS_PREFIX}-chart-${index + 1}`] = color;
     });
-    css[`${CSS_PREFIX}-chart-count`] = String(colors.chrt.length);
+    css[`${CSS_PREFIX}-chart-count`] = String(paletteColors.length);
   }
 
   return css;
@@ -138,44 +127,24 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
  */
 function typographyToCss(typography: Typography): Record<string, string> {
   return {
-    [`${CSS_PREFIX}-font-family`]: FONT_FAMILY_MAP[typography.fnt] || typography.fnt,
-    [`${CSS_PREFIX}-font-mono`]: MONO_FONT_FAMILY_MAP[typography.fntMono] || typography.fntMono,
-    [`${CSS_PREFIX}-font-weight-normal`]: typography.fwNorm,
-    [`${CSS_PREFIX}-font-weight-medium`]: typography.fwMed,
-    [`${CSS_PREFIX}-font-weight-bold`]: typography.fwBold,
-    [`${CSS_PREFIX}-font-scale`]: String(typography.fntScale),
-    [`${CSS_PREFIX}-line-height`]: String(typography.lnHgt),
-    [`${CSS_PREFIX}-letter-spacing`]: `${typography.ltrSpc}em`,
-    [`${CSS_PREFIX}-heading-style`]: typography.hdStyle,
-    [`${CSS_PREFIX}-heading-transform`]: typography.hdTrans,
-    [`${CSS_PREFIX}-number-font`]: typography.numFnt === 'tabular' ? 'tabular-nums' : 'normal',
-    [`${CSS_PREFIX}-currency-weight`]: typography.curWgt === 'bold' ? '600' : '400',
+    [`${CSS_PREFIX}-font-family`]: FONT_FAMILY_MAP[typography.font] || typography.font,
   };
 }
 
 /**
- * Convert spacing settings to CSS custom properties
+ * Convert grid colors to CSS custom properties
+ * Note: rowHover and rowSelected are auto-derived in CSS using color-mix()
  */
-function spacingToCss(spacing: Spacing): Record<string, string> {
+function gridColorsToCss(grid: GridColors): Record<string, string> {
   return {
-    [`${CSS_PREFIX}-border-radius-sm`]: `${spacing.brSm}px`,
-    [`${CSS_PREFIX}-border-radius-md`]: `${spacing.brMd}px`,
-    [`${CSS_PREFIX}-border-radius-lg`]: `${spacing.brLg}px`,
-    [`${CSS_PREFIX}-border-radius-full`]: spacing.brFull ? '9999px' : `${spacing.brLg}px`,
-    [`${CSS_PREFIX}-spacing-scale`]: String(spacing.spcScale),
-    [`${CSS_PREFIX}-border-width`]: spacing.brWidth,
-  };
-}
-
-/**
- * Convert effects settings to CSS custom properties
- */
-function effectsToCss(effects: Effects): Record<string, string> {
-  return {
-    [`${CSS_PREFIX}-shadow`]: SHADOW_MAP[effects.shdInt],
-    [`${CSS_PREFIX}-glass-enabled`]: effects.glass ? '1' : '0',
-    [`${CSS_PREFIX}-glass-blur`]: effects.glass ? '10px' : '0px',
-    [`${CSS_PREFIX}-glass-opacity`]: effects.glass ? '0.7' : '1',
+    // Row colors
+    ...(grid.row && { [`${CSS_PREFIX}-grid-row`]: grid.row }),
+    [`${CSS_PREFIX}-grid-row-alt`]: grid.rowAlt,
+    ...(grid.rowBorder && { [`${CSS_PREFIX}-grid-row-border`]: grid.rowBorder }),
+    // Column colors
+    ...(grid.col && { [`${CSS_PREFIX}-grid-col`]: grid.col }),
+    [`${CSS_PREFIX}-grid-col-alt`]: grid.colAlt,
+    ...(grid.colBorder && { [`${CSS_PREFIX}-grid-col-border`]: grid.colBorder }),
   };
 }
 
@@ -184,36 +153,9 @@ function effectsToCss(effects: Effects): Record<string, string> {
  */
 export function themeVariantToCssProperties(variant: ThemeVariant): Record<string, string> {
   return {
-    ...colorsToCss(variant.clr),
-    ...typographyToCss(variant.typ),
-    ...spacingToCss(variant.spc),
-    ...effectsToCss(variant.eff),
-
-    // Component styles as data attributes or CSS vars for conditional styling
-    [`${CSS_PREFIX}-button-style`]: variant.cmp.btnStyle,
-    [`${CSS_PREFIX}-input-style`]: variant.cmp.inpStyle,
-    [`${CSS_PREFIX}-card-style`]: variant.cmp.cardStyle,
-    [`${CSS_PREFIX}-list-style`]: variant.cmp.listStyle,
-    [`${CSS_PREFIX}-header-style`]: variant.cmp.hdrStyle,
-    [`${CSS_PREFIX}-tab-style`]: variant.cmp.tabStyle,
-
-    // Grid layout
-    [`${CSS_PREFIX}-grid-density`]: variant.grd.grdDens,
-    [`${CSS_PREFIX}-grid-lines`]: variant.grd.grdLine,
-    [`${CSS_PREFIX}-card-gap`]: variant.grd.cardGap,
-
-    // Chart styles
-    [`${CSS_PREFIX}-chart-style`]: variant.chrt.chrtStyle,
-    [`${CSS_PREFIX}-legend-style`]: variant.chrt.legStyle,
-    [`${CSS_PREFIX}-tooltip-style`]: variant.chrt.tipStyle,
-    [`${CSS_PREFIX}-grid-lines-style`]: variant.chrt.grdLines,
-    [`${CSS_PREFIX}-data-point-style`]: variant.chrt.dpStyle,
-    [`${CSS_PREFIX}-line-thickness`]: variant.chrt.lnThick,
-
-    // Icon styles
-    [`${CSS_PREFIX}-icon-size`]: variant.icn.icnSize,
-    [`${CSS_PREFIX}-icon-weight`]: variant.icn.icnWgt,
-    [`${CSS_PREFIX}-icon-fill`]: variant.icn.icnFill,
+    ...colorsToCss(variant.colors),
+    ...typographyToCss(variant.typography),
+    ...gridColorsToCss(variant.grid),
   };
 }
 
@@ -243,69 +185,103 @@ export function generateThemeCss(
   const properties = themeVariantToCssProperties(variant);
   const cssContent = cssPropertiesToString(properties);
 
-  return `${selector} {\n${cssContent
-    .split('\n')
-    .map((line) => `  ${line}`)
-    .join('\n')}\n}`;
+  return `${selector} {\n${cssContent}\n}`;
 }
 
 /**
- * Create Ionic color overrides from theme colors
- * Maps our theme colors to Ionic's expected CSS variables
+ * Get font family CSS value from font name
+ */
+export function getFontFamilyCss(fontName: string): string {
+  return FONT_FAMILY_MAP[fontName] || fontName;
+}
+
+/**
+ * Generate Ionic framework color overrides from theme colors
+ * Maps theme colors to Ionic's CSS variables
  */
 export function generateIonicColorOverrides(colors: ColorPalette): Record<string, string> {
+  // Calculate RGB values for colors that need them (for rgba() usage)
+  const primaryRgb = hexToRgb(colors.primary);
+  const secondaryRgb = hexToRgb(colors.secondary);
+  const surfaceAltRgb = hexToRgb(colors.surfaceAlt);
+
   return {
-    // Primary
-    '--ion-color-primary': colors.pri,
-    '--ion-color-primary-contrast': colors.priC,
-    '--ion-color-primary-shade': colors.priS,
-    '--ion-color-primary-tint': colors.priT,
+    // Primary (with RGB for gradients/transparency)
+    '--ion-color-primary': colors.primary,
+    '--ion-color-primary-rgb': primaryRgb,
+    '--ion-color-primary-contrast': colors.primaryContrast,
+    '--ion-color-primary-shade': colors.primaryShade,
+    '--ion-color-primary-tint': colors.primaryTint,
 
     // Secondary
-    '--ion-color-secondary': colors.sec,
-    '--ion-color-secondary-contrast': colors.secC,
-    '--ion-color-secondary-shade': adjustColorBrightness(colors.sec, -15),
-    '--ion-color-secondary-tint': adjustColorBrightness(colors.sec, 15),
+    '--ion-color-secondary': colors.secondary,
+    '--ion-color-secondary-rgb': secondaryRgb,
+    '--ion-color-secondary-contrast': colors.secondaryContrast,
+    '--ion-color-secondary-shade': adjustColorBrightness(colors.secondary, -15),
+    '--ion-color-secondary-tint': adjustColorBrightness(colors.secondary, 15),
 
     // Tertiary
-    '--ion-color-tertiary': colors.ter,
-    '--ion-color-tertiary-contrast': colors.terC,
-    '--ion-color-tertiary-shade': adjustColorBrightness(colors.ter, -15),
-    '--ion-color-tertiary-tint': adjustColorBrightness(colors.ter, 15),
+    '--ion-color-tertiary': colors.tertiary,
+    '--ion-color-tertiary-contrast': colors.tertiaryContrast,
+    '--ion-color-tertiary-shade': adjustColorBrightness(colors.tertiary, -15),
+    '--ion-color-tertiary-tint': adjustColorBrightness(colors.tertiary, 15),
 
     // Success
-    '--ion-color-success': colors.suc,
-    '--ion-color-success-contrast': colors.sucC,
-    '--ion-color-success-shade': adjustColorBrightness(colors.suc, -15),
-    '--ion-color-success-tint': adjustColorBrightness(colors.suc, 15),
+    '--ion-color-success': colors.success,
+    '--ion-color-success-contrast': colors.successContrast,
+    '--ion-color-success-shade': adjustColorBrightness(colors.success, -15),
+    '--ion-color-success-tint': adjustColorBrightness(colors.success, 15),
 
     // Warning
-    '--ion-color-warning': colors.wrn,
-    '--ion-color-warning-contrast': colors.wrnC,
-    '--ion-color-warning-shade': adjustColorBrightness(colors.wrn, -15),
-    '--ion-color-warning-tint': adjustColorBrightness(colors.wrn, 15),
+    '--ion-color-warning': colors.warning,
+    '--ion-color-warning-contrast': colors.warningContrast,
+    '--ion-color-warning-shade': adjustColorBrightness(colors.warning, -15),
+    '--ion-color-warning-tint': adjustColorBrightness(colors.warning, 15),
 
     // Danger
-    '--ion-color-danger': colors.dng,
-    '--ion-color-danger-contrast': colors.dngC,
-    '--ion-color-danger-shade': adjustColorBrightness(colors.dng, -15),
-    '--ion-color-danger-tint': adjustColorBrightness(colors.dng, 15),
+    '--ion-color-danger': colors.danger,
+    '--ion-color-danger-contrast': colors.dangerContrast,
+    '--ion-color-danger-shade': adjustColorBrightness(colors.danger, -15),
+    '--ion-color-danger-tint': adjustColorBrightness(colors.danger, 15),
+
+    // Light color (for backgrounds, cards, inputs) - uses surfaceAlt
+    '--ion-color-light': colors.surfaceAlt,
+    '--ion-color-light-rgb': surfaceAltRgb,
+    '--ion-color-light-contrast': colors.text,
+    '--ion-color-light-shade': adjustColorBrightness(colors.surfaceAlt, -10),
+    '--ion-color-light-tint': adjustColorBrightness(colors.surfaceAlt, 10),
+
+    // Medium color (for secondary text, icons)
+    '--ion-color-medium': colors.textSecondary,
+    '--ion-color-medium-contrast': colors.background,
+    '--ion-color-medium-shade': adjustColorBrightness(colors.textSecondary, -15),
+    '--ion-color-medium-tint': adjustColorBrightness(colors.textSecondary, 15),
 
     // Background/Surface
-    '--ion-background-color': colors.bg,
-    '--ion-background-color-step-50': colors.bgAlt,
-    '--ion-background-color-step-100': colors.srf,
-    '--ion-item-background': colors.srf,
-    '--ion-card-background': colors.srfAlt,
+    '--ion-background-color': colors.background,
+    '--ion-background-color-step-50': colors.backgroundAlt,
+    '--ion-background-color-step-100': colors.surface,
+    '--ion-item-background': colors.surface,
+    '--ion-card-background': colors.surfaceAlt,
+    '--ion-toolbar-background': colors.surface,
 
     // Text
-    '--ion-text-color': colors.txt,
-    '--ion-color-medium': colors.txtSec,
-    '--ion-color-light': colors.txtMut,
+    '--ion-text-color': colors.text,
 
     // Border
-    '--ion-border-color': colors.brd,
+    '--ion-border-color': colors.border,
   };
+}
+
+/**
+ * Convert hex color to RGB string (e.g., "255, 255, 255")
+ */
+function hexToRgb(hex: string): string {
+  const color = hex.replace('#', '');
+  const r = parseInt(color.substring(0, 2), 16);
+  const g = parseInt(color.substring(2, 4), 16);
+  const b = parseInt(color.substring(4, 6), 16);
+  return `${r}, ${g}, ${b}`;
 }
 
 /**
@@ -334,4 +310,3 @@ function adjustColorBrightness(hex: string, percent: number): string {
 
   return `#${newR}${newG}${newB}`;
 }
-

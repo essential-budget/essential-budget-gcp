@@ -276,10 +276,7 @@ const IconSetsPage: React.FC = () => {
 
   return (
     <>
-      <div
-        className="page-layout"
-        style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
-      >
+      <IonContent className="icon-sets-page-content">
         <IconSetsToolbar
           segment={segment}
           loading={loading}
@@ -318,7 +315,7 @@ const IconSetsPage: React.FC = () => {
             />
           </div>
         )}
-      </div>
+      </IonContent>
 
       {/* Edit Modal */}
       {editingIconSetId && (

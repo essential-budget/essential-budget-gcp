@@ -18,7 +18,6 @@ interface DbCategory {
   name: string;
   description?: string | null;
   icon_name?: string | null;
-  foreground_color?: string | null;
   sort_order: number;
   parent_id?: string | null;
   created_at: Date;
@@ -31,7 +30,6 @@ interface DbAccount {
   name: string;
   description?: string | null;
   balance: number;
-  foreground_color?: string | null;
   icon_name?: string | null;
   sort_order: number;
   created_at: Date;
@@ -1387,14 +1385,15 @@ export class ItemRepository extends BaseRepository<Item> {
 
     // Transform category and account to frontend format
     // NOTE: No null checks needed here - we validated above
+    // NOTE: Colors are now computed dynamically from theme palette, so clr is not included
     const category = {
       id: item.category.id,
       bgt: item.category.budget_id,
       nm: item.category.name,
       icn: item.category.icon_name,
-      clr: item.category.foreground_color,
       typ: item.category.type,
       sort: Number(item.category.sort_order),
+      par: item.category.parent_id || undefined, // Parent category ID for subcategories
       upd: item.category.updated_at.toISOString(),
     };
 
@@ -1405,7 +1404,6 @@ export class ItemRepository extends BaseRepository<Item> {
       des: item.account.description,
       bal: item.account.balance,
       icn: item.account.icon_name,
-      clr: item.account.foreground_color,
       sort: Number(item.account.sort_order),
       upd: item.account.updated_at.toISOString(),
     };
@@ -1457,7 +1455,6 @@ export class ItemRepository extends BaseRepository<Item> {
       account_name: string | null;
       category_name: string | null;
       category_type: string | null;
-      foreground_color: string | null;
       icon_name: string | null;
     }>
   > {
@@ -1475,7 +1472,6 @@ export class ItemRepository extends BaseRepository<Item> {
         a.name as account_name,
         cat.name as category_name,
         cat.type as category_type,
-        cat.foreground_color,
         cat.icon_name
       FROM items i
       LEFT JOIN accounts a ON i.account_id = a.id

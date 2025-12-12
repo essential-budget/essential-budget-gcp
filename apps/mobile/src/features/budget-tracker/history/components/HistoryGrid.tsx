@@ -14,6 +14,13 @@ export const getHistoryColumns = (
   _onShowItemInfo?: (historyItem: HistoryItem) => void,
 ): DataGridColumn[] => [
   {
+    key: 'icn',
+    field: 'icn',
+    headerName: '',
+    width: 50,
+    cellRenderer: 'HistoryIconCellRenderer',
+  },
+  {
     key: 'sts',
     field: 'sts',
     headerName: 'Action',

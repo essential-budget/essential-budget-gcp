@@ -1156,7 +1156,6 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       account_name: string | null;
       category_name: string | null;
       category_type: string | null;
-      foreground_color: string | null;
       icon_name: string | null;
     };
   }
@@ -1184,7 +1183,6 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         a.name as account_name,
         cat.name as category_name,
         cat.type as category_type,
-        cat.foreground_color,
         cat.icon_name
       FROM item_event_changes c
       JOIN items i ON c.item_id = i.id

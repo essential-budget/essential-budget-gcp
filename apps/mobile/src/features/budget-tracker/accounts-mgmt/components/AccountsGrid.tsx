@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityWithId } from '@/core/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
+import { getAccountColor } from '@my-eb-app/shared';
 
 interface AccountsGridProps {
   accounts: Account[];
@@ -24,6 +26,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
   onRowDoubleClick,
 }) => {
   const { currency } = useApp();
+  const { palette, backgroundColor } = useTheme();
 
   const columns: DataGridColumn[] = [
     {
@@ -44,11 +47,23 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
     },
   ];
 
+  // Prepare rows with dynamic palette colors based on account position
+  const preparedRows = useMemo(() => {
+    const context = { palette, backgroundColor };
+    // Sort by sort order to get consistent index-based colors
+    const sortedAccounts = [...accounts].sort((a, b) => a.sort - b.sort);
+
+    return sortedAccounts.map((account, index) => ({
+      ...account,
+      clr: getAccountColor(index, context),
+    }));
+  }, [accounts, palette, backgroundColor]);
+
   return (
     <DataGrid
       data-testid="accounts-data-grid"
       columns={columns}
-      rows={accounts}
+      rows={preparedRows}
       onReorder={onReorder}
       disableDragging={disableDragging}
       onRowClick={(row) => onSelect?.(row as Account)}

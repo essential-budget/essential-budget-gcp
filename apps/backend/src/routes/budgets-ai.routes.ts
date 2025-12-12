@@ -107,14 +107,16 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const {
       budgetName,
       currency,
-      colorTheme,
+      themeId,
+      iconSetId,
       fileSections,
       scheduleStartDate,
     } = await c.req.json();
     console.log(`[AI Create Budget] [${correlationId}] Request body parsed:`, {
       budgetName,
       currency,
-      colorTheme,
+      themeId,
+      iconSetId,
       fileSectionCount: fileSections?.length,
       scheduleStartDate,
     });
@@ -122,15 +124,25 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     if (
       !budgetName ||
       !currency ||
-      !colorTheme ||
+      !themeId ||
+      !iconSetId ||
       !fileSections ||
       !Array.isArray(fileSections) ||
       !scheduleStartDate
     ) {
       throw new HTTPException(400, {
         message:
-          'Missing required fields: budgetName, currency, colorTheme, fileSections, scheduleStartDate',
+          'Missing required fields: budgetName, currency, themeId, iconSetId, fileSections, scheduleStartDate',
       });
+    }
+
+    // Validate required UUIDs
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(themeId)) {
+      throw new HTTPException(400, { message: 'Invalid themeId format' });
+    }
+    if (!uuidRegex.test(iconSetId)) {
+      throw new HTTPException(400, { message: 'Invalid iconSetId format' });
     }
 
     // Enforce USD currency for legal compliance
@@ -181,7 +193,6 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
 
     const prompt = PromptGenerationService.generateBudgetPrompt(
       transactionText,
-      colorTheme,
       budgetName,
       currency,
       fileSectionsTyped,
@@ -248,7 +259,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
           costs.completionCostCents,
         )}), Total: ${totalTokens} tokens (${formatCost(
           costs.totalCostCents,
-        )})`,
+        )}), finishReason: ${aiResponse.finishReason || 'unknown'}`,
       );
     } catch (aiError) {
       console.error(
@@ -381,7 +392,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
 
     console.log(`[AI Create Budget] [${correlationId}] Validation successful`);
 
-    // Add AI metadata to budget
+    // Add AI metadata and theme/icon set IDs to budget
     // Note: Date alignment will be handled in importBudget based on scheduleStartDate
     const backupDataWithMetadata = {
       ...validationResult.data,
@@ -389,6 +400,8 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         ...validationResult.data.budget,
         ai: true,
         int: true, // Integrated AI flag
+        thmId: themeId,
+        icnSetId: iconSetId,
       },
     };
 

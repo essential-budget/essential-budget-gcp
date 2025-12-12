@@ -11,10 +11,7 @@ import { authMiddleware } from '../middleware/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { ensurePostgresUser } from '../utils/user-helpers';
-import {
-  createThemeRepository,
-  createIconSetRepository,
-} from '../repositories';
+import { createIconSetRepository } from '../repositories';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { generateThemeColors } from '../services/theme-colors.service';
 import {
@@ -23,10 +20,6 @@ import {
   getFallbackIcon,
   type IconGenerationStep,
 } from '../services/icon-generation.service';
-import {
-  generateBackgroundImage,
-  generateAllBackgrounds,
-} from '../services/background-generation.service';
 import { TraceLogger } from '../utils/logger';
 import { LINE_THICKNESS_VALUES } from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../services/redis';
@@ -141,19 +134,36 @@ generationRoutes.get('/quota', async (c) => {
 const GenerateColorsSchema = z.object({
   description: z
     .string()
-    .min(10, 'Description must be at least 10 characters')
-    .max(500),
+    .max(500)
+    .optional(),
   preset: z
     .enum([
-      'modern',
+      'americana',
+      'candyPink',
+      'christmas',
       'classic',
-      'playful',
-      'professional',
+      'easter',
+      'fuchsia',
+      'halloween',
+      'mechanic',
       'minimal',
+      'modern',
+      'neon',
+      'newyears',
+      'playful',
+      'primary',
+      'professional',
+      'rustic',
+      'thanksgiving',
+      'tropical',
+      'tuxedo',
       'vibrant',
     ])
     .optional(),
-});
+}).refine(
+  (data) => data.description || data.preset,
+  { message: 'Either description or preset is required' }
+);
 
 // POST /api/generate/theme-colors - Generate theme colors using AI
 generationRoutes.post(
@@ -174,23 +184,47 @@ generationRoutes.post(
       });
 
       const timezone = c.req.header('X-Timezone');
-      await ensurePostgresUser(user.uid, user.email, options, timezone);
+      const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
-      // TODO: Check if user is premium
-      // For now, allow all users to generate (will be gated in frontend)
-
+      // Generate theme colors using TrackedAIProvider (logs to ai_usage, enforces limits)
       const result = await generateThemeColors(
-        validated.description,
+        pgUser.id,
+        validated.description || '',
         validated.preset,
+        options,
+        correlationId,
       );
 
       if (!result.success) {
+        if (result.moderationRejection) {
+          logger.warn('Theme color generation blocked by content filter', {
+            description: validated.description,
+          });
+          return c.json({
+            error: result.error,
+            moderationRejection: true,
+            tokens: result.tokens,
+            model: result.model,
+          }, 400);
+        }
+
         logger.warn('Theme color generation failed', { error: result.error });
-        return c.json({ error: result.error }, 400);
+        return c.json({
+          error: result.error,
+          tokens: result.tokens,
+          model: result.model,
+        }, 400);
       }
 
-      logger.info('Theme colors generated successfully');
-      return c.json({ data: result.data });
+      logger.info('Theme colors generated successfully', {
+        tokens: result.tokens?.total,
+        model: result.model,
+      });
+      return c.json({
+        data: result.data,
+        tokens: result.tokens,
+        model: result.model,
+      });
     } catch (error) {
       logger.error('Theme color generation error', error);
       return c.json({ error: 'Failed to generate theme colors' }, 500);
@@ -426,227 +460,6 @@ generationRoutes.get('/icon/fallback', async (c) => {
 });
 
 // ============================================================================
-// BACKGROUND GENERATION
-// ============================================================================
-
-const GenerateBackgroundSchema = z.object({
-  description: z
-    .string()
-    .min(10, 'Description must be at least 10 characters')
-    .max(500),
-  variant: z.enum(['light', 'dark']),
-  imageType: z.enum(['header', 'tab_bar']),
-});
-
-// Estimated cost for a background image (Imagen standard for better quality)
-const BACKGROUND_COST_CENTS = 4;
-
-// POST /api/generate/background - Generate a single background image
-generationRoutes.post(
-  '/background',
-  jsonValidator(GenerateBackgroundSchema),
-  async (c) => {
-    const user = c.get('user');
-    if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-    const options = getRepositoryOptions(c);
-    const correlationId = getCorrelationId(c);
-    const logger = TraceLogger.create(correlationId, 'generate.background');
-
-    try {
-      const validated = c.req.valid('json');
-      logger.debug('Generating background', {
-        description: validated.description,
-        variant: validated.variant,
-        imageType: validated.imageType,
-      });
-
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
-
-      // Check monthly budget
-      const budgetCheck = await checkBudget(pgUser.id, BACKGROUND_COST_CENTS);
-      if (!budgetCheck.allowed) {
-        return c.json(
-          {
-            error: budgetCheck.message,
-            usedCents: budgetCheck.usedCents,
-            remainingCents: budgetCheck.remainingCents,
-          },
-          429,
-        );
-      }
-
-      const result = await generateBackgroundImage(
-        validated.description,
-        validated.variant,
-        validated.imageType,
-      );
-
-      // Log usage and broadcast SSE event
-      if (result.model && result.responseTimeMs !== undefined) {
-        const aiUsageRepo = createAIUsageRepository();
-        await aiUsageRepo.recordImageUsageWithQuotaEvent(
-          {
-            userId: pgUser.id,
-            endpoint: 'generate.background',
-            model: result.model,
-            imageCount: result.imageCount || 0,
-            costCents: result.costCents || 0,
-            responseTimeMs: result.responseTimeMs,
-            correlationId,
-            error: result.error,
-          },
-          MONTHLY_AI_BUDGET_CENTS,
-          user.uid,
-        );
-      }
-
-      if (!result.success) {
-        if (result.moderationRejection) {
-          logger.warn('Background moderation rejected', {
-            description: validated.description,
-          });
-          return c.json(
-            { error: 'Content policy violation', moderationRejection: true },
-            400,
-          );
-        }
-        logger.warn('Background generation failed', { error: result.error });
-        return c.json({ error: result.error }, 400);
-      }
-
-      logger.info('Background generated successfully');
-      return c.json({ imageData: result.imageData });
-    } catch (error) {
-      logger.error('Background generation error', error);
-      return c.json({ error: 'Failed to generate background' }, 500);
-    }
-  },
-);
-
-const GenerateAllBackgroundsSchema = z.object({
-  description: z
-    .string()
-    .min(10, 'Description must be at least 10 characters')
-    .max(500),
-});
-
-// POST /api/generate/backgrounds - Generate all 4 background variants
-generationRoutes.post(
-  '/backgrounds',
-  jsonValidator(GenerateAllBackgroundsSchema),
-  async (c) => {
-    const user = c.get('user');
-    if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-    const options = getRepositoryOptions(c);
-    const correlationId = getCorrelationId(c);
-    const logger = TraceLogger.create(correlationId, 'generate.backgrounds');
-
-    try {
-      const validated = c.req.valid('json');
-      logger.debug('Generating all backgrounds', {
-        description: validated.description,
-      });
-
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
-
-      // Check monthly budget for all 4 backgrounds
-      const estimatedCost = 4 * BACKGROUND_COST_CENTS;
-      const budgetCheck = await checkBudget(pgUser.id, estimatedCost);
-      if (!budgetCheck.allowed) {
-        return c.json(
-          {
-            error: budgetCheck.message,
-            usedCents: budgetCheck.usedCents,
-            remainingCents: budgetCheck.remainingCents,
-          },
-          429,
-        );
-      }
-
-      const results = await generateAllBackgrounds(validated.description);
-
-      // Log usage for each generated background (SSE event published once at end)
-      const aiUsageRepo = createAIUsageRepository();
-      let totalCost = 0;
-      let totalImages = 0;
-      const resultsArray = Array.from(results.entries());
-
-      for (let i = 0; i < resultsArray.length; i++) {
-        const [key, result] = resultsArray[i];
-        if (result.model && result.responseTimeMs !== undefined) {
-          const isLast = i === resultsArray.length - 1;
-          // Only publish SSE event on the last record
-          if (isLast) {
-            await aiUsageRepo.recordImageUsageWithQuotaEvent(
-              {
-                userId: pgUser.id,
-                endpoint: 'generate.backgrounds',
-                model: result.model,
-                imageCount: result.imageCount || 0,
-                costCents: result.costCents || 0,
-                responseTimeMs: result.responseTimeMs,
-                correlationId,
-                error: result.error,
-                metadata: { variant: key },
-              },
-              MONTHLY_AI_BUDGET_CENTS,
-              user.uid,
-            );
-          } else {
-            await aiUsageRepo.recordImageUsage({
-              userId: pgUser.id,
-              endpoint: 'generate.backgrounds',
-              model: result.model,
-              imageCount: result.imageCount || 0,
-              costCents: result.costCents || 0,
-              responseTimeMs: result.responseTimeMs,
-              correlationId,
-              error: result.error,
-              metadata: { variant: key },
-            });
-          }
-          totalCost += result.costCents || 0;
-          totalImages += result.imageCount || 0;
-        }
-      }
-
-      // Convert Map to object for JSON response
-      const backgrounds: Record<
-        string,
-        { success: boolean; imageData?: string; error?: string }
-      > = {};
-      for (const [key, result] of results) {
-        backgrounds[key] = {
-          success: result.success,
-          imageData: result.imageData,
-          error: result.error,
-        };
-      }
-
-      logger.info('All backgrounds generated', { totalImages, totalCost });
-      return c.json({ backgrounds });
-    } catch (error) {
-      logger.error('Backgrounds generation error', error);
-      return c.json({ error: 'Failed to generate backgrounds' }, 500);
-    }
-  },
-);
-
-// ============================================================================
 // ICON SET ICON GENERATION (saves directly to icon set)
 // ============================================================================
 
@@ -871,138 +684,6 @@ generationRoutes.post(
     } catch (error) {
       logger.error('Icon set icon generation error', error);
       return c.json({ error: 'Failed to generate icon' }, 500);
-    }
-  },
-);
-
-// ============================================================================
-// THEME BACKGROUND GENERATION (saves directly to theme)
-// ============================================================================
-
-const GenerateThemeBackgroundSchema = z.object({
-  themeId: z.string().uuid(),
-  description: z.string().min(10).max(500),
-  variant: z.enum(['light', 'dark']),
-  imageType: z.enum(['header', 'tab_bar']),
-});
-
-// POST /api/generate/theme-background - Generate and save background to theme
-generationRoutes.post(
-  '/theme-background',
-  jsonValidator(GenerateThemeBackgroundSchema),
-  async (c) => {
-    const user = c.get('user');
-    if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-    const options = getRepositoryOptions(c);
-    const correlationId = getCorrelationId(c);
-    const logger = TraceLogger.create(
-      correlationId,
-      'generate.themeBackground',
-    );
-
-    try {
-      const validated = c.req.valid('json');
-      logger.debug('Generating background for theme', {
-        themeId: validated.themeId,
-        variant: validated.variant,
-        imageType: validated.imageType,
-      });
-
-      const timezone = c.req.header('X-Timezone');
-      const pgUser = await ensurePostgresUser(
-        user.uid,
-        user.email,
-        options,
-        timezone,
-      );
-
-      // Verify ownership of theme
-      const themeRepo = createThemeRepository(options);
-      const theme = await themeRepo.findByIdForUser(
-        pgUser.id,
-        validated.themeId,
-      );
-      if (!theme || theme.userId !== pgUser.id) {
-        return c.json({ error: 'Theme not found or not owned by user' }, 404);
-      }
-
-      // Check monthly budget
-      const budgetCheck = await checkBudget(pgUser.id, BACKGROUND_COST_CENTS);
-      if (!budgetCheck.allowed) {
-        return c.json(
-          {
-            error: budgetCheck.message,
-            usedCents: budgetCheck.usedCents,
-            remainingCents: budgetCheck.remainingCents,
-          },
-          429,
-        );
-      }
-
-      // Generate the background
-      const result = await generateBackgroundImage(
-        validated.description,
-        validated.variant,
-        validated.imageType,
-      );
-
-      // Log usage and broadcast SSE event
-      if (result.model && result.responseTimeMs !== undefined) {
-        const aiUsageRepo = createAIUsageRepository();
-        await aiUsageRepo.recordImageUsageWithQuotaEvent(
-          {
-            userId: pgUser.id,
-            endpoint: 'generate.themeBackground',
-            model: result.model,
-            imageCount: result.imageCount || 0,
-            costCents: result.costCents || 0,
-            responseTimeMs: result.responseTimeMs,
-            correlationId,
-            error: result.error,
-            metadata: {
-              themeId: validated.themeId,
-              variant: validated.variant,
-              imageType: validated.imageType,
-            },
-          },
-          MONTHLY_AI_BUDGET_CENTS,
-          user.uid,
-        );
-      }
-
-      if (!result.success || !result.imageData) {
-        if (result.moderationRejection) {
-          logger.warn('Background moderation rejected');
-          return c.json(
-            { error: 'Content policy violation', moderationRejection: true },
-            400,
-          );
-        }
-        return c.json({ error: result.error || 'Generation failed' }, 400);
-      }
-
-      // Save to theme
-      await themeRepo.upsertBackground(
-        validated.themeId,
-        validated.imageType,
-        validated.variant,
-        {
-          imageData: result.imageData,
-          description: validated.description,
-          isUploaded: false,
-          status: 'generated',
-        },
-      );
-
-      logger.info('Background generated and saved to theme');
-      return c.json({
-        success: true,
-        imageData: result.imageData,
-      });
-    } catch (error) {
-      logger.error('Theme background generation error', error);
-      return c.json({ error: 'Failed to generate background' }, 500);
     }
   },
 );

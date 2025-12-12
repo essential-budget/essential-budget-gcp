@@ -54,7 +54,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
           padding: '6px 4px',
           borderRadius: '4px',
           transition: 'background-color 0.2s',
-          backgroundColor: isHovered ? 'var(--ion-color-light)' : 'transparent',
+          backgroundColor: isHovered ? 'var(--ion-color-primary-tint, rgba(128, 128, 128, 0.2))' : 'transparent',
         }}
         onMouseEnter={() => {
           onHover(item);
@@ -204,7 +204,7 @@ const TreeLegend: React.FC<TreeLegendProps> = ({
     <div
       style={{
         padding: '12px',
-        backgroundColor: 'var(--ion-color-light-tint)',
+        backgroundColor: 'transparent',
         borderRadius: '8px',
       }}
       onMouseLeave={() => handleItemHover(null)}

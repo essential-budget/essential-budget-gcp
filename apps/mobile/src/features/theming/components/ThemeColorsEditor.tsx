@@ -1,0 +1,333 @@
+/**
+ * ThemeColorsEditor - Shared theme colors editing component
+ *
+ * Used by both ThemeEditModal (manual) and AIThemeCreationModal (AI-assisted)
+ * Contains:
+ * - Font selection
+ * - Light/Dark mode segment toggle
+ * - Color groups (Background, Text, Borders, Primary, Secondary, Tertiary, Semantic, Grid, Palette)
+ */
+
+import { useCallback } from 'react';
+import {
+  IonItem,
+  IonLabel,
+  IonList,
+  IonSegment,
+  IonSegmentButton,
+  IonSelect,
+  IonSelectOption,
+  IonAccordionGroup,
+  IonAccordion,
+} from '@ionic/react';
+import { HexColorInput } from './tabs/HexColorInput';
+import type { ThemeData, ColorPalette } from '@my-eb-app/shared/schemas/budget-tracker';
+import './ThemeColorsEditor.scss';
+
+type VariantMode = 'light' | 'dark';
+
+// Color group definitions with labels
+const COLOR_GROUPS = {
+  background: {
+    label: 'Background & Surface',
+    colors: [
+      { key: 'background', label: 'Page Background', desc: 'Main page background' },
+      { key: 'backgroundAlt', label: 'Background Alt', desc: 'Cards and elevated surfaces' },
+      { key: 'surface', label: 'Toolbar & Header', desc: 'Toolbar and header background' },
+      { key: 'surfaceAlt', label: 'Surface Alt', desc: 'Secondary surface color' },
+    ],
+  },
+  text: {
+    label: 'Text Colors',
+    colors: [
+      { key: 'text', label: 'Primary Text', desc: 'Main content text' },
+      { key: 'textSecondary', label: 'Secondary Text', desc: 'Less prominent text' },
+      { key: 'textMuted', label: 'Muted Text', desc: 'Disabled or hint text' },
+      { key: 'textInverse', label: 'Inverse Text', desc: 'Text on dark backgrounds' },
+    ],
+  },
+  border: {
+    label: 'Borders & Dividers',
+    colors: [
+      { key: 'border', label: 'Border', desc: 'Standard borders' },
+      { key: 'borderLight', label: 'Light Border', desc: 'Subtle dividers' },
+      { key: 'borderFocus', label: 'Focus Ring', desc: 'Input focus indicator' },
+    ],
+  },
+  primary: {
+    label: 'Primary Brand',
+    colors: [
+      { key: 'primary', label: 'Primary', desc: 'Main brand color' },
+      { key: 'primaryContrast', label: 'Primary Text', desc: 'Text on primary color' },
+      { key: 'primaryShade', label: 'Primary Shade', desc: 'Darker variant for hover' },
+      { key: 'primaryTint', label: 'Primary Tint', desc: 'Lighter variant for backgrounds' },
+    ],
+  },
+  secondary: {
+    label: 'Secondary Brand',
+    colors: [
+      { key: 'secondary', label: 'Secondary', desc: 'Accent color' },
+      { key: 'secondaryContrast', label: 'Secondary Text', desc: 'Text on secondary color' },
+    ],
+  },
+  tertiary: {
+    label: 'Tertiary Brand',
+    colors: [
+      { key: 'tertiary', label: 'Tertiary', desc: 'Additional accent' },
+      { key: 'tertiaryContrast', label: 'Tertiary Text', desc: 'Text on tertiary color' },
+    ],
+  },
+  semantic: {
+    label: 'Status Colors',
+    colors: [
+      { key: 'success', label: 'Success', desc: 'Positive actions and income' },
+      { key: 'successContrast', label: 'Success Text', desc: 'Text on success color' },
+      { key: 'warning', label: 'Warning', desc: 'Caution indicators' },
+      { key: 'warningContrast', label: 'Warning Text', desc: 'Text on warning color' },
+      { key: 'danger', label: 'Danger', desc: 'Errors and negative amounts' },
+      { key: 'dangerContrast', label: 'Danger Text', desc: 'Text on danger color' },
+      { key: 'info', label: 'Info', desc: 'Informational messages' },
+      { key: 'infoContrast', label: 'Info Text', desc: 'Text on info color' },
+    ],
+  },
+} as const;
+
+// Grid layout color definitions
+const GRID_COLORS = [
+  { key: 'row', label: 'Row', desc: 'Default row background' },
+  { key: 'rowAlt', label: 'Alternating Row', desc: 'Every other row background' },
+  { key: 'rowBorder', label: 'Row Border', desc: 'Horizontal lines between rows' },
+  { key: 'col', label: 'Column', desc: 'Default column background' },
+  { key: 'colAlt', label: 'Alternating Column', desc: 'Every other column background' },
+  { key: 'colBorder', label: 'Column Border', desc: 'Vertical lines between columns' },
+] as const;
+
+// Font options - web-safe fonts with fallbacks
+const FONT_OPTIONS = [
+  { value: 'system-ui', label: 'System Default' },
+  { value: 'Inter', label: 'Inter' },
+  { value: 'Roboto', label: 'Roboto' },
+  { value: 'Open Sans', label: 'Open Sans' },
+  { value: 'Lato', label: 'Lato' },
+  { value: 'Poppins', label: 'Poppins' },
+  { value: 'Nunito', label: 'Nunito' },
+  { value: 'Montserrat', label: 'Montserrat' },
+  { value: 'Georgia', label: 'Georgia (Serif)' },
+  { value: 'Merriweather', label: 'Merriweather (Serif)' },
+] as const;
+
+interface ThemeColorsEditorProps {
+  themeData: ThemeData;
+  onThemeDataChange: (themeData: ThemeData) => void;
+  variantMode: VariantMode;
+  onVariantModeChange: (mode: VariantMode) => void;
+  disabled?: boolean;
+}
+
+export function ThemeColorsEditor({
+  themeData,
+  onThemeDataChange,
+  variantMode,
+  onVariantModeChange,
+  disabled = false,
+}: ThemeColorsEditorProps) {
+  const currentVariant = themeData[variantMode];
+  const colors = currentVariant?.colors;
+
+  // Color change handler for palette colors
+  const handleColorsChange = useCallback(
+    (variant: VariantMode, colorUpdates: Partial<ColorPalette>) => {
+      onThemeDataChange({
+        ...themeData,
+        [variant]: {
+          ...themeData[variant],
+          colors: {
+            ...themeData[variant].colors,
+            ...colorUpdates,
+          },
+        },
+      });
+    },
+    [themeData, onThemeDataChange],
+  );
+
+  // Single color change handler
+  const handleColorChange = useCallback(
+    (colorKey: string, value: string) => {
+      handleColorsChange(variantMode, { [colorKey]: value });
+    },
+    [variantMode, handleColorsChange],
+  );
+
+  // Palette color change handler
+  const handlePaletteColorChange = useCallback(
+    (index: number, value: string) => {
+      const currentPalette = colors?.palette;
+      if (!currentPalette) return;
+      const newPalette = [...currentPalette];
+      newPalette[index] = value;
+      handleColorsChange(variantMode, { palette: newPalette });
+    },
+    [variantMode, colors, handleColorsChange],
+  );
+
+  // Grid layout color change handler
+  const handleGridColorChange = useCallback(
+    (gridKey: string, value: string) => {
+      onThemeDataChange({
+        ...themeData,
+        [variantMode]: {
+          ...themeData[variantMode],
+          grid: {
+            ...themeData[variantMode].grid,
+            [gridKey]: value,
+          },
+        },
+      });
+    },
+    [variantMode, themeData, onThemeDataChange],
+  );
+
+  // Font change handler - applies to both light and dark variants
+  const handleFontChange = useCallback(
+    (font: string) => {
+      onThemeDataChange({
+        ...themeData,
+        light: {
+          ...themeData.light,
+          typography: { font },
+        },
+        dark: {
+          ...themeData.dark,
+          typography: { font },
+        },
+      });
+    },
+    [themeData, onThemeDataChange],
+  );
+
+  return (
+    <div className="theme-colors-editor">
+      {/* Font Selection */}
+      <IonList className="font-section">
+        <IonItem>
+          <IonSelect
+            label="Font"
+            labelPlacement="stacked"
+            value={themeData.light.typography.font}
+            onIonChange={(e) => handleFontChange(e.detail.value)}
+            disabled={disabled}
+            interface="popover"
+          >
+            {FONT_OPTIONS.map((opt) => (
+              <IonSelectOption key={opt.value} value={opt.value}>
+                {opt.label}
+              </IonSelectOption>
+            ))}
+          </IonSelect>
+        </IonItem>
+      </IonList>
+
+      {/* Colors Section */}
+      <div className="colors-section">
+        {/* Light/Dark mode toggle */}
+        <IonSegment
+          value={variantMode}
+          onIonChange={(e) => onVariantModeChange(e.detail.value as VariantMode)}
+          className="variant-segment"
+        >
+          <IonSegmentButton value="light">
+            <IonLabel>Light</IonLabel>
+          </IonSegmentButton>
+          <IonSegmentButton value="dark">
+            <IonLabel>Dark</IonLabel>
+          </IonSegmentButton>
+        </IonSegment>
+
+        {/* Color groups */}
+        <IonAccordionGroup multiple className="theme-accordion-group">
+          {Object.entries(COLOR_GROUPS).map(([groupKey, group]) => (
+            <IonAccordion key={groupKey} value={groupKey}>
+              <IonItem slot="header" className="accordion-header">
+                <IonLabel>{group.label}</IonLabel>
+              </IonItem>
+              <div slot="content" className="color-group-content">
+                <IonList lines="none">
+                  {group.colors.map(({ key, label, desc }) => (
+                    <IonItem key={key} className="color-item">
+                      <HexColorInput
+                        label={label}
+                        desc={desc}
+                        value={(colors?.[key as keyof ColorPalette] as string) || '#000000'}
+                        onChange={(value) => handleColorChange(key, value)}
+                        disabled={disabled}
+                      />
+                    </IonItem>
+                  ))}
+                </IonList>
+              </div>
+            </IonAccordion>
+          ))}
+
+          {/* Grid colors */}
+          <IonAccordion value="grid">
+            <IonItem slot="header" className="accordion-header">
+              <IonLabel>Grid Colors</IonLabel>
+            </IonItem>
+            <div slot="content" className="color-group-content">
+              <IonList lines="none">
+                {GRID_COLORS.map(({ key, label, desc }) => (
+                  <IonItem key={key} className="color-item">
+                    <HexColorInput
+                      label={label}
+                      desc={desc}
+                      value={
+                        (currentVariant?.grid?.[key as keyof typeof currentVariant.grid] as string) ||
+                        '#000000'
+                      }
+                      onChange={(value) => handleGridColorChange(key, value)}
+                      disabled={disabled}
+                    />
+                  </IonItem>
+                ))}
+              </IonList>
+            </div>
+          </IonAccordion>
+
+          {/* Palette colors */}
+          <IonAccordion value="palette">
+            <IonItem slot="header" className="accordion-header">
+              <IonLabel>Category & Chart Colors</IonLabel>
+            </IonItem>
+            <div slot="content" className="color-group-content">
+              <IonList lines="none">
+                {/* Income color */}
+                <IonItem className="color-item">
+                  <HexColorInput
+                    label="Income"
+                    desc="All income categories"
+                    value={colors?.income || '#10b981'}
+                    onChange={(value) => handleColorChange('income', value)}
+                    disabled={disabled}
+                  />
+                </IonItem>
+                {/* Palette colors */}
+                {colors?.palette?.map((color: string, index: number) => (
+                  <IonItem key={index} className="color-item">
+                    <HexColorInput
+                      label={`Palette ${index + 1}`}
+                      desc="Category icons, chart segments, account colors"
+                      value={color}
+                      onChange={(value) => handlePaletteColorChange(index, value)}
+                      disabled={disabled}
+                    />
+                  </IonItem>
+                ))}
+              </IonList>
+            </div>
+          </IonAccordion>
+        </IonAccordionGroup>
+      </div>
+    </div>
+  );
+}

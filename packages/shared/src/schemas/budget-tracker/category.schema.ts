@@ -2,13 +2,16 @@ import { z } from 'zod';
 import {
   nameSchema,
   descriptionSchema,
-  colorOptionalSchema,
   iconNameOptionalSchema,
   sortOrderSchema,
 } from '../validation-helpers';
 
 /**
  * Category Schema - Matches Category interface from budget-tracker.ts
+ *
+ * Note: clr (color) field was removed in favor of dynamic palette-based colors.
+ * Colors are now computed at render time from the theme's palette based on
+ * category type and sort order. See palette-color.utils.ts for details.
  */
 
 // Base category schema (for backups - no ID, no bgt)
@@ -21,10 +24,6 @@ export const CategoryBaseSchema = z.object({
   des: descriptionSchema,
   // The name of the icon from the BudgetingIcons enum
   icn: iconNameOptionalSchema,
-  // The color for the icon foreground (hex or HTML color name)
-  clr: colorOptionalSchema,
-  // The color for the icon background (hex or HTML color name)
-  // bg: colorOptionalSchema,
   // The sort order of the category
   // If it has a parent, the sort applies only within the parent
   sort: sortOrderSchema,
@@ -69,8 +68,6 @@ export const CreateCategorySchema = z
       on: z.boolean().optional().default(true),
       icn: z.string().optional(),
       sort: z.number().optional(),
-      clr: z.string().optional(),
-      // bg: z.string().optional(),
     }),
     z.object({
       tp: z.enum(['I', 'E', 'T']),
@@ -80,8 +77,6 @@ export const CreateCategorySchema = z
       on: z.boolean().optional().default(true),
       icn: z.string().optional(),
       sort: z.number().optional(),
-      clr: z.string().optional(),
-      // bg: z.string().optional(),
     }),
   ])
   .transform((data) => ({
@@ -92,8 +87,6 @@ export const CreateCategorySchema = z
     on: data.on !== undefined ? data.on : true,
     icn: data.icn,
     sort: data.sort,
-    clr: data.clr,
-    // bg: data.bg,
   }));
 
 // Category update schema (for API)

@@ -1,4 +1,10 @@
 .budget-method-selector {
+  // Theme-aware accent color for premium/highlight (uses primary by default)
+  --method-accent-color: var(--ion-color-primary);
+  --method-accent-rgb: var(--ion-color-primary-rgb);
+  --method-accent-shade: var(--ion-color-primary-shade);
+  --method-accent-contrast: var(--ion-color-primary-contrast);
+
   max-width: 1200px;
   margin: 0 auto;
   padding: 0.75rem 1rem 2rem 1rem;
@@ -32,19 +38,19 @@
 
     &.premium-card {
       .method-card {
-        border: 2px solid var(--ion-color-success);
+        border: 2px solid var(--method-accent-color);
         background: linear-gradient(
           135deg,
-          rgba(var(--ion-color-success-rgb), 0.03) 0%,
-          rgba(var(--ion-color-success-rgb), 0.08) 100%
+          rgba(var(--method-accent-rgb), 0.03) 0%,
+          rgba(var(--method-accent-rgb), 0.08) 100%
         );
         position: relative;
         overflow: hidden;
       }
 
       &:hover .method-card {
-        box-shadow: 0 24px 48px rgba(var(--ion-color-success-rgb), 0.25);
-        border-color: var(--ion-color-success-shade);
+        box-shadow: 0 24px 48px rgba(var(--method-accent-rgb), 0.25);
+        border-color: var(--method-accent-shade);
       }
     }
   }
@@ -96,23 +102,23 @@
       color: var(--ion-color-medium);
 
       &.icon-primary {
-        color: var(--ion-color-primary);
+        color: var(--method-accent-color);
       }
 
       &.icon-success {
-        color: var(--ion-color-success);
+        color: var(--method-accent-color);
       }
     }
 
     svg {
-      color: var(--ion-color-primary);
+      color: var(--method-accent-color);
 
       &.icon-primary {
-        color: var(--ion-color-primary);
+        color: var(--method-accent-color);
       }
 
       &.icon-success {
-        color: var(--ion-color-success);
+        color: var(--method-accent-color);
       }
     }
   }
@@ -125,13 +131,13 @@
   .premium-card .method-icon-circle {
     background: linear-gradient(
       135deg,
-      rgba(var(--ion-color-success-rgb), 0.1) 0%,
-      rgba(var(--ion-color-success-rgb), 0.2) 100%
+      rgba(var(--method-accent-rgb), 0.1) 0%,
+      rgba(var(--method-accent-rgb), 0.2) 100%
     );
 
     svg {
-      color: var(--ion-color-success);
-      filter: drop-shadow(0 2px 4px rgba(var(--ion-color-success-rgb), 0.2));
+      color: var(--method-accent-color);
+      filter: drop-shadow(0 2px 4px rgba(var(--method-accent-rgb), 0.2));
     }
   }
 
@@ -153,7 +159,7 @@
   }
 
   .premium-card .method-subtitle {
-    color: var(--ion-color-success);
+    color: var(--method-accent-color);
   }
 
   .method-description {
@@ -206,7 +212,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--ion-color-success);
+        color: var(--method-accent-color);
         font-weight: bold;
         font-size: 1rem;
       }
@@ -214,7 +220,7 @@
   }
 
   .premium-card .feature-list li::before {
-    color: var(--ion-color-success);
+    color: var(--method-accent-color);
   }
 
   .select-method-button {

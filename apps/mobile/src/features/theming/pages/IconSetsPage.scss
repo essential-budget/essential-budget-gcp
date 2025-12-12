@@ -2,6 +2,18 @@
  * IconSetsPage styles
  */
 
+.icon-sets-page-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  // Ensure the inner scroll container fills the space
+  &::part(scroll) {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
 .icon-sets-toolbar {
   --padding-start: 8px;
   --padding-end: 8px;

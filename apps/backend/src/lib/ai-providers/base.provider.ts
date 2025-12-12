@@ -22,6 +22,7 @@ export interface AIResponse {
   provider: string; // Provider identifier (e.g., 'gemini', 'gemini-thinking')
   model: string; // Model name (e.g., 'gemini-2.5-flash')
   temperature?: number;
+  finishReason?: string; // Why generation stopped (STOP, MAX_TOKENS, SAFETY, etc.)
 }
 
 export interface CompletionConfig {

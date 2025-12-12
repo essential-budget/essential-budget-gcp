@@ -1,0 +1,136 @@
+.selection-modal {
+  --width: 90%;
+  --max-width: 500px;
+  --height: 70vh;
+  --max-height: 80vh;
+  --border-radius: 0;
+
+  .selection-modal__container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    min-height: 400px;
+
+    ion-header {
+      flex-shrink: 0;
+    }
+  }
+
+  .selection-modal__content {
+    flex: 1;
+    min-height: 0;
+    --background: var(--ion-background-color);
+  }
+
+  .selection-modal__search-toolbar {
+    --background: var(--ion-background-color);
+    --padding-top: 0;
+    --padding-bottom: 8px;
+    --border-width: 0;
+  }
+
+  .selection-modal__search {
+    --background: var(--ion-color-light);
+    --border-radius: 8px;
+    padding: 0 8px;
+  }
+
+  .selection-modal__list {
+    padding: 0;
+    background: transparent;
+
+    ion-item {
+      --padding-start: 16px;
+      --padding-end: 16px;
+      --min-height: 56px;
+    }
+  }
+
+  .selection-modal__item {
+    --background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      --background: var(--ion-color-light);
+    }
+
+    &--selected {
+      --background: var(--ion-color-primary-tint);
+
+      h2 {
+        font-weight: 600;
+      }
+    }
+
+    &--subcategory {
+      --padding-start: 40px;
+    }
+
+    h2 {
+      font-size: 16px;
+      margin: 0;
+    }
+
+    p {
+      font-size: 13px;
+      color: var(--ion-color-medium);
+      margin: 4px 0 0 0;
+    }
+  }
+
+  .selection-modal__icon {
+    margin-right: 12px;
+    font-size: 24px;
+  }
+
+  .selection-modal__checkmark {
+    font-size: 20px;
+  }
+
+  .selection-modal__empty {
+    --background: transparent;
+    text-align: center;
+    padding: 24px 16px;
+
+    ion-label {
+      font-style: italic;
+    }
+  }
+}
+
+// Dark theme support
+.ion-palette-dark {
+  .selection-modal {
+    .selection-modal__search {
+      --background: var(--ion-color-step-100);
+    }
+
+    .selection-modal__item {
+      &:hover {
+        --background: var(--ion-color-step-100);
+      }
+
+      &--selected {
+        --background: var(--ion-color-primary-shade);
+      }
+    }
+  }
+}
+
+// Responsive adjustments
+@media (max-width: 576px) {
+  .selection-modal {
+    --width: 95%;
+    --height: 80vh;
+    --max-height: 90vh;
+  }
+}
+
+@media (min-width: 768px) {
+  .selection-modal {
+    --width: 500px;
+    --height: 60vh;
+    --max-height: 70vh;
+  }
+}

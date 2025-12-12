@@ -41,6 +41,7 @@ export function useBudgetTheme(): UseBudgetThemeResult {
   const themeApiRef = useRef(ThemeApiService.getInstance());
   const loadingRef = useRef(false);
   const currentBudgetIdRef = useRef<string | null>(null);
+  const currentThemeIdRef = useRef<string | null>(null);
 
   const loadTheme = useCallback(
     async (themeId: string): Promise<ThemeData | null> => {
@@ -69,17 +70,21 @@ export function useBudgetTheme(): UseBudgetThemeResult {
     }
   }, [selectedBudget?.thmId, loadTheme, applyCustomTheme, clearCustomTheme]);
 
-  // Watch for budget changes and load/apply theme
+  // Watch for budget changes and theme ID changes, then load/apply theme
   useEffect(() => {
     const budgetId = selectedBudget?.id ?? null;
     const themeId = selectedBudget?.thmId ?? null;
 
-    // Skip if budget hasn't changed
-    if (budgetId === currentBudgetIdRef.current) {
+    const budgetChanged = budgetId !== currentBudgetIdRef.current;
+    const themeChanged = themeId !== currentThemeIdRef.current;
+
+    // Skip if neither budget nor theme has changed
+    if (!budgetChanged && !themeChanged) {
       return;
     }
 
     currentBudgetIdRef.current = budgetId;
+    currentThemeIdRef.current = themeId;
 
     // If no budget selected or no theme, clear custom theme
     if (!themeId) {
@@ -87,7 +92,7 @@ export function useBudgetTheme(): UseBudgetThemeResult {
       return;
     }
 
-    // If theme is already loaded, skip
+    // If theme is already loaded (same theme ID), skip
     if (customTheme.themeId === themeId) {
       return;
     }

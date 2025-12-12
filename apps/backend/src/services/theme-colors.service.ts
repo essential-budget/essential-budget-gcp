@@ -2,195 +2,272 @@
  * Theme Colors Generation Service
  *
  * Generates complete theme color palettes using AI.
- * Uses text completion API with structured output validation.
+ * Uses TrackedAIProvider for automatic usage tracking and limit enforcement.
+ * Uses Gemini's structured output feature with JSON Schema for reliable responses.
  */
 
-import { aiProvider } from '../lib/ai-providers';
-import { ThemeDataSchema, type ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import { z } from 'zod';
+import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
+import { ThemeDataSchema, ThemeDataRawSchema, type ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import { PromptGenerationService } from '@my-eb-app/shared';
 import type { AIMessage } from '../lib/ai-providers';
+import type { RepositoryOptions } from '../repositories/base.repository';
+
+/**
+ * Recursively removes null values from an object.
+ * AI sometimes returns null for required fields which causes Zod validation to fail.
+ */
+function removeNullValues(obj: unknown): unknown {
+  if (obj === null) {
+    return undefined;
+  }
+  if (Array.isArray(obj)) {
+    return obj.map(removeNullValues).filter((item) => item !== undefined);
+  }
+  if (typeof obj === 'object' && obj !== null) {
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      const cleaned = removeNullValues(value);
+      if (cleaned !== undefined) {
+        result[key] = cleaned;
+      }
+    }
+    return result;
+  }
+  return obj;
+}
+
+/**
+ * Normalizes a hex color string to valid #RRGGBB or #RRGGBBAA format.
+ * Handles common AI generation issues:
+ * - 3-digit hex (#RGB) -> expands to 6 digits
+ * - 4-digit hex (#RGBA) -> expands to 8 digits
+ * - Missing # prefix -> adds it
+ * - Trailing characters (semicolons, etc.) -> removes them
+ * Returns null if the value cannot be normalized to a valid hex color.
+ */
+function normalizeHexColor(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+
+  let hex = value.trim();
+
+  // Add # if missing
+  if (!hex.startsWith('#')) {
+    hex = '#' + hex;
+  }
+
+  // Remove any trailing characters after valid hex (sometimes AI adds semicolons, etc.)
+  const match = hex.match(/^#([0-9A-Fa-f]+)/);
+  if (!match) return null;
+
+  let digits = match[1];
+
+  // Handle 3-digit hex (#RGB -> #RRGGBB)
+  if (digits.length === 3) {
+    digits = digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2];
+  }
+
+  // Handle 4-digit hex (#RGBA -> #RRGGBBAA)
+  if (digits.length === 4) {
+    digits = digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2] + digits[3] + digits[3];
+  }
+
+  // Must be 6 or 8 digits
+  if (digits.length !== 6 && digits.length !== 8) return null;
+
+  return '#' + digits.toUpperCase();
+}
+
+/**
+ * Recursively normalizes hex color values in a theme object.
+ * Applies normalizeHexColor to string values that look like colors.
+ */
+function normalizeThemeColors(obj: unknown): unknown {
+  if (obj === null || obj === undefined) {
+    return obj;
+  }
+
+  // Handle arrays (like palette)
+  if (Array.isArray(obj)) {
+    return obj.map(normalizeThemeColors);
+  }
+
+  // Handle objects
+  if (typeof obj === 'object') {
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      // Check if this is likely a color field
+      const isColorField =
+        typeof value === 'string' &&
+        (value.includes('#') || /^[0-9A-Fa-f]{3,8}$/.test(value.trim()));
+
+      if (isColorField) {
+        const normalized = normalizeHexColor(value);
+        result[key] = normalized ?? value; // Keep original if normalization fails
+      } else if (typeof value === 'object') {
+        result[key] = normalizeThemeColors(value);
+      } else {
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+
+  // For strings in arrays (like palette items), try to normalize
+  if (typeof obj === 'string') {
+    const normalized = normalizeHexColor(obj);
+    return normalized ?? obj;
+  }
+
+  return obj;
+}
 
 export interface ThemeColorsResult {
   success: boolean;
   data?: ThemeData;
   error?: string;
+  /** True if error was due to content filter (not a system error) */
+  moderationRejection?: boolean;
+  tokens?: {
+    prompt: number;
+    completion: number;
+    total: number;
+  };
+  model?: string;
 }
 
 /**
- * System prompt for theme colors generation
- */
-const THEME_SYSTEM_PROMPT = `You are a UI/UX designer creating a cohesive app color theme for a budget tracking app.
-
-REQUIREMENTS:
-1. Generate BOTH light and dark theme variants
-2. Ensure WCAG AA contrast ratios (4.5:1 for text against backgrounds)
-3. Create cohesive color palettes using color theory principles
-4. Both variants should feel like the same theme, adapted for light/dark mode
-
-COLOR THEORY GUIDELINES:
-- Use complementary or analogous color schemes
-- Derive shades/tints by adjusting lightness (HSL)
-- Semantic colors should complement the primary palette
-- Chart colors (8-12) must be distinguishable from each other
-- Success = green tones, Warning = orange/yellow, Danger = red, Info = blue
-
-ABBREVIATED FIELD NAMES (you MUST use these exact keys):
-- clr: color palette object
-  - pri, priC, priS, priT: primary, contrast, shade, tint
-  - sec, secC: secondary, contrast
-  - ter, terC: tertiary, contrast
-  - suc, sucC: success, contrast
-  - wrn, wrnC: warning, contrast
-  - dng, dngC: danger, contrast
-  - inf, infC: info, contrast
-  - bg, bgAlt: background, alternate background
-  - srf, srfAlt: surface, alternate surface
-  - txt, txtSec, txtMut, txtInv: text, secondary, muted, inverse
-  - brd, brdLt, brdFcs: border, light border, focus border
-  - chrt: array of 8-12 chart colors
-
-- typ: typography (use these defaults unless specified otherwise)
-  - fnt: "system-ui", fntMono: "ui-monospace"
-  - fwNorm: "400", fwMed: "500", fwBold: "700"
-  - fntScale: 1.0, lnHgt: 1.5, ltrSpc: 0
-  - hdStyle: "normal", hdTrans: "none"
-  - numFnt: "tabular", curWgt: "bold"
-
-- spc: spacing (use these defaults unless specified otherwise)
-  - brSm: 4, brMd: 8, brLg: 16, brFull: false
-  - spcScale: 1.0, brWidth: "1px"
-
-- cmp: component styles
-  - btnStyle: "filled" | "outlined" | "soft" | "ghost"
-  - inpStyle: "filled" | "outlined" | "underlined"
-  - cardStyle: "flat" | "raised" | "bordered" | "glass"
-  - listStyle: "default" | "cards" | "minimal" | "separated"
-  - hdrStyle: "solid" | "transparent" | "blurred" | "gradient"
-  - tabStyle: "solid" | "transparent" | "blurred" | "floating"
-
-- eff: effects
-  - shdInt: "none" | "subtle" | "medium" | "strong"
-  - glass: boolean
-
-- grd: grid layout
-  - grdDens: "compact" | "default" | "comfortable"
-  - grdLine: "none" | "horizontal" | "full" | "zebra"
-  - cardGap: "tight" | "default" | "loose"
-
-- chrt: chart style
-  - chrtStyle: "filled" | "outlined" | "gradient"
-  - legStyle: "default" | "minimal" | "hidden"
-  - tipStyle: "default" | "minimal" | "detailed"
-  - grdLines: "none" | "horizontal" | "both" | "subtle"
-  - dpStyle: "none" | "dot" | "ring"
-  - lnThick: "thin" | "default" | "thick"
-
-- icn: icon style
-  - icnSize: "small" | "default" | "large"
-  - icnWgt: "light" | "regular" | "bold"
-  - icnFill: "outlined" | "filled" | "duotone"
-
-STRUCTURE:
-{
-  "lt": { light variant with all objects above },
-  "dk": { dark variant with all objects above }
-}
-
-Return ONLY valid JSON, no markdown or explanation.`;
-
-/**
- * Style preset descriptions
- */
-const STYLE_PRESETS: Record<string, string> = {
-  modern:
-    'Clean, minimal design with sharp edges, subtle shadows, and a professional color palette',
-  classic:
-    'Traditional look with warm colors, softer edges, and a timeless feel',
-  playful:
-    'Vibrant colors, rounded corners, and a fun, energetic appearance',
-  professional:
-    'Corporate feel with muted colors, clean lines, and business-like aesthetics',
-  minimal:
-    'Monochromatic or near-monochromatic, lots of whitespace, ultra-clean',
-  vibrant:
-    'Bold, saturated colors with high contrast and visual impact',
-};
-
-/**
- * Build the theme generation prompt
- */
-function buildThemePrompt(description: string, preset?: string): string {
-  let prompt = `${THEME_SYSTEM_PROMPT}
-
-THEME DESCRIPTION: "${description}"`;
-
-  if (preset && STYLE_PRESETS[preset]) {
-    prompt += `\nSTYLE PRESET: ${preset} - ${STYLE_PRESETS[preset]}`;
-  }
-
-  prompt += `\n\nGenerate a complete theme with both light (lt) and dark (dk) variants. Return ONLY valid JSON.`;
-
-  return prompt;
-}
-
-/**
- * Generate theme colors using AI
+ * Generate theme colors using AI (Integrated AI - tracked for premium users)
  *
+ * Uses Gemini's structured output feature with JSON Schema converted from Zod.
+ * This guarantees valid JSON matching the schema (no parsing errors or invalid values).
+ *
+ * @param userId - PostgreSQL user ID for usage tracking
  * @param description - Description of the desired theme
  * @param preset - Optional style preset
+ * @param options - Repository options for database context
+ * @param correlationId - Optional correlation ID for request tracing
  */
 export async function generateThemeColors(
+  userId: string,
   description: string,
   preset?: string,
+  options?: RepositoryOptions,
+  correlationId?: string,
 ): Promise<ThemeColorsResult> {
-  const prompt = buildThemePrompt(description, preset);
+  const prompt = PromptGenerationService.generateThemePrompt(description, preset);
 
   const messages: AIMessage[] = [
     {
       role: 'system',
-      content:
-        'You are a UI/UX designer creating color themes. Return only valid JSON matching the required schema.',
+      content: PromptGenerationService.getThemeGenerationSystemContext(),
     },
     { role: 'user', content: prompt },
   ];
 
   try {
     console.log(`[ThemeColors] Generating theme: "${description}" (preset: ${preset || 'none'})`);
-    const startTime = Date.now();
 
-    const response = await aiProvider.getCompletion(messages, 'medium', {
-      temperature: 0.4, // Lower temperature for more consistent JSON output
-    });
-
-    console.log(`[ThemeColors] Response received in ${Date.now() - startTime}ms`);
-
-    // Parse the JSON response
-    let parsed: unknown;
+    // Convert Zod schema to JSON Schema for structured outputs
+    // Use ThemeDataRawSchema (simplified, no enums) to avoid Gemini's "too many states" error
+    // The full ThemeDataSchema is used for validation after generation
+    let responseSchema: Record<string, unknown>;
     try {
-      // Try to extract JSON from the response (in case there's markdown wrapper)
-      const jsonMatch = response.content.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        return {
-          success: false,
-          error: 'AI response did not contain valid JSON',
-        };
-      }
-      parsed = JSON.parse(jsonMatch[0]);
-    } catch {
-      console.error('[ThemeColors] Failed to parse JSON:', response.content.substring(0, 500));
+      responseSchema = z.toJSONSchema(ThemeDataRawSchema) as Record<string, unknown>;
+      console.log('[ThemeColors] JSON Schema generated successfully');
+    } catch (schemaError) {
+      console.error('[ThemeColors] JSON Schema conversion failed:', schemaError);
       return {
         success: false,
-        error: 'AI generated invalid JSON',
+        error: 'Failed to prepare theme schema',
       };
     }
 
-    // Validate with Zod schema
-    const validated = ThemeDataSchema.safeParse(parsed);
+    // Use TrackedAIProvider for automatic usage tracking and limit enforcement
+    const trackedAIProvider = createTrackedAIProvider(options);
+    const response = await trackedAIProvider.getCompletion(
+      userId,
+      'theme-colors',
+      messages,
+      'medium',
+      0.7, // Slightly higher temperature for creative color choices
+      correlationId,
+      responseSchema, // Pass JSON Schema for structured output
+    );
 
-    if (!validated.success) {
-      console.error('[ThemeColors] Schema validation failed:', validated.error.issues);
+    console.log(`[ThemeColors] Response received - tokens: ${response.tokens.total}, model: ${response.model}`);
+
+    // Check for empty response (typically indicates content was blocked by Gemini's safety filters)
+    if (!response.content || response.content.trim().length === 0) {
+      const errorMsg = 'Your theme description was flagged by our content filter. Please try a different description.';
+      console.warn(`[ThemeColors] Empty response - likely safety filter block for: "${description}"`);
+      await trackedAIProvider.updateUsageError(response.requestId, 'Content blocked by safety filter');
       return {
         success: false,
-        error: `AI generated invalid theme data: ${validated.error.issues[0]?.message || 'Schema validation failed'}`,
+        error: errorMsg,
+        moderationRejection: true,
+        tokens: response.tokens,
+        model: response.model,
+      };
+    }
+
+    // Parse the JSON response (structured output should already be valid JSON)
+    let parsed: unknown;
+    try {
+      // With structured output, response should be clean JSON
+      let cleanedContent = response.content.trim();
+
+      // Remove markdown code blocks if present (shouldn't happen with structured output, but just in case)
+      if (cleanedContent.startsWith('```')) {
+        const endIndex = cleanedContent.lastIndexOf('```');
+        if (endIndex > 3) {
+          const startIndex = cleanedContent.indexOf('\n') + 1;
+          cleanedContent = cleanedContent.substring(startIndex, endIndex).trim();
+        }
+      }
+
+      parsed = JSON.parse(cleanedContent);
+    } catch {
+      console.error('[ThemeColors] Failed to parse JSON:', response.content.substring(0, 500));
+      await trackedAIProvider.updateUsageError(response.requestId, 'AI generated invalid JSON');
+      return {
+        success: false,
+        error: 'AI generated invalid JSON',
+        tokens: response.tokens,
+        model: response.model,
+      };
+    }
+
+    // Clean up null values - AI sometimes returns null for optional fields
+    const cleaned = removeNullValues(parsed);
+
+    // Normalize hex colors - AI sometimes returns invalid formats like #RRGGBBAA
+    const normalized = normalizeThemeColors(cleaned);
+
+    // Validate with Zod schema (should pass since we used structured output, but verify)
+    const validated = ThemeDataSchema.safeParse(normalized);
+
+    if (!validated.success) {
+      // Log the problematic value for debugging
+      const issue = validated.error.issues[0];
+      if (issue?.path) {
+        const path = issue.path.join('.');
+        let problematicValue: unknown = normalized;
+        for (const key of issue.path) {
+          if (problematicValue && typeof problematicValue === 'object') {
+            problematicValue = (problematicValue as Record<string, unknown>)[key as string];
+          }
+        }
+        console.error(`[ThemeColors] Invalid value at ${path}:`, JSON.stringify(problematicValue));
+      }
+      const errorMsg = `AI generated invalid theme data: ${issue?.message || 'Schema validation failed'}`;
+      console.error('[ThemeColors] Schema validation failed:', validated.error.issues);
+      await trackedAIProvider.updateUsageError(response.requestId, errorMsg);
+      return {
+        success: false,
+        error: errorMsg,
+        tokens: response.tokens,
+        model: response.model,
       };
     }
 
@@ -198,13 +275,33 @@ export async function generateThemeColors(
     return {
       success: true,
       data: validated.data,
+      tokens: response.tokens,
+      model: response.model,
     };
   } catch (error) {
     console.error('[ThemeColors] Error:', error);
+
+    // Check if error is related to safety/content filtering
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    const isSafetyBlock =
+      errorMessage.includes('SAFETY') ||
+      errorMessage.includes('blocked') ||
+      errorMessage.includes('safety') ||
+      errorMessage.includes('content policy') ||
+      errorMessage.includes('harmful');
+
+    if (isSafetyBlock) {
+      console.warn(`[ThemeColors] Safety filter error for: "${description}"`);
+      return {
+        success: false,
+        error: 'Your theme description was flagged by our content filter. Please try a different description.',
+        moderationRejection: true,
+      };
+    }
+
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: errorMessage,
     };
   }
 }
-

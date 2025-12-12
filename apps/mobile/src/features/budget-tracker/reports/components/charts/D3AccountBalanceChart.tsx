@@ -4,14 +4,27 @@ import React, {
   useEffect,
   useRef,
   useCallback,
+  ReactNode,
 } from 'react';
 import { select } from 'd3-selection';
 import { scaleTime, scaleOrdinal } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import { IonSpinner } from '@ionic/react';
+import {
+  IonSpinner,
+  IonButton,
+  IonIcon,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonCheckbox,
+  IonListHeader,
+} from '@ionic/react';
+import { settingsOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { StorageUtils } from '@/core/utils/StorageUtils';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
@@ -35,6 +48,7 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import ChartLayout from './ChartLayout';
 import {
   calculateDimensions,
@@ -52,6 +66,7 @@ interface AccountBalanceChartProps {
   onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+  onToolbarSettingsButtonChange?: (button: ReactNode) => void;
 }
 
 interface ChartDataPoint {
@@ -70,8 +85,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   periodOffset = 0,
   onDateRangeChange,
   onNavigationStateChange,
+  onToolbarSettingsButtonChange,
 }) => {
   const { isMobile, currency } = useApp();
+  const { palette } = useTheme();
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const dimensionsRef = useRef({ width: 0, height: 0 });
@@ -98,8 +115,53 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   type VisualizationMode = 'lines' | 'area' | 'stacked' | 'glow';
   const vizMode: VisualizationMode = 'lines';
 
+  // Settings state
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
+  const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
+
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+
+  // Load settings on mount
+  useEffect(() => {
+    const loadSettings = async () => {
+      const saved = await StorageUtils.getAccountBalanceSettings();
+      if (saved) {
+        setHiddenAccountIds(saved.hiddenAccountIds || []);
+      }
+      setIsSettingsLoaded(true);
+    };
+    loadSettings();
+  }, []);
+
+  // Auto-save settings on change
+  useEffect(() => {
+    if (!isSettingsLoaded) return;
+    StorageUtils.saveAccountBalanceSettings({
+      hiddenAccountIds,
+    });
+  }, [hiddenAccountIds, isSettingsLoaded]);
+
+  // Register settings button with toolbar
+  useEffect(() => {
+    const settingsButton = (
+      <IonButton fill="clear" onClick={() => setIsSettingsOpen(true)}>
+        <IonIcon slot="icon-only" icon={settingsOutline} />
+      </IonButton>
+    );
+    onToolbarSettingsButtonChange?.(settingsButton);
+
+    return () => {
+      onToolbarSettingsButtonChange?.(null);
+    };
+  }, [onToolbarSettingsButtonChange]);
+
+  // Filter accounts based on hidden settings
+  const visibleAccounts = useMemo(
+    () => accounts.filter(account => !hiddenAccountIds.includes(account.id)),
+    [accounts, hiddenAccountIds]
+  );
 
   // Callback ref to capture SVG element
   const svgCallbackRef = useCallback((node: SVGSVGElement | null) => {
@@ -675,9 +737,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   ]);
 
 
-  // Account colors - expanded palette of unique, vibrant colors to avoid repetition
+  // Account colors - use theme palette or fallback to defaults
   const accountColors = useMemo(() => {
-    const colors = [
+    const defaultColors = [
       '#43ecb4', // bright mint/teal
       '#f59e0b', // amber/gold
       '#ef4444', // bright red
@@ -699,25 +761,40 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       '#2dd4bf', // aquamarine
       '#fbbf24', // golden yellow
     ];
+    const colors = palette.pal.length > 0 ? palette.pal : defaultColors;
     return scaleOrdinal(colors);
-  }, []);
+  }, [palette.pal]);
 
-  // Convert to legend items - show account balances with breakdown
+  // Calculate total for visible accounts only
+  const visibleTotal = useMemo(() => {
+    if (!finalBalances) return 0;
+    return visibleAccounts.reduce((sum, account) => {
+      const balance = (finalBalances[account.nm] as number) || 0;
+      return sum + balance;
+    }, 0);
+  }, [finalBalances, visibleAccounts]);
+
+  // Total line color - use last palette color to be distinct from account colors
+  const totalLineColor = useMemo(() => {
+    return palette.pal.length > 0 ? palette.pal[palette.pal.length - 1] : '#3b82f6';
+  }, [palette.pal]);
+
+  // Convert to legend items - show account balances with breakdown (visible accounts only)
   const legendItems = useMemo<TreeLegendItem[]>(() => {
     if (!finalBalances || !chartData.length) return [];
 
     const items: TreeLegendItem[] = [];
 
-    // Add total balance (no children)
+    // Add total balance for visible accounts only (no children)
     items.push({
       id: 'total',
       name: 'Total Balance',
-      value: finalBalances.total,
-      color: '#3b82f6', // blue
+      value: visibleTotal,
+      color: totalLineColor,
     });
 
-    // Process events to get starting balance and changes for each account
-    accounts.slice(0, 5).forEach((account, index) => {
+    // Process events to get starting balance and changes for each visible account
+    visibleAccounts.slice(0, 5).forEach((account, index) => {
       const finalBalance = (finalBalances[account.nm] as number) || 0;
       const color = accountColors(index.toString());
 
@@ -788,7 +865,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     });
 
     return items;
-  }, [finalBalances, accounts, accountColors, allEventsByAccount, chartData]);
+  }, [finalBalances, visibleAccounts, visibleTotal, accountColors, allEventsByAccount, chartData, totalLineColor]);
 
   // Render chart
   useEffect(() => {
@@ -831,8 +908,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       .range([0, dims.innerWidth]);
 
     const allValues = chartData.flatMap((d) => {
-      const values: number[] = [d.total];
-      accounts.forEach((account) => {
+      // Calculate visible total for this data point
+      const visibleTotalForPoint = visibleAccounts.reduce((sum, account) => {
+        const val = d[account.nm] as number;
+        return sum + (typeof val === 'number' ? val : 0);
+      }, 0);
+      const values: number[] = [visibleTotalForPoint];
+      visibleAccounts.forEach((account) => {
         const val = d[account.nm] as number;
         if (typeof val === 'number') values.push(val);
       });
@@ -883,8 +965,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
     // Draw areas - removed (using lines mode only)
 
-    // Draw account lines
-    accounts.slice(0, 5).forEach((account, index) => {
+    // Draw account lines (visible accounts only)
+    visibleAccounts.slice(0, 5).forEach((account, index) => {
       const accountLine = lineGenerator.y((d) =>
         yScale((d[account.nm] as number) || 0),
       );
@@ -1111,14 +1193,21 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       }
     });
 
-    // Draw total balance line (prominent)
-    const totalLine = lineGenerator.y((d) => yScale(d.total));
+    // Draw total balance line for visible accounts only (prominent)
+    const totalLine = lineGenerator.y((d) => {
+      // Calculate visible total for this data point
+      const visibleTotalForPoint = visibleAccounts.reduce((sum, account) => {
+        const val = d[account.nm] as number;
+        return sum + (typeof val === 'number' ? val : 0);
+      }, 0);
+      return yScale(visibleTotalForPoint);
+    });
     const totalPath = g
       .append('path')
       .datum(chartData)
       .attr('class', 'line-total')
       .attr('fill', 'none')
-      .attr('stroke', '#3b82f6')
+      .attr('stroke', totalLineColor)
       .attr('stroke-width', 3)
       .attr('d', totalLine)
       .style('cursor', 'pointer');
@@ -1144,9 +1233,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     // Mark as animated after first render
     hasAnimatedRef.current = true;
 
-    // Collect all unique transaction dates for x-axis ticks
+    // Collect all unique transaction dates for x-axis ticks (visible accounts only)
     const allTransactionDates = new Set<number>();
-    accounts.slice(0, 5).forEach((account) => {
+    visibleAccounts.slice(0, 5).forEach((account) => {
       const accountTransactions = accountTransactionData.get(account.nm) || [];
       accountTransactions.forEach(t => {
         allTransactionDates.add(t.date.getTime());
@@ -1358,8 +1447,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               const dateKey = d.date.toISOString().split('T')[0];
               const allTransactionsOnDate: any[] = [];
 
-              // Collect transactions from all accounts for this date
-              accounts.forEach(account => {
+              // Collect transactions from visible accounts for this date
+              visibleAccounts.forEach(account => {
                 const accountTransactions = accountTransactionData.get(account.nm) || [];
                 const transactionsForDate = accountTransactions.filter(t =>
                   t.date.toISOString().split('T')[0] === dateKey
@@ -1414,12 +1503,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     fontSize,
     scaledFontSizes,
     currency,
-    accounts,
+    visibleAccounts,
     accountColors,
     vizMode,
     accountTransactionData,
     dimensionsKey,
     yAxisWidth,
+    totalLineColor,
   ]);
 
 
@@ -1436,18 +1526,18 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       highlightedId =
         hoveredAccount === 'total'
           ? 'total'
-          : accounts.find((a) => a.nm === hoveredAccount)?.id || null;
+          : visibleAccounts.find((a) => a.nm === hoveredAccount)?.id || null;
     }
 
-    // Update line opacities
+    // Update line opacities (visible accounts only)
     if (highlightedId === 'total') {
       svg.select('.line-total').style('opacity', 1).style('stroke-width', 4);
-      accounts.forEach((account) => {
+      visibleAccounts.forEach((account) => {
         svg.select(`.line-${account.id}`).style('opacity', 0.2);
       });
     } else if (highlightedId) {
       svg.select('.line-total').style('opacity', 0.2);
-      accounts.forEach((account) => {
+      visibleAccounts.forEach((account) => {
         svg
           .select(`.line-${account.id}`)
           .style('opacity', account.id === highlightedId ? 1 : 0.2)
@@ -1455,14 +1545,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       });
     } else {
       svg.select('.line-total').style('opacity', 0.9).style('stroke-width', 3);
-      accounts.forEach((account) => {
+      visibleAccounts.forEach((account) => {
         svg
           .select(`.line-${account.id}`)
           .style('opacity', 0.8)
           .style('stroke-width', 2);
       });
     }
-  }, [hoveredAccount, hoveredLegendItem, accounts]);
+  }, [hoveredAccount, hoveredLegendItem, visibleAccounts]);
 
   // Handle legend hover - show crosshair and tooltip for individual events
   useEffect(() => {
@@ -1501,8 +1591,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         .range([0, dims.innerWidth]);
 
       const allValues = chartData.flatMap((d) => {
-        const values: number[] = [d.total];
-        accounts.forEach((account) => {
+        // Calculate visible total for this data point
+        const visibleTotalForPoint = visibleAccounts.reduce((sum, account) => {
+          const val = d[account.nm] as number;
+          return sum + (typeof val === 'number' ? val : 0);
+        }, 0);
+        const values: number[] = [visibleTotalForPoint];
+        visibleAccounts.forEach((account) => {
           const val = d[account.nm] as number;
           if (typeof val === 'number') values.push(val);
         });
@@ -1598,7 +1693,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         });
       };
     }
-  }, [hoveredLegendItem, svgElement, chartData, accountTransactionData, accounts]);
+  }, [hoveredLegendItem, svgElement, chartData, accountTransactionData, visibleAccounts]);
 
   // Chart rendering function for ChartLayout
   const renderChartContent = useCallback(
@@ -1684,7 +1779,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                           height: '12px',
                           backgroundColor:
                             tooltipData.accountName === 'total'
-                              ? '#3b82f6'
+                              ? totalLineColor
                               : accountColors(
                                   accounts
                                     .findIndex(
@@ -1765,7 +1860,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                     )}
                   </>
                 ) : (
-                  // Show all accounts when hovering via overlay
+                  // Show visible accounts when hovering via overlay
                   <>
                     <div
                       style={{
@@ -1782,7 +1877,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                         style={{
                           width: '12px',
                           height: '12px',
-                          backgroundColor: '#3b82f6',
+                          backgroundColor: totalLineColor,
                           borderRadius: '2px',
                           flexShrink: 0,
                         }}
@@ -1790,12 +1885,16 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                       <span>
                         Total:{' '}
                         {NumberUtils.formatCurrency(
-                          tooltipData.data.total,
+                          // Calculate visible total from tooltip data
+                          visibleAccounts.reduce((sum, acc) => {
+                            const val = tooltipData.data![acc.nm] as number;
+                            return sum + (typeof val === 'number' ? val : 0);
+                          }, 0),
                           currency,
                         )}
                       </span>
                     </div>
-                    {accounts.slice(0, 5).map((account, index) => {
+                    {visibleAccounts.slice(0, 5).map((account, index) => {
                       // Get transactions for this specific account
                       const accountTransactions = (tooltipData.data as any)?.allTransactions?.filter(
                         (t: any) => t.accountName === account.nm
@@ -1899,7 +1998,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       svgCallbackRef,
       yAxisWidth,
       accountColors,
-      accounts,
+      visibleAccounts,
       currency,
     ],
   );
@@ -1964,7 +2063,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       >
         {chartData.length > 0 && finalBalances && (
           <>
-            Total: {NumberUtils.formatCurrency(chartData[0].total, currency)} → {NumberUtils.formatCurrency(finalBalances.total, currency)}
+            Total: {NumberUtils.formatCurrency(
+              // Starting visible total
+              visibleAccounts.reduce((sum, acc) => {
+                const val = chartData[0][acc.nm] as number;
+                return sum + (typeof val === 'number' ? val : 0);
+              }, 0),
+              currency
+            )} → {NumberUtils.formatCurrency(visibleTotal, currency)}
           </>
         )}
       </div>
@@ -1978,16 +2084,57 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     </>
   );
 
+  // Toggle account visibility
+  const toggleAccountVisibility = (accountId: string) => {
+    setHiddenAccountIds(prev =>
+      prev.includes(accountId)
+        ? prev.filter(id => id !== accountId)
+        : [...prev, accountId]
+    );
+  };
+
+  // Settings modal
+  const renderSettingsModal = () => (
+    <StandardModalLayout
+      isOpen={isSettingsOpen}
+      onClose={() => setIsSettingsOpen(false)}
+      title="Account Balance Settings"
+      hideSave
+    >
+      <IonList>
+        <IonListHeader style={{ fontSize: '18px', fontWeight: 600 }}>
+          Visible Accounts
+        </IonListHeader>
+        {accounts.map((account) => (
+          <IonItem
+            key={account.id}
+            button
+            onClick={() => toggleAccountVisibility(account.id)}
+          >
+            <IonCheckbox
+              slot="start"
+              checked={!hiddenAccountIds.includes(account.id)}
+            />
+            <IonLabel>{account.nm}</IonLabel>
+          </IonItem>
+        ))}
+      </IonList>
+    </StandardModalLayout>
+  );
+
   return (
-    <ChartLayout
-      modeSelector={modeSelector}
-      chart={renderChartContent}
-      legend={legendContent}
-      isLoading={isLoadingHistory}
-      loadingMessage="Loading resolved transactions..."
-      isEmpty={!hasData}
-      emptyMessage={emptyMessage}
-    />
+    <>
+      <ChartLayout
+        modeSelector={modeSelector}
+        chart={renderChartContent}
+        legend={legendContent}
+        isLoading={isLoadingHistory}
+        loadingMessage="Loading resolved transactions..."
+        isEmpty={!hasData}
+        emptyMessage={emptyMessage}
+      />
+      {renderSettingsModal()}
+    </>
   );
 };
 

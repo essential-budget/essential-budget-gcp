@@ -9,9 +9,9 @@ import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
   clickSaveAndWaitForResponse,
   clickGridRow,
-  clickIonSelectAndWaitForDialog,
   clickIonSegmentButton,
   waitForGridToLoad,
+  selectFromSelectionModal,
 } from '../../utils/test-helpers';
 
 test.describe('Items - View', () => {
@@ -66,26 +66,21 @@ test.describe('Items - Create', () => {
     const itemName = `E2E Test Item ${Date.now()}`;
     await modal.locator('ion-input[placeholder="Enter item name"] input').fill(itemName);
 
-    // Select category
-    const categorySelect = modal.locator('ion-select').filter({ hasText: /category/i }).or(
-      modal.locator('ion-select[placeholder="Select category"]')
-    ).first();
-    if (await categorySelect.isVisible()) {
-      const categoryDialog = await clickIonSelectAndWaitForDialog(authedPage, categorySelect);
-      // Click on an expense category
-      await categoryDialog.locator('ion-radio, button').filter({ hasText: /Expense|Housing|Groceries/i }).first().click();
-      // Click OK to confirm
-      await categoryDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
+    // Select category using the new SelectionModal UI
+    await selectFromSelectionModal(
+      authedPage,
+      'Select category',
+      /Housing|Groceries|Expense/i,
+      modal
+    );
 
-    // Select account
-    const accountSelect = modal.locator('ion-select[placeholder="Select account"]').first();
-    if (await accountSelect.isVisible()) {
-      const accountDialog = await clickIonSelectAndWaitForDialog(authedPage, accountSelect);
-      await accountDialog.locator('ion-radio, button').filter({ hasText: /Checking/i }).first().click();
-      // Click OK to confirm
-      await accountDialog.locator('button').filter({ hasText: 'OK' }).click();
-    }
+    // Select account using the new SelectionModal UI
+    await selectFromSelectionModal(
+      authedPage,
+      'Select account',
+      /Checking/i,
+      modal
+    );
 
     // Switch to One-Time frequency to avoid date selection requirement
     // The schedule section may be collapsed - scroll to make it visible
@@ -122,7 +117,7 @@ test.describe('Items - Create', () => {
 
     // Try to save without filling fields - Save button should be disabled
     // Note: Ionic's ion-button uses disabled attribute, not native HTML disabled
-    const saveButton = modal.locator('ion-button[aria-label="Save"]');
+    const saveButton = modal.locator('ion-button[title="Save"]');
     await expect(saveButton).toHaveAttribute('disabled', '');
 
     // Close modal
@@ -208,6 +203,9 @@ test.describe('Items - Reorder', () => {
     // Wait for the items grid to load
     const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
+
+    // Wait for AG Grid to fully render rows (grid visible doesn't mean rows are rendered)
+    await waitForGridToLoad(itemsGrid);
 
     // Get the rows
     const rows = itemsGrid.locator('.ag-row');

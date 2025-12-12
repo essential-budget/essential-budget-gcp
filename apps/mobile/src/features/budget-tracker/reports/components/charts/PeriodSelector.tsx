@@ -93,6 +93,7 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
         '--padding-bottom': '4px',
         marginLeft: isMobile ? 0 : '12px',
         marginRight: isMobile ? 0 : '12px',
+        minWidth: '110px',
       }}
     >
       {!excludePeriods.includes('daily') && (

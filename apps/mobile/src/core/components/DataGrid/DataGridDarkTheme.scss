@@ -4,40 +4,48 @@
 @import '../../../theme/variables.scss';
 
 &.dark-theme {
+  // Grid row/column colors from theme with fallbacks
+  --grid-row-bg: var(--eb-theme-grid-row, var(--ion-background-color));
+  --grid-row-border: var(--eb-theme-grid-row-border, #{$light-slate});
+  --grid-col-border: var(--eb-theme-grid-col-border, #{$light-slate});
+
+  // AG Grid overrides
+  --ag-column-border-color: var(--grid-col-border);
+
   .ag-header {
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: 1px solid $light-slate !important;
+    border-bottom: 1px solid var(--grid-row-border) !important;
     background-color: var(--ion-background-color);
   }
 
   .ag-row {
-    background-color: var(--ion-background-color);
+    background-color: var(--grid-row-bg);
     color: var(--ion-text-color);
-    border-bottom: 1px solid $light-slate !important;
+    border-bottom: 1px solid var(--grid-row-border) !important;
 
     &.ag-row-focus {
       background-color: transparent;
     }
 
-    &:hover:not(.ag-row-dragging) {
-      background-color: $very-light-gold;
-      color: #333;
-      --current-border-color: #333;
+    &:hover:not(.ag-row-dragging):not(.ag-row-selected) {
+      // Lighten the background by mixing with white (15% lighter)
+      background: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
+      background-color: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
 
-      // Force SVG colors for icons using currentColor
-      svg {
-        color: #333 !important;
+      > .ag-cell {
+        background: transparent !important;
+        background-color: transparent !important;
       }
     }
 
     &.ag-row-selected {
-      background-color: $medium-gold;
-      color: #333;
-      --current-border-color: #333;
+      // Lighten the background more for selected (25% lighter)
+      background: color-mix(in srgb, var(--grid-row-bg) 75%, white) !important;
+      background-color: color-mix(in srgb, var(--grid-row-bg) 75%, white) !important;
 
-      // Force SVG colors for icons using currentColor
-      svg {
-        color: #333 !important;
+      > .ag-cell {
+        background: transparent !important;
+        background-color: transparent !important;
       }
     }
 
@@ -50,8 +58,8 @@
     &.header-row {
       color: var(--ion-text-color);
       background-color: var(--ion-toolbar-background);
-      border-top: 1px solid $light-slate !important;
-      border-bottom: 1px solid $light-slate !important;
+      border-top: 1px solid var(--grid-row-border) !important;
+      border-bottom: 1px solid var(--grid-row-border) !important;
     }
   }
 }

@@ -7,6 +7,7 @@ import {
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth } from '@/core/config/firebase-config';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 export interface AuthResult {
   success: boolean;
@@ -68,6 +69,8 @@ export class AuthService {
   }
 
   static async logout(): Promise<void> {
+    // Clear cached theme before signing out
+    await StorageUtils.clearCachedTheme();
     await signOut(auth);
   }
 

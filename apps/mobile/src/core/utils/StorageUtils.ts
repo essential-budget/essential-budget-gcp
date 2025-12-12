@@ -8,6 +8,8 @@ const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
 const IMAGEN_QUALITY_KEY = 'imagen-quality';
+const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
+const CACHED_THEME_KEY = 'cached-theme-data';
 
 export const StorageUtils = {
   /**
@@ -285,6 +287,81 @@ export const StorageUtils = {
     } catch (error) {
       console.error('Error retrieving imagen quality preference:', error);
       return 'standard';
+    }
+  },
+
+  /**
+   * Saves Account Balance chart settings
+   */
+  saveAccountBalanceSettings: async (settings: {
+    hiddenAccountIds: string[];
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: ACCOUNT_BALANCE_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving Account Balance settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves Account Balance chart settings
+   */
+  getAccountBalanceSettings: async (): Promise<{
+    hiddenAccountIds: string[];
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({ key: ACCOUNT_BALANCE_SETTINGS_KEY });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving Account Balance settings:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves cached theme data for instant loading on app start
+   * This caches the theme ID and full ThemeData so it can be applied before async loads complete
+   */
+  saveCachedTheme: async (themeId: string | null, themeData: unknown): Promise<void> => {
+    try {
+      if (!themeId || !themeData) {
+        await Preferences.remove({ key: CACHED_THEME_KEY });
+        return;
+      }
+      await Preferences.set({
+        key: CACHED_THEME_KEY,
+        value: JSON.stringify({ themeId, themeData }),
+      });
+    } catch (error) {
+      console.error('Error saving cached theme:', error);
+    }
+  },
+
+  /**
+   * Retrieves cached theme data for instant loading
+   * Returns null if no cached theme exists
+   */
+  getCachedTheme: async (): Promise<{ themeId: string; themeData: unknown } | null> => {
+    try {
+      const { value } = await Preferences.get({ key: CACHED_THEME_KEY });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving cached theme:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Clears the cached theme (call when user logs out or switches to default theme)
+   */
+  clearCachedTheme: async (): Promise<void> => {
+    try {
+      await Preferences.remove({ key: CACHED_THEME_KEY });
+    } catch (error) {
+      console.error('Error clearing cached theme:', error);
     }
   },
 };

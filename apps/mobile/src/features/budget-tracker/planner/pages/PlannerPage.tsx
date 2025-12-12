@@ -45,6 +45,7 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
 import {
   AILoadingModal,
@@ -188,12 +189,6 @@ const PlannerPage: React.FC = () => {
     return firstEvent?.totals?.map((t) => t.nm).join(',') || '';
   }, [itemEvents]);
 
-  // Only recalculate columns when totals structure or currency changes
-  // NOT when itemEvents changes (which happens when headers are added/removed)
-  const allColumns: DataGridColumn[] = useMemo(
-    () => getColumns(itemEvents, currency),
-    [totalsSignature, currency],
-  );
   const [menuColumns, setMenuColumns] = useState<DataGridColumn[]>([]);
 
   // Important: Only call setSelectedHeaderType in subscription
@@ -212,6 +207,63 @@ const PlannerPage: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+
+  // State for AccountEditModal (opened via double-click on account header)
+  const [isAccountEditModalOpen, setIsAccountEditModalOpen] = useState(false);
+  const [selectedAccountForEdit, setSelectedAccountForEdit] =
+    useState<Account | null>(null);
+  const [isAccountSaving, setIsAccountSaving] = useState(false);
+
+  // Only recalculate columns when totals structure, currency, or account balances change
+  // NOT when itemEvents changes (which happens when headers are added/removed)
+  const accountBalancesSignature = useMemo(
+    () => accounts.map((a) => `${a.id}:${a.bal}`).join(','),
+    [accounts],
+  );
+
+  // Handle double-click on account balance header to open edit modal
+  const handleAccountDoubleClick = useCallback(
+    (accountId: string) => {
+      if (!canEdit) return;
+      const account = accounts.find((a) => a.id === accountId);
+      if (account) {
+        setSelectedAccountForEdit(account);
+        setIsAccountEditModalOpen(true);
+      }
+    },
+    [accounts, canEdit],
+  );
+
+  // Handle saving account from the edit modal
+  const handleAccountSave = useCallback(
+    async (account: Account) => {
+      try {
+        setIsAccountSaving(true);
+        setIsAccountEditModalOpen(false);
+
+        // Defer save to allow modal to close
+        setTimeout(() => {
+          budgetTrackerService
+            .saveAccount(account, true)
+            .catch((error) => {
+              console.error('Background save account failed:', error);
+            })
+            .finally(() => {
+              setIsAccountSaving(false);
+            });
+        }, 50);
+      } catch (error) {
+        console.error('Error preparing save account:', error);
+        setIsAccountSaving(false);
+      }
+    },
+    [budgetTrackerService],
+  );
+
+  const allColumns: DataGridColumn[] = useMemo(
+    () => getColumns(itemEvents, currency, accounts, handleAccountDoubleClick),
+    [totalsSignature, currency, accountBalancesSignature, handleAccountDoubleClick],
+  );
 
   // Transaction resolver for AI import
   const { resolveItems } = useTransactionResolver();
@@ -698,6 +750,7 @@ const PlannerPage: React.FC = () => {
                   <>
                     <PlannerGrid
                       events={eventsToDisplay}
+                      categories={categories}
                       selectedItemEvent={selectedItemEvent ?? undefined}
                       columns={activeColumns}
                       onReorder={canEdit ? handleReorder : undefined}
@@ -775,6 +828,7 @@ const PlannerPage: React.FC = () => {
                   <PlannerCalendar
                     ref={calendarRef}
                     events={eventsToDisplay}
+                    categories={categories}
                     selectedItemEvent={selectedItemEvent ?? undefined}
                     onSelect={handleSelected}
                     onDoubleClick={handleRowDoubleClick}
@@ -1005,6 +1059,16 @@ const PlannerPage: React.FC = () => {
         accounts={accounts}
         categories={categories}
         items={items}
+      />
+
+      <AccountForm
+        isOpen={isAccountEditModalOpen}
+        onClose={() => setIsAccountEditModalOpen(false)}
+        onSave={handleAccountSave}
+        isEditing={true}
+        account={selectedAccountForEdit ?? undefined}
+        isSaving={isAccountSaving}
+        focusField="balance"
       />
 
       <AITransactionAnalysisDialog

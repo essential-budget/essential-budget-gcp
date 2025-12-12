@@ -1,11 +1,12 @@
 /**
- * ThemeEditModal - Create and edit themes
+ * ThemeEditModal - Manual theme creation and editing
  *
- * Features:
+ * Single-page layout with:
  * - Name and description fields
- * - Icon set selection
- * - Color palette configuration
- * - Background image management
+ * - Font selection
+ * - Color palette configuration grouped by category
+ *
+ * Note: For AI-assisted theme creation, use AIThemeCreationModal instead.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -14,25 +15,15 @@ import {
   IonLabel,
   IonInput,
   IonTextarea,
-  IonSelect,
-  IonSelectOption,
   IonContent,
   IonSpinner,
-  IonSegment,
-  IonSegmentButton,
   IonList,
+  useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
-import { ColorsTab, BackgroundsTab } from './tabs';
-import type {
-  Theme,
-  ThemeData,
-  ThemeBackgrounds,
-  IconSetListItem,
-  ColorPalette,
-} from '@my-eb-app/shared/schemas/budget-tracker';
+import { ThemeColorsEditor } from './ThemeColorsEditor';
+import type { Theme, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import { getDefaultThemeData } from '../utils/theme-defaults';
 import './ThemeEditModal.scss';
 
@@ -43,7 +34,7 @@ interface ThemeEditModalProps {
   onClose: () => void;
 }
 
-type TabValue = 'general' | 'colors' | 'backgrounds';
+type VariantMode = 'light' | 'dark';
 
 export function ThemeEditModal({
   isOpen,
@@ -52,37 +43,30 @@ export function ThemeEditModal({
   onClose,
 }: ThemeEditModalProps) {
   const themeApi = ThemeApiService.getInstance();
-  const iconSetApi = IconSetApiService.getInstance();
 
   // State
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [theme, setTheme] = useState<Theme | null>(null);
-  const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
   const [isDirty, setIsDirty] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabValue>('general');
 
   // Form state
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [iconSetId, setIconSetId] = useState<string | null>(null);
 
   // Theme data state
   const [themeData, setThemeData] = useState<ThemeData | null>(null);
-  const [backgrounds, setBackgrounds] = useState<ThemeBackgrounds | undefined>(undefined);
-  const [generatingColorKey, setGeneratingColorKey] = useState(false);
-  const [generatingBgKey, setGeneratingBgKey] = useState<string | null>(null);
+
+  // Color variant mode (light/dark)
+  const [variantMode, setVariantMode] = useState<VariantMode>('light');
 
   // Track original data for dirty detection
-  const originalDataRef = useRef<{ data: ThemeData | null; bgs: ThemeBackgrounds | undefined }>({
-    data: null,
-    bgs: undefined,
-  });
+  const originalDataRef = useRef<ThemeData | null>(null);
 
-  // TODO: Get from user context
-  const isPremium = true;
+  // Alert for unsaved changes confirmation
+  const [presentAlert] = useIonAlert();
 
-  // Load theme and icon sets
+  // Load theme data
   useEffect(() => {
     if (!isOpen) return;
 
@@ -90,35 +74,20 @@ export function ThemeEditModal({
       setLoading(true);
 
       try {
-        // Load available icon sets
-        const iconSetsResponse = await iconSetApi.listWithDiscovered();
-        setIconSets(iconSetsResponse.iconSets);
-
-        // Load theme if editing
         if (themeId) {
           const response = await themeApi.get(themeId);
           setTheme(response.theme);
           setName(response.theme.nm);
           setDescription(response.theme.desc || '');
-          setIconSetId(response.theme.icnSetId || null);
           setThemeData(response.theme.data);
-          setBackgrounds(response.theme.bgs);
-          originalDataRef.current = {
-            data: response.theme.data,
-            bgs: response.theme.bgs,
-          };
+          originalDataRef.current = response.theme.data;
         } else {
           // New theme defaults
           setTheme(null);
           setName('');
           setDescription('');
-          setIconSetId(null);
           setThemeData(getDefaultThemeData());
-          setBackgrounds(undefined);
-          originalDataRef.current = {
-            data: null,
-            bgs: undefined,
-          };
+          originalDataRef.current = null;
         }
       } catch (error) {
         console.error('Error loading theme data:', error);
@@ -128,7 +97,7 @@ export function ThemeEditModal({
     };
 
     loadData();
-  }, [isOpen, themeId, themeApi, iconSetApi]);
+  }, [isOpen, themeId, themeApi]);
 
   // Track changes
   useEffect(() => {
@@ -138,17 +107,15 @@ export function ThemeEditModal({
     } else if (theme) {
       // Existing theme - dirty if any field changed
       const hasBasicChanges =
-        name !== theme.nm ||
-        description !== (theme.desc || '') ||
-        iconSetId !== (theme.icnSetId || null);
+        name !== theme.nm || description !== (theme.desc || '');
 
       // Check if theme data changed (simple JSON comparison)
-      const dataChanged = JSON.stringify(themeData) !== JSON.stringify(originalDataRef.current.data);
-      const bgsChanged = JSON.stringify(backgrounds) !== JSON.stringify(originalDataRef.current.bgs);
+      const dataChanged =
+        JSON.stringify(themeData) !== JSON.stringify(originalDataRef.current);
 
-      setIsDirty(hasBasicChanges || dataChanged || bgsChanged);
+      setIsDirty(hasBasicChanges || dataChanged);
     }
-  }, [name, description, iconSetId, theme, themeId, themeData, backgrounds]);
+  }, [name, description, theme, themeId, themeData]);
 
   // Save handler
   const handleSave = useCallback(async () => {
@@ -157,21 +124,21 @@ export function ThemeEditModal({
     setSaving(true);
 
     try {
+      const dataToSave = themeData || getDefaultThemeData();
+
       if (themeId && theme) {
         // Update existing theme
         await themeApi.update(themeId, {
           nm: name,
           desc: description || undefined,
-          icnSetId: iconSetId,
-          data: themeData || undefined,
+          data: dataToSave,
         });
       } else {
         // Create new theme with default data
         await themeApi.create({
           nm: name,
           desc: description || undefined,
-          icnSetId: iconSetId,
-          data: themeData || getDefaultThemeData(),
+          data: dataToSave,
           ai: false,
         });
       }
@@ -182,119 +149,7 @@ export function ThemeEditModal({
     } finally {
       setSaving(false);
     }
-  }, [name, description, iconSetId, themeId, theme, themeApi, themeData, onClose]);
-
-  // Color change handler
-  const handleColorsChange = useCallback(
-    (variant: 'lt' | 'dk', colors: Partial<ColorPalette>) => {
-      if (!themeData) return;
-
-      setThemeData((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          [variant]: {
-            ...prev[variant],
-            clr: {
-              ...prev[variant].clr,
-              ...colors,
-            },
-          },
-        };
-      });
-    },
-    [themeData],
-  );
-
-  // AI color generation handler
-  const handleGenerateColors = useCallback(
-    async (description: string) => {
-      if (!isPremium) return;
-
-      setGeneratingColorKey(true);
-      try {
-        const result = await themeApi.generateColors(description);
-        if (result.success && result.colors) {
-          setThemeData(result.colors);
-        }
-      } catch (error) {
-        console.error('Error generating colors:', error);
-      } finally {
-        setGeneratingColorKey(false);
-      }
-    },
-    [isPremium, themeApi],
-  );
-
-  // Background generation handler
-  const handleGenerateBackground = useCallback(
-    async (variant: 'lt' | 'dk', imageType: 'hdr' | 'ftr', bgDescription: string) => {
-      if (!themeId || !isPremium) return;
-
-      const key = `${variant}-${imageType}`;
-      setGeneratingBgKey(key);
-
-      try {
-        const result = await themeApi.generateBackground(
-          themeId,
-          variant === 'lt' ? 'light' : 'dark',
-          imageType === 'hdr' ? 'header' : 'footer',
-          bgDescription,
-        );
-
-        if (result.success && result.data) {
-          setBackgrounds((prev) => ({
-            ...prev,
-            [variant]: {
-              ...prev?.[variant],
-              [imageType]: {
-                data: result.data,
-                desc: bgDescription,
-                src: 'ai-generated' as const,
-                sts: 'generated' as const,
-                genAt: new Date().toISOString(),
-              },
-            },
-          }));
-        }
-      } catch (error) {
-        console.error('Error generating background:', error);
-        setBackgrounds((prev) => ({
-          ...prev,
-          [variant]: {
-            ...prev?.[variant],
-            [imageType]: {
-              ...prev?.[variant]?.[imageType],
-              sts: 'failed' as const,
-              err: error instanceof Error ? error.message : 'Generation failed',
-            },
-          },
-        }));
-      } finally {
-        setGeneratingBgKey(null);
-      }
-    },
-    [themeId, isPremium, themeApi],
-  );
-
-  // Remove background handler
-  const handleRemoveBackground = useCallback(
-    (variant: 'lt' | 'dk', imageType: 'hdr' | 'ftr') => {
-      setBackgrounds((prev) => {
-        if (!prev?.[variant]) return prev;
-
-        // Create new variant without the removed image type
-        const currentVariant = prev[variant];
-        const { [imageType]: _removed, ...remainingImages } = currentVariant || {};
-
-        return {
-          ...prev,
-          [variant]: Object.keys(remainingImages).length > 0 ? remainingImages : undefined,
-        };
-      });
-    },
-    [],
-  );
+  }, [name, description, themeId, theme, themeApi, themeData, onClose]);
 
   // Copy handler for non-owned themes
   const handleCopy = useCallback(async () => {
@@ -314,6 +169,30 @@ export function ThemeEditModal({
 
   const title = themeId ? (isOwner ? 'Edit Theme' : 'View Theme') : 'New Theme';
 
+  // Confirmation handler for unsaved changes
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (!isDirty) return true;
+
+    return new Promise((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message: 'You have unsaved changes. Are you sure you want to close without saving?',
+        buttons: [
+          {
+            text: 'Cancel',
+            role: 'cancel',
+            handler: () => resolve(false),
+          },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [isDirty, presentAlert]);
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -321,7 +200,7 @@ export function ThemeEditModal({
       title={title}
       onSave={isOwner ? handleSave : undefined}
       saveDisabled={!isDirty || saving || !name.trim()}
-      canDismiss={!isDirty}
+      canDismiss={confirmDiscard}
     >
       {loading ? (
         <div className="loading-container">
@@ -329,101 +208,49 @@ export function ThemeEditModal({
         </div>
       ) : (
         <IonContent>
-          {/* Tab Selector */}
-          <IonSegment
-            value={activeTab}
-            onIonChange={(e) => setActiveTab(e.detail.value as TabValue)}
-          >
-            <IonSegmentButton value="general">
-              <IonLabel>General</IonLabel>
-            </IonSegmentButton>
-            <IonSegmentButton value="colors">
-              <IonLabel>Colors</IonLabel>
-            </IonSegmentButton>
-            <IonSegmentButton value="backgrounds">
-              <IonLabel>Backgrounds</IonLabel>
-            </IonSegmentButton>
-          </IonSegment>
+          {/* Name and Description */}
+          <IonList>
+            <IonItem>
+              <IonLabel position="stacked">Name</IonLabel>
+              <IonInput
+                value={name}
+                onIonInput={(e) => setName(e.detail.value || '')}
+                placeholder="My Theme"
+                disabled={!isOwner}
+                maxlength={50}
+              />
+            </IonItem>
 
-          {/* General Tab */}
-          {activeTab === 'general' && (
-            <IonList>
-              <IonItem>
-                <IonLabel position="stacked">Name</IonLabel>
-                <IonInput
-                  value={name}
-                  onIonInput={(e) => setName(e.detail.value || '')}
-                  placeholder="My Theme"
-                  disabled={!isOwner}
-                  maxlength={50}
-                />
+            <IonItem>
+              <IonLabel position="stacked">Description</IonLabel>
+              <IonTextarea
+                value={description}
+                onIonInput={(e) => setDescription(e.detail.value || '')}
+                placeholder="A brief description of your theme..."
+                disabled={!isOwner}
+                maxlength={200}
+                rows={2}
+              />
+            </IonItem>
+
+            {/* Copy button for non-owned themes */}
+            {!isOwner && themeId && (
+              <IonItem button onClick={handleCopy} disabled={saving}>
+                <IonLabel>
+                  {saving ? 'Copying...' : 'Copy to My Themes'}
+                </IonLabel>
               </IonItem>
+            )}
+          </IonList>
 
-              <IonItem>
-                <IonLabel position="stacked">Description</IonLabel>
-                <IonTextarea
-                  value={description}
-                  onIonInput={(e) => setDescription(e.detail.value || '')}
-                  placeholder="Optional description..."
-                  disabled={!isOwner}
-                  maxlength={200}
-                  rows={3}
-                />
-              </IonItem>
-
-              <IonItem>
-                <IonLabel position="stacked">Icon Set</IonLabel>
-                <IonSelect
-                  value={iconSetId || 'default'}
-                  onIonChange={(e) =>
-                    setIconSetId(e.detail.value === 'default' ? null : e.detail.value)
-                  }
-                  interface="popover"
-                  disabled={!isOwner}
-                >
-                  <IonSelectOption value="default">Default (Lucide)</IonSelectOption>
-                  {iconSets.map((set) => (
-                    <IonSelectOption key={set.id} value={set.id}>
-                      {set.nm}
-                      {set.creatorUn && ` by @${set.creatorUn}`}
-                    </IonSelectOption>
-                  ))}
-                </IonSelect>
-              </IonItem>
-
-              {/* Copy button for non-owned themes */}
-              {!isOwner && themeId && (
-                <IonItem button onClick={handleCopy} disabled={saving}>
-                  <IonLabel>
-                    {saving ? 'Copying...' : 'Copy to My Themes'}
-                  </IonLabel>
-                </IonItem>
-              )}
-            </IonList>
-          )}
-
-          {/* Colors Tab */}
-          {activeTab === 'colors' && (
-            <ColorsTab
+          {/* Theme Colors Editor */}
+          {themeData && (
+            <ThemeColorsEditor
               themeData={themeData}
-              onColorsChange={handleColorsChange}
-              onGenerateColors={handleGenerateColors}
-              isOwner={isOwner}
-              isPremium={isPremium}
-              isGenerating={generatingColorKey}
-            />
-          )}
-
-          {/* Backgrounds Tab */}
-          {activeTab === 'backgrounds' && (
-            <BackgroundsTab
-              themeId={themeId}
-              backgrounds={backgrounds}
-              onGenerateBackground={handleGenerateBackground}
-              onRemoveBackground={handleRemoveBackground}
-              isOwner={isOwner}
-              isPremium={isPremium}
-              generatingKey={generatingBgKey}
+              onThemeDataChange={setThemeData}
+              variantMode={variantMode}
+              onVariantModeChange={setVariantMode}
+              disabled={!isOwner}
             />
           )}
         </IonContent>

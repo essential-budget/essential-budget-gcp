@@ -11,7 +11,6 @@ export interface CategoryFormData {
   nm: string;
   des: string;
   typ: 'E' | 'I' | 'T';
-  clr: string;
   icn: BudgetingIcons | string;
   sort: number;
   par: string;
@@ -29,7 +28,6 @@ const DEFAULT_CATEGORY_FORM: CategoryFormData = {
   nm: '',
   des: '',
   typ: EXPENSE_CATEGORY,
-  clr: 'white',
   icn: BudgetingIcons.FolderKanban,
   sort: 0,
   par: '',
@@ -106,7 +104,6 @@ export function useCategoryForm({
           nm: category.nm,
           des: category.des || '',
           typ: category.typ || EXPENSE_CATEGORY,
-          clr: category.clr || 'white',
           icn: (category.icn as BudgetingIcons) || BudgetingIcons.FolderKanban,
           sort: category.sort ?? 0,
           par: category.par || '',

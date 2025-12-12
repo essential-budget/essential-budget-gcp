@@ -17,6 +17,7 @@ interface ThemeRow {
   name: string;
   description: string | null;
   icon_set_id: string | null;
+  style_preset: string | null;
   theme_data: Record<string, unknown>;
   prompts: Record<string, unknown> | null;
   is_ai_generated: boolean;
@@ -29,23 +30,6 @@ interface ThemeRow {
   data_updated_at: Date;
   created_at: Date;
   updated_at: Date;
-}
-
-/**
- * Database row type for theme_backgrounds table
- */
-interface ThemeBackgroundRow {
-  id: string;
-  theme_id: string;
-  image_type: 'header' | 'tab_bar';
-  variant: 'light' | 'dark';
-  image_data: string;
-  description: string | null;
-  is_uploaded: boolean;
-  status: string;
-  error_message: string | null;
-  created_at: Date;
-  generated_at: Date | null;
 }
 
 /**
@@ -63,10 +47,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
   private transformToFrontend(
     row: ThemeRow,
     creatorUsername?: string,
-    backgrounds?: ThemeBackgroundRow[],
   ): Theme {
-    // Build backgrounds object from rows
-    const bgs = this.buildBackgroundsFromRows(backgrounds || []);
+    // Handle theme_data - may be string (from unsafe()) or object (from tagged template)
+    const themeData = typeof row.theme_data === 'string'
+      ? JSON.parse(row.theme_data)
+      : row.theme_data;
+
+    // Handle prompts - may be string (from unsafe()) or object (from tagged template)
+    const prompts = row.prompts
+      ? (typeof row.prompts === 'string' ? JSON.parse(row.prompts) : row.prompts)
+      : null;
 
     return {
       id: row.id,
@@ -74,9 +64,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
       nm: row.name,
       ...(row.description && { desc: row.description }),
       icnSetId: row.icon_set_id,
-      data: row.theme_data as Theme['data'],
-      ...(Object.keys(bgs).length > 0 && { bgs }),
-      ...(row.prompts && { prm: row.prompts as Theme['prm'] }),
+      stylePreset: row.style_preset as Theme['stylePreset'],
+      data: themeData as Theme['data'],
+      ...(prompts && { prm: prompts as Theme['prm'] }),
       ai: row.is_ai_generated,
       pub: row.is_public,
       cpFrom: row.copied_from_id,
@@ -108,39 +98,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
   }
 
   /**
-   * Build backgrounds object from database rows
-   */
-  private buildBackgroundsFromRows(rows: ThemeBackgroundRow[]): NonNullable<Theme['bgs']> {
-    const bgs: NonNullable<Theme['bgs']> = {};
-
-    for (const row of rows) {
-      const variantKey = row.variant === 'light' ? 'lt' : 'dk';
-      const imageKey = row.image_type === 'header' ? 'hdr' : 'ftr';
-
-      if (!bgs[variantKey]) {
-        bgs[variantKey] = {};
-      }
-
-      bgs[variantKey]![imageKey] = {
-        data: row.image_data,
-        ...(row.description && { desc: row.description }),
-        src: row.is_uploaded ? 'uploaded' : 'ai-generated',
-        sts: row.status as 'pending' | 'generating' | 'generated' | 'failed',
-        ...(row.error_message && { err: row.error_message }),
-        ...(row.generated_at && { genAt: row.generated_at.toISOString() }),
-      };
-    }
-
-    return bgs;
-  }
-
-  /**
    * Get all themes for a user
    */
   async findByUserId(userId: string): Promise<ThemeListItem[]> {
     const result = await this.sqlClient<ThemeRow[]>`
       SELECT
-        id, user_id, name, description, icon_set_id,
+        id, user_id, name, description, icon_set_id, style_preset,
         theme_data, prompts, is_ai_generated, is_public,
         copied_from_id, copy_count, like_count, version,
         data_updated_at, created_at, updated_at
@@ -153,12 +116,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
   }
 
   /**
-   * Find a single theme by ID (with backgrounds)
+   * Find a single theme by ID
    */
   async findById(themeId: string): Promise<Theme | null> {
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
-        t.id, t.user_id, t.name, t.description, t.icon_set_id,
+        t.id, t.user_id, t.name, t.description, t.icon_set_id, t.style_preset,
         t.theme_data, t.prompts, t.is_ai_generated, t.is_public,
         t.copied_from_id, t.copy_count, t.like_count, t.version,
         t.data_updated_at, t.created_at, t.updated_at
@@ -168,17 +131,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (!theme) return null;
 
-    // Get backgrounds
-    const backgrounds = await this.sqlClient<ThemeBackgroundRow[]>`
-      SELECT * FROM theme_backgrounds WHERE theme_id = ${themeId}
-    `;
-
     // Get creator username
     const [user] = await this.sqlClient<[{ username: string | null }]>`
       SELECT username FROM users WHERE id = ${theme.user_id}
     `;
 
-    return this.transformToFrontend(theme, user?.username || undefined, backgrounds);
+    return this.transformToFrontend(theme, user?.username || undefined);
   }
 
   /**
@@ -187,7 +145,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async findByIdForUser(userId: string, themeId: string): Promise<Theme | null> {
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
-        t.id, t.user_id, t.name, t.description, t.icon_set_id,
+        t.id, t.user_id, t.name, t.description, t.icon_set_id, t.style_preset,
         t.theme_data, t.prompts, t.is_ai_generated, t.is_public,
         t.copied_from_id, t.copy_count, t.like_count, t.version,
         t.data_updated_at, t.created_at, t.updated_at
@@ -198,17 +156,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (!theme) return null;
 
-    // Get backgrounds
-    const backgrounds = await this.sqlClient<ThemeBackgroundRow[]>`
-      SELECT * FROM theme_backgrounds WHERE theme_id = ${themeId}
-    `;
-
     // Get creator username
     const [user] = await this.sqlClient<[{ username: string | null }]>`
       SELECT username FROM users WHERE id = ${theme.user_id}
     `;
 
-    return this.transformToFrontend(theme, user?.username || undefined, backgrounds);
+    return this.transformToFrontend(theme, user?.username || undefined);
   }
 
   /**
@@ -217,15 +170,15 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async create(userId: string, data: CreateTheme): Promise<Theme> {
     const [created] = await this.sqlClient<ThemeRow[]>`
       INSERT INTO user_themes (
-        user_id, name, description, icon_set_id,
-        theme_data, prompts, is_ai_generated
+        user_id, name, description, icon_set_id, style_preset,
+        theme_data, is_ai_generated
       ) VALUES (
         ${userId},
         ${data.nm},
         ${data.desc || null},
         ${data.icnSetId || null},
-        ${JSON.stringify(data.data)},
-        ${data.prm ? JSON.stringify(data.prm) : null},
+        ${data.stylePreset || null},
+        ${this.sqlClient.json(data.data as never)},
         ${data.ai ?? false}
       )
       RETURNING *
@@ -238,23 +191,32 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Update a theme
    */
   async update(userId: string, themeId: string, updates: UpdateTheme): Promise<Theme | null> {
-    // Build update object
+    // Build update object - track which fields are JSONB for proper casting
     const updateFields: Record<string, unknown> = {};
+    const jsonbFields = new Set<string>();
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.desc !== undefined) updateFields.description = updates.desc;
     if (updates.icnSetId !== undefined) updateFields.icon_set_id = updates.icnSetId;
-    if (updates.data !== undefined) updateFields.theme_data = JSON.stringify(updates.data);
-    if (updates.prm !== undefined) updateFields.prompts = JSON.stringify(updates.prm);
+    if (updates.stylePreset !== undefined) updateFields.style_preset = updates.stylePreset;
+    // JSONB fields need to be stringified and cast to ::jsonb in SQL
+    if (updates.data !== undefined) {
+      updateFields.theme_data = JSON.stringify(updates.data);
+      jsonbFields.add('theme_data');
+    }
     if (updates.pub !== undefined) updateFields.is_public = updates.pub;
 
     if (Object.keys(updateFields).length === 0) {
       return this.findByIdForUser(userId, themeId);
     }
 
-    // Build SET clause dynamically
+    // Build SET clause dynamically - cast JSONB fields to prevent double-encoding
     const setClauses = Object.entries(updateFields)
-      .map(([key], idx) => `${key} = $${idx + 3}`)
+      .map(([key], idx) => {
+        const paramRef = `$${idx + 3}`;
+        // Cast JSONB fields to prevent storing as string
+        return jsonbFields.has(key) ? `${key} = ${paramRef}::jsonb` : `${key} = ${paramRef}`;
+      })
       .join(', ');
     const values = Object.values(updateFields) as (string | number | boolean | null)[];
 
@@ -269,12 +231,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (result.length === 0) return null;
 
-    // Get backgrounds
-    const backgrounds = await this.sqlClient<ThemeBackgroundRow[]>`
-      SELECT * FROM theme_backgrounds WHERE theme_id = ${themeId}
-    `;
-
-    return this.transformToFrontend(result[0], undefined, backgrounds);
+    return this.transformToFrontend(result[0]);
   }
 
   /**
@@ -389,7 +346,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async getTemplates(): Promise<ThemeListItem[]> {
     const result = await this.sqlClient<ThemeRow[]>`
       SELECT
-        id, user_id, name, description, icon_set_id,
+        id, user_id, name, description, icon_set_id, style_preset,
         theme_data, prompts, is_ai_generated, is_public,
         copied_from_id, copy_count, like_count, version,
         data_updated_at, created_at, updated_at
@@ -454,62 +411,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       WHERE user_id = ${userId} AND is_public = TRUE
     `;
     return parseInt(result?.count ?? '0', 10);
-  }
-
-  // ============================================================================
-  // BACKGROUND METHODS
-  // ============================================================================
-
-  /**
-   * Upsert a theme background
-   */
-  async upsertBackground(
-    themeId: string,
-    imageType: 'header' | 'tab_bar',
-    variant: 'light' | 'dark',
-    data: {
-      imageData: string;
-      description?: string;
-      isUploaded: boolean;
-      status?: 'pending' | 'generating' | 'generated' | 'failed';
-      errorMessage?: string;
-    },
-  ): Promise<void> {
-    await this.sqlClient`
-      INSERT INTO theme_backgrounds (
-        theme_id, image_type, variant, image_data, description,
-        is_uploaded, status, error_message, generated_at
-      ) VALUES (
-        ${themeId}, ${imageType}, ${variant}, ${data.imageData},
-        ${data.description || null}, ${data.isUploaded},
-        ${data.status || 'generated'}, ${data.errorMessage || null},
-        ${data.status === 'generated' ? this.sqlClient`NOW()` : null}
-      )
-      ON CONFLICT (theme_id, image_type, variant)
-      DO UPDATE SET
-        image_data = EXCLUDED.image_data,
-        description = EXCLUDED.description,
-        is_uploaded = EXCLUDED.is_uploaded,
-        status = EXCLUDED.status,
-        error_message = EXCLUDED.error_message,
-        generated_at = CASE WHEN EXCLUDED.status = 'generated' THEN NOW() ELSE theme_backgrounds.generated_at END
-    `;
-  }
-
-  /**
-   * Delete a theme background
-   */
-  async deleteBackground(
-    themeId: string,
-    imageType: 'header' | 'tab_bar',
-    variant: 'light' | 'dark',
-  ): Promise<void> {
-    await this.sqlClient`
-      DELETE FROM theme_backgrounds
-      WHERE theme_id = ${themeId}
-        AND image_type = ${imageType}
-        AND variant = ${variant}
-    `;
   }
 }
 

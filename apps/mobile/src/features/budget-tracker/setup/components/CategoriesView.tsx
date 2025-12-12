@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
+import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
 import CategoriesToolbar, {
   CategoriesToolbarRef,
 } from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
@@ -11,6 +12,7 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 const MAX_CATEGORY_LEVEL = 2;
 
@@ -25,6 +27,7 @@ interface CategoriesViewProps {
 const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
+  const { palette, backgroundColor } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
     null,
   );
@@ -65,6 +68,20 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   }, [categories]);
 
+  // Flatten categories for color resolution (getCategoryColor needs all categories)
+  const categoriesForColor = useMemo((): (CategoryForColor & { id: string })[] => {
+    if (!categories) return [];
+    const flatList: (CategoryForColor & { id: string })[] = [];
+    const flatten = (cats: Category[]) => {
+      for (const c of cats) {
+        flatList.push({ id: c.id, typ: c.typ, sort: c.sort ?? 0, par: c.par });
+        if (c.children) flatten(c.children);
+      }
+    };
+    flatten(categories);
+    return flatList;
+  }, [categories]);
+
   // Use the tree search hook - pass memoized sorted root categories
   const {
     searchQuery,
@@ -93,15 +110,22 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   };
 
   const mapCategory = useCallback((c: Category): TreeItem => {
+    // Find this category in the flat list for color resolution
+    const categoryForColor = categoriesForColor.find((cat) => cat.id === c.id);
+    const context = { palette, backgroundColor };
+    const iconColor = categoryForColor
+      ? getCategoryColor(categoryForColor, categoriesForColor, context)
+      : undefined;
+
     return {
       id: c.id,
       text: c.nm,
       collapsed: false,
       icon: c.icn,
-      iconColor: c.clr,
+      iconColor,
       children: c.children?.map((child) => mapCategory(child)) ?? [],
     };
-  }, []);
+  }, [categoriesForColor, palette, backgroundColor]);
 
   // Memoize tree items to prevent creating new objects on every render
   const treeItems = useMemo(() => {

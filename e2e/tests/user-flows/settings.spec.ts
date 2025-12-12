@@ -14,7 +14,7 @@ test.describe('Settings - User Interface', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Look for dark mode toggle button in header
-    const darkModeButton = authedPage.locator('ion-button[aria-label="Switch to Dark Mode"], ion-button[aria-label="Switch to Light Mode"]').or(
+    const darkModeButton = authedPage.locator('ion-button[title="Switch to Dark Mode"], ion-button[title="Switch to Light Mode"]').or(
       authedPage.locator('ion-button').filter({ hasText: /dark|light/i })
     ).first();
 
@@ -28,7 +28,7 @@ test.describe('Settings - User Interface', () => {
     await authedPage.waitForLoadState('domcontentloaded');
 
     // Find and click dark mode toggle
-    const darkModeButton = authedPage.locator('ion-button[aria-label="Switch to Dark Mode"]').or(
+    const darkModeButton = authedPage.locator('ion-button[title="Switch to Dark Mode"]').or(
       authedPage.locator('ion-button').filter({ hasText: /dark/i })
     ).first();
 
@@ -36,7 +36,7 @@ test.describe('Settings - User Interface', () => {
       await darkModeButton.click();
 
       // Wait for theme toggle button to change (indicates theme applied)
-      const lightModeButton = authedPage.locator('ion-button[aria-label="Switch to Light Mode"]').or(
+      const lightModeButton = authedPage.locator('ion-button[title="Switch to Light Mode"]').or(
         authedPage.locator('ion-button').filter({ hasText: /light/i })
       ).first();
 

@@ -10,12 +10,12 @@ import {
   IonSelectOption,
   IonSpinner,
   useIonToast,
+  useIonAlert,
 } from '@ionic/react';
-import { lockClosed, colorPaletteOutline, imagesOutline } from 'ionicons/icons';
+import { colorPaletteOutline, imagesOutline } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type { ThemeListItem, ThemeData, IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -42,6 +42,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [presentToast] = useIonToast();
+  const [presentAlert] = useIonAlert();
   const { budgetTrackerService } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
@@ -74,6 +75,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     isAddMode,
     isDuplicateName,
     isFormValid,
+    isDirty,
     setFormData,
     markTouched,
     markAllTouched,
@@ -194,9 +196,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         cur: formData.cur,
         sort: budget?.sort ?? Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
         upd: new Date().toISOString(),
-        // Include theme and icon set even if null (null means "use default")
-        thmId: formData.thmId ?? undefined,
-        icnSetId: formData.icnSetId ?? undefined,
+        // Include theme and icon set - null means "use default" and must be passed through
+        // to clear the theme/icon set in the database
+        thmId: formData.thmId,
+        icnSetId: formData.icnSetId,
       };
 
       markAsClosing();
@@ -281,6 +284,26 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     setShowLastOwnerWarning(false);
   };
 
+  // Confirm discard changes before closing
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (!isDirty) return true;
+
+    return new Promise((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message: 'You have unsaved changes. Are you sure you want to discard them?',
+        buttons: [
+          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [isDirty, presentAlert]);
+
   const handleClose = () => {
     markAsClosing();
     resetTouched();
@@ -302,6 +325,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       onClose={handleClose}
       onSave={!isReadOnly ? handleSave : undefined}
       saveDisabled={isSaving || !isFormValid}
+      canDismiss={confirmDiscard}
     >
       <IonContent>
         <IonList inset={true}>
@@ -346,95 +370,71 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             </div>
           </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Currency"
-                icon={lockClosed}
-                info="Due to legal restrictions, Essential Budget is only available to United States residents and supports USD exclusively."
-                infoTriggerId="currency-restriction-info"
-              />
-              <div
-                style={{
-                  padding: '10px 0',
-                  fontSize: '16px',
-                  color: 'var(--ion-color-medium)',
-                }}
-              >
-                {
-                  getSupportedCurrencies().find((c) => c.code === formData.cur)
-                    ?.label
-                }{' '}
-                ({formData.cur})
-              </div>
-            </div>
-          </IonItem>
+          {/* Theme and Icon Set Selection */}
+          {!isReadOnly && (
+            <>
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Theme" icon={colorPaletteOutline} />
+                  {themesLoading ? (
+                    <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <IonSpinner name="crescent" style={{ width: '20px', height: '20px' }} />
+                      <span style={{ color: 'var(--ion-color-medium)' }}>Loading themes...</span>
+                    </div>
+                  ) : (
+                    <IonSelect
+                      value={formData.thmId || 'default'}
+                      onIonChange={(e) => {
+                        const value = e.detail.value;
+                        handleSelectTheme(value === 'default' ? null : value);
+                      }}
+                      interface="popover"
+                      placeholder="Select a theme"
+                      disabled={isSaving}
+                    >
+                      <IonSelectOption value="default">Default Theme</IonSelectOption>
+                      {themes.map((theme) => (
+                        <IonSelectOption key={theme.id} value={theme.id}>
+                          {theme.nm}
+                        </IonSelectOption>
+                      ))}
+                    </IonSelect>
+                  )}
+                </div>
+              </IonItem>
+
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Icon Set" icon={imagesOutline} />
+                  {iconSetsLoading ? (
+                    <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <IonSpinner name="crescent" style={{ width: '20px', height: '20px' }} />
+                      <span style={{ color: 'var(--ion-color-medium)' }}>Loading icon sets...</span>
+                    </div>
+                  ) : (
+                    <IonSelect
+                      value={formData.icnSetId || 'default'}
+                      onIonChange={(e) => {
+                        const value = e.detail.value;
+                        handleSelectIconSet(value === 'default' ? null : value);
+                      }}
+                      interface="popover"
+                      placeholder="Select an icon set"
+                      disabled={isSaving}
+                    >
+                      <IonSelectOption value="default">Default Icons</IonSelectOption>
+                      {iconSets.map((iconSet) => (
+                        <IonSelectOption key={iconSet.id} value={iconSet.id}>
+                          {iconSet.nm}
+                        </IonSelectOption>
+                      ))}
+                    </IonSelect>
+                  )}
+                </div>
+              </IonItem>
+            </>
+          )}
         </IonList>
-
-        {/* Theme and Icon Set Selection */}
-        {!isReadOnly && (
-          <IonList inset={true}>
-            <IonItem>
-              <div style={{ width: '100%' }}>
-                <FieldLabel label="Theme" icon={colorPaletteOutline} />
-                {themesLoading ? (
-                  <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <IonSpinner name="crescent" style={{ width: '20px', height: '20px' }} />
-                    <span style={{ color: 'var(--ion-color-medium)' }}>Loading themes...</span>
-                  </div>
-                ) : (
-                  <IonSelect
-                    value={formData.thmId || 'default'}
-                    onIonChange={(e) => {
-                      const value = e.detail.value;
-                      handleSelectTheme(value === 'default' ? null : value);
-                    }}
-                    interface="popover"
-                    placeholder="Select a theme"
-                    disabled={isSaving}
-                  >
-                    <IonSelectOption value="default">Default Theme</IonSelectOption>
-                    {themes.map((theme) => (
-                      <IonSelectOption key={theme.id} value={theme.id}>
-                        {theme.nm}
-                      </IonSelectOption>
-                    ))}
-                  </IonSelect>
-                )}
-              </div>
-            </IonItem>
-
-            <IonItem>
-              <div style={{ width: '100%' }}>
-                <FieldLabel label="Icon Set" icon={imagesOutline} />
-                {iconSetsLoading ? (
-                  <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <IonSpinner name="crescent" style={{ width: '20px', height: '20px' }} />
-                    <span style={{ color: 'var(--ion-color-medium)' }}>Loading icon sets...</span>
-                  </div>
-                ) : (
-                  <IonSelect
-                    value={formData.icnSetId || 'default'}
-                    onIonChange={(e) => {
-                      const value = e.detail.value;
-                      handleSelectIconSet(value === 'default' ? null : value);
-                    }}
-                    interface="popover"
-                    placeholder="Select an icon set"
-                    disabled={isSaving}
-                  >
-                    <IonSelectOption value="default">Default Icons</IonSelectOption>
-                    {iconSets.map((iconSet) => (
-                      <IonSelectOption key={iconSet.id} value={iconSet.id}>
-                        {iconSet.nm}
-                      </IonSelectOption>
-                    ))}
-                  </IonSelect>
-                )}
-              </div>
-            </IonItem>
-          </IonList>
-        )}
 
         {/* Delete Button */}
         {!isAddMode && !isReadOnly && (

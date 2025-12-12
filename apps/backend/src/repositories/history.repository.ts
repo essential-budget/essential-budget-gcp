@@ -62,8 +62,12 @@ interface SearchHistoryRow {
   category_id: string;
   category_type: string;
   category_name: string;
-  foreground_color: string | null;
   icon_name: string | null;
+  // Palette color fields
+  palette_index: number | null;
+  is_income: boolean | null;
+  is_subcategory: boolean | null;
+  // Hash fields
   item_hash: string | null;
   account_hash: string | null;
   category_hash: string | null;
@@ -101,6 +105,11 @@ interface HistoryRow {
   catNm: string;
   clr: string | null;
   icn: string | null;
+  // Palette color fields
+  palIdx: number | null;
+  isInc: boolean | null;
+  isSub: boolean | null;
+  // Hash fields
   itmHash: string | null;
   actHash: string | null;
   catHash: string | null;
@@ -231,8 +240,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_id as "catId",
         h.category_type as "catTyp",
         h.category_name as "catNm",
-        h.foreground_color as clr,
         h.icon_name as icn,
+        h.palette_index as "palIdx",
+        (h.category_type = 'I') as "isInc",
+        (h.category_parent_id IS NOT NULL) as "isSub",
         h.item_hash as "itmHash",
         h.account_hash as "actHash",
         h.category_hash as "catHash",
@@ -408,8 +419,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catId: h.category_id,
         catTyp: h.category_type,
         catNm: h.category_name,
-        ...(h.foreground_color && { clr: h.foreground_color }),
         ...(h.icon_name && { icn: h.icon_name }),
+        // Palette color fields for themed icons
+        ...(h.palette_index != null && { palIdx: h.palette_index }),
+        ...(h.is_subcategory != null && { catPar: h.is_subcategory ? 'subcategory' : undefined }),
         ...(h.item_hash && { itmHash: h.item_hash }),
         ...(h.account_hash && { actHash: h.account_hash }),
         ...(h.category_hash && { catHash: h.category_hash }),
@@ -517,13 +530,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catNm: h.catNm,
         ...(h.clr && { clr: h.clr }),
         ...(h.icn && { icn: h.icn }),
+        // Palette color fields for themed icons
+        ...(h.palIdx != null && { palIdx: h.palIdx }),
+        ...(h.isSub != null && { catPar: h.isSub ? 'subcategory' : undefined }),
         ...(h.itmHash && { itmHash: h.itmHash }),
         ...(h.actHash && { actHash: h.actHash }),
         ...(h.catHash && { catHash: h.catHash }),
         ...(h.txHsh && { txHsh: h.txHsh }),
         ...(chg && { chg }),
         upd: (typeof h.dt === 'string' ? new Date(h.dt) : h.dt).toISOString(),
-        // Note: fullTextIndex removed - search is now handled by PostgreSQL FTS
       };
 
       return item;
@@ -622,9 +637,50 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       `;
 
       const [category] = await this.sqlClient`
-        SELECT id, name, type, foreground_color, icon_name
+        SELECT id, name, type, icon_name, parent_id, sort_order
         FROM categories WHERE id = ${change?.cat || item.cat || null} AND budget_id = ${budgetId}
       `;
+
+      // Calculate palette index for themed icon colors
+      // Fetch all categories to determine position among top-level E/T categories
+      let paletteIndex: number | null = null;
+
+      if (category && category.type !== 'I') {
+        // For E/T categories, calculate palette index based on position
+        // Find the top-level parent first
+        let topLevelCategoryId = category.id;
+
+        if (category.parent_id != null) {
+          // Traverse up to find the top-level parent
+          let currentParentId = category.parent_id;
+          while (currentParentId) {
+            const [parent] = await this.sqlClient`
+              SELECT id, parent_id FROM categories
+              WHERE id = ${currentParentId} AND budget_id = ${budgetId}
+            `;
+            if (!parent) break;
+            topLevelCategoryId = parent.id;
+            currentParentId = parent.parent_id;
+          }
+        }
+
+        // Get all top-level E/T categories sorted by sort_order
+        const topLevelCategories = await this.sqlClient`
+          SELECT id, sort_order FROM categories
+          WHERE budget_id = ${budgetId}
+            AND parent_id IS NULL
+            AND type IN ('E', 'T')
+          ORDER BY sort_order ASC
+        `;
+
+        // Find the index of our top-level category
+        paletteIndex = topLevelCategories.findIndex(
+          (c) => c.id === topLevelCategoryId
+        );
+        if (paletteIndex === -1) {
+          paletteIndex = 0; // Fallback to first palette color
+        }
+      }
 
       // For Transfer-type categories, also get the destination account
       let transferToAccount = null;
@@ -719,8 +775,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           category_id,
           category_type,
           category_name,
-          foreground_color,
           icon_name,
+          palette_index,
+          category_parent_id,
           item_hash,
           change_id,
           search_text
@@ -742,8 +799,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.id || null},
           ${category?.type || null},
           ${category?.name || null},
-          ${category?.foreground_color || null},
           ${category?.icon_name || null},
+          ${paletteIndex},
+          ${category?.parent_id || null},
           ${itmHash || null},
           ${changeId},
           ${searchText}
@@ -933,11 +991,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_type as "catTyp",
           h.category_name as "catNm",
           h.item_hash as "itmHash",
-          c.foreground_color as clr,
-          c.icon_name as icn,
+          h.palette_index as "palIdx",
+          (h.category_type = 'I') as "isInc",
+          (h.category_parent_id IS NOT NULL) as "isSub",
+          h.icon_name as icn,
           h.created_at
         FROM history h
-        LEFT JOIN categories c ON h.category_id = c.id
         WHERE h.id = ${history.id} AND h.budget_id = ${budgetId}
       `;
 
@@ -959,9 +1018,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catNm: historyRecord.catNm,
         // Item hash for undo validation
         ...(historyRecord.itmHash && { itmHash: historyRecord.itmHash }),
+        // Palette color fields for themed icons
+        ...(historyRecord.palIdx != null && { palIdx: historyRecord.palIdx }),
+        ...(historyRecord.isSub && { catPar: 'subcategory' }),
         // Icon fields for frontend rendering
         ...(historyRecord.icn && { icn: historyRecord.icn }),
-        ...(historyRecord.clr && { clr: historyRecord.clr }),
         upd: (historyRecord as { created_at: Date }).created_at.toISOString(),
       } : null;
 

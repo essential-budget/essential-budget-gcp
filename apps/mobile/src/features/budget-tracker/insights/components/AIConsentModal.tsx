@@ -10,9 +10,8 @@
 import React, { useState } from 'react';
 import {
   IonButton,
-  IonCheckbox,
+  IonToggle,
   IonItem,
-  IonLabel,
   IonText,
   IonIcon,
   IonContent,
@@ -107,16 +106,14 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
           </div>
 
           <IonItem lines="none" className="consent-checkbox">
-            <IonCheckbox
-              slot="start"
+            <IonToggle
               checked={dontAskAgain}
               onIonChange={(e) => setDontAskAgain(e.detail.checked)}
-            />
-            <IonLabel onClick={() => setDontAskAgain(!dontAskAgain)}>
+            >
               <IonText>
                 Don't ask me again (you can change this in settings)
               </IonText>
-            </IonLabel>
+            </IonToggle>
           </IonItem>
         </div>
 

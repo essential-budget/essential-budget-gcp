@@ -7,7 +7,6 @@ import React, {
 } from 'react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
-import { useTheme } from '@/core/contexts/ThemeContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
 interface ChartLayoutProps {
@@ -59,7 +58,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   chartStyle,
 }) => {
   const { isMobile } = useApp();
-  const { isDark: isDarkMode } = useTheme();
+
   useFontSize(); // Subscribe to font size changes for re-render
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
@@ -317,8 +316,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
   // Calculate how much the legend should slide off-screen
   // When legendWidth < MIN_LEGEND_WIDTH, the legend slides right (off-screen)
-  const legendOffsetX = legendWidth < MIN_LEGEND_WIDTH ? MIN_LEGEND_WIDTH - legendWidth : 0;
-  const legendOffsetY = legendHeight < MIN_LEGEND_HEIGHT ? MIN_LEGEND_HEIGHT - legendHeight : 0;
+  const legendOffsetX =
+    legendWidth < MIN_LEGEND_WIDTH ? MIN_LEGEND_WIDTH - legendWidth : 0;
+  const legendOffsetY =
+    legendHeight < MIN_LEGEND_HEIGHT ? MIN_LEGEND_HEIGHT - legendHeight : 0;
 
   // Visual width/height is clamped to minimum (but legend slides off-screen)
   const visualLegendWidth = Math.max(MIN_LEGEND_WIDTH, legendWidth);
@@ -387,7 +388,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
       // This allows ResizeObserver logic to run and update dimensions smoothly
       requestAnimationFrame(() => {
         if (containerRef.current) {
-          const { width, height } = containerRef.current.getBoundingClientRect();
+          const { width, height } =
+            containerRef.current.getBoundingClientRect();
           if (width > 0 && height > 0) {
             setDimensions((prev) => {
               if (prev.width !== width || prev.height !== height) {
@@ -494,9 +496,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             justifyContent: 'center',
             minHeight: '200px',
             color: 'var(--ion-color-medium)',
-            border: '1px solid var(--ion-color-light)',
+            border: '1px solid var(--eb-theme-border, var(--ion-color-light))',
             borderRadius: '8px',
-            backgroundColor: 'var(--ion-color-light-tint)',
+            backgroundColor:
+              'var(--eb-theme-surface-alt, var(--ion-color-light-tint))',
           }}
         >
           {emptyMessage || 'No data to display'}
@@ -524,12 +527,12 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
-              // Account for absolutely positioned legend + splitter + margins on desktop
+              // Account for absolutely positioned legend + splitter + padding on desktop
               marginRight:
                 !isMobile && legendDimensionsLoaded
                   ? legendOpen
-                    ? `${legendWidth + 32}px`
-                    : '8px' // legend + left margin (8) + splitter (8) + right margin (16) when open, just splitter when closed
+                    ? `${visualLegendWidth + 32}px`
+                    : '8px' // legend visual width + padding (24) + splitter (8) when open, just splitter when closed
                   : undefined,
               // Account for absolutely positioned legend + splitter on mobile
               marginBottom:
@@ -568,17 +571,15 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                right: legendOpen ? `${legendWidth + 24}px` : 0, // legend width + left margin (8) + right margin (16) when open, edge when closed
-                top: 0,
+                right: legendOpen ? `${visualLegendWidth + 24}px` : 0, // legend visual width + padding (8+16) when open, edge when closed
+                top: '-56px', // Extend up to match legend
                 bottom: 0,
                 width: '8px',
                 cursor: legendOpen ? 'col-resize' : 'ew-resize',
                 backgroundColor:
                   isHovering || isDragging
-                    ? 'var(--ion-color-primary)'
-                    : isDarkMode
-                      ? '#3a3a3a'
-                      : 'var(--ion-color-light-shade)',
+                    ? 'var(--eb-theme-primary, var(--ion-color-primary))'
+                    : 'var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.3)))',
                 transition: isDragging ? 'none' : 'background-color 0.2s ease',
                 userSelect: 'none',
                 zIndex: 20,
@@ -603,10 +604,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                     borderRadius: '50%',
                     backgroundColor:
                       isHovering || isDragging
-                        ? 'rgba(255,255,255,0.9)'
-                        : isDarkMode
-                          ? 'rgba(255,255,255,0.5)'
-                          : 'rgba(0,0,0,0.3)',
+                        ? 'var(--eb-theme-primary-contrast, rgba(255,255,255,0.9))'
+                        : 'var(--eb-theme-text-muted, rgba(128, 128, 128, 0.5))',
                   }}
                 />
               ))}
@@ -618,15 +617,19 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                right: 16 - legendOffsetX, // 16px margin, slides off-screen when below minimum width
-                top: 0,
+                right: -legendOffsetX, // slides off-screen when below minimum width
+                top: '-56px', // Extend up into title area for full height
                 bottom: 0,
-                width: `${visualLegendWidth}px`, // Visual width stays at minimum
+                width: `${visualLegendWidth + 24}px`, // Visual width + left padding (8) + right padding (16)
                 display: legendWidth === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
                 gap: '20px',
                 overflow: 'hidden',
-                backgroundColor: 'var(--ion-background-color)',
+                backgroundColor:
+                  'var(--eb-theme-surface, var(--ion-background-color))',
+                paddingTop: '16px', // Small top padding for content
+                paddingLeft: '8px',
+                paddingRight: '16px',
                 zIndex: 10,
                 pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
               }}
@@ -668,10 +671,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 cursor: legendOpen ? 'row-resize' : 'ns-resize',
                 backgroundColor:
                   isHovering || isDragging
-                    ? 'var(--ion-color-primary)'
-                    : isDarkMode
-                      ? '#3a3a3a'
-                      : 'var(--ion-color-light-shade)',
+                    ? 'var(--eb-theme-primary, var(--ion-color-primary))'
+                    : 'var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.3)))',
                 transition: isDragging ? 'none' : 'background-color 0.2s ease',
                 userSelect: 'none',
                 touchAction: 'none',
@@ -711,10 +712,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                     borderRadius: '50%',
                     backgroundColor:
                       isHovering || isDragging
-                        ? 'rgba(255,255,255,0.9)'
-                        : isDarkMode
-                          ? 'rgba(255,255,255,0.5)'
-                          : 'rgba(0,0,0,0.3)',
+                        ? 'var(--eb-theme-primary-contrast, rgba(255,255,255,0.9))'
+                        : 'var(--eb-theme-text-muted, rgba(128, 128, 128, 0.5))',
                   }}
                 />
               ))}
@@ -727,15 +726,18 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               style={{
                 position: 'absolute',
                 bottom: -legendOffsetY, // Slides off-screen when below minimum height
-                left: dimensions.width < 768 ? 8 : 16, // 8px on phone, 16px on tablet
-                right: dimensions.width < 768 ? 8 : 16,
+                left: 0,
+                right: 0,
                 height: `${visualLegendHeight}px`, // Visual height stays at minimum
                 display: legendHeight === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
                 zIndex: 10,
-                backgroundColor: 'var(--ion-background-color)',
+                backgroundColor:
+                  'var(--eb-theme-surface, var(--ion-background-color))',
                 paddingTop: '8px',
+                paddingLeft: dimensions.width < 768 ? '8px' : '16px',
+                paddingRight: dimensions.width < 768 ? '8px' : '16px',
                 pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
               }}
             >

@@ -6,7 +6,7 @@
  * - Theme listing and search
  * - Community/template browsing
  * - Like/copy operations
- * - Background generation
+ * - AI color generation
  */
 
 import { ApiClient } from '../ApiClient';
@@ -39,12 +39,6 @@ interface ToggleLikeResponse {
 
 interface CopyThemeResponse {
   theme: Theme;
-}
-
-interface BackgroundGenerationResponse {
-  success: boolean;
-  data?: string;
-  error?: string;
 }
 
 export class ThemeApiService {
@@ -185,30 +179,19 @@ export class ThemeApiService {
    * Generate theme colors using AI
    */
   async generateColors(description: string, preset?: string): Promise<{
-    success: boolean;
-    colors?: Theme['data'];
+    data?: Theme['data'];
     error?: string;
+    /** True if error was due to content filter (not a system error) */
+    moderationRejection?: boolean;
   }> {
-    return this.apiClient.request('POST', '/api/generate/theme-colors', {
-      description,
-      preset,
-    });
-  }
-
-  /**
-   * Generate a background image for a theme
-   */
-  async generateBackground(
-    themeId: string,
-    variant: 'light' | 'dark',
-    imageType: 'header' | 'footer',
-    description: string,
-  ): Promise<BackgroundGenerationResponse> {
-    return this.apiClient.request('POST', '/api/generate/theme-background', {
-      themeId,
-      variant,
-      imageType,
-      description,
-    });
+    // Only send description if non-empty (backend accepts preset OR description)
+    const payload: { description?: string; preset?: string } = {};
+    if (description.trim()) {
+      payload.description = description.trim();
+    }
+    if (preset) {
+      payload.preset = preset;
+    }
+    return this.apiClient.request('POST', '/api/generate/theme-colors', payload);
   }
 }

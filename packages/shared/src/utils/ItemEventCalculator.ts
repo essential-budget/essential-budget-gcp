@@ -164,16 +164,20 @@ export const calculateItemEvents = ({
   });
 
   // console.log('>>> before sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
+  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, typ: ${e.item.category.typ}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort}, catSort: ${e.item.category.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Sort all events
   itemEvents = sortItemEvents(itemEvents);
 
   // console.log('>>> after sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
+  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, typ: ${e.item.category.typ}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort}, catSort: ${e.item.category.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
-  const totals = accounts.map((act) => ({ id: act.id, nm: act.nm, bal: act.bal })); // Already in cents
+  const totals = accounts.map((act) => ({
+    id: act.id,
+    nm: act.nm,
+    bal: act.bal,
+  })); // Already in cents
   const itemEventsWithHeaders: GridItemEvent[] = [];
   let currentHeader: ItemEventHeader | undefined;
 
@@ -213,7 +217,9 @@ export const calculateItemEvents = ({
       // Note: For transfers, event.item.account should be the source account
       // and event.item.xfr contains the destination account ID
       const sourceAccountIndex = accountIndex; // This is already the source account index
-      const destAccountIndex = event.item.xfr ? accounts.findIndex(a => a.id === event.item.xfr) : -1;
+      const destAccountIndex = event.item.xfr
+        ? accounts.findIndex((a) => a.id === event.item.xfr)
+        : -1;
 
       if (sourceAccountIndex !== -1) {
         totals[sourceAccountIndex].bal -= amount; // Debit source account
@@ -301,7 +307,9 @@ function createEvent(
     console.error(
       `[ItemEventCalculator] Account not found for item "${item.nm}" (ID: ${item.id}). ` +
         `Item references account ID "${item.act}" but it was not found in accounts array. ` +
-        `Available account IDs: ${accounts?.map((a) => a.id).join(', ') || 'none'}`,
+        `Available account IDs: ${
+          accounts?.map((a) => a.id).join(', ') || 'none'
+        }`,
     );
     throw new Error(
       `Cannot create event for item "${item.nm}": Account with ID "${item.act}" not found`,
@@ -312,7 +320,9 @@ function createEvent(
     console.error(
       `[ItemEventCalculator] Category not found for item "${item.nm}" (ID: ${item.id}). ` +
         `Item references category ID "${item.cat}" but it was not found in categories array. ` +
-        `Available category IDs: ${categories?.map((c) => c.id).join(', ') || 'none'}`,
+        `Available category IDs: ${
+          categories?.map((c) => c.id).join(', ') || 'none'
+        }`,
     );
     throw new Error(
       `Cannot create event for item "${item.nm}": Category with ID "${item.cat}" not found`,
@@ -932,19 +942,16 @@ export const ItemEventCalculatorUtils = {
   summarizeEventsByCategory(
     events: ItemEvent[],
   ): Record<string, { amount: number; count: number }> {
-    return events.reduce(
-      (summary, event) => {
-        if (!event.item.category.id) return summary;
+    return events.reduce((summary, event) => {
+      if (!event.item.category.id) return summary;
 
-        const categoryId = event.item.category.id;
-        if (!summary[categoryId]) {
-          summary[categoryId] = { amount: 0, count: 0 };
-        }
-        summary[categoryId].amount += event.amt;
-        summary[categoryId].count += 1;
-        return summary;
-      },
-      {} as Record<string, { amount: number; count: number }>,
-    );
+      const categoryId = event.item.category.id;
+      if (!summary[categoryId]) {
+        summary[categoryId] = { amount: 0, count: 0 };
+      }
+      summary[categoryId].amount += event.amt;
+      summary[categoryId].count += 1;
+      return summary;
+    }, {} as Record<string, { amount: number; count: number }>);
   },
 };

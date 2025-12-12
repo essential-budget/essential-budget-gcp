@@ -113,7 +113,7 @@ test.describe('Accounts - Create', () => {
 
     // Try to save without filling in name - the Save button should be disabled
     // Note: Ionic's ion-button uses disabled attribute, not native HTML disabled
-    const saveButton = modal.locator('ion-button[aria-label="Save"]');
+    const saveButton = modal.locator('ion-button[title="Save"]');
     await expect(saveButton).toHaveAttribute('disabled', '');
 
     // Close the modal

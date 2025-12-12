@@ -31,6 +31,7 @@ import {
   createBandScale,
 } from './d3/d3ChartUtils';
 import ChartLayout from './ChartLayout';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface UpcomingBillsChartProps {
   itemEvents: GridItemEvent[];
@@ -74,6 +75,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     [gridItemEvents]
   );
   const { isMobile } = useApp();
+  const { customTheme } = useTheme();
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
@@ -223,11 +225,23 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     };
   }, [itemEvents, categories, currency, selectedPeriod, periodOffset]);
 
+  // Semantic colors for urgency - use theme colors if available, otherwise defaults
+  const urgencyColors = useMemo(() => {
+    const variant = customTheme.themeData?.light || customTheme.themeData?.dark;
+    const colors = variant?.colors;
+    return {
+      overdue: colors?.danger || '#ef4444',    // danger/red - overdue
+      critical: colors?.warning || '#eab308',   // warning/yellow - due within 3 days
+      warning: colors?.info || '#3b82f6',    // info/blue - due within 7 days
+      normal: colors?.success || '#22c55e',     // success/green - due later
+    };
+  }, [customTheme.themeData]);
+
   const getBarColor = (urgency: string) => {
-    if (urgency === 'overdue') return '#ef4444'; // red - overdue
-    if (urgency === 'critical') return '#eab308'; // yellow - due within 3 days
-    if (urgency === 'warning') return '#3b82f6'; // blue - due within 7 days
-    return '#22c55e'; // green - due later
+    if (urgency === 'overdue') return urgencyColors.overdue;
+    if (urgency === 'critical') return urgencyColors.critical;
+    if (urgency === 'warning') return urgencyColors.warning;
+    return urgencyColors.normal;
   };
 
   // Convert chart data to TreeLegendItem format
