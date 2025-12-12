@@ -174,19 +174,22 @@ export const CSS_NAMED_COLORS: Record<string, string> = {
  * Regex pattern for valid hex colors.
  * Matches: #RGB, #RGBA, #RRGGBB, #RRGGBBAA
  */
-const HEX_COLOR_REGEX = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
+const HEX_COLOR_REGEX =
+  /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
 
 /**
  * Regex pattern for rgb() and rgba() colors.
  * Matches: rgb(255, 0, 0), rgba(255, 0, 0, 0.5), rgb(100%, 0%, 0%)
  */
-const RGB_REGEX = /^rgba?\(\s*(\d{1,3}%?)\s*,\s*(\d{1,3}%?)\s*,\s*(\d{1,3}%?)\s*(?:,\s*([\d.]+%?)\s*)?\)$/i;
+const RGB_REGEX =
+  /^rgba?\(\s*(\d{1,3}%?)\s*,\s*(\d{1,3}%?)\s*,\s*(\d{1,3}%?)\s*(?:,\s*([\d.]+%?)\s*)?\)$/i;
 
 /**
  * Regex pattern for hsl() and hsla() colors.
  * Matches: hsl(0, 100%, 50%), hsla(0, 100%, 50%, 0.5)
  */
-const HSL_REGEX = /^hsla?\(\s*(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)%\s*,\s*(\d{1,3}(?:\.\d+)?)%\s*(?:,\s*([\d.]+%?)\s*)?\)$/i;
+const HSL_REGEX =
+  /^hsla?\(\s*(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)%\s*,\s*(\d{1,3}(?:\.\d+)?)%\s*(?:,\s*([\d.]+%?)\s*)?\)$/i;
 
 /**
  * Check if a string is a valid CSS named color.
@@ -274,7 +277,12 @@ export function isHslColor(value: string): boolean {
  */
 export function isValidHtmlColor(value: string): boolean {
   const trimmed = value.trim();
-  return isHexColor(trimmed) || isCssNamedColor(trimmed) || isRgbColor(trimmed) || isHslColor(trimmed);
+  return (
+    isHexColor(trimmed) ||
+    isCssNamedColor(trimmed) ||
+    isRgbColor(trimmed) ||
+    isHslColor(trimmed)
+  );
 }
 
 /**
@@ -293,13 +301,21 @@ export function normalizeHexColor(value: string): string | null {
 
   // Expand 3-digit to 6-digit
   if (digits.length === 3) {
-    digits = digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2];
+    digits =
+      digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2];
   }
 
   // Expand 4-digit to 8-digit (with alpha)
   if (digits.length === 4) {
     digits =
-      digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2] + digits[3] + digits[3];
+      digits[0] +
+      digits[0] +
+      digits[1] +
+      digits[1] +
+      digits[2] +
+      digits[2] +
+      digits[3] +
+      digits[3];
   }
 
   return '#' + digits;
@@ -354,7 +370,11 @@ export function rgbToHex(value: string): string | null {
 /**
  * Convert HSL to RGB values.
  */
-function hslToRgbValues(h: number, s: number, l: number): [number, number, number] {
+function hslToRgbValues(
+  h: number,
+  s: number,
+  l: number,
+): [number, number, number] {
   // Normalize values
   h = h / 360;
   s = s / 100;

@@ -69,8 +69,8 @@ function applyThemeToElement(element: HTMLElement, variant: ThemeVariant): void 
   const ionicFontOverrides = generateIonicFontOverrides(variant.typography);
 
   // Load any Google Fonts used by this theme (async, graceful fallback if offline)
-  const { heading, body, data } = variant.typography;
-  const uniqueFonts = [...new Set([heading, body, data])];
+  const { heading, body } = variant.typography;
+  const uniqueFonts = [...new Set([heading, body])];
   loadGoogleFonts(uniqueFonts);
 
   // Combine all properties
@@ -239,6 +239,26 @@ ${cssLinesImportant}
 .eb-custom-theme .ag-cell[col-id*="total"],
 .eb-custom-theme .ag-cell.ag-right-aligned-cell {
   font-family: var(--eb-theme-font-data) !important;
+}
+
+/* FullCalendar header overrides */
+.eb-custom-theme .fc-col-header-cell,
+.eb-custom-theme .fc-scrollgrid-section-header th,
+.eb-custom-theme th.fc-col-header-cell,
+html.eb-custom-theme .fc-col-header-cell {
+  background-color: ${cardColor} !important;
+}
+
+.eb-custom-theme .fc-popover-header,
+html.eb-custom-theme .fc-popover-header {
+  background-color: ${cardColor} !important;
+}
+
+.eb-custom-theme .fc-list-day,
+.eb-custom-theme .fc-list-day th,
+html.eb-custom-theme .fc-list-day,
+html.eb-custom-theme .fc-list-day th {
+  background-color: ${cardColor} !important;
 }
 `;
 

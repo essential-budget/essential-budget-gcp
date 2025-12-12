@@ -17,7 +17,7 @@ import {
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
-import { add } from 'ionicons/icons';
+import { add, cloudDownloadOutline, cloudUploadOutline } from 'ionicons/icons';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 type ThemeSegment = 'my' | 'templates' | 'community';
@@ -32,6 +32,8 @@ interface ThemesToolbarProps {
   onShowMethodSelector: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onBackup: () => void;
+  onRestore: () => void;
 }
 
 const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
@@ -43,12 +45,32 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onShowMethodSelector,
   onEdit,
   onDelete,
+  onBackup,
+  onRestore,
 }) => {
   return (
     <IonToolbar>
-      <IonButtons slot="start">
-        {loading && <IonSpinner name="crescent" />}
-        {segment === 'community' && (
+      {segment === 'my' && (
+        <IonButtons slot="start">
+          <IonButton
+            onClick={onBackup}
+            disabled={!selectedTheme}
+            title="Backup Theme"
+            aria-label="Backup Theme"
+          >
+            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+          </IonButton>
+          <IonButton
+            onClick={onRestore}
+            title="Restore Theme"
+            aria-label="Restore Theme"
+          >
+            <IonIcon slot="icon-only" icon={cloudUploadOutline} />
+          </IonButton>
+        </IonButtons>
+      )}
+      {segment === 'community' && (
+        <IonButtons slot="start">
           <IonSelect
             value={sortBy}
             onIonChange={(e) => onSortChange(e.detail.value)}
@@ -60,8 +82,13 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
             <IonSelectOption value="copies">Most Copied</IonSelectOption>
           </IonSelect>
-        )}
-      </IonButtons>
+        </IonButtons>
+      )}
+      {loading && (
+        <IonButtons slot="start">
+          <IonSpinner name="crescent" />
+        </IonButtons>
+      )}
       <IonButtons slot="end">
         {segment === 'my' && (
           <>

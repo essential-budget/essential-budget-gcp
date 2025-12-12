@@ -260,7 +260,9 @@ Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→Utensi
   "backupDate": "${currentDate}T00:00:00.000Z",
   "backupType": "complete",
   "budget": {"nm": "${budgetName}", "cur": "${currency}"},
-  "accounts": [{"nm": "${accountNames[0]}", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "${PLACEHOLDER_COLOR}"}],
+  "accounts": [{"nm": "${
+    accountNames[0]
+  }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "${PLACEHOLDER_COLOR}"}],
   "categories": [
     {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${PLACEHOLDER_COLOR}"},
     {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${PLACEHOLDER_COLOR}"},
@@ -548,21 +550,30 @@ Return ONLY valid JSON.`;
     americana: 'Red, white, and blue, stars and stripes, bold and patriotic',
     candyPink: 'Hot pink accents, glamorous, bold and fun with high energy',
     christmas: 'Festive red and green, candy cane stripes, warm and cheerful',
-    classic: 'Traditional look with warm colors, softer edges, and a timeless feel',
+    classic:
+      'Traditional look with warm colors, softer edges, and a timeless feel',
     easter: 'Soft pastels, spring greens, lavender and pink, light and fresh',
     fuchsia: 'Fuchsia and pastels, soft pinks, playful and whimsical aesthetic',
-    halloween: 'Orange and black, spooky purples, eerie greens, dark and mysterious',
+    halloween:
+      'Orange and black, spooky purples, eerie greens, dark and mysterious',
     mechanic: 'Industrial grays, oil black, metallic accents, rugged and tough',
-    minimal: 'Monochromatic or near-monochromatic, lots of whitespace, ultra-clean',
-    modern: 'Clean, minimal design with sharp edges, subtle shadows, and a professional color palette',
+    minimal:
+      'Monochromatic or near-monochromatic, lots of whitespace, ultra-clean',
+    modern:
+      'Clean, minimal design with sharp edges, subtle shadows, and a professional color palette',
     neon: 'Electric neon colors, glowing accents, dark backgrounds, retro 80s vibes',
-    newyears: 'Midnight black, champagne gold, silver sparkles, elegant and celebratory',
+    newyears:
+      'Midnight black, champagne gold, silver sparkles, elegant and celebratory',
     playful: 'Vibrant colors, rounded corners, and a fun, energetic appearance',
-    primary: 'Bold red, blue, and yellow, simple and striking, classic color theory',
-    professional: 'Corporate feel with muted colors, clean lines, and business-like aesthetics',
+    primary:
+      'Bold red, blue, and yellow, simple and striking, classic color theory',
+    professional:
+      'Corporate feel with muted colors, clean lines, and business-like aesthetics',
     rustic: 'Earthy browns and greens, natural wood tones, warm and organic',
-    thanksgiving: 'Harvest oranges, deep reds, golden yellows, warm autumn browns',
-    tropical: 'Turquoise waters, palm greens, beige sands, warm sunset hues, bright and breezy',
+    thanksgiving:
+      'Harvest oranges, deep reds, golden yellows, warm autumn browns',
+    tropical:
+      'Turquoise waters, palm greens, beige sands, warm sunset hues, bright and breezy',
     tuxedo: 'Black and white elegance, high contrast, sophisticated and formal',
     vibrant: 'Bold, saturated colors with high contrast and visual impact',
   };
@@ -621,10 +632,9 @@ GRID COLORS (for data tables):
 - col/colAlt: Alternating column backgrounds (optional, for complex tables)
 - rowBorder/colBorder: Optional borders between rows/columns
 
-TYPOGRAPHY (Three separate fonts for different UI elements):
+TYPOGRAPHY (Two font categories):
 - heading: Font for headers, card titles, page titles
-- body: Font for labels, descriptions, general UI text
-- data: Font for dollar amounts, grid values, numbers
+- body: Font for labels, descriptions, general UI text, AND data/numbers
 
 FONTS - System fonts or any Google Font:
 System fonts (always available):
@@ -644,7 +654,7 @@ You can use ANY font from Google Fonts. Choose fonts that complement the theme s
 FONT GUIDANCE:
 - Choose fonts that complement the theme style - be creative!
 - Decorative/display fonts are best for headings, not body text
-- For data (numbers), prefer system-ui or monospace for readability
+- Body font should be readable for both text and numbers
 - Mix fonts thoughtfully: different fonts for heading vs body adds character
 
 DESIGN RULES:
@@ -675,7 +685,10 @@ ${JSON.stringify(cleanedSchema, null, 2)}`;
    * Generate theme prompt with system context and JSON schema.
    * Use for user-provided AI (BYOAI) where system messages aren't available.
    */
-  static generateThemePromptWithContext(description: string, preset?: string): string {
+  static generateThemePromptWithContext(
+    description: string,
+    preset?: string,
+  ): string {
     const systemContext = this.getThemeGenerationSystemContext();
     const basePrompt = this.generateThemePrompt(description, preset);
     const jsonSchema = this.getThemeJsonSchema();

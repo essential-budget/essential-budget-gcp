@@ -125,5 +125,12 @@ export * from './utils/ColorContrastUtils';
 export * from './utils/ColorValidationUtils';
 export * from './utils/palette-color.utils';
 
+// Theme backup (re-export from theme.schema.ts)
+export {
+  ThemeBackupSchema,
+  type ThemeBackup,
+  validateThemeBackup,
+} from './schemas/budget-tracker/theme.schema';
+
 // Services
 export * from './services/PromptGenerationService';

@@ -113,13 +113,12 @@ interface ThemeColorsEditorProps {
 }
 
 // Font type for the selector
-type FontType = 'heading' | 'body' | 'data';
+type FontType = 'heading' | 'body';
 
 // Font type labels for display
 const FONT_TYPE_LABELS: Record<FontType, { label: string; description: string }> = {
   heading: { label: 'Heading Font', description: 'Titles, headers, card titles' },
-  body: { label: 'Body Font', description: 'Labels, descriptions, general text' },
-  data: { label: 'Data Font', description: 'Dollar amounts, numbers, grid values' },
+  body: { label: 'Body Font', description: 'Labels, descriptions, numbers, grid values' },
 };
 
 export function ThemeColorsEditor({
@@ -257,7 +256,6 @@ export function ThemeColorsEditor({
       <IonList className="font-section">
         {renderFontSelector('heading')}
         {renderFontSelector('body')}
-        {renderFontSelector('data')}
       </IonList>
 
       {/* Colors Section */}

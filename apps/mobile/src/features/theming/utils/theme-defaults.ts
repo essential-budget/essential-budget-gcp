@@ -80,8 +80,7 @@ export function getDefaultThemeData(): ThemeData {
     },
     typography: {
       heading: 'system-ui', // Display/heading font for titles
-      body: 'system-ui', // Body text font
-      data: 'system-ui', // Data/numeric font for dollar amounts
+      body: 'system-ui', // Body text font (also used for data/numbers)
     },
     spacing: {
       borderRadiusSmall: 4,

@@ -126,15 +126,17 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
 
 /**
  * Convert typography settings to CSS custom properties.
+ * Note: --eb-theme-font-data maps to body font for backward compatibility with existing CSS selectors.
  */
 function typographyToCss(typography: Typography): Record<string, string> {
+  const bodyFontStack = getFontFamilyStack(typography.body);
   return {
     // Individual font families
     [`${CSS_PREFIX}-font-heading`]: getFontFamilyStack(typography.heading),
-    [`${CSS_PREFIX}-font-body`]: getFontFamilyStack(typography.body),
-    [`${CSS_PREFIX}-font-data`]: getFontFamilyStack(typography.data),
+    [`${CSS_PREFIX}-font-body`]: bodyFontStack,
+    [`${CSS_PREFIX}-font-data`]: bodyFontStack, // Maps to body font (data font removed from schema)
     // Legacy single font variable (maps to body font for backwards compatibility)
-    [`${CSS_PREFIX}-font-family`]: getFontFamilyStack(typography.body),
+    [`${CSS_PREFIX}-font-family`]: bodyFontStack,
   };
 }
 

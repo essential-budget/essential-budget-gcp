@@ -73,21 +73,19 @@ const ColorPaletteSchema = z.object({
 export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
 
 // =====================================================
-// Typography Schema (Multiple Font Families)
+// Typography Schema (Font Families)
 // =====================================================
 
 /**
- * Typography supports three font categories for flexible theming:
+ * Typography supports two font categories for flexible theming:
  * - heading: Display/heading font for titles, headers, card titles (decorative fonts work well)
- * - body: Body text font for labels, descriptions, general content (readable fonts)
- * - data: Data/numeric font for dollar amounts, grid values, numbers (tabular-friendly)
+ * - body: Body text font for labels, descriptions, general content, AND data/numbers (readable fonts)
  *
- * All three are required. AI uses VALID_FONTS list when generating themes.
+ * Both are required. AI uses VALID_FONTS list when generating themes.
  */
 const TypographySchema = z.object({
   heading: z.string(), // Display/heading font
-  body: z.string(), // Body text font
-  data: z.string(), // Data/numeric font
+  body: z.string(), // Body text font (also used for data/numbers)
 });
 
 export type Typography = z.infer<typeof TypographySchema>;
@@ -314,8 +312,7 @@ const ColorPaletteRawSchema = z.object({
 
 const TypographyRawSchema = z.object({
   heading: z.string(), // Display/heading font
-  body: z.string(), // Body text font
-  data: z.string(), // Data/numeric font
+  body: z.string(), // Body text font (also used for data/numbers)
 });
 
 const GridColorsRawSchema = z.object({
@@ -365,3 +362,36 @@ export const FEATURE_AVAILABILITY = {
     publishThemes: true,
   },
 };
+
+// =====================================================
+// Theme Backup Schema (for export/import)
+// =====================================================
+
+export const ThemeBackupSchema = z.object({
+  backupDate: z.string(),
+  backupVersion: z.literal(1),
+  theme: ThemeBaseSchema,
+});
+
+export type ThemeBackup = z.infer<typeof ThemeBackupSchema>;
+
+/**
+ * Validate theme backup data
+ * @returns { success: true, data: ThemeBackup } or { success: false, errors: string[] }
+ */
+export function validateThemeBackup(data: unknown): {
+  success: boolean;
+  data?: ThemeBackup;
+  errors?: string[];
+} {
+  const result = ThemeBackupSchema.safeParse(data);
+  if (result.success) {
+    return { success: true, data: result.data };
+  }
+  return {
+    success: false,
+    errors: result.error.issues.map(
+      (e) => `${e.path.join('.')}: ${e.message}`
+    ),
+  };
+}

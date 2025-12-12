@@ -38,6 +38,8 @@ import { ThemeCard } from '../components/ThemeCard';
 import ThemesToolbar from '../components/ThemesToolbar';
 import ThemeMethodSelector, { type ThemeCreationMethod } from '../components/ThemeMethodSelector';
 import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
+import { ThemeBackupModal } from '../components/ThemeBackupModal';
+import { ThemeRestoreModal } from '../components/ThemeRestoreModal';
 import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import type { LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -66,6 +68,10 @@ const ThemesPage: React.FC = () => {
 
   // Method selector state
   const [showMethodSelector, setShowMethodSelector] = useState(false);
+
+  // Backup/restore modal state
+  const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showRestoreModal, setShowRestoreModal] = useState(false);
 
   // AI creation modal state
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
@@ -325,6 +331,21 @@ const ThemesPage: React.FC = () => {
     setEditingThemeId(theme.id);
   }, []);
 
+  // Backup/restore handlers
+  const handleBackup = useCallback(() => {
+    if (selectedTheme) {
+      setShowBackupModal(true);
+    }
+  }, [selectedTheme]);
+
+  const handleRestore = useCallback(() => {
+    setShowRestoreModal(true);
+  }, []);
+
+  const handleThemeRestored = useCallback(() => {
+    fetchThemes();
+  }, [fetchThemes]);
+
   // Delete handlers
   const handleDelete = useCallback(() => {
     if (selectedTheme) {
@@ -455,6 +476,8 @@ const ThemesPage: React.FC = () => {
           onShowMethodSelector={handleShowMethodSelector}
           onEdit={handleEdit}
           onDelete={handleDelete}
+          onBackup={handleBackup}
+          onRestore={handleRestore}
         />
 
         {/* Method Selector (shown when + is clicked) */}
@@ -651,6 +674,21 @@ const ThemesPage: React.FC = () => {
           theme={selectedTheme}
         />
       )}
+
+      {/* Backup Modal */}
+      <ThemeBackupModal
+        isOpen={showBackupModal}
+        onDismiss={() => setShowBackupModal(false)}
+        theme={selectedTheme}
+      />
+
+      {/* Restore Modal */}
+      <ThemeRestoreModal
+        isOpen={showRestoreModal}
+        onDismiss={() => setShowRestoreModal(false)}
+        existingThemes={themes || []}
+        onThemeRestored={handleThemeRestored}
+      />
     </>
   );
 };

@@ -199,8 +199,9 @@
 
     .fc-scrollgrid-section-header {
       .fc-col-header-cell {
-        background-color: var(--ion-color-light);
-        border-color: $medium-gray; // Match DataGrid border color
+        // Use theme surface-alt with fallback to card background
+        background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light))) !important;
+        border-color: $medium-gray !important; // Match DataGrid border color
         padding: 8px 4px;
 
         .fc-col-header-cell-cushion {
@@ -387,7 +388,8 @@
       z-index: 1000;
 
       .fc-popover-header {
-        background-color: var(--ion-color-light);
+        // Use theme surface-alt with fallback to card background
+        background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light)));
         color: var(--ion-text-color);
         padding: 12px;
         font-weight: 600;
@@ -435,7 +437,8 @@
       background-color: var(--ion-background-color);
 
       .fc-list-day {
-        background-color: var(--ion-color-light);
+        // Use theme surface-alt with fallback to card background
+        background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light)));
         border-color: $medium-gray;
 
         th {
@@ -585,7 +588,9 @@
 
       .fc-scrollgrid-section-header {
         .fc-col-header-cell {
-          border-color: $light-slate;
+          // Use theme surface-alt with fallback to card background
+          background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light))) !important;
+          border-color: $light-slate !important;
         }
       }
 
@@ -597,6 +602,8 @@
         border-color: $light-slate;
 
         .fc-popover-header {
+          // Use theme surface-alt with fallback to card background
+          background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light)));
           border-bottom-color: $light-slate;
         }
       }
@@ -641,12 +648,13 @@
         }
 
         .fc-list-day {
+          // Use theme surface-alt with fallback to card background
           background-color: var(
-            --ion-color-light
-          ) !important; // Use same as other views
+            --eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light))
+          ) !important;
 
           th {
-            background-color: var(--ion-color-light) !important;
+            background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light))) !important;
             border-color: var(--ion-border-color) !important;
           }
 
