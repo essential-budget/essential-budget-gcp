@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { nameSchema, descriptionSchema } from '../validation-helpers';
+import { isValidHtmlColor } from '../../utils/ColorValidationUtils';
 
 /**
  * Theme Schema - AI Theme Generation Feature
@@ -14,59 +15,59 @@ import { nameSchema, descriptionSchema } from '../validation-helpers';
 // Color Palette Schema
 // =====================================================
 
-// Supports 6-digit (#RRGGBB) or 8-digit with alpha (#RRGGBBAA)
-const HexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/, 'Must be valid hex color');
+// Supports hex colors (#RGB, #RRGGBB, #RRGGBBAA) and CSS named colors (transparent, white, etc.)
+const HtmlColorSchema = z.string().refine(isValidHtmlColor, 'Must be valid hex color or CSS color name');
 
 const ColorPaletteSchema = z.object({
   // Primary colors
-  primary: HexColorSchema,
-  primaryContrast: HexColorSchema,
-  primaryShade: HexColorSchema,
-  primaryTint: HexColorSchema,
+  primary: HtmlColorSchema,
+  primaryContrast: HtmlColorSchema,
+  primaryShade: HtmlColorSchema,
+  primaryTint: HtmlColorSchema,
 
   // Secondary colors
-  secondary: HexColorSchema,
-  secondaryContrast: HexColorSchema,
+  secondary: HtmlColorSchema,
+  secondaryContrast: HtmlColorSchema,
 
   // Tertiary colors
-  tertiary: HexColorSchema,
-  tertiaryContrast: HexColorSchema,
+  tertiary: HtmlColorSchema,
+  tertiaryContrast: HtmlColorSchema,
 
   // Semantic colors
-  success: HexColorSchema,
-  successContrast: HexColorSchema,
-  warning: HexColorSchema,
-  warningContrast: HexColorSchema,
-  danger: HexColorSchema,
-  dangerContrast: HexColorSchema,
-  info: HexColorSchema,
-  infoContrast: HexColorSchema,
+  success: HtmlColorSchema,
+  successContrast: HtmlColorSchema,
+  warning: HtmlColorSchema,
+  warningContrast: HtmlColorSchema,
+  danger: HtmlColorSchema,
+  dangerContrast: HtmlColorSchema,
+  info: HtmlColorSchema,
+  infoContrast: HtmlColorSchema,
 
   // Background colors
-  background: HexColorSchema,
-  backgroundAlt: HexColorSchema,
-  surface: HexColorSchema,
-  surfaceAlt: HexColorSchema,
+  background: HtmlColorSchema,
+  backgroundAlt: HtmlColorSchema,
+  surface: HtmlColorSchema,
+  surfaceAlt: HtmlColorSchema,
 
   // Text colors
-  text: HexColorSchema,
-  textSecondary: HexColorSchema,
-  textMuted: HexColorSchema,
-  textInverse: HexColorSchema,
+  text: HtmlColorSchema,
+  textSecondary: HtmlColorSchema,
+  textMuted: HtmlColorSchema,
+  textInverse: HtmlColorSchema,
 
   // Border colors
-  border: HexColorSchema,
-  borderLight: HexColorSchema,
-  borderFocus: HexColorSchema,
+  border: HtmlColorSchema,
+  borderLight: HtmlColorSchema,
+  borderFocus: HtmlColorSchema,
 
   // Palette colors (8-12) for categories, accounts, and charts
   // Used for: Expense/Transfer categories by index, Accounts by index, Chart segments
   // Should NOT contain green shades (reserved for income)
-  palette: z.array(HexColorSchema).min(8).max(12).optional(),
+  palette: z.array(HtmlColorSchema).min(8).max(12).optional(),
 
   // Income color - used for all Income categories
   // Default: green (#10b981), AI can override for special themes (e.g., grayscale)
-  income: HexColorSchema.optional(),
+  income: HtmlColorSchema.optional(),
 });
 
 export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
@@ -87,13 +88,13 @@ export type Typography = z.infer<typeof TypographySchema>;
 
 const GridColorsSchema = z.object({
   // Row colors
-  row: HexColorSchema.optional(), // Default row background color
-  rowAlt: HexColorSchema, // Alternating row background color
-  rowBorder: HexColorSchema.optional(), // Row border color (horizontal lines between rows)
+  row: HtmlColorSchema.optional(), // Default row background color
+  rowAlt: HtmlColorSchema, // Alternating row background color
+  rowBorder: HtmlColorSchema.optional(), // Row border color (horizontal lines between rows)
   // Column colors
-  col: HexColorSchema.optional(), // Default column background color
-  colAlt: HexColorSchema, // Alternating column background color
-  colBorder: HexColorSchema.optional(), // Column border color (vertical lines between columns)
+  col: HtmlColorSchema.optional(), // Default column background color
+  colAlt: HtmlColorSchema, // Alternating column background color
+  colBorder: HtmlColorSchema.optional(), // Column border color (vertical lines between columns)
   // Note: rowHover and rowSelected are auto-derived in CSS using color-mix()
 });
 

@@ -170,7 +170,8 @@ export const getColumns = (
         accountId: total.id,
         onAccountDoubleClick,
       },
-      width: 120,
+      width: 140,
+      minWidth: 120,
       align: 'right' as const,
     valueFormatter: (params: any) => {
       // Hide the running balance if this is not the account associated with the event

@@ -9,7 +9,12 @@
 import { z } from 'zod';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import { ThemeDataSchema, ThemeDataRawSchema, type ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
-import { PromptGenerationService } from '@my-eb-app/shared';
+import {
+  PromptGenerationService,
+  CSS_NAMED_COLORS,
+  isCssNamedColor,
+  normalizeHexColor,
+} from '@my-eb-app/shared';
 import type { AIMessage } from '../lib/ai-providers';
 import type { RepositoryOptions } from '../repositories/base.repository';
 
@@ -38,49 +43,40 @@ function removeNullValues(obj: unknown): unknown {
 }
 
 /**
- * Normalizes a hex color string to valid #RRGGBB or #RRGGBBAA format.
- * Handles common AI generation issues:
- * - 3-digit hex (#RGB) -> expands to 6 digits
- * - 4-digit hex (#RGBA) -> expands to 8 digits
- * - Missing # prefix -> adds it
- * - Trailing characters (semicolons, etc.) -> removes them
- * Returns null if the value cannot be normalized to a valid hex color.
+ * Normalizes a color value for storage.
+ * - CSS named colors are kept as-is (they're valid)
+ * - Hex colors are normalized (expanded, uppercased)
+ * - Invalid colors return null
  */
-function normalizeHexColor(value: unknown): string | null {
+function normalizeColorValue(value: unknown): string | null {
   if (typeof value !== 'string') return null;
 
-  let hex = value.trim();
+  const trimmed = value.trim().toLowerCase();
 
-  // Add # if missing
-  if (!hex.startsWith('#')) {
-    hex = '#' + hex;
+  // CSS named colors are valid - keep as-is (but lowercase for consistency)
+  if (isCssNamedColor(trimmed)) {
+    return trimmed;
   }
 
-  // Remove any trailing characters after valid hex (sometimes AI adds semicolons, etc.)
-  const match = hex.match(/^#([0-9A-Fa-f]+)/);
-  if (!match) return null;
-
-  let digits = match[1];
-
-  // Handle 3-digit hex (#RGB -> #RRGGBB)
-  if (digits.length === 3) {
-    digits = digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2];
-  }
-
-  // Handle 4-digit hex (#RGBA -> #RRGGBBAA)
-  if (digits.length === 4) {
-    digits = digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2] + digits[3] + digits[3];
-  }
-
-  // Must be 6 or 8 digits
-  if (digits.length !== 6 && digits.length !== 8) return null;
-
-  return '#' + digits.toUpperCase();
+  // Try to normalize as hex color
+  return normalizeHexColor(value);
 }
 
 /**
- * Recursively normalizes hex color values in a theme object.
- * Applies normalizeHexColor to string values that look like colors.
+ * Checks if a string value might be a color (hex, CSS name, or looks like hex digits).
+ */
+function isLikelyColorValue(value: string): boolean {
+  const trimmed = value.trim().toLowerCase();
+  return (
+    trimmed.includes('#') ||
+    /^[0-9A-Fa-f]{3,8}$/.test(trimmed) ||
+    CSS_NAMED_COLORS[trimmed] !== undefined
+  );
+}
+
+/**
+ * Recursively normalizes color values in a theme object.
+ * Applies normalizeColorValue to string values that look like colors.
  */
 function normalizeThemeColors(obj: unknown): unknown {
   if (obj === null || obj === undefined) {
@@ -96,13 +92,11 @@ function normalizeThemeColors(obj: unknown): unknown {
   if (typeof obj === 'object') {
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(obj)) {
-      // Check if this is likely a color field
-      const isColorField =
-        typeof value === 'string' &&
-        (value.includes('#') || /^[0-9A-Fa-f]{3,8}$/.test(value.trim()));
+      // Check if this is likely a color field (hex, CSS name, or raw hex digits)
+      const isColorField = typeof value === 'string' && isLikelyColorValue(value);
 
       if (isColorField) {
-        const normalized = normalizeHexColor(value);
+        const normalized = normalizeColorValue(value);
         result[key] = normalized ?? value; // Keep original if normalization fails
       } else if (typeof value === 'object') {
         result[key] = normalizeThemeColors(value);
@@ -115,7 +109,7 @@ function normalizeThemeColors(obj: unknown): unknown {
 
   // For strings in arrays (like palette items), try to normalize
   if (typeof obj === 'string') {
-    const normalized = normalizeHexColor(obj);
+    const normalized = normalizeColorValue(obj);
     return normalized ?? obj;
   }
 

@@ -625,7 +625,7 @@ TYPOGRAPHY:
 - font: Web-safe font family name (e.g., "system-ui", "Inter", "Roboto", "Georgia")
 
 DESIGN RULES:
-- All colors must be valid hex format: #RRGGBB or #RRGGBBAA (with alpha)
+- Colors can be hex (#RRGGBB, #RRGGBBAA) or CSS color names (transparent, white, coral, etc.)
 - Use alpha channel sparingly - mainly for subtle overlays or transparency effects
 - Contrast colors (e.g., primaryContrast) must be readable on their base color
 - Dark mode: Use tinted backgrounds (not pure #000000) to match theme mood

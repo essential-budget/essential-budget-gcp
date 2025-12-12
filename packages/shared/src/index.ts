@@ -122,6 +122,7 @@ export * from './utils/ItemEventCalculator';
 export * from './utils/JsonUtils';
 export * from './utils/theme-css.utils';
 export * from './utils/ColorContrastUtils';
+export * from './utils/ColorValidationUtils';
 export * from './utils/palette-color.utils';
 
 // Services

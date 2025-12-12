@@ -13,6 +13,7 @@ import { create, time, copy } from 'ionicons/icons';
 import { useHistory } from 'react-router';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { ROUTES } from '@/core/features/app/Routes';
+import '@/core/components/MethodSelector/MethodSelector.scss';
 
 export type ThemeCreationMethod = 'manual' | 'byoai' | 'integrated-ai';
 
@@ -87,7 +88,7 @@ const ThemeMethodSelector: React.FC<ThemeMethodSelectorProps> = ({
   };
 
   return (
-    <div className={`budget-method-selector ${className}`}>
+    <div className={`method-selector ${className}`}>
       <div className="method-cards-container">
         {methods.map((method) => (
           <div
