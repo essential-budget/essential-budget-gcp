@@ -2,50 +2,56 @@
  * ThemesPage - Manage user themes
  *
  * Features:
- * - List user's themes, templates, and community themes
+ * - List user's themes and community themes
  * - Create new themes (manual or AI-assisted)
  * - Edit existing themes
- * - Copy community/template themes
+ * - Copy community themes
  * - Visual theme cards for community browsing
  */
 
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   IonContent,
-  IonSegment,
-  IonSegmentButton,
-  IonLabel,
-  IonToolbar,
+  IonFooter,
+  IonTabBar,
+  IonTabButton,
   IonButton,
   IonIcon,
+  IonLabel,
   IonList,
   IonItem,
   IonCheckbox,
   useIonToast,
 } from '@ionic/react';
-import { refreshOutline, close } from 'ionicons/icons';
+import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
-import { DataGrid, DataGridColumn } from '@/core/components/DataGrid/DataGrid';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useSearch } from '@/core/hooks/useSearch';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
+import { dataSyncSSE, type DataChangeEvent } from '@/services/DataSyncSSEService';
 import { ThemeEditModal } from '../components/ThemeEditModal';
 import { AIThemeCreationModal } from '../components/AIThemeCreationModal';
-import { ThemeCard } from '../components/ThemeCard';
 import ThemesToolbar from '../components/ThemesToolbar';
+import ThemesGrid from '../components/ThemesGrid';
 import ThemeMethodSelector, { type ThemeCreationMethod } from '../components/ThemeMethodSelector';
 import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
 import { ThemeBackupModal } from '../components/ThemeBackupModal';
 import { ThemeRestoreModal } from '../components/ThemeRestoreModal';
+import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
+import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
 import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import type { LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
-import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import UsageWarningModal, { type UsageData } from '@/core/components/UsageWarningModal';
+import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import type { ThemeListItem, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import './ThemesPage.scss';
 
-type ThemeSegment = 'my' | 'templates' | 'community';
+type ThemeSegment = 'my' | 'community';
 
 type SortOption = 'popular' | 'copies' | 'likes' | 'recent';
 
@@ -54,9 +60,12 @@ const ThemesPage: React.FC = () => {
   const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
   const [presentToast] = useIonToast();
+  const { user } = useAuth();
+  const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
   // State
   const [segment, setSegment] = useState<ThemeSegment>('my');
+  const [username, setUsername] = useState<string | null>(null);
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +73,6 @@ const ThemesPage: React.FC = () => {
   const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
-  const [likedThemes, setLikedThemes] = useState<Set<string>>(new Set());
 
   // Method selector state
   const [showMethodSelector, setShowMethodSelector] = useState(false);
@@ -72,6 +80,17 @@ const ThemesPage: React.FC = () => {
   // Backup/restore modal state
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
+
+  // Usage warning modal state
+  const [showUsageWarning, setShowUsageWarning] = useState(false);
+  const [usageData, setUsageData] = useState<UsageData | null>(null);
+  const [checkingUsage, setCheckingUsage] = useState(false);
+
+  // Revoke modal state
+  const [showRevokeModal, setShowRevokeModal] = useState(false);
+
+  // Publish modal state
+  const [showPublishModal, setShowPublishModal] = useState(false);
 
   // AI creation modal state
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
@@ -101,12 +120,8 @@ const ThemesPage: React.FC = () => {
       switch (segment) {
         case 'my': {
           const myResponse = await themeApi.list();
-          result = myResponse.themes;
-          break;
-        }
-        case 'templates': {
-          const templateResponse = await themeApi.templates();
-          result = templateResponse.templates;
+          // Filter out published themes - they only appear in Community tab
+          result = myResponse.themes.filter((theme) => !theme.pub);
           break;
         }
         case 'community': {
@@ -133,44 +148,111 @@ const ThemesPage: React.FC = () => {
     fetchThemes();
   }, [fetchThemes]);
 
+  // Fetch username for publish modal
+  useEffect(() => {
+    const fetchUsername = async () => {
+      if (user) {
+        try {
+          await userRepository.setUser(user);
+          const un = await userRepository.getUsername();
+          setUsername(un);
+        } catch (err) {
+          console.error('Error fetching username:', err);
+        }
+      }
+    };
+    fetchUsername();
+  }, [user, userRepository]);
+
+  // Subscribe to SSE theme events for real-time sync
+  // Use refs to access current state in SSE handler without causing re-subscriptions
+  const themesRef = useRef(themes);
+  const selectedThemeRef = useRef(selectedTheme);
+  const segmentRef = useRef(segment);
+  useEffect(() => {
+    themesRef.current = themes;
+    selectedThemeRef.current = selectedTheme;
+    segmentRef.current = segment;
+  }, [themes, selectedTheme, segment]);
+
+  useEffect(() => {
+    const handleThemeEvent = (event: DataChangeEvent) => {
+      // Only handle theme events when on "my" tab (user's themes)
+      if (segmentRef.current !== 'my') return;
+
+      const themeEvent = event as DataChangeEvent & { entityId: string; data: ThemeListItem | null };
+
+      switch (event.operation) {
+        case 'created':
+          // Add new theme to list if not already present
+          if (themeEvent.data) {
+            setThemes((prev) => {
+              if (!prev) return [themeEvent.data!];
+              // Check if already exists (optimistic update already added it)
+              if (prev.some((t) => t.id === themeEvent.entityId)) return prev;
+              return [themeEvent.data!, ...prev];
+            });
+          }
+          break;
+
+        case 'updated':
+          // Update theme in list
+          if (themeEvent.data) {
+            setThemes((prev) =>
+              prev?.map((theme) =>
+                theme.id === themeEvent.entityId ? themeEvent.data! : theme,
+              ) ?? null,
+            );
+            // Update selected theme if it was updated
+            if (selectedThemeRef.current?.id === themeEvent.entityId) {
+              setSelectedTheme(themeEvent.data);
+            }
+          }
+          break;
+
+        case 'deleted':
+          // Remove theme from list
+          setThemes((prev) =>
+            prev?.filter((theme) => theme.id !== themeEvent.entityId) ?? null,
+          );
+          // Clear selection if deleted theme was selected
+          if (selectedThemeRef.current?.id === themeEvent.entityId) {
+            setSelectedTheme(null);
+          }
+          break;
+      }
+    };
+
+    // Subscribe to theme events
+    const unsubscribe = dataSyncSSE.subscribe('theme', handleThemeEvent);
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
   // Search functionality
   const { searchQuery, handleSearch, itemsToDisplay, filteredCount } = useSearch({
     items: themes || [],
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
 
-  // Segment control for AppHeader
-  const segmentControl = useMemo(
-    () => (
-      <IonToolbar>
-        <IonSegment
-          value={segment}
-          onIonChange={(e) => setSegment(e.detail.value as ThemeSegment)}
-        >
-          <IonSegmentButton value="my">
-            <IonLabel>My Themes</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="templates">
-            <IonLabel>Templates</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="community">
-            <IonLabel>Community</IonLabel>
-          </IonSegmentButton>
-        </IonSegment>
-      </IonToolbar>
-    ),
-    [segment],
-  );
+  // Handle segment change
+  const handleSegmentChange = useCallback((newSegment: ThemeSegment) => {
+    setSegment(newSegment);
+    setLoading(true);
+  }, []);
 
-  // Configure AppHeader with search and segment control
+  // Configure AppHeader with search and feature name
   useEffect(() => {
     setConfig({
+      featureName: selectedTheme ? 'Theme' : 'Themes',
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
-      additionalToolbar: segmentControl,
+      contextName: selectedTheme?.nm,
     });
-  }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig]);
+  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedTheme]);
 
   // Clear config on unmount
   useEffect(() => {
@@ -179,39 +261,12 @@ const ThemesPage: React.FC = () => {
     };
   }, [setConfig]);
 
-  // Grid columns
-  const columns: DataGridColumn[] = useMemo(
-    () => [
-      {
-        key: 'nm',
-        field: 'nm',
-        headerName: 'Name',
-        flex: 2,
-      },
-      {
-        key: 'desc',
-        field: 'desc',
-        headerName: 'Description',
-        flex: 2,
-      },
-      {
-        key: 'ai',
-        field: 'ai',
-        headerName: 'AI',
-        width: 60,
-        cellRenderer: 'AICellRenderer',
-      },
-    ],
-    [],
-  );
-
   // Handlers
-  const handleRowClick = useCallback((row: Record<string, unknown> | null) => {
-    setSelectedTheme(row as ThemeListItem | null);
+  const handleRowClick = useCallback((theme: ThemeListItem | null) => {
+    setSelectedTheme(theme);
   }, []);
 
-  const handleRowDoubleClick = useCallback((row: Record<string, unknown>) => {
-    const theme = row as ThemeListItem;
+  const handleRowDoubleClick = useCallback((theme: ThemeListItem) => {
     setEditingThemeId(theme.id);
   }, []);
 
@@ -247,13 +302,90 @@ const ThemesPage: React.FC = () => {
 
   const handleEditModalClose = useCallback(() => {
     setEditingThemeId(null);
-    fetchThemes();
-  }, [fetchThemes]);
+  }, []);
 
   const handleManualModalClose = useCallback(() => {
     setIsManualModalOpen(false);
-    fetchThemes();
-  }, [fetchThemes]);
+  }, []);
+
+  // Handle save with optimistic update and rollback on error
+  const handleSave = useCallback(async (data: { nm: string; desc?: string; data: ThemeData }) => {
+    const currentThemeId = editingThemeId;
+    const wasManualModal = isManualModalOpen;
+
+    // Clear modal state
+    setEditingThemeId(null);
+    setIsManualModalOpen(false);
+
+    if (wasManualModal || !currentThemeId) {
+      // Creating new theme - add to list on success
+      try {
+        const result = await themeApi.create({
+          nm: data.nm,
+          desc: data.desc,
+          data: data.data,
+          ai: false,
+        });
+        // Add new theme to list
+        const newThemeListItem: ThemeListItem = {
+          id: result.theme.id,
+          nm: result.theme.nm,
+          desc: result.theme.desc,
+          ai: result.theme.ai,
+          pub: result.theme.pub,
+          cpCnt: result.theme.cpCnt,
+          likeCnt: result.theme.likeCnt,
+          ver: result.theme.ver,
+          upd: result.theme.upd,
+        };
+        setThemes((prev) => prev ? [newThemeListItem, ...prev] : [newThemeListItem]);
+      } catch (error) {
+        console.error('Error creating theme:', error);
+        presentToast({
+          message: 'Failed to create theme',
+          duration: 3000,
+          color: 'danger',
+        });
+      }
+    } else {
+      // Updating existing - optimistic update with rollback
+      const previousThemes = themes;
+      const previousSelected = selectedTheme;
+
+      // Optimistic update
+      setThemes((prev) =>
+        prev?.map((theme) =>
+          theme.id === currentThemeId
+            ? { ...theme, nm: data.nm, desc: data.desc }
+            : theme,
+        ) ?? null,
+      );
+      setSelectedTheme((prev) =>
+        prev?.id === currentThemeId
+          ? { ...prev, nm: data.nm, desc: data.desc }
+          : prev,
+      );
+
+      try {
+        await themeApi.update(currentThemeId, {
+          nm: data.nm,
+          desc: data.desc,
+          data: data.data,
+        });
+        // Success - SSE will confirm (no action needed here)
+      } catch (error) {
+        console.error('Error updating theme:', error);
+        // Revert optimistic update
+        setThemes(previousThemes);
+        setSelectedTheme(previousSelected);
+        presentToast({
+          message: 'Failed to update theme',
+          duration: 3000,
+          color: 'danger',
+        });
+      }
+    }
+  }, [editingThemeId, isManualModalOpen, themes, selectedTheme, themeApi, fetchThemes, presentToast]);
 
   const handleAIModalClose = useCallback(() => {
     setIsAIModalOpen(false);
@@ -273,64 +405,6 @@ const ThemesPage: React.FC = () => {
     fetchThemes();
   }, [fetchThemes]);
 
-  // Copy a community theme
-  const handleCopyTheme = useCallback(
-    async (themeId: string) => {
-      try {
-        await themeApi.copy(themeId);
-        presentToast({
-          message: 'Theme copied to your collection',
-          duration: 2000,
-          color: 'success',
-        });
-        // Refresh if on my themes tab
-        if (segment === 'my') {
-          fetchThemes();
-        }
-      } catch (err) {
-        console.error('Error copying theme:', err);
-        presentToast({
-          message: 'Failed to copy theme',
-          duration: 2000,
-          color: 'danger',
-        });
-      }
-    },
-    [themeApi, presentToast, segment, fetchThemes],
-  );
-
-  // Like/unlike a theme
-  const handleLikeTheme = useCallback(
-    async (themeId: string, shouldLike: boolean) => {
-      try {
-        if (shouldLike) {
-          await themeApi.toggleLike(themeId);
-          setLikedThemes((prev) => new Set([...prev, themeId]));
-        } else {
-          await themeApi.toggleLike(themeId);
-          setLikedThemes((prev) => {
-            const next = new Set(prev);
-            next.delete(themeId);
-            return next;
-          });
-        }
-      } catch (err) {
-        console.error('Error toggling like:', err);
-        presentToast({
-          message: 'Failed to update like',
-          duration: 2000,
-          color: 'danger',
-        });
-      }
-    },
-    [themeApi, presentToast],
-  );
-
-  // Handle card click - open for editing/viewing
-  const handleCardClick = useCallback((theme: ThemeListItem) => {
-    setEditingThemeId(theme.id);
-  }, []);
-
   // Backup/restore handlers
   const handleBackup = useCallback(() => {
     if (selectedTheme) {
@@ -347,11 +421,29 @@ const ThemesPage: React.FC = () => {
   }, [fetchThemes]);
 
   // Delete handlers
-  const handleDelete = useCallback(() => {
-    if (selectedTheme) {
+  const handleDelete = useCallback(async () => {
+    if (!selectedTheme) return;
+
+    // Check usage before showing delete dialog
+    setCheckingUsage(true);
+    try {
+      const usage = await themeApi.getUsage(selectedTheme.id);
+      if (usage.totalBudgets > 0) {
+        // Theme is in use - show usage warning modal
+        setUsageData(usage);
+        setShowUsageWarning(true);
+      } else {
+        // Theme is not in use - show regular delete dialog
+        setIsDeleteDialogOpen(true);
+      }
+    } catch (err) {
+      console.error('Error checking theme usage:', err);
+      // Fall back to regular delete dialog on error
       setIsDeleteDialogOpen(true);
+    } finally {
+      setCheckingUsage(false);
     }
-  }, [selectedTheme]);
+  }, [selectedTheme, themeApi]);
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!selectedTheme) return;
@@ -380,9 +472,88 @@ const ThemesPage: React.FC = () => {
     }
   }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
 
+  const handleForceDelete = useCallback(async () => {
+    if (!selectedTheme) return;
+
+    await themeApi.deleteForce(selectedTheme.id);
+    setShowUsageWarning(false);
+    setUsageData(null);
+    setSelectedTheme(null);
+    presentToast({
+      message: 'Theme deleted successfully',
+      duration: 2000,
+      color: 'success',
+    });
+    // Refresh themes list
+    fetchThemes();
+    // Refresh budgets to clear theme_id
+    await budgetTrackerService.loadBudgets();
+  }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
+
   const handleDeleteCancel = useCallback(() => {
     setIsDeleteDialogOpen(false);
   }, []);
+
+  const handleUsageWarningDismiss = useCallback(() => {
+    setShowUsageWarning(false);
+    setUsageData(null);
+  }, []);
+
+  // Backup handler for usage warning modal
+  const handleBackupFromUsageWarning = useCallback(async () => {
+    if (!selectedTheme) return;
+    // Fetch full theme data
+    const response = await themeApi.get(selectedTheme.id);
+    const fullTheme = response.theme;
+    // Create backup
+    const backupService = new ThemeBackupRestoreService();
+    await backupService.createBackup(fullTheme);
+    presentToast({
+      message: `Theme "${selectedTheme.nm}" backup created`,
+      duration: 2000,
+      color: 'success',
+    });
+  }, [selectedTheme, themeApi, presentToast]);
+
+  // Revoke handlers
+  const handleRevoke = useCallback(() => {
+    if (selectedTheme && !selectedTheme.revoked) {
+      setShowRevokeModal(true);
+    }
+  }, [selectedTheme]);
+
+  const handleRevokeConfirm = useCallback(async () => {
+    if (!selectedTheme) return;
+    await themeApi.revoke(selectedTheme.id);
+    presentToast({
+      message: 'Theme permissions revoked',
+      duration: 2000,
+      color: 'success',
+    });
+    fetchThemes();
+  }, [selectedTheme, themeApi, presentToast, fetchThemes]);
+
+  // Publish handler - shows modal (publishing is one-way only)
+  const handlePublish = useCallback(() => {
+    if (!selectedTheme || selectedTheme.pub) return;
+    setShowPublishModal(true);
+  }, [selectedTheme]);
+
+  // Handle publish confirmation from modal - publishes AND revokes permissions
+  const handlePublishConfirm = useCallback(async () => {
+    if (!selectedTheme) return;
+    // Publish the theme
+    await themeApi.setPublished(selectedTheme.id, true);
+    // Revoke permissions to make it permanently read-only
+    await themeApi.revoke(selectedTheme.id);
+    await fetchThemes();
+    setSelectedTheme(null);
+    presentToast({
+      message: 'Theme published to community',
+      color: 'success',
+      duration: 2000,
+    });
+  }, [selectedTheme, themeApi, fetchThemes, presentToast]);
 
   // Success modal handlers
   const handleToggleBudget = useCallback((budgetId: string, checked: boolean) => {
@@ -447,18 +618,33 @@ const ThemesPage: React.FC = () => {
   // Error state
   if (error) {
     return (
-      <IonContent>
-        <EmptyListMessage
-          listName="Themes"
-          description={error}
-        />
-        <div className="ion-padding ion-text-center">
-          <IonButton onClick={fetchThemes}>
-            <IonIcon slot="start" icon={refreshOutline} />
-            Retry
-          </IonButton>
-        </div>
-      </IonContent>
+      <>
+        <IonContent>
+          <EmptyListMessage
+            listName="Themes"
+            description={error}
+            showToolbarTip={false}
+          />
+          <div className="ion-padding ion-text-center">
+            <IonButton onClick={fetchThemes}>
+              <IonIcon slot="start" icon={refreshOutline} />
+              Retry
+            </IonButton>
+          </div>
+        </IonContent>
+        <IonFooter>
+          <IonTabBar slot="bottom" selectedTab={segment}>
+            <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+              <IonIcon icon={personOutline} />
+              <IonLabel>My Themes</IonLabel>
+            </IonTabButton>
+            <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+              <IonIcon icon={peopleOutline} />
+              <IonLabel>Community</IonLabel>
+            </IonTabButton>
+          </IonTabBar>
+        </IonFooter>
+      </>
     );
   }
 
@@ -470,7 +656,7 @@ const ThemesPage: React.FC = () => {
         <ThemesToolbar
           segment={segment}
           sortBy={sortBy}
-          loading={loading}
+          itemCount={itemsToDisplay.length}
           selectedTheme={selectedTheme}
           onSortChange={setSortBy}
           onShowMethodSelector={handleShowMethodSelector}
@@ -478,6 +664,8 @@ const ThemesPage: React.FC = () => {
           onDelete={handleDelete}
           onBackup={handleBackup}
           onRestore={handleRestore}
+          onPublish={handlePublish}
+          onRevoke={handleRevoke}
         />
 
         {/* Method Selector (shown when + is clicked) */}
@@ -511,6 +699,11 @@ const ThemesPage: React.FC = () => {
               showTimeEstimates={true}
             />
           </div>
+        ) : loading ? (
+          /* Loading state */
+          <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+            <DelayedSpinner delay={300} />
+          </div>
         ) : itemsToDisplay.length === 0 ? (
           /* Empty state */
           searchQuery.trim() ? (
@@ -519,57 +712,38 @@ const ThemesPage: React.FC = () => {
               description="No themes match your search query."
             />
           ) : segment === 'my' ? (
-            /* Show method selector when no themes exist */
-            <div className="theme-creation-options">
-              <div className="page-header ion-padding">
-                <h1>Create Your First Theme</h1>
-                <p>Choose how you'd like to get started:</p>
-              </div>
-              <ThemeMethodSelector
-                onMethodSelected={handleMethodSelected}
-                showTimeEstimates={true}
-              />
-            </div>
+            <EmptyListMessage listName="Themes" description="" />
           ) : (
             <EmptyListMessage
               listName="Themes"
-              description={
-                segment === 'templates'
-                  ? 'No templates available yet.'
-                  : 'No community themes found. Be the first to publish a theme!'
-              }
+              description="No community themes found. Be the first to publish a theme!"
             />
           )
-        ) : segment === 'community' || segment === 'templates' ? (
-          // Use visual cards for community and templates
-          <div className="theme-cards-grid" style={{ flex: 1, overflow: 'auto' }}>
-            {itemsToDisplay.map((theme) => (
-              <ThemeCard
-                key={theme.id}
-                theme={theme}
-                isOwner={false}
-                isLiked={likedThemes.has(theme.id)}
-                onCopy={handleCopyTheme}
-                onLike={handleLikeTheme}
-                onClick={handleCardClick}
-              />
-            ))}
-          </div>
         ) : (
-          // Use data grid for user's own themes
           <div className="grid-container" style={{ flex: 1, overflow: 'hidden' }}>
-            <DataGrid
-              columns={columns}
-              rows={itemsToDisplay}
-              selectedRow={selectedTheme}
+            <ThemesGrid
+              themes={itemsToDisplay}
+              selectedTheme={selectedTheme}
+              segment={segment}
               onRowClick={handleRowClick}
               onRowDoubleClick={handleRowDoubleClick}
-              disableDragging
-              gridId="themes-grid"
             />
           </div>
         )}
       </IonContent>
+
+      <IonFooter>
+        <IonTabBar slot="bottom" selectedTab={segment}>
+          <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+            <IonIcon icon={personOutline} />
+            <IonLabel>My Themes</IonLabel>
+          </IonTabButton>
+          <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+            <IonIcon icon={peopleOutline} />
+            <IonLabel>Community</IonLabel>
+          </IonTabButton>
+        </IonTabBar>
+      </IonFooter>
 
       {/* Manual Edit Modal (for editing existing themes or manual creation) */}
       {editingThemeId && (
@@ -578,6 +752,7 @@ const ThemesPage: React.FC = () => {
           themeId={editingThemeId}
           isOwner={isOwner}
           onClose={handleEditModalClose}
+          onSave={handleSave}
         />
       )}
 
@@ -588,6 +763,7 @@ const ThemesPage: React.FC = () => {
           themeId={null}
           isOwner={true}
           onClose={handleManualModalClose}
+          onSave={handleSave}
         />
       )}
 
@@ -689,6 +865,62 @@ const ThemesPage: React.FC = () => {
         existingThemes={themes || []}
         onThemeRestored={handleThemeRestored}
       />
+
+      {/* Usage Warning Modal */}
+      {selectedTheme && usageData && (
+        <UsageWarningModal
+          isOpen={showUsageWarning}
+          onDismiss={handleUsageWarningDismiss}
+          resourceType="theme"
+          resourceName={selectedTheme.nm}
+          usage={usageData}
+          onBackup={handleBackupFromUsageWarning}
+          onForceDelete={handleForceDelete}
+        />
+      )}
+
+      {/* Revoke Confirmation Modal */}
+      {selectedTheme && (
+        <RevokeConfirmationModal
+          isOpen={showRevokeModal}
+          onDismiss={() => setShowRevokeModal(false)}
+          resourceType="theme"
+          resourceName={selectedTheme.nm}
+          onRevoke={handleRevokeConfirm}
+        />
+      )}
+
+      {/* Publish Confirmation Modal */}
+      {selectedTheme && (
+        <PublishConfirmationModal
+          isOpen={showPublishModal}
+          onDismiss={() => setShowPublishModal(false)}
+          resourceType="theme"
+          resourceName={selectedTheme.nm}
+          onPublish={handlePublishConfirm}
+          username={username}
+        />
+      )}
+
+      {/* Checking usage spinner overlay */}
+      {checkingUsage && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+        >
+          <DelayedSpinner delay={0} />
+        </div>
+      )}
     </>
   );
 };

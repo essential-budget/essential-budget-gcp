@@ -32,6 +32,8 @@ interface ThemeEditModalProps {
   themeId: string | null; // null = creating new
   isOwner: boolean;
   onClose: () => void;
+  /** Called when user saves - parent handles API call with optimistic update */
+  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => void;
 }
 
 type VariantMode = 'light' | 'dark';
@@ -41,12 +43,12 @@ export function ThemeEditModal({
   themeId,
   isOwner,
   onClose,
+  onSave,
 }: ThemeEditModalProps) {
   const themeApi = ThemeApiService.getInstance();
 
   // State
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [isDirty, setIsDirty] = useState(false);
 
@@ -117,55 +119,13 @@ export function ThemeEditModal({
     }
   }, [name, description, theme, themeId, themeData]);
 
-  // Save handler
-  const handleSave = useCallback(async () => {
+  // Save handler - just collect data and call parent
+  const handleSave = useCallback(() => {
     if (!name.trim()) return;
-
-    setSaving(true);
-
-    try {
-      const dataToSave = themeData || getDefaultThemeData();
-
-      if (themeId && theme) {
-        // Update existing theme (ThemeApiService emits themeUpdated$ automatically)
-        await themeApi.update(themeId, {
-          nm: name,
-          desc: description || undefined,
-          data: dataToSave,
-        });
-      } else {
-        // Create new theme with default data
-        await themeApi.create({
-          nm: name,
-          desc: description || undefined,
-          data: dataToSave,
-          ai: false,
-        });
-      }
-
-      onClose();
-    } catch (error) {
-      console.error('Error saving theme:', error);
-    } finally {
-      setSaving(false);
-    }
-  }, [name, description, themeId, theme, themeApi, themeData, onClose]);
-
-  // Copy handler for non-owned themes
-  const handleCopy = useCallback(async () => {
-    if (!themeId) return;
-
-    setSaving(true);
-
-    try {
-      await themeApi.copy(themeId);
-      onClose();
-    } catch (error) {
-      console.error('Error copying theme:', error);
-    } finally {
-      setSaving(false);
-    }
-  }, [themeId, themeApi, onClose]);
+    const dataToSave = themeData || getDefaultThemeData();
+    onClose();
+    onSave({ nm: name, desc: description || undefined, data: dataToSave });
+  }, [name, description, themeData, onClose, onSave]);
 
   const title = themeId ? (isOwner ? 'Edit Theme' : 'View Theme') : 'New Theme';
 
@@ -199,7 +159,7 @@ export function ThemeEditModal({
       onClose={onClose}
       title={title}
       onSave={isOwner ? handleSave : undefined}
-      saveDisabled={!isDirty || saving || !name.trim()}
+      saveDisabled={!isDirty || !name.trim()}
       canDismiss={confirmDiscard}
     >
       {loading ? (
@@ -232,15 +192,6 @@ export function ThemeEditModal({
                 rows={2}
               />
             </IonItem>
-
-            {/* Copy button for non-owned themes */}
-            {!isOwner && themeId && (
-              <IonItem button onClick={handleCopy} disabled={saving}>
-                <IonLabel>
-                  {saving ? 'Copying...' : 'Copy to My Themes'}
-                </IonLabel>
-              </IonItem>
-            )}
           </IonList>
 
           {/* Theme Colors Editor */}

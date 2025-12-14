@@ -23,6 +23,7 @@ VALID_SECRETS=(
     "PADDLE_API_KEY"
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "GOOGLE_FONTS_API_KEY"
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
 )
 
@@ -87,6 +88,12 @@ case "$SECRET_NAME" in
         echo -e "${CYAN}📝 Gemini API Key${NC}"
         echo "  Get your API key from Google AI Studio:"
         echo "  https://makersuite.google.com/app/apikey"
+        ;;
+    "GOOGLE_FONTS_API_KEY")
+        echo -e "${CYAN}📝 Google Fonts API Key${NC}"
+        echo "  Get your API key from Google Cloud Console:"
+        echo "  https://console.cloud.google.com/apis/credentials"
+        echo "  Tip: Restrict the key to 'Google Fonts Developer API' for security"
         ;;
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN")
         echo -e "${CYAN}📝 Asana Personal Access Token${NC}"

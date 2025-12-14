@@ -5,7 +5,7 @@
  * - Theme CRUD operations
  * - Theme listing and search
  * - Community/template browsing
- * - Like/copy operations
+ * - Like operations
  * - AI color generation
  */
 
@@ -38,8 +38,10 @@ interface ToggleLikeResponse {
   likeCount: number;
 }
 
-interface CopyThemeResponse {
-  theme: Theme;
+export interface ThemeUsageResponse {
+  totalBudgets: number;
+  accessibleBudgets: Array<{ id: string; name: string }>;
+  inaccessibleCount: number;
 }
 
 export class ThemeApiService {
@@ -64,16 +66,6 @@ export class ThemeApiService {
    */
   async list(): Promise<ThemeListResponse> {
     return this.apiClient.request<ThemeListResponse>('GET', '/api/themes');
-  }
-
-  /**
-   * Get template themes (official Anthropic templates)
-   */
-  async templates(): Promise<{ templates: ThemeListItem[] }> {
-    return this.apiClient.request<{ templates: ThemeListItem[] }>(
-      'GET',
-      '/api/themes/templates',
-    );
   }
 
   /**
@@ -152,10 +144,31 @@ export class ThemeApiService {
   }
 
   /**
-   * Delete a theme
+   * Delete a theme (will fail if theme is in use)
    */
   async delete(themeId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/themes/${themeId}`);
+  }
+
+  /**
+   * Force delete a theme even if it's in use
+   */
+  async deleteForce(themeId: string): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/themes/${themeId}?force=true`);
+  }
+
+  /**
+   * Get usage information for a theme
+   */
+  async getUsage(themeId: string): Promise<ThemeUsageResponse> {
+    return this.apiClient.request<ThemeUsageResponse>('GET', `/api/themes/${themeId}/usage`);
+  }
+
+  /**
+   * Revoke permissions on a theme (becomes read-only)
+   */
+  async revoke(themeId: string): Promise<void> {
+    await this.apiClient.request('POST', `/api/themes/${themeId}/revoke`);
   }
 
   /**
@@ -165,16 +178,6 @@ export class ThemeApiService {
     return this.apiClient.request<ToggleLikeResponse>(
       'POST',
       `/api/themes/${themeId}/like`,
-    );
-  }
-
-  /**
-   * Copy a community/template theme
-   */
-  async copy(themeId: string): Promise<CopyThemeResponse> {
-    return this.apiClient.request<CopyThemeResponse>(
-      'POST',
-      `/api/themes/${themeId}/copy`,
     );
   }
 

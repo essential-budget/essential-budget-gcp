@@ -63,7 +63,7 @@ export const AboutPage: React.FC = () => {
 
   return (
     <IonPage>
-      <AppHeader />
+      <AppHeader featureName="About" />
       <IonContent>
         <div className="about-page">
           <IonCard>

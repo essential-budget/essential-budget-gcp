@@ -15,7 +15,7 @@
   .ag-header {
     border-top: 1px solid var(--grid-row-border);
     border-bottom: 1px solid var(--grid-row-border);
-    background-color: $medium-gray;
+    background-color: var(--ion-background-color);
   }
 
   .ag-row {
@@ -56,7 +56,7 @@
 
     // Custom Grouping Header
     &.header-row {
-      background-color: $medium-gray;
+      background-color: var(--ion-background-color);
       border-top: 1px solid var(--grid-row-border) !important;
       border-bottom: 1px solid var(--grid-row-border) !important;
     }

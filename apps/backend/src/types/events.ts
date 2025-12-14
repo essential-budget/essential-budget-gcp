@@ -13,6 +13,7 @@ import type {
   Category,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
+import type { Theme, IconSet } from '@my-eb-app/shared/schemas/budget-tracker';
 
 // Import Subscription from backend repository
 import type { Subscription } from '../repositories/subscription.repository';
@@ -37,6 +38,7 @@ export interface BaseChangeEvent {
     | 'bulk'
     | 'composite'
     | 'ai-quota'
+    | 'theme'
     | 'icon-set'
     | 'icon-generation-progress';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
@@ -224,25 +226,25 @@ export interface AiQuotaChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * Theme change event
+ * Sent when a theme is created, updated, or deleted
+ * Used to sync theme changes across user's devices/tabs
+ */
+export interface ThemeChangeEvent extends BaseChangeEvent {
+  eventType: 'theme';
+  entityId: string; // Theme ID
+  data: Theme | null; // null for delete operations
+}
+
+/**
  * Icon Set change event
- * Sent when an icon set is modified (icons added, updated, or deleted)
- * Used to sync custom icons across all users who have budgets using this icon set
+ * Sent when an icon set is created, updated, or deleted
+ * Used to sync icon set changes across user's devices/tabs
  */
 export interface IconSetChangeEvent extends BaseChangeEvent {
   eventType: 'icon-set';
   entityId: string; // Icon set ID
-  data: {
-    id: string;
-    version: number;
-    // Icons are included for created/updated operations so clients don't need to refetch
-    icons?: Array<{
-      key: string;
-      nm: string;
-      desc: string;
-      svg: string | null;
-      sort: number;
-    }>;
-  };
+  data: IconSet | null; // null for delete operations
 }
 
 /**
@@ -279,6 +281,7 @@ export type DataChangeEvent =
   | BulkChangeEvent
   | CompositeChangeEvent
   | AiQuotaChangeEvent
+  | ThemeChangeEvent
   | IconSetChangeEvent
   | IconGenerationProgressEvent;
 
@@ -343,6 +346,12 @@ export function isAiQuotaChangeEvent(
   event: DataChangeEvent,
 ): event is AiQuotaChangeEvent {
   return event.eventType === 'ai-quota';
+}
+
+export function isThemeChangeEvent(
+  event: DataChangeEvent,
+): event is ThemeChangeEvent {
+  return event.eventType === 'theme';
 }
 
 export function isIconSetChangeEvent(
@@ -782,9 +791,24 @@ export function createAiQuotaChangeEvent(
 }
 
 /**
- * Create an icon set change event
- * Used to notify clients when icons in an icon set are modified
+ * Create a theme change event
+ * Used to notify clients when a theme is created, updated, or deleted
  */
+export function createThemeChangeEvent(
+  operation: BaseChangeEvent['operation'],
+  entityId: string,
+  data: ThemeChangeEvent['data'],
+  userId?: string,
+  correlationId?: string,
+): ThemeChangeEvent {
+  return {
+    ...createBaseEvent('theme', operation, userId, undefined, correlationId),
+    eventType: 'theme',
+    entityId,
+    data,
+  };
+}
+
 export function createIconSetChangeEvent(
   operation: BaseChangeEvent['operation'],
   entityId: string,

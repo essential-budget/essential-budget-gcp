@@ -174,7 +174,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
       await themeApi.create({
         nm: themeData.nm,
         desc: themeData.desc,
-        icnSetId: themeData.icnSetId,
         stylePreset: themeData.stylePreset,
         data: themeData.data,
         ai: themeData.ai,

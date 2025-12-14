@@ -4,10 +4,26 @@ import { z } from 'zod';
  * User Schema - Matches User interface from budget-tracker.ts
  */
 
+/**
+ * Username validation schema
+ * - 3-30 characters
+ * - Alphanumeric with hyphens
+ * - Must start and end with alphanumeric
+ */
+export const UsernameSchema = z
+  .string()
+  .min(3, 'Username must be at least 3 characters')
+  .max(30, 'Username must be at most 30 characters')
+  .regex(
+    /^[a-zA-Z0-9]([a-zA-Z0-9-]{1,28}[a-zA-Z0-9])?$/,
+    'Username must be alphanumeric with hyphens, and start/end with a letter or number',
+  );
+
 // Base user schema (for backups - no ID)
 export const UserBaseSchema = z.object({
   eml: z.string().email().optional(), // email address
   nm: z.string().optional(), // display name
+  un: UsernameSchema.optional().nullable(), // public username for attribution
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
   in: z

@@ -44,6 +44,8 @@ export interface AIUsageEntry {
   error?: string;
   metadata?: Record<string, unknown>;
   createdAt?: Date;
+  // Free usage (does not count toward AI credits limit)
+  free?: boolean;
 }
 
 export interface ImageUsageEntry {
@@ -111,7 +113,8 @@ export class AIUsageRepository {
           request_id,
           correlation_id,
           error,
-          metadata
+          metadata,
+          free
         ) VALUES (
           ${usage.userId}::UUID,
           ${usage.endpoint},
@@ -133,7 +136,8 @@ export class AIUsageRepository {
           ${usage.requestId || null},
           ${usage.correlationId || null},
           ${usage.error || null},
-          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB
+          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB,
+          ${usage.free || false}
         )
       `;
 
@@ -607,6 +611,21 @@ export class AIUsageRepository {
       console.error('[AI Usage] Failed to update error:', updateError);
       // Don't throw - error logging is best-effort
     }
+  }
+
+  /**
+   * Count monthly requests for a specific endpoint
+   * Used to enforce per-endpoint rate limits (e.g., 20 username moderations per month)
+   */
+  async countMonthlyRequestsByEndpoint(userId: string, endpoint: string): Promise<number> {
+    const result = await sql<[{ count: string }]>`
+      SELECT COUNT(*)::TEXT as count
+      FROM ai_usage
+      WHERE user_id = ${userId}::UUID
+        AND endpoint = ${endpoint}
+        AND created_at >= date_trunc('month', NOW())
+    `;
+    return parseInt(result[0]?.count || '0', 10);
   }
 }
 

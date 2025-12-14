@@ -1,0 +1,9 @@
+.profile-page {
+  --background: var(--ion-background-color);
+
+  &__content {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+}

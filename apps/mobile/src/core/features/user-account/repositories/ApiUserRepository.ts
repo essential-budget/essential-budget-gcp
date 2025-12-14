@@ -178,6 +178,68 @@ export class ApiUserRepository implements UserRepository {
     }
   }
 
+  // ============= USERNAME METHODS =============
+
+  /**
+   * Get the current user's username
+   */
+  async getUsername(): Promise<string | null> {
+    try {
+      const result = await this.request<{ username: string | null }>('GET', '/api/users/username');
+      return result.username;
+    } catch (error) {
+      console.error('Failed to get username:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Check if a username is available
+   */
+  async checkUsernameAvailability(username: string): Promise<{ available: boolean; error?: string }> {
+    try {
+      return await this.request<{ available: boolean; error?: string }>(
+        'GET',
+        `/api/users/username/check/${encodeURIComponent(username)}`,
+      );
+    } catch (error) {
+      console.error('Failed to check username availability:', error);
+      return { available: false, error: 'Failed to check username' };
+    }
+  }
+
+  /**
+   * Set or update the user's username
+   * Returns { success: true } if successful
+   * Returns { success: false, error, code } if failed
+   */
+  async setUsername(username: string): Promise<{ success: boolean; error?: string; code?: string }> {
+    try {
+      const result = await this.request<{ username: string; success: boolean }>(
+        'PUT',
+        '/api/users/username',
+        { username },
+      );
+      return { success: result.success };
+    } catch (error) {
+      // Parse error message for code
+      let errorMessage = error instanceof Error ? error.message : 'Failed to save username';
+
+      // Strip "API error: XXX - " prefix for cleaner user display
+      errorMessage = errorMessage.replace(/^API error: \d+ - /, '');
+
+      // Check for specific error codes in the message
+      if (errorMessage.includes('USERNAME_TAKEN') || errorMessage.includes('already taken')) {
+        return { success: false, error: 'Username is already taken', code: 'USERNAME_TAKEN' };
+      }
+      if (errorMessage.includes('USERNAME_INAPPROPRIATE') || errorMessage.includes('inappropriate')) {
+        return { success: false, error: 'Username contains inappropriate content', code: 'USERNAME_INAPPROPRIATE' };
+      }
+
+      return { success: false, error: errorMessage };
+    }
+  }
+
   async exists(): Promise<boolean> {
     try {
       const user = await this.request<User>('GET', '/api/users/profile');

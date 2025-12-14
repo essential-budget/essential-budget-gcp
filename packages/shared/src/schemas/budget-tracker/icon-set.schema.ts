@@ -37,11 +37,8 @@ export const LINE_THICKNESS_VALUES: Record<LineThickness, number> = {
 };
 
 // =====================================================
-// Icon Status and Source
+// Icon Status
 // =====================================================
-
-export const IconSourceSchema = z.enum(['ai-generated', 'uploaded']);
-export type IconSource = z.infer<typeof IconSourceSchema>;
 
 export const IconStatusSchema = z.enum(['pending', 'generating', 'generated', 'failed']);
 export type IconStatus = z.infer<typeof IconStatusSchema>;
@@ -55,10 +52,8 @@ export const IconItemBaseSchema = z.object({
   nm: z.string().min(1).max(50),
   desc: z.string().min(3).max(300),
   svg: z.string().nullable().optional(),
-  src: IconSourceSchema.optional(),
   sts: IconStatusSchema.default('pending'),
   err: z.string().nullable().optional(),
-  sort: z.number().default(0),
   genAt: z.string().nullable().optional(),
 });
 
@@ -68,6 +63,7 @@ export const IconItemSchema = IconItemBaseSchema.extend({
   id: z.string().uuid(),
   setId: z.string().uuid(),
   crt: z.string(),
+  creator: z.string().nullable().optional(), // Username of icon creator
 });
 
 export type IconItem = z.infer<typeof IconItemSchema>;
@@ -81,9 +77,7 @@ export const EffectiveIconSchema = z.object({
   nm: z.string(),
   desc: z.string(),
   svg: z.string().nullable(),
-  src: z.string().nullable(),
   sts: z.string(),
-  sort: z.number().nullable(),
   isOvr: z.boolean(),
   isAdd: z.boolean(),
   baseId: z.string().uuid().nullable(),
@@ -98,6 +92,10 @@ export const EffectiveIconSchema = z.object({
   modNm: z.string().nullable().optional(),
   /** Icon description frozen at moderation time (for safe publishing) */
   modDesc: z.string().nullable().optional(),
+  /** Username of the icon creator */
+  creator: z.string().nullable().optional(),
+  /** Timestamp when icon was created */
+  crt: z.string().nullable().optional(),
 });
 
 export type EffectiveIcon = z.infer<typeof EffectiveIconSchema>;
@@ -115,6 +113,7 @@ export const IconSetBaseSchema = z.object({
   parId: z.string().uuid().optional().nullable(),
   cpCnt: z.number().default(0),
   likeCnt: z.number().default(0),
+  dlCnt: z.number().default(0),
   ver: z.number().default(1),
 });
 
@@ -150,10 +149,13 @@ export const IconSetListItemSchema = z.object({
   pub: z.boolean(),
   cpCnt: z.number(),
   likeCnt: z.number(),
+  dlCnt: z.number().optional(),
   isMine: z.boolean().optional(),
   isLiked: z.boolean().optional(),
   ver: z.number(),
   upd: z.string(),
+  /** Whether this icon set has been revoked by its creator */
+  revoked: z.boolean().optional(),
 });
 
 export type IconSetListItem = z.infer<typeof IconSetListItemSchema>;
@@ -181,10 +183,8 @@ export const IconOverrideSchema = z.object({
   nm: z.string().nullable().optional(),
   desc: z.string().nullable().optional(),
   svg: z.string().nullable().optional(),
-  src: IconSourceSchema.nullable().optional(),
   isHid: z.boolean().default(false),
   isAdd: z.boolean().default(false),
-  sort: z.number().nullable().optional(),
   crt: z.string(),
   upd: z.string(),
 });
@@ -223,7 +223,6 @@ export const CreateIconSchema = z.object({
     'Key must be PascalCase (e.g., ShoppingCart)'),
   nm: z.string().min(1).max(50),
   desc: z.string().min(3).max(300),
-  sort: z.number().optional().default(0),
 });
 
 export type CreateIcon = z.infer<typeof CreateIconSchema>;
@@ -231,7 +230,6 @@ export type CreateIcon = z.infer<typeof CreateIconSchema>;
 export const UpdateIconSchema = z.object({
   nm: z.string().min(1).max(50).optional(),
   desc: z.string().min(3).max(300).optional(),
-  sort: z.number().optional(),
   svg: z.string().min(1).max(32768).optional(), // Max 32KB for AI-generated SVGs
 });
 
@@ -268,10 +266,8 @@ export const CreateIconOverrideSchema = z.object({
   nm: z.string().max(50).optional(),
   desc: z.string().max(300).optional(),
   svg: z.string().max(10240).optional(),
-  src: IconSourceSchema.optional(),
   isHid: z.boolean().optional(),
   isAdd: z.boolean().optional(),
-  sort: z.number().optional(),
 });
 
 export type CreateIconOverride = z.infer<typeof CreateIconOverrideSchema>;
@@ -280,9 +276,7 @@ export const UpdateIconOverrideSchema = z.object({
   nm: z.string().max(50).optional().nullable(),
   desc: z.string().max(300).optional().nullable(),
   svg: z.string().max(10240).optional().nullable(),
-  src: IconSourceSchema.optional().nullable(),
   isHid: z.boolean().optional(),
-  sort: z.number().optional().nullable(),
 });
 
 export type UpdateIconOverride = z.infer<typeof UpdateIconOverrideSchema>;
@@ -331,3 +325,41 @@ export const PublishIconSetSchema = z.object({
 });
 
 export type PublishIconSet = z.infer<typeof PublishIconSetSchema>;
+
+// =====================================================
+// Icon Set Backup Schema (for export/import)
+// =====================================================
+
+/**
+ * Schema for a single icon in the backup manifest
+ * Uses the base icon properties without IDs
+ * Note: All icons are AI-generated (src field removed as redundant)
+ * Note: Icons are sorted alphabetically by name in grid (sort field removed)
+ */
+export const IconSetBackupIconSchema = z.object({
+  key: z.string().min(1).max(50),
+  nm: z.string().min(1).max(50),
+  desc: z.string().max(300),
+  // SVG is stored in separate files in the ZIP, referenced by key
+  creator: z.string().optional(), // Username of the icon creator
+  crt: z.string().optional(), // ISO timestamp when icon was created
+});
+
+export type IconSetBackupIcon = z.infer<typeof IconSetBackupIconSchema>;
+
+/**
+ * Schema for the icon set backup manifest (manifest.json in ZIP)
+ */
+export const IconSetBackupManifestSchema = z.object({
+  backupDate: z.string(),
+  backupVersion: z.literal(1),
+  iconSet: z.object({
+    nm: nameSchema,
+    desc: descriptionSchema,
+    icnStyle: z.string().max(100).optional(),
+    lineThk: LineThicknessSchema.default('thick'),
+  }),
+  icons: z.array(IconSetBackupIconSchema),
+});
+
+export type IconSetBackupManifest = z.infer<typeof IconSetBackupManifestSchema>;

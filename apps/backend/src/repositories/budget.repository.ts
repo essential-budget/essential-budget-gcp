@@ -279,6 +279,36 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Validate that a theme exists and the user has access to it
+   * Theme must belong to user OR be public
+   */
+  private async validateThemeAccess(userId: string, themeId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(
+        SELECT 1 FROM user_themes
+        WHERE id = ${themeId}::uuid
+          AND (user_id = ${userId}::uuid OR is_public = TRUE)
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
+   * Validate that an icon set exists and the user has access to it
+   * Icon set must belong to user OR be public
+   */
+  private async validateIconSetAccess(userId: string, iconSetId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(
+        SELECT 1 FROM icon_sets
+        WHERE id = ${iconSetId}::uuid
+          AND (creator_id = ${userId}::uuid OR is_public = TRUE)
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
    * Create a new budget
    * Note: Automatically creates owner entry in budget_access and user_budget_sort via triggers
    */
@@ -287,6 +317,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
     data: { nm: string; cur?: string; thmId?: string; icnSetId?: string },
   ): Promise<Budget> {
     return this.executeInTransaction(async () => {
+      // Validate theme exists and user has access
+      if (data.thmId) {
+        const hasAccess = await this.validateThemeAccess(userId, data.thmId);
+        if (!hasAccess) {
+          throw new Error(`Theme not found or not accessible: ${data.thmId}`);
+        }
+      }
+
+      // Validate icon set exists and user has access
+      if (data.icnSetId) {
+        const hasAccess = await this.validateIconSetAccess(userId, data.icnSetId);
+        if (!hasAccess) {
+          throw new Error(`Icon set not found or not accessible: ${data.icnSetId}`);
+        }
+      }
+
       // Insert budget (user_id removed - ownership established via budget_access)
       // Explicitly generate UUID since some DB configurations may not have uuid-ossp DEFAULT working
       const budgetId = crypto.randomUUID();
@@ -432,8 +478,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
           throw new Error('User does not have permission to edit this budget');
         }
 
-        // Update theme_id if provided
+        // Update theme_id if provided (validate it exists first, unless setting to null)
         if (updates.thmId !== undefined) {
+          if (updates.thmId !== null) {
+            const themeExists = await this.validateThemeAccess(userId, updates.thmId);
+            if (!themeExists) {
+              throw new Error(`Theme not found or not accessible: ${updates.thmId}`);
+            }
+          }
           await this.sqlClient`
             UPDATE budgets b
             SET theme_id = ${updates.thmId}::uuid, updated_at = NOW()
@@ -448,8 +500,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
           `;
         }
 
-        // Update icon_set_id if provided
+        // Update icon_set_id if provided (validate it exists first, unless setting to null)
         if (updates.icnSetId !== undefined) {
+          if (updates.icnSetId !== null) {
+            const iconSetExists = await this.validateIconSetAccess(userId, updates.icnSetId);
+            if (!iconSetExists) {
+              throw new Error(`Icon set not found or not accessible: ${updates.icnSetId}`);
+            }
+          }
           await this.sqlClient`
             UPDATE budgets b
             SET icon_set_id = ${updates.icnSetId}::uuid, updated_at = NOW()

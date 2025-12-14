@@ -59,6 +59,54 @@ create_database() {
     log_success "Database created"
 }
 
+# Set up roles to mirror production (db_owner, db_app)
+setup_roles() {
+    log_info "Setting up database roles (db_owner, db_app)..."
+    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+-- Create db_owner role if not exists
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'db_owner') THEN
+    CREATE ROLE db_owner NOLOGIN;
+    RAISE NOTICE 'Created db_owner role';
+  END IF;
+END \$\$;
+
+-- Create db_app role if not exists
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'db_app') THEN
+    CREATE ROLE db_app NOLOGIN;
+    RAISE NOTICE 'Created db_app role';
+  END IF;
+END \$\$;
+
+-- Grant db_owner to current user so migrations can ALTER db_owner-owned objects
+GRANT db_owner TO "$DATABASE_USER";
+
+-- Grant schema permissions
+GRANT ALL ON SCHEMA public TO db_owner;
+GRANT USAGE ON SCHEMA public TO db_app;
+
+-- Set default privileges: when db_owner creates objects, db_app gets CRUD
+ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO db_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO db_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO db_app;
+SQL
+
+    if [ $? -eq 0 ]; then
+        log_success "Database roles configured"
+    else
+        log_error "Failed to set up database roles"
+        exit 1
+    fi
+}
+
 # Run migrations
 run_migrations() {
     log_info "Running database migrations..."
@@ -146,6 +194,9 @@ main() {
     # Drop and recreate
     drop_database
     create_database
+
+    # Set up roles to mirror production
+    setup_roles
 
     # Run migrations
     run_migrations

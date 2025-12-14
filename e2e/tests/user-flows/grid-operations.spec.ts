@@ -310,32 +310,33 @@ test.describe('Categories - Delete', () => {
     await categoryItem.click();
 
     // Wait for delete button to become enabled (indicates selection registered)
-    const deleteButton = authedPage
-      .locator('[data-testid="delete-category"]')
-      .locator('..');
-    await expect(deleteButton).toBeEnabled({ timeout: 5000 });
+    // Use getByRole for more robust button selection (same pattern as Items test)
+    const deleteButton = authedPage.getByRole('button', {
+      name: 'Delete Category',
+    });
 
-    // Click delete button (use force:true because ion-buttons container can intercept pointer events)
-    await deleteButton.click({ force: true });
-
-    // Confirm deletion - wait for the dialog to appear
-    // On some browsers, need to wait a moment for the dialog to render
-    const confirmDialog = authedPage
-      .locator('ion-alert, ion-modal')
-      .filter({ hasText: /delete|confirm/i });
-
-    // Try waiting for dialog, if not visible retry the click
+    // Try to wait for button enabled, retry click if needed
     try {
-      await expect(confirmDialog).toBeVisible({ timeout: 3000 });
+      await expect(deleteButton).toBeEnabled({ timeout: 3000 });
     } catch {
-      // Retry click - sometimes first click doesn't register on Firefox
-      await deleteButton.click({ force: true });
-      await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+      // Selection didn't register - retry the click
+      await categoryItem.click();
+      await expect(deleteButton).toBeEnabled({ timeout: 5000 });
     }
 
-    const confirmButton = confirmDialog
-      .locator('ion-button, button')
-      .filter({ hasText: /delete|confirm|yes/i });
+    // Click delete button
+    await deleteButton.click();
+
+    // Wait for delete confirmation modal
+    const confirmDialog = authedPage
+      .locator('ion-modal')
+      .filter({ hasText: 'Delete Category' });
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+
+    // Click "Confirm Delete" button
+    const confirmButton = confirmDialog.getByRole('button', {
+      name: /confirm delete/i,
+    });
 
     // Click confirm and wait for dialog to close
     await confirmButton.click();

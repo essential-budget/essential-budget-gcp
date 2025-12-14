@@ -19,7 +19,6 @@ export interface IconRowData {
   desc: string;
   svg: string | null;
   sts: string;
-  sort: number;
   category: string;
   /** AI prompt used for generation */
   aiPmt: string | null;
@@ -40,7 +39,7 @@ const iconCategoryMap = new Map<string, string>(
  */
 export function generateDefaultIconRows(): IconRowData[] {
   const iconNames = Object.values(BudgetingIcons);
-  return iconNames.map((iconName, index) => {
+  return iconNames.map((iconName) => {
     // Use PascalCase key to match Lucide icon names and database format
     return {
       id: `icon-${iconName}`,
@@ -52,7 +51,6 @@ export function generateDefaultIconRows(): IconRowData[] {
         `A ${iconNameToDisplayName(iconName).toLowerCase()} icon`,
       svg: null,
       sts: 'pending',
-      sort: index,
       category: iconCategoryMap.get(iconName) || 'Uncategorized',
       aiPmt: null,
       txtModAt: null,
@@ -66,7 +64,7 @@ export function generateDefaultIconRows(): IconRowData[] {
  * Keys use PascalCase to match Lucide icon names
  */
 export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
-  return icons.map((icon, index) => {
+  return icons.map((icon) => {
     // keyToIconName handles both PascalCase (pass-through) and kebab-case (conversion)
     const lucideIconName = keyToIconName(icon.key);
     return {
@@ -77,7 +75,6 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
       desc: icon.desc,
       svg: icon.svg,
       sts: icon.sts,
-      sort: icon.sort ?? index,
       category: iconCategoryMap.get(lucideIconName) || 'Uncategorized',
       aiPmt: icon.aiPmt ?? null,
       txtModAt: icon.txtModAt ?? null,

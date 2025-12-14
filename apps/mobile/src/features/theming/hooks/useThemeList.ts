@@ -6,7 +6,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
-type ThemeSegment = 'my' | 'templates' | 'community';
+type ThemeSegment = 'my' | 'community';
 
 interface UseThemeListOptions {
   segment: ThemeSegment;
@@ -43,11 +43,6 @@ export function useThemeList(options: UseThemeListOptions): UseThemeListResult {
           case 'my': {
             const response = await themeApi.list();
             result = response.themes;
-            break;
-          }
-          case 'templates': {
-            const response = await themeApi.templates();
-            result = response.templates;
             break;
           }
           case 'community': {

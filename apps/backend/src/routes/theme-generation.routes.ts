@@ -552,20 +552,21 @@ generationRoutes.post(
       // Log AI usage for billing
       const aiUsageRepo = createAIUsageRepository();
 
-      // Log text moderation usage (Gemini tokens)
+      // Log text moderation usage (Natural Language API - per-request billing)
       if (result.textModerationUsage) {
         await aiUsageRepo.recordUsage({
           userId: pgUser.id,
           endpoint: 'generate.iconSetIcon.textModeration',
-          model: result.textModerationUsage.model,
+          model: result.textModerationUsage.api,
           usageType: 'text',
-          promptTokens: result.textModerationUsage.promptTokens,
-          completionTokens: result.textModerationUsage.completionTokens,
-          totalTokens: result.textModerationUsage.totalTokens,
+          // Natural Language API uses per-request billing, not tokens
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
           responseTimeMs: result.textModerationUsage.responseTimeMs,
-          promptCostCents: result.textModerationUsage.promptCostCents,
-          completionCostCents: result.textModerationUsage.completionCostCents,
-          totalCostCents: result.textModerationUsage.totalCostCents,
+          promptCostCents: 0,
+          completionCostCents: 0,
+          totalCostCents: result.textModerationUsage.costCents,
           correlationId,
           metadata: {
             iconSetId: validated.iconSetId,
@@ -643,7 +644,6 @@ generationRoutes.post(
           nm: validated.key, // Use key as name for generation endpoint
           desc: validated.description,
           svg: result.svg,
-          source: 'ai-generated',
           status: 'generated',
           textModeratedAt: result.textModeratedAt,
           moderatedAt: result.moderatedAt,
@@ -671,7 +671,6 @@ generationRoutes.post(
         icon: {
           key: validated.key,
           svg: result.svg,
-          source: 'ai-generated',
           status: 'generated',
         },
         // Include moderation data for saving later (preview icons with _temp key)

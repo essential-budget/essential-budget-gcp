@@ -72,7 +72,7 @@ const BudgetsPage: React.FC = () => {
   const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
   useEffect(() => {
     IconSetApiService.getInstance()
-      .listWithDiscovered()
+      .list()
       .then((response) => setIconSets(response.iconSets))
       .catch(() => setIconSets([]));
   }, []);

@@ -17,15 +17,13 @@ import {
   normalizeIconSvg,
 } from './potrace.service';
 
-/** Text moderation usage info */
+/** Text moderation usage info (Natural Language API) */
 export interface TextModerationUsage {
-  model: string;
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-  promptCostCents: number;
-  completionCostCents: number;
-  totalCostCents: number;
+  /** API used for moderation (e.g., 'natural-language-moderate-text') */
+  api: string;
+  /** Cost in cents (~$1.50 per 1000 requests = 0.15 cents per request) */
+  costCents: number;
+  /** Response time in milliseconds */
   responseTimeMs: number;
 }
 

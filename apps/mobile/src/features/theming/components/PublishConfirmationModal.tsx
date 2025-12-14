@@ -1,0 +1,237 @@
+/**
+ * PublishConfirmationModal - Confirm publishing a theme/icon set under CC0 license
+ *
+ * Publishing is permanent and one-way:
+ * - Releases the work under CC0 (Public Domain)
+ * - Revokes edit permissions (becomes read-only for everyone)
+ * - Moves from "My" tab to "Community" tab permanently
+ *
+ * Requires a username for attribution. If username is not set,
+ * shows a message directing user to settings to create one first.
+ */
+
+import React, { useState } from 'react';
+import {
+  IonButton,
+  IonIcon,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonContent,
+  IonSpinner,
+} from '@ionic/react';
+import { globeOutline, openOutline, alertCircleOutline, lockClosedOutline, personOutline } from 'ionicons/icons';
+import { Browser } from '@capacitor/browser';
+import { useHistory } from 'react-router';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { ROUTES } from '@/core/features/app/Routes';
+
+interface PublishConfirmationModalProps {
+  isOpen: boolean;
+  onDismiss: () => void;
+  resourceType: 'theme' | 'icon set';
+  resourceName: string;
+  onPublish: () => Promise<void>;
+  /** If null, shows "username required" message instead of publish confirmation */
+  username: string | null;
+}
+
+const CC0_LICENSE_URL = 'https://creativecommons.org/publicdomain/zero/1.0/';
+
+export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> = ({
+  isOpen,
+  onDismiss,
+  resourceType,
+  resourceName,
+  onPublish,
+  username,
+}) => {
+  const [isPublishing, setIsPublishing] = useState(false);
+  const history = useHistory();
+
+  const handlePublish = async () => {
+    setIsPublishing(true);
+    try {
+      await onPublish();
+      onDismiss();
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleOpenLicense = async () => {
+    await Browser.open({ url: CC0_LICENSE_URL });
+  };
+
+  const handleGoToSettings = () => {
+    onDismiss();
+    history.push(ROUTES.USER_SETTINGS);
+  };
+
+  const capitalizedType = resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+
+  // Username required - show message instead of publish confirmation
+  if (!username) {
+    return (
+      <StandardModalLayout
+        isOpen={isOpen}
+        onClose={onDismiss}
+        title={`Publish ${capitalizedType}`}
+        hideSave
+      >
+        <IonContent>
+          <div style={{ padding: '16px' }}>
+            {/* Info Header */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <IonIcon
+                icon={personOutline}
+                style={{ fontSize: '32px', color: 'var(--ion-color-primary)' }}
+              />
+              <div>
+                <h3 style={{ margin: 0, color: 'var(--ion-color-primary)' }}>
+                  Username Required
+                </h3>
+                <p style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}>
+                  You need to set a username before publishing.
+                </p>
+              </div>
+            </div>
+
+            {/* Explanation */}
+            <p style={{ color: 'var(--ion-color-medium)', lineHeight: '1.5' }}>
+              When you publish a {resourceType}, your username is attached to it
+              for attribution. This lets others know who created the work.
+            </p>
+
+            <p style={{ color: 'var(--ion-color-medium)', lineHeight: '1.5', marginTop: '12px' }}>
+              You can create a username in your settings. Usernames must be unique
+              and can include letters, numbers, and hyphens.
+            </p>
+
+            {/* Actions */}
+            <div className="modal-action-buttons" style={{ marginTop: '24px' }}>
+              <IonButton color="primary" onClick={handleGoToSettings}>
+                <IonIcon icon={personOutline} slot="start" />
+                Go to Settings
+              </IonButton>
+            </div>
+          </div>
+        </IonContent>
+      </StandardModalLayout>
+    );
+  }
+
+  return (
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onDismiss}
+      title={`Publish ${capitalizedType}`}
+      hideSave
+    >
+      <IonContent>
+        <div style={{ padding: '16px' }}>
+          {/* Warning Header */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '16px',
+            }}
+          >
+            <IonIcon
+              icon={alertCircleOutline}
+              style={{ fontSize: '32px', color: 'var(--ion-color-warning)' }}
+            />
+            <div>
+              <h3 style={{ margin: 0, color: 'var(--ion-color-warning)' }}>
+                This Cannot Be Undone
+              </h3>
+              <p style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}>
+                Publishing <strong>{resourceName}</strong> is permanent.
+              </p>
+            </div>
+          </div>
+
+          {/* Attribution Info */}
+          <div
+            style={{
+              backgroundColor: 'var(--ion-color-light)',
+              padding: '12px',
+              borderRadius: '8px',
+              marginBottom: '16px',
+            }}
+          >
+            <p style={{ margin: 0, color: 'var(--ion-text-color)' }}>
+              This {resourceType} will be published under your username: <strong>@{username}</strong>
+            </p>
+          </div>
+
+          {/* What happens */}
+          <h4 style={{ marginBottom: '12px' }}>What happens when you publish:</h4>
+          <IonList>
+            <IonItem lines="none">
+              <IonIcon icon={globeOutline} slot="start" color="medium" />
+              <IonLabel className="ion-text-wrap">
+                <p>
+                  <strong>Released under CC0</strong> - Anyone can use, modify, and share
+                  your {resourceType} freely without restrictions.
+                </p>
+              </IonLabel>
+            </IonItem>
+            <IonItem lines="none">
+              <IonIcon icon={lockClosedOutline} slot="start" color="medium" />
+              <IonLabel className="ion-text-wrap">
+                <p>
+                  <strong>Becomes read-only</strong> - You will no longer be able to edit
+                  or delete this {resourceType}. No one can modify it.
+                </p>
+              </IonLabel>
+            </IonItem>
+            <IonItem lines="none">
+              <IonIcon src="/assets/icons/share-2.svg" slot="start" color="medium" />
+              <IonLabel className="ion-text-wrap">
+                <p>
+                  <strong>Moves to Community</strong> - This {resourceType} will only
+                  appear in the Community tab, not your personal collection.
+                </p>
+              </IonLabel>
+            </IonItem>
+          </IonList>
+
+          {/* License Link */}
+          <IonButton
+            fill="clear"
+            size="small"
+            onClick={handleOpenLicense}
+            style={{ marginTop: '8px', marginLeft: '-8px' }}
+          >
+            <IonIcon icon={openOutline} slot="start" />
+            Read the full CC0 license
+          </IonButton>
+
+          {/* Actions */}
+          <div className="modal-action-buttons" style={{ marginTop: '24px' }}>
+            <IonButton color="warning" onClick={handlePublish} disabled={isPublishing}>
+              {isPublishing ? (
+                <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
+              ) : (
+                <IonIcon icon={globeOutline} slot="start" />
+              )}
+              Publish Permanently
+            </IonButton>
+          </div>
+        </div>
+      </IonContent>
+    </StandardModalLayout>
+  );
+};
+
+export default PublishConfirmationModal;

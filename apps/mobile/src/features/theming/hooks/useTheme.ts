@@ -19,7 +19,6 @@ interface UseThemeResult {
   refresh: () => Promise<void>;
   updateName: (name: string) => void;
   updateDescription: (description: string) => void;
-  updateIconSetId: (iconSetId: string | null) => void;
   updateData: (data: ThemeData) => void;
 }
 
@@ -81,11 +80,6 @@ export function useTheme(themeId: string | null): UseThemeResult {
     setIsDirty(true);
   }, []);
 
-  const updateIconSetId = useCallback((iconSetId: string | null) => {
-    setPendingUpdates((prev) => ({ ...prev, icnSetId: iconSetId }));
-    setIsDirty(true);
-  }, []);
-
   const updateData = useCallback((data: ThemeData) => {
     setPendingUpdates((prev) => ({ ...prev, data }));
     setIsDirty(true);
@@ -101,7 +95,6 @@ export function useTheme(themeId: string | null): UseThemeResult {
         ...theme,
         nm: pendingUpdates.nm ?? theme.nm,
         desc: pendingUpdates.desc ?? theme.desc,
-        icnSetId: pendingUpdates.icnSetId !== undefined ? pendingUpdates.icnSetId : theme.icnSetId,
         data: pendingUpdates.data ?? theme.data,
       }
     : null;
@@ -115,7 +108,6 @@ export function useTheme(themeId: string | null): UseThemeResult {
     refresh: fetchTheme,
     updateName,
     updateDescription,
-    updateIconSetId,
     updateData,
   };
 }

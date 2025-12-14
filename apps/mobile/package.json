@@ -1,7 +1,7 @@
 {
   "name": "@my-eb-app/mobile",
   "private": true,
-  "version": "1.0.210",
+  "version": "1.0.241",
   "type": "module",
   "scripts": {
     "web": "vite",
@@ -83,6 +83,7 @@
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
     "ionicons": "^8.0.8",
+    "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",

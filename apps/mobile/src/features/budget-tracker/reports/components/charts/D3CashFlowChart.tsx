@@ -99,7 +99,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   const { isMobile } = useApp();
-  const { palette } = useTheme();
+  const { palette, customTheme, isDark } = useTheme();
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const [scrollContainerNode, setScrollContainerNode] =
@@ -413,12 +413,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       displayLevels,
     ]);
 
-  // Chart colors from theme palette
-  const chartColors = useMemo(() => ({
-    income: palette.inc,
-    expense: palette.pal[0] || '#ef4444',
-    net: palette.pal.length > 1 ? palette.pal[1] : '#3b82f6',
-  }), [palette]);
+  // Chart colors from theme - use direct theme colors for consistency with other charts
+  const chartColors = useMemo(() => {
+    const variant = isDark ? customTheme.themeData?.dark : customTheme.themeData?.light;
+    const colors = variant?.colors;
+    return {
+      income: colors?.success || '#22c55e',
+      expense: colors?.danger || '#ef4444',
+      net: palette.pal.length > 1 ? palette.pal[1] : '#3b82f6',
+    };
+  }, [customTheme.themeData, isDark, palette]);
 
   // Legend items (Income and Expenses only - Net Flow shown separately above)
   const legendItems = useMemo<TreeLegendItem[]>(() => {

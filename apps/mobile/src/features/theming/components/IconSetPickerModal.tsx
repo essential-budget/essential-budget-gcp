@@ -1,0 +1,269 @@
+/**
+ * IconSetPickerModal - Select an icon set from user's sets or community
+ *
+ * Features:
+ * - Tabs: "My" (user's icon sets) and "Community" (public icon sets)
+ * - Search bar for community icon sets
+ * - Radio selection with current icon set pre-selected
+ * - "Default Icons" option to use system default
+ */
+
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  IonContent,
+  IonSegment,
+  IonSegmentButton,
+  IonLabel,
+  IonSearchbar,
+  IonList,
+  IonItem,
+  IonRadioGroup,
+  IonRadio,
+  IonSpinner,
+  IonIcon,
+} from '@ionic/react';
+import { heart, heartOutline } from 'ionicons/icons';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+
+interface IconSetPickerModalProps {
+  isOpen: boolean;
+  selectedId: string | null;
+  onSelect: (iconSetId: string | null, iconSetName: string | null) => void;
+  onClose: () => void;
+}
+
+type Segment = 'my' | 'community';
+
+export function IconSetPickerModal({
+  isOpen,
+  selectedId,
+  onSelect,
+  onClose,
+}: IconSetPickerModalProps) {
+  const iconSetApi = useRef(IconSetApiService.getInstance());
+
+  const [segment, setSegment] = useState<Segment>('my');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [myIconSets, setMyIconSets] = useState<IconSetListItem[]>([]);
+  const [communityIconSets, setCommunityIconSets] = useState<IconSetListItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+
+  // Load user's icon sets on mount
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const loadMyIconSets = async () => {
+      setLoading(true);
+      try {
+        const response = await iconSetApi.current.list();
+        setMyIconSets(response.iconSets);
+      } catch (error) {
+        console.error('Error loading icon sets:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadMyIconSets();
+  }, [isOpen]);
+
+  // Load community icon sets when switching to community tab or searching
+  useEffect(() => {
+    if (!isOpen || segment !== 'community') return;
+
+    const loadCommunityIconSets = async () => {
+      setSearchLoading(true);
+      try {
+        const response = await iconSetApi.current.community({
+          search: searchQuery || undefined,
+          sort: 'popular',
+          limit: 50,
+        });
+        setCommunityIconSets(response.iconSets);
+      } catch (error) {
+        console.error('Error loading community icon sets:', error);
+      } finally {
+        setSearchLoading(false);
+      }
+    };
+
+    // Debounce search
+    const timeoutId = setTimeout(loadCommunityIconSets, searchQuery ? 300 : 0);
+    return () => clearTimeout(timeoutId);
+  }, [isOpen, segment, searchQuery]);
+
+  // Reset state when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setSegment('my');
+      setSearchQuery('');
+    }
+  }, [isOpen]);
+
+  const handleSelect = useCallback(
+    (iconSetId: string | null, iconSetName: string | null) => {
+      onSelect(iconSetId, iconSetName);
+      onClose();
+    },
+    [onSelect, onClose],
+  );
+
+  // Handle like toggle
+  const handleToggleLike = useCallback(
+    async (e: React.MouseEvent, iconSet: IconSetListItem) => {
+      e.stopPropagation(); // Prevent radio selection
+      try {
+        const isCurrentlyLiked = iconSet.isLiked;
+        if (isCurrentlyLiked) {
+          await iconSetApi.current.unlike(iconSet.id);
+        } else {
+          await iconSetApi.current.like(iconSet.id);
+        }
+        // Update the icon set in the community list
+        setCommunityIconSets((prev) =>
+          prev.map((s) =>
+            s.id === iconSet.id
+              ? {
+                  ...s,
+                  isLiked: !isCurrentlyLiked,
+                  likeCnt: isCurrentlyLiked
+                    ? (s.likeCnt || 1) - 1
+                    : (s.likeCnt || 0) + 1,
+                }
+              : s,
+          ),
+        );
+      } catch (error) {
+        console.error('Error toggling like:', error);
+      }
+    },
+    [],
+  );
+
+  const currentIconSets = segment === 'my' ? myIconSets : communityIconSets;
+  const isLoading = segment === 'my' ? loading : searchLoading;
+
+  return (
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Select Icon Set"
+      hideSave
+    >
+      <IonContent>
+        {/* Segment Tabs */}
+        <IonSegment
+          value={segment}
+          onIonChange={(e) => setSegment(e.detail.value as Segment)}
+          style={{ padding: '8px 16px' }}
+        >
+          <IonSegmentButton value="my">
+            <IonLabel>My Icon Sets</IonLabel>
+          </IonSegmentButton>
+          <IonSegmentButton value="community">
+            <IonLabel>Community</IonLabel>
+          </IonSegmentButton>
+        </IonSegment>
+
+        {/* Search Bar (Community only) */}
+        {segment === 'community' && (
+          <IonSearchbar
+            value={searchQuery}
+            onIonInput={(e) => setSearchQuery(e.detail.value || '')}
+            placeholder="Search community icon sets..."
+            debounce={0}
+            style={{ padding: '0 8px' }}
+          />
+        )}
+
+        {/* Icon Set List */}
+        {isLoading ? (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: '32px',
+            }}
+          >
+            <IonSpinner name="crescent" />
+          </div>
+        ) : (
+          <IonList>
+            <IonRadioGroup
+              value={selectedId || 'default'}
+              onIonChange={(e) => {
+                const value = e.detail.value;
+                if (value === 'default') {
+                  handleSelect(null, null);
+                } else {
+                  const iconSet = currentIconSets.find((s) => s.id === value);
+                  handleSelect(value, iconSet?.nm ?? null);
+                }
+              }}
+            >
+              {/* Default Icons Option */}
+              <IonItem>
+                <IonRadio slot="start" value="default" />
+                <IonLabel>
+                  <h2>Default Icons</h2>
+                  <p>Use the system default icons</p>
+                </IonLabel>
+              </IonItem>
+
+              {/* Icon Set Options */}
+              {currentIconSets.map((iconSet) => (
+                <IonItem key={iconSet.id}>
+                  <IonRadio slot="start" value={iconSet.id} />
+                  <IonLabel>
+                    <h2>{iconSet.nm}</h2>
+                    {iconSet.desc && <p>{iconSet.desc}</p>}
+                  </IonLabel>
+                  {segment === 'community' && (
+                    <div
+                      slot="end"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        cursor: 'pointer',
+                      }}
+                      onClick={(e) => handleToggleLike(e, iconSet)}
+                    >
+                      <IonIcon
+                        icon={iconSet.isLiked ? heart : heartOutline}
+                        color={iconSet.isLiked ? 'danger' : 'medium'}
+                        style={{ fontSize: '1.2em' }}
+                      />
+                      <span style={{ fontSize: '0.85em', color: 'var(--ion-color-medium)' }}>
+                        {iconSet.likeCnt || 0}
+                      </span>
+                    </div>
+                  )}
+                </IonItem>
+              ))}
+
+              {/* Empty State */}
+              {currentIconSets.length === 0 && (
+                <IonItem>
+                  <IonLabel color="medium" className="ion-text-center">
+                    {segment === 'my'
+                      ? 'No icon sets yet. Create one in Settings → Icon Sets.'
+                      : searchQuery
+                        ? 'No icon sets found matching your search.'
+                        : 'No community icon sets available.'}
+                  </IonLabel>
+                </IonItem>
+              )}
+            </IonRadioGroup>
+          </IonList>
+        )}
+      </IonContent>
+    </StandardModalLayout>
+  );
+}
+
+export default IconSetPickerModal;

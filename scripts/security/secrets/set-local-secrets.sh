@@ -27,6 +27,7 @@ SECRETS=(
     "PADDLE_API_KEY"
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "GOOGLE_FONTS_API_KEY"
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
 )
 
@@ -74,7 +75,13 @@ echo "   • Go to: https://makersuite.google.com/app/apikey"
 echo "   • Create a new API key or use an existing one"
 echo ""
 
-echo -e "${YELLOW}3. Asana Personal Access Token:${NC}"
+echo -e "${YELLOW}3. Google Fonts API Key:${NC}"
+echo "   • Go to: https://console.cloud.google.com/apis/credentials"
+echo "   • Create a new API key or use an existing one"
+echo "   • Restrict the key to 'Google Fonts Developer API' for security"
+echo ""
+
+echo -e "${YELLOW}4. Asana Personal Access Token:${NC}"
 echo "   • Go to: https://app.asana.com/0/my-apps"
 echo "   • Click 'Create new token' or 'Personal access tokens'"
 echo "   • Give it a name (e.g., 'My EB App Development')"
@@ -178,28 +185,35 @@ fi
 # Paddle API Key
 store_secret \
     "PADDLE_API_KEY" \
-    "1/4: Paddle API Key (should start with 'pdl_')" \
+    "1/5: Paddle API Key (should start with 'pdl_')" \
     "^pdl_" \
     "$SKIP_EXISTING"
 
 # Paddle Webhook Secret
 store_secret \
     "PADDLE_WEBHOOK_SECRET" \
-    "2/4: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
+    "2/5: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
     "^pdl_ntfset_" \
     "$SKIP_EXISTING"
 
 # Gemini API Key
 store_secret \
     "GEMINI_API_KEY" \
-    "3/4: Gemini API Key" \
+    "3/5: Gemini API Key" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Google Fonts API Key
+store_secret \
+    "GOOGLE_FONTS_API_KEY" \
+    "4/5: Google Fonts API Key" \
     "" \
     "$SKIP_EXISTING"
 
 # Asana Personal Access Token
 store_secret \
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN" \
-    "4/4: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
+    "5/5: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
     "" \
     "$SKIP_EXISTING"
 

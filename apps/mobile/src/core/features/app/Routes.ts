@@ -23,6 +23,8 @@ export const ROUTES = {
   THEMES: '/themes',
   ICON_SETS: '/icon-sets',
   ICON_SET_DETAIL: '/icon-sets/:iconSetId',
+  // Public Profiles
+  PROFILE: '/profiles/:username',
   // Receipt Scanner (ON HOLD)
   // RECEIPT_SCANNER: '/receipt-scanner',
   // RECEIPT_DETAILS: '/receipt/:id',

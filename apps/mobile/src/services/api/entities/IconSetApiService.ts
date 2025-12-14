@@ -6,7 +6,7 @@
  * - Icon set listing and search
  * - Icon management within sets
  * - AI icon generation
- * - Community browsing and discovery
+ * - Community browsing
  */
 
 import { ApiClient } from '../ApiClient';
@@ -40,11 +40,6 @@ interface IconSetVersionResponse {
   version: number;
 }
 
-interface ToggleLikeResponse {
-  isLiked: boolean;
-  likeCount: number;
-}
-
 /** Moderation data for AI-generated icons */
 interface IconModerationData {
   textModeratedAt?: string;
@@ -70,9 +65,10 @@ interface IconGenerationResponse {
   moderation?: IconModerationData;
 }
 
-interface DiscoverIconSetResponse {
-  iconSet: IconSetListItem;
-  discovered: boolean;
+export interface IconSetUsageResponse {
+  totalBudgets: number;
+  accessibleBudgets: Array<{ id: string; name: string }>;
+  inaccessibleCount: number;
 }
 
 export class IconSetApiService {
@@ -96,16 +92,6 @@ export class IconSetApiService {
   }
 
   /**
-   * List user's icon sets plus discovered community sets
-   */
-  async listWithDiscovered(): Promise<IconSetListResponse> {
-    return this.apiClient.request<IconSetListResponse>(
-      'GET',
-      '/api/icon-sets?includeDiscovered=true',
-    );
-  }
-
-  /**
    * Browse community icon sets
    */
   async community(params: {
@@ -122,8 +108,8 @@ export class IconSetApiService {
 
     const queryString = queryParams.toString();
     const path = queryString
-      ? `/api/icon-sets/community?${queryString}`
-      : '/api/icon-sets/community';
+      ? `/api/icon-sets/public?${queryString}`
+      : '/api/icon-sets/public';
 
     return this.apiClient.request<IconSetListResponse>('GET', path);
   }
@@ -176,30 +162,45 @@ export class IconSetApiService {
   }
 
   /**
-   * Delete an icon set
+   * Delete an icon set (will fail if icon set is in use)
    */
   async delete(iconSetId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}`);
   }
 
   /**
-   * Toggle like on an icon set
+   * Force delete an icon set even if it's in use
    */
-  async toggleLike(iconSetId: string): Promise<ToggleLikeResponse> {
-    return this.apiClient.request<ToggleLikeResponse>(
-      'POST',
-      `/api/icon-sets/${iconSetId}/like`,
-    );
+  async deleteForce(iconSetId: string): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}?force=true`);
   }
 
   /**
-   * Discover (add to user's list) a community icon set
+   * Get usage information for an icon set
    */
-  async discover(iconSetId: string): Promise<DiscoverIconSetResponse> {
-    return this.apiClient.request<DiscoverIconSetResponse>(
-      'POST',
-      `/api/icon-sets/${iconSetId}/discover`,
-    );
+  async getUsage(iconSetId: string): Promise<IconSetUsageResponse> {
+    return this.apiClient.request<IconSetUsageResponse>('GET', `/api/icon-sets/${iconSetId}/usage`);
+  }
+
+  /**
+   * Revoke permissions on an icon set (becomes read-only)
+   */
+  async revoke(iconSetId: string): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/revoke`);
+  }
+
+  /**
+   * Like an icon set
+   */
+  async like(iconSetId: string): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/like`);
+  }
+
+  /**
+   * Unlike an icon set
+   */
+  async unlike(iconSetId: string): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/like`);
   }
 
   /**

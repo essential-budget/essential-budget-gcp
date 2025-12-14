@@ -132,5 +132,13 @@ export {
   validateThemeBackup,
 } from './schemas/budget-tracker/theme.schema';
 
+// Icon set download manifest types (re-export from icon-set.schema.ts)
+export {
+  IconSetBackupIconSchema,
+  IconSetBackupManifestSchema,
+  type IconSetBackupIcon,
+  type IconSetBackupManifest,
+} from './schemas/budget-tracker/icon-set.schema';
+
 // Services
 export * from './services/PromptGenerationService';

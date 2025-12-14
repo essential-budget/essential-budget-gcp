@@ -2,7 +2,7 @@
  * FontSelectionModal - Custom modal for selecting fonts with preview
  *
  * Shows fonts organized by category with each font displayed in its actual typeface.
- * Includes a custom Google Font input option.
+ * Includes a custom Google Font autocomplete that searches the full Google Fonts catalog.
  */
 
 import { useState, useMemo, useEffect } from 'react';
@@ -21,6 +21,7 @@ import {
   IonIcon,
   IonInput,
   IonItemDivider,
+  IonSpinner,
 } from '@ionic/react';
 import { close, checkmark } from 'ionicons/icons';
 import {
@@ -30,6 +31,7 @@ import {
   loadGoogleFont,
   type FontCategory,
 } from '../utils/google-fonts-loader';
+import { fontApiService } from '@/services/api/entities';
 import './FontSelectionModal.scss';
 
 // Font entry type
@@ -62,8 +64,10 @@ export function FontSelectionModal({
   selectedFont,
 }: FontSelectionModalProps) {
   const [searchText, setSearchText] = useState('');
-  const [customFont, setCustomFont] = useState('');
+  const [customFontQuery, setCustomFontQuery] = useState('');
   const [showCustomInput, setShowCustomInput] = useState(false);
+  const [searchResults, setSearchResults] = useState<string[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
   // Check if current font is a custom (non-curated) font
   const isCustomFont = selectedFont && !ALL_CURATED_FONTS.includes(selectedFont);
@@ -71,21 +75,39 @@ export function FontSelectionModal({
   // Initialize custom font field if current selection is custom
   useEffect(() => {
     if (isOpen && isCustomFont && selectedFont) {
-      setCustomFont(selectedFont);
+      setCustomFontQuery(selectedFont);
       setShowCustomInput(true);
     }
   }, [isOpen, isCustomFont, selectedFont]);
 
-  // Load custom font as user types (debounced) so preview works
+  // Search for fonts as user types (debounced)
   useEffect(() => {
-    if (!customFont.trim()) return;
+    const query = customFontQuery.trim();
+    if (query.length < 2) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
 
-    const timeoutId = setTimeout(() => {
-      loadGoogleFont(customFont.trim());
+    setIsSearching(true);
+
+    const timeoutId = setTimeout(async () => {
+      try {
+        const results = await fontApiService.searchFonts(query, 10);
+        setSearchResults(results);
+        // Preload fonts for preview
+        if (results.length > 0) {
+          loadGoogleFonts(results);
+        }
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setIsSearching(false);
+      }
     }, 300);
 
     return () => clearTimeout(timeoutId);
-  }, [customFont]);
+  }, [customFontQuery]);
 
   // Preload all Google Fonts when modal opens
   useEffect(() => {
@@ -118,25 +140,22 @@ export function FontSelectionModal({
   }, [searchText]);
 
   const handleSelect = (fontName: string) => {
+    loadGoogleFont(fontName);
     onSelect(fontName);
     onClose();
     setSearchText('');
     setShowCustomInput(false);
-  };
-
-  const handleCustomFontSubmit = () => {
-    if (customFont.trim()) {
-      loadGoogleFont(customFont.trim());
-      handleSelect(customFont.trim());
-    }
+    setCustomFontQuery('');
+    setSearchResults([]);
   };
 
   const handleClose = () => {
     onClose();
     setSearchText('');
+    setSearchResults([]);
     if (!isCustomFont) {
       setShowCustomInput(false);
-      setCustomFont('');
+      setCustomFontQuery('');
     }
   };
 
@@ -167,54 +186,98 @@ export function FontSelectionModal({
 
       <IonContent className="font-selection-modal__content">
         <IonList>
-          {/* Custom Google Font option */}
+          {/* Custom Google Font autocomplete */}
           <IonItemDivider className="font-selection-modal__divider">
-            Custom Google Font
+            Search All Google Fonts
           </IonItemDivider>
-          <IonItem
-            button={!showCustomInput}
-            onClick={() => !showCustomInput && setShowCustomInput(true)}
-            className={`font-selection-modal__item ${isCustomFont ? 'font-selection-modal__item--selected' : ''}`}
-            detail={false}
-          >
-            {showCustomInput ? (
-              <div className="font-selection-modal__custom-input-section">
-                <div className="font-selection-modal__custom-input-wrapper">
-                  <IonInput
-                    value={customFont}
-                    placeholder="Enter Google Font name..."
-                    onIonInput={(e) => setCustomFont(e.detail.value || '')}
-                    onKeyDown={(e) => e.key === 'Enter' && handleCustomFontSubmit()}
-                    className="font-selection-modal__custom-input"
-                  />
-                  <IonButton
-                    size="small"
-                    onClick={handleCustomFontSubmit}
-                    disabled={!customFont.trim()}
-                  >
-                    Apply
-                  </IonButton>
+          {showCustomInput ? (
+            <>
+              <IonItem className="font-selection-modal__item" lines="none">
+                <div className="font-selection-modal__autocomplete-section">
+                  <div className="font-selection-modal__autocomplete-input-wrapper">
+                    <IonInput
+                      value={customFontQuery}
+                      placeholder="Type to search fonts..."
+                      onIonInput={(e) => setCustomFontQuery(e.detail.value || '')}
+                      className="font-selection-modal__autocomplete-input"
+                      autofocus
+                    />
+                    {isSearching && (
+                      <IonSpinner name="crescent" className="font-selection-modal__search-spinner" />
+                    )}
+                    <IonButton
+                      fill="clear"
+                      size="small"
+                      onClick={() => {
+                        setShowCustomInput(false);
+                        setCustomFontQuery('');
+                        setSearchResults([]);
+                      }}
+                    >
+                      Cancel
+                    </IonButton>
+                  </div>
                 </div>
-                {/* Live preview of custom font */}
-                {customFont.trim() && (
-                  <p
-                    className="font-selection-modal__custom-preview"
-                    style={{ fontFamily: `"${customFont.trim()}", system-ui, sans-serif` }}
+              </IonItem>
+              {/* Search results dropdown */}
+              {searchResults.length > 0 && (
+                searchResults.map((font) => (
+                  <IonItem
+                    key={font}
+                    button
+                    onClick={() => handleSelect(font)}
+                    className={`font-selection-modal__item font-selection-modal__autocomplete-result ${
+                      selectedFont === font ? 'font-selection-modal__item--selected' : ''
+                    }`}
+                    detail={false}
                   >
-                    The quick brown fox jumps over the lazy dog
-                  </p>
-                )}
-              </div>
-            ) : (
+                    <IonLabel>
+                      <h2
+                        className="font-selection-modal__font-preview"
+                        style={{ fontFamily: `"${font}", system-ui, sans-serif` }}
+                      >
+                        {font}
+                      </h2>
+                    </IonLabel>
+                    {selectedFont === font && (
+                      <IonIcon icon={checkmark} slot="end" color="primary" />
+                    )}
+                  </IonItem>
+                ))
+              )}
+              {/* No results message */}
+              {customFontQuery.trim().length >= 2 && !isSearching && searchResults.length === 0 && (
+                <IonItem className="font-selection-modal__item" lines="none">
+                  <IonLabel color="medium">
+                    <p>No fonts found matching "{customFontQuery}"</p>
+                  </IonLabel>
+                </IonItem>
+              )}
+              {/* Hint message */}
+              {customFontQuery.trim().length < 2 && (
+                <IonItem className="font-selection-modal__item" lines="none">
+                  <IonLabel color="medium">
+                    <p>Type at least 2 characters to search</p>
+                  </IonLabel>
+                </IonItem>
+              )}
+            </>
+          ) : (
+            <IonItem
+              button
+              onClick={() => setShowCustomInput(true)}
+              className={`font-selection-modal__item ${isCustomFont ? 'font-selection-modal__item--selected' : ''}`}
+              detail={false}
+            >
               <IonLabel>
-                <h2>Enter font name...</h2>
-                <p>Use any font from Google Fonts (case-sensitive)</p>
+                <h2>Search Google Fonts...</h2>
+                <p>Access 1,700+ fonts from the full catalog</p>
               </IonLabel>
-            )}
-            {isCustomFont && !showCustomInput && (
-              <IonIcon icon={checkmark} slot="end" color="primary" />
-            )}
-          </IonItem>
+              {isCustomFont && (
+                <IonIcon icon={checkmark} slot="end" color="primary" />
+              )}
+            </IonItem>
+          )}
 
           {/* Curated fonts by category */}
           {Object.entries(filteredCategories).map(([category, fonts]) => (

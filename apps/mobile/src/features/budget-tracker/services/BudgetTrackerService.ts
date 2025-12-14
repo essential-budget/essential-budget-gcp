@@ -373,15 +373,26 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Internal method to load all data for a budget.
    * Extracted to avoid duplication between selectBudget() and refreshCurrentBudget().
+   * @param budgetId The budget ID to load data for
+   * @param preserveExistingEvents When true, keeps existing item events visible until new data arrives.
+   *                               Used when refreshing the same budget to avoid showing "No Items" flash.
    */
-  private async loadBudgetData(budgetId: string): Promise<void> {
+  private async loadBudgetData(
+    budgetId: string,
+    preserveExistingEvents = false,
+  ): Promise<void> {
     // Set loading flag to prevent reactive subscriptions from triggering
     // premature recalculations with partial/mismatched data
     this.isLoadingBudget = true;
 
-    // Cancel any in-flight event calculations and clear item events
+    // Cancel any in-flight event calculations
     this.itemEventState.cancelCurrentCalculation();
-    this.itemEventState.clearItemEvents();
+
+    // Only clear item events when switching budgets (not when refreshing same budget)
+    // This prevents the "No Item Events Found" flash when returning to an inactive tab
+    if (!preserveExistingEvents) {
+      this.itemEventState.clearItemEvents();
+    }
 
     // CRITICAL: Must set budget FIRST before loading child data
     // If we run these in parallel, child repositories may load data using the OLD budgetId
@@ -411,6 +422,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Refreshes data for the currently selected budget.
    * Used by useAppLifecycle for multi-tab sync on focus.
    * Unlike selectBudget(), this always fetches fresh data even if already selected.
+   * Preserves existing item events to avoid "No Item Events Found" flash.
    */
   async refreshCurrentBudget(): Promise<void> {
     if (!this.budgetId || !this.userId) {
@@ -419,7 +431,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     try {
       console.log('[BudgetTrackerService] Refreshing current budget data...');
-      await this.loadBudgetData(this.budgetId);
+      // Pass preserveExistingEvents=true to keep existing data visible while loading
+      await this.loadBudgetData(this.budgetId, true);
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;

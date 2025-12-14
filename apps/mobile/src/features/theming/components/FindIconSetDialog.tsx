@@ -48,18 +48,16 @@ export function FindIconSetDialog({
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortOption>('popular');
 
-  const { iconSets, loading, discover, loadMore, hasMore } = usePublishedIconSets({
+  const { iconSets, loading, loadMore, hasMore } = usePublishedIconSets({
     search,
     sort,
   });
 
   const handleSelect = useCallback(
-    async (iconSet: IconSetListItem) => {
-      // Discover the icon set (add to user's discovered list)
-      await discover(iconSet.id);
+    (iconSet: IconSetListItem) => {
       onSelect(iconSet.id);
     },
-    [discover, onSelect],
+    [onSelect],
   );
 
   const handleSearchChange = useCallback((value: string) => {

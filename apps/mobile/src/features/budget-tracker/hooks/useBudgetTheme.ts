@@ -9,6 +9,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
+import { SanitizedApiError } from '@/services/api/ApiClient';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface UseBudgetThemeResult {
@@ -49,6 +50,16 @@ export function useBudgetTheme(): UseBudgetThemeResult {
         const response = await themeApiRef.current.get(themeId);
         return response.theme.data;
       } catch (error) {
+        // Handle missing themes gracefully - they may have been deleted
+        // The budget's thmId reference is stale but we can still function
+        if (error instanceof SanitizedApiError && error.code === 'NOT_FOUND') {
+          console.warn(
+            `[useBudgetTheme] Theme ${themeId} not found - using default theme. ` +
+            `Budget has a stale theme reference that should be cleared.`
+          );
+          return null;
+        }
+        // Log other errors at error level
         console.error('[useBudgetTheme] Failed to load theme:', error);
         return null;
       }

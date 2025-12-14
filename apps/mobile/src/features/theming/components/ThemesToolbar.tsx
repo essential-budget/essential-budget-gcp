@@ -13,20 +13,19 @@ import {
   IonButtons,
   IonButton,
   IonIcon,
-  IonSpinner,
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, cloudUploadOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, cloudUploadOutline, globeOutline } from 'ionicons/icons';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
-type ThemeSegment = 'my' | 'templates' | 'community';
+type ThemeSegment = 'my' | 'community';
 type SortOption = 'popular' | 'copies' | 'likes' | 'recent';
 
 interface ThemesToolbarProps {
   segment: ThemeSegment;
   sortBy: SortOption;
-  loading: boolean;
+  itemCount: number;
   selectedTheme: ThemeListItem | null;
   onSortChange: (sort: SortOption) => void;
   onShowMethodSelector: () => void;
@@ -34,12 +33,14 @@ interface ThemesToolbarProps {
   onDelete: () => void;
   onBackup: () => void;
   onRestore: () => void;
+  onPublish?: () => void;
+  onRevoke?: () => void;
 }
 
 const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   segment,
   sortBy,
-  loading,
+  itemCount,
   selectedTheme,
   onSortChange,
   onShowMethodSelector,
@@ -47,7 +48,11 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onDelete,
   onBackup,
   onRestore,
+  onPublish,
+  onRevoke,
 }) => {
+  const isPublished = selectedTheme?.pub ?? false;
+  const isRevoked = selectedTheme?.revoked ?? false;
   return (
     <IonToolbar>
       {segment === 'my' && (
@@ -76,17 +81,13 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
             onIonChange={(e) => onSortChange(e.detail.value)}
             interface="popover"
             className="sort-select"
+            disabled={itemCount === 0}
           >
             <IonSelectOption value="popular">Most Popular</IonSelectOption>
             <IonSelectOption value="recent">Most Recent</IonSelectOption>
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
             <IonSelectOption value="copies">Most Copied</IonSelectOption>
           </IonSelect>
-        </IonButtons>
-      )}
-      {loading && (
-        <IonButtons slot="start">
-          <IonSpinner name="crescent" />
         </IonButtons>
       )}
       <IonButtons slot="end">
@@ -97,8 +98,8 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
             </IonButton>
             <IonButton
               onClick={onEdit}
-              disabled={!selectedTheme}
-              title="Edit Theme"
+              disabled={!selectedTheme || isRevoked}
+              title={isRevoked ? 'Cannot edit revoked theme' : 'Edit Theme'}
               aria-label="Edit Theme"
             >
               <IonIcon
@@ -109,8 +110,8 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
             </IonButton>
             <IonButton
               onClick={onDelete}
-              disabled={!selectedTheme}
-              title="Delete Theme"
+              disabled={!selectedTheme || isRevoked}
+              title={isRevoked ? 'Cannot delete revoked theme' : 'Delete Theme'}
               aria-label="Delete Theme"
             >
               <IonIcon
@@ -119,6 +120,30 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
                 src="/assets/icons/trash.svg"
               />
             </IonButton>
+            {onPublish && !isPublished && !isRevoked && (
+              <IonButton
+                onClick={onPublish}
+                disabled={!selectedTheme}
+                title="Publish Theme"
+                aria-label="Publish Theme"
+              >
+                <IonIcon
+                  className="lucide-icon"
+                  slot="icon-only"
+                  icon={globeOutline}
+                />
+              </IonButton>
+            )}
+            {onRevoke && !isRevoked && !isPublished && (
+              <IonButton
+                onClick={onRevoke}
+                disabled={!selectedTheme}
+                title="Archive Theme"
+                aria-label="Archive Theme"
+              >
+                <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/user-lock.svg" />
+              </IonButton>
+            )}
           </>
         )}
       </IonButtons>

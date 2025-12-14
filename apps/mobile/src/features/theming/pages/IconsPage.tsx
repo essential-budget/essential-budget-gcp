@@ -138,9 +138,10 @@ const IconsPage: React.FC = () => {
       searchFields: [{ field: 'nm' }, { field: 'desc' }],
     });
 
-  // Configure AppHeader with contextName (icon set name)
+  // Configure AppHeader with featureName and contextName (icon set name)
   useEffect(() => {
     setConfig({
+      featureName: 'Icons',
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
@@ -212,7 +213,6 @@ const IconsPage: React.FC = () => {
             key: row.key,
             nm: row.nm,
             desc: row.desc,
-            sort: row.sort,
           });
         }
 
@@ -301,7 +301,6 @@ const IconsPage: React.FC = () => {
               key: row.key,
               nm: row.nm,
               desc: row.desc,
-              sort: row.sort,
             });
           }
 
@@ -491,7 +490,6 @@ const IconsPage: React.FC = () => {
               key: icon.key,
               nm: icon.nm,
               desc: icon.desc,
-              sort: iconRows.length,
             });
 
             // Step 2: If there's an SVG, update the icon with it

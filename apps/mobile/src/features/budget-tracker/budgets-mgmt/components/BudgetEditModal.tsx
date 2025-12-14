@@ -6,15 +6,13 @@ import {
   IonInput,
   IonButton,
   IonIcon,
-  IonSelect,
-  IonSelectOption,
-  IonSpinner,
+  IonNote,
   useIonToast,
   useIonAlert,
 } from '@ionic/react';
-import { colorPaletteOutline, imagesOutline } from 'ionicons/icons';
+import { chevronForwardOutline, colorPaletteOutline, imagesOutline } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
-import type { ThemeListItem, ThemeData, IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -22,7 +20,8 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
+import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerModal';
 import LastOwnerWarningDialog from './LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from './MultiOwnerDeleteErrorDialog';
 import { useBudgetForm } from '../hooks/useBudgetForm';
@@ -48,15 +47,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
 
   // Theme state
-  const [themes, setThemes] = useState<ThemeListItem[]>([]);
-  const [themesLoading, setThemesLoading] = useState(false);
   const originalThemeRef = useRef<{ id: string | null; data: ThemeData | null } | null>(null);
   const themeApiRef = useRef(ThemeApiService.getInstance());
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
+  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(null);
 
   // Icon Set state
-  const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
-  const [iconSetsLoading, setIconSetsLoading] = useState(false);
-  const iconSetApiRef = useRef(IconSetApiService.getInstance());
+  const [iconSetPickerOpen, setIconSetPickerOpen] = useState(false);
+  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(null);
 
   // Subscribe to budgets
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -98,7 +96,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     itemCount: 0,
   });
 
-  // Load themes, icon sets, and store original theme when modal opens
+  // Store original theme when modal opens, reset picker state
   const hasStoredOriginalTheme = useRef(false);
   useEffect(() => {
     if (isOpen) {
@@ -111,32 +109,12 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         };
         hasStoredOriginalTheme.current = true;
       }
-      // Load themes list
-      setThemesLoading(true);
-      themeApiRef.current
-        .list()
-        .then((response) => {
-          setThemes(response.themes);
-        })
-        .catch((err) => {
-          console.error('Failed to load themes:', err);
-        })
-        .finally(() => {
-          setThemesLoading(false);
-        });
-      // Load icon sets list
-      setIconSetsLoading(true);
-      iconSetApiRef.current
-        .list()
-        .then((response) => {
-          setIconSets(response.iconSets);
-        })
-        .catch((err) => {
-          console.error('Failed to load icon sets:', err);
-        })
-        .finally(() => {
-          setIconSetsLoading(false);
-        });
+      // Reset picker states
+      setThemePickerOpen(false);
+      setIconSetPickerOpen(false);
+      // Clear selected names (they'll show budget's current selection or "Default")
+      setSelectedThemeName(null);
+      setSelectedIconSetName(null);
     } else {
       // Reset the flag when modal closes
       hasStoredOriginalTheme.current = false;
@@ -145,11 +123,12 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Theme selection handler with live preview
   const handleSelectTheme = useCallback(
-    async (themeId: string | null) => {
+    async (themeId: string | null, themeName: string | null) => {
       setFormData((prev) => ({
         ...prev,
         thmId: themeId,
       }));
+      setSelectedThemeName(themeName);
       markTouched('thmId');
 
       // Apply theme preview
@@ -170,11 +149,12 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Icon Set selection handler
   const handleSelectIconSet = useCallback(
-    (iconSetId: string | null) => {
+    (iconSetId: string | null, iconSetName: string | null) => {
       setFormData((prev) => ({
         ...prev,
         icnSetId: iconSetId,
       }));
+      setSelectedIconSetName(iconSetName);
       markTouched('icnSetId');
     },
     [setFormData, markTouched],
@@ -373,64 +353,32 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           {/* Theme and Icon Set Selection */}
           {!isReadOnly && (
             <>
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel label="Theme" icon={colorPaletteOutline} />
-                  {themesLoading ? (
-                    <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <IonSpinner name="crescent" style={{ width: '20px', height: '20px' }} />
-                      <span style={{ color: 'var(--ion-color-medium)' }}>Loading themes...</span>
-                    </div>
-                  ) : (
-                    <IonSelect
-                      value={formData.thmId || 'default'}
-                      onIonChange={(e) => {
-                        const value = e.detail.value;
-                        handleSelectTheme(value === 'default' ? null : value);
-                      }}
-                      interface="popover"
-                      placeholder="Select a theme"
-                      disabled={isSaving}
-                    >
-                      <IonSelectOption value="default">Default Theme</IonSelectOption>
-                      {themes.map((theme) => (
-                        <IonSelectOption key={theme.id} value={theme.id}>
-                          {theme.nm}
-                        </IonSelectOption>
-                      ))}
-                    </IonSelect>
-                  )}
-                </div>
+              <IonItem
+                button
+                detail={false}
+                onClick={() => setThemePickerOpen(true)}
+                disabled={isSaving}
+              >
+                <IonIcon icon={colorPaletteOutline} slot="start" color="medium" />
+                <span>Theme</span>
+                <IonNote slot="end" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  {selectedThemeName || (formData.thmId ? 'Custom' : 'Default')}
+                  <IonIcon icon={chevronForwardOutline} />
+                </IonNote>
               </IonItem>
 
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel label="Icon Set" icon={imagesOutline} />
-                  {iconSetsLoading ? (
-                    <div style={{ padding: '10px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <IonSpinner name="crescent" style={{ width: '20px', height: '20px' }} />
-                      <span style={{ color: 'var(--ion-color-medium)' }}>Loading icon sets...</span>
-                    </div>
-                  ) : (
-                    <IonSelect
-                      value={formData.icnSetId || 'default'}
-                      onIonChange={(e) => {
-                        const value = e.detail.value;
-                        handleSelectIconSet(value === 'default' ? null : value);
-                      }}
-                      interface="popover"
-                      placeholder="Select an icon set"
-                      disabled={isSaving}
-                    >
-                      <IonSelectOption value="default">Default Icons</IonSelectOption>
-                      {iconSets.map((iconSet) => (
-                        <IonSelectOption key={iconSet.id} value={iconSet.id}>
-                          {iconSet.nm}
-                        </IonSelectOption>
-                      ))}
-                    </IonSelect>
-                  )}
-                </div>
+              <IonItem
+                button
+                detail={false}
+                onClick={() => setIconSetPickerOpen(true)}
+                disabled={isSaving}
+              >
+                <IonIcon icon={imagesOutline} slot="start" color="medium" />
+                <span>Icon Set</span>
+                <IonNote slot="end" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  {selectedIconSetName || (formData.icnSetId ? 'Custom' : 'Default')}
+                  <IonIcon icon={chevronForwardOutline} />
+                </IonNote>
               </IonItem>
             </>
           )}
@@ -472,6 +420,20 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           />
         </>
       )}
+
+      {/* Picker Modals */}
+      <ThemePickerModal
+        isOpen={themePickerOpen}
+        selectedId={formData.thmId}
+        onSelect={handleSelectTheme}
+        onClose={() => setThemePickerOpen(false)}
+      />
+      <IconSetPickerModal
+        isOpen={iconSetPickerOpen}
+        selectedId={formData.icnSetId}
+        onSelect={handleSelectIconSet}
+        onClose={() => setIconSetPickerOpen(false)}
+      />
     </StandardModalLayout>
   );
 };

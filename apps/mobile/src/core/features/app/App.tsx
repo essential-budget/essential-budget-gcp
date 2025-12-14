@@ -48,6 +48,7 @@ const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
 const ThemesPage = lazy(() => import('@/features/theming/pages/ThemesPage'));
 const IconSetsPage = lazy(() => import('@/features/theming/pages/IconSetsPage'));
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
+const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
 import { AppHeaderProvider, useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 
@@ -63,6 +64,7 @@ const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({ childr
         searchQuery={config.searchQuery}
         filteredCount={config.filteredCount}
         additionalToolbar={config.additionalToolbar}
+        featureName={config.featureName}
         contextName={config.contextName}
       />
       {children}
@@ -432,6 +434,21 @@ const AppContent: React.FC = () => {
                   <AppHeaderProvider>
                     <StandalonePageWrapper>
                       <IconsPage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.PROFILE}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ProfilePage />
                     </StandalonePageWrapper>
                   </AppHeaderProvider>
                 </IonPage>

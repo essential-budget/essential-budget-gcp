@@ -5,7 +5,9 @@ export interface AppHeaderConfig {
   searchQuery?: string;
   filteredCount?: number;
   additionalToolbar?: ReactNode;
-  /** Context name to show in header (e.g., budget name, icon set name, theme name) */
+  /** Feature name to show as main title (e.g., 'Budgets', 'Themes', 'Icon Sets') */
+  featureName?: string;
+  /** Context name to show below title (e.g., budget name, icon set name, theme name) */
   contextName?: string;
 }
 

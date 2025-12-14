@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createUserRepository, createBudgetRepository } from '../repositories';
+import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { SettingsSchema, UpdateUserSchema } from '@my-eb-app/shared/schemas';
+import { SettingsSchema, UpdateUserSchema, UsernameSchema } from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
+import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 
 const usersApp = new Hono<{
   Variables: { user: DecodedIdToken; pgUserId: string };
@@ -350,6 +351,169 @@ usersApp.patch('/settings', async (c) => {
   } catch (error) {
     console.error('Error updating user settings:', error);
     return c.json({ error: 'Failed to update settings' }, 500);
+  }
+});
+
+// GET /api/users/username - Get current user's username
+usersApp.get('/username', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    const username = await userRepository.getUsername(pgUser.id);
+    return c.json({ username });
+  } catch (error) {
+    console.error('Error fetching username:', error);
+    return c.json({ error: 'Failed to fetch username' }, 500);
+  }
+});
+
+// GET /api/users/username/check/:username - Check if username is available
+usersApp.get('/username/check/:username', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const username = c.req.param('username');
+  const options = getRepositoryOptions(c);
+
+  try {
+    // Validate username format first
+    const validation = UsernameSchema.safeParse(username);
+    if (!validation.success) {
+      return c.json({
+        available: false,
+        error: validation.error.issues[0]?.message || 'Invalid username format',
+      });
+    }
+
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    const available = await userRepository.isUsernameAvailable(username, pgUser.id);
+    return c.json({ available });
+  } catch (error) {
+    console.error('Error checking username availability:', error);
+    return c.json({ error: 'Failed to check username' }, 500);
+  }
+});
+
+// PUT /api/users/username - Set or update username
+// Rate limited: 5/min at Cloud Armor, 50/month per user at backend
+const USERNAME_MODERATION_MONTHLY_LIMIT = 50;
+
+usersApp.put('/username', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+  const correlationId = c.req.header('X-Correlation-ID');
+
+  try {
+    const body = await c.req.json();
+
+    // Validate username format
+    const validation = UsernameSchema.safeParse(body.username);
+    if (!validation.success) {
+      return c.json({
+        error: 'Invalid username',
+        details: validation.error.issues,
+      }, 400);
+    }
+
+    const username = validation.data;
+
+    // Get user first (needed for rate limit check and logging)
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    // Check monthly moderation limit before calling the API
+    const aiUsageRepo = createAIUsageRepository();
+    const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
+      pgUser.id,
+      'users.username.moderation',
+    );
+
+    if (monthlyCount >= USERNAME_MODERATION_MONTHLY_LIMIT) {
+      console.warn('[Username] Monthly moderation limit exceeded:', {
+        userId: pgUser.id,
+        monthlyCount,
+        limit: USERNAME_MODERATION_MONTHLY_LIMIT,
+      });
+      return c.json({
+        error: `You have reached the monthly limit of ${USERNAME_MODERATION_MONTHLY_LIMIT} username changes. Please try again next month.`,
+        code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED',
+      }, 429);
+    }
+
+    // Moderate username content
+    const moderationProvider = getContentModerationProvider();
+    const moderationResult = await moderationProvider.moderateText(username);
+
+    // Log moderation usage (free - does not count toward AI credits limit)
+    if (moderationResult.usage) {
+      await aiUsageRepo.recordUsage({
+        userId: pgUser.id,
+        endpoint: 'users.username.moderation',
+        model: moderationResult.usage.api,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: moderationResult.usage.responseTimeMs,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: moderationResult.usage.costCents,
+        correlationId,
+        free: true, // Does not count toward AI credits limit
+        metadata: {
+          username,
+          approved: moderationResult.approved,
+          flaggedCategories: moderationResult.flaggedCategories,
+        },
+      });
+    }
+
+    if (!moderationResult.approved) {
+      console.warn('[Username] Moderation rejected username:', {
+        username,
+        reason: moderationResult.rejectionReason,
+        categories: moderationResult.flaggedCategories,
+      });
+      return c.json({
+        error: moderationResult.rejectionReason || 'Username contains inappropriate content',
+        code: 'USERNAME_INAPPROPRIATE',
+      }, 400);
+    }
+
+    const success = await userRepository.setUsername(pgUser.id, username);
+
+    if (!success) {
+      return c.json({
+        error: 'Username is already taken',
+        code: 'USERNAME_TAKEN',
+      }, 409);
+    }
+
+    return c.json({ username, success: true });
+  } catch (error) {
+    console.error('Error setting username:', error);
+    return c.json({ error: 'Failed to set username' }, 500);
   }
 });
 

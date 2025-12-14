@@ -45,3 +45,8 @@
 .animate-fade-in {
   animation: fadeIn 0.2s ease-in-out;
 }
+
+// Global Component Overrides
+ion-note {
+  font-size: 0.875rem; // 14px instead of default ~12px
+}

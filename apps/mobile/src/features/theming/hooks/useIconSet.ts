@@ -117,9 +117,7 @@ export function useIconSet(iconSetId: string | null): UseIconSetResult {
           nm: response.icon.nm,
           desc: response.icon.desc,
           svg: response.icon.svg || null,
-          src: null,
           sts: response.icon.svg ? 'generated' : 'pending',
-          sort: response.icon.sort,
           isOvr: false,
           isAdd: true,
           baseId: null,
@@ -148,7 +146,6 @@ export function useIconSet(iconSetId: string | null): UseIconSetResult {
         nm: data.nm,
         desc: data.desc,
         svg: data.svg || undefined,
-        sort: data.sort ?? undefined,
       });
 
       setIcons((prev) =>

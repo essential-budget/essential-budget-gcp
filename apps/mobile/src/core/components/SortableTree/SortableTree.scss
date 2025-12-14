@@ -11,7 +11,7 @@
     display: flex;
     align-items: center;
     height: 3rem; // 48px at 100%, scales from 40.8px (85%) to 96px (200%) - matches DataGrid header height
-    background-color: var(--ion-toolbar-background);
+    background-color: var(--ion-background-color);
     position: sticky;
     top: 0;
     z-index: 10;
@@ -48,7 +48,6 @@
     .sortable-tree-header {
       border-top: 1px solid var(--grid-row-border);
       border-bottom: 1px solid var(--grid-row-border);
-      background-color: darken(#f4f5f8, 10%); // $medium-gray
     }
 
     .tree-item {
@@ -81,7 +80,6 @@
     .sortable-tree-header {
       border-top: 1px solid rgba(255, 255, 255, 0.08);
       border-bottom: 1px solid var(--grid-row-border);
-      background-color: var(--ion-background-color);
     }
 
     .tree-item {

@@ -145,28 +145,14 @@ export const StylePresetSchema = z.enum([
 export type StylePreset = z.infer<typeof StylePresetSchema>;
 
 // =====================================================
-// Theme Generation Prompts Schema (legacy, kept for backwards compatibility)
-// =====================================================
-
-export const ThemePromptsSchema = z.object({
-  desc: z.string().max(500).optional(),
-  addl: z.string().max(500).optional(),
-  preset: StylePresetSchema.optional(),
-});
-
-export type ThemePrompts = z.infer<typeof ThemePromptsSchema>;
-
-// =====================================================
 // Theme Base Schema (without ID for creation/backup)
 // =====================================================
 
 export const ThemeBaseSchema = z.object({
   nm: nameSchema,
   desc: descriptionSchema,
-  icnSetId: z.string().uuid().optional().nullable(),
   stylePreset: StylePresetSchema.optional().nullable(),
   data: ThemeDataSchema,
-  prm: ThemePromptsSchema.optional(),
   ai: z.boolean().default(false),
   pub: z.boolean().default(false),
   cpFrom: z.string().uuid().optional().nullable(),
@@ -199,13 +185,16 @@ export const ThemeListItemSchema = z.object({
   id: z.string().uuid(),
   nm: z.string(),
   desc: z.string().optional(),
-  icnSetId: z.string().uuid().optional().nullable(),
   ai: z.boolean(),
   pub: z.boolean(),
   cpCnt: z.number(),
   likeCnt: z.number(),
   ver: z.number(),
   upd: z.string(),
+  /** Whether this theme has been revoked by its creator */
+  revoked: z.boolean().optional(),
+  /** Whether the current user has liked this theme */
+  isLiked: z.boolean().optional(),
 });
 
 export type ThemeListItem = z.infer<typeof ThemeListItemSchema>;
@@ -217,7 +206,6 @@ export type ThemeListItem = z.infer<typeof ThemeListItemSchema>;
 export const CreateThemeSchema = z.object({
   nm: z.string().min(1, 'Theme name is required').max(50),
   desc: z.string().max(200).optional(),
-  icnSetId: z.string().uuid().optional().nullable(),
   stylePreset: StylePresetSchema.optional().nullable(),
   data: ThemeDataSchema,
   ai: z.boolean().optional().default(false),
@@ -228,7 +216,6 @@ export type CreateTheme = z.infer<typeof CreateThemeSchema>;
 export const UpdateThemeSchema = z.object({
   nm: z.string().min(1).max(50).optional(),
   desc: z.string().max(200).optional(),
-  icnSetId: z.string().uuid().optional().nullable(),
   stylePreset: StylePresetSchema.optional().nullable(),
   data: ThemeDataSchema.optional(),
   pub: z.boolean().optional(),
@@ -242,9 +229,6 @@ export type UpdateTheme = z.infer<typeof UpdateThemeSchema>;
 
 export const ThemeVersionSchema = z.object({
   themeVer: z.number(),
-  icnSetId: z.string().uuid().optional().nullable(),
-  icnSetVer: z.number().optional(),
-  usrOverVer: z.number().optional(),
   cacheKey: z.string(),
 });
 

@@ -8,28 +8,36 @@
  * - Publish icon sets
  */
 
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   IonContent,
-  IonSegment,
-  IonSegmentButton,
-  IonLabel,
-  IonToolbar,
+  IonFooter,
+  IonTabBar,
+  IonTabButton,
   IonButton,
   IonIcon,
+  IonLabel,
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { refreshOutline } from 'ionicons/icons';
+import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
 import { useHistory } from 'react-router';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { useSearch } from '@/core/hooks/useSearch';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import { dataSyncSSE, type DataChangeEvent } from '@/services/DataSyncSSEService';
 import { IconSetEditModal } from '../components/IconSetEditModal';
+import { IconSetDownloadModal } from '../components/IconSetDownloadModal';
 import IconSetsToolbar from '../components/IconSetsToolbar';
 import IconSetsGrid from '../components/IconSetsGrid';
+import UsageWarningModal, { type UsageData } from '@/core/components/UsageWarningModal';
+import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
+import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
+import { IconSetDownloadService } from '@/services/IconSetDownloadService';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconSetsPage.scss';
@@ -42,15 +50,33 @@ const IconSetsPage: React.FC = () => {
   const iconSetApi = IconSetApiService.getInstance();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
+  const { user } = useAuth();
+  const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
   // State
   const [segment, setSegment] = useState<IconSetSegment>('my');
+  const [username, setUsername] = useState<string | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedIconSet, setSelectedIconSet] = useState<IconSetListItem | null>(null);
   const [editingIconSetId, setEditingIconSetId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
+
+  // Usage warning modal state
+  const [showUsageWarning, setShowUsageWarning] = useState(false);
+  const [usageData, setUsageData] = useState<UsageData | null>(null);
+  const [checkingUsage, setCheckingUsage] = useState(false);
+
+  // Revoke modal state
+  const [showRevokeModal, setShowRevokeModal] = useState(false);
+
+  // Publish modal state
+  const [showPublishModal, setShowPublishModal] = useState(false);
+
+  // Download modal state
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   // Fetch icon sets based on segment
   const fetchIconSets = useCallback(async () => {
@@ -63,11 +89,15 @@ const IconSetsPage: React.FC = () => {
       switch (segment) {
         case 'my': {
           const myResponse = await iconSetApi.list();
-          result = myResponse.iconSets;
+          // Filter out published icon sets - they only appear in Community tab
+          result = myResponse.iconSets.filter((iconSet) => !iconSet.pub);
           break;
         }
         case 'community': {
-          const communityResponse = await iconSetApi.community({});
+          const communityResponse = await iconSetApi.community({
+            sort: sortBy,
+            limit: 20,
+          });
           result = communityResponse.iconSets;
           break;
         }
@@ -83,12 +113,95 @@ const IconSetsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [segment, iconSetApi]);
+  }, [segment, sortBy, iconSetApi]);
 
   // Load icon sets on mount and segment change
   useEffect(() => {
     fetchIconSets();
   }, [fetchIconSets]);
+
+  // Fetch username for publish modal
+  useEffect(() => {
+    const fetchUsername = async () => {
+      if (user) {
+        try {
+          await userRepository.setUser(user);
+          const un = await userRepository.getUsername();
+          setUsername(un);
+        } catch (err) {
+          console.error('Error fetching username:', err);
+        }
+      }
+    };
+    fetchUsername();
+  }, [user, userRepository]);
+
+  // Subscribe to SSE icon-set events for real-time sync
+  // Use refs to access current state in SSE handler without causing re-subscriptions
+  const iconSetsRef = useRef(iconSets);
+  const selectedIconSetRef = useRef(selectedIconSet);
+  const segmentRef = useRef(segment);
+  useEffect(() => {
+    iconSetsRef.current = iconSets;
+    selectedIconSetRef.current = selectedIconSet;
+    segmentRef.current = segment;
+  }, [iconSets, selectedIconSet, segment]);
+
+  useEffect(() => {
+    const handleIconSetEvent = (event: DataChangeEvent) => {
+      // Only handle icon-set events when on "my" tab (user's icon sets)
+      if (segmentRef.current !== 'my') return;
+
+      const iconSetEvent = event as DataChangeEvent & { entityId: string; data: IconSetListItem | null };
+
+      switch (event.operation) {
+        case 'created':
+          // Add new icon set to list if not already present
+          if (iconSetEvent.data) {
+            setIconSets((prev) => {
+              if (!prev) return [iconSetEvent.data!];
+              // Check if already exists (optimistic update already added it)
+              if (prev.some((is) => is.id === iconSetEvent.entityId)) return prev;
+              return [iconSetEvent.data!, ...prev];
+            });
+          }
+          break;
+
+        case 'updated':
+          // Update icon set in list
+          if (iconSetEvent.data) {
+            setIconSets((prev) =>
+              prev?.map((iconSet) =>
+                iconSet.id === iconSetEvent.entityId ? iconSetEvent.data! : iconSet,
+              ) ?? null,
+            );
+            // Update selected icon set if it was updated
+            if (selectedIconSetRef.current?.id === iconSetEvent.entityId) {
+              setSelectedIconSet(iconSetEvent.data);
+            }
+          }
+          break;
+
+        case 'deleted':
+          // Remove icon set from list
+          setIconSets((prev) =>
+            prev?.filter((iconSet) => iconSet.id !== iconSetEvent.entityId) ?? null,
+          );
+          // Clear selection if deleted icon set was selected
+          if (selectedIconSetRef.current?.id === iconSetEvent.entityId) {
+            setSelectedIconSet(null);
+          }
+          break;
+      }
+    };
+
+    // Subscribe to icon-set events
+    const unsubscribe = dataSyncSSE.subscribe('icon-set', handleIconSetEvent);
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   // Search functionality
   const { searchQuery, handleSearch, itemsToDisplay, filteredCount } = useSearch({
@@ -96,36 +209,22 @@ const IconSetsPage: React.FC = () => {
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
 
-  // Segment control for AppHeader
-  const segmentControl = useMemo(
-    () => (
-      <IonToolbar>
-        <IonSegment
-          value={segment}
-          onIonChange={(e) => setSegment(e.detail.value as IconSetSegment)}
-        >
-          <IonSegmentButton value="my">
-            <IonLabel>My Icon Sets</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="community">
-            <IonLabel>Community</IonLabel>
-          </IonSegmentButton>
-        </IonSegment>
-      </IonToolbar>
-    ),
-    [segment],
-  );
+  // Handle segment change
+  const handleSegmentChange = useCallback((newSegment: IconSetSegment) => {
+    setSegment(newSegment);
+    setLoading(true);
+  }, []);
 
-  // Configure AppHeader with search, segment control, and selected icon set name
+  // Configure AppHeader with search and selected icon set name
   useEffect(() => {
     setConfig({
+      featureName: 'Icon Sets',
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
-      additionalToolbar: segmentControl,
       contextName: selectedIconSet?.nm,
     });
-  }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig, selectedIconSet?.nm]);
+  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedIconSet?.nm]);
 
   // Clear config on unmount
   useEffect(() => {
@@ -159,52 +258,181 @@ const IconSetsPage: React.FC = () => {
   const handleModalClose = useCallback(() => {
     setEditingIconSetId(null);
     setIsCreating(false);
-    fetchIconSets();
-  }, [fetchIconSets]);
+  }, []);
 
-  const handleIconSetCreated = useCallback(
-    (iconSetId: string) => {
-      // Navigate to the newly created icon set's detail page
-      history.push(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', iconSetId));
-    },
-    [history],
-  );
+  // Handle save with optimistic update and rollback on error
+  const handleSave = useCallback(async (data: { nm: string; icnStyle: string; lineThk: 'thin' | 'medium' | 'thick' }) => {
+    const iconSetId = editingIconSetId;
+    const wasCreating = isCreating;
 
-  // Delete handler with confirmation
+    // Clear modal state
+    setEditingIconSetId(null);
+    setIsCreating(false);
+
+    if (wasCreating || !iconSetId) {
+      // Creating new - make API call then navigate
+      try {
+        const result = await iconSetApi.create({
+          nm: data.nm,
+          icnStyle: data.icnStyle,
+          lineThk: data.lineThk,
+        });
+        history.push(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id));
+      } catch (error) {
+        console.error('Error creating icon set:', error);
+        presentToast({
+          message: 'Failed to create icon set',
+          duration: 3000,
+          color: 'danger',
+        });
+      }
+    } else {
+      // Updating existing - optimistic update with rollback
+      const previousIconSets = iconSets;
+      const previousSelected = selectedIconSet;
+
+      // Optimistic update
+      setIconSets((prev) =>
+        prev?.map((iconSet) =>
+          iconSet.id === iconSetId
+            ? { ...iconSet, nm: data.nm, icnStyle: data.icnStyle, lineThk: data.lineThk }
+            : iconSet,
+        ) ?? null,
+      );
+      setSelectedIconSet((prev) =>
+        prev?.id === iconSetId
+          ? { ...prev, nm: data.nm, icnStyle: data.icnStyle, lineThk: data.lineThk }
+          : prev,
+      );
+
+      try {
+        await iconSetApi.update(iconSetId, {
+          nm: data.nm,
+          icnStyle: data.icnStyle,
+          lineThk: data.lineThk,
+        });
+        // Success - SSE will confirm (no action needed here)
+      } catch (error) {
+        console.error('Error updating icon set:', error);
+        // Revert optimistic update
+        setIconSets(previousIconSets);
+        setSelectedIconSet(previousSelected);
+        presentToast({
+          message: 'Failed to update icon set',
+          duration: 3000,
+          color: 'danger',
+        });
+      }
+    }
+  }, [editingIconSetId, isCreating, iconSets, selectedIconSet, iconSetApi, history, presentToast]);
+
+
+  // Delete handler - check usage first
   const handleDelete = useCallback(async () => {
     if (!selectedIconSet) return;
 
-    await presentAlert({
-      header: 'Delete Icon Set',
-      message: `Are you sure you want to delete "${selectedIconSet.nm}"? This will delete all custom icons in this set. This action cannot be undone.`,
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: async () => {
-            try {
-              await iconSetApi.delete(selectedIconSet.id);
-              setSelectedIconSet(null);
-              await fetchIconSets();
-              await presentToast({
-                message: 'Icon set deleted successfully',
-                color: 'success',
-                duration: 2000,
-              });
-            } catch (error) {
-              console.error('Error deleting icon set:', error);
-              await presentToast({
-                message: `Failed to delete icon set: ${error instanceof Error ? error.message : 'Unknown error'}`,
-                color: 'danger',
-                duration: 3000,
-              });
-            }
+    // Check usage before showing delete confirmation
+    setCheckingUsage(true);
+    try {
+      const usage = await iconSetApi.getUsage(selectedIconSet.id);
+      if (usage.totalBudgets > 0) {
+        // Icon set is in use - show usage warning modal
+        setUsageData(usage);
+        setShowUsageWarning(true);
+      } else {
+        // Icon set is not in use - show regular delete confirmation
+        await presentAlert({
+          header: 'Delete Icon Set',
+          message: `Are you sure you want to delete "${selectedIconSet.nm}"? This will delete all custom icons in this set. This action cannot be undone.`,
+          buttons: [
+            { text: 'Cancel', role: 'cancel' },
+            {
+              text: 'Delete',
+              role: 'destructive',
+              handler: async () => {
+                try {
+                  await iconSetApi.delete(selectedIconSet.id);
+                  setSelectedIconSet(null);
+                  await fetchIconSets();
+                  await presentToast({
+                    message: 'Icon set deleted successfully',
+                    color: 'success',
+                    duration: 2000,
+                  });
+                } catch (error) {
+                  console.error('Error deleting icon set:', error);
+                  await presentToast({
+                    message: `Failed to delete icon set: ${error instanceof Error ? error.message : 'Unknown error'}`,
+                    color: 'danger',
+                    duration: 3000,
+                  });
+                }
+              },
+            },
+          ],
+        });
+      }
+    } catch (err) {
+      console.error('Error checking icon set usage:', err);
+      // Fall back to regular delete on error
+      await presentAlert({
+        header: 'Delete Icon Set',
+        message: `Are you sure you want to delete "${selectedIconSet.nm}"? This will delete all custom icons in this set. This action cannot be undone.`,
+        buttons: [
+          { text: 'Cancel', role: 'cancel' },
+          {
+            text: 'Delete',
+            role: 'destructive',
+            handler: async () => {
+              try {
+                await iconSetApi.delete(selectedIconSet.id);
+                setSelectedIconSet(null);
+                await fetchIconSets();
+              } catch (error) {
+                console.error('Error deleting icon set:', error);
+              }
+            },
           },
-        },
-      ],
-    });
+        ],
+      });
+    } finally {
+      setCheckingUsage(false);
+    }
   }, [selectedIconSet, iconSetApi, fetchIconSets, presentAlert, presentToast]);
+
+  // Force delete (from usage warning modal)
+  const handleForceDelete = useCallback(async () => {
+    if (!selectedIconSet) return;
+
+    await iconSetApi.deleteForce(selectedIconSet.id);
+    setShowUsageWarning(false);
+    setUsageData(null);
+    setSelectedIconSet(null);
+    presentToast({
+      message: 'Icon set deleted successfully',
+      duration: 2000,
+      color: 'success',
+    });
+    fetchIconSets();
+  }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
+
+  // Usage warning modal dismiss
+  const handleUsageWarningDismiss = useCallback(() => {
+    setShowUsageWarning(false);
+    setUsageData(null);
+  }, []);
+
+  // Download handler for usage warning modal
+  const handleDownloadFromUsageWarning = useCallback(async () => {
+    if (!selectedIconSet) return;
+    const downloadService = new IconSetDownloadService();
+    await downloadService.download(selectedIconSet.id);
+    presentToast({
+      message: `Icon set "${selectedIconSet.nm}" downloaded`,
+      duration: 2000,
+      color: 'success',
+    });
+  }, [selectedIconSet, presentToast]);
 
   // Edit handler
   const handleEdit = useCallback(() => {
@@ -212,44 +440,107 @@ const IconSetsPage: React.FC = () => {
     setEditingIconSetId(selectedIconSet.id);
   }, [selectedIconSet]);
 
-  // Publish/unpublish handler
-  const handlePublish = useCallback(async () => {
+  // Publish handler - shows modal (publishing is one-way only)
+  const handlePublish = useCallback(() => {
+    if (!selectedIconSet || selectedIconSet.pub) return;
+    setShowPublishModal(true);
+  }, [selectedIconSet]);
+
+  // Handle publish confirmation from modal - publishes AND revokes permissions
+  const handlePublishConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-
-    const isPublished = selectedIconSet.pub;
-    const action = isPublished ? 'unpublish' : 'publish';
-
-    await presentAlert({
-      header: isPublished ? 'Unpublish Icon Set' : 'Publish Icon Set',
-      message: isPublished
-        ? `Are you sure you want to unpublish "${selectedIconSet.nm}"? It will no longer be visible in the community.`
-        : `Are you sure you want to publish "${selectedIconSet.nm}"? It will be visible to all users in the community.`,
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: isPublished ? 'Unpublish' : 'Publish',
-          handler: async () => {
-            try {
-              await iconSetApi.setPublished(selectedIconSet.id, !isPublished);
-              await fetchIconSets();
-              await presentToast({
-                message: `Icon set ${action}ed successfully`,
-                color: 'success',
-                duration: 2000,
-              });
-            } catch (error) {
-              console.error(`Error ${action}ing icon set:`, error);
-              await presentToast({
-                message: `Failed to ${action} icon set: ${error instanceof Error ? error.message : 'Unknown error'}`,
-                color: 'danger',
-                duration: 3000,
-              });
-            }
-          },
-        },
-      ],
+    // Publish the icon set
+    await iconSetApi.setPublished(selectedIconSet.id, true);
+    // Revoke permissions to make it permanently read-only
+    await iconSetApi.revoke(selectedIconSet.id);
+    await fetchIconSets();
+    setSelectedIconSet(null);
+    presentToast({
+      message: 'Icon set published to community',
+      color: 'success',
+      duration: 2000,
     });
-  }, [selectedIconSet, iconSetApi, fetchIconSets, presentAlert, presentToast]);
+  }, [selectedIconSet, iconSetApi, fetchIconSets, presentToast]);
+
+  // Revoke handlers
+  const handleRevoke = useCallback(() => {
+    if (selectedIconSet && !selectedIconSet.revoked) {
+      setShowRevokeModal(true);
+    }
+  }, [selectedIconSet]);
+
+  const handleRevokeConfirm = useCallback(async () => {
+    if (!selectedIconSet) return;
+    await iconSetApi.revoke(selectedIconSet.id);
+    presentToast({
+      message: 'Icon set permissions revoked',
+      duration: 2000,
+      color: 'success',
+    });
+    fetchIconSets();
+  }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
+
+  // Download handler
+  const handleDownload = useCallback(() => {
+    if (selectedIconSet) {
+      setShowDownloadModal(true);
+    }
+  }, [selectedIconSet]);
+
+  // Like/unlike toggle handler - uses selectedIconSet
+  const handleLike = useCallback(async () => {
+    if (!selectedIconSet) return;
+    const iconSetId = selectedIconSet.id;
+    const currentLikeCount = selectedIconSet.likeCnt ?? 0;
+    const isCurrentlyLiked = selectedIconSet.isLiked ?? false;
+
+    try {
+      if (isCurrentlyLiked) {
+        // Unlike
+        await iconSetApi.unlike(iconSetId);
+        const newLikeCount = Math.max(0, currentLikeCount - 1);
+        // Update like count and isLiked in the list
+        setIconSets((prev) =>
+          prev?.map((iconSet) =>
+            iconSet.id === iconSetId
+              ? { ...iconSet, likeCnt: newLikeCount, isLiked: false }
+              : iconSet,
+          ) ?? null,
+        );
+        // Update selected icon set
+        setSelectedIconSet((prev) =>
+          prev && prev.id === iconSetId
+            ? { ...prev, likeCnt: newLikeCount, isLiked: false }
+            : prev,
+        );
+      } else {
+        // Like
+        await iconSetApi.like(iconSetId);
+        const newLikeCount = currentLikeCount + 1;
+        // Update like count and isLiked in the list
+        setIconSets((prev) =>
+          prev?.map((iconSet) =>
+            iconSet.id === iconSetId
+              ? { ...iconSet, likeCnt: newLikeCount, isLiked: true }
+              : iconSet,
+          ) ?? null,
+        );
+        // Update selected icon set
+        setSelectedIconSet((prev) =>
+          prev && prev.id === iconSetId
+            ? { ...prev, likeCnt: newLikeCount, isLiked: true }
+            : prev,
+        );
+      }
+    } catch (err) {
+      console.error('Error toggling like on icon set:', err);
+      presentToast({
+        message: isCurrentlyLiked ? 'Failed to unlike icon set' : 'Failed to like icon set',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
+  }, [selectedIconSet, iconSetApi, presentToast]);
 
   // Loading state
   if (loading && !iconSets) {
@@ -259,18 +550,33 @@ const IconSetsPage: React.FC = () => {
   // Error state
   if (error) {
     return (
-      <IonContent>
-        <EmptyListMessage
-          listName="Icon Sets"
-          description={error}
-        />
-        <div className="ion-padding ion-text-center">
-          <IonButton onClick={fetchIconSets}>
-            <IonIcon slot="start" icon={refreshOutline} />
-            Retry
-          </IonButton>
-        </div>
-      </IonContent>
+      <>
+        <IonContent>
+          <EmptyListMessage
+            listName="Icon Sets"
+            description={error}
+            showToolbarTip={false}
+          />
+          <div className="ion-padding ion-text-center">
+            <IonButton onClick={fetchIconSets}>
+              <IonIcon slot="start" icon={refreshOutline} />
+              Retry
+            </IonButton>
+          </div>
+        </IonContent>
+        <IonFooter>
+          <IonTabBar slot="bottom" selectedTab={segment}>
+            <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+              <IonIcon icon={personOutline} />
+              <IonLabel>My Icon Sets</IonLabel>
+            </IonTabButton>
+            <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+              <IonIcon icon={peopleOutline} />
+              <IonLabel>Community</IonLabel>
+            </IonTabButton>
+          </IonTabBar>
+        </IonFooter>
+      </>
     );
   }
 
@@ -279,29 +585,37 @@ const IconSetsPage: React.FC = () => {
       <IonContent className="icon-sets-page-content">
         <IconSetsToolbar
           segment={segment}
-          loading={loading}
+          sortBy={sortBy}
+          itemCount={itemsToDisplay.length}
           selectedIconSet={selectedIconSet}
+          onSortChange={setSortBy}
           onCreate={handleCreate}
           onEdit={handleEdit}
           onDelete={handleDelete}
           onPublish={handlePublish}
+          onDownload={handleDownload}
+          onRevoke={handleRevoke}
+          onLike={handleLike}
         />
 
         {/* Grid or Empty State */}
-        {itemsToDisplay.length === 0 ? (
+        {loading ? (
+          /* Loading state */
+          <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+            <DelayedSpinner delay={300} />
+          </div>
+        ) : itemsToDisplay.length === 0 ? (
           searchQuery.trim() ? (
             <EmptyListMessage
               listName="Results"
               description="No icon sets match your search query."
             />
+          ) : segment === 'my' ? (
+            <EmptyListMessage listName="Icon Sets" description="" />
           ) : (
             <EmptyListMessage
               listName="Icon Sets"
-              description={
-                segment === 'my'
-                  ? 'Create your first icon set to customize icons.'
-                  : 'No community icon sets found.'
-              }
+              description="No community icon sets found. Be the first to publish an icon set!"
             />
           )
         ) : (
@@ -309,6 +623,7 @@ const IconSetsPage: React.FC = () => {
             <IconSetsGrid
               iconSets={itemsToDisplay}
               selectedIconSet={selectedIconSet}
+              segment={segment}
               onRowClick={handleRowClick}
               onRowDoubleClick={handleRowDoubleClick}
               onOpenIconSet={handleOpenIconSet}
@@ -317,14 +632,95 @@ const IconSetsPage: React.FC = () => {
         )}
       </IonContent>
 
+      <IonFooter>
+        <IonTabBar slot="bottom" selectedTab={segment}>
+          <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+            <IonIcon icon={personOutline} />
+            <IonLabel>My Icon Sets</IonLabel>
+          </IonTabButton>
+          <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+            <IonIcon icon={peopleOutline} />
+            <IonLabel>Community</IonLabel>
+          </IonTabButton>
+        </IonTabBar>
+      </IonFooter>
+
       {/* Edit Modal */}
       {editingIconSetId && (
         <IconSetEditModal
           isOpen={!!editingIconSetId}
           iconSetId={isCreating ? null : editingIconSetId}
+          initialData={!isCreating && selectedIconSet ? {
+            nm: selectedIconSet.nm,
+            icnStyle: selectedIconSet.icnStyle,
+            lineThk: selectedIconSet.lineThk,
+          } : undefined}
           onClose={handleModalClose}
-          onCreated={handleIconSetCreated}
+          onSave={handleSave}
         />
+      )}
+
+      {/* Usage Warning Modal */}
+      {selectedIconSet && usageData && (
+        <UsageWarningModal
+          isOpen={showUsageWarning}
+          onDismiss={handleUsageWarningDismiss}
+          resourceType="icon set"
+          resourceName={selectedIconSet.nm}
+          usage={usageData}
+          onBackup={handleDownloadFromUsageWarning}
+          onForceDelete={handleForceDelete}
+        />
+      )}
+
+      {/* Revoke Confirmation Modal */}
+      {selectedIconSet && (
+        <RevokeConfirmationModal
+          isOpen={showRevokeModal}
+          onDismiss={() => setShowRevokeModal(false)}
+          resourceType="icon set"
+          resourceName={selectedIconSet.nm}
+          onRevoke={handleRevokeConfirm}
+        />
+      )}
+
+      {/* Publish Confirmation Modal */}
+      {selectedIconSet && (
+        <PublishConfirmationModal
+          isOpen={showPublishModal}
+          onDismiss={() => setShowPublishModal(false)}
+          resourceType="icon set"
+          resourceName={selectedIconSet.nm}
+          onPublish={handlePublishConfirm}
+          username={username}
+        />
+      )}
+
+      {/* Download Modal */}
+      <IconSetDownloadModal
+        isOpen={showDownloadModal}
+        onDismiss={() => setShowDownloadModal(false)}
+        iconSet={selectedIconSet}
+      />
+
+      {/* Checking usage spinner overlay */}
+      {checkingUsage && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+        >
+          <DelayedSpinner delay={0} />
+        </div>
       )}
     </>
   );

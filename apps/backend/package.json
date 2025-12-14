@@ -30,6 +30,7 @@
     "db:setup:cloud": "./scripts/setup-cloud-sql.sh"
   },
   "dependencies": {
+    "@google-cloud/language": "^7.2.1",
     "@google-cloud/logging": "^11.2.1",
     "@google-cloud/tasks": "^6.2.0",
     "@google-cloud/vision": "^5.3.3",
@@ -45,6 +46,7 @@
     "google-play-scraper": "^10.0.1",
     "hono": "^4.10.2",
     "ioredis": "^5.8.1",
+    "jszip": "^3.10.1",
     "pino": "^10.1.0",
     "postgres": "^3.4.7",
     "potrace": "^2.1.8",

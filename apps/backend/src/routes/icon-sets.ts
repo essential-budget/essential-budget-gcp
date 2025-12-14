@@ -1,15 +1,10 @@
 import { Hono } from 'hono';
-import { createIconSetRepository } from '../repositories';
+import { createIconSetRepository, createUserRepository, createAIUsageRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateIconSetSchema,
   UpdateIconSetSchema,
-  CreateIconSchema,
-  UpdateIconSchema,
-  UploadIconSvgSchema,
-  SaveAIGeneratedIconSchema,
-  CreateIconOverrideSchema,
   PublishIconSetSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -17,6 +12,12 @@ import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import iconSetIconsRoutes from './icon-set-icons.routes';
+import iconSetDownloadRoutes from './icon-set-download.routes';
+import { redisService } from '../services/redis';
+import { createIconSetChangeEvent } from '../types/events';
+import { createSubscriptionService } from '../lib/services/subscription.service';
+import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -30,6 +31,10 @@ const iconSetRoutes = new Hono<{ Variables: UserContext }>();
 
 // Apply auth middleware to all routes
 iconSetRoutes.use('*', authMiddleware);
+
+// Mount sub-routes
+iconSetRoutes.route('/', iconSetIconsRoutes);
+iconSetRoutes.route('/', iconSetDownloadRoutes);
 
 // ============================================================================
 // ICON SET CRUD
@@ -92,13 +97,16 @@ iconSetRoutes.get('/public', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
     const query = c.req.query('q');
     const sortBy = (c.req.query('sortBy') as 'popular' | 'copies' | 'likes' | 'recent') || 'popular';
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
 
     const iconSetRepository = createIconSetRepository(options);
-    const iconSets = await iconSetRepository.searchPublic(query, sortBy, limit, offset);
+    const iconSets = await iconSetRepository.searchPublic(query, sortBy, limit, offset, pgUser.id);
 
     return c.json({ iconSets });
   } catch (error) {
@@ -188,6 +196,12 @@ iconSetRoutes.post('/', jsonValidator(CreateIconSetSchema), async (c) => {
     const iconSetRepository = createIconSetRepository(options);
     const iconSet = await iconSetRepository.create(pgUser.id, validated);
 
+    // Publish SSE event for real-time sync
+    const event = createIconSetChangeEvent('created', iconSet.id, iconSet, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      logger.error('Failed to publish icon set created event', err);
+    });
+
     logger.info('Icon set created successfully', { iconSetId: iconSet.id });
     return c.json({ iconSet }, 201);
   } catch (error) {
@@ -203,6 +217,7 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 
   const iconSetId = c.req.param('id');
   const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
 
   try {
     const validated = c.req.valid('json');
@@ -215,6 +230,12 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
     if (!iconSet) {
       return c.json({ error: 'Icon set not found' }, 404);
     }
+
+    // Publish SSE event for real-time sync
+    const event = createIconSetChangeEvent('updated', iconSet.id, iconSet, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      console.error('Failed to publish icon set updated event:', err);
+    });
 
     return c.json({ iconSet });
   } catch (error) {
@@ -230,6 +251,7 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 
   const iconSetId = c.req.param('id');
   const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
 
   try {
     const validated = c.req.valid('json');
@@ -243,6 +265,12 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
       return c.json({ error: 'Icon set not found' }, 404);
     }
 
+    // Publish SSE event for real-time sync
+    const event = createIconSetChangeEvent('updated', iconSet.id, iconSet, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      console.error('Failed to publish icon set updated event:', err);
+    });
+
     return c.json({ iconSet });
   } catch (error) {
     console.error('Error updating icon set:', error);
@@ -251,363 +279,63 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 });
 
 // DELETE /api/icon-sets/:id - Delete an icon set
+// Returns 409 with usage details if in use, unless force=true is provided
 iconSetRoutes.delete('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const iconSetId = c.req.param('id');
+  const force = c.req.query('force') === 'true';
   const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
 
   try {
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't delete revoked icon sets)
+    const isRevoked = await iconSetRepository.isRevoked(iconSetId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be deleted',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
+    // If not forcing, check usage first
+    if (!force) {
+      const usage = await iconSetRepository.getUsage(pgUser.id, iconSetId);
+      if (usage.totalBudgets > 0) {
+        return c.json({
+          error: 'Icon set is in use by budgets',
+          code: 'ICON_SET_IN_USE',
+          usage: {
+            totalBudgets: usage.totalBudgets,
+            accessibleBudgets: usage.accessibleBudgets,
+            inaccessibleCount: usage.inaccessibleCount,
+          },
+        }, 409);
+      }
+    }
+
     const deleted = await iconSetRepository.delete(pgUser.id, iconSetId);
 
     if (!deleted) {
       return c.json({ error: 'Icon set not found' }, 404);
     }
 
+    // Publish SSE event for real-time sync
+    const event = createIconSetChangeEvent('deleted', iconSetId, null, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      console.error('Failed to publish icon set deleted event:', err);
+    });
+
     return c.json({ message: 'Icon set deleted successfully' });
   } catch (error) {
     console.error('Error deleting icon set:', error);
     return c.json({ error: 'Failed to delete icon set' }, 500);
-  }
-});
-
-// ============================================================================
-// ICON ITEMS
-// ============================================================================
-
-// GET /api/icon-sets/:id/icons - Get all icons in a set
-iconSetRoutes.get('/:id/icons', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const iconSetRepository = createIconSetRepository(options);
-    const icons = await iconSetRepository.findIconsBySetId(iconSetId);
-
-    return c.json({ icons });
-  } catch (error) {
-    console.error('Error fetching icons:', error);
-    return c.json({ error: 'Failed to fetch icons' }, 500);
-  }
-});
-
-// GET /api/icon-sets/:id/effective-icons - Get effective icons (base + user overrides)
-iconSetRoutes.get('/:id/effective-icons', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const icons = await iconSetRepository.getEffectiveIcons(pgUser.id, iconSetId);
-
-    return c.json({ icons });
-  } catch (error) {
-    console.error('Error fetching effective icons:', error);
-    return c.json({ error: 'Failed to fetch icons' }, 500);
-  }
-});
-
-// POST /api/icon-sets/:id/icons - Create an icon in a set
-iconSetRoutes.post('/:id/icons', jsonValidator(CreateIconSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const icon = await iconSetRepository.createIcon(pgUser.id, iconSetId, validated);
-
-    return c.json(icon, 201);
-  } catch (error) {
-    console.error('Error creating icon:', error);
-    const message = error instanceof Error ? error.message : 'Failed to create icon';
-    return c.json({ error: message }, 400);
-  }
-});
-
-// PUT /api/icon-sets/:setId/icons/:iconKey - Update an icon by key
-iconSetRoutes.put('/:setId/icons/:iconKey', jsonValidator(UpdateIconSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const setId = c.req.param('setId');
-  const iconKey = c.req.param('iconKey');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, validated);
-
-    if (!icon) {
-      return c.json({ error: 'Icon not found' }, 404);
-    }
-
-    return c.json({ icon });
-  } catch (error) {
-    console.error('Error updating icon:', error);
-    const message = error instanceof Error ? error.message : 'Failed to update icon';
-    return c.json({ error: message }, 400);
-  }
-});
-
-// POST /api/icon-sets/:setId/icons/:iconKey/upload - Upload SVG for an icon by key
-iconSetRoutes.post('/:setId/icons/:iconKey/upload', jsonValidator(UploadIconSvgSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const setId = c.req.param('setId');
-  const iconKey = c.req.param('iconKey');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, {
-      svg: validated.svg,
-    });
-
-    if (!icon) {
-      return c.json({ error: 'Icon not found' }, 404);
-    }
-
-    return c.json({ icon });
-  } catch (error) {
-    console.error('Error uploading SVG:', error);
-    const message = error instanceof Error ? error.message : 'Failed to upload SVG';
-    return c.json({ error: message }, 400);
-  }
-});
-
-// POST /api/icon-sets/:setId/icons/:iconKey/ai-generated - Save AI-generated icon with moderation data
-iconSetRoutes.post('/:setId/icons/:iconKey/ai-generated', jsonValidator(SaveAIGeneratedIconSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const setId = c.req.param('setId');
-  const iconKey = c.req.param('iconKey');
-  const options = getRepositoryOptions(c);
-  const correlationId = getCorrelationId(c);
-  const logger = TraceLogger.create(correlationId, 'iconSets.saveAIGenerated');
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    logger.debug('Saving AI-generated icon', { setId, iconKey });
-
-    const iconSetRepository = createIconSetRepository(options);
-
-    // Verify ownership
-    const iconSet = await iconSetRepository.findByIdForUser(pgUser.id, setId);
-    if (!iconSet || iconSet.creatorId !== pgUser.id) {
-      return c.json({ error: 'Icon set not found or not owned by user' }, 404);
-    }
-
-    // Save using upsert with all moderation data
-    const icon = await iconSetRepository.upsertIcon(setId, {
-      key: iconKey,
-      nm: validated.nm,
-      desc: validated.desc,
-      svg: validated.svg,
-      source: 'ai-generated',
-      status: 'generated',
-      textModeratedAt: validated.textModeratedAt ? new Date(validated.textModeratedAt) : undefined,
-      moderatedAt: validated.moderatedAt ? new Date(validated.moderatedAt) : undefined,
-      moderatedAiPrompt: validated.moderatedAiPrompt,
-    });
-
-    logger.info('AI-generated icon saved', { setId, iconKey, hasModeration: !!validated.moderatedAt });
-
-    return c.json({ icon });
-  } catch (error) {
-    logger.error('Error saving AI-generated icon', error);
-    const message = error instanceof Error ? error.message : 'Failed to save AI-generated icon';
-    return c.json({ error: message }, 400);
-  }
-});
-
-// DELETE /api/icon-sets/:setId/icons/:iconKey - Delete an icon by key
-iconSetRoutes.delete('/:setId/icons/:iconKey', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const setId = c.req.param('setId');
-  const iconKey = c.req.param('iconKey');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const deleted = await iconSetRepository.deleteIconByKey(pgUser.id, setId, iconKey);
-
-    if (!deleted) {
-      return c.json({ error: 'Icon not found' }, 404);
-    }
-
-    return c.json({ message: 'Icon deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting icon:', error);
-    const message = error instanceof Error ? error.message : 'Failed to delete icon';
-    return c.json({ error: message }, 400);
-  }
-});
-
-// ============================================================================
-// USER OVERRIDES
-// ============================================================================
-
-// GET /api/icon-sets/:id/overrides - Get user's overrides for an icon set
-iconSetRoutes.get('/:id/overrides', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const overrides = await iconSetRepository.findOverridesBySetId(pgUser.id, iconSetId);
-
-    return c.json({ overrides });
-  } catch (error) {
-    console.error('Error fetching overrides:', error);
-    return c.json({ error: 'Failed to fetch overrides' }, 500);
-  }
-});
-
-// POST /api/icon-sets/:id/overrides - Create or update an override
-iconSetRoutes.post('/:id/overrides', jsonValidator(CreateIconOverrideSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const validated = c.req.valid('json');
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const override = await iconSetRepository.upsertOverride(pgUser.id, iconSetId, validated);
-
-    return c.json(override, 201);
-  } catch (error) {
-    console.error('Error creating override:', error);
-    return c.json({ error: 'Failed to create override' }, 500);
-  }
-});
-
-// DELETE /api/icon-sets/:setId/overrides/:overrideId - Delete an override
-iconSetRoutes.delete('/:setId/overrides/:overrideId', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const overrideId = c.req.param('overrideId');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    const deleted = await iconSetRepository.deleteOverride(pgUser.id, overrideId);
-
-    if (!deleted) {
-      return c.json({ error: 'Override not found' }, 404);
-    }
-
-    return c.json({ message: 'Override deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting override:', error);
-    return c.json({ error: 'Failed to delete override' }, 500);
-  }
-});
-
-// POST /api/icon-sets/:id/icons/:iconId/hide - Hide an icon
-iconSetRoutes.post('/:id/icons/:iconId/hide', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const iconId = c.req.param('iconId');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    // Get the icon to get its key
-    const iconSetRepository = createIconSetRepository(options);
-    const icons = await iconSetRepository.findIconsBySetId(iconSetId);
-    const icon = icons.find(i => i.id === iconId);
-
-    if (!icon) {
-      return c.json({ error: 'Icon not found' }, 404);
-    }
-
-    await iconSetRepository.hideIcon(pgUser.id, iconSetId, iconId, icon.key);
-
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error hiding icon:', error);
-    return c.json({ error: 'Failed to hide icon' }, 500);
-  }
-});
-
-// POST /api/icon-sets/:id/icons/:iconId/unhide - Unhide an icon
-iconSetRoutes.post('/:id/icons/:iconId/unhide', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const iconSetId = c.req.param('id');
-  const iconId = c.req.param('iconId');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const iconSetRepository = createIconSetRepository(options);
-    await iconSetRepository.unhideIcon(pgUser.id, iconSetId, iconId);
-
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error unhiding icon:', error);
-    return c.json({ error: 'Failed to unhide icon' }, 500);
   }
 });
 
@@ -703,8 +431,191 @@ iconSetRoutes.post('/:id/use', async (c) => {
   }
 });
 
+// Icon set publish rate limiting
+// Rate limited: 5/min at Cloud Armor, 50/month per user at backend
+const ICON_SET_PUBLISH_MONTHLY_LIMIT = 50;
+
 // POST /api/icon-sets/:id/publish - Publish a customized icon set
+// Requires premium subscription (AI moderation uses credits)
 iconSetRoutes.post('/:id/publish', jsonValidator(PublishIconSetSchema), async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconSetId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'iconSets.publish');
+
+  try {
+    const validated = c.req.valid('json');
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    // Check if user has premium subscription (required for AI moderation)
+    const subscriptionService = createSubscriptionService(options);
+    const { isPremium } = await subscriptionService.getSubscriptionStatus(pgUser.id);
+    if (!isPremium) {
+      logger.warn('Non-premium user attempted to publish icon set', { userId: pgUser.id });
+      return c.json({
+        error: 'Premium subscription required to publish icon sets',
+        code: 'PREMIUM_REQUIRED',
+      }, 403);
+    }
+
+    // Check monthly publish limit before proceeding
+    const aiUsageRepo = createAIUsageRepository();
+    const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
+      pgUser.id,
+      'icon-sets.publish.moderation',
+    );
+
+    if (monthlyCount >= ICON_SET_PUBLISH_MONTHLY_LIMIT) {
+      logger.warn('Monthly publish limit exceeded', {
+        userId: pgUser.id,
+        monthlyCount,
+        limit: ICON_SET_PUBLISH_MONTHLY_LIMIT,
+      });
+      return c.json({
+        error: `You have reached the monthly limit of ${ICON_SET_PUBLISH_MONTHLY_LIMIT} icon set publications. Please try again next month.`,
+        code: 'ICON_SET_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
+      }, 429);
+    }
+
+    // Check if user has a username (required for attribution)
+    const userRepository = createUserRepository(options);
+    const username = await userRepository.getUsername(pgUser.id);
+    if (!username) {
+      logger.warn('User without username attempted to publish icon set', { userId: pgUser.id });
+      return c.json({
+        error: 'A username is required to publish icon sets. Please set a username in your profile settings.',
+        code: 'USERNAME_REQUIRED',
+      }, 400);
+    }
+
+    const iconSetRepository = createIconSetRepository(options);
+
+    // Fetch icon set for moderation
+    const iconSet = await iconSetRepository.findById(iconSetId);
+
+    if (!iconSet) {
+      return c.json({ error: 'Icon set not found' }, 404);
+    }
+
+    // Verify ownership
+    if (iconSet.creatorId !== pgUser.id) {
+      return c.json({ error: 'Not authorized to publish this icon set' }, 403);
+    }
+
+    // CRITICAL: Use getEffectiveIcons (not findIconsBySetId) to get icons WITH user overrides
+    // This matches what fn_publish_icon_set actually publishes, including any name/description
+    // changes made via overrides. Without this, users could bypass moderation by creating
+    // an override with inappropriate text after generating a moderated base icon.
+    const effectiveIcons = await iconSetRepository.getEffectiveIcons(pgUser.id, iconSetId);
+
+    // Filter to only icons that will actually be published
+    // (matches the WHERE clause in fn_publish_icon_set)
+    // All icons are AI-generated, so we only check for SVG and moderation
+    const publishableIcons = effectiveIcons.filter(
+      (icon) =>
+        icon.svg !== null &&
+        icon.aiPmt !== null &&
+        icon.modAt !== null,
+    );
+
+    if (publishableIcons.length === 0) {
+      return c.json({
+        error: 'No publishable icons found. Icon sets must contain at least one icon that has passed moderation.',
+        code: 'NO_PUBLISHABLE_ICONS',
+      }, 400);
+    }
+
+    // Assemble all text content for moderation
+    // Include: new name, icon set description, icon set style, and each icon's name + description
+    const textParts: string[] = [];
+
+    // Add new name being published
+    textParts.push(`Icon Set Name: ${validated.nm}`);
+
+    // Add icon set description if present
+    if (iconSet.desc) {
+      textParts.push(`Icon Set Description: ${iconSet.desc}`);
+    }
+
+    // Add icon set style if present
+    if (iconSet.icnStyle) {
+      textParts.push(`Icon Style: ${iconSet.icnStyle}`);
+    }
+
+    // Add each EFFECTIVE icon's name and description (includes override changes)
+    for (const icon of publishableIcons) {
+      textParts.push(`Icon "${icon.nm}": ${icon.desc}`);
+    }
+
+    const combinedText = textParts.join('\n');
+    logger.debug('Moderating icon set content', { iconSetId, textLength: combinedText.length });
+
+    // Run text moderation
+    const moderationProvider = getContentModerationProvider();
+    const moderationResult = await moderationProvider.moderateText(combinedText);
+
+    // Log moderation usage (free - does not count toward AI credits limit)
+    if (moderationResult.usage) {
+      const aiUsageRepo = createAIUsageRepository();
+      await aiUsageRepo.recordUsage({
+        userId: pgUser.id,
+        endpoint: 'icon-sets.publish.moderation',
+        model: moderationResult.usage.api,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: moderationResult.usage.responseTimeMs,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: moderationResult.usage.costCents,
+        correlationId,
+        free: true, // Does not count toward AI credits limit
+        metadata: {
+          iconSetId,
+          approved: moderationResult.approved,
+          flaggedCategories: moderationResult.flaggedCategories,
+        },
+      });
+    }
+
+    if (!moderationResult.approved) {
+      logger.warn('Icon set content failed moderation', {
+        iconSetId,
+        flaggedCategories: moderationResult.flaggedCategories,
+        rejectionReason: moderationResult.rejectionReason,
+      });
+      return c.json({
+        error: 'Content moderation failed',
+        code: 'MODERATION_FAILED',
+        rejectionReason: moderationResult.rejectionReason,
+        rejectionDetails: moderationResult.rejectionDetails,
+        flaggedCategories: moderationResult.flaggedCategories,
+      }, 400);
+    }
+
+    logger.info('Icon set content passed moderation', { iconSetId });
+
+    // Proceed with publishing
+    const newIconSetId = await iconSetRepository.publishIconSet(pgUser.id, iconSetId, validated.nm);
+
+    logger.info('Icon set published successfully', { originalId: iconSetId, newId: newIconSetId });
+    return c.json({ iconSetId: newIconSetId }, 201);
+  } catch (error) {
+    logger.error('Error publishing icon set', error);
+    return c.json({ error: 'Failed to publish icon set' }, 500);
+  }
+});
+
+// ============================================================================
+// LIFECYCLE MANAGEMENT
+// ============================================================================
+
+// GET /api/icon-sets/:id/usage - Get usage information for an icon set
+iconSetRoutes.get('/:id/usage', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -712,17 +623,57 @@ iconSetRoutes.post('/:id/publish', jsonValidator(PublishIconSetSchema), async (c
   const options = getRepositoryOptions(c);
 
   try {
-    const validated = c.req.valid('json');
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
-    const newIconSetId = await iconSetRepository.publishIconSet(pgUser.id, iconSetId, validated.nm);
+    const usage = await iconSetRepository.getUsage(pgUser.id, iconSetId);
 
-    return c.json({ iconSetId: newIconSetId }, 201);
+    return c.json({ usage });
   } catch (error) {
-    console.error('Error publishing icon set:', error);
-    return c.json({ error: 'Failed to publish icon set' }, 500);
+    console.error('Error fetching icon set usage:', error);
+    return c.json({ error: 'Failed to fetch icon set usage' }, 500);
+  }
+});
+
+// POST /api/icon-sets/:id/revoke - Revoke icon set permissions (owner becomes read-only)
+iconSetRoutes.post('/:id/revoke', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconSetId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'iconSets.revoke');
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    logger.debug('Revoking icon set', { iconSetId, userId: pgUser.id });
+
+    const iconSetRepository = createIconSetRepository(options);
+
+    // Check if already revoked
+    const isAlreadyRevoked = await iconSetRepository.isRevoked(iconSetId);
+    if (isAlreadyRevoked) {
+      return c.json({
+        error: 'Icon set is already revoked',
+        code: 'ALREADY_REVOKED',
+      }, 400);
+    }
+
+    const success = await iconSetRepository.revoke(pgUser.id, iconSetId);
+
+    if (!success) {
+      return c.json({ error: 'Icon set not found or not owned by user' }, 404);
+    }
+
+    logger.info('Icon set revoked successfully', { iconSetId });
+    return c.json({ message: 'Icon set revoked successfully' });
+  } catch (error) {
+    logger.error('Error revoking icon set', error);
+    return c.json({ error: 'Failed to revoke icon set' }, 500);
   }
 });
 

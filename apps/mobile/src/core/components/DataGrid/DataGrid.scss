@@ -325,12 +325,9 @@
     // color: var(--ion-text-color) !important;
 
     // Column divider (right border) - color set by theme
+    // Note: We don't remove border from last cell because AG Grid preserves DOM order
+    // when columns are visually reordered, making :last-child unreliable
     border-right: 1px solid var(--ag-column-border-color) !important;
-
-    // Remove border from last cell in row
-    &:last-child {
-      border-right: none !important;
-    }
 
     // Alternating column backgrounds (odd columns, 1-indexed via aria-colindex)
     &[aria-colindex]:nth-child(odd) {

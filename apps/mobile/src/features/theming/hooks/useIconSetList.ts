@@ -10,7 +10,6 @@ type IconSetSegment = 'my' | 'community';
 
 interface UseIconSetListOptions {
   segment?: IconSetSegment;
-  includeDiscovered?: boolean;
   search?: string;
   sort?: 'popular' | 'copies' | 'likes' | 'recent';
 }
@@ -20,12 +19,11 @@ interface UseIconSetListResult {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  toggleLike: (iconSetId: string) => Promise<void>;
-  discover: (iconSetId: string) => Promise<boolean>;
+  like: (iconSetId: string) => Promise<void>;
 }
 
 export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetListResult {
-  const { segment = 'my', includeDiscovered = false, search, sort = 'popular' } = options;
+  const { segment = 'my', search, sort = 'popular' } = options;
   const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,9 +40,7 @@ export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetL
 
       switch (segment) {
         case 'my': {
-          const response = includeDiscovered
-            ? await iconSetApi.listWithDiscovered()
-            : await iconSetApi.list();
+          const response = await iconSetApi.list();
           result = response.iconSets;
           break;
         }
@@ -64,34 +60,25 @@ export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetL
     } finally {
       setLoading(false);
     }
-  }, [segment, includeDiscovered, search, sort]);
+  }, [segment, search, sort]);
 
-  const toggleLike = useCallback(async (iconSetId: string) => {
+  const like = useCallback(async (iconSetId: string) => {
     try {
-      const response = await iconSetApiRef.current.toggleLike(iconSetId);
+      await iconSetApiRef.current.like(iconSetId);
 
       setIconSets((prev) =>
         prev.map((set) =>
           set.id === iconSetId
             ? {
                 ...set,
-                likeCnt: response.likeCount,
+                likeCnt: (set.likeCnt ?? 0) + 1,
+                isLiked: true,
               }
             : set,
         ),
       );
     } catch (err) {
-      console.error('Error toggling like:', err);
-    }
-  }, []);
-
-  const discover = useCallback(async (iconSetId: string): Promise<boolean> => {
-    try {
-      const response = await iconSetApiRef.current.discover(iconSetId);
-      return response.discovered;
-    } catch (err) {
-      console.error('Error discovering icon set:', err);
-      return false;
+      console.error('Error liking icon set:', err);
     }
   }, []);
 
@@ -104,7 +91,6 @@ export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetL
     loading,
     error,
     refresh: fetchIconSets,
-    toggleLike,
-    discover,
+    like,
   };
 }

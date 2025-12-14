@@ -310,12 +310,50 @@ export class BackupRepository extends BaseRepository<unknown> {
         icnSetId?: string;
       };
 
+      // Validate theme exists and user has access (skip silently if not)
+      let validThmId: string | undefined;
+      if (budgetData.thmId) {
+        const [themeExists] = await this.sqlClient<[{ exists: boolean }]>`
+          SELECT EXISTS(
+            SELECT 1 FROM user_themes
+            WHERE id = ${budgetData.thmId}::uuid
+              AND (user_id = ${userId}::uuid OR is_public = TRUE)
+          ) as exists
+        `;
+        if (themeExists?.exists) {
+          validThmId = budgetData.thmId;
+        } else {
+          console.warn(
+            `[RESTORE] Theme ${budgetData.thmId} not found or not accessible - skipping theme assignment`
+          );
+        }
+      }
+
+      // Validate icon set exists and user has access (skip silently if not)
+      let validIcnSetId: string | undefined;
+      if (budgetData.icnSetId) {
+        const [iconSetExists] = await this.sqlClient<[{ exists: boolean }]>`
+          SELECT EXISTS(
+            SELECT 1 FROM icon_sets
+            WHERE id = ${budgetData.icnSetId}::uuid
+              AND (creator_id = ${userId}::uuid OR is_public = TRUE)
+          ) as exists
+        `;
+        if (iconSetExists?.exists) {
+          validIcnSetId = budgetData.icnSetId;
+        } else {
+          console.warn(
+            `[RESTORE] Icon set ${budgetData.icnSetId} not found or not accessible - skipping icon set assignment`
+          );
+        }
+      }
+
       // Create the budget (sort order automatically managed by database trigger)
       const budget = await budgetRepo.create(userId, {
         nm: newBudgetName,
         cur: budgetData.cur,
-        ...(budgetData.thmId && { thmId: budgetData.thmId }),
-        ...(budgetData.icnSetId && { icnSetId: budgetData.icnSetId }),
+        ...(validThmId && { thmId: validThmId }),
+        ...(validIcnSetId && { icnSetId: validIcnSetId }),
       });
 
       const budgetId = budget.id;

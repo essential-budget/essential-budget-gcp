@@ -23,6 +23,10 @@
  * Delete transaction hashes older than 90 days.
  * Schedule: Daily at 4:00 AM UTC
  *
+ * ### DELETE /cron/revoked-resources
+ * Delete revoked themes/icon sets unreferenced for 30+ days.
+ * Schedule: Daily at 5:00 AM UTC
+ *
  * ### POST /cron/stats-hourly
  * Aggregate audit_logs to stats_aggregates, manage partitions.
  * Schedule: Every hour at :05
@@ -38,12 +42,17 @@
  * ### POST /cron/stats-monthly
  * Aggregate daily stats to monthly, finalize MAU/MAB, clean up old records.
  * Schedule: 1st of month at 02:00 UTC
+ *
+ * ### POST /cron/sync-google-fonts
+ * Sync Google Fonts cache from Google Fonts API for font name validation.
+ * Schedule: Daily at 6:00 AM UTC
  */
 
 import { Hono } from 'hono';
 import { sql } from '../db/config';
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
+import { createGoogleFontsRepository } from '../repositories';
 
 const app = new Hono();
 
@@ -366,6 +375,78 @@ app.post('/stats-weekly', async (c) => {
 });
 
 /**
+ * Cleanup revoked themes and icon sets
+ *
+ * Deletes revoked, non-public themes and icon sets that have been
+ * unreferenced (not used by any budget) for 30+ days.
+ *
+ * The unreferenced_at timestamp is automatically tracked by database triggers
+ * when budgets are updated/deleted and no longer reference the theme/icon set.
+ *
+ * Schedule: Daily at 5:00 AM UTC
+ */
+app.delete('/revoked-resources', async (c) => {
+  try {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    // Delete eligible revoked themes
+    const deletedThemes = await sql`
+      DELETE FROM user_themes
+      WHERE is_revoked = TRUE
+        AND is_public = FALSE
+        AND unreferenced_at IS NOT NULL
+        AND unreferenced_at < ${thirtyDaysAgo}
+      RETURNING id, name, user_id
+    `;
+
+    // Delete eligible revoked icon sets
+    const deletedIconSets = await sql`
+      DELETE FROM icon_sets
+      WHERE is_revoked = TRUE
+        AND is_public = FALSE
+        AND unreferenced_at IS NOT NULL
+        AND unreferenced_at < ${thirtyDaysAgo}
+      RETURNING id, name, creator_id
+    `;
+
+    // Log summary
+    console.log(
+      `[Cron] Cleaned up revoked resources: ${deletedThemes.length} themes, ${deletedIconSets.length} icon sets`,
+    );
+
+    // Log details for audit purposes
+    if (deletedThemes.length > 0) {
+      console.log(
+        `[Cron] Deleted themes: ${deletedThemes.map((t) => `${t.name} (${t.id})`).join(', ')}`,
+      );
+    }
+    if (deletedIconSets.length > 0) {
+      console.log(
+        `[Cron] Deleted icon sets: ${deletedIconSets.map((s) => `${s.name} (${s.id})`).join(', ')}`,
+      );
+    }
+
+    return c.json({
+      success: true,
+      themesDeleted: deletedThemes.length,
+      iconSetsDeleted: deletedIconSets.length,
+      cutoffDate: thirtyDaysAgo.toISOString(),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error cleaning up revoked resources:', error);
+    return c.json(
+      {
+        error: 'Failed to clean up revoked resources',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+/**
  * Monthly stats aggregation
  *
  * - Aggregates daily stats to monthly in stats_aggregates
@@ -393,6 +474,46 @@ app.post('/stats-monthly', async (c) => {
     return c.json(
       {
         error: 'Failed to aggregate monthly stats',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+/**
+ * Sync Google Fonts cache
+ *
+ * Fetches the full list of Google Fonts from the Google Fonts API
+ * and updates the local cache table for font name validation.
+ *
+ * Schedule: Daily at 6:00 AM UTC
+ */
+app.post('/sync-google-fonts', async (c) => {
+  try {
+    console.log('[Cron] Starting Google Fonts sync...');
+
+    const apiKey = process.env.GOOGLE_FONTS_API_KEY;
+    if (!apiKey) {
+      console.error('[Cron] GOOGLE_FONTS_API_KEY not configured');
+      return c.json({ error: 'GOOGLE_FONTS_API_KEY not configured' }, 500);
+    }
+
+    const googleFontsRepo = createGoogleFontsRepository();
+    const fontCount = await googleFontsRepo.syncFromGoogleApi(apiKey);
+
+    console.log(`[Cron] Google Fonts sync complete: ${fontCount} fonts cached`);
+
+    return c.json({
+      success: true,
+      fontsCached: fontCount,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Error syncing Google Fonts:', error);
+    return c.json(
+      {
+        error: 'Failed to sync Google Fonts',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       500,

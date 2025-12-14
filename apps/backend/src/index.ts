@@ -37,6 +37,8 @@ import statsApp from './routes/stats';
 import themesApp from './routes/themes';
 import iconSetsApp from './routes/icon-sets';
 import generationApp from './routes/theme-generation.routes';
+import fontsApp from './routes/fonts';
+import profilesApp from './routes/profiles';
 
 // Import audit flush worker for stats
 import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
@@ -145,7 +147,9 @@ app.route('/api/offers/analytics', offersAnalyticsApp); // Routes are /api/offer
 // Mount theme and icon set routes
 app.route('/api/themes', themesApp); // Routes are /api/themes/*
 app.route('/api/icon-sets', iconSetsApp); // Routes are /api/icon-sets/*
+app.route('/api/fonts', fontsApp); // Routes are /api/fonts/* (Google Fonts validation)
 app.route('/api/generate', generationApp); // Routes are /api/generate/* (AI generation endpoints)
+app.route('/api/profiles', profilesApp); // Routes are /api/profiles/* (Public creator profiles)
 
 // Legacy routes (to be refactored)
 // app.route('/api/prices', pricesRoutes);

@@ -29,6 +29,8 @@ interface StandardModalLayoutProps {
   onBack?: () => void | Promise<void>;
   highlightNext?: boolean;
   highlightSave?: boolean;
+  /** Extra buttons to render before the standard header buttons */
+  extraHeaderButtons?: React.ReactNode;
 }
 
 export default function StandardModalLayout({
@@ -48,6 +50,7 @@ export default function StandardModalLayout({
   onBack,
   highlightNext = false,
   highlightSave = false,
+  extraHeaderButtons,
 }: StandardModalLayoutProps) {
   return (
     <IonModal
@@ -61,6 +64,7 @@ export default function StandardModalLayout({
         <IonToolbar>
           <IonTitle>{title}</IonTitle>
           <IonButtons slot="end">
+            {extraHeaderButtons}
             {onBack && (
               <IonButton onClick={onBack} aria-label="Back" title="Back">
                 <IonIcon slot="icon-only" icon={arrowBack} />

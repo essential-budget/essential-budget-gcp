@@ -138,6 +138,14 @@ ${cssLinesImportant}
   background-image: none !important;
 }
 
+/* Toolbar - ensure primary color variables are available */
+.eb-custom-theme ion-toolbar {
+  --ion-color-primary: ${primaryColor} !important;
+  --ion-color-primary-shade: ${ionicColorOverrides['--ion-color-primary-shade']} !important;
+  --ion-color-primary-tint: ${ionicColorOverrides['--ion-color-primary-tint']} !important;
+  --ion-color-primary-contrast: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
+}
+
 /* Toolbar buttons and icons */
 .eb-custom-theme ion-toolbar ion-button,
 .eb-custom-theme ion-toolbar ion-buttons ion-button {
@@ -151,6 +159,46 @@ ${cssLinesImportant}
 /* Override tab bar */
 .eb-custom-theme ion-tab-bar {
   --background: ${srfColor} !important;
+  --color: ${textColor} !important;
+  --color-selected: ${primaryColor} !important;
+}
+
+.eb-custom-theme ion-tab-button {
+  --color: ${textColor} !important;
+  --color-selected: ${primaryColor} !important;
+}
+
+/* Override buttons to use theme primary color */
+.eb-custom-theme ion-button.ion-color-primary {
+  --ion-color-base: ${primaryColor} !important;
+  --ion-color-contrast: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
+  --ion-color-shade: ${ionicColorOverrides['--ion-color-primary-shade']} !important;
+  --ion-color-tint: ${ionicColorOverrides['--ion-color-primary-tint']} !important;
+}
+
+/* Outline buttons need border and text color */
+.eb-custom-theme ion-button.ion-color-primary.button-outline {
+  --border-color: ${primaryColor} !important;
+  --color: ${primaryColor} !important;
+}
+
+/* Override checkboxes */
+.eb-custom-theme ion-checkbox {
+  --checkbox-background-checked: ${primaryColor} !important;
+  --border-color-checked: ${primaryColor} !important;
+  --checkmark-color: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
+}
+
+/* Override toggle switches */
+.eb-custom-theme ion-toggle {
+  --track-background-checked: ${primaryColor} !important;
+  --handle-background-checked: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
+}
+
+/* Override segment buttons */
+.eb-custom-theme ion-segment-button {
+  --indicator-color: ${primaryColor} !important;
+  --color-checked: ${primaryColor} !important;
 }
 
 /* Override cards */

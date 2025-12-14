@@ -18,6 +18,7 @@ export { UserBudgetSortRepository } from './user-budget-sort.repository';
 export { AffiliateAnalyticsRepository } from './affiliate-analytics.repository';
 export { ThemeRepository } from './theme.repository';
 export { IconSetRepository } from './icon-set.repository';
+export { GoogleFontsRepository } from './google-fonts.repository';
 export { BaseRepository } from './base.repository';
 
 // Export factory functions (REQUIRED - use these for request isolation)
@@ -35,3 +36,4 @@ export { createSubscriptionRepository } from './subscription.repository';
 export { createAffiliateAnalyticsRepository } from './affiliate-analytics.repository';
 export { createThemeRepository } from './theme.repository';
 export { createIconSetRepository } from './icon-set.repository';
+export { createGoogleFontsRepository } from './google-fonts.repository';

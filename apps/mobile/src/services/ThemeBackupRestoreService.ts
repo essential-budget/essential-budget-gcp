@@ -29,10 +29,8 @@ export class ThemeBackupRestoreService {
       theme: {
         nm: theme.nm,
         desc: theme.desc,
-        icnSetId: theme.icnSetId,
         stylePreset: theme.stylePreset,
         data: theme.data,
-        prm: theme.prm,
         ai: theme.ai,
         pub: false, // Always set to false on export - user must re-publish
         cpFrom: theme.cpFrom,

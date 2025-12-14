@@ -17,6 +17,7 @@ import {
 } from '@my-eb-app/shared';
 import type { AIMessage } from '../lib/ai-providers';
 import type { RepositoryOptions } from '../repositories/base.repository';
+import { createGoogleFontsRepository } from '../repositories/google-fonts.repository';
 
 /**
  * Recursively removes null values from an object.
@@ -114,6 +115,66 @@ function normalizeThemeColors(obj: unknown): unknown {
   }
 
   return obj;
+}
+
+/** Default font to use when AI generates an invalid font name */
+const DEFAULT_FONT = 'system-ui';
+
+/**
+ * Normalize font names in theme data.
+ * - Fixes casing for valid fonts (case-insensitive match)
+ * - Replaces completely invalid fonts with default
+ *
+ * @param themeData - The validated theme data
+ * @param options - Repository options for database context
+ * @returns Theme data with normalized font names
+ */
+async function normalizeThemeFonts(
+  themeData: ThemeData,
+  options?: RepositoryOptions,
+): Promise<ThemeData> {
+  const googleFontsRepo = createGoogleFontsRepository(options);
+
+  // Collect all unique font names from theme
+  const fontNames = new Set<string>();
+  fontNames.add(themeData.light.typography.heading);
+  fontNames.add(themeData.light.typography.body);
+  fontNames.add(themeData.dark.typography.heading);
+  fontNames.add(themeData.dark.typography.body);
+
+  // Normalize all fonts
+  const normalizedFonts = await googleFontsRepo.normalizeFonts(
+    Array.from(fontNames),
+    DEFAULT_FONT,
+  );
+
+  // Log any font corrections
+  for (const [original, normalized] of Object.entries(normalizedFonts)) {
+    if (original !== normalized) {
+      console.log(`[ThemeColors] Font normalized: "${original}" → "${normalized}"`);
+    }
+  }
+
+  // Apply normalized fonts to theme data
+  return {
+    ...themeData,
+    light: {
+      ...themeData.light,
+      typography: {
+        ...themeData.light.typography,
+        heading: normalizedFonts[themeData.light.typography.heading],
+        body: normalizedFonts[themeData.light.typography.body],
+      },
+    },
+    dark: {
+      ...themeData.dark,
+      typography: {
+        ...themeData.dark.typography,
+        heading: normalizedFonts[themeData.dark.typography.heading],
+        body: normalizedFonts[themeData.dark.typography.body],
+      },
+    },
+  };
 }
 
 export interface ThemeColorsResult {
@@ -265,10 +326,13 @@ export async function generateThemeColors(
       };
     }
 
+    // Normalize font names - fix casing or replace invalid with default
+    const normalizedTheme = await normalizeThemeFonts(validated.data, options);
+
     console.log(`[ThemeColors] Successfully generated theme: "${description}"`);
     return {
       success: true,
-      data: validated.data,
+      data: normalizedTheme,
       tokens: response.tokens,
       model: response.model,
     };

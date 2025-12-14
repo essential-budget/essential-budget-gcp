@@ -19,7 +19,6 @@ interface UsePublishedIconSetsResult {
   refresh: () => Promise<void>;
   loadMore: () => Promise<void>;
   hasMore: boolean;
-  discover: (iconSetId: string) => Promise<boolean>;
 }
 
 const DEFAULT_LIMIT = 20;
@@ -82,16 +81,6 @@ export function usePublishedIconSets(
     await fetchIconSets(false);
   }, [hasMore, loading, fetchIconSets]);
 
-  const discover = useCallback(async (iconSetId: string): Promise<boolean> => {
-    try {
-      const response = await iconSetApiRef.current.discover(iconSetId);
-      return response.discovered;
-    } catch (err) {
-      console.error('Error discovering icon set:', err);
-      return false;
-    }
-  }, []);
-
   // Reset and fetch when search/sort changes
   useEffect(() => {
     setOffset(0);
@@ -106,6 +95,5 @@ export function usePublishedIconSets(
     refresh,
     loadMore,
     hasMore,
-    discover,
   };
 }

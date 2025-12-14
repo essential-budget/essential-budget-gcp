@@ -22,7 +22,9 @@ interface AppHeaderProps {
   onSearch?: (query: string) => void;
   searchQuery?: string;
   filteredCount?: number;
-  /** Context name to show in header (e.g., budget name, icon set name, theme name) */
+  /** Feature name to show as main title (e.g., 'Budgets', 'Themes', 'Icon Sets') */
+  featureName?: string;
+  /** Context name to show below title (e.g., budget name, icon set name, theme name) */
   contextName?: string;
 }
 
@@ -31,6 +33,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   onSearch,
   searchQuery = '',
   filteredCount = 0,
+  featureName,
   contextName,
 }) => {
   const { user } = useAuth();
@@ -133,7 +136,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               <div
                 className={`app-title desktop-only ${contextName && 'budget-selected'}`}
               >
-                Essential Budget
+                {featureName || 'Essential Budget'}
               </div>
               {contextName && (
                 <div className="budget-name" title={contextName}>
@@ -208,7 +211,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           />
         </IonToolbar>
       )}
-      {contextName && additionalToolbar}
+      {additionalToolbar}
     </IonHeader>
   );
 };

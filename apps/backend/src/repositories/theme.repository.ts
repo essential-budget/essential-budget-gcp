@@ -16,13 +16,12 @@ interface ThemeRow {
   user_id: string;
   name: string;
   description: string | null;
-  icon_set_id: string | null;
   style_preset: string | null;
   theme_data: Record<string, unknown>;
-  prompts: Record<string, unknown> | null;
   is_ai_generated: boolean;
   is_public: boolean;
   is_template: boolean;
+  is_revoked: boolean;
   copied_from_id: string | null;
   copy_count: number;
   like_count: number;
@@ -53,20 +52,13 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ? JSON.parse(row.theme_data)
       : row.theme_data;
 
-    // Handle prompts - may be string (from unsafe()) or object (from tagged template)
-    const prompts = row.prompts
-      ? (typeof row.prompts === 'string' ? JSON.parse(row.prompts) : row.prompts)
-      : null;
-
     return {
       id: row.id,
       userId: row.user_id,
       nm: row.name,
       ...(row.description && { desc: row.description }),
-      icnSetId: row.icon_set_id,
       stylePreset: row.style_preset as Theme['stylePreset'],
       data: themeData as Theme['data'],
-      ...(prompts && { prm: prompts as Theme['prm'] }),
       ai: row.is_ai_generated,
       pub: row.is_public,
       cpFrom: row.copied_from_id,
@@ -87,13 +79,13 @@ export class ThemeRepository extends BaseRepository<Theme> {
       id: row.id,
       nm: row.name,
       ...(row.description && { desc: row.description }),
-      icnSetId: row.icon_set_id,
       ai: row.is_ai_generated,
       pub: row.is_public,
       cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: row.version,
       upd: row.updated_at.toISOString(),
+      ...(row.is_revoked && { revoked: true }),
     };
   }
 
@@ -103,8 +95,8 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async findByUserId(userId: string): Promise<ThemeListItem[]> {
     const result = await this.sqlClient<ThemeRow[]>`
       SELECT
-        id, user_id, name, description, icon_set_id, style_preset,
-        theme_data, prompts, is_ai_generated, is_public,
+        id, user_id, name, description, style_preset,
+        theme_data, is_ai_generated, is_public, is_revoked,
         copied_from_id, copy_count, like_count, version,
         data_updated_at, created_at, updated_at
       FROM user_themes
@@ -121,8 +113,8 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async findById(themeId: string): Promise<Theme | null> {
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
-        t.id, t.user_id, t.name, t.description, t.icon_set_id, t.style_preset,
-        t.theme_data, t.prompts, t.is_ai_generated, t.is_public,
+        t.id, t.user_id, t.name, t.description, t.style_preset,
+        t.theme_data, t.is_ai_generated, t.is_public,
         t.copied_from_id, t.copy_count, t.like_count, t.version,
         t.data_updated_at, t.created_at, t.updated_at
       FROM user_themes t
@@ -141,17 +133,18 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
   /**
    * Find a theme by ID with user access check
+   * Uses fn_user_can_view_theme to check implicit access via shared budgets
    */
   async findByIdForUser(userId: string, themeId: string): Promise<Theme | null> {
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
-        t.id, t.user_id, t.name, t.description, t.icon_set_id, t.style_preset,
-        t.theme_data, t.prompts, t.is_ai_generated, t.is_public,
+        t.id, t.user_id, t.name, t.description, t.style_preset,
+        t.theme_data, t.is_ai_generated, t.is_public,
         t.copied_from_id, t.copy_count, t.like_count, t.version,
         t.data_updated_at, t.created_at, t.updated_at
       FROM user_themes t
       WHERE t.id = ${themeId}
-        AND (t.user_id = ${userId} OR t.is_public = TRUE)
+        AND fn_user_can_view_theme(${userId}::uuid, ${themeId}::uuid)
     `;
 
     if (!theme) return null;
@@ -170,13 +163,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async create(userId: string, data: CreateTheme): Promise<Theme> {
     const [created] = await this.sqlClient<ThemeRow[]>`
       INSERT INTO user_themes (
-        user_id, name, description, icon_set_id, style_preset,
+        user_id, name, description, style_preset,
         theme_data, is_ai_generated
       ) VALUES (
         ${userId},
         ${data.nm},
         ${data.desc || null},
-        ${data.icnSetId || null},
         ${data.stylePreset || null},
         ${this.sqlClient.json(data.data as never)},
         ${data.ai ?? false}
@@ -197,7 +189,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.desc !== undefined) updateFields.description = updates.desc;
-    if (updates.icnSetId !== undefined) updateFields.icon_set_id = updates.icnSetId;
     if (updates.stylePreset !== undefined) updateFields.style_preset = updates.stylePreset;
     // JSONB fields need to be stringified and cast to ::jsonb in SQL
     if (updates.data !== undefined) {
@@ -236,28 +227,36 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
   /**
    * Delete a theme
-   * Also clears theme_id from any budgets that reference this theme
+   * Also clears theme_id from ALL budgets that reference this theme (in same transaction)
    */
   async delete(userId: string, themeId: string): Promise<boolean> {
-    // First, clear theme_id from any budgets using this theme
-    // Note: budgets ownership is via budget_access.shared_with_user_id + permission='owner'
-    await this.sqlClient`
-      UPDATE budgets b
-      SET theme_id = NULL, updated_at = NOW()
-      FROM budget_access ba
-      WHERE b.id = ba.budget_id
-        AND ba.shared_with_user_id = ${userId}
-        AND ba.permission = 'owner'
-        AND b.theme_id = ${themeId}
-    `;
+    return this.executeInTransaction(async () => {
+      // Verify the theme belongs to this user before deleting
+      const [theme] = await this.sqlClient<[{ id: string } | undefined]>`
+        SELECT id FROM user_themes WHERE id = ${themeId} AND user_id = ${userId}
+      `;
 
-    // Then delete the theme
-    const result = await this.sqlClient`
-      DELETE FROM user_themes
-      WHERE id = ${themeId} AND user_id = ${userId}
-    `;
+      if (!theme) {
+        return false;
+      }
 
-    return result.count > 0;
+      // Clear theme_id from ALL budgets using this theme (not just user's own budgets)
+      // This handles cases where the theme was copied or shared budgets reference it
+      // row-security-ignore: Owner verified above; only nullifying FK reference to prevent orphans
+      await this.sqlClient`
+        UPDATE budgets
+        SET theme_id = NULL, updated_at = NOW()
+        WHERE theme_id = ${themeId}
+      `;
+
+      // Delete the theme
+      const result = await this.sqlClient`
+        DELETE FROM user_themes
+        WHERE id = ${themeId} AND user_id = ${userId}
+      `;
+
+      return result.count > 0;
+    });
   }
 
   /**
@@ -266,9 +265,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async getVersion(userId: string, themeId: string): Promise<ThemeVersion | null> {
     const result = await this.callFunction<{
       theme_version: number;
-      icon_set_id: string | null;
-      icon_set_version: number;
-      user_overrides_version: number;
       cache_key: string;
     }[]>('fn_get_theme_version', [userId, themeId]);
 
@@ -277,9 +273,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
     const row = result[0];
     return {
       themeVer: row.theme_version,
-      icnSetId: row.icon_set_id,
-      icnSetVer: row.icon_set_version,
-      usrOverVer: row.user_overrides_version,
       cacheKey: row.cache_key,
     };
   }
@@ -319,13 +312,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
     sortBy: 'popular' | 'copies' | 'likes' | 'recent' = 'popular',
     limit = 20,
     offset = 0,
+    userId?: string,
   ): Promise<ThemeListItem[]> {
     const result = await this.sqlClient<Array<{
       id: string;
       name: string;
       description: string | null;
-      icon_set_id: string | null;
-      icon_set_name: string | null;
       creator_id: string;
       creator_username: string | null;
       copy_count: number;
@@ -340,17 +332,28 @@ export class ThemeRepository extends BaseRepository<Theme> {
       )
     `;
 
+    // Get user's likes if userId is provided
+    let userLikes = new Set<string>();
+    if (userId && result.length > 0) {
+      const themeIds = result.map(r => r.id);
+      const likes = await this.sqlClient<Array<{ theme_id: string }>>`
+        SELECT theme_id FROM theme_likes
+        WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
+      `;
+      userLikes = new Set(likes.map(l => l.theme_id));
+    }
+
     return result.map(row => ({
       id: row.id,
       nm: row.name,
       desc: row.description || undefined,
-      icnSetId: row.icon_set_id,
       ai: true, // Public themes are AI-generated
       pub: true,
       cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: 1,
       upd: row.created_at.toISOString(),
+      isLiked: userLikes.has(row.id),
     }));
   }
 
@@ -360,8 +363,8 @@ export class ThemeRepository extends BaseRepository<Theme> {
   async getTemplates(): Promise<ThemeListItem[]> {
     const result = await this.sqlClient<ThemeRow[]>`
       SELECT
-        id, user_id, name, description, icon_set_id, style_preset,
-        theme_data, prompts, is_ai_generated, is_public,
+        id, user_id, name, description, style_preset,
+        theme_data, is_ai_generated, is_public,
         copied_from_id, copy_count, like_count, version,
         data_updated_at, created_at, updated_at
       FROM user_themes
@@ -425,6 +428,131 @@ export class ThemeRepository extends BaseRepository<Theme> {
       WHERE user_id = ${userId} AND is_public = TRUE
     `;
     return parseInt(result?.count ?? '0', 10);
+  }
+
+  /**
+   * Get theme usage by budgets
+   * Returns details about which budgets use this theme
+   */
+  async getUsage(userId: string, themeId: string): Promise<{
+    totalBudgets: number;
+    accessibleBudgets: Array<{ id: string; name: string }>;
+    inaccessibleCount: number;
+  }> {
+    const result = await this.callFunction<{
+      total_budgets: string;
+      accessible_budgets: Array<{ id: string; name: string }> | null;
+      inaccessible_count: string;
+    }[]>('fn_theme_usage', [userId, themeId]);
+
+    if (!result || result.length === 0) {
+      return { totalBudgets: 0, accessibleBudgets: [], inaccessibleCount: 0 };
+    }
+
+    const row = result[0];
+    return {
+      totalBudgets: parseInt(row.total_budgets, 10),
+      accessibleBudgets: row.accessible_budgets || [],
+      inaccessibleCount: parseInt(row.inaccessible_count, 10),
+    };
+  }
+
+  /**
+   * Check if theme is revoked
+   */
+  async isRevoked(themeId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ is_revoked: boolean } | undefined]>`
+      SELECT is_revoked FROM user_themes WHERE id = ${themeId}
+    `;
+    return result?.is_revoked ?? false;
+  }
+
+  /**
+   * Revoke theme permissions
+   */
+  async revoke(userId: string, themeId: string): Promise<boolean> {
+    const result = await this.callFunction<boolean>('fn_revoke_theme', [userId, themeId]);
+    return result;
+  }
+
+  // ============================================================================
+  // PUBLIC PROFILE QUERIES
+  // ============================================================================
+
+  /**
+   * Find published themes by creator username
+   * Used for public profile pages
+   */
+  async findPublishedByUsername(
+    username: string,
+    requestingUserId: string,
+  ): Promise<Array<ThemeListItem & { creatorUn?: string; isLiked?: boolean; dlCnt?: number }>> {
+    const result = await this.sqlClient<Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      is_ai_generated: boolean;
+      is_public: boolean;
+      is_revoked: boolean;
+      copy_count: number;
+      like_count: number;
+      version: number;
+      updated_at: Date;
+      creator_username: string | null;
+      is_liked: boolean;
+    }>>`
+      SELECT
+        t.id,
+        t.name,
+        t.description,
+        t.is_ai_generated,
+        t.is_public,
+        t.is_revoked,
+        t.copy_count,
+        t.like_count,
+        t.version,
+        t.updated_at,
+        u.username as creator_username,
+        EXISTS(
+          SELECT 1 FROM theme_likes l
+          WHERE l.theme_id = t.id AND l.user_id = ${requestingUserId}
+        ) as is_liked
+      FROM user_themes t
+      JOIN users u ON u.id = t.user_id
+      WHERE t.is_public = TRUE
+        AND t.is_revoked = FALSE
+        AND LOWER(u.username) = LOWER(${username})
+      ORDER BY t.like_count DESC, t.updated_at DESC
+    `;
+
+    return result.map(row => ({
+      id: row.id,
+      nm: row.name,
+      ...(row.description && { desc: row.description }),
+      ai: row.is_ai_generated,
+      pub: row.is_public,
+      cpCnt: row.copy_count,
+      likeCnt: row.like_count,
+      ver: row.version,
+      upd: row.updated_at.toISOString(),
+      ...(row.is_revoked && { revoked: true }),
+      creatorUn: row.creator_username || undefined,
+      isLiked: row.is_liked,
+    }));
+  }
+
+  /**
+   * Alias for likeTheme (for consistency with profile routes)
+   */
+  async like(themeId: string, userId: string): Promise<void> {
+    return this.likeTheme(userId, themeId);
+  }
+
+  /**
+   * Alias for unlikeTheme (for consistency with profile routes)
+   */
+  async unlike(themeId: string, userId: string): Promise<void> {
+    return this.unlikeTheme(userId, themeId);
   }
 }
 

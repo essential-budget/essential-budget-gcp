@@ -286,6 +286,47 @@ export class UserRepository extends BaseRepository<User> {
     // Use findById to get the full user object in correct format
     return this.findById(user.id);
   }
+
+  /**
+   * Get the username for a user
+   */
+  async getUsername(userId: string): Promise<string | null> {
+    const [result] = await this.sqlClient<[{ username: string | null }]>`
+      SELECT username FROM users WHERE id = ${userId}
+    `;
+    return result?.username ?? null;
+  }
+
+  /**
+   * Check if a username is available
+   */
+  async isUsernameAvailable(username: string, excludeUserId?: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ is_available: boolean }]>`
+      SELECT fn_is_username_available(${username}, ${excludeUserId ?? null}::uuid) as is_available
+    `;
+    return result?.is_available ?? false;
+  }
+
+  /**
+   * Set the username for a user
+   * Returns true if successful, false if username is taken
+   */
+  async setUsername(userId: string, username: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ success: boolean }]>`
+      SELECT fn_set_username(${userId}::uuid, ${username}) as success
+    `;
+    return result?.success ?? false;
+  }
+
+  /**
+   * Check if a username exists (for profile lookup)
+   */
+  async usernameExists(username: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(username) = LOWER(${username})) as exists
+    `;
+    return result?.exists ?? false;
+  }
 }
 
 // Export singleton instance for backend use (deprecated - use factory function instead)

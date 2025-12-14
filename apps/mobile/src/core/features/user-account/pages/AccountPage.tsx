@@ -75,7 +75,7 @@ export const AccountPage: React.FC = () => {
 
   return (
     <IonPage>
-      <AppHeader />
+      <AppHeader featureName="Account" />
       <IonContent>
         <div className="account-page">
           <IonCard>

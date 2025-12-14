@@ -1,17 +1,60 @@
 import { Hono } from 'hono';
-import { createThemeRepository } from '../repositories';
+import { createThemeRepository, createGoogleFontsRepository, createAIUsageRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateThemeSchema,
   UpdateThemeSchema,
   THEME_LIMITS,
+  type ThemeData,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import type { RepositoryOptions } from '../repositories/base.repository';
 import { getCorrelationId } from '../middleware/correlationId';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import { redisService } from '../services/redis';
+import { createThemeChangeEvent } from '../types/events';
+import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
+
+/**
+ * Validate font names in theme data against the Google Fonts cache.
+ * Returns null if all fonts are valid, or an error message if any are invalid.
+ */
+async function validateThemeFonts(
+  themeData: ThemeData,
+  options: RepositoryOptions,
+): Promise<string | null> {
+  // Collect all font names from theme data
+  const fontNames = new Set<string>();
+  fontNames.add(themeData.light.typography.heading);
+  fontNames.add(themeData.light.typography.body);
+  fontNames.add(themeData.dark.typography.heading);
+  fontNames.add(themeData.dark.typography.body);
+
+  const googleFontsRepo = createGoogleFontsRepository(options);
+
+  // Check if cache is populated
+  const fontCount = await googleFontsRepo.getFontCount();
+  if (fontCount === 0) {
+    // Cache not yet populated - skip validation (allow any font)
+    return null;
+  }
+
+  // Validate all fonts
+  const validationResult = await googleFontsRepo.validateFonts([...fontNames]);
+
+  const invalidFonts = Object.entries(validationResult)
+    .filter(([, isValid]) => !isValid)
+    .map(([font]) => font);
+
+  if (invalidFonts.length > 0) {
+    return `Invalid font(s): ${invalidFonts.join(', ')}. Use valid Google Font names or system fonts (system-ui, Georgia, monospace, serif, sans-serif, cursive, fantasy).`;
+  }
+
+  return null;
+}
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -89,8 +132,12 @@ themeRoutes.get('/public', async (c) => {
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
 
+    // Get the user's PostgreSQL ID for checking likes
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
     const themeRepository = createThemeRepository(options);
-    const themes = await themeRepository.searchPublic(query, sortBy, limit, offset);
+    const themes = await themeRepository.searchPublic(query, sortBy, limit, offset, pgUser.id);
 
     return c.json({ themes });
   } catch (error) {
@@ -182,6 +229,12 @@ themeRoutes.post('/', jsonValidator(CreateThemeSchema), async (c) => {
     const validated = c.req.valid('json');
     logger.debug('Creating theme', { name: validated.nm });
 
+    // Validate font names against Google Fonts cache
+    const fontError = await validateThemeFonts(validated.data, options);
+    if (fontError) {
+      return c.json({ error: fontError, code: 'INVALID_FONT' }, 400);
+    }
+
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
@@ -196,6 +249,12 @@ themeRoutes.post('/', jsonValidator(CreateThemeSchema), async (c) => {
 
     const theme = await themeRepository.create(pgUser.id, validated);
 
+    // Publish SSE event for real-time sync
+    const event = createThemeChangeEvent('created', theme.id, theme, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      logger.error('Failed to publish theme created event', err);
+    });
+
     logger.info('Theme created successfully', { themeId: theme.id });
     return c.json({ theme }, 201);
   } catch (error) {
@@ -204,6 +263,10 @@ themeRoutes.post('/', jsonValidator(CreateThemeSchema), async (c) => {
   }
 });
 
+// Theme publish rate limiting
+// Rate limited: 10/min at Cloud Armor, 50/month per user at backend
+const THEME_PUBLISH_MONTHLY_LIMIT = 50;
+
 // PUT /api/themes/:id - Update a theme
 themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
   const user = c.get('user');
@@ -211,18 +274,115 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
   const themeId = c.req.param('id');
   const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
 
   try {
     const validated = c.req.valid('json');
+
+    // Validate font names if theme data is being updated
+    if (validated.data) {
+      const fontError = await validateThemeFonts(validated.data, options);
+      if (fontError) {
+        return c.json({ error: fontError, code: 'INVALID_FONT' }, 400);
+      }
+    }
+
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
+
+    // If publishing (setting pub to true), run content moderation
+    if (validated.pub === true) {
+      const currentTheme = await themeRepository.findByIdForUser(pgUser.id, themeId);
+      if (!currentTheme) {
+        return c.json({ error: 'Theme not found' }, 404);
+      }
+
+      // Only moderate if theme wasn't already public
+      if (!currentTheme.pub) {
+        // Check monthly publish limit before calling moderation API
+        const aiUsageRepo = createAIUsageRepository();
+        const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
+          pgUser.id,
+          'themes.publish.moderation',
+        );
+
+        if (monthlyCount >= THEME_PUBLISH_MONTHLY_LIMIT) {
+          console.warn('[Theme] Monthly publish limit exceeded:', {
+            userId: pgUser.id,
+            monthlyCount,
+            limit: THEME_PUBLISH_MONTHLY_LIMIT,
+          });
+          return c.json({
+            error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
+            code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
+          }, 429);
+        }
+
+        const textParts: string[] = [];
+        // Use new name if provided, otherwise current name
+        textParts.push(`Theme Name: ${validated.nm || currentTheme.nm}`);
+        // Use new description if provided, otherwise current description
+        if (validated.desc || currentTheme.desc) {
+          textParts.push(`Description: ${validated.desc || currentTheme.desc}`);
+        }
+
+        const combinedText = textParts.join('\n');
+        const moderationProvider = getContentModerationProvider();
+        const moderationResult = await moderationProvider.moderateText(combinedText);
+
+        // Log moderation usage (free - does not count toward AI credits limit)
+        if (moderationResult.usage) {
+          await aiUsageRepo.recordUsage({
+            userId: pgUser.id,
+            endpoint: 'themes.publish.moderation',
+            model: moderationResult.usage.api,
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            responseTimeMs: moderationResult.usage.responseTimeMs,
+            promptCostCents: 0,
+            completionCostCents: 0,
+            totalCostCents: moderationResult.usage.costCents,
+            correlationId,
+            free: true, // Does not count toward AI credits limit
+            metadata: {
+              themeId,
+              approved: moderationResult.approved,
+              flaggedCategories: moderationResult.flaggedCategories,
+            },
+          });
+        }
+
+        if (!moderationResult.approved) {
+          console.warn('[Theme] Moderation rejected theme publish:', {
+            themeId,
+            reason: moderationResult.rejectionReason,
+            categories: moderationResult.flaggedCategories,
+          });
+          return c.json({
+            error: 'Content moderation failed',
+            code: 'MODERATION_FAILED',
+            rejectionReason: moderationResult.rejectionReason,
+            rejectionDetails: moderationResult.rejectionDetails,
+            flaggedCategories: moderationResult.flaggedCategories,
+          }, 400);
+        }
+      }
+    }
+
     const theme = await themeRepository.update(pgUser.id, themeId, validated);
 
     if (!theme) {
       return c.json({ error: 'Theme not found' }, 404);
     }
+
+    // Publish SSE event for real-time sync
+    const event = createThemeChangeEvent('updated', theme.id, theme, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      console.error('Failed to publish theme updated event:', err);
+    });
 
     return c.json({ theme });
   } catch (error) {
@@ -238,18 +398,115 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
   const themeId = c.req.param('id');
   const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
 
   try {
     const validated = c.req.valid('json');
+
+    // Validate font names if theme data is being updated
+    if (validated.data) {
+      const fontError = await validateThemeFonts(validated.data, options);
+      if (fontError) {
+        return c.json({ error: fontError, code: 'INVALID_FONT' }, 400);
+      }
+    }
+
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
+
+    // If publishing (setting pub to true), run content moderation
+    if (validated.pub === true) {
+      const currentTheme = await themeRepository.findByIdForUser(pgUser.id, themeId);
+      if (!currentTheme) {
+        return c.json({ error: 'Theme not found' }, 404);
+      }
+
+      // Only moderate if theme wasn't already public
+      if (!currentTheme.pub) {
+        // Check monthly publish limit before calling moderation API
+        const aiUsageRepo = createAIUsageRepository();
+        const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
+          pgUser.id,
+          'themes.publish.moderation',
+        );
+
+        if (monthlyCount >= THEME_PUBLISH_MONTHLY_LIMIT) {
+          console.warn('[Theme] Monthly publish limit exceeded:', {
+            userId: pgUser.id,
+            monthlyCount,
+            limit: THEME_PUBLISH_MONTHLY_LIMIT,
+          });
+          return c.json({
+            error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
+            code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
+          }, 429);
+        }
+
+        const textParts: string[] = [];
+        // Use new name if provided, otherwise current name
+        textParts.push(`Theme Name: ${validated.nm || currentTheme.nm}`);
+        // Use new description if provided, otherwise current description
+        if (validated.desc || currentTheme.desc) {
+          textParts.push(`Description: ${validated.desc || currentTheme.desc}`);
+        }
+
+        const combinedText = textParts.join('\n');
+        const moderationProvider = getContentModerationProvider();
+        const moderationResult = await moderationProvider.moderateText(combinedText);
+
+        // Log moderation usage (free - does not count toward AI credits limit)
+        if (moderationResult.usage) {
+          await aiUsageRepo.recordUsage({
+            userId: pgUser.id,
+            endpoint: 'themes.publish.moderation',
+            model: moderationResult.usage.api,
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+            responseTimeMs: moderationResult.usage.responseTimeMs,
+            promptCostCents: 0,
+            completionCostCents: 0,
+            totalCostCents: moderationResult.usage.costCents,
+            correlationId,
+            free: true, // Does not count toward AI credits limit
+            metadata: {
+              themeId,
+              approved: moderationResult.approved,
+              flaggedCategories: moderationResult.flaggedCategories,
+            },
+          });
+        }
+
+        if (!moderationResult.approved) {
+          console.warn('[Theme] Moderation rejected theme publish:', {
+            themeId,
+            reason: moderationResult.rejectionReason,
+            categories: moderationResult.flaggedCategories,
+          });
+          return c.json({
+            error: 'Content moderation failed',
+            code: 'MODERATION_FAILED',
+            rejectionReason: moderationResult.rejectionReason,
+            rejectionDetails: moderationResult.rejectionDetails,
+            flaggedCategories: moderationResult.flaggedCategories,
+          }, 400);
+        }
+      }
+    }
+
     const theme = await themeRepository.update(pgUser.id, themeId, validated);
 
     if (!theme) {
       return c.json({ error: 'Theme not found' }, 404);
     }
+
+    // Publish SSE event for real-time sync
+    const event = createThemeChangeEvent('updated', theme.id, theme, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      console.error('Failed to publish theme updated event:', err);
+    });
 
     return c.json({ theme });
   } catch (error) {
@@ -259,23 +516,58 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 });
 
 // DELETE /api/themes/:id - Delete a theme
+// Returns 409 with usage details if in use, unless force=true is provided
 themeRoutes.delete('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const themeId = c.req.param('id');
+  const force = c.req.query('force') === 'true';
   const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
 
   try {
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
+
+    // Check if theme is revoked (can't delete revoked themes)
+    const isRevoked = await themeRepository.isRevoked(themeId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Theme is revoked and cannot be deleted',
+        code: 'THEME_REVOKED',
+      }, 403);
+    }
+
+    // If not forcing, check usage first
+    if (!force) {
+      const usage = await themeRepository.getUsage(pgUser.id, themeId);
+      if (usage.totalBudgets > 0) {
+        return c.json({
+          error: 'Theme is in use by budgets',
+          code: 'THEME_IN_USE',
+          usage: {
+            totalBudgets: usage.totalBudgets,
+            accessibleBudgets: usage.accessibleBudgets,
+            inaccessibleCount: usage.inaccessibleCount,
+          },
+        }, 409);
+      }
+    }
+
     const deleted = await themeRepository.delete(pgUser.id, themeId);
 
     if (!deleted) {
       return c.json({ error: 'Theme not found' }, 404);
     }
+
+    // Publish SSE event for real-time sync
+    const event = createThemeChangeEvent('deleted', themeId, null, user.uid, correlationId);
+    redisService.publish('data-changes', event).catch((err) => {
+      console.error('Failed to publish theme deleted event:', err);
+    });
 
     return c.json({ message: 'Theme deleted successfully' });
   } catch (error) {
@@ -285,39 +577,8 @@ themeRoutes.delete('/:id', async (c) => {
 });
 
 // ============================================================================
-// COPY & LIKE
+// LIKE
 // ============================================================================
-
-// POST /api/themes/:id/copy - Copy a public theme
-themeRoutes.post('/:id/copy', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const themeId = c.req.param('id');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    const themeRepository = createThemeRepository(options);
-
-    // Check theme limit
-    const count = await themeRepository.countByUserId(pgUser.id);
-    const limit = THEME_LIMITS.premium; // TODO: Check user subscription
-    if (count >= limit) {
-      return c.json({ error: `Theme limit reached (${limit})` }, 400);
-    }
-
-    const newThemeId = await themeRepository.copyTheme(pgUser.id, themeId);
-
-    return c.json({ themeId: newThemeId }, 201);
-  } catch (error) {
-    console.error('Error copying theme:', error);
-    const message = error instanceof Error ? error.message : 'Failed to copy theme';
-    return c.json({ error: message }, 400);
-  }
-});
 
 // POST /api/themes/:id/like - Toggle like on a theme
 themeRoutes.post('/:id/like', async (c) => {
@@ -393,6 +654,73 @@ themeRoutes.get('/:id/liked', async (c) => {
   } catch (error) {
     console.error('Error checking like status:', error);
     return c.json({ error: 'Failed to check like status' }, 500);
+  }
+});
+
+// ============================================================================
+// LIFECYCLE MANAGEMENT
+// ============================================================================
+
+// GET /api/themes/:id/usage - Get usage information for a theme
+themeRoutes.get('/:id/usage', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const themeId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const themeRepository = createThemeRepository(options);
+    const usage = await themeRepository.getUsage(pgUser.id, themeId);
+
+    return c.json({ usage });
+  } catch (error) {
+    console.error('Error fetching theme usage:', error);
+    return c.json({ error: 'Failed to fetch theme usage' }, 500);
+  }
+});
+
+// POST /api/themes/:id/revoke - Revoke theme permissions (owner becomes read-only)
+themeRoutes.post('/:id/revoke', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const themeId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'themes.revoke');
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    logger.debug('Revoking theme', { themeId, userId: pgUser.id });
+
+    const themeRepository = createThemeRepository(options);
+
+    // Check if already revoked
+    const isAlreadyRevoked = await themeRepository.isRevoked(themeId);
+    if (isAlreadyRevoked) {
+      return c.json({
+        error: 'Theme is already revoked',
+        code: 'ALREADY_REVOKED',
+      }, 400);
+    }
+
+    const success = await themeRepository.revoke(pgUser.id, themeId);
+
+    if (!success) {
+      return c.json({ error: 'Theme not found or not owned by user' }, 404);
+    }
+
+    logger.info('Theme revoked successfully', { themeId });
+    return c.json({ message: 'Theme revoked successfully' });
+  } catch (error) {
+    logger.error('Error revoking theme', error);
+    return c.json({ error: 'Failed to revoke theme' }, 500);
   }
 });
 

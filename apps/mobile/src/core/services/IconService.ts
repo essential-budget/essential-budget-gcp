@@ -14,6 +14,7 @@ import { Subscription } from 'rxjs';
 import { distinctUntilChanged, map } from 'rxjs/operators';
 import { ApiService } from '@/services/api/ApiService';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import { SanitizedApiError } from '@/services/api/ApiClient';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
@@ -215,7 +216,16 @@ class IconServiceClass {
         }
       }
     } catch (error) {
-      console.error('[IconService] Failed to load icon set:', error);
+      // Handle missing icon sets gracefully - they may have been deleted
+      // The budget's icnSetId reference is stale but we can still function with default icons
+      if (error instanceof SanitizedApiError && error.code === 'NOT_FOUND') {
+        console.warn(
+          `[IconService] Icon set ${iconSetId} not found - using default icons. ` +
+          `Budget has a stale icon set reference that should be cleared.`
+        );
+      } else {
+        console.error('[IconService] Failed to load icon set:', error);
+      }
       this.customIconMap.clear();
     } finally {
       this.loading = false;
