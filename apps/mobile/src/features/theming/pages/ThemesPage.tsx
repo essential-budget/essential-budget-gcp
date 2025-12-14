@@ -23,8 +23,10 @@ import {
   IonCheckbox,
   useIonToast,
 } from '@ionic/react';
+import { useHistory } from 'react-router-dom';
 import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { ROUTES } from '@/core/features/app/Routes';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -53,18 +55,23 @@ import './ThemesPage.scss';
 
 type ThemeSegment = 'my' | 'community';
 
-type SortOption = 'popular' | 'copies' | 'likes' | 'recent';
+type SortOption = 'popular' | 'likes' | 'recent';
 
-const ThemesPage: React.FC = () => {
+interface ThemesPageProps {
+  initialSegment?: ThemeSegment;
+}
+
+const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const { setConfig } = useAppHeaderConfig();
   const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
   const [presentToast] = useIonToast();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
+  const history = useHistory();
 
-  // State
-  const [segment, setSegment] = useState<ThemeSegment>('my');
+  // State - use initialSegment from route
+  const [segment, setSegment] = useState<ThemeSegment>(initialSegment);
   const [username, setUsername] = useState<string | null>(null);
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,6 +80,7 @@ const ThemesPage: React.FC = () => {
   const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
+  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
 
   // Method selector state
   const [showMethodSelector, setShowMethodSelector] = useState(false);
@@ -125,7 +133,10 @@ const ThemesPage: React.FC = () => {
           break;
         }
         case 'community': {
-          const communityResponse = await themeApi.community({ sortBy });
+          const communityResponse = await themeApi.community({
+            sortBy,
+            bookmarkedOnly: showBookmarkedOnly || undefined,
+          });
           result = communityResponse.themes;
           break;
         }
@@ -141,7 +152,7 @@ const ThemesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [segment, sortBy, themeApi]);
+  }, [segment, sortBy, showBookmarkedOnly, themeApi]);
 
   // Load themes on mount and segment change
   useEffect(() => {
@@ -237,22 +248,26 @@ const ThemesPage: React.FC = () => {
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
 
-  // Handle segment change
+  // Handle segment change - update both state and URL
   const handleSegmentChange = useCallback((newSegment: ThemeSegment) => {
     setSegment(newSegment);
     setLoading(true);
-  }, []);
+    // Update URL to reflect the new segment
+    const newPath = newSegment === 'community' ? ROUTES.THEMES_COMMUNITY : ROUTES.THEMES;
+    history.replace(newPath);
+  }, [history]);
 
   // Configure AppHeader with search and feature name
   useEffect(() => {
+    const featureName = segment === 'community' ? 'Community Themes' : 'My Themes';
     setConfig({
-      featureName: selectedTheme ? 'Theme' : 'Themes',
+      featureName: selectedTheme ? 'Theme' : featureName,
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
       contextName: selectedTheme?.nm,
     });
-  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedTheme]);
+  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedTheme, segment]);
 
   // Clear config on unmount
   useEffect(() => {
@@ -555,6 +570,68 @@ const ThemesPage: React.FC = () => {
     });
   }, [selectedTheme, themeApi, fetchThemes, presentToast]);
 
+  // Bookmark toggle handler - called from grid with the specific theme
+  const handleToggleBookmark = useCallback(async (theme: ThemeListItem) => {
+    const themeId = theme.id;
+    const isCurrentlyBookmarked = theme.isBookmarked ?? false;
+
+    try {
+      const result = await themeApi.toggleBookmark(themeId);
+      // Update bookmark status in the list
+      setThemes((prev) =>
+        prev?.map((t) =>
+          t.id === themeId
+            ? { ...t, isBookmarked: result.isBookmarked }
+            : t,
+        ) ?? null,
+      );
+      // Update selected theme if this was the selected one
+      setSelectedTheme((prev) =>
+        prev && prev.id === themeId
+          ? { ...prev, isBookmarked: result.isBookmarked }
+          : prev,
+      );
+    } catch (err) {
+      console.error('Error toggling bookmark on theme:', err);
+      presentToast({
+        message: isCurrentlyBookmarked ? 'Failed to remove bookmark' : 'Failed to add bookmark',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
+  }, [themeApi, presentToast]);
+
+  // Like toggle handler - called from grid with the specific theme
+  const handleToggleLike = useCallback(async (theme: ThemeListItem) => {
+    const themeId = theme.id;
+    const isCurrentlyLiked = theme.isLiked ?? false;
+
+    try {
+      const result = await themeApi.toggleLike(themeId);
+      // Update like status and count in the list
+      setThemes((prev) =>
+        prev?.map((t) =>
+          t.id === themeId
+            ? { ...t, isLiked: result.isLiked, likeCnt: result.likeCount }
+            : t,
+        ) ?? null,
+      );
+      // Update selected theme if this was the selected one
+      setSelectedTheme((prev) =>
+        prev && prev.id === themeId
+          ? { ...prev, isLiked: result.isLiked, likeCnt: result.likeCount }
+          : prev,
+      );
+    } catch (err) {
+      console.error('Error toggling like on theme:', err);
+      presentToast({
+        message: isCurrentlyLiked ? 'Failed to unlike theme' : 'Failed to like theme',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
+  }, [themeApi, presentToast]);
+
   // Success modal handlers
   const handleToggleBudget = useCallback((budgetId: string, checked: boolean) => {
     setSelectedBudgetIds((prev) => {
@@ -658,6 +735,7 @@ const ThemesPage: React.FC = () => {
           sortBy={sortBy}
           itemCount={itemsToDisplay.length}
           selectedTheme={selectedTheme}
+          showBookmarkedOnly={showBookmarkedOnly}
           onSortChange={setSortBy}
           onShowMethodSelector={handleShowMethodSelector}
           onEdit={handleEdit}
@@ -666,6 +744,7 @@ const ThemesPage: React.FC = () => {
           onRestore={handleRestore}
           onPublish={handlePublish}
           onRevoke={handleRevoke}
+          onToggleBookmarkFilter={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
         />
 
         {/* Method Selector (shown when + is clicked) */}
@@ -727,6 +806,9 @@ const ThemesPage: React.FC = () => {
               segment={segment}
               onRowClick={handleRowClick}
               onRowDoubleClick={handleRowDoubleClick}
+              onOpenTheme={handleRowDoubleClick}
+              onToggleBookmark={handleToggleBookmark}
+              onToggleLike={handleToggleLike}
             />
           </div>
         )}
@@ -750,7 +832,7 @@ const ThemesPage: React.FC = () => {
         <ThemeEditModal
           isOpen={!!editingThemeId}
           themeId={editingThemeId}
-          isOwner={isOwner}
+          isOwner={isOwner && !selectedTheme?.revoked}
           onClose={handleEditModalClose}
           onSave={handleSave}
         />

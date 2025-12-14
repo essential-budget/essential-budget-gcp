@@ -21,7 +21,9 @@ export const ROUTES = {
   ABOUT: '/about',
   // Theming
   THEMES: '/themes',
+  THEMES_COMMUNITY: '/themes/community',
   ICON_SETS: '/icon-sets',
+  ICON_SETS_COMMUNITY: '/icon-sets/community',
   ICON_SET_DETAIL: '/icon-sets/:iconSetId',
   // Public Profiles
   PROFILE: '/profiles/:username',

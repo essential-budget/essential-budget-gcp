@@ -270,7 +270,10 @@ export function aggregatePeriodData(
           );
         }
 
-        const weekLabel = `Week of ${weekStart.getDate()}`;
+        const weekLabel = weekStart.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+        });
 
         // Find events in this week
         const weekEvents = sortedData.filter(

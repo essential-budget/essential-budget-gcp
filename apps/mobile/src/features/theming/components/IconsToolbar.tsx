@@ -19,6 +19,8 @@ interface IconsToolbarProps {
   selectedCount: number;
   generatingBatch: boolean;
   quality: ImagenQuality;
+  /** If true, disable all modifying actions (icon set is revoked) */
+  readOnly?: boolean;
   onQualityChange: (quality: ImagenQuality) => void;
   onAdd: () => void;
   onEdit: () => void;
@@ -35,6 +37,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   selectedCount,
   generatingBatch,
   quality,
+  readOnly = false,
   onQualityChange,
   onAdd,
   onEdit,
@@ -83,13 +86,13 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
         </IonSelect>
       </IonButtons>
       <IonButtons slot="end">
-        <IonButton onClick={onAdd} title="Add Icon">
+        <IonButton onClick={onAdd} disabled={readOnly} title="Add Icon">
           <IonIcon slot="icon-only" icon={add} />
         </IonButton>
         <IonButton
           onClick={onEdit}
           disabled={!selectedIcon}
-          title="Edit Icon"
+          title={readOnly ? 'View Icon' : 'Edit Icon'}
         >
           <IonIcon
             className="lucide-icon"
@@ -99,7 +102,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
         </IonButton>
         <IonButton
           onClick={onDelete}
-          disabled={!selectedIcon}
+          disabled={readOnly || !selectedIcon}
           title="Delete Icon"
         >
           <IonIcon
@@ -110,7 +113,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
         </IonButton>
         <IonButton
           onClick={onGenerateSelected}
-          disabled={selectedCount === 0 || generatingBatch}
+          disabled={readOnly || selectedCount === 0 || generatingBatch}
           title={selectedCount === 1 ? 'Generate icon' : `Generate ${selectedCount} icons`}
         >
           {generatingBatch ? (

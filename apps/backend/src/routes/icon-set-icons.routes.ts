@@ -97,6 +97,16 @@ iconSetIconsRoutes.post('/:id/icons', jsonValidator(CreateIconSchema), async (c)
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't add icons to revoked sets)
+    const isRevoked = await iconSetRepository.isRevoked(iconSetId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be modified',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
     const icon = await iconSetRepository.createIcon(pgUser.id, iconSetId, validated);
 
     return c.json(icon, 201);
@@ -121,6 +131,16 @@ iconSetIconsRoutes.put('/:setId/icons/:iconKey', jsonValidator(UpdateIconSchema)
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't edit icons in revoked sets)
+    const isRevoked = await iconSetRepository.isRevoked(setId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be modified',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
     const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, validated);
 
     if (!icon) {
@@ -149,6 +169,16 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/upload', jsonValidator(UploadIco
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't upload icons to revoked sets)
+    const isRevoked = await iconSetRepository.isRevoked(setId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be modified',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
     const icon = await iconSetRepository.updateIconByKey(pgUser.id, setId, iconKey, {
       svg: validated.svg,
     });
@@ -183,6 +213,15 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/ai-generated', jsonValidator(Sav
     logger.debug('Saving AI-generated icon', { setId, iconKey });
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't add AI-generated icons to revoked sets)
+    const isRevoked = await iconSetRepository.isRevoked(setId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be modified',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
 
     // Verify ownership
     const iconSet = await iconSetRepository.findByIdForUser(pgUser.id, setId);
@@ -225,6 +264,16 @@ iconSetIconsRoutes.delete('/:setId/icons/:iconKey', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't delete icons from revoked sets)
+    const isRevoked = await iconSetRepository.isRevoked(setId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be modified',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
     const deleted = await iconSetRepository.deleteIconByKey(pgUser.id, setId, iconKey);
 
     if (!deleted) {

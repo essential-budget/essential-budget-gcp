@@ -131,13 +131,14 @@ themeRoutes.get('/public', async (c) => {
     const sortBy = (c.req.query('sortBy') as 'popular' | 'copies' | 'likes' | 'recent') || 'popular';
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
+    const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
 
-    // Get the user's PostgreSQL ID for checking likes
+    // Get the user's PostgreSQL ID for checking likes and bookmarks
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
-    const themes = await themeRepository.searchPublic(query, sortBy, limit, offset, pgUser.id);
+    const themes = await themeRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly);
 
     return c.json({ themes });
   } catch (error) {
@@ -292,6 +293,15 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
     const themeRepository = createThemeRepository(options);
 
+    // Check if theme is revoked (can't edit revoked themes)
+    const isRevoked = await themeRepository.isRevoked(themeId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Theme is revoked and cannot be edited',
+        code: 'THEME_REVOKED',
+      }, 403);
+    }
+
     // If publishing (setting pub to true), run content moderation
     if (validated.pub === true) {
       const currentTheme = await themeRepository.findByIdForUser(pgUser.id, themeId);
@@ -415,6 +425,15 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
+
+    // Check if theme is revoked (can't edit revoked themes)
+    const isRevoked = await themeRepository.isRevoked(themeId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Theme is revoked and cannot be edited',
+        code: 'THEME_REVOKED',
+      }, 403);
+    }
 
     // If publishing (setting pub to true), run content moderation
     if (validated.pub === true) {
@@ -654,6 +673,83 @@ themeRoutes.get('/:id/liked', async (c) => {
   } catch (error) {
     console.error('Error checking like status:', error);
     return c.json({ error: 'Failed to check like status' }, 500);
+  }
+});
+
+// ============================================================================
+// BOOKMARK
+// ============================================================================
+
+// POST /api/themes/:id/bookmark - Toggle bookmark on a theme
+themeRoutes.post('/:id/bookmark', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const themeId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const themeRepository = createThemeRepository(options);
+
+    // Check current bookmark status and toggle
+    const isCurrentlyBookmarked = await themeRepository.hasBookmarked(pgUser.id, themeId);
+    if (isCurrentlyBookmarked) {
+      await themeRepository.unbookmarkTheme(pgUser.id, themeId);
+    } else {
+      await themeRepository.bookmarkTheme(pgUser.id, themeId);
+    }
+
+    return c.json({ isBookmarked: !isCurrentlyBookmarked });
+  } catch (error) {
+    console.error('Error toggling bookmark:', error);
+    return c.json({ error: 'Failed to toggle bookmark' }, 500);
+  }
+});
+
+// DELETE /api/themes/:id/bookmark - Remove bookmark from a theme
+themeRoutes.delete('/:id/bookmark', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const themeId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const themeRepository = createThemeRepository(options);
+    await themeRepository.unbookmarkTheme(pgUser.id, themeId);
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error removing bookmark:', error);
+    return c.json({ error: 'Failed to remove bookmark' }, 500);
+  }
+});
+
+// GET /api/themes/:id/bookmarked - Check if user has bookmarked a theme
+themeRoutes.get('/:id/bookmarked', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const themeId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const themeRepository = createThemeRepository(options);
+    const bookmarked = await themeRepository.hasBookmarked(pgUser.id, themeId);
+
+    return c.json({ bookmarked });
+  } catch (error) {
+    console.error('Error checking bookmark status:', error);
+    return c.json({ error: 'Failed to check bookmark status' }, 500);
   }
 });
 

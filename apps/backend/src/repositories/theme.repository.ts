@@ -104,7 +104,21 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ORDER BY updated_at DESC
     `;
 
-    return result.map(row => this.transformToListItem(row));
+    // Get user's bookmarks for their themes
+    let userBookmarks = new Set<string>();
+    if (result.length > 0) {
+      const themeIds = result.map(r => r.id);
+      const bookmarks = await this.sqlClient<Array<{ theme_id: string }>>`
+        SELECT theme_id FROM theme_bookmarks
+        WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
+      `;
+      userBookmarks = new Set(bookmarks.map(b => b.theme_id));
+    }
+
+    return result.map(row => ({
+      ...this.transformToListItem(row),
+      isBookmarked: userBookmarks.has(row.id),
+    }));
   }
 
   /**
@@ -313,6 +327,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
     limit = 20,
     offset = 0,
     userId?: string,
+    bookmarkedOnly?: boolean,
   ): Promise<ThemeListItem[]> {
     const result = await this.sqlClient<Array<{
       id: string;
@@ -332,18 +347,31 @@ export class ThemeRepository extends BaseRepository<Theme> {
       )
     `;
 
-    // Get user's likes if userId is provided
+    // Get user's likes and bookmarks if userId is provided
     let userLikes = new Set<string>();
+    let userBookmarks = new Set<string>();
     if (userId && result.length > 0) {
       const themeIds = result.map(r => r.id);
-      const likes = await this.sqlClient<Array<{ theme_id: string }>>`
-        SELECT theme_id FROM theme_likes
-        WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
-      `;
+      const [likes, bookmarks] = await Promise.all([
+        this.sqlClient<Array<{ theme_id: string }>>`
+          SELECT theme_id FROM theme_likes
+          WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
+        `,
+        this.sqlClient<Array<{ theme_id: string }>>`
+          SELECT theme_id FROM theme_bookmarks
+          WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
+        `,
+      ]);
       userLikes = new Set(likes.map(l => l.theme_id));
+      userBookmarks = new Set(bookmarks.map(b => b.theme_id));
     }
 
-    return result.map(row => ({
+    // Filter by bookmarks if requested and map results
+    const rowsToProcess = bookmarkedOnly && userId
+      ? [...result].filter(row => userBookmarks.has(row.id))
+      : result;
+
+    return rowsToProcess.map(row => ({
       id: row.id,
       nm: row.name,
       desc: row.description || undefined,
@@ -351,9 +379,11 @@ export class ThemeRepository extends BaseRepository<Theme> {
       pub: true,
       cpCnt: row.copy_count,
       likeCnt: row.like_count,
+      creatorUn: row.creator_username,
       ver: 1,
       upd: row.created_at.toISOString(),
       isLiked: userLikes.has(row.id),
+      isBookmarked: userBookmarks.has(row.id),
     }));
   }
 
@@ -553,6 +583,68 @@ export class ThemeRepository extends BaseRepository<Theme> {
    */
   async unlike(themeId: string, userId: string): Promise<void> {
     return this.unlikeTheme(userId, themeId);
+  }
+
+  // ============================================================================
+  // BOOKMARK METHODS
+  // ============================================================================
+
+  /**
+   * Bookmark a theme
+   */
+  async bookmarkTheme(userId: string, themeId: string): Promise<void> {
+    await this.sqlClient`
+      INSERT INTO theme_bookmarks (user_id, theme_id)
+      VALUES (${userId}, ${themeId})
+      ON CONFLICT (user_id, theme_id) DO NOTHING
+    `;
+  }
+
+  /**
+   * Remove bookmark from a theme
+   */
+  async unbookmarkTheme(userId: string, themeId: string): Promise<void> {
+    await this.sqlClient`
+      DELETE FROM theme_bookmarks
+      WHERE user_id = ${userId} AND theme_id = ${themeId}
+    `;
+  }
+
+  /**
+   * Check if user has bookmarked a theme
+   */
+  async hasBookmarked(userId: string, themeId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(
+        SELECT 1 FROM theme_bookmarks
+        WHERE user_id = ${userId} AND theme_id = ${themeId}
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
+   * Get all theme IDs that a user has bookmarked
+   */
+  async getUserBookmarkedThemeIds(userId: string): Promise<string[]> {
+    const result = await this.sqlClient<Array<{ theme_id: string }>>`
+      SELECT theme_id FROM theme_bookmarks WHERE user_id = ${userId}
+    `;
+    return result.map(row => row.theme_id);
+  }
+
+  /**
+   * Alias for bookmarkTheme (for consistency with profile routes)
+   */
+  async bookmark(themeId: string, userId: string): Promise<void> {
+    return this.bookmarkTheme(userId, themeId);
+  }
+
+  /**
+   * Alias for unbookmarkTheme (for consistency with profile routes)
+   */
+  async unbookmark(themeId: string, userId: string): Promise<void> {
+    return this.unbookmarkTheme(userId, themeId);
   }
 }
 

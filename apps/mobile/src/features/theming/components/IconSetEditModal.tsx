@@ -27,6 +27,8 @@ interface IconSetEditModalProps {
   iconSetId: string | null; // null = creating new
   /** Pass existing data to avoid API call when editing */
   initialData?: { nm: string; icnStyle?: string | null; lineThk?: LineThickness };
+  /** If true, modal is read-only (e.g., revoked icon set) */
+  readOnly?: boolean;
   onClose: () => void;
   /** Called when user saves - parent handles API call with optimistic update */
   onSave: (data: { nm: string; icnStyle: string; lineThk: LineThickness }) => void;
@@ -36,6 +38,7 @@ export function IconSetEditModal({
   isOpen,
   iconSetId,
   initialData,
+  readOnly = false,
   onClose,
   onSave,
 }: IconSetEditModalProps) {
@@ -127,14 +130,14 @@ export function IconSetEditModal({
     onSave({ nm: name, icnStyle: description, lineThk: lineThickness });
   }, [name, description, lineThickness, onClose, onSave]);
 
-  const title = iconSetId ? 'Edit Icon Set' : 'New Icon Set';
+  const title = iconSetId ? (readOnly ? 'View Icon Set' : 'Edit Icon Set') : 'New Icon Set';
 
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      onSave={handleSave}
+      onSave={readOnly ? undefined : handleSave}
       saveDisabled={!isDirty || !name.trim() || !description.trim()}
       canDismiss={confirmDiscard}
     >
@@ -153,6 +156,7 @@ export function IconSetEditModal({
                 onIonInput={(e) => setName(e.detail.value || '')}
                 placeholder="My Icon Set"
                 maxlength={50}
+                disabled={readOnly}
               />
             </div>
           </IonItem>
@@ -171,6 +175,7 @@ export function IconSetEditModal({
                 placeholder="e.g., minimalist line icons with rounded corners"
                 maxlength={100}
                 rows={2}
+                disabled={readOnly}
               />
             </div>
           </IonItem>
@@ -188,6 +193,7 @@ export function IconSetEditModal({
                   setLineThickness(e.detail.value as LineThickness)
                 }
                 interface="popover"
+                disabled={readOnly}
               >
                 <IonSelectOption value="thin">Thin</IonSelectOption>
                 <IonSelectOption value="medium">Medium</IonSelectOption>

@@ -195,8 +195,6 @@ export const WebSubscriptionManagement: React.FC = () => {
             <IonItem>
               <IonLabel>
                 <h3>Premium Plan</h3>
-              </IonLabel>
-              <IonLabel slot="end">
                 <p>$9.99 per month</p>
               </IonLabel>
               {isPremium && (

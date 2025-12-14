@@ -134,14 +134,13 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             />
             <div className="title-container">
               <div
-                className={`app-title desktop-only ${contextName && 'budget-selected'}`}
+                className={`app-title ${contextName && 'budget-selected'}`}
               >
                 {featureName || 'Essential Budget'}
               </div>
               {contextName && (
                 <div className="budget-name" title={contextName}>
-                  <span className="budget-chip desktop-only">{contextName}</span>
-                  <span className="budget-text mobile-only">{contextName}</span>
+                  <span className="budget-chip">{contextName}</span>
                 </div>
               )}
             </div>

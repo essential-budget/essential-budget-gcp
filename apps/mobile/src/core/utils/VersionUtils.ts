@@ -14,6 +14,7 @@ interface VersionInfo {
 }
 
 let checkIntervalId: ReturnType<typeof setInterval> | null = null;
+let visibilityHandler: (() => void) | null = null;
 
 /**
  * Fetch the current deployed version from version.json
@@ -104,18 +105,24 @@ export function startVersionChecking(): void {
     return;
   }
 
-  // Clear any existing interval
-  if (checkIntervalId) {
-    clearInterval(checkIntervalId);
-  }
+  // Clear any existing listeners
+  stopVersionChecking();
 
   // Check immediately on start
   checkForUpdates();
 
-  // Then check periodically
+  // Check periodically while tab is active
   checkIntervalId = setInterval(() => {
     checkForUpdates();
   }, CHECK_INTERVAL_MS);
+
+  // Check when tab becomes visible (user switches back to app)
+  visibilityHandler = () => {
+    if (document.visibilityState === 'visible') {
+      checkForUpdates();
+    }
+  };
+  document.addEventListener('visibilitychange', visibilityHandler);
 }
 
 /**
@@ -125,6 +132,10 @@ export function stopVersionChecking(): void {
   if (checkIntervalId) {
     clearInterval(checkIntervalId);
     checkIntervalId = null;
+  }
+  if (visibilityHandler) {
+    document.removeEventListener('visibilitychange', visibilityHandler);
+    visibilityHandler = null;
   }
 }
 

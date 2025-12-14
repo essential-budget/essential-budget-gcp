@@ -31,14 +31,9 @@ interface RevokeConfirmationModalProps {
   onRevoke: () => Promise<void>;
 }
 
-export const RevokeConfirmationModal: React.FC<RevokeConfirmationModalProps> = ({
-  isOpen,
-  onDismiss,
-  resourceType,
-  resourceName,
-  usage,
-  onRevoke,
-}) => {
+export const RevokeConfirmationModal: React.FC<
+  RevokeConfirmationModalProps
+> = ({ isOpen, onDismiss, resourceType, resourceName, usage, onRevoke }) => {
   const [isRevoking, setIsRevoking] = useState(false);
 
   const handleRevoke = async () => {
@@ -51,13 +46,14 @@ export const RevokeConfirmationModal: React.FC<RevokeConfirmationModalProps> = (
     }
   };
 
-  const capitalizedType = resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+  const capitalizedType =
+    resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
 
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onDismiss}
-      title={`Archive ${capitalizedType}`}
+      title={`Revoke ${capitalizedType}`}
       hideSave
     >
       <IonContent>
@@ -79,30 +75,42 @@ export const RevokeConfirmationModal: React.FC<RevokeConfirmationModalProps> = (
               <h3 style={{ margin: 0, color: 'var(--ion-color-warning)' }}>
                 This Cannot Be Undone
               </h3>
-              <p style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}>
-                Archiving <strong>{resourceName}</strong> is permanent.
+              <p
+                style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}
+              >
+                Revoking <strong>{resourceName}</strong> is permanent.
               </p>
             </div>
           </div>
 
           {/* What happens */}
-          <h4 style={{ marginBottom: '12px' }}>What happens when you archive:</h4>
+          <h4 style={{ marginBottom: '12px' }}>
+            What happens when you revoke:
+          </h4>
           <IonList>
             <IonItem lines="none">
-              <IonIcon src="/assets/icons/user-lock.svg" slot="start" color="medium" />
+              <IonIcon
+                src="/assets/icons/user-lock.svg"
+                slot="start"
+                color="medium"
+              />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>You lose edit access</strong> - You will no longer be able to edit or
-                  delete this {resourceType}.
+                  <strong>You lose edit access</strong> - You will no longer be
+                  able to edit or delete this {resourceType}.
                 </p>
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <IonIcon src="/assets/icons/share-2.svg" slot="start" color="medium" />
+              <IonIcon
+                src="/assets/icons/share-2.svg"
+                slot="start"
+                color="medium"
+              />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Shared access continues</strong> - Users who have access to budgets using
-                  this {resourceType} can still see it.
+                  <strong>Shared access continues</strong> - Users who have
+                  access to budgets using this {resourceType} can still see it.
                 </p>
               </IonLabel>
             </IonItem>
@@ -110,8 +118,8 @@ export const RevokeConfirmationModal: React.FC<RevokeConfirmationModalProps> = (
               <IonIcon icon={globeOutline} slot="start" color="medium" />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>You can still publish</strong> - You can change the visibility of this
-                  {resourceType} even after archiving.
+                  <strong>You can still publish</strong> - You can change the
+                  visibility of this {resourceType} even after revoking.
                 </p>
               </IonLabel>
             </IonItem>
@@ -121,9 +129,10 @@ export const RevokeConfirmationModal: React.FC<RevokeConfirmationModalProps> = (
           {usage && usage.totalBudgets > 0 && (
             <div style={{ marginTop: '16px' }}>
               <IonNote>
-                This {resourceType} is currently used by {usage.totalBudgets} budget
-                {usage.totalBudgets !== 1 ? 's' : ''}. They will continue to use it after you
-                archive.
+                This {resourceType} is currently used by {usage.totalBudgets}{' '}
+                budget
+                {usage.totalBudgets !== 1 ? 's' : ''}. They will continue to use
+                it after you revoke.
               </IonNote>
             </div>
           )}
@@ -136,7 +145,7 @@ export const RevokeConfirmationModal: React.FC<RevokeConfirmationModalProps> = (
               ) : (
                 <IonIcon src="/assets/icons/user-lock.svg" slot="start" />
               )}
-              Archive {capitalizedType}
+              Revoke {capitalizedType}
             </IonButton>
           </div>
         </div>

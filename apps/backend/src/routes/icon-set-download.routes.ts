@@ -62,6 +62,7 @@ interface GalleryMetadata {
   likes: number;
   copies: number;
   downloads: number;
+  creatorUn?: string;
 }
 
 /**
@@ -72,6 +73,7 @@ function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): stri
   const escapedName = escapeHtml(metadata.name);
   const escapedDesc = metadata.desc ? escapeHtml(metadata.desc) : '';
   const escapedStyle = metadata.style ? escapeHtml(metadata.style) : '';
+  const escapedCreator = metadata.creatorUn ? escapeHtml(metadata.creatorUn) : '';
 
   const lineThicknessLabel: Record<string, string> = {
     thin: 'Thin',
@@ -87,17 +89,6 @@ function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): stri
     .map((icon) => {
       const escapedIconName = escapeHtml(icon.nm);
       const escapedIconDesc = escapeHtml(icon.desc);
-      const escapedCreator = icon.creator ? escapeHtml(icon.creator) : null;
-      const createdDate = icon.crt ? new Date(icon.crt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : null;
-      const creatorLink = escapedCreator
-        ? `<a href="${PROFILE_BASE_URL}/${escapedCreator}?${UTM_PARAM}" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 transition-colors" title="View ${escapedCreator}'s profile">@${escapedCreator}</a>`
-        : null;
-      const creatorInfo = escapedCreator || createdDate
-        ? `<div class="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-            ${creatorLink || '<span></span>'}
-            ${createdDate ? `<span title="Created on ${createdDate}">${createdDate}</span>` : ''}
-          </div>`
-        : '';
       return `
         <div class="group bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden border border-gray-100 hover:border-indigo-200">
           <div class="p-6 flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 group-hover:from-indigo-50 group-hover:to-purple-50 transition-colors duration-300">
@@ -108,7 +99,6 @@ function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): stri
           <div class="p-4 border-t border-gray-100">
             <h3 class="font-semibold text-gray-900 text-sm mb-1 truncate" title="${escapedIconName}">${escapedIconName}</h3>
             <p class="text-xs text-gray-500 line-clamp-2" title="${escapedIconDesc}">${escapedIconDesc}</p>
-            ${creatorInfo}
           </div>
         </div>`;
     })
@@ -164,6 +154,7 @@ function generateGalleryHtml(metadata: GalleryMetadata, icons: IconItem[]): stri
               <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">${escapedName}</h1>
               ${metadata.isPublic ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">Published</span>' : ''}
             </div>
+            ${escapedCreator ? `<p class="mt-1 text-sm text-gray-500">by <a href="${PROFILE_BASE_URL}/${escapedCreator}?${UTM_PARAM}" target="_blank" rel="noopener noreferrer" class="font-medium text-indigo-600 hover:text-indigo-700">@${escapedCreator}</a></p>` : ''}
             ${escapedDesc ? `<p class="mt-2 text-gray-600 max-w-2xl">${escapedDesc}</p>` : ''}
           </div>
         </div>
@@ -330,6 +321,7 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
       likes: iconSet.likeCnt,
       copies: iconSet.cpCnt,
       downloads: downloadCount,
+      creatorUn: iconSet.creatorUn,
     };
     const galleryHtml = generateGalleryHtml(galleryMetadata, icons);
     zip.file('index.html', galleryHtml);

@@ -21,8 +21,11 @@ import {
   IonRadio,
   IonSpinner,
   IonIcon,
+  IonButton,
+  IonButtons,
+  IonToolbar,
 } from '@ionic/react';
-import { heart, heartOutline } from 'ionicons/icons';
+import { heart, heartOutline, star, starOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -46,6 +49,7 @@ export function IconSetPickerModal({
 
   const [segment, setSegment] = useState<Segment>('my');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [myIconSets, setMyIconSets] = useState<IconSetListItem[]>([]);
   const [communityIconSets, setCommunityIconSets] = useState<IconSetListItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -81,6 +85,7 @@ export function IconSetPickerModal({
           search: searchQuery || undefined,
           sort: 'popular',
           limit: 50,
+          bookmarkedOnly: showBookmarkedOnly || undefined,
         });
         setCommunityIconSets(response.iconSets);
       } catch (error) {
@@ -93,13 +98,14 @@ export function IconSetPickerModal({
     // Debounce search
     const timeoutId = setTimeout(loadCommunityIconSets, searchQuery ? 300 : 0);
     return () => clearTimeout(timeoutId);
-  }, [isOpen, segment, searchQuery]);
+  }, [isOpen, segment, searchQuery, showBookmarkedOnly]);
 
   // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
       setSegment('my');
       setSearchQuery('');
+      setShowBookmarkedOnly(false);
     }
   }, [isOpen]);
 
@@ -143,6 +149,25 @@ export function IconSetPickerModal({
     [],
   );
 
+  // Handle bookmark toggle
+  const handleToggleBookmark = useCallback(
+    async (e: React.MouseEvent, iconSet: IconSetListItem) => {
+      e.stopPropagation(); // Prevent radio selection
+      try {
+        const result = await iconSetApi.current.toggleBookmark(iconSet.id);
+        // Update the icon set in the community list
+        setCommunityIconSets((prev) =>
+          prev.map((s) =>
+            s.id === iconSet.id ? { ...s, isBookmarked: result.isBookmarked } : s,
+          ),
+        );
+      } catch (error) {
+        console.error('Error toggling bookmark:', error);
+      }
+    },
+    [],
+  );
+
   const currentIconSets = segment === 'my' ? myIconSets : communityIconSets;
   const isLoading = segment === 'my' ? loading : searchLoading;
 
@@ -168,15 +193,31 @@ export function IconSetPickerModal({
           </IonSegmentButton>
         </IonSegment>
 
-        {/* Search Bar (Community only) */}
+        {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <IonSearchbar
-            value={searchQuery}
-            onIonInput={(e) => setSearchQuery(e.detail.value || '')}
-            placeholder="Search community icon sets..."
-            debounce={0}
-            style={{ padding: '0 8px' }}
-          />
+          <>
+            <IonToolbar>
+              <IonSearchbar
+                value={searchQuery}
+                onIonInput={(e) => setSearchQuery(e.detail.value || '')}
+                placeholder="Search community icon sets..."
+                debounce={0}
+                style={{ padding: '0', flex: 1 }}
+              />
+              <IonButtons slot="end">
+                <IonButton
+                  onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
+                  color={showBookmarkedOnly ? 'warning' : undefined}
+                  title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+                >
+                  <IonIcon
+                    slot="icon-only"
+                    icon={showBookmarkedOnly ? star : starOutline}
+                  />
+                </IonButton>
+              </IonButtons>
+            </IonToolbar>
+          </>
         )}
 
         {/* Icon Set List */}
@@ -228,19 +269,39 @@ export function IconSetPickerModal({
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
-                        cursor: 'pointer',
+                        gap: '12px',
                       }}
-                      onClick={(e) => handleToggleLike(e, iconSet)}
                     >
-                      <IonIcon
-                        icon={iconSet.isLiked ? heart : heartOutline}
-                        color={iconSet.isLiked ? 'danger' : 'medium'}
-                        style={{ fontSize: '1.2em' }}
-                      />
-                      <span style={{ fontSize: '0.85em', color: 'var(--ion-color-medium)' }}>
-                        {iconSet.likeCnt || 0}
-                      </span>
+                      {/* Bookmark toggle */}
+                      <div
+                        style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+                        onClick={(e) => handleToggleBookmark(e, iconSet)}
+                      >
+                        <IonIcon
+                          icon={iconSet.isBookmarked ? star : starOutline}
+                          color={iconSet.isBookmarked ? 'warning' : 'medium'}
+                          style={{ fontSize: '1.2em' }}
+                        />
+                      </div>
+                      {/* Like toggle */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          cursor: 'pointer',
+                        }}
+                        onClick={(e) => handleToggleLike(e, iconSet)}
+                      >
+                        <IonIcon
+                          icon={iconSet.isLiked ? heart : heartOutline}
+                          color={iconSet.isLiked ? 'danger' : 'medium'}
+                          style={{ fontSize: '1.2em' }}
+                        />
+                        <span style={{ fontSize: '0.85em', color: 'var(--ion-color-medium)' }}>
+                          {iconSet.likeCnt || 0}
+                        </span>
+                      </div>
                     </div>
                   )}
                 </IonItem>

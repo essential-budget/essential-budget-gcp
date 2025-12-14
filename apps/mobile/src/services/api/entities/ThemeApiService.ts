@@ -38,6 +38,10 @@ interface ToggleLikeResponse {
   likeCount: number;
 }
 
+interface ToggleBookmarkResponse {
+  isBookmarked: boolean;
+}
+
 export interface ThemeUsageResponse {
   totalBudgets: number;
   accessibleBudgets: Array<{ id: string; name: string }>;
@@ -76,12 +80,14 @@ export class ThemeApiService {
     sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
     limit?: number;
     offset?: number;
+    bookmarkedOnly?: boolean;
   }): Promise<ThemeListResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
     if (params.sortBy) queryParams.set('sortBy', params.sortBy);
     if (params.limit) queryParams.set('limit', params.limit.toString());
     if (params.offset) queryParams.set('offset', params.offset.toString());
+    if (params.bookmarkedOnly) queryParams.set('bookmarkedOnly', 'true');
 
     const queryString = queryParams.toString();
     const path = queryString
@@ -178,6 +184,16 @@ export class ThemeApiService {
     return this.apiClient.request<ToggleLikeResponse>(
       'POST',
       `/api/themes/${themeId}/like`,
+    );
+  }
+
+  /**
+   * Toggle bookmark on a theme
+   */
+  async toggleBookmark(themeId: string): Promise<ToggleBookmarkResponse> {
+    return this.apiClient.request<ToggleBookmarkResponse>(
+      'POST',
+      `/api/themes/${themeId}/bookmark`,
     );
   }
 

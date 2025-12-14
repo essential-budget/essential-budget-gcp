@@ -248,10 +248,24 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ORDER BY s.updated_at DESC
     `;
 
-    return result.map(row => this.transformToListItem(
-      { ...row, icon_count: parseInt(row.icon_count, 10), is_mine: true },
-      row.username || undefined,
-    ));
+    // Get user's bookmarks for their icon sets
+    let userBookmarks = new Set<string>();
+    if (result.length > 0) {
+      const iconSetIds = result.map(r => r.id);
+      const bookmarks = await this.sqlClient<Array<{ icon_set_id: string }>>`
+        SELECT icon_set_id FROM icon_set_bookmarks
+        WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
+      `;
+      userBookmarks = new Set(bookmarks.map(b => b.icon_set_id));
+    }
+
+    return result.map(row => ({
+      ...this.transformToListItem(
+        { ...row, icon_count: parseInt(row.icon_count, 10), is_mine: true },
+        row.username || undefined,
+      ),
+      isBookmarked: userBookmarks.has(row.id),
+    }));
   }
 
   /**
@@ -806,6 +820,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     limit = 20,
     offset = 0,
     userId?: string,
+    bookmarkedOnly?: boolean,
   ): Promise<IconSetListItem[]> {
     const result = await this.sqlClient<Array<{
       id: string;
@@ -827,18 +842,31 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       )
     `;
 
-    // Get user's likes if userId is provided
+    // Get user's likes and bookmarks if userId is provided
     let userLikes = new Set<string>();
+    let userBookmarks = new Set<string>();
     if (userId && result.length > 0) {
       const iconSetIds = result.map(r => r.id);
-      const likes = await this.sqlClient<Array<{ icon_set_id: string }>>`
-        SELECT icon_set_id FROM icon_set_likes
-        WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
-      `;
+      const [likes, bookmarks] = await Promise.all([
+        this.sqlClient<Array<{ icon_set_id: string }>>`
+          SELECT icon_set_id FROM icon_set_likes
+          WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
+        `,
+        this.sqlClient<Array<{ icon_set_id: string }>>`
+          SELECT icon_set_id FROM icon_set_bookmarks
+          WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
+        `,
+      ]);
       userLikes = new Set(likes.map(l => l.icon_set_id));
+      userBookmarks = new Set(bookmarks.map(b => b.icon_set_id));
     }
 
-    return result.map(row => ({
+    // Filter by bookmarks if requested and map results
+    const rowsToProcess = bookmarkedOnly && userId
+      ? [...result].filter(row => userBookmarks.has(row.id))
+      : result;
+
+    return rowsToProcess.map(row => ({
       id: row.id,
       nm: row.name,
       desc: row.description,
@@ -852,6 +880,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ver: 1,
       upd: row.created_at.toISOString(),
       isLiked: userLikes.has(row.id),
+      isBookmarked: userBookmarks.has(row.id),
     }));
   }
 
@@ -1124,6 +1153,68 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    */
   async unlike(iconSetId: string, userId: string): Promise<void> {
     return this.unlikeIconSet(userId, iconSetId);
+  }
+
+  // ============================================================================
+  // BOOKMARK METHODS
+  // ============================================================================
+
+  /**
+   * Bookmark an icon set
+   */
+  async bookmarkIconSet(userId: string, iconSetId: string): Promise<void> {
+    await this.sqlClient`
+      INSERT INTO icon_set_bookmarks (user_id, icon_set_id)
+      VALUES (${userId}, ${iconSetId})
+      ON CONFLICT (user_id, icon_set_id) DO NOTHING
+    `;
+  }
+
+  /**
+   * Remove bookmark from an icon set
+   */
+  async unbookmarkIconSet(userId: string, iconSetId: string): Promise<void> {
+    await this.sqlClient`
+      DELETE FROM icon_set_bookmarks
+      WHERE user_id = ${userId} AND icon_set_id = ${iconSetId}
+    `;
+  }
+
+  /**
+   * Check if user has bookmarked an icon set
+   */
+  async hasBookmarkedIconSet(userId: string, iconSetId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(
+        SELECT 1 FROM icon_set_bookmarks
+        WHERE user_id = ${userId} AND icon_set_id = ${iconSetId}
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
+   * Get all icon set IDs that a user has bookmarked
+   */
+  async getUserBookmarkedIconSetIds(userId: string): Promise<string[]> {
+    const result = await this.sqlClient<Array<{ icon_set_id: string }>>`
+      SELECT icon_set_id FROM icon_set_bookmarks WHERE user_id = ${userId}
+    `;
+    return result.map(row => row.icon_set_id);
+  }
+
+  /**
+   * Alias for bookmarkIconSet (for consistency with profile routes)
+   */
+  async bookmark(iconSetId: string, userId: string): Promise<void> {
+    return this.bookmarkIconSet(userId, iconSetId);
+  }
+
+  /**
+   * Alias for unbookmarkIconSet (for consistency with profile routes)
+   */
+  async unbookmark(iconSetId: string, userId: string): Promise<void> {
+    return this.unbookmarkIconSet(userId, iconSetId);
   }
 }
 

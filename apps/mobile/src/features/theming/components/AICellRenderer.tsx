@@ -20,7 +20,7 @@ const AICellRenderer: React.FC<AICellRendererProps> = ({ data }) => {
     >
       <IonIcon
         icon={checkmark}
-        style={{ fontSize: '1.25rem', opacity: 0.8 }}
+        style={{ fontSize: '1.25rem', color: 'var(--ion-text-color)' }}
       />
     </div>
   );

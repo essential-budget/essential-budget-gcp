@@ -336,18 +336,35 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const sin = Math.abs(Math.sin(angle));
     const rotatedHeight = bbox.width * sin + bbox.height * cos;
 
+    // Calculate left margin for first label (measure first label specifically)
+    const firstLabel = truncateLabel(chartData[0]?.displayName || '');
+    const firstLabelText = svg
+      .append('text')
+      .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+      .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family))')
+      .style('visibility', 'hidden')
+      .text(firstLabel);
+    const firstLabelBbox = firstLabelText.node()!.getBBox();
+    firstLabelText.remove();
+
+    // When rotated -45° with text-anchor: end, text extends to the left
+    // The horizontal extent is approximately: width * cos(45°)
+    // Add padding for the dx offset (-.8em) and some buffer
+    const rotatedLeftExtent = firstLabelBbox.width * cos;
+    const leftMargin = Math.ceil(rotatedLeftExtent) + 5;
+
     // Calculate margins with measured dimensions
     // Cap bottom margin at 40% on mobile (smaller viewport), 35% on desktop
     // This ensures labels aren't cropped when chart is in 60% of mobile screen
     const maxBottomMargin = Math.floor(dimensions.height * (isMobile ? 0.4 : 0.35));
     const bottomMargin = Math.min(Math.ceil(rotatedHeight) + 20, maxBottomMargin);
 
-    // Margins for scrollable chart (no left margin - Y-axis is separate)
+    // Margins for scrollable chart
     const chartMargins = {
       top: 10,
       right: isMobile ? 10 : 20,
       bottom: bottomMargin,
-      left: 0,
+      left: leftMargin,
     };
 
     const dims = calculateDimensions(
@@ -382,10 +399,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       [dims.innerHeight, 0],
     );
 
-    // Create chart group (no left offset since Y-axis is separate)
+    // Create chart group with left margin for first rotated label
     const g = svg
       .append('g')
-      .attr('transform', `translate(0,${dims.marginTop})`);
+      .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
 
     // Add grid lines
     g.append('g')
@@ -541,7 +558,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     // Calculate Y-axis width: label width + padding
     // Use a small multiplier (1.1) to account for any font rendering differences
     const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-    const leftPadding = 4;
+    const leftPadding = 10; // Enough space so "$" isn't cropped
     const rightPadding = 6;
     const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
 

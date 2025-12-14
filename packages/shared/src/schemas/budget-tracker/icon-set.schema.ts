@@ -130,6 +130,8 @@ export const IconSetSchema = IconSetBaseSchema.extend({
   icnUpd: z.string(),
   crt: z.string(),
   upd: z.string(),
+  /** Whether this icon set has been revoked by its creator */
+  revoked: z.boolean().optional(),
 });
 
 export type IconSet = z.infer<typeof IconSetSchema>;
@@ -152,6 +154,8 @@ export const IconSetListItemSchema = z.object({
   dlCnt: z.number().optional(),
   isMine: z.boolean().optional(),
   isLiked: z.boolean().optional(),
+  /** Whether the current user has bookmarked this icon set */
+  isBookmarked: z.boolean().optional(),
   ver: z.number(),
   upd: z.string(),
   /** Whether this icon set has been revoked by its creator */

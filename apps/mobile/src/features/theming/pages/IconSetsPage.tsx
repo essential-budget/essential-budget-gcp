@@ -44,7 +44,11 @@ import './IconSetsPage.scss';
 
 type IconSetSegment = 'my' | 'community';
 
-const IconSetsPage: React.FC = () => {
+interface IconSetsPageProps {
+  initialSegment?: IconSetSegment;
+}
+
+const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) => {
   const { setConfig } = useAppHeaderConfig();
   const history = useHistory();
   const iconSetApi = IconSetApiService.getInstance();
@@ -53,8 +57,8 @@ const IconSetsPage: React.FC = () => {
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
-  // State
-  const [segment, setSegment] = useState<IconSetSegment>('my');
+  // State - use initialSegment from route
+  const [segment, setSegment] = useState<IconSetSegment>(initialSegment);
   const [username, setUsername] = useState<string | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,6 +67,7 @@ const IconSetsPage: React.FC = () => {
   const [editingIconSetId, setEditingIconSetId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
+  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
 
   // Usage warning modal state
   const [showUsageWarning, setShowUsageWarning] = useState(false);
@@ -97,6 +102,7 @@ const IconSetsPage: React.FC = () => {
           const communityResponse = await iconSetApi.community({
             sort: sortBy,
             limit: 20,
+            bookmarkedOnly: showBookmarkedOnly || undefined,
           });
           result = communityResponse.iconSets;
           break;
@@ -113,7 +119,7 @@ const IconSetsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [segment, sortBy, iconSetApi]);
+  }, [segment, sortBy, showBookmarkedOnly, iconSetApi]);
 
   // Load icon sets on mount and segment change
   useEffect(() => {
@@ -209,22 +215,26 @@ const IconSetsPage: React.FC = () => {
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
 
-  // Handle segment change
+  // Handle segment change - update both state and URL
   const handleSegmentChange = useCallback((newSegment: IconSetSegment) => {
     setSegment(newSegment);
     setLoading(true);
-  }, []);
+    // Update URL to reflect the new segment
+    const newPath = newSegment === 'community' ? ROUTES.ICON_SETS_COMMUNITY : ROUTES.ICON_SETS;
+    history.replace(newPath);
+  }, [history]);
 
   // Configure AppHeader with search and selected icon set name
   useEffect(() => {
+    const featureName = segment === 'community' ? 'Community Icon Sets' : 'My Icon Sets';
     setConfig({
-      featureName: 'Icon Sets',
+      featureName: selectedIconSet ? 'Icon Set' : featureName,
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
       contextName: selectedIconSet?.nm,
     });
-  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedIconSet?.nm]);
+  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedIconSet, segment]);
 
   // Clear config on unmount
   useEffect(() => {
@@ -487,12 +497,11 @@ const IconSetsPage: React.FC = () => {
     }
   }, [selectedIconSet]);
 
-  // Like/unlike toggle handler - uses selectedIconSet
-  const handleLike = useCallback(async () => {
-    if (!selectedIconSet) return;
-    const iconSetId = selectedIconSet.id;
-    const currentLikeCount = selectedIconSet.likeCnt ?? 0;
-    const isCurrentlyLiked = selectedIconSet.isLiked ?? false;
+  // Like/unlike toggle handler - called from grid with the specific icon set
+  const handleToggleLike = useCallback(async (iconSet: IconSetListItem) => {
+    const iconSetId = iconSet.id;
+    const currentLikeCount = iconSet.likeCnt ?? 0;
+    const isCurrentlyLiked = iconSet.isLiked ?? false;
 
     try {
       if (isCurrentlyLiked) {
@@ -501,13 +510,13 @@ const IconSetsPage: React.FC = () => {
         const newLikeCount = Math.max(0, currentLikeCount - 1);
         // Update like count and isLiked in the list
         setIconSets((prev) =>
-          prev?.map((iconSet) =>
-            iconSet.id === iconSetId
-              ? { ...iconSet, likeCnt: newLikeCount, isLiked: false }
-              : iconSet,
+          prev?.map((is) =>
+            is.id === iconSetId
+              ? { ...is, likeCnt: newLikeCount, isLiked: false }
+              : is,
           ) ?? null,
         );
-        // Update selected icon set
+        // Update selected icon set if this was the selected one
         setSelectedIconSet((prev) =>
           prev && prev.id === iconSetId
             ? { ...prev, likeCnt: newLikeCount, isLiked: false }
@@ -519,13 +528,13 @@ const IconSetsPage: React.FC = () => {
         const newLikeCount = currentLikeCount + 1;
         // Update like count and isLiked in the list
         setIconSets((prev) =>
-          prev?.map((iconSet) =>
-            iconSet.id === iconSetId
-              ? { ...iconSet, likeCnt: newLikeCount, isLiked: true }
-              : iconSet,
+          prev?.map((is) =>
+            is.id === iconSetId
+              ? { ...is, likeCnt: newLikeCount, isLiked: true }
+              : is,
           ) ?? null,
         );
-        // Update selected icon set
+        // Update selected icon set if this was the selected one
         setSelectedIconSet((prev) =>
           prev && prev.id === iconSetId
             ? { ...prev, likeCnt: newLikeCount, isLiked: true }
@@ -540,7 +549,38 @@ const IconSetsPage: React.FC = () => {
         color: 'danger',
       });
     }
-  }, [selectedIconSet, iconSetApi, presentToast]);
+  }, [iconSetApi, presentToast]);
+
+  // Bookmark toggle handler - called from grid with the specific icon set
+  const handleToggleBookmark = useCallback(async (iconSet: IconSetListItem) => {
+    const iconSetId = iconSet.id;
+    const isCurrentlyBookmarked = iconSet.isBookmarked ?? false;
+
+    try {
+      const result = await iconSetApi.toggleBookmark(iconSetId);
+      // Update bookmark status in the list
+      setIconSets((prev) =>
+        prev?.map((is) =>
+          is.id === iconSetId
+            ? { ...is, isBookmarked: result.isBookmarked }
+            : is,
+        ) ?? null,
+      );
+      // Update selected icon set if this was the selected one
+      setSelectedIconSet((prev) =>
+        prev && prev.id === iconSetId
+          ? { ...prev, isBookmarked: result.isBookmarked }
+          : prev,
+      );
+    } catch (err) {
+      console.error('Error toggling bookmark on icon set:', err);
+      presentToast({
+        message: isCurrentlyBookmarked ? 'Failed to remove bookmark' : 'Failed to add bookmark',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
+  }, [iconSetApi, presentToast]);
 
   // Loading state
   if (loading && !iconSets) {
@@ -588,6 +628,7 @@ const IconSetsPage: React.FC = () => {
           sortBy={sortBy}
           itemCount={itemsToDisplay.length}
           selectedIconSet={selectedIconSet}
+          showBookmarkedOnly={showBookmarkedOnly}
           onSortChange={setSortBy}
           onCreate={handleCreate}
           onEdit={handleEdit}
@@ -595,7 +636,7 @@ const IconSetsPage: React.FC = () => {
           onPublish={handlePublish}
           onDownload={handleDownload}
           onRevoke={handleRevoke}
-          onLike={handleLike}
+          onToggleBookmarkFilter={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
         />
 
         {/* Grid or Empty State */}
@@ -627,6 +668,8 @@ const IconSetsPage: React.FC = () => {
               onRowClick={handleRowClick}
               onRowDoubleClick={handleRowDoubleClick}
               onOpenIconSet={handleOpenIconSet}
+              onToggleBookmark={handleToggleBookmark}
+              onToggleLike={handleToggleLike}
             />
           </div>
         )}
@@ -655,6 +698,7 @@ const IconSetsPage: React.FC = () => {
             icnStyle: selectedIconSet.icnStyle,
             lineThk: selectedIconSet.lineThk,
           } : undefined}
+          readOnly={!isCreating && (segment !== 'my' || !!selectedIconSet?.revoked)}
           onClose={handleModalClose}
           onSave={handleSave}
         />

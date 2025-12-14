@@ -567,13 +567,18 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .range([0, dims.innerWidth])
       .padding(0.3);
 
-    const maxValue = Math.max(
-      ...chartData.map((d) => Math.max(d.income, d.expense)),
-      Math.abs(Math.min(...chartData.map((d) => d.net), 0)),
+    // Calculate Y-axis domain to include all data points (bars and line)
+    const maxPositive = Math.max(
+      ...chartData.map((d) => Math.max(d.income, d.expense, d.net)),
+    );
+    const minNegative = Math.min(
+      ...chartData.map((d) => d.net),
+      0, // Always include zero
     );
 
+    // Add 15% padding on both ends for visual breathing room
     const yScale = createLinearScale(
-      [-maxValue * 0.2, maxValue * 1.15],
+      [minNegative * 1.15, maxPositive * 1.15],
       [dims.innerHeight, 0],
     );
 
@@ -818,7 +823,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       // Calculate Y-axis width: label width + padding
       // Use a small multiplier (1.1) to account for any font rendering differences
       const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-      const leftPadding = 4;
+      const leftPadding = 10; // Enough space so "-$" isn't cropped
       const rightPadding = 6;
       const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
 

@@ -49,6 +49,9 @@ import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/compon
 import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
 import PublishedCellRenderer from '@/features/theming/components/PublishedCellRenderer';
 import AICellRenderer from '@/features/theming/components/AICellRenderer';
+import RevokedCellRenderer from '@/features/theming/components/RevokedCellRenderer';
+import StarCellRenderer from '@/features/theming/components/StarCellRenderer';
+import LikedCellRenderer from '@/features/theming/components/LikedCellRenderer';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -479,6 +482,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'AICellRenderer' && {
           cellRenderer: AICellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'RevokedCellRenderer' && {
+          cellRenderer: RevokedCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'StarCellRenderer' && {
+          cellRenderer: StarCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'LikedCellRenderer' && {
+          cellRenderer: LikedCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
         ...(col.cellRenderer === 'DateTimeCellRenderer' && {

@@ -7,6 +7,7 @@ interface IconsGridProps {
   selectedIcon: IconRowData | null;
   selectedKeys: Set<string>;
   generatingKeys: Set<string>;
+  readOnly?: boolean;
   onRowClick: (icon: IconRowData) => void;
   onRowDoubleClick: (icon: IconRowData) => void;
   onToggleSelect: (key: string, checked: boolean) => void;
@@ -18,6 +19,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   selectedIcon,
   selectedKeys,
   generatingKeys,
+  readOnly,
   onRowClick,
   onRowDoubleClick,
   onToggleSelect,
@@ -27,21 +29,23 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   // This prevents AG Grid from recreating columns on every state change
   const selectedKeysRef = useRef(selectedKeys);
   const generatingKeysRef = useRef(generatingKeys);
+  const readOnlyRef = useRef(readOnly);
   const onToggleSelectRef = useRef(onToggleSelect);
   const onGenerateIconRef = useRef(onGenerateIcon);
 
   // Keep refs up to date
   selectedKeysRef.current = selectedKeys;
   generatingKeysRef.current = generatingKeys;
+  readOnlyRef.current = readOnly;
   onToggleSelectRef.current = onToggleSelect;
   onGenerateIconRef.current = onGenerateIcon;
 
-  // Track refresh trigger to force cell re-renders when selectedKeys or generatingKeys change
-  // Using a counter that increments on any change to either Set
+  // Track refresh trigger to force cell re-renders when selectedKeys, generatingKeys, or readOnly change
+  // Using a counter that increments on any change
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   useEffect(() => {
     setRefreshTrigger((prev) => prev + 1);
-  }, [selectedKeys, generatingKeys]);
+  }, [selectedKeys, generatingKeys, readOnly]);
 
   const columns: DataGridColumn[] = useMemo(
     () => [
@@ -150,7 +154,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           ariaLabel: 'Generate icon',
           onClick: (data: IconRowData) => onGenerateIconRef.current(data),
           isLoading: (data: IconRowData) => generatingKeysRef.current.has(data.key),
-          // Selection state handled by AG Grid's node.isSelected()
+          isDisabled: () => readOnlyRef.current,
         },
       },
     ],

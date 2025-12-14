@@ -191,10 +191,14 @@ export const ThemeListItemSchema = z.object({
   likeCnt: z.number(),
   ver: z.number(),
   upd: z.string(),
+  /** Username of the theme creator (for community themes) */
+  creatorUn: z.string().optional().nullable(),
   /** Whether this theme has been revoked by its creator */
   revoked: z.boolean().optional(),
   /** Whether the current user has liked this theme */
   isLiked: z.boolean().optional(),
+  /** Whether the current user has bookmarked this theme */
+  isBookmarked: z.boolean().optional(),
 });
 
 export type ThemeListItem = z.infer<typeof ThemeListItemSchema>;

@@ -397,13 +397,43 @@ const AppContent: React.FC = () => {
           />
           <PrivateRoute
             exact
+            path={ROUTES.THEMES_COMMUNITY}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ThemesPage initialSegment="community" />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
             path={ROUTES.THEMES}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <IonPage>
                   <AppHeaderProvider>
                     <StandalonePageWrapper>
-                      <ThemesPage />
+                      <ThemesPage initialSegment="my" />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.ICON_SETS_COMMUNITY}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <IconSetsPage initialSegment="community" />
                     </StandalonePageWrapper>
                   </AppHeaderProvider>
                 </IonPage>
@@ -418,7 +448,7 @@ const AppContent: React.FC = () => {
                 <IonPage>
                   <AppHeaderProvider>
                     <StandalonePageWrapper>
-                      <IconSetsPage />
+                      <IconSetsPage initialSegment="my" />
                     </StandalonePageWrapper>
                   </AppHeaderProvider>
                 </IonPage>

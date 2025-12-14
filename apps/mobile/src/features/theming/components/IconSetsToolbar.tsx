@@ -7,7 +7,7 @@ import {
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, globeOutline, heart, heartOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, globeOutline, star, starOutline } from 'ionicons/icons';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 type SortOption = 'recent' | 'likes';
@@ -17,6 +17,7 @@ interface IconSetsToolbarProps {
   sortBy: SortOption;
   itemCount: number;
   selectedIconSet: IconSetListItem | null;
+  showBookmarkedOnly: boolean;
   onSortChange: (sort: SortOption) => void;
   onCreate: () => void;
   onEdit: () => void;
@@ -24,7 +25,8 @@ interface IconSetsToolbarProps {
   onPublish: () => void;
   onDownload: () => void;
   onRevoke: () => void;
-  onLike: () => void;
+  /** Toggle bookmark filter (show only bookmarked items) */
+  onToggleBookmarkFilter?: () => void;
 }
 
 const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
@@ -32,6 +34,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   sortBy,
   itemCount,
   selectedIconSet,
+  showBookmarkedOnly,
   onSortChange,
   onCreate,
   onEdit,
@@ -39,11 +42,10 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onPublish,
   onDownload,
   onRevoke,
-  onLike,
+  onToggleBookmarkFilter,
 }) => {
   const isPublished = selectedIconSet?.pub ?? false;
   const isRevoked = selectedIconSet?.revoked ?? false;
-  const isLiked = selectedIconSet?.isLiked ?? false;
 
   return (
     <IonToolbar>
@@ -71,20 +73,18 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
             <IonSelectOption value="recent">Most Recent</IonSelectOption>
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
           </IonSelect>
+          {onToggleBookmarkFilter && (
+            <IonButton
+              onClick={onToggleBookmarkFilter}
+              color={showBookmarkedOnly ? 'warning' : undefined}
+              title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+            >
+              <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
+            </IonButton>
+          )}
         </IonButtons>
       )}
       <IonButtons slot="end">
-        {segment === 'community' && (
-          <IonButton
-            onClick={onLike}
-            disabled={!selectedIconSet}
-            title={isLiked ? 'Unlike Icon Set' : 'Like Icon Set'}
-            aria-label={isLiked ? 'Unlike Icon Set' : 'Like Icon Set'}
-            color={isLiked ? 'danger' : undefined}
-          >
-            <IonIcon slot="icon-only" icon={isLiked ? heart : heartOutline} />
-          </IonButton>
-        )}
         {segment === 'my' && (
           <>
             <IonButton onClick={onCreate} title="New Icon Set">
@@ -114,30 +114,26 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
                 src="/assets/icons/trash.svg"
               />
             </IonButton>
-            {!isPublished && !isRevoked && (
-              <IonButton
-                onClick={onPublish}
-                disabled={!selectedIconSet}
-                title="Publish Icon Set"
-                aria-label="Publish Icon Set"
-              >
-                <IonIcon
-                  className="lucide-icon"
-                  slot="icon-only"
-                  icon={globeOutline}
-                />
-              </IonButton>
-            )}
-            {!isRevoked && !isPublished && (
-              <IonButton
-                onClick={onRevoke}
-                disabled={!selectedIconSet}
-                title="Archive Icon Set"
-                aria-label="Archive Icon Set"
-              >
-                <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/user-lock.svg" />
-              </IonButton>
-            )}
+            <IonButton
+              onClick={onPublish}
+              disabled={!selectedIconSet || isPublished || isRevoked}
+              title={isRevoked ? 'Cannot publish revoked icon set' : isPublished ? 'Already published' : 'Publish Icon Set'}
+              aria-label="Publish Icon Set"
+            >
+              <IonIcon
+                className="lucide-icon"
+                slot="icon-only"
+                icon={globeOutline}
+              />
+            </IonButton>
+            <IonButton
+              onClick={onRevoke}
+              disabled={!selectedIconSet || isRevoked || isPublished}
+              title={isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published icon set' : 'Revoke Icon Set'}
+              aria-label="Revoke Icon Set"
+            >
+              <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/user-lock.svg" />
+            </IonButton>
           </>
         )}
       </IonButtons>

@@ -104,9 +104,10 @@ iconSetRoutes.get('/public', async (c) => {
     const sortBy = (c.req.query('sortBy') as 'popular' | 'copies' | 'likes' | 'recent') || 'popular';
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
+    const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
 
     const iconSetRepository = createIconSetRepository(options);
-    const iconSets = await iconSetRepository.searchPublic(query, sortBy, limit, offset, pgUser.id);
+    const iconSets = await iconSetRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly);
 
     return c.json({ iconSets });
   } catch (error) {
@@ -225,6 +226,16 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't edit revoked icon sets)
+    const isRevoked = await iconSetRepository.isRevoked(iconSetId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be edited',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
     const iconSet = await iconSetRepository.update(pgUser.id, iconSetId, validated);
 
     if (!iconSet) {
@@ -259,6 +270,16 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const iconSetRepository = createIconSetRepository(options);
+
+    // Check if icon set is revoked (can't edit revoked icon sets)
+    const isRevoked = await iconSetRepository.isRevoked(iconSetId);
+    if (isRevoked) {
+      return c.json({
+        error: 'Icon set is revoked and cannot be edited',
+        code: 'ICON_SET_REVOKED',
+      }, 403);
+    }
+
     const iconSet = await iconSetRepository.update(pgUser.id, iconSetId, validated);
 
     if (!iconSet) {
@@ -406,6 +427,83 @@ iconSetRoutes.get('/:id/liked', async (c) => {
   } catch (error) {
     console.error('Error checking like status:', error);
     return c.json({ error: 'Failed to check like status' }, 500);
+  }
+});
+
+// ============================================================================
+// BOOKMARK
+// ============================================================================
+
+// POST /api/icon-sets/:id/bookmark - Toggle bookmark on an icon set
+iconSetRoutes.post('/:id/bookmark', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconSetId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+
+    // Check current bookmark status and toggle
+    const isCurrentlyBookmarked = await iconSetRepository.hasBookmarkedIconSet(pgUser.id, iconSetId);
+    if (isCurrentlyBookmarked) {
+      await iconSetRepository.unbookmarkIconSet(pgUser.id, iconSetId);
+    } else {
+      await iconSetRepository.bookmarkIconSet(pgUser.id, iconSetId);
+    }
+
+    return c.json({ isBookmarked: !isCurrentlyBookmarked });
+  } catch (error) {
+    console.error('Error toggling bookmark:', error);
+    return c.json({ error: 'Failed to toggle bookmark' }, 500);
+  }
+});
+
+// DELETE /api/icon-sets/:id/bookmark - Remove bookmark from an icon set
+iconSetRoutes.delete('/:id/bookmark', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconSetId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    await iconSetRepository.unbookmarkIconSet(pgUser.id, iconSetId);
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error removing bookmark:', error);
+    return c.json({ error: 'Failed to remove bookmark' }, 500);
+  }
+});
+
+// GET /api/icon-sets/:id/bookmarked - Check if user has bookmarked an icon set
+iconSetRoutes.get('/:id/bookmarked', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconSetId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    const bookmarked = await iconSetRepository.hasBookmarkedIconSet(pgUser.id, iconSetId);
+
+    return c.json({ bookmarked });
+  } catch (error) {
+    console.error('Error checking bookmark status:', error);
+    return c.json({ error: 'Failed to check bookmark status' }, 500);
   }
 });
 

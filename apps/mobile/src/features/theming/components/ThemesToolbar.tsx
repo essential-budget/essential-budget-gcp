@@ -16,17 +16,18 @@ import {
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, cloudUploadOutline, globeOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, cloudUploadOutline, globeOutline, star, starOutline } from 'ionicons/icons';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 type ThemeSegment = 'my' | 'community';
-type SortOption = 'popular' | 'copies' | 'likes' | 'recent';
+type SortOption = 'popular' | 'likes' | 'recent';
 
 interface ThemesToolbarProps {
   segment: ThemeSegment;
   sortBy: SortOption;
   itemCount: number;
   selectedTheme: ThemeListItem | null;
+  showBookmarkedOnly: boolean;
   onSortChange: (sort: SortOption) => void;
   onShowMethodSelector: () => void;
   onEdit: () => void;
@@ -35,6 +36,8 @@ interface ThemesToolbarProps {
   onRestore: () => void;
   onPublish?: () => void;
   onRevoke?: () => void;
+  /** Toggle bookmark filter (show only bookmarked items) */
+  onToggleBookmarkFilter?: () => void;
 }
 
 const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
@@ -42,6 +45,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   sortBy,
   itemCount,
   selectedTheme,
+  showBookmarkedOnly,
   onSortChange,
   onShowMethodSelector,
   onEdit,
@@ -50,6 +54,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onRestore,
   onPublish,
   onRevoke,
+  onToggleBookmarkFilter,
 }) => {
   const isPublished = selectedTheme?.pub ?? false;
   const isRevoked = selectedTheme?.revoked ?? false;
@@ -86,8 +91,16 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
             <IonSelectOption value="popular">Most Popular</IonSelectOption>
             <IonSelectOption value="recent">Most Recent</IonSelectOption>
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
-            <IonSelectOption value="copies">Most Copied</IonSelectOption>
           </IonSelect>
+          {onToggleBookmarkFilter && (
+            <IonButton
+              onClick={onToggleBookmarkFilter}
+              color={showBookmarkedOnly ? 'warning' : undefined}
+              title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+            >
+              <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
+            </IonButton>
+          )}
         </IonButtons>
       )}
       <IonButtons slot="end">
@@ -120,11 +133,11 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
                 src="/assets/icons/trash.svg"
               />
             </IonButton>
-            {onPublish && !isPublished && !isRevoked && (
+            {onPublish && (
               <IonButton
                 onClick={onPublish}
-                disabled={!selectedTheme}
-                title="Publish Theme"
+                disabled={!selectedTheme || isPublished || isRevoked}
+                title={isRevoked ? 'Cannot publish revoked theme' : isPublished ? 'Already published' : 'Publish Theme'}
                 aria-label="Publish Theme"
               >
                 <IonIcon
@@ -134,12 +147,12 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
                 />
               </IonButton>
             )}
-            {onRevoke && !isRevoked && !isPublished && (
+            {onRevoke && (
               <IonButton
                 onClick={onRevoke}
-                disabled={!selectedTheme}
-                title="Archive Theme"
-                aria-label="Archive Theme"
+                disabled={!selectedTheme || isRevoked || isPublished}
+                title={isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published theme' : 'Revoke Theme'}
+                aria-label="Revoke Theme"
               >
                 <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/user-lock.svg" />
               </IonButton>

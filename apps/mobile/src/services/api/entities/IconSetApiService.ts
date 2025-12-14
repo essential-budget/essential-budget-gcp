@@ -99,12 +99,14 @@ export class IconSetApiService {
     sort?: 'popular' | 'copies' | 'likes' | 'recent';
     limit?: number;
     offset?: number;
+    bookmarkedOnly?: boolean;
   }): Promise<IconSetListResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
     if (params.sort) queryParams.set('sort', params.sort);
     if (params.limit) queryParams.set('limit', params.limit.toString());
     if (params.offset) queryParams.set('offset', params.offset.toString());
+    if (params.bookmarkedOnly) queryParams.set('bookmarkedOnly', 'true');
 
     const queryString = queryParams.toString();
     const path = queryString
@@ -201,6 +203,30 @@ export class IconSetApiService {
    */
   async unlike(iconSetId: string): Promise<void> {
     await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/like`);
+  }
+
+  /**
+   * Toggle bookmark on an icon set
+   */
+  async toggleBookmark(iconSetId: string): Promise<{ isBookmarked: boolean }> {
+    return this.apiClient.request<{ isBookmarked: boolean }>(
+      'POST',
+      `/api/icon-sets/${iconSetId}/bookmark`,
+    );
+  }
+
+  /**
+   * Bookmark an icon set
+   */
+  async bookmark(iconSetId: string): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/bookmark`);
+  }
+
+  /**
+   * Remove bookmark from an icon set
+   */
+  async unbookmark(iconSetId: string): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/bookmark`);
   }
 
   /**

@@ -89,6 +89,7 @@ const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
           onClick={handleClick}
           aria-label={ariaLabel || text}
           fill="clear"
+          color="medium"
           size="default"
           disabled={disabled}
         >

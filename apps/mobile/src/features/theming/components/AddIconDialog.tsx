@@ -152,6 +152,8 @@ interface IconEditDialogProps {
   iconStyle?: string;
   /** Icon to edit, or null for creating a new icon */
   icon: IconRowData | null;
+  /** If true, dialog is read-only (e.g., revoked icon set) */
+  readOnly?: boolean;
   onClose: () => void;
   onSave: (icon: {
     key: string;
@@ -169,6 +171,7 @@ export function IconEditDialog({
   iconSetId,
   iconStyle,
   icon,
+  readOnly = false,
   onClose,
   onSave,
   onQualityChange,
@@ -361,8 +364,8 @@ export function IconEditDialog({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleClose}
-      title={isEditing ? 'Edit Icon' : 'Add Icon'}
-      onSave={handleSave}
+      title={isEditing ? (readOnly ? 'View Icon' : 'Edit Icon') : 'Add Icon'}
+      onSave={readOnly ? undefined : handleSave}
       saveDisabled={!canSave || saving}
       canDismiss={confirmDiscard}
     >
@@ -380,7 +383,7 @@ export function IconEditDialog({
               onIonInput={(e) => setName(e.detail.value || '')}
               placeholder="e.g., Coffee Shop"
               maxlength={50}
-              disabled={isEditing}
+              disabled={isEditing || readOnly}
             />
           </div>
         </IonItem>
@@ -398,6 +401,7 @@ export function IconEditDialog({
               placeholder="e.g., A coffee cup with steam rising from it"
               rows={3}
               maxlength={300}
+              disabled={readOnly}
             />
             <div className="character-count">{description.length}/300</div>
           </div>
@@ -416,6 +420,7 @@ export function IconEditDialog({
                 handleQualityChange(e.detail.value as ImagenQuality)
               }
               interface="popover"
+              disabled={readOnly}
             >
               <IonSelectOption value="fast">Fast (5 credits)</IonSelectOption>
               <IonSelectOption value="standard">
@@ -496,7 +501,7 @@ export function IconEditDialog({
             <IonButton
               fill="solid"
               onClick={handleGenerate}
-              disabled={!description.trim() || isGenerating}
+              disabled={readOnly || !description.trim() || isGenerating}
             >
               {isGenerating ? (
                 <IonSpinner slot="start" name="crescent" />
