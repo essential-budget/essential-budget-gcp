@@ -68,6 +68,11 @@ export class ApiUserRepository implements UserRepository {
         }
       }
 
+      // Handle 429 rate limiting (Cloud Armor returns HTML, not JSON)
+      if (response.status === 429) {
+        throw new Error('Too many requests. Please wait a moment and try again.');
+      }
+
       // Handle 403 geo-blocking errors by signing out and storing error for LoginPage
       if (response.status === 403) {
         if (errorData?.code === 'GEO_BLOCKED_NEW_NON_US') {
@@ -229,11 +234,17 @@ export class ApiUserRepository implements UserRepository {
       errorMessage = errorMessage.replace(/^API error: \d+ - /, '');
 
       // Check for specific error codes in the message
+      if (errorMessage.includes('Too many requests')) {
+        return { success: false, error: 'Too many requests. Please wait a moment and try again.', code: 'RATE_LIMITED' };
+      }
       if (errorMessage.includes('USERNAME_TAKEN') || errorMessage.includes('already taken')) {
         return { success: false, error: 'Username is already taken', code: 'USERNAME_TAKEN' };
       }
       if (errorMessage.includes('USERNAME_INAPPROPRIATE') || errorMessage.includes('inappropriate')) {
         return { success: false, error: 'Username contains inappropriate content', code: 'USERNAME_INAPPROPRIATE' };
+      }
+      if (errorMessage.includes('USERNAME_MONTHLY_LIMIT_EXCEEDED')) {
+        return { success: false, error: 'Monthly username change limit reached. Please try again next month.', code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED' };
       }
 
       return { success: false, error: errorMessage };
