@@ -33,8 +33,6 @@ export class ThemeBackupRestoreService {
         data: theme.data,
         ai: theme.ai,
         pub: false, // Always set to false on export - user must re-publish
-        cpFrom: theme.cpFrom,
-        cpCnt: 0, // Reset copy count on export
         likeCnt: 0, // Reset like count on export
         ver: theme.ver,
       },

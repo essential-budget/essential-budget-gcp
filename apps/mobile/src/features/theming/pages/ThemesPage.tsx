@@ -348,7 +348,6 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           desc: result.theme.desc,
           ai: result.theme.ai,
           pub: result.theme.pub,
-          cpCnt: result.theme.cpCnt,
           likeCnt: result.theme.likeCnt,
           ver: result.theme.ver,
           upd: result.theme.upd,

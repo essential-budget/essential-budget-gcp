@@ -16590,8 +16590,6 @@ export interface IconSets {
   description: string | null;
   icon_style: string | null;
   is_public: boolean | null;
-  parent_set_id: string | null;
-  copy_count: number | null;
   like_count: number | null;
   version: number | null;
   icons_updated_at: Date | null;
@@ -16601,6 +16599,7 @@ export interface IconSets {
   is_revoked: boolean;
   revoked_at: Date | null;
   unreferenced_at: Date | null;
+  search_vector: any | null;
 }
 export interface IconSetsInput {
   id?: string;
@@ -16609,8 +16608,6 @@ export interface IconSetsInput {
   description?: string | null;
   icon_style?: string | null;
   is_public?: boolean | null;
-  parent_set_id?: string | null;
-  copy_count?: number | null;
   like_count?: number | null;
   version?: number | null;
   icons_updated_at?: Date | null;
@@ -16620,16 +16617,14 @@ export interface IconSetsInput {
   is_revoked?: boolean;
   revoked_at?: Date | null;
   unreferenced_at?: Date | null;
+  search_vector?: any | null;
 }
 const icon_sets = {
   tableName: 'icon_sets',
-  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'is_public', 'parent_set_id', 'copy_count', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'line_thickness', 'is_revoked', 'revoked_at', 'unreferenced_at'],
+  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'line_thickness', 'is_revoked', 'revoked_at', 'unreferenced_at', 'search_vector'],
   requiredForInsert: ['creator_id', 'name'],
   primaryKey: 'id',
-  foreignKeys: {
-    creator_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    parent_set_id: { table: 'icon_sets', column: 'id', $type: null as unknown as IconSets },
-  },
+  foreignKeys: { creator_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
   $type: null as unknown as IconSets,
   $input: null as unknown as IconSetsInput
 } as const;
@@ -22606,14 +22601,11 @@ export interface UserThemes {
   prompts: Json | null;
   is_ai_generated: boolean;
   is_public: boolean;
-  copied_from_id: string | null;
-  copy_count: number | null;
   like_count: number | null;
   version: number | null;
   data_updated_at: Date | null;
   created_at: Date | null;
   updated_at: Date | null;
-  is_template: boolean | null;
   /** Style preset used for AI theme generation (e.g., tropical, modern, christmas) */
   style_preset: string | null;
   is_revoked: boolean;
@@ -22629,14 +22621,11 @@ export interface UserThemesInput {
   prompts?: Json | null;
   is_ai_generated?: boolean;
   is_public?: boolean;
-  copied_from_id?: string | null;
-  copy_count?: number | null;
   like_count?: number | null;
   version?: number | null;
   data_updated_at?: Date | null;
   created_at?: Date | null;
   updated_at?: Date | null;
-  is_template?: boolean | null;
   /** Style preset used for AI theme generation (e.g., tropical, modern, christmas) */
   style_preset?: string | null;
   is_revoked?: boolean;
@@ -22645,13 +22634,10 @@ export interface UserThemesInput {
 }
 const user_themes = {
   tableName: 'user_themes',
-  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'copied_from_id', 'copy_count', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'is_template', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at'],
+  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at'],
   requiredForInsert: ['user_id', 'name', 'theme_data'],
   primaryKey: 'id',
-  foreignKeys: {
-    user_id: { table: 'users', column: 'id', $type: null as unknown as Users },
-    copied_from_id: { table: 'user_themes', column: 'id', $type: null as unknown as UserThemes },
-  },
+  foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
   $type: null as unknown as UserThemes,
   $input: null as unknown as UserThemesInput
 } as const;

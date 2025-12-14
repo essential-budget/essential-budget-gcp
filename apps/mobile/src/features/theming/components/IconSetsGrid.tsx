@@ -161,7 +161,8 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       onRowClick={(row) => onRowClick(row as IconSetListItem | null)}
       onRowDoubleClick={(row) => onRowDoubleClick(row as IconSetListItem)}
       disableDragging
-      gridId="icon-sets-grid"
+      gridId={`icon-sets-grid-${segment}`}
+      serverSorted={segment === 'community'}
     />
   );
 };

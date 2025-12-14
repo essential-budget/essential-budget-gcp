@@ -458,6 +458,7 @@ export const UserSettingsPage: React.FC = () => {
                     placeholder="Select timezone"
                     onIonChange={(e) => handleTimezoneChange(e.detail.value!)}
                     disabled={savingTimezone}
+                    interface="popover"
                   >
                     <IonSelectOption value="UTC">UTC</IonSelectOption>
                     <IonSelectOption value="America/New_York">
@@ -572,6 +573,7 @@ export const UserSettingsPage: React.FC = () => {
                       setDateFormat(e.detail.value! as DateFormatType)
                     }
                     disabled={savingDateFormat}
+                    interface="popover"
                   >
                     <IonSelectOption value="short">
                       Short (1/15/25)

@@ -155,8 +155,6 @@ export const ThemeBaseSchema = z.object({
   data: ThemeDataSchema,
   ai: z.boolean().default(false),
   pub: z.boolean().default(false),
-  cpFrom: z.string().uuid().optional().nullable(),
-  cpCnt: z.number().default(0),
   likeCnt: z.number().default(0),
   ver: z.number().default(1),
 });
@@ -187,7 +185,6 @@ export const ThemeListItemSchema = z.object({
   desc: z.string().optional(),
   ai: z.boolean(),
   pub: z.boolean(),
-  cpCnt: z.number(),
   likeCnt: z.number(),
   ver: z.number(),
   upd: z.string(),

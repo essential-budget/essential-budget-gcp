@@ -413,6 +413,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                       setNewShare({ ...newShare, permission: e.detail.value })
                     }
                     disabled={isSaving}
+                    interface="popover"
                   >
                     <IonSelectOption value="view">View Only</IonSelectOption>
                     <IonSelectOption value="edit">Can Edit</IonSelectOption>

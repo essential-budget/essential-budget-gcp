@@ -11,7 +11,7 @@ type IconSetSegment = 'my' | 'community';
 interface UseIconSetListOptions {
   segment?: IconSetSegment;
   search?: string;
-  sort?: 'popular' | 'copies' | 'likes' | 'recent';
+  sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
 }
 
 interface UseIconSetListResult {
@@ -23,7 +23,7 @@ interface UseIconSetListResult {
 }
 
 export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetListResult {
-  const { segment = 'my', search, sort = 'popular' } = options;
+  const { segment = 'my', search, sortBy = 'popular' } = options;
   const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetL
           break;
         }
         case 'community': {
-          const response = await iconSetApi.community({ search, sort });
+          const response = await iconSetApi.community({ search, sortBy });
           result = response.iconSets;
           break;
         }
@@ -60,7 +60,7 @@ export function useIconSetList(options: UseIconSetListOptions = {}): UseIconSetL
     } finally {
       setLoading(false);
     }
-  }, [segment, search, sort]);
+  }, [segment, search, sortBy]);
 
   const like = useCallback(async (iconSetId: string) => {
     try {

@@ -98,14 +98,14 @@ export class IconSetApiService {
    */
   async community(params: {
     search?: string;
-    sort?: 'popular' | 'copies' | 'likes' | 'recent';
+    sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;
   }): Promise<IconSetListResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
-    if (params.sort) queryParams.set('sort', params.sort);
+    if (params.sortBy) queryParams.set('sortBy', params.sortBy);
     if (params.limit) queryParams.set('limit', params.limit.toString());
     if (params.offset) queryParams.set('offset', params.offset.toString());
     if (params.bookmarkedOnly) queryParams.set('bookmarkedOnly', 'true');

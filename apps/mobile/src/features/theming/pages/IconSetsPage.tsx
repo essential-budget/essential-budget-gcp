@@ -108,7 +108,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         }
         case 'community': {
           const communityResponse = await iconSetApi.community({
-            sort: sortBy,
+            sortBy,
             limit: 20,
             bookmarkedOnly: showBookmarkedOnly || undefined,
           });

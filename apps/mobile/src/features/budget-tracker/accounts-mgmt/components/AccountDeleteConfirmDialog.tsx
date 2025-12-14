@@ -158,6 +158,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
                   value={selectedReplacementId}
                   onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
                   placeholder="Select account"
+                  interface="popover"
                 >
                   {availableAccounts.map((acc) => (
                     <IonSelectOption key={acc.id} value={acc.id}>

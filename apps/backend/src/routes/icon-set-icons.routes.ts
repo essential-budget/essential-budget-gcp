@@ -15,6 +15,13 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { ensurePostgresUser } from '../utils/user-helpers';
 
+/**
+ * Check if an error is a revocation error (item is revoked and cannot be modified)
+ */
+function isRevocationError(error: unknown): boolean {
+  return error instanceof Error && error.message.toLowerCase().includes('revoked');
+}
+
 // Type for user context from auth middleware
 interface UserContext {
   user: DecodedIdToken;
@@ -112,6 +119,9 @@ iconSetIconsRoutes.post('/:id/icons', jsonValidator(CreateIconSchema), async (c)
     return c.json(icon, 201);
   } catch (error) {
     console.error('Error creating icon:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to create icon' }, 500);
   }
 });
@@ -150,6 +160,9 @@ iconSetIconsRoutes.put('/:setId/icons/:iconKey', jsonValidator(UpdateIconSchema)
     return c.json({ icon });
   } catch (error) {
     console.error('Error updating icon:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to update icon' }, 500);
   }
 });
@@ -190,6 +203,9 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/upload', jsonValidator(UploadIco
     return c.json({ icon });
   } catch (error) {
     console.error('Error uploading SVG:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to upload SVG' }, 500);
   }
 });
@@ -246,6 +262,9 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/ai-generated', jsonValidator(Sav
     return c.json({ icon });
   } catch (error) {
     logger.error('Error saving AI-generated icon', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to save AI-generated icon' }, 500);
   }
 });
@@ -283,6 +302,9 @@ iconSetIconsRoutes.delete('/:setId/icons/:iconKey', async (c) => {
     return c.json({ message: 'Icon deleted successfully' });
   } catch (error) {
     console.error('Error deleting icon:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be modified', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to delete icon' }, 500);
   }
 });

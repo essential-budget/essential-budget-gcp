@@ -27,7 +27,7 @@ import {
   IonSpinner,
   IonChip,
 } from '@ionic/react';
-import { closeOutline, heartOutline, copyOutline } from 'ionicons/icons';
+import { closeOutline, heartOutline } from 'ionicons/icons';
 import { usePublishedIconSets } from '../hooks/usePublishedIconSets';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './FindIconSetDialog.scss';
@@ -46,11 +46,11 @@ export function FindIconSetDialog({
   onSelect,
 }: FindIconSetDialogProps) {
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<SortOption>('popular');
+  const [sortBy, setSortBy] = useState<SortOption>('popular');
 
   const { iconSets, loading, loadMore, hasMore } = usePublishedIconSets({
     search,
-    sort,
+    sortBy,
   });
 
   const handleSelect = useCallback(
@@ -95,8 +95,8 @@ export function FindIconSetDialog({
         <IonItem lines="none" className="sort-selector">
           <IonLabel>Sort by</IonLabel>
           <IonSelect
-            value={sort}
-            onIonChange={(e) => setSort(e.detail.value as SortOption)}
+            value={sortBy}
+            onIonChange={(e) => setSortBy(e.detail.value as SortOption)}
             interface="popover"
           >
             <IonSelectOption value="popular">Popular</IonSelectOption>
@@ -140,10 +140,6 @@ export function FindIconSetDialog({
                     <IonChip outline>
                       <IonIcon icon={heartOutline} />
                       <IonLabel>{iconSet.likeCnt}</IonLabel>
-                    </IonChip>
-                    <IonChip outline>
-                      <IonIcon icon={copyOutline} />
-                      <IonLabel>{iconSet.cpCnt}</IonLabel>
                     </IonChip>
                   </div>
                 </div>

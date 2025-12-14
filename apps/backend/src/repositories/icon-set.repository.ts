@@ -26,8 +26,6 @@ interface IconSetRow {
   line_thickness: LineThickness;
   is_public: boolean;
   is_revoked: boolean;
-  parent_set_id: string | null;
-  copy_count: number;
   like_count: number;
   download_count: number;
   version: number;
@@ -138,6 +136,31 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   }
 
   /**
+   * Verify user owns the icon set and it's not revoked.
+   * @throws Error if not authorized or if the icon set is revoked
+   * @returns The icon set metadata if authorized
+   */
+  private async verifyOwnershipAndNotRevoked(
+    userId: string,
+    iconSetId: string,
+    operation: 'update' | 'delete' | 'add icons to' | 'update icons in' | 'delete icons from',
+  ): Promise<{ creator_id: string; is_revoked: boolean }> {
+    const [set] = await this.sqlClient<[{ creator_id: string; is_revoked: boolean } | undefined]>`
+      SELECT creator_id, is_revoked FROM icon_sets WHERE id = ${iconSetId}
+    `;
+
+    if (!set || set.creator_id !== userId) {
+      throw new Error(`Not authorized to ${operation} this icon set`);
+    }
+
+    if (set.is_revoked) {
+      throw new Error(`Cannot ${operation} a revoked icon set`);
+    }
+
+    return set;
+  }
+
+  /**
    * Transform database row to frontend IconSet format
    */
   private transformToFrontend(row: IconSetRow, creatorUsername?: string): IconSet {
@@ -149,8 +172,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(row.icon_style && { icnStyle: row.icon_style }),
       lineThk: row.line_thickness,
       pub: row.is_public,
-      parId: row.parent_set_id,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       dlCnt: row.download_count,
       ver: row.version,
@@ -177,7 +198,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icnCnt: row.icon_count ?? 0,
       creatorUn: creatorUsername,
       pub: row.is_public,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       dlCnt: row.download_count,
       isMine: row.is_mine,
@@ -325,15 +345,26 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Update an icon set
+   * @throws Error if the icon set is revoked (cannot be modified after revocation)
    */
   async update(userId: string, iconSetId: string, updates: UpdateIconSet): Promise<IconSet | null> {
+    // Verify ownership and that the set is not revoked
+    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update');
+
     const updateFields: Record<string, unknown> = {};
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
     if (updates.desc !== undefined) updateFields.description = updates.desc;
     if (updates.icnStyle !== undefined) updateFields.icon_style = updates.icnStyle;
     if (updates.lineThk !== undefined) updateFields.line_thickness = updates.lineThk;
-    if (updates.pub !== undefined) updateFields.is_public = updates.pub;
+    if (updates.pub !== undefined) {
+      updateFields.is_public = updates.pub;
+      // Publishing also revokes edit/delete permissions
+      if (updates.pub === true) {
+        updateFields.is_revoked = true;
+        updateFields.revoked_at = new Date().toISOString();
+      }
+    }
 
     if (Object.keys(updateFields).length === 0) {
       return this.findByIdForUser(userId, iconSetId);
@@ -362,18 +393,13 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Delete an icon set
    * Also clears icon_set_id from ALL budgets that reference this icon set (in same transaction)
+   * @throws Error if the icon set is revoked (cannot be deleted after revocation)
    */
   async delete(userId: string, iconSetId: string): Promise<boolean> {
+    // Verify ownership and that the set is not revoked (before starting transaction)
+    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'delete');
+
     return this.executeInTransaction(async () => {
-      // Verify the icon set belongs to this user before deleting
-      const [iconSet] = await this.sqlClient<[{ id: string } | undefined]>`
-        SELECT id FROM icon_sets WHERE id = ${iconSetId} AND creator_id = ${userId}
-      `;
-
-      if (!iconSet) {
-        return false;
-      }
-
       // Clear icon_set_id from ALL budgets using this icon set
       // This handles cases where the icon set was used by shared budgets
       // row-security-ignore: Owner verified above; only nullifying FK reference to prevent orphans
@@ -458,16 +484,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Create an icon in a set
+   * @throws Error if the icon set is revoked (cannot add icons after revocation)
    */
   async createIcon(userId: string, iconSetId: string, data: CreateIcon): Promise<IconItem> {
-    // Verify ownership
-    const [set] = await this.sqlClient<[{ creator_id: string }]>`
-      SELECT creator_id FROM icon_sets WHERE id = ${iconSetId}
-    `;
-
-    if (!set || set.creator_id !== userId) {
-      throw new Error('Not authorized to add icons to this set');
-    }
+    // Verify ownership and that the set is not revoked
+    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'add icons to');
 
     // Use upsert to handle existing icons (e.g., default icons that were already generated)
     const [created] = await this.sqlClient<IconItemRow[]>`
@@ -497,6 +518,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Update an icon by key
+   * @throws Error if the icon set is revoked (cannot update icons after revocation)
    */
   async updateIconByKey(
     userId: string,
@@ -504,14 +526,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     iconKey: string,
     updates: UpdateIcon & { svg?: string },
   ): Promise<IconItem | null> {
-    // Verify ownership
-    const [set] = await this.sqlClient<[{ creator_id: string }]>`
-      SELECT creator_id FROM icon_sets WHERE id = ${iconSetId}
-    `;
-
-    if (!set || set.creator_id !== userId) {
-      throw new Error('Not authorized to update this icon');
-    }
+    // Verify ownership and that the set is not revoked
+    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update icons in');
 
     const updateFields: Record<string, unknown> = {};
     let useServerTimestamp = false;
@@ -665,16 +681,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Delete an icon by key
+   * @throws Error if the icon set is revoked (cannot delete icons after revocation)
    */
   async deleteIconByKey(userId: string, iconSetId: string, iconKey: string): Promise<boolean> {
-    // Verify ownership
-    const [set] = await this.sqlClient<[{ creator_id: string }]>`
-      SELECT creator_id FROM icon_sets WHERE id = ${iconSetId}
-    `;
-
-    if (!set || set.creator_id !== userId) {
-      throw new Error('Not authorized to delete this icon');
-    }
+    // Verify ownership and that the set is not revoked
+    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'delete icons from');
 
     const result = await this.sqlClient`
       DELETE FROM icon_set_items WHERE icon_set_id = ${iconSetId} AND key = ${iconKey}
@@ -831,7 +842,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icon_count: string;
       creator_id: string;
       creator_username: string | null;
-      copy_count: number;
       like_count: number;
       created_at: Date;
     }>>`
@@ -876,7 +886,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icnCnt: parseInt(row.icon_count, 10),
       creatorUn: row.creator_username,
       pub: true,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: 1,
       crt: row.created_at.toISOString(),
@@ -892,7 +901,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async getForSelection(
     userId: string,
     query?: string,
-    sortBy: 'popular' | 'copies' | 'likes' = 'popular',
+    sortBy: 'popular' | 'likes' = 'popular',
   ): Promise<IconSetListItem[]> {
     const result = await this.sqlClient<Array<{
       id: string;
@@ -901,7 +910,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icon_style: string | null;
       icon_count: string;
       creator_username: string | null;
-      copy_count: number;
       like_count: number;
       is_mine: boolean;
       is_liked: boolean;
@@ -923,7 +931,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icnCnt: parseInt(row.icon_count, 10),
       creatorUn: row.creator_username,
       pub: !row.is_mine, // Own sets might not be public
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       isMine: row.is_mine,
       isLiked: row.is_liked,
@@ -1092,7 +1099,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       line_thickness: LineThickness;
       is_public: boolean;
       is_revoked: boolean;
-      copy_count: number;
       like_count: number;
       download_count: number;
       version: number;
@@ -1110,7 +1116,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         s.line_thickness,
         s.is_public,
         s.is_revoked,
-        s.copy_count,
         s.like_count,
         s.download_count,
         s.version,
@@ -1136,7 +1141,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       {
         ...row,
         creator_id: '', // Not needed for list items
-        parent_set_id: null,
         icons_updated_at: row.updated_at,
         icon_count: parseInt(row.icon_count, 10),
         is_mine: false,

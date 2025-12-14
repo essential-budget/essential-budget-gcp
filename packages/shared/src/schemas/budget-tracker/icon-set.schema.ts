@@ -110,8 +110,6 @@ export const IconSetBaseSchema = z.object({
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.default('thick'),
   pub: z.boolean().default(false),
-  parId: z.string().uuid().optional().nullable(),
-  cpCnt: z.number().default(0),
   likeCnt: z.number().default(0),
   dlCnt: z.number().default(0),
   ver: z.number().default(1),
@@ -149,7 +147,6 @@ export const IconSetListItemSchema = z.object({
   icnCnt: z.number(),
   creatorUn: z.string().optional().nullable(),
   pub: z.boolean(),
-  cpCnt: z.number(),
   likeCnt: z.number(),
   dlCnt: z.number().optional(),
   isMine: z.boolean().optional(),
@@ -305,7 +302,7 @@ export type IconSetVersion = z.infer<typeof IconSetVersionSchema>;
 
 export const IconSetSearchSchema = z.object({
   q: z.string().max(100).optional(),
-  sortBy: z.enum(['popular', 'copies', 'likes', 'recent']).default('popular'),
+  sortBy: z.enum(['popular', 'likes', 'recent']).default('popular'),
   limit: z.number().min(1).max(100).default(20),
   offset: z.number().min(0).default(0),
 });

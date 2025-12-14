@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { arrowForward } from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
@@ -54,25 +53,40 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         flex: 1,
         sortable: true,
       },
+      {
+        key: 'crt',
+        field: 'crt',
+        headerName: 'Created',
+        width: 110,
+        sortable: true,
+        valueFormatter: (params) => {
+          if (!params.value) return '';
+          return DateUtils.formatDate(new Date(params.value));
+        },
+      },
+      {
+        key: 'ai',
+        field: 'ai',
+        headerName: 'AI',
+        width: 60,
+        sortable: true,
+        cellRenderer: 'AICellRenderer',
+      },
     );
 
-    // Add Bookmark column for community segment only
-    if (segment === 'community') {
+    // Add revoked column for my themes only
+    if (segment === 'my') {
       baseColumns.push({
-        key: 'isBookmarked',
-        field: 'isBookmarked',
-        headerName: 'Bookmark',
-        width: 100,
+        key: 'revoked',
+        field: 'revoked',
+        headerName: 'Revoked',
+        width: 90,
         sortable: true,
-        cellRenderer: 'StarCellRenderer',
-        cellRendererParams: {
-          onClick: (row: Record<string, unknown>) =>
-            onToggleBookmark(row as ThemeListItem),
-        },
+        cellRenderer: 'RevokedCellRenderer',
       });
     }
 
-    // Add likes columns for community segment only
+    // Add likes and bookmark columns for community segment only
     if (segment === 'community') {
       baseColumns.push(
         {
@@ -95,54 +109,20 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
               onToggleLike?.(row as ThemeListItem),
           },
         },
+        {
+          key: 'isBookmarked',
+          field: 'isBookmarked',
+          headerName: 'Bookmark',
+          width: 100,
+          sortable: true,
+          cellRenderer: 'StarCellRenderer',
+          cellRendererParams: {
+            onClick: (row: Record<string, unknown>) =>
+              onToggleBookmark(row as ThemeListItem),
+          },
+        },
       );
     }
-
-    // Add revoked column for my themes only
-    if (segment === 'my') {
-      baseColumns.push({
-        key: 'revoked',
-        field: 'revoked',
-        headerName: 'Revoked',
-        width: 90,
-        sortable: true,
-        cellRenderer: 'RevokedCellRenderer',
-      });
-    }
-
-    baseColumns.push(
-      {
-        key: 'ai',
-        field: 'ai',
-        headerName: 'AI',
-        width: 60,
-        sortable: true,
-        cellRenderer: 'AICellRenderer',
-      },
-      {
-        key: 'crt',
-        field: 'crt',
-        headerName: 'Created',
-        width: 110,
-        sortable: true,
-        valueFormatter: (params) => {
-          if (!params.value) return '';
-          return DateUtils.formatDate(new Date(params.value));
-        },
-      },
-      // Arrow button - always last column (not sortable)
-      {
-        key: 'open-button',
-        width: 60,
-        cellRenderer: 'ButtonCellRenderer',
-        cellRendererParams: {
-          icon: arrowForward,
-          ariaLabel: 'Open Theme',
-          onClick: (row: Record<string, unknown>) =>
-            onOpenTheme(row as ThemeListItem),
-        },
-      },
-    );
 
     return baseColumns;
   }, [segment, onOpenTheme, onToggleBookmark, onToggleLike]);
@@ -155,7 +135,8 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       onRowClick={(row) => onRowClick(row as ThemeListItem | null)}
       onRowDoubleClick={(row) => onRowDoubleClick(row as ThemeListItem)}
       disableDragging
-      gridId="themes-grid"
+      gridId={`themes-grid-${segment}`}
+      serverSorted={segment === 'community'}
     />
   );
 };

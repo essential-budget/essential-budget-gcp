@@ -190,8 +190,8 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               <IonIcon icon={lockClosedOutline} slot="start" color="medium" />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Becomes read-only</strong> - You will no longer be able to edit
-                  or delete this {resourceType}. No one can modify it.
+                  <strong>Revoked</strong> - You will no longer be able to edit or delete
+                  this {resourceType}. This is the same as manually revoking it.
                 </p>
               </IonLabel>
             </IonItem>

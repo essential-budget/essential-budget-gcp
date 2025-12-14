@@ -19,6 +19,13 @@ import { createThemeChangeEvent } from '../types/events';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 
 /**
+ * Check if an error is a revocation error (item is revoked and cannot be modified)
+ */
+function isRevocationError(error: unknown): boolean {
+  return error instanceof Error && error.message.toLowerCase().includes('revoked');
+}
+
+/**
  * Validate font names in theme data against the Google Fonts cache.
  * Returns null if all fonts are valid, or an error message if any are invalid.
  */
@@ -128,7 +135,7 @@ themeRoutes.get('/public', async (c) => {
 
   try {
     const query = c.req.query('q');
-    const sortBy = (c.req.query('sortBy') as 'popular' | 'copies' | 'likes' | 'recent') || 'popular';
+    const sortBy = (c.req.query('sortBy') as 'popular' | 'likes' | 'recent') || 'popular';
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
@@ -144,24 +151,6 @@ themeRoutes.get('/public', async (c) => {
   } catch (error) {
     console.error('Error searching public themes:', error);
     return c.json({ error: 'Failed to search themes' }, 500);
-  }
-});
-
-// GET /api/themes/templates - Get pre-built theme templates
-themeRoutes.get('/templates', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const themeRepository = createThemeRepository(options);
-    const templates = await themeRepository.getTemplates();
-
-    return c.json({ templates });
-  } catch (error) {
-    console.error('Error fetching theme templates:', error);
-    return c.json({ error: 'Failed to fetch templates' }, 500);
   }
 });
 
@@ -397,6 +386,9 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     return c.json({ theme });
   } catch (error) {
     console.error('Error updating theme:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Theme is revoked and cannot be edited', code: 'THEME_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to update theme' }, 500);
   }
 });
@@ -530,6 +522,9 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
     return c.json({ theme });
   } catch (error) {
     console.error('Error updating theme:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Theme is revoked and cannot be edited', code: 'THEME_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to update theme' }, 500);
   }
 });
@@ -591,6 +586,9 @@ themeRoutes.delete('/:id', async (c) => {
     return c.json({ message: 'Theme deleted successfully' });
   } catch (error) {
     console.error('Error deleting theme:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Theme is revoked and cannot be deleted', code: 'THEME_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to delete theme' }, 500);
   }
 });

@@ -155,6 +155,8 @@ export interface DataGridProps {
   scrollToSelection?: boolean; // Explicitly scroll to selected row (e.g., when switching from calendar view)
   'data-testid'?: string; // For E2E testing
   refreshTrigger?: number; // Increment to force cell refresh (for cell renderers that read external state)
+  /** When true, disables client-side sorting - data order is controlled by server */
+  serverSorted?: boolean;
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
@@ -271,6 +273,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   scrollToSelection = false,
   'data-testid': dataTestId,
   refreshTrigger,
+  serverSorted = false,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -408,9 +411,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         valueFormatter: col.valueFormatter || fieldFormatter,
         flex: col.flex,
         // Sorting configuration
-        ...(sort && { sort }),
-        ...(sortable !== undefined && { sortable }),
-        ...(comparator && { comparator }),
+        // When serverSorted is true, disable all client-side sorting
+        ...(sort && !serverSorted && { sort }),
+        sortable: serverSorted ? false : (sortable ?? false),
+        ...(comparator && !serverSorted && { comparator }),
         // Auto-configure button columns using the simplified syntax
         ...(isButtonColumn && {
           cellRenderer: ButtonCellRenderer,
@@ -504,7 +508,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter]);
+  }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter, serverSorted]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {

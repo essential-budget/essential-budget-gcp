@@ -8,7 +8,7 @@ import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface UsePublishedIconSetsOptions {
   search?: string;
-  sort?: 'popular' | 'copies' | 'likes' | 'recent';
+  sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
   limit?: number;
 }
 
@@ -26,7 +26,7 @@ const DEFAULT_LIMIT = 20;
 export function usePublishedIconSets(
   options: UsePublishedIconSetsOptions = {},
 ): UsePublishedIconSetsResult {
-  const { search, sort = 'popular', limit = DEFAULT_LIMIT } = options;
+  const { search, sortBy = 'popular', limit = DEFAULT_LIMIT } = options;
   const [iconSets, setIconSets] = useState<IconSetListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function usePublishedIconSets(
 
         const response = await iconSetApiRef.current.community({
           search,
-          sort,
+          sortBy,
           limit,
           offset: currentOffset,
         });
@@ -68,7 +68,7 @@ export function usePublishedIconSets(
         setLoading(false);
       }
     },
-    [search, sort, limit, offset],
+    [search, sortBy, limit, offset],
   );
 
   const refresh = useCallback(async () => {
@@ -81,12 +81,12 @@ export function usePublishedIconSets(
     await fetchIconSets(false);
   }, [hasMore, loading, fetchIconSets]);
 
-  // Reset and fetch when search/sort changes
+  // Reset and fetch when search/sortBy changes
   useEffect(() => {
     setOffset(0);
     setHasMore(true);
     fetchIconSets(true);
-  }, [search, sort]);
+  }, [search, sortBy]);
 
   return {
     iconSets,

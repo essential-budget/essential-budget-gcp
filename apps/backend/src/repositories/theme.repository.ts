@@ -20,10 +20,7 @@ interface ThemeRow {
   theme_data: Record<string, unknown>;
   is_ai_generated: boolean;
   is_public: boolean;
-  is_template: boolean;
   is_revoked: boolean;
-  copied_from_id: string | null;
-  copy_count: number;
   like_count: number;
   version: number;
   data_updated_at: Date;
@@ -61,8 +58,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       data: themeData as Theme['data'],
       ai: row.is_ai_generated,
       pub: row.is_public,
-      cpFrom: row.copied_from_id,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: row.version,
       ...(creatorUsername && { creatorUn: creatorUsername }),
@@ -81,12 +76,36 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ...(row.description && { desc: row.description }),
       ai: row.is_ai_generated,
       pub: row.is_public,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: row.version,
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
     };
+  }
+
+  /**
+   * Verify user owns the theme and it's not revoked.
+   * @throws Error if not authorized or if the theme is revoked
+   * @returns The theme metadata if authorized
+   */
+  private async verifyOwnershipAndNotRevoked(
+    userId: string,
+    themeId: string,
+    operation: 'update' | 'delete',
+  ): Promise<{ user_id: string; is_revoked: boolean }> {
+    const [theme] = await this.sqlClient<[{ user_id: string; is_revoked: boolean } | undefined]>`
+      SELECT user_id, is_revoked FROM user_themes WHERE id = ${themeId}
+    `;
+
+    if (!theme || theme.user_id !== userId) {
+      throw new Error(`Not authorized to ${operation} this theme`);
+    }
+
+    if (theme.is_revoked) {
+      throw new Error(`Cannot ${operation} a revoked theme`);
+    }
+
+    return theme;
   }
 
   /**
@@ -97,8 +116,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       SELECT
         id, user_id, name, description, style_preset,
         theme_data, is_ai_generated, is_public, is_revoked,
-        copied_from_id, copy_count, like_count, version,
-        data_updated_at, created_at, updated_at
+        like_count, version, data_updated_at, created_at, updated_at
       FROM user_themes
       WHERE user_id = ${userId}
       ORDER BY updated_at DESC
@@ -129,8 +147,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       SELECT
         t.id, t.user_id, t.name, t.description, t.style_preset,
         t.theme_data, t.is_ai_generated, t.is_public,
-        t.copied_from_id, t.copy_count, t.like_count, t.version,
-        t.data_updated_at, t.created_at, t.updated_at
+        t.like_count, t.version, t.data_updated_at, t.created_at, t.updated_at
       FROM user_themes t
       WHERE t.id = ${themeId}
     `;
@@ -154,8 +171,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       SELECT
         t.id, t.user_id, t.name, t.description, t.style_preset,
         t.theme_data, t.is_ai_generated, t.is_public,
-        t.copied_from_id, t.copy_count, t.like_count, t.version,
-        t.data_updated_at, t.created_at, t.updated_at
+        t.like_count, t.version, t.data_updated_at, t.created_at, t.updated_at
       FROM user_themes t
       WHERE t.id = ${themeId}
         AND fn_user_can_view_theme(${userId}::uuid, ${themeId}::uuid)
@@ -195,8 +211,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
   /**
    * Update a theme
+   * @throws Error if the theme is revoked (cannot be modified after revocation)
    */
   async update(userId: string, themeId: string, updates: UpdateTheme): Promise<Theme | null> {
+    // Verify ownership and that the theme is not revoked
+    await this.verifyOwnershipAndNotRevoked(userId, themeId, 'update');
+
     // Build update object - track which fields are JSONB for proper casting
     const updateFields: Record<string, unknown> = {};
     const jsonbFields = new Set<string>();
@@ -209,7 +229,14 @@ export class ThemeRepository extends BaseRepository<Theme> {
       updateFields.theme_data = JSON.stringify(updates.data);
       jsonbFields.add('theme_data');
     }
-    if (updates.pub !== undefined) updateFields.is_public = updates.pub;
+    if (updates.pub !== undefined) {
+      updateFields.is_public = updates.pub;
+      // Publishing also revokes edit/delete permissions
+      if (updates.pub === true) {
+        updateFields.is_revoked = true;
+        updateFields.revoked_at = new Date().toISOString();
+      }
+    }
 
     if (Object.keys(updateFields).length === 0) {
       return this.findByIdForUser(userId, themeId);
@@ -242,18 +269,13 @@ export class ThemeRepository extends BaseRepository<Theme> {
   /**
    * Delete a theme
    * Also clears theme_id from ALL budgets that reference this theme (in same transaction)
+   * @throws Error if the theme is revoked (cannot be deleted after revocation)
    */
   async delete(userId: string, themeId: string): Promise<boolean> {
+    // Verify ownership and that the theme is not revoked (before starting transaction)
+    await this.verifyOwnershipAndNotRevoked(userId, themeId, 'delete');
+
     return this.executeInTransaction(async () => {
-      // Verify the theme belongs to this user before deleting
-      const [theme] = await this.sqlClient<[{ id: string } | undefined]>`
-        SELECT id FROM user_themes WHERE id = ${themeId} AND user_id = ${userId}
-      `;
-
-      if (!theme) {
-        return false;
-      }
-
       // Clear theme_id from ALL budgets using this theme (not just user's own budgets)
       // This handles cases where the theme was copied or shared budgets reference it
       // row-security-ignore: Owner verified above; only nullifying FK reference to prevent orphans
@@ -311,19 +333,11 @@ export class ThemeRepository extends BaseRepository<Theme> {
   }
 
   /**
-   * Copy a public theme
-   */
-  async copyTheme(userId: string, sourceThemeId: string): Promise<string> {
-    const result = await this.callFunction<string>('fn_copy_theme', [userId, sourceThemeId]);
-    return result;
-  }
-
-  /**
    * Search public themes
    */
   async searchPublic(
     query?: string,
-    sortBy: 'popular' | 'copies' | 'likes' | 'recent' = 'popular',
+    sortBy: 'popular' | 'likes' | 'recent' = 'popular',
     limit = 20,
     offset = 0,
     userId?: string,
@@ -335,7 +349,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       description: string | null;
       creator_id: string;
       creator_username: string | null;
-      copy_count: number;
       like_count: number;
       created_at: Date;
     }>>`
@@ -377,7 +390,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       desc: row.description || undefined,
       ai: true, // Public themes are AI-generated
       pub: true,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       creatorUn: row.creator_username,
       ver: 1,
@@ -385,24 +397,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       isLiked: userLikes.has(row.id),
       isBookmarked: userBookmarks.has(row.id),
     }));
-  }
-
-  /**
-   * Get pre-built template themes
-   */
-  async getTemplates(): Promise<ThemeListItem[]> {
-    const result = await this.sqlClient<ThemeRow[]>`
-      SELECT
-        id, user_id, name, description, style_preset,
-        theme_data, is_ai_generated, is_public,
-        copied_from_id, copy_count, like_count, version,
-        data_updated_at, created_at, updated_at
-      FROM user_themes
-      WHERE is_template = TRUE
-      ORDER BY name ASC
-    `;
-
-    return result.map(row => this.transformToListItem(row));
   }
 
   /**
@@ -524,7 +518,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       is_ai_generated: boolean;
       is_public: boolean;
       is_revoked: boolean;
-      copy_count: number;
       like_count: number;
       version: number;
       updated_at: Date;
@@ -538,7 +531,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
         t.is_ai_generated,
         t.is_public,
         t.is_revoked,
-        t.copy_count,
         t.like_count,
         t.version,
         t.updated_at,
@@ -561,7 +553,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ...(row.description && { desc: row.description }),
       ai: row.is_ai_generated,
       pub: row.is_public,
-      cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: row.version,
       upd: row.updated_at.toISOString(),

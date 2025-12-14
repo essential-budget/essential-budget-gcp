@@ -19,6 +19,13 @@ import { createIconSetChangeEvent } from '../types/events';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 
+/**
+ * Check if an error is a revocation error (item is revoked and cannot be modified)
+ */
+function isRevocationError(error: unknown): boolean {
+  return error instanceof Error && error.message.toLowerCase().includes('revoked');
+}
+
 // Type for user context from auth middleware
 interface UserContext {
   user: DecodedIdToken;
@@ -77,7 +84,7 @@ iconSetRoutes.get('/for-selection', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const query = c.req.query('q');
-    const sortBy = (c.req.query('sortBy') as 'popular' | 'copies' | 'likes') || 'popular';
+    const sortBy = (c.req.query('sortBy') as 'popular' | 'likes') || 'popular';
 
     const iconSetRepository = createIconSetRepository(options);
     const iconSets = await iconSetRepository.getForSelection(pgUser.id, query, sortBy);
@@ -255,6 +262,9 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
     return c.json({ iconSet });
   } catch (error) {
     console.error('Error updating icon set:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be edited', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to update icon set' }, 500);
   }
 });
@@ -299,6 +309,9 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
     return c.json({ iconSet });
   } catch (error) {
     console.error('Error updating icon set:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be edited', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to update icon set' }, 500);
   }
 });
@@ -360,6 +373,9 @@ iconSetRoutes.delete('/:id', async (c) => {
     return c.json({ message: 'Icon set deleted successfully' });
   } catch (error) {
     console.error('Error deleting icon set:', error);
+    if (isRevocationError(error)) {
+      return c.json({ error: 'Icon set is revoked and cannot be deleted', code: 'ICON_SET_REVOKED' }, 403);
+    }
     return c.json({ error: 'Failed to delete icon set' }, 500);
   }
 });

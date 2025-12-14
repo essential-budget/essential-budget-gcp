@@ -167,7 +167,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         ...fileInfo.validation.theme,
         nm: newThemeName,
         pub: false, // Always set to false on import
-        cpCnt: 0,
         likeCnt: 0,
       };
 

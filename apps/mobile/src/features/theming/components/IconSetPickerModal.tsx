@@ -83,7 +83,7 @@ export function IconSetPickerModal({
       try {
         const response = await iconSetApi.current.community({
           search: searchQuery || undefined,
-          sort: 'popular',
+          sortBy: 'popular',
           limit: 50,
           bookmarkedOnly: showBookmarkedOnly || undefined,
         });
