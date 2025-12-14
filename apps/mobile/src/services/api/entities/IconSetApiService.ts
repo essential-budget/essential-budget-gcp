@@ -27,7 +27,12 @@ import {
 
 interface IconSetListResponse {
   iconSets: IconSetListItem[];
-  total: number;
+  total?: number;
+}
+
+interface CommunityIconSetResponse {
+  iconSets: IconSetListItem[];
+  totalCount: number;
 }
 
 interface IconSetResponse {
@@ -102,7 +107,7 @@ export class IconSetApiService {
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;
-  }): Promise<IconSetListResponse> {
+  }): Promise<CommunityIconSetResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
     if (params.sortBy) queryParams.set('sortBy', params.sortBy);
@@ -115,7 +120,7 @@ export class IconSetApiService {
       ? `/api/icon-sets/public?${queryString}`
       : '/api/icon-sets/public';
 
-    return this.apiClient.request<IconSetListResponse>('GET', path);
+    return this.apiClient.request<CommunityIconSetResponse>('GET', path);
   }
 
   /**

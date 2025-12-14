@@ -81,6 +81,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
 
   // Method selector state
   const [showMethodSelector, setShowMethodSelector] = useState(false);
@@ -133,11 +134,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           break;
         }
         case 'community': {
-          const communityResponse = await themeApi.community({
-            sortBy,
-            bookmarkedOnly: showBookmarkedOnly || undefined,
-          });
+          // Backend returns totalCount (total public themes) efficiently
+          const communityResponse = await themeApi.community({ sortBy, bookmarkedOnly: showBookmarkedOnly });
           result = communityResponse.themes;
+          setTotalCommunityCount(communityResponse.totalCount);
           break;
         }
         default:
@@ -553,13 +553,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
     setShowPublishModal(true);
   }, [selectedTheme]);
 
-  // Handle publish confirmation from modal - publishes AND revokes permissions
+  // Handle publish confirmation from modal - publishes (which also revokes permissions)
   const handlePublishConfirm = useCallback(async () => {
     if (!selectedTheme) return;
-    // Publish the theme
+    // Publish the theme (this also sets is_revoked = true automatically)
     await themeApi.setPublished(selectedTheme.id, true);
-    // Revoke permissions to make it permanently read-only
-    await themeApi.revoke(selectedTheme.id);
     await fetchThemes();
     setSelectedTheme(null);
     presentToast({
@@ -735,7 +733,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           itemCount={itemsToDisplay.length}
           selectedTheme={selectedTheme}
           showBookmarkedOnly={showBookmarkedOnly}
-          onSortChange={setSortBy}
+          onSortChange={(sort) => {
+            setLoading(true);
+            setSortBy(sort);
+          }}
           onShowMethodSelector={handleShowMethodSelector}
           onEdit={handleEdit}
           onDelete={handleDelete}
@@ -743,7 +744,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           onRestore={handleRestore}
           onPublish={handlePublish}
           onRevoke={handleRevoke}
-          onToggleBookmarkFilter={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
+          onToggleBookmarkFilter={() => {
+            setLoading(true);
+            setShowBookmarkedOnly(!showBookmarkedOnly);
+          }}
         />
 
         {/* Method Selector (shown when + is clicked) */}
@@ -783,20 +787,60 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
             <DelayedSpinner delay={300} />
           </div>
         ) : itemsToDisplay.length === 0 ? (
-          /* Empty state */
-          searchQuery.trim() ? (
-            <EmptyListMessage
-              listName="Results"
-              description="No themes match your search query."
-            />
-          ) : segment === 'my' ? (
-            <EmptyListMessage listName="Themes" description="" />
-          ) : (
-            <EmptyListMessage
-              listName="Themes"
-              description="No community themes found. Be the first to publish a theme!"
-            />
-          )
+          /* Empty state with filter counts */
+          (() => {
+            const hasSearchFilter = searchQuery.trim().length > 0;
+            const hasBookmarkFilter = showBookmarkedOnly && segment === 'community';
+            const themesBeforeSearch = themes?.length ?? 0;
+
+            if (hasSearchFilter && hasBookmarkFilter) {
+              // Both filters active (community only)
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${totalCommunityCount} themes match your filter.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (hasSearchFilter && segment === 'my') {
+              // Search filter on My segment
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${themesBeforeSearch} themes match your search.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (hasSearchFilter) {
+              // Search filter on Community segment
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${themesBeforeSearch} themes match your search.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (hasBookmarkFilter) {
+              // Only bookmark filter (community only)
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${totalCommunityCount} themes are bookmarked.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (segment === 'my') {
+              return <EmptyListMessage listName="Themes" description="" />;
+            } else {
+              return (
+                <EmptyListMessage
+                  listName="Themes"
+                  description="No community themes found. Be the first to publish a theme!"
+                  showToolbarTip={false}
+                />
+              );
+            }
+          })()
         ) : (
           <div className="grid-container" style={{ flex: 1, overflow: 'hidden' }}>
             <ThemesGrid
@@ -980,6 +1024,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           resourceName={selectedTheme.nm}
           onPublish={handlePublishConfirm}
           username={username}
+          isRevoked={selectedTheme.revoked}
         />
       )}
 

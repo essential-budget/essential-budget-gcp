@@ -114,9 +114,12 @@ iconSetRoutes.get('/public', async (c) => {
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
 
     const iconSetRepository = createIconSetRepository(options);
-    const iconSets = await iconSetRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly);
+    const [iconSets, totalCount] = await Promise.all([
+      iconSetRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly),
+      iconSetRepository.countPublic(),
+    ]);
 
-    return c.json({ iconSets });
+    return c.json({ iconSets, totalCount });
   } catch (error) {
     console.error('Error searching public icon sets:', error);
     return c.json({ error: 'Failed to search icon sets' }, 500);
@@ -238,13 +241,22 @@ iconSetRoutes.put('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 
     const iconSetRepository = createIconSetRepository(options);
 
-    // Check if icon set is revoked (can't edit revoked icon sets)
+    // Check if icon set is revoked (can't edit revoked icon sets, but CAN publish)
     const isRevoked = await iconSetRepository.isRevoked(iconSetId);
     if (isRevoked) {
-      return c.json({
-        error: 'Icon set is revoked and cannot be edited',
-        code: 'ICON_SET_REVOKED',
-      }, 403);
+      // Allow publishing a revoked icon set (only pub field, nothing else)
+      const isPublishOnly = validated.pub === true &&
+        validated.nm === undefined &&
+        validated.desc === undefined &&
+        validated.icnStyle === undefined &&
+        validated.lineThk === undefined;
+
+      if (!isPublishOnly) {
+        return c.json({
+          error: 'Icon set is revoked and cannot be edited',
+          code: 'ICON_SET_REVOKED',
+        }, 403);
+      }
     }
 
     const iconSet = await iconSetRepository.update(pgUser.id, iconSetId, validated);
@@ -285,13 +297,22 @@ iconSetRoutes.patch('/:id', jsonValidator(UpdateIconSetSchema), async (c) => {
 
     const iconSetRepository = createIconSetRepository(options);
 
-    // Check if icon set is revoked (can't edit revoked icon sets)
+    // Check if icon set is revoked (can't edit revoked icon sets, but CAN publish)
     const isRevoked = await iconSetRepository.isRevoked(iconSetId);
     if (isRevoked) {
-      return c.json({
-        error: 'Icon set is revoked and cannot be edited',
-        code: 'ICON_SET_REVOKED',
-      }, 403);
+      // Allow publishing a revoked icon set (only pub field, nothing else)
+      const isPublishOnly = validated.pub === true &&
+        validated.nm === undefined &&
+        validated.desc === undefined &&
+        validated.icnStyle === undefined &&
+        validated.lineThk === undefined;
+
+      if (!isPublishOnly) {
+        return c.json({
+          error: 'Icon set is revoked and cannot be edited',
+          code: 'ICON_SET_REVOKED',
+        }, 403);
+      }
     }
 
     const iconSet = await iconSetRepository.update(pgUser.id, iconSetId, validated);

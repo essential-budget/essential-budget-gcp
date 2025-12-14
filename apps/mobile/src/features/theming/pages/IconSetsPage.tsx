@@ -76,6 +76,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
 
   // Usage warning modal state
   const [showUsageWarning, setShowUsageWarning] = useState(false);
@@ -107,12 +108,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           break;
         }
         case 'community': {
-          const communityResponse = await iconSetApi.community({
-            sortBy,
-            limit: 20,
-            bookmarkedOnly: showBookmarkedOnly || undefined,
-          });
+          // Backend returns totalCount (total public icon sets) efficiently
+          const communityResponse = await iconSetApi.community({ sortBy, limit: 100, bookmarkedOnly: showBookmarkedOnly });
           result = communityResponse.iconSets;
+          setTotalCommunityCount(communityResponse.totalCount);
           break;
         }
         default:
@@ -515,13 +514,11 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     setShowPublishModal(true);
   }, [selectedIconSet]);
 
-  // Handle publish confirmation from modal - publishes AND revokes permissions
+  // Handle publish confirmation from modal - publishes (which also revokes permissions)
   const handlePublishConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-    // Publish the icon set
+    // Publish the icon set (this also sets is_revoked = true automatically)
     await iconSetApi.setPublished(selectedIconSet.id, true);
-    // Revoke permissions to make it permanently read-only
-    await iconSetApi.revoke(selectedIconSet.id);
     await fetchIconSets();
     setSelectedIconSet(null);
     presentToast({
@@ -709,16 +706,20 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           itemCount={itemsToDisplay.length}
           selectedIconSet={selectedIconSet}
           showBookmarkedOnly={showBookmarkedOnly}
-          onSortChange={setSortBy}
+          onSortChange={(sort) => {
+            setLoading(true);
+            setSortBy(sort);
+          }}
           onCreate={handleCreate}
           onEdit={handleEdit}
           onDelete={handleDelete}
           onPublish={handlePublish}
           onDownload={handleDownload}
           onRevoke={handleRevoke}
-          onToggleBookmarkFilter={() =>
-            setShowBookmarkedOnly(!showBookmarkedOnly)
-          }
+          onToggleBookmarkFilter={() => {
+            setLoading(true);
+            setShowBookmarkedOnly(!showBookmarkedOnly);
+          }}
         />
 
         {/* Grid or Empty State */}
@@ -731,19 +732,60 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             <DelayedSpinner delay={300} />
           </div>
         ) : itemsToDisplay.length === 0 ? (
-          searchQuery.trim() ? (
-            <EmptyListMessage
-              listName="Results"
-              description="No icon sets match your search query."
-            />
-          ) : segment === 'my' ? (
-            <EmptyListMessage listName="Icon Sets" description="" />
-          ) : (
-            <EmptyListMessage
-              listName="Icon Sets"
-              description="No community icon sets found. Be the first to publish an icon set!"
-            />
-          )
+          /* Empty state with filter counts */
+          (() => {
+            const hasSearchFilter = searchQuery.trim().length > 0;
+            const hasBookmarkFilter = showBookmarkedOnly && segment === 'community';
+            const iconSetsBeforeSearch = iconSets?.length ?? 0;
+
+            if (hasSearchFilter && hasBookmarkFilter) {
+              // Both filters active (community only)
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${totalCommunityCount} icon sets match your filter.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (hasSearchFilter && segment === 'my') {
+              // Search filter on My segment
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${iconSetsBeforeSearch} icon sets match your search.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (hasSearchFilter) {
+              // Search filter on Community segment
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${iconSetsBeforeSearch} icon sets match your search.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (hasBookmarkFilter) {
+              // Only bookmark filter (community only)
+              return (
+                <EmptyListMessage
+                  listName="Results"
+                  description={`0 of ${totalCommunityCount} icon sets are bookmarked.`}
+                  showToolbarTip={false}
+                />
+              );
+            } else if (segment === 'my') {
+              return <EmptyListMessage listName="Icon Sets" description="" />;
+            } else {
+              return (
+                <EmptyListMessage
+                  listName="Icon Sets"
+                  description="No community icon sets found. Be the first to publish an icon set!"
+                  showToolbarTip={false}
+                />
+              );
+            }
+          })()
         ) : (
           <div
             className="grid-container"
@@ -839,6 +881,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           resourceName={selectedIconSet.nm}
           onPublish={handlePublishConfirm}
           username={username}
+          isRevoked={selectedIconSet.revoked}
         />
       )}
 

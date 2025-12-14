@@ -22,7 +22,12 @@ import {
 
 interface ThemeListResponse {
   themes: ThemeListItem[];
-  total: number;
+  total?: number;
+}
+
+interface CommunityThemeResponse {
+  themes: ThemeListItem[];
+  totalCount: number;
 }
 
 interface ThemeResponse {
@@ -81,7 +86,7 @@ export class ThemeApiService {
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;
-  }): Promise<ThemeListResponse> {
+  }): Promise<CommunityThemeResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
     if (params.sortBy) queryParams.set('sortBy', params.sortBy);
@@ -94,7 +99,7 @@ export class ThemeApiService {
       ? `/api/themes/public?${queryString}`
       : '/api/themes/public';
 
-    return this.apiClient.request<ThemeListResponse>('GET', path);
+    return this.apiClient.request<CommunityThemeResponse>('GET', path);
   }
 
   /**

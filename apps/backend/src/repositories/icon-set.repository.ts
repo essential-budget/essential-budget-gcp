@@ -136,14 +136,16 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   }
 
   /**
-   * Verify user owns the icon set and it's not revoked.
-   * @throws Error if not authorized or if the icon set is revoked
+   * Verify user owns the icon set and optionally check if it's not revoked.
+   * @param skipRevocationCheck - Set to true to allow operations on revoked icon sets (e.g., publishing)
+   * @throws Error if not authorized or if the icon set is revoked (when check is enabled)
    * @returns The icon set metadata if authorized
    */
   private async verifyOwnershipAndNotRevoked(
     userId: string,
     iconSetId: string,
     operation: 'update' | 'delete' | 'add icons to' | 'update icons in' | 'delete icons from',
+    skipRevocationCheck = false,
   ): Promise<{ creator_id: string; is_revoked: boolean }> {
     const [set] = await this.sqlClient<[{ creator_id: string; is_revoked: boolean } | undefined]>`
       SELECT creator_id, is_revoked FROM icon_sets WHERE id = ${iconSetId}
@@ -153,7 +155,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       throw new Error(`Not authorized to ${operation} this icon set`);
     }
 
-    if (set.is_revoked) {
+    if (set.is_revoked && !skipRevocationCheck) {
       throw new Error(`Cannot ${operation} a revoked icon set`);
     }
 
@@ -345,11 +347,18 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Update an icon set
-   * @throws Error if the icon set is revoked (cannot be modified after revocation)
+   * @throws Error if the icon set is revoked (cannot be modified after revocation, except for publishing)
    */
   async update(userId: string, iconSetId: string, updates: UpdateIconSet): Promise<IconSet | null> {
-    // Verify ownership and that the set is not revoked
-    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update');
+    // Allow publishing a revoked icon set (only pub field, nothing else)
+    const isPublishOnly = updates.pub === true &&
+      updates.nm === undefined &&
+      updates.desc === undefined &&
+      updates.icnStyle === undefined &&
+      updates.lineThk === undefined;
+
+    // Verify ownership; skip revocation check if only publishing
+    await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update', isPublishOnly);
 
     const updateFields: Record<string, unknown> = {};
 
@@ -1013,6 +1022,16 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async countByUserId(userId: string): Promise<number> {
     const [result] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count FROM icon_sets WHERE creator_id = ${userId}
+    `;
+    return parseInt(result?.count ?? '0', 10);
+  }
+
+  /**
+   * Count total public icon sets (for "X of Y" display)
+   */
+  async countPublic(): Promise<number> {
+    const [result] = await this.sqlClient<[{ count: string }]>`
+      SELECT COUNT(*) as count FROM icon_sets WHERE is_public = TRUE
     `;
     return parseInt(result?.count ?? '0', 10);
   }

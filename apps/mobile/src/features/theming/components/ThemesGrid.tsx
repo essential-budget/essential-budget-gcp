@@ -64,17 +64,9 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
           return DateUtils.formatDate(new Date(params.value));
         },
       },
-      {
-        key: 'ai',
-        field: 'ai',
-        headerName: 'AI',
-        width: 60,
-        sortable: true,
-        cellRenderer: 'AICellRenderer',
-      },
     );
 
-    // Add revoked column for my themes only
+    // Add revoked column for my themes only (before AI column)
     if (segment === 'my') {
       baseColumns.push({
         key: 'revoked',
@@ -85,6 +77,16 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         cellRenderer: 'RevokedCellRenderer',
       });
     }
+
+    // AI column comes after revoked
+    baseColumns.push({
+      key: 'ai',
+      field: 'ai',
+      headerName: 'AI',
+      width: 60,
+      sortable: true,
+      cellRenderer: 'AICellRenderer',
+    });
 
     // Add likes and bookmark columns for community segment only
     if (segment === 'community') {

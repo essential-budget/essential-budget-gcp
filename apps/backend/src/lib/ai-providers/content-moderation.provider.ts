@@ -392,23 +392,8 @@ export class ContentModerationProvider {
         responseTimeMs,
       };
 
-      // On error, we should fail closed (reject) for safety
-      // But in development, we might want to allow through
-      if (process.env.NODE_ENV === 'development') {
-        console.warn('[ContentModeration] Development mode: allowing through despite error');
-        return {
-          approved: true,
-          categories: {
-            adult: { level: 'UNKNOWN', blocked: false },
-            violence: { level: 'UNKNOWN', blocked: false },
-            racy: { level: 'UNKNOWN', blocked: false },
-            medical: { level: 'UNKNOWN', blocked: false },
-          },
-          usage,
-        };
-      }
-
-      // In production, reject on error
+      // Fail closed - if moderation cannot complete, reject
+      // This prevents publishing unmoderated content
       return {
         approved: false,
         categories: {
@@ -419,7 +404,7 @@ export class ContentModerationProvider {
         },
         rejectionReason: 'Content moderation service unavailable',
         rejectionDetails:
-          'We were unable to verify your icon meets content guidelines. Please try again later.',
+          'We were unable to verify your content meets guidelines. Please try again later.',
         usage,
       };
     }
@@ -516,16 +501,13 @@ export class ContentModerationProvider {
     } catch (error) {
       console.error('[ContentModeration] Text moderation failed:', error);
 
-      // On error in development, allow through
-      if (process.env.NODE_ENV === 'development') {
-        console.warn('[ContentModeration] Development mode: allowing text through despite error');
-        return { approved: true };
-      }
-
-      // In production, fail open for text moderation (unlike images which fail closed)
-      // This prevents blocking legitimate users due to API issues
-      console.warn('[ContentModeration] Production: allowing text through despite error (fail open)');
-      return { approved: true };
+      // Fail closed - if moderation cannot complete, reject the publish
+      // This prevents publishing unmoderated content
+      return {
+        approved: false,
+        rejectionReason: 'Content moderation service unavailable. Please try again later.',
+        rejectionDetails: 'Unable to verify content meets community guidelines.',
+      };
     }
   }
 }

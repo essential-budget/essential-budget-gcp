@@ -84,14 +84,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
   }
 
   /**
-   * Verify user owns the theme and it's not revoked.
-   * @throws Error if not authorized or if the theme is revoked
+   * Verify user owns the theme and optionally check if it's not revoked.
+   * @param skipRevocationCheck - Set to true to allow operations on revoked themes (e.g., publishing)
+   * @throws Error if not authorized or if the theme is revoked (when check is enabled)
    * @returns The theme metadata if authorized
    */
   private async verifyOwnershipAndNotRevoked(
     userId: string,
     themeId: string,
     operation: 'update' | 'delete',
+    skipRevocationCheck = false,
   ): Promise<{ user_id: string; is_revoked: boolean }> {
     const [theme] = await this.sqlClient<[{ user_id: string; is_revoked: boolean } | undefined]>`
       SELECT user_id, is_revoked FROM user_themes WHERE id = ${themeId}
@@ -101,7 +103,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       throw new Error(`Not authorized to ${operation} this theme`);
     }
 
-    if (theme.is_revoked) {
+    if (theme.is_revoked && !skipRevocationCheck) {
       throw new Error(`Cannot ${operation} a revoked theme`);
     }
 
@@ -211,11 +213,17 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
   /**
    * Update a theme
-   * @throws Error if the theme is revoked (cannot be modified after revocation)
+   * @throws Error if the theme is revoked (cannot be modified after revocation, except for publishing)
    */
   async update(userId: string, themeId: string, updates: UpdateTheme): Promise<Theme | null> {
-    // Verify ownership and that the theme is not revoked
-    await this.verifyOwnershipAndNotRevoked(userId, themeId, 'update');
+    // Allow publishing a revoked theme (only pub field, nothing else)
+    const isPublishOnly = updates.pub === true &&
+      updates.nm === undefined &&
+      updates.desc === undefined &&
+      updates.data === undefined;
+
+    // Verify ownership; skip revocation check if only publishing
+    await this.verifyOwnershipAndNotRevoked(userId, themeId, 'update', isPublishOnly);
 
     // Build update object - track which fields are JSONB for proper casting
     const updateFields: Record<string, unknown> = {};
@@ -330,6 +338,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
       listVer: result[0].list_version,
       cacheKey: result[0].cache_key,
     };
+  }
+
+  /**
+   * Count total public themes (for "X of Y" display)
+   */
+  async countPublic(): Promise<number> {
+    const [result] = await this.sqlClient<[{ count: string }]>`
+      SELECT COUNT(*) as count FROM user_themes WHERE is_public = TRUE
+    `;
+    return parseInt(result?.count ?? '0', 10);
   }
 
   /**

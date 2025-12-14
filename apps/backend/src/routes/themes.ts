@@ -145,9 +145,12 @@ themeRoutes.get('/public', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
-    const themes = await themeRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly);
+    const [themes, totalCount] = await Promise.all([
+      themeRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly),
+      themeRepository.countPublic(),
+    ]);
 
-    return c.json({ themes });
+    return c.json({ themes, totalCount });
   } catch (error) {
     console.error('Error searching public themes:', error);
     return c.json({ error: 'Failed to search themes' }, 500);
@@ -282,13 +285,21 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
     const themeRepository = createThemeRepository(options);
 
-    // Check if theme is revoked (can't edit revoked themes)
+    // Check if theme is revoked (can't edit revoked themes, but CAN publish)
     const isRevoked = await themeRepository.isRevoked(themeId);
     if (isRevoked) {
-      return c.json({
-        error: 'Theme is revoked and cannot be edited',
-        code: 'THEME_REVOKED',
-      }, 403);
+      // Allow publishing a revoked theme (only pub field, nothing else)
+      const isPublishOnly = validated.pub === true &&
+        validated.nm === undefined &&
+        validated.desc === undefined &&
+        validated.data === undefined;
+
+      if (!isPublishOnly) {
+        return c.json({
+          error: 'Theme is revoked and cannot be edited',
+          code: 'THEME_REVOKED',
+        }, 403);
+      }
     }
 
     // If publishing (setting pub to true), run content moderation
@@ -418,13 +429,21 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
 
     const themeRepository = createThemeRepository(options);
 
-    // Check if theme is revoked (can't edit revoked themes)
+    // Check if theme is revoked (can't edit revoked themes, but CAN publish)
     const isRevoked = await themeRepository.isRevoked(themeId);
     if (isRevoked) {
-      return c.json({
-        error: 'Theme is revoked and cannot be edited',
-        code: 'THEME_REVOKED',
-      }, 403);
+      // Allow publishing a revoked theme (only pub field, nothing else)
+      const isPublishOnly = validated.pub === true &&
+        validated.nm === undefined &&
+        validated.desc === undefined &&
+        validated.data === undefined;
+
+      if (!isPublishOnly) {
+        return c.json({
+          error: 'Theme is revoked and cannot be edited',
+          code: 'THEME_REVOKED',
+        }, 403);
+      }
     }
 
     // If publishing (setting pub to true), run content moderation

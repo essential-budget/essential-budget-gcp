@@ -111,7 +111,20 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       );
     }
 
-    // Add revoked column for my icon sets only
+    // Add created date column
+    baseColumns.push({
+      key: 'crt',
+      field: 'crt',
+      headerName: 'Created',
+      width: 110,
+      sortable: true,
+      valueFormatter: (params) => {
+        if (!params.value) return '';
+        return DateUtils.formatDate(new Date(params.value));
+      },
+    });
+
+    // Add revoked column for my icon sets only (after Created)
     if (segment === 'my') {
       baseColumns.push({
         key: 'revoked',
@@ -123,19 +136,8 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       });
     }
 
-    // Add created date and arrow button at the end (always last)
+    // Add arrow button at the end (always last)
     baseColumns.push(
-      {
-        key: 'crt',
-        field: 'crt',
-        headerName: 'Created',
-        width: 110,
-        sortable: true,
-        valueFormatter: (params) => {
-          if (!params.value) return '';
-          return DateUtils.formatDate(new Date(params.value));
-        },
-      },
       // Arrow button - always last column (not sortable)
       {
         key: 'open-button',

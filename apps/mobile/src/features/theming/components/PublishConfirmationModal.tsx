@@ -34,6 +34,8 @@ interface PublishConfirmationModalProps {
   onPublish: () => Promise<void>;
   /** If null, shows "username required" message instead of publish confirmation */
   username: string | null;
+  /** Whether the resource is already revoked */
+  isRevoked?: boolean;
 }
 
 const CC0_LICENSE_URL = 'https://creativecommons.org/publicdomain/zero/1.0/';
@@ -45,6 +47,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
   resourceName,
   onPublish,
   username,
+  isRevoked = false,
 }) => {
   const [isPublishing, setIsPublishing] = useState(false);
   const history = useHistory();
@@ -190,8 +193,10 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               <IonIcon icon={lockClosedOutline} slot="start" color="medium" />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Revoked</strong> - You will no longer be able to edit or delete
-                  this {resourceType}. This is the same as manually revoking it.
+                  <strong>Revoked</strong> -{' '}
+                  {isRevoked
+                    ? `This ${resourceType} is already revoked. No additional restrictions apply.`
+                    : `You will no longer be able to edit or delete this ${resourceType}.`}
                 </p>
               </IonLabel>
             </IonItem>
@@ -199,8 +204,8 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               <IonIcon src="/assets/icons/share-2.svg" slot="start" color="medium" />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Moves to Community</strong> - This {resourceType} will only
-                  appear in the Community tab, not your personal collection.
+                  <strong>Moves to Community</strong> - This {resourceType} will appear
+                  in the Community tab and on your public profile.
                 </p>
               </IonLabel>
             </IonItem>
