@@ -5,9 +5,15 @@
   --ag-foreground-color: var(--ion-text-color);
   --ag-background-color: var(--eb-theme-grid-row, var(--ion-background-color));
   --ag-header-background-color: var(--ion-toolbar-background);
-  --ag-odd-row-background-color: var(--eb-theme-grid-row-alt, var(--ion-background-color));
+  --ag-odd-row-background-color: var(
+    --eb-theme-grid-row-alt,
+    var(--ion-background-color)
+  );
   --ag-header-foreground-color: var(--ion-text-color);
-  --ag-row-border-color: var(--eb-theme-grid-row-border, var(--ion-border-color));
+  --ag-row-border-color: var(
+    --eb-theme-grid-row-border,
+    var(--ion-border-color)
+  );
   --ag-border-color: none;
   --ag-cell-horizontal-border: none;
   --ag-borders: none;
@@ -166,7 +172,7 @@
             }
 
             // Hide resize handle on icon column (first column when dragging enabled)
-            &[col-id="icon"] .ag-header-cell-resize {
+            &[col-id='icon'] .ag-header-cell-resize {
               visibility: hidden;
             }
           }
@@ -514,19 +520,19 @@
     gap: 8px;
   }
 
-  // Grid cell button base styles
+  // Grid cell button base styles (sized to match toolbar buttons)
   .grid-cell-button {
-    --padding-start: 6px;
-    --padding-end: 6px;
-    --padding-top: 6px;
-    --padding-bottom: 6px;
+    --padding-start: 0.5rem;
+    --padding-end: 0.5rem;
+    --padding-top: 0.5rem;
+    --padding-bottom: 0.5rem;
     --border-radius: 50%;
-    min-height: 36px;
-    min-width: 36px;
-
-    &:hover {
-      --background: rgba(0, 0, 0, 0.08);
-    }
+    --background-hover: var(--ion-color-primary);
+    --background-hover-opacity: 0.1;
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+    width: 2.5rem;
+    height: 2.5rem;
   }
 
   // =====================================
@@ -586,9 +592,9 @@
   }
 
   // Hide sort indicator on non-sortable columns
-  .ag-header-cell[col-id="checkbox"] .ag-sort-indicator-container,
-  .ag-header-cell[col-id="generate"] .ag-sort-indicator-container,
-  .ag-header-cell[col-id="icon"] .ag-sort-indicator-container {
+  .ag-header-cell[col-id='checkbox'] .ag-sort-indicator-container,
+  .ag-header-cell[col-id='generate'] .ag-sort-indicator-container,
+  .ag-header-cell[col-id='icon'] .ag-sort-indicator-container {
     display: none;
   }
 
@@ -677,7 +683,7 @@ body:has(.custom-grid-theme) {
 
 // Custom badge styling - consistent across light and dark modes
 .planner-badge {
-  background-color: #92949c !important;  // Lighter gray to match dark mode appearance
+  background-color: #92949c !important; // Lighter gray to match dark mode appearance
   color: #ffffff !important;
   border: none !important;
 }

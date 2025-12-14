@@ -194,6 +194,11 @@ ion-toolbar ion-button {
   svg {
     display: block;
   }
+
+  // Use primary color for toolbar button icons
+  ion-icon {
+    color: var(--ion-color-primary) !important;
+  }
 }
 
 /* Ensures that popovers do not have text wrapping */
