@@ -472,16 +472,25 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const handleForceDelete = useCallback(async () => {
     if (!selectedIconSet) return;
 
-    await iconSetApi.deleteForce(selectedIconSet.id);
-    setShowUsageWarning(false);
-    setUsageData(null);
-    setSelectedIconSet(null);
-    presentToast({
-      message: 'Icon set deleted successfully',
-      duration: 2000,
-      color: 'success',
-    });
-    fetchIconSets();
+    try {
+      await iconSetApi.deleteForce(selectedIconSet.id);
+      setShowUsageWarning(false);
+      setUsageData(null);
+      setSelectedIconSet(null);
+      presentToast({
+        message: 'Icon set deleted successfully',
+        duration: 2000,
+        color: 'success',
+      });
+      fetchIconSets();
+    } catch (err) {
+      console.error('Error force deleting icon set:', err);
+      presentToast({
+        message: 'Failed to delete icon set',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
 
   // Usage warning modal dismiss
@@ -493,13 +502,22 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Download handler for usage warning modal
   const handleDownloadFromUsageWarning = useCallback(async () => {
     if (!selectedIconSet) return;
-    const downloadService = new IconSetDownloadService();
-    await downloadService.download(selectedIconSet.id);
-    presentToast({
-      message: `Icon set "${selectedIconSet.nm}" downloaded`,
-      duration: 2000,
-      color: 'success',
-    });
+    try {
+      const downloadService = new IconSetDownloadService();
+      await downloadService.download(selectedIconSet.id);
+      presentToast({
+        message: `Icon set "${selectedIconSet.nm}" downloaded`,
+        duration: 2000,
+        color: 'success',
+      });
+    } catch (err) {
+      console.error('Error downloading icon set:', err);
+      presentToast({
+        message: 'Failed to download icon set',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedIconSet, presentToast]);
 
   // Edit handler
@@ -517,15 +535,24 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Handle publish confirmation from modal - publishes (which also revokes permissions)
   const handlePublishConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-    // Publish the icon set (this also sets is_revoked = true automatically)
-    await iconSetApi.setPublished(selectedIconSet.id, true);
-    await fetchIconSets();
-    setSelectedIconSet(null);
-    presentToast({
-      message: 'Icon set published to community',
-      color: 'success',
-      duration: 2000,
-    });
+    try {
+      // Publish the icon set (this also sets is_revoked = true automatically)
+      await iconSetApi.setPublished(selectedIconSet.id, true);
+      await fetchIconSets();
+      setSelectedIconSet(null);
+      presentToast({
+        message: 'Icon set published to community',
+        color: 'success',
+        duration: 2000,
+      });
+    } catch (err) {
+      console.error('Error publishing icon set:', err);
+      presentToast({
+        message: 'Failed to publish icon set',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedIconSet, iconSetApi, fetchIconSets, presentToast]);
 
   // Revoke handlers
@@ -537,13 +564,22 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
-    await iconSetApi.revoke(selectedIconSet.id);
-    presentToast({
-      message: 'Icon set permissions revoked',
-      duration: 2000,
-      color: 'success',
-    });
-    fetchIconSets();
+    try {
+      await iconSetApi.revoke(selectedIconSet.id);
+      presentToast({
+        message: 'Icon set permissions revoked',
+        duration: 2000,
+        color: 'success',
+      });
+      fetchIconSets();
+    } catch (err) {
+      console.error('Error revoking icon set:', err);
+      presentToast({
+        message: 'Failed to revoke icon set',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
 
   // Download handler

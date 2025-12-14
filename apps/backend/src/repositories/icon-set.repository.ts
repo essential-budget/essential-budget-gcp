@@ -1151,7 +1151,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       JOIN icon_set_items i ON i.icon_set_id = s.id
       JOIN users icon_creator ON icon_creator.id = i.creator_user_id
       WHERE s.is_public = TRUE
-        AND s.is_revoked = FALSE
         AND LOWER(icon_creator.username) = LOWER(${username})
       ORDER BY s.id, s.like_count DESC
     `;

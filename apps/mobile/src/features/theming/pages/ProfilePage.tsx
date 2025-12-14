@@ -52,7 +52,7 @@ const ProfilePage: React.FC = () => {
   const profileApi = ProfileApiService.getInstance();
 
   // State
-  const [segment, setSegment] = useState<ProfileSegment>('iconSets');
+  const [segment, setSegment] = useState<ProfileSegment>('themes');
   const [iconSets, setIconSets] = useState<ProfileIconSet[]>([]);
   const [themes, setThemes] = useState<ProfileTheme[]>([]);
   const [loading, setLoading] = useState(true);
@@ -307,7 +307,7 @@ const ProfilePage: React.FC = () => {
         return (
           <EmptyListMessage
             listName="Icon Sets"
-            description={`@${username} hasn't contributed to any public icon sets yet`}
+            description={`@${username} hasn't published any icon sets to the community yet. When they do, you'll find them here!`}
             showToolbarTip={false}
           />
         );
@@ -331,7 +331,7 @@ const ProfilePage: React.FC = () => {
       return (
         <EmptyListMessage
           listName="Themes"
-          description={`@${username} hasn't published any themes yet`}
+          description={`@${username} hasn't published any themes to the community yet. When they do, you'll find them here!`}
           showToolbarTip={false}
         />
       );
@@ -358,20 +358,20 @@ const ProfilePage: React.FC = () => {
       <IonFooter>
         <IonTabBar>
           <IonTabButton
-            tab="iconSets"
-            selected={segment === 'iconSets'}
-            onClick={() => setSegment('iconSets')}
-          >
-            <IonIcon icon={imagesOutline} />
-            <IonLabel>Icon Sets ({iconSets.length})</IonLabel>
-          </IonTabButton>
-          <IonTabButton
             tab="themes"
             selected={segment === 'themes'}
             onClick={() => setSegment('themes')}
           >
             <IonIcon icon={colorPaletteOutline} />
             <IonLabel>Themes ({themes.length})</IonLabel>
+          </IonTabButton>
+          <IonTabButton
+            tab="iconSets"
+            selected={segment === 'iconSets'}
+            onClick={() => setSegment('iconSets')}
+          >
+            <IonIcon icon={imagesOutline} />
+            <IonLabel>Icon Sets ({iconSets.length})</IonLabel>
           </IonTabButton>
         </IonTabBar>
       </IonFooter>

@@ -23,6 +23,7 @@ import {
   IonIcon,
   IonText,
   useIonAlert,
+  useIonToast,
 } from '@ionic/react';
 import { clipboardOutline, checkmarkCircle } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -82,6 +83,7 @@ export function AIThemeCreationModal({
   const themeApi = ThemeApiService.getInstance();
   const userIsPremium = subscriptionService.isPremium();
   const [presentAlert] = useIonAlert();
+  const [presentToast] = useIonToast();
 
   // AI mode management
   const aiMode = useAIMode(userIsPremium);
@@ -160,14 +162,14 @@ export function AIThemeCreationModal({
     } catch (err) {
       console.error('Error saving theme:', err);
       onLoadingChange?.(false);
-      await presentAlert({
-        header: 'Save Failed',
+      presentToast({
         message: 'Failed to save your theme. Please try again.',
-        buttons: ['OK'],
+        duration: 4000,
+        color: 'danger',
       });
       return null;
     }
-  }, [name, description, selectedPreset, themeApi, onLoadingChange, presentAlert]);
+  }, [name, description, selectedPreset, themeApi, onLoadingChange, presentToast]);
 
   // Handle integrated AI generation - generates AND saves
   const handleIntegratedGenerate = useCallback(async () => {
@@ -216,13 +218,13 @@ export function AIThemeCreationModal({
     } catch (err) {
       console.error('Error generating theme:', err);
       onLoadingChange?.(false);
-      await presentAlert({
-        header: 'Error',
+      presentToast({
         message: 'Failed to generate theme colors. Please try again.',
-        buttons: ['OK'],
+        duration: 4000,
+        color: 'danger',
       });
     }
-  }, [canGenerate, themeApi, description, selectedPreset, onLoadingChange, presentAlert, saveTheme, onSuccess, name, onClose]);
+  }, [canGenerate, themeApi, description, selectedPreset, onLoadingChange, presentToast, saveTheme, onSuccess, name, onClose]);
 
   // Handle BYOAI prompt generation
   const handleGeneratePrompt = useCallback(() => {

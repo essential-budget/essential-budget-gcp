@@ -560,7 +560,6 @@ export class ThemeRepository extends BaseRepository<Theme> {
       FROM user_themes t
       JOIN users u ON u.id = t.user_id
       WHERE t.is_public = TRUE
-        AND t.is_revoked = FALSE
         AND LOWER(u.username) = LOWER(${username})
       ORDER BY t.like_count DESC, t.updated_at DESC
     `;

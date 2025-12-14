@@ -489,19 +489,28 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const handleForceDelete = useCallback(async () => {
     if (!selectedTheme) return;
 
-    await themeApi.deleteForce(selectedTheme.id);
-    setShowUsageWarning(false);
-    setUsageData(null);
-    setSelectedTheme(null);
-    presentToast({
-      message: 'Theme deleted successfully',
-      duration: 2000,
-      color: 'success',
-    });
-    // Refresh themes list
-    fetchThemes();
-    // Refresh budgets to clear theme_id
-    await budgetTrackerService.loadBudgets();
+    try {
+      await themeApi.deleteForce(selectedTheme.id);
+      setShowUsageWarning(false);
+      setUsageData(null);
+      setSelectedTheme(null);
+      presentToast({
+        message: 'Theme deleted successfully',
+        duration: 2000,
+        color: 'success',
+      });
+      // Refresh themes list
+      fetchThemes();
+      // Refresh budgets to clear theme_id
+      await budgetTrackerService.loadBudgets();
+    } catch (err) {
+      console.error('Error force deleting theme:', err);
+      presentToast({
+        message: 'Failed to delete theme',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
 
   const handleDeleteCancel = useCallback(() => {
@@ -516,17 +525,26 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   // Backup handler for usage warning modal
   const handleBackupFromUsageWarning = useCallback(async () => {
     if (!selectedTheme) return;
-    // Fetch full theme data
-    const response = await themeApi.get(selectedTheme.id);
-    const fullTheme = response.theme;
-    // Create backup
-    const backupService = new ThemeBackupRestoreService();
-    await backupService.createBackup(fullTheme);
-    presentToast({
-      message: `Theme "${selectedTheme.nm}" backup created`,
-      duration: 2000,
-      color: 'success',
-    });
+    try {
+      // Fetch full theme data
+      const response = await themeApi.get(selectedTheme.id);
+      const fullTheme = response.theme;
+      // Create backup
+      const backupService = new ThemeBackupRestoreService();
+      await backupService.createBackup(fullTheme);
+      presentToast({
+        message: `Theme "${selectedTheme.nm}" backup created`,
+        duration: 2000,
+        color: 'success',
+      });
+    } catch (err) {
+      console.error('Error creating theme backup:', err);
+      presentToast({
+        message: 'Failed to create backup',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedTheme, themeApi, presentToast]);
 
   // Revoke handlers
@@ -538,13 +556,22 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedTheme) return;
-    await themeApi.revoke(selectedTheme.id);
-    presentToast({
-      message: 'Theme permissions revoked',
-      duration: 2000,
-      color: 'success',
-    });
-    fetchThemes();
+    try {
+      await themeApi.revoke(selectedTheme.id);
+      presentToast({
+        message: 'Theme permissions revoked',
+        duration: 2000,
+        color: 'success',
+      });
+      fetchThemes();
+    } catch (err) {
+      console.error('Error revoking theme:', err);
+      presentToast({
+        message: 'Failed to revoke theme',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedTheme, themeApi, presentToast, fetchThemes]);
 
   // Publish handler - shows modal (publishing is one-way only)
@@ -556,15 +583,24 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   // Handle publish confirmation from modal - publishes (which also revokes permissions)
   const handlePublishConfirm = useCallback(async () => {
     if (!selectedTheme) return;
-    // Publish the theme (this also sets is_revoked = true automatically)
-    await themeApi.setPublished(selectedTheme.id, true);
-    await fetchThemes();
-    setSelectedTheme(null);
-    presentToast({
-      message: 'Theme published to community',
-      color: 'success',
-      duration: 2000,
-    });
+    try {
+      // Publish the theme (this also sets is_revoked = true automatically)
+      await themeApi.setPublished(selectedTheme.id, true);
+      await fetchThemes();
+      setSelectedTheme(null);
+      presentToast({
+        message: 'Theme published to community',
+        color: 'success',
+        duration: 2000,
+      });
+    } catch (err) {
+      console.error('Error publishing theme:', err);
+      presentToast({
+        message: 'Failed to publish theme',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   }, [selectedTheme, themeApi, fetchThemes, presentToast]);
 
   // Bookmark toggle handler - called from grid with the specific theme
