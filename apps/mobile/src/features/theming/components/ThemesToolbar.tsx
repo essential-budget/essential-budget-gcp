@@ -136,8 +136,8 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
             {onPublish && (
               <IonButton
                 onClick={onPublish}
-                disabled={!selectedTheme || isPublished || isRevoked}
-                title={isRevoked ? 'Cannot publish revoked theme' : isPublished ? 'Already published' : 'Publish Theme'}
+                disabled={!selectedTheme || isPublished}
+                title={isPublished ? 'Already published' : 'Publish Theme'}
                 aria-label="Publish Theme"
               >
                 <IonIcon

@@ -116,8 +116,8 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
             </IonButton>
             <IonButton
               onClick={onPublish}
-              disabled={!selectedIconSet || isPublished || isRevoked}
-              title={isRevoked ? 'Cannot publish revoked icon set' : isPublished ? 'Already published' : 'Publish Icon Set'}
+              disabled={!selectedIconSet || isPublished}
+              title={isPublished ? 'Already published' : 'Publish Icon Set'}
               aria-label="Publish Icon Set"
             >
               <IonIcon
