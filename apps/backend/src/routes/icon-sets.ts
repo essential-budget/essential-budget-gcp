@@ -141,10 +141,14 @@ iconSetRoutes.get('/:id', async (c) => {
       return c.json({ error: 'Icon set not found' }, 404);
     }
 
+    // Determine if the current user owns this icon set
+    const isMine = iconSet.creatorId === pgUser.id;
+
     return c.json({
       iconSet,
       icons,
       version: version?.baseVer ?? 1,
+      isMine,
     });
   } catch (error) {
     console.error('Error fetching icon set:', error);

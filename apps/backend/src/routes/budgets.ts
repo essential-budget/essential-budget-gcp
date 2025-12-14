@@ -160,6 +160,15 @@ budgetRoutes.put(
       return c.json(budget);
     } catch (error) {
       console.error('Error updating budget:', error);
+      // Check for theme/icon set validation errors (user-friendly messages)
+      if (error instanceof Error) {
+        if (
+          error.message.includes('Theme not found or not accessible') ||
+          error.message.includes('Icon set not found or not accessible')
+        ) {
+          return c.json({ error: error.message }, 400);
+        }
+      }
       return c.json({ error: 'Failed to update budget' }, 500);
     }
   },
@@ -193,6 +202,15 @@ budgetRoutes.patch(
       return c.json(budget);
     } catch (error) {
       console.error('Error updating budget:', error);
+      // Check for theme/icon set validation errors (user-friendly messages)
+      if (error instanceof Error) {
+        if (
+          error.message.includes('Theme not found or not accessible') ||
+          error.message.includes('Icon set not found or not accessible')
+        ) {
+          return c.json({ error: error.message }, 400);
+        }
+      }
       return c.json({ error: 'Failed to update budget' }, 500);
     }
   },

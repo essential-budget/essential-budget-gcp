@@ -233,7 +233,7 @@ export function IconSetPickerModal({
             <IonSpinner name="crescent" />
           </div>
         ) : (
-          <IonList>
+          <IonList key={segment}>
             <IonRadioGroup
               value={selectedId || 'default'}
               onIonChange={(e) => {

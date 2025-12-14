@@ -34,6 +34,8 @@ interface IconSetResponse {
   iconSet: IconSetWithIcons;
   icons: EffectiveIcon[];
   version: number;
+  /** Whether the current user owns this icon set */
+  isMine: boolean;
 }
 
 interface IconSetVersionResponse {

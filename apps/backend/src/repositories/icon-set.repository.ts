@@ -183,6 +183,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       isMine: row.is_mine,
       isLiked: row.is_liked,
       ver: row.version,
+      crt: row.created_at.toISOString(),
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
     };
@@ -878,7 +879,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       cpCnt: row.copy_count,
       likeCnt: row.like_count,
       ver: 1,
-      upd: row.created_at.toISOString(),
+      crt: row.created_at.toISOString(),
+      upd: row.created_at.toISOString(), // Function doesn't return updated_at, use created_at as fallback
       isLiked: userLikes.has(row.id),
       isBookmarked: userBookmarks.has(row.id),
     }));
@@ -911,6 +913,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       )
     `;
 
+    const now = new Date().toISOString(); // Fallback when timestamps not returned by function
     return result.map(row => ({
       id: row.id,
       nm: row.name,
@@ -925,7 +928,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       isMine: row.is_mine,
       isLiked: row.is_liked,
       ver: 1,
-      upd: new Date().toISOString(), // Not returned by function
+      crt: now, // Not returned by function
+      upd: now, // Not returned by function
     }));
   }
 
@@ -1092,6 +1096,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       like_count: number;
       download_count: number;
       version: number;
+      created_at: Date;
       updated_at: Date;
       icon_count: string;
       creator_username: string | null;
@@ -1109,6 +1114,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         s.like_count,
         s.download_count,
         s.version,
+        s.created_at,
         s.updated_at,
         (SELECT COUNT(*) FROM icon_set_items i WHERE i.icon_set_id = s.id)::text as icon_count,
         set_creator.username as creator_username,
@@ -1132,7 +1138,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         creator_id: '', // Not needed for list items
         parent_set_id: null,
         icons_updated_at: row.updated_at,
-        created_at: row.updated_at,
         icon_count: parseInt(row.icon_count, 10),
         is_mine: false,
         is_liked: row.is_liked,

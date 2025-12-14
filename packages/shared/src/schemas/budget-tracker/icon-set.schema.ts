@@ -157,6 +157,8 @@ export const IconSetListItemSchema = z.object({
   /** Whether the current user has bookmarked this icon set */
   isBookmarked: z.boolean().optional(),
   ver: z.number(),
+  /** Created timestamp */
+  crt: z.string(),
   upd: z.string(),
   /** Whether this icon set has been revoked by its creator */
   revoked: z.boolean().optional(),

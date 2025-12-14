@@ -53,6 +53,7 @@ const IconsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [iconSet, setIconSet] = useState<IconSetWithIcons | null>(null);
+  const [isMine, setIsMine] = useState(true);
   const [iconRows, setIconRows] = useState<IconRowData[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [selectedIcon, setSelectedIcon] = useState<IconRowData | null>(null);
@@ -90,6 +91,7 @@ const IconsPage: React.FC = () => {
     try {
       const response = await iconSetApi.get(iconSetId);
       setIconSet(response.iconSet);
+      setIsMine(response.isMine);
 
       // Start with all default icons
       const defaultRows = generateDefaultIconRows();
@@ -572,7 +574,7 @@ const IconsPage: React.FC = () => {
             selectedCount={selectedKeys.size}
             generatingBatch={generatingBatch}
             quality={imagenQuality}
-            readOnly={!!iconSet?.revoked}
+            readOnly={!!iconSet?.revoked || !isMine}
             onQualityChange={handleQualityChange}
             onAdd={handleAdd}
             onEdit={handleEdit}
@@ -603,7 +605,7 @@ const IconsPage: React.FC = () => {
                 selectedIcon={selectedIcon}
                 selectedKeys={selectedKeys}
                 generatingKeys={generatingKeys}
-                readOnly={!!iconSet?.revoked}
+                readOnly={!!iconSet?.revoked || !isMine}
                 onRowClick={handleRowClick}
                 onRowDoubleClick={handleRowDoubleClick}
                 onToggleSelect={handleToggleSelect}
@@ -632,7 +634,7 @@ const IconsPage: React.FC = () => {
         iconSetId={iconSetId}
         iconStyle={iconSet?.icnStyle || ''}
         icon={editingIcon}
-        readOnly={!!iconSet?.revoked}
+        readOnly={!!iconSet?.revoked || !isMine}
         onClose={handleDialogClose}
         onSave={handleSaveIcon}
         onQualityChange={handleQualityChange}

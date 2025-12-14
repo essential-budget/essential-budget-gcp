@@ -73,22 +73,20 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       },
     );
 
-    // Add Bookmark column for BOTH segments
-    baseColumns.push({
-      key: 'isBookmarked',
-      field: 'isBookmarked',
-      headerName: 'Bookmark',
-      width: 100,
-      sortable: true,
-      cellRenderer: 'StarCellRenderer',
-      cellRendererParams: {
-        onClick: (row: Record<string, unknown>) =>
-          onToggleBookmark(row as IconSetListItem),
-      },
-    });
-
-    // Add likes column for community segment only
+    // Add community-only columns: Bookmark, Likes, Like
     if (segment === 'community') {
+      baseColumns.push({
+        key: 'isBookmarked',
+        field: 'isBookmarked',
+        headerName: 'Bookmark',
+        width: 100,
+        sortable: true,
+        cellRenderer: 'StarCellRenderer',
+        cellRendererParams: {
+          onClick: (row: Record<string, unknown>) =>
+            onToggleBookmark(row as IconSetListItem),
+        },
+      });
       baseColumns.push(
         {
           key: 'likeCnt',

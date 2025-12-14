@@ -56,21 +56,23 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       },
     );
 
-    // Add Bookmark column for BOTH segments
-    baseColumns.push({
-      key: 'isBookmarked',
-      field: 'isBookmarked',
-      headerName: 'Bookmark',
-      width: 100,
-      sortable: true,
-      cellRenderer: 'StarCellRenderer',
-      cellRendererParams: {
-        onClick: (row: Record<string, unknown>) =>
-          onToggleBookmark(row as ThemeListItem),
-      },
-    });
+    // Add Bookmark column for community segment only
+    if (segment === 'community') {
+      baseColumns.push({
+        key: 'isBookmarked',
+        field: 'isBookmarked',
+        headerName: 'Bookmark',
+        width: 100,
+        sortable: true,
+        cellRenderer: 'StarCellRenderer',
+        cellRendererParams: {
+          onClick: (row: Record<string, unknown>) =>
+            onToggleBookmark(row as ThemeListItem),
+        },
+      });
+    }
 
-    // Add likes column for community segment only
+    // Add likes columns for community segment only
     if (segment === 'community') {
       baseColumns.push(
         {
