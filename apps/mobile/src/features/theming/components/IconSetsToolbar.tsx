@@ -63,6 +63,15 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       )}
       {segment === 'community' && (
         <IonButtons slot="start">
+          {onToggleBookmarkFilter && (
+            <IonButton
+              onClick={onToggleBookmarkFilter}
+              color={showBookmarkedOnly ? 'warning' : undefined}
+              title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+            >
+              <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
+            </IonButton>
+          )}
           <IonSelect
             value={sortBy}
             onIonChange={(e) => onSortChange(e.detail.value)}
@@ -73,15 +82,6 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
             <IonSelectOption value="recent">Most Recent</IonSelectOption>
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
           </IonSelect>
-          {onToggleBookmarkFilter && (
-            <IonButton
-              onClick={onToggleBookmarkFilter}
-              color={showBookmarkedOnly ? 'warning' : undefined}
-              title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-            >
-              <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
-            </IonButton>
-          )}
         </IonButtons>
       )}
       <IonButtons slot="end">
