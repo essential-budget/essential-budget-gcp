@@ -2,18 +2,11 @@ import React from 'react';
 import {
   IonContent,
   IonPage,
-  IonList,
-  IonItem,
-  IonLabel,
   IonButton,
   IonIcon,
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardTitle,
   IonToast,
 } from '@ionic/react';
-import { person, trash } from 'ionicons/icons';
+import { trash } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { SubscriptionManagement } from '@/core/features/subscription/components/SubscriptionManagement';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
@@ -75,30 +68,9 @@ export const AccountPage: React.FC = () => {
 
   return (
     <IonPage>
-      <AppHeader featureName="Account" />
+      <AppHeader featureName="Billing" />
       <IonContent>
         <div className="account-page">
-          <IonCard>
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <IonIcon icon={person} />
-                  <span>Account Information</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <IonList>
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>Email</h3>
-                    <p>{user?.email || 'Not available'}</p>
-                  </IonLabel>
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
           <SubscriptionManagement />
 
           <div className="delete-account-section">

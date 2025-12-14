@@ -20,6 +20,7 @@ import {
   brushOutline,
   calculatorOutline,
   sparklesOutline,
+  walletOutline,
   // trophyOutline,
   // receiptOutline,
   // cartOutline,
@@ -100,8 +101,12 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
     signOut(auth);
   };
 
-  const handleAccountClick = () => {
-    closeMenuAndNavigate(ROUTES.USER_ACCOUNT);
+  const handleProfileClick = () => {
+    closeMenuAndNavigate(ROUTES.USER_PROFILE);
+  };
+
+  const handleBillingClick = () => {
+    closeMenuAndNavigate(ROUTES.USER_BILLING);
   };
 
   const handleSettingsClick = () => {
@@ -396,10 +401,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           <IonLabel>User</IonLabel>
         </IonItemDivider>
 
-        {/* Account Menu */}
+        {/* Profile Menu */}
         <IonItem
           button
-          onClick={handleAccountClick}
+          onClick={handleProfileClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
           <IonIcon
@@ -414,7 +419,29 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
               whiteSpace: 'nowrap',
             }}
           >
-            Account
+            Profile
+          </IonLabel>
+        </IonItem>
+
+        {/* Billing Menu */}
+        <IonItem
+          button
+          onClick={handleBillingClick}
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <IonIcon
+            icon={walletOutline}
+            slot="start"
+            style={{ minWidth: '24px' }}
+          />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Billing
           </IonLabel>
         </IonItem>
 

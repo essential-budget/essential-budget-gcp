@@ -141,6 +141,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       // Arrow button - always last column (not sortable)
       {
         key: 'open-button',
+        minWidth: 60,
         width: 60,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {

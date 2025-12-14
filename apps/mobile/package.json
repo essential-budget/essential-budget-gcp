@@ -1,7 +1,7 @@
 {
   "name": "@my-eb-app/mobile",
   "private": true,
-  "version": "1.0.255",
+  "version": "1.0.269",
   "type": "module",
   "scripts": {
     "web": "vite",
@@ -87,6 +87,7 @@
     "lucide-react": "^0.511.0",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
+    "react-easy-crop": "^5.5.6",
     "react-is": "^19.1.1",
     "react-router": "^5.3.4",
     "react-router-dom": "^5.3.4",

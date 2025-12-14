@@ -47,6 +47,7 @@ import HistoryIconCellRenderer from '@/features/budget-tracker/history/component
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
+import ProfileActionsCellRenderer from '@/features/theming/components/ProfileActionsCellRenderer';
 import PublishedCellRenderer from '@/features/theming/components/PublishedCellRenderer';
 import AICellRenderer from '@/features/theming/components/AICellRenderer';
 import RevokedCellRenderer from '@/features/theming/components/RevokedCellRenderer';
@@ -502,6 +503,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'DateTimeCellRenderer' && {
           cellRenderer: DateTimeCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'ProfileActionsCellRenderer' && {
+          cellRenderer: ProfileActionsCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
       };

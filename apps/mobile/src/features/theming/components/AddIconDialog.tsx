@@ -383,7 +383,7 @@ export function IconEditDialog({
               onIonInput={(e) => setName(e.detail.value || '')}
               placeholder="e.g., Coffee Shop"
               maxlength={50}
-              disabled={isEditing || readOnly}
+              readonly={isEditing || readOnly}
             />
           </div>
         </IonItem>
@@ -401,82 +401,44 @@ export function IconEditDialog({
               placeholder="e.g., A coffee cup with steam rising from it"
               rows={3}
               maxlength={300}
-              disabled={readOnly}
+              readonly={readOnly}
             />
             <div className="character-count">{description.length}/300</div>
           </div>
         </IonItem>
 
-        <IonItem>
-          <div style={{ width: '100%' }}>
-            <FieldLabel
-              label="Quality"
-              info="Higher quality produces more detailed icons but uses more credits. Fast is good for testing, High for final icons."
-              infoTriggerId="icon-quality-info"
-            />
-            <IonSelect
-              value={quality}
-              onIonChange={(e) =>
-                handleQualityChange(e.detail.value as ImagenQuality)
-              }
-              interface="popover"
-              disabled={readOnly}
-            >
-              <IonSelectOption value="fast">Fast (5 credits)</IonSelectOption>
-              <IonSelectOption value="standard">
-                Standard (10 credits)
-              </IonSelectOption>
-              <IonSelectOption value="high">High (15 credits)</IonSelectOption>
-            </IonSelect>
-          </div>
-        </IonItem>
-
-        {/* Error display */}
-        <GenerationErrorDisplay error={lastError} onDismiss={clearError} />
-
-        {/* Preview area */}
-        <div className="icon-preview-container">
-          <div className="preview-area">
-            {/* Default icon */}
-            {originalIcon?.lucideIcon && (
-              <div className="icon-preview-box">
-                <span className="icon-preview-label">Default</span>
-                <div className="icon-preview-frame">
-                  <Icon
-                    icon={originalIcon.lucideIcon}
-                    width="100%"
-                    border={false}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Arrow */}
-            {originalIcon?.lucideIcon && (
-              <div
-                style={{
-                  fontSize: '32px',
-                  color: 'var(--ion-text-color)',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
+        {!readOnly && (
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Quality"
+                info="Higher quality produces more detailed icons but uses more credits. Fast is good for testing, High for final icons."
+                infoTriggerId="icon-quality-info"
+              />
+              <IonSelect
+                value={quality}
+                onIonChange={(e) =>
+                  handleQualityChange(e.detail.value as ImagenQuality)
+                }
+                interface="popover"
               >
-                <IonIcon icon={arrowForwardOutline} />
-              </div>
-            )}
+                <IonSelectOption value="fast">Fast (5 credits)</IonSelectOption>
+                <IonSelectOption value="standard">
+                  Standard (10 credits)
+                </IonSelectOption>
+                <IonSelectOption value="high">High (15 credits)</IonSelectOption>
+              </IonSelect>
+            </div>
+          </IonItem>
+        )}
 
-            {/* Custom SVG */}
-            <div className="icon-preview-box">
-              <span className="icon-preview-label">CUSTOM</span>
-              <div className="icon-preview-frame">
-                {isGenerating &&
-                generationProgress.completedSteps.size <
-                  GENERATION_STEP_ORDER.length ? (
-                  <IonSpinner
-                    name="crescent"
-                    className="icon-preview-spinner"
-                  />
-                ) : generatedSvg ? (
+        {/* Read-only mode: just show the icon preview */}
+        {readOnly ? (
+          generatedSvg && (
+            <div className="icon-preview-container icon-preview-container--readonly">
+              <div className="icon-preview-box">
+                <span className="icon-preview-label">Icon</span>
+                <div className="icon-preview-frame">
                   <div
                     dangerouslySetInnerHTML={{
                       __html: generatedSvg.includes('width="100%"')
@@ -487,31 +449,95 @@ export function IconEditDialog({
                           ),
                     }}
                   />
-                ) : (
-                  <span className="icon-preview-placeholder">—</span>
-                )}
+                </div>
               </div>
             </div>
-          </div>
+          )
+        ) : (
+          <>
+            {/* Error display */}
+            <GenerationErrorDisplay error={lastError} onDismiss={clearError} />
 
-          {/* Generation progress workflow */}
-          <GenerationProgressDisplay progress={generationProgress} />
+            {/* Preview area */}
+            <div className="icon-preview-container">
+              <div className="preview-area">
+                {/* Default icon */}
+                {originalIcon?.lucideIcon && (
+                  <div className="icon-preview-box">
+                    <span className="icon-preview-label">Default</span>
+                    <div className="icon-preview-frame">
+                      <Icon
+                        icon={originalIcon.lucideIcon}
+                        width="100%"
+                        border={false}
+                      />
+                    </div>
+                  </div>
+                )}
 
-          <div className="generate-button-container">
-            <IonButton
-              fill="solid"
-              onClick={handleGenerate}
-              disabled={readOnly || !description.trim() || isGenerating}
-            >
-              {isGenerating ? (
-                <IonSpinner slot="start" name="crescent" />
-              ) : (
-                <IonIcon slot="start" icon={sparklesOutline} />
-              )}
-              {generatedSvg ? 'Regenerate' : 'Generate'}
-            </IonButton>
-          </div>
-        </div>
+                {/* Arrow */}
+                {originalIcon?.lucideIcon && (
+                  <div
+                    style={{
+                      fontSize: '32px',
+                      color: 'var(--ion-text-color)',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <IonIcon icon={arrowForwardOutline} />
+                  </div>
+                )}
+
+                {/* Custom SVG */}
+                <div className="icon-preview-box">
+                  <span className="icon-preview-label">CUSTOM</span>
+                  <div className="icon-preview-frame">
+                    {isGenerating &&
+                    generationProgress.completedSteps.size <
+                      GENERATION_STEP_ORDER.length ? (
+                      <IonSpinner
+                        name="crescent"
+                        className="icon-preview-spinner"
+                      />
+                    ) : generatedSvg ? (
+                      <div
+                        dangerouslySetInnerHTML={{
+                          __html: generatedSvg.includes('width="100%"')
+                            ? generatedSvg
+                            : generatedSvg.replace(
+                                '<svg',
+                                '<svg width="100%" height="100%"',
+                              ),
+                        }}
+                      />
+                    ) : (
+                      <span className="icon-preview-placeholder">—</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Generation progress workflow */}
+              <GenerationProgressDisplay progress={generationProgress} />
+
+              <div className="generate-button-container">
+                <IonButton
+                  fill="solid"
+                  onClick={handleGenerate}
+                  disabled={!description.trim() || isGenerating}
+                >
+                  {isGenerating ? (
+                    <IonSpinner slot="start" name="crescent" />
+                  ) : (
+                    <IonIcon slot="start" icon={sparklesOutline} />
+                  )}
+                  {generatedSvg ? 'Regenerate' : 'Generate'}
+                </IonButton>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </StandardModalLayout>
   );

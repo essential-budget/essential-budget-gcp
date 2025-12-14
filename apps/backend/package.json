@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run --hot src/index.ts",
-    "build": "bun build src/index.ts --target=bun --outdir=dist",
+    "build": "bun build src/index.ts --target=bun --outdir=dist --external @google-cloud/storage",
     "start": "bun run dist/index.js",
     "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
     "lint": "eslint . --ext .ts,.tsx",
@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@google-cloud/language": "^7.2.1",
+    "@google-cloud/storage": "^7.16.0",
     "@google-cloud/logging": "^11.2.1",
     "@google-cloud/tasks": "^6.2.0",
     "@google-cloud/vision": "^5.3.3",

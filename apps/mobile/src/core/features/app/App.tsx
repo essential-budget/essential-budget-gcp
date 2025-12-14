@@ -45,6 +45,7 @@ const UserSettingsPage = lazy(
 );
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
+const UserProfilePage = lazy(() => import('../user-account/pages/UserProfilePage'));
 const ThemesPage = lazy(() => import('@/features/theming/pages/ThemesPage'));
 const IconSetsPage = lazy(() => import('@/features/theming/pages/IconSetsPage'));
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
@@ -66,6 +67,7 @@ const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({ childr
         additionalToolbar={config.additionalToolbar}
         featureName={config.featureName}
         contextName={config.contextName}
+        extraButtons={config.extraButtons}
       />
       {children}
     </>
@@ -383,6 +385,30 @@ const AppContent: React.FC = () => {
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <AccountPage />
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.USER_BILLING}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <AccountPage />
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.USER_PROFILE}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <UserProfilePage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
               </Suspense>
             )}
           />

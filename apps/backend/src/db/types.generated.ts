@@ -16600,6 +16600,7 @@ export interface IconSets {
   revoked_at: Date | null;
   unreferenced_at: Date | null;
   search_vector: any | null;
+  download_count: number | null;
 }
 export interface IconSetsInput {
   id?: string;
@@ -16618,10 +16619,11 @@ export interface IconSetsInput {
   revoked_at?: Date | null;
   unreferenced_at?: Date | null;
   search_vector?: any | null;
+  download_count?: number | null;
 }
 const icon_sets = {
   tableName: 'icon_sets',
-  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'line_thickness', 'is_revoked', 'revoked_at', 'unreferenced_at', 'search_vector'],
+  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'line_thickness', 'is_revoked', 'revoked_at', 'unreferenced_at', 'search_vector', 'download_count'],
   requiredForInsert: ['creator_id', 'name'],
   primaryKey: 'id',
   foreignKeys: { creator_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -22611,6 +22613,7 @@ export interface UserThemes {
   is_revoked: boolean;
   revoked_at: Date | null;
   unreferenced_at: Date | null;
+  download_count: number | null;
 }
 export interface UserThemesInput {
   id?: string;
@@ -22631,10 +22634,11 @@ export interface UserThemesInput {
   is_revoked?: boolean;
   revoked_at?: Date | null;
   unreferenced_at?: Date | null;
+  download_count?: number | null;
 }
 const user_themes = {
   tableName: 'user_themes',
-  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at'],
+  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count'],
   requiredForInsert: ['user_id', 'name', 'theme_data'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -22672,6 +22676,10 @@ export interface Users {
   deletion_warning_sent_at: Date | null;
   /** Optional public username for attribution. Alphanumeric with hyphens, 3-30 chars. */
   username: string | null;
+  /** User's public bio/description. Max 500 characters. */
+  bio: string | null;
+  /** Custom uploaded avatar URL. Takes precedence over Firebase photo_url. */
+  avatar_url: string | null;
 }
 export interface UsersInput {
   id?: string;
@@ -22702,10 +22710,14 @@ export interface UsersInput {
   deletion_warning_sent_at?: Date | null;
   /** Optional public username for attribution. Alphanumeric with hyphens, 3-30 chars. */
   username?: string | null;
+  /** User's public bio/description. Max 500 characters. */
+  bio?: string | null;
+  /** Custom uploaded avatar URL. Takes precedence over Firebase photo_url. */
+  avatar_url?: string | null;
 }
 const users = {
   tableName: 'users',
-  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username'],
+  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username', 'bio', 'avatar_url'],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -23163,6 +23175,10 @@ export interface VUsers {
   firebase_uid: string | null;
   eml: string | null;
   nm: string | null;
+  un: string | null;
+  bio: string | null;
+  avatar: string | null;
+  photo_url: string | null;
   prv: string | null;
   loc: string | null;
   in: Date | null;
@@ -23176,6 +23192,10 @@ export interface VUsersInput {
   firebase_uid?: string | null;
   eml?: string | null;
   nm?: string | null;
+  un?: string | null;
+  bio?: string | null;
+  avatar?: string | null;
+  photo_url?: string | null;
   prv?: string | null;
   loc?: string | null;
   in?: Date | null;
@@ -23186,7 +23206,7 @@ export interface VUsersInput {
 }
 const v_users = {
   tableName: 'v_users',
-  columns: ['id', 'firebase_uid', 'eml', 'nm', 'prv', 'loc', 'in', 'up', 'signup_country', 'signup_ip_address', 'attested_us_resident'],
+  columns: ['id', 'firebase_uid', 'eml', 'nm', 'un', 'bio', 'avatar', 'photo_url', 'prv', 'loc', 'in', 'up', 'signup_country', 'signup_ip_address', 'attested_us_resident'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

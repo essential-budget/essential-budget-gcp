@@ -49,18 +49,16 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
 
   return (
     <IonToolbar>
-      {segment === 'my' && (
-        <IonButtons slot="start">
-          <IonButton
-            onClick={onDownload}
-            disabled={!selectedIconSet}
-            title="Download Icon Set"
-            aria-label="Download Icon Set"
-          >
-            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-          </IonButton>
-        </IonButtons>
-      )}
+      <IonButtons slot="start">
+        <IonButton
+          onClick={onDownload}
+          disabled={!selectedIconSet}
+          title="Download Icon Set"
+          aria-label="Download Icon Set"
+        >
+          <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+        </IonButton>
+      </IonButtons>
       {segment === 'community' && (
         <IonButtons slot="start">
           {onToggleBookmarkFilter && (

@@ -48,117 +48,124 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   }, [selectedKeys, generatingKeys, readOnly]);
 
   const columns: DataGridColumn[] = useMemo(
-    () => [
-      {
-        key: 'checkbox',
-        headerName: '',
-        width: 50,
-        sortable: false,
-        cellRenderer: 'CheckboxCellRenderer',
-        cellRendererParams: {
-          onCheckChange: (data: IconRowData, checked: boolean) =>
-            onToggleSelectRef.current(data.key, checked),
-          isChecked: (data: IconRowData) => selectedKeysRef.current.has(data.key),
+    () => {
+      const cols: DataGridColumn[] = [
+        {
+          key: 'checkbox',
+          headerName: '',
+          width: 50,
+          sortable: false,
+          cellRenderer: 'CheckboxCellRenderer',
+          cellRendererParams: {
+            onCheckChange: (data: IconRowData, checked: boolean) =>
+              onToggleSelectRef.current(data.key, checked),
+            isChecked: (data: IconRowData) => selectedKeysRef.current.has(data.key),
+          },
         },
-      },
-      {
-        key: 'lucideIcon',
-        field: 'key',
-        headerName: 'Default',
-        width: 100,
-        sortable: false,
-        cellRenderer: 'LucideIconCellRenderer',
-        cellRendererParams: {
-          iconField: 'lucideIcon',
-          useDefaultOnly: true, // Always show Lucide icon, not custom
+        {
+          key: 'lucideIcon',
+          field: 'key',
+          headerName: 'Default',
+          width: 100,
+          sortable: false,
+          cellRenderer: 'LucideIconCellRenderer',
+          cellRendererParams: {
+            iconField: 'lucideIcon',
+            useDefaultOnly: true, // Always show Lucide icon, not custom
+          },
         },
-      },
-      {
-        key: 'svg',
-        field: 'svg',
-        headerName: 'Custom',
-        width: 100,
-        sortable: true,
-        cellRenderer: 'SvgPreviewCellRenderer',
-        cellRendererParams: {
-          svgField: 'svg',
-          size: '1.875rem',
+        {
+          key: 'svg',
+          field: 'svg',
+          headerName: 'Custom',
+          width: 100,
+          sortable: true,
+          cellRenderer: 'SvgPreviewCellRenderer',
+          cellRendererParams: {
+            svgField: 'svg',
+            size: '1.875rem',
+          },
+          comparator: (
+            _valueA: string | null,
+            _valueB: string | null,
+            nodeA,
+            nodeB,
+          ) => {
+            const hasA = nodeA.data?.svg ? 1 : 0;
+            const hasB = nodeB.data?.svg ? 1 : 0;
+            if (hasA !== hasB) return hasB - hasA;
+            const keyA = nodeA.data?.key || '';
+            const keyB = nodeB.data?.key || '';
+            return keyA.localeCompare(keyB);
+          },
         },
-        comparator: (
-          _valueA: string | null,
-          _valueB: string | null,
-          nodeA,
-          nodeB,
-        ) => {
-          const hasA = nodeA.data?.svg ? 1 : 0;
-          const hasB = nodeB.data?.svg ? 1 : 0;
-          if (hasA !== hasB) return hasB - hasA;
-          const keyA = nodeA.data?.key || '';
-          const keyB = nodeB.data?.key || '';
-          return keyA.localeCompare(keyB);
+        {
+          key: 'nm',
+          field: 'nm',
+          headerName: 'Name',
+          width: 200,
+          sortable: true,
+          sort: 'asc',
         },
-      },
-      {
-        key: 'nm',
-        field: 'nm',
-        headerName: 'Name',
-        width: 200,
-        sortable: true,
-        sort: 'asc',
-      },
-      {
-        key: 'category',
-        field: 'category',
-        headerName: 'Category',
-        width: 200,
-        sortable: true,
-      },
-      {
-        key: 'desc',
-        field: 'desc',
-        headerName: 'Description',
-        minWidth: 200,
-        flex: 1,
-        sortable: true,
-      },
-      {
-        key: 'txtModAt',
-        field: 'txtModAt',
-        headerName: 'Text Moderated',
-        width: 160,
-        sortable: true,
-        cellRenderer: 'DateTimeCellRenderer',
-        cellRendererParams: {
-          format: 'short',
+        {
+          key: 'category',
+          field: 'category',
+          headerName: 'Category',
+          width: 200,
+          sortable: true,
         },
-      },
-      {
-        key: 'modAt',
-        field: 'modAt',
-        headerName: 'Image Moderated',
-        width: 160,
-        sortable: true,
-        cellRenderer: 'DateTimeCellRenderer',
-        cellRendererParams: {
-          format: 'short',
+        {
+          key: 'desc',
+          field: 'desc',
+          headerName: 'Description',
+          minWidth: 200,
+          flex: 1,
+          sortable: true,
         },
-      },
-      {
-        key: 'generate',
-        headerName: '',
-        width: 50,
-        sortable: false,
-        cellRenderer: 'ButtonCellRenderer',
-        cellRendererParams: {
-          iconSrc: '/ai-wand.svg',
-          ariaLabel: 'Generate icon',
-          onClick: (data: IconRowData) => onGenerateIconRef.current(data),
-          isLoading: (data: IconRowData) => generatingKeysRef.current.has(data.key),
-          isDisabled: () => readOnlyRef.current,
+        {
+          key: 'txtModAt',
+          field: 'txtModAt',
+          headerName: 'Text Moderated',
+          width: 160,
+          sortable: true,
+          cellRenderer: 'DateTimeCellRenderer',
+          cellRendererParams: {
+            format: 'short',
+          },
         },
-      },
-    ],
-    [], // No dependencies - column definitions are now stable
+        {
+          key: 'modAt',
+          field: 'modAt',
+          headerName: 'Image Moderated',
+          width: 160,
+          sortable: true,
+          cellRenderer: 'DateTimeCellRenderer',
+          cellRendererParams: {
+            format: 'short',
+          },
+        },
+      ];
+
+      // Only show generate column when not read-only
+      if (!readOnly) {
+        cols.push({
+          key: 'generate',
+          headerName: '',
+          width: 50,
+          sortable: false,
+          cellRenderer: 'ButtonCellRenderer',
+          cellRendererParams: {
+            iconSrc: '/ai-wand.svg',
+            ariaLabel: 'Generate icon',
+            onClick: (data: IconRowData) => onGenerateIconRef.current(data),
+            isLoading: (data: IconRowData) => generatingKeysRef.current.has(data.key),
+          },
+        });
+      }
+
+      return cols;
+    },
+    [readOnly], // Rebuild columns when readOnly changes
   );
 
   return (

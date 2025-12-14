@@ -38,14 +38,14 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Budget',
-        minWidth: 100,
+        minWidth: 50,
         flex: 1,
       },
       {
         key: 'theme',
         field: 'thmId',
         headerName: 'Theme',
-        minWidth: 300,
+        minWidth: 50,
         width: 200,
         valueFormatter: ({ value }) => {
           if (!value) return 'Default';
@@ -56,7 +56,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'iconSet',
         field: 'icnSetId',
         headerName: 'Icon Set',
-        minWidth: 300,
+        minWidth: 50,
         width: 200,
         valueFormatter: ({ value }) => {
           if (!value) return 'Default';
@@ -72,7 +72,8 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       // },
       {
         key: 'open-button',
-        width: 80,
+        minWidthidth: 60,
+        width: 60,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {
           icon: arrowForward,

@@ -32,7 +32,6 @@ import {
   type DataChangeEvent,
 } from '@/services/DataSyncSSEService';
 import { IconSetEditModal } from '../components/IconSetEditModal';
-import { IconSetDownloadModal } from '../components/IconSetDownloadModal';
 import IconSetsToolbar from '../components/IconSetsToolbar';
 import IconSetsGrid from '../components/IconSetsGrid';
 import UsageWarningModal, {
@@ -89,8 +88,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Publish modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
 
-  // Download modal state
-  const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   // Fetch icon sets based on segment
   const fetchIconSets = useCallback(async () => {
@@ -583,11 +580,25 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   }, [selectedIconSet, iconSetApi, presentToast, fetchIconSets]);
 
   // Download handler
-  const handleDownload = useCallback(() => {
-    if (selectedIconSet) {
-      setShowDownloadModal(true);
+  const handleDownload = useCallback(async () => {
+    if (!selectedIconSet) return;
+    try {
+      const downloadService = new IconSetDownloadService();
+      await downloadService.download(selectedIconSet.id);
+      presentToast({
+        message: `Icon set "${selectedIconSet.nm}" downloaded`,
+        duration: 2000,
+        color: 'success',
+      });
+    } catch (err) {
+      console.error('Error downloading icon set:', err);
+      presentToast({
+        message: 'Failed to download icon set',
+        duration: 3000,
+        color: 'danger',
+      });
     }
-  }, [selectedIconSet]);
+  }, [selectedIconSet, presentToast]);
 
   // Like/unlike toggle handler - called from grid with the specific icon set
   const handleToggleLike = useCallback(
@@ -920,13 +931,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           isRevoked={selectedIconSet.revoked}
         />
       )}
-
-      {/* Download Modal */}
-      <IconSetDownloadModal
-        isOpen={showDownloadModal}
-        onDismiss={() => setShowDownloadModal(false)}
-        iconSet={selectedIconSet}
-      />
 
       {/* Checking usage spinner overlay */}
       {checkingUsage && (

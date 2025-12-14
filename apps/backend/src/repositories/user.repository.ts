@@ -327,6 +327,69 @@ export class UserRepository extends BaseRepository<User> {
     `;
     return result?.exists ?? false;
   }
+
+  /**
+   * Update user profile (username and/or bio)
+   */
+  async updateProfile(
+    userId: string,
+    profile: { username?: string; bio?: string | null }
+  ): Promise<void> {
+    await this.sqlClient`
+      SELECT fn_update_user_profile(
+        ${userId}::uuid,
+        ${profile.username ?? null},
+        ${profile.bio ?? null}
+      )
+    `;
+
+    // Emit event for SSE
+    this.emit('user:profile-updated', { userId, ...profile });
+  }
+
+  /**
+   * Update user avatar URL
+   */
+  async updateAvatarUrl(userId: string, avatarUrl: string | null): Promise<void> {
+    await this.sqlClient`
+      SELECT fn_update_user_avatar(${userId}::uuid, ${avatarUrl})
+    `;
+
+    // Emit event for SSE
+    this.emit('user:avatar-updated', { userId, avatarUrl });
+  }
+
+  /**
+   * Get public profile info for a username
+   */
+  async getPublicProfile(username: string): Promise<{
+    username: string;
+    displayName: string | null;
+    bio: string | null;
+    avatar: string | null;
+  } | null> {
+    const [result] = await this.sqlClient<[{
+      username: string;
+      display_name: string | null;
+      bio: string | null;
+      avatar_url: string | null;
+    } | undefined]>`
+      SELECT username, display_name, bio, avatar_url
+      FROM users
+      WHERE LOWER(username) = LOWER(${username})
+    `;
+
+    if (!result) {
+      return null;
+    }
+
+    return {
+      username: result.username,
+      displayName: result.display_name,
+      bio: result.bio,
+      avatar: result.avatar_url,
+    };
+  }
 }
 
 // Export singleton instance for backend use (deprecated - use factory function instead)

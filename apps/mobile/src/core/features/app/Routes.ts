@@ -37,5 +37,7 @@ export const ROUTES = {
   // User Pages
   USER: '/user',
   USER_ACCOUNT: '/user/account',
+  USER_BILLING: '/user/billing',
+  USER_PROFILE: '/user/profile',
   USER_SETTINGS: '/user/settings',
 };

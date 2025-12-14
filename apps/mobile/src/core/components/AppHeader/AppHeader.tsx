@@ -17,6 +17,8 @@ import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
 import './AppHeader.scss';
 
+const HAMBURGER_MENU_TRIGGER_ID = 'hamburger-menu-trigger';
+
 interface AppHeaderProps {
   additionalToolbar?: ReactNode;
   onSearch?: (query: string) => void;
@@ -26,6 +28,8 @@ interface AppHeaderProps {
   featureName?: string;
   /** Context name to show below title (e.g., budget name, icon set name, theme name) */
   contextName?: string;
+  /** Extra buttons to render in the header toolbar */
+  extraButtons?: ReactNode;
 }
 
 const AppHeader: React.FC<AppHeaderProps> = ({
@@ -35,11 +39,12 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   filteredCount = 0,
   featureName,
   contextName,
+  extraButtons,
 }) => {
   const { user } = useAuth();
   const history = useHistory();
   const [showSearch, setShowSearch] = useState(false);
-  const [showPopover, setShowPopover] = useState<any>(null);
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,8 +96,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // Close popover on window resize
   useEffect(() => {
     const handleResize = () => {
-      if (showPopover) {
-        setShowPopover(null);
+      if (isPopoverOpen) {
+        setIsPopoverOpen(false);
       }
     };
 
@@ -100,15 +105,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     return () => {
       window.removeEventListener('resize', handleResize);
     };
-  }, [showPopover]);
+  }, [isPopoverOpen]);
 
   const goToHome = () => {
     history.push(ROUTES.HOME);
   };
 
-  const handleMenuToggle = (e: React.MouseEvent) => {
-    // Always show popover using native event for proper positioning
-    setShowPopover(e.nativeEvent);
+  const handleMenuToggle = () => {
+    setIsPopoverOpen(true);
   };
 
   return (
@@ -151,6 +155,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           <div className="right-buttons">
+            {extraButtons}
             {onSearch && (
               <div>
                 {filteredCount > 0 && (
@@ -171,6 +176,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             <ThemeToggle />
             {user && (
               <IonButton
+                id={HAMBURGER_MENU_TRIGGER_ID}
                 onClick={handleMenuToggle}
                 aria-label="Menu"
                 title="Menu"
@@ -183,16 +189,16 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
         {/* Popover menu */}
         <IonPopover
-          isOpen={!!showPopover}
-          event={showPopover}
-          onDidDismiss={() => setShowPopover(null)}
+          trigger={HAMBURGER_MENU_TRIGGER_ID}
+          isOpen={isPopoverOpen}
+          onDidDismiss={() => setIsPopoverOpen(false)}
           showBackdrop={true}
           dismissOnSelect={true}
           keepContentsMounted={true}
           side="bottom"
           alignment="end"
         >
-          <HamburgerMenu onDismiss={() => setShowPopover(null)} />
+          <HamburgerMenu onDismiss={() => setIsPopoverOpen(false)} />
         </IonPopover>
       </IonToolbar>
       {showSearch && (

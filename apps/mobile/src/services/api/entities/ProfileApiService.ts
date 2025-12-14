@@ -11,6 +11,9 @@ import type { IconSetListItem, ThemeListItem } from '@my-eb-app/shared/schemas/b
 
 interface ProfileResponse {
   username: string;
+  displayName: string | null;
+  bio: string | null;
+  avatar: string | null;
   iconSets: Array<IconSetListItem & { isLiked?: boolean; dlCnt?: number }>;
   themes: Array<ThemeListItem & { creatorUn?: string; isLiked?: boolean }>;
 }

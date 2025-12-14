@@ -260,6 +260,98 @@ export class ApiUserRepository implements UserRepository {
     }
   }
 
+  // ============= PROFILE METHODS =============
+
+  /**
+   * Get the current user's profile for editing
+   */
+  async getMyProfile(): Promise<{
+    username: string | null;
+    bio: string | null;
+    avatar: string | null;
+    displayName: string | null;
+  }> {
+    return this.request('GET', '/api/users/profile/me');
+  }
+
+  /**
+   * Update the user's profile (username and/or bio)
+   */
+  async updateMyProfile(profile: { un?: string; bio?: string | null }): Promise<{ success: boolean; error?: string; code?: string }> {
+    try {
+      await this.request('PUT', '/api/users/profile/me', profile);
+      return { success: true };
+    } catch (error) {
+      let errorMessage = error instanceof Error ? error.message : 'Failed to save profile';
+      errorMessage = errorMessage.replace(/^API error: \d+ - /, '');
+
+      // Parse error codes
+      if (errorMessage.includes('USERNAME_TAKEN') || errorMessage.includes('already taken')) {
+        return { success: false, error: 'Username is already taken', code: 'USERNAME_TAKEN' };
+      }
+      if (errorMessage.includes('USERNAME_INAPPROPRIATE') || errorMessage.includes('inappropriate')) {
+        return { success: false, error: 'Username contains inappropriate content', code: 'USERNAME_INAPPROPRIATE' };
+      }
+      if (errorMessage.includes('BIO_INAPPROPRIATE')) {
+        return { success: false, error: 'Bio contains inappropriate content', code: 'BIO_INAPPROPRIATE' };
+      }
+      if (errorMessage.includes('PROFILE_MONTHLY_LIMIT_EXCEEDED')) {
+        return { success: false, error: 'Monthly profile update limit reached. Please try again next month.', code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED' };
+      }
+
+      return { success: false, error: errorMessage };
+    }
+  }
+
+  /**
+   * Upload a new avatar image
+   */
+  async uploadAvatar(imageBlob: Blob): Promise<{ success: boolean; avatarUrl?: string; error?: string; code?: string }> {
+    try {
+      const url = buildApiUrl('/api/users/avatar');
+      const formData = new FormData();
+      formData.append('avatar', imageBlob, 'avatar.webp');
+
+      const correlationId = generateCorrelationId();
+
+      const response = await fetchWithAuth(url, {
+        method: 'POST',
+        body: formData,
+        correlationId,
+        // Don't set Content-Type - browser will set it with boundary for FormData
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        const errorMessage = errorData.error || 'Failed to upload avatar';
+        return {
+          success: false,
+          error: errorMessage,
+          code: errorData.code,
+        };
+      }
+
+      const result = await response.json();
+      return { success: true, avatarUrl: result.avatarUrl };
+    } catch (error) {
+      console.error('Failed to upload avatar:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to upload avatar' };
+    }
+  }
+
+  /**
+   * Delete the user's avatar
+   */
+  async deleteAvatar(): Promise<{ success: boolean; error?: string }> {
+    try {
+      await this.request('DELETE', '/api/users/avatar');
+      return { success: true };
+    } catch (error) {
+      console.error('Failed to delete avatar:', error);
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to delete avatar' };
+    }
+  }
+
   // ============= REPOSITORY INTERFACE METHODS =============
 
   generateId(): string {

@@ -512,6 +512,14 @@ generationRoutes.post(
         );
       }
 
+      // Check if icon set is published or revoked (can't generate icons for published/revoked sets)
+      if (iconSet.pub || iconSet.revoked) {
+        return c.json({
+          error: 'Icon set is published and cannot be modified',
+          code: 'ICON_SET_PUBLISHED',
+        }, 403);
+      }
+
       // Check monthly budget
       const budgetCheck = await checkBudget(pgUser.id, ICON_COST_CENTS);
       if (!budgetCheck.allowed) {

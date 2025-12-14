@@ -7,6 +7,8 @@ export interface ButtonCellRendererProps extends ICellRendererParams {
   buttonText?: string;
   /** Ionicons icon name */
   icon?: string;
+  /** Function to dynamically determine icon based on row data */
+  iconFunction?: (data: unknown) => string;
   /** Custom SVG source path (e.g., '/ai-wand.svg') */
   iconSrc?: string;
   ariaLabel?: string;
@@ -18,7 +20,10 @@ export interface ButtonCellRendererProps extends ICellRendererParams {
 }
 
 const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
-  const { data, node, buttonText, icon, iconSrc, ariaLabel, onClick, isLoading, isDisabled, isRowSelected, selectedRowKey } = props;
+  const { data, node, buttonText, icon, iconFunction, iconSrc, ariaLabel, onClick, isLoading, isDisabled, isRowSelected, selectedRowKey } = props;
+
+  // Determine the icon to use - dynamic function takes precedence
+  const resolvedIcon = iconFunction ? iconFunction(data) : icon;
 
   // Check if row is selected for color adjustment
   // Priority: selectedRowKey (direct comparison) > isRowSelected callback > ag-grid's selection
@@ -81,7 +86,7 @@ const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
   }
 
   // Return an IonButton with an icon if icon or iconSrc is provided, otherwise a regular button
-  if (icon || iconSrc) {
+  if (resolvedIcon || iconSrc) {
     return (
       <div style={containerStyle}>
         <IonButton
@@ -95,7 +100,7 @@ const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
         >
           <IonIcon
             slot="icon-only"
-            icon={icon}
+            icon={resolvedIcon}
             src={iconSrc}
             style={{ fontSize: '1.4rem' }}
           />

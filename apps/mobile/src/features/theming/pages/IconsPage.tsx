@@ -574,7 +574,7 @@ const IconsPage: React.FC = () => {
             selectedCount={selectedKeys.size}
             generatingBatch={generatingBatch}
             quality={imagenQuality}
-            readOnly={!!iconSet?.revoked || !isMine}
+            readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
             onQualityChange={handleQualityChange}
             onAdd={handleAdd}
             onEdit={handleEdit}
@@ -605,7 +605,7 @@ const IconsPage: React.FC = () => {
                 selectedIcon={selectedIcon}
                 selectedKeys={selectedKeys}
                 generatingKeys={generatingKeys}
-                readOnly={!!iconSet?.revoked || !isMine}
+                readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
                 onRowClick={handleRowClick}
                 onRowDoubleClick={handleRowDoubleClick}
                 onToggleSelect={handleToggleSelect}
@@ -634,7 +634,7 @@ const IconsPage: React.FC = () => {
         iconSetId={iconSetId}
         iconStyle={iconSet?.icnStyle || ''}
         icon={editingIcon}
-        readOnly={!!iconSet?.revoked || !isMine}
+        readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
         onClose={handleDialogClose}
         onSave={handleSaveIcon}
         onQualityChange={handleQualityChange}

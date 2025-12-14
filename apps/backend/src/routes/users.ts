@@ -3,7 +3,7 @@ import { authMiddleware } from '../middleware/auth';
 import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { SettingsSchema, UpdateUserSchema, UsernameSchema } from '@my-eb-app/shared/schemas';
+import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema } from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 
@@ -274,6 +274,289 @@ usersApp.put('/profile', async (c) => {
   } catch (error) {
     console.error('Error updating user profile:', error);
     return c.json({ error: 'Failed to update profile' }, 500);
+  }
+});
+
+// GET /api/users/profile/me - Get current user's profile for editing
+usersApp.get('/profile/me', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    // Return profile fields for editing
+    // Note: pgUser uses abbreviated field names from shared schema
+    return c.json({
+      username: pgUser.un || null,
+      bio: pgUser.bio || null,
+      avatar: pgUser.avatar || null,
+      displayName: pgUser.nm || null,
+    });
+  } catch (error) {
+    console.error('Error fetching user profile:', error);
+    return c.json({ error: 'Failed to fetch profile' }, 500);
+  }
+});
+
+// PUT /api/users/profile/me - Update user profile (username, bio) with moderation
+const PROFILE_MODERATION_MONTHLY_LIMIT = 100;
+
+usersApp.put('/profile/me', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+  const correlationId = c.req.header('X-Correlation-ID');
+
+  try {
+    const body = await c.req.json();
+
+    // Validate input
+    const validation = UpdateProfileSchema.safeParse(body);
+    if (!validation.success) {
+      return c.json({
+        error: 'Invalid profile data',
+        details: validation.error.issues,
+      }, 400);
+    }
+
+    const { un: username, bio } = validation.data;
+
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    const moderationProvider = getContentModerationProvider();
+    const aiUsageRepo = createAIUsageRepository();
+
+    // Check monthly moderation limit
+    const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
+      pgUser.id,
+      'users.profile.moderation',
+    );
+
+    if (monthlyCount >= PROFILE_MODERATION_MONTHLY_LIMIT) {
+      return c.json({
+        error: 'Monthly profile update limit reached. Please try again next month.',
+        code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED',
+      }, 429);
+    }
+
+    // Moderate username if provided and changed
+    if (username && username !== pgUser.un) {
+      // Validate username format
+      const usernameValidation = UsernameSchema.safeParse(username);
+      if (!usernameValidation.success) {
+        return c.json({
+          error: usernameValidation.error.issues[0]?.message || 'Invalid username format',
+          code: 'USERNAME_INVALID',
+        }, 400);
+      }
+
+      const usernameModeration = await moderationProvider.moderateText(username);
+
+      // Log usage
+      if (usernameModeration.usage) {
+        await aiUsageRepo.recordUsage({
+          userId: pgUser.id,
+          endpoint: 'users.profile.moderation',
+          model: usernameModeration.usage.api,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          responseTimeMs: usernameModeration.usage.responseTimeMs,
+          promptCostCents: 0,
+          completionCostCents: 0,
+          totalCostCents: usernameModeration.usage.costCents,
+          correlationId,
+          free: true,
+          metadata: { field: 'username', value: username, approved: usernameModeration.approved },
+        });
+      }
+
+      if (!usernameModeration.approved) {
+        return c.json({
+          error: 'Username contains inappropriate content',
+          code: 'USERNAME_INAPPROPRIATE',
+        }, 400);
+      }
+
+      // Check availability
+      const available = await userRepository.isUsernameAvailable(username, pgUser.id);
+      if (!available) {
+        return c.json({
+          error: 'Username is already taken',
+          code: 'USERNAME_TAKEN',
+        }, 409);
+      }
+    }
+
+    // Moderate bio if provided and changed
+    if (bio && bio !== pgUser.bio) {
+      const bioModeration = await moderationProvider.moderateText(bio);
+
+      // Log usage
+      if (bioModeration.usage) {
+        await aiUsageRepo.recordUsage({
+          userId: pgUser.id,
+          endpoint: 'users.profile.moderation',
+          model: bioModeration.usage.api,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          responseTimeMs: bioModeration.usage.responseTimeMs,
+          promptCostCents: 0,
+          completionCostCents: 0,
+          totalCostCents: bioModeration.usage.costCents,
+          correlationId,
+          free: true,
+          metadata: { field: 'bio', approved: bioModeration.approved },
+        });
+      }
+
+      if (!bioModeration.approved) {
+        return c.json({
+          error: 'Bio contains inappropriate content',
+          code: 'BIO_INAPPROPRIATE',
+        }, 400);
+      }
+    }
+
+    // Update profile
+    await userRepository.updateProfile(pgUser.id, {
+      username: username || undefined,
+      bio: bio !== undefined ? bio : undefined,
+    });
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error updating profile:', error);
+    return c.json({ error: 'Failed to update profile' }, 500);
+  }
+});
+
+// POST /api/users/avatar - Upload avatar with moderation
+usersApp.post('/avatar', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+  const correlationId = c.req.header('X-Correlation-ID');
+
+  try {
+    const formData = await c.req.formData();
+    const file = formData.get('avatar') as File | null;
+
+    if (!file) {
+      return c.json({ error: 'No avatar file provided' }, 400);
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      return c.json({ error: 'Avatar must be less than 5MB' }, 400);
+    }
+
+    // Validate file type
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!validTypes.includes(file.type)) {
+      return c.json({ error: 'Avatar must be JPEG, PNG, WebP, or GIF' }, 400);
+    }
+
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    // Convert to buffer and base64 for moderation
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const base64 = buffer.toString('base64');
+
+    // Moderate image
+    const moderationProvider = getContentModerationProvider();
+    const moderation = await moderationProvider.moderateImage(base64);
+
+    // Log usage
+    if (moderation.usage) {
+      const aiUsageRepo = createAIUsageRepository();
+      await aiUsageRepo.recordUsage({
+        userId: pgUser.id,
+        endpoint: 'users.avatar.moderation',
+        model: 'vision-api',
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: moderation.usage.responseTimeMs,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: moderation.usage.costCents,
+        correlationId,
+        free: true,
+        metadata: { approved: moderation.approved, categories: moderation.categories },
+      });
+    }
+
+    if (!moderation.approved) {
+      return c.json({
+        error: 'Avatar image violates content guidelines',
+        code: 'AVATAR_INAPPROPRIATE',
+        reason: moderation.rejectionReason,
+      }, 400);
+    }
+
+    // Process image: resize to 256x256, convert to WebP
+    const { processAvatarImage, uploadAvatarToStorage } = await import('../lib/avatar-storage');
+    const processedImage = await processAvatarImage(buffer);
+    const avatarUrl = await uploadAvatarToStorage(pgUser.id, processedImage);
+
+    // Update user record
+    await userRepository.updateAvatarUrl(pgUser.id, avatarUrl);
+
+    return c.json({ success: true, avatarUrl });
+  } catch (error) {
+    console.error('Error uploading avatar:', error);
+    return c.json({ error: 'Failed to upload avatar' }, 500);
+  }
+});
+
+// DELETE /api/users/avatar - Remove custom avatar
+usersApp.delete('/avatar', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    // Delete from Cloud Storage
+    const { deleteAvatarFromStorage } = await import('../lib/avatar-storage');
+    await deleteAvatarFromStorage(pgUser.id);
+
+    // Clear avatar URL in database
+    await userRepository.updateAvatarUrl(pgUser.id, null);
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting avatar:', error);
+    return c.json({ error: 'Failed to delete avatar' }, 500);
   }
 });
 

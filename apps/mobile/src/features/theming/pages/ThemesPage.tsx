@@ -40,7 +40,6 @@ import ThemesToolbar from '../components/ThemesToolbar';
 import ThemesGrid from '../components/ThemesGrid';
 import ThemeMethodSelector, { type ThemeCreationMethod } from '../components/ThemeMethodSelector';
 import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
-import { ThemeBackupModal } from '../components/ThemeBackupModal';
 import { ThemeRestoreModal } from '../components/ThemeRestoreModal';
 import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
 import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
@@ -86,8 +85,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   // Method selector state
   const [showMethodSelector, setShowMethodSelector] = useState(false);
 
-  // Backup/restore modal state
-  const [showBackupModal, setShowBackupModal] = useState(false);
+  // Restore modal state
   const [showRestoreModal, setShowRestoreModal] = useState(false);
 
   // Usage warning modal state
@@ -420,11 +418,26 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   }, [fetchThemes]);
 
   // Backup/restore handlers
-  const handleBackup = useCallback(() => {
-    if (selectedTheme) {
-      setShowBackupModal(true);
+  const handleBackup = useCallback(async () => {
+    if (!selectedTheme) return;
+    try {
+      const response = await themeApi.get(selectedTheme.id);
+      const backupService = new ThemeBackupRestoreService();
+      await backupService.createBackup(response.theme);
+      presentToast({
+        message: `Theme "${selectedTheme.nm}" downloaded`,
+        duration: 2000,
+        color: 'success',
+      });
+    } catch (err) {
+      console.error('Error downloading theme:', err);
+      presentToast({
+        message: 'Failed to download theme',
+        duration: 3000,
+        color: 'danger',
+      });
     }
-  }, [selectedTheme]);
+  }, [selectedTheme, themeApi, presentToast]);
 
   const handleRestore = useCallback(() => {
     setShowRestoreModal(true);
@@ -1011,13 +1024,6 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           theme={selectedTheme}
         />
       )}
-
-      {/* Backup Modal */}
-      <ThemeBackupModal
-        isOpen={showBackupModal}
-        onDismiss={() => setShowBackupModal(false)}
-        theme={selectedTheme}
-      />
 
       {/* Restore Modal */}
       <ThemeRestoreModal

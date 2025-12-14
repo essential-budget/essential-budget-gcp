@@ -60,16 +60,16 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   const isRevoked = selectedTheme?.revoked ?? false;
   return (
     <IonToolbar>
-      {segment === 'my' && (
-        <IonButtons slot="start">
-          <IonButton
-            onClick={onBackup}
-            disabled={!selectedTheme}
-            title="Backup Theme"
-            aria-label="Backup Theme"
-          >
-            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-          </IonButton>
+      <IonButtons slot="start">
+        <IonButton
+          onClick={onBackup}
+          disabled={!selectedTheme}
+          title="Download Theme"
+          aria-label="Download Theme"
+        >
+          <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+        </IonButton>
+        {segment === 'my' && (
           <IonButton
             onClick={onRestore}
             title="Restore Theme"
@@ -77,8 +77,8 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
           >
             <IonIcon slot="icon-only" icon={cloudUploadOutline} />
           </IonButton>
-        </IonButtons>
-      )}
+        )}
+      </IonButtons>
       {segment === 'community' && (
         <IonButtons slot="start">
           {onToggleBookmarkFilter && (

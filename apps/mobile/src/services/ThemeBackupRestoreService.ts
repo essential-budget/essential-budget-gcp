@@ -34,6 +34,7 @@ export class ThemeBackupRestoreService {
         ai: theme.ai,
         pub: false, // Always set to false on export - user must re-publish
         likeCnt: 0, // Reset like count on export
+        dlCnt: 0, // Reset download count on export
         ver: theme.ver,
       },
     };

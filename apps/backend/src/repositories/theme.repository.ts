@@ -22,6 +22,7 @@ interface ThemeRow {
   is_public: boolean;
   is_revoked: boolean;
   like_count: number;
+  download_count: number;
   version: number;
   data_updated_at: Date;
   created_at: Date;
@@ -59,6 +60,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ai: row.is_ai_generated,
       pub: row.is_public,
       likeCnt: row.like_count,
+      dlCnt: row.download_count,
       ver: row.version,
       ...(creatorUsername && { creatorUn: creatorUsername }),
       crt: row.created_at.toISOString(),
@@ -77,6 +79,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ai: row.is_ai_generated,
       pub: row.is_public,
       likeCnt: row.like_count,
+      dlCnt: row.download_count,
       ver: row.version,
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
@@ -118,7 +121,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       SELECT
         id, user_id, name, description, style_preset,
         theme_data, is_ai_generated, is_public, is_revoked,
-        like_count, version, data_updated_at, created_at, updated_at
+        like_count, download_count, version, data_updated_at, created_at, updated_at
       FROM user_themes
       WHERE user_id = ${userId}
       ORDER BY updated_at DESC
@@ -148,8 +151,8 @@ export class ThemeRepository extends BaseRepository<Theme> {
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
         t.id, t.user_id, t.name, t.description, t.style_preset,
-        t.theme_data, t.is_ai_generated, t.is_public,
-        t.like_count, t.version, t.data_updated_at, t.created_at, t.updated_at
+        t.theme_data, t.is_ai_generated, t.is_public, t.is_revoked,
+        t.like_count, t.download_count, t.version, t.data_updated_at, t.created_at, t.updated_at
       FROM user_themes t
       WHERE t.id = ${themeId}
     `;
@@ -172,8 +175,8 @@ export class ThemeRepository extends BaseRepository<Theme> {
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
         t.id, t.user_id, t.name, t.description, t.style_preset,
-        t.theme_data, t.is_ai_generated, t.is_public,
-        t.like_count, t.version, t.data_updated_at, t.created_at, t.updated_at
+        t.theme_data, t.is_ai_generated, t.is_public, t.is_revoked,
+        t.like_count, t.download_count, t.version, t.data_updated_at, t.created_at, t.updated_at
       FROM user_themes t
       WHERE t.id = ${themeId}
         AND fn_user_can_view_theme(${userId}::uuid, ${themeId}::uuid)
@@ -368,6 +371,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       creator_id: string;
       creator_username: string | null;
       like_count: number;
+      download_count: number;
       created_at: Date;
     }>>`
       SELECT * FROM fn_search_public_themes(
@@ -409,6 +413,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ai: true, // Public themes are AI-generated
       pub: true,
       likeCnt: row.like_count,
+      dlCnt: row.download_count,
       creatorUn: row.creator_username,
       ver: 1,
       upd: row.created_at.toISOString(),
@@ -537,6 +542,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       is_public: boolean;
       is_revoked: boolean;
       like_count: number;
+      download_count: number;
       version: number;
       updated_at: Date;
       creator_username: string | null;
@@ -550,6 +556,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
         t.is_public,
         t.is_revoked,
         t.like_count,
+        t.download_count,
         t.version,
         t.updated_at,
         u.username as creator_username,
@@ -571,6 +578,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ai: row.is_ai_generated,
       pub: row.is_public,
       likeCnt: row.like_count,
+      dlCnt: row.download_count,
       ver: row.version,
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
@@ -653,6 +661,24 @@ export class ThemeRepository extends BaseRepository<Theme> {
    */
   async unbookmark(themeId: string, userId: string): Promise<void> {
     return this.unbookmarkTheme(userId, themeId);
+  }
+
+  // ============================================================================
+  // DOWNLOAD COUNT METHODS
+  // ============================================================================
+
+  /**
+   * Increment download count for a theme
+   * Called when a user copies/applies a public theme
+   */
+  async incrementDownloadCount(themeId: string): Promise<number> {
+    const [result] = await this.sqlClient<[{ download_count: number }]>`
+      UPDATE user_themes
+      SET download_count = download_count + 1
+      WHERE id = ${themeId}
+      RETURNING download_count
+    `;
+    return result?.download_count ?? 0;
   }
 }
 

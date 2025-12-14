@@ -1103,7 +1103,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   // ============================================================================
 
   /**
-   * Find published icon sets where the given username contributed icons
+   * Find published icon sets created by the given username
    * Used for public profile pages
    */
   async findPublishedByCreatorUsername(
@@ -1127,7 +1127,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       creator_username: string | null;
       is_liked: boolean;
     }>>`
-      SELECT DISTINCT ON (s.id)
+      SELECT
         s.id,
         s.name,
         s.description,
@@ -1141,18 +1141,16 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         s.created_at,
         s.updated_at,
         (SELECT COUNT(*) FROM icon_set_items i WHERE i.icon_set_id = s.id)::text as icon_count,
-        set_creator.username as creator_username,
+        u.username as creator_username,
         EXISTS(
           SELECT 1 FROM icon_set_likes l
           WHERE l.icon_set_id = s.id AND l.user_id = ${requestingUserId}
         ) as is_liked
       FROM icon_sets s
-      JOIN users set_creator ON set_creator.id = s.creator_id
-      JOIN icon_set_items i ON i.icon_set_id = s.id
-      JOIN users icon_creator ON icon_creator.id = i.creator_user_id
+      JOIN users u ON u.id = s.creator_id
       WHERE s.is_public = TRUE
-        AND LOWER(icon_creator.username) = LOWER(${username})
-      ORDER BY s.id, s.like_count DESC
+        AND LOWER(u.username) = LOWER(${username})
+      ORDER BY s.like_count DESC, s.updated_at DESC
     `;
 
     return result.map(row => this.transformToListItem(
