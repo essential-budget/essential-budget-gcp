@@ -411,7 +411,7 @@ usersApp.get('/username/check/:username', async (c) => {
 });
 
 // PUT /api/users/username - Set or update username
-// Rate limited: 5/min at Cloud Armor, 50/month per user at backend
+// Rate limited: 5/min at Cloud Armor (PUT only), 50/month per user at backend
 const USERNAME_MODERATION_MONTHLY_LIMIT = 50;
 
 usersApp.put('/username', async (c) => {

@@ -6,16 +6,15 @@
  */
 
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import { buildApiUrl } from '@/config/api';
 
 export class IconSetDownloadService {
-  private static baseUrl = '/api/icon-sets';
-
   /**
    * Download icon set as ZIP via API
    * Triggers browser download of the ZIP file
    */
   async download(iconSetId: string): Promise<void> {
-    const response = await fetchWithAuth(`${IconSetDownloadService.baseUrl}/${iconSetId}/download`);
+    const response = await fetchWithAuth(buildApiUrl(`/api/icon-sets/${iconSetId}/download`));
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Download failed' }));
