@@ -106,7 +106,21 @@ ion-button {
   .mobile-only {
     display: initial !important;
   }
+}
 
+// Phone portrait - smaller title font
+@media (max-width: 480px) {
+  .app-title {
+    font-size: 1rem;
+    &.budget-selected {
+      font-size: 0.875rem;
+    }
+  }
+
+  .budget-name .budget-chip {
+    font-size: 0.8rem;
+    max-width: 150px;
+  }
 }
 
 // Center section - now just a spacer

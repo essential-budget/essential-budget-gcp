@@ -27,12 +27,17 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { useSearch } from '@/core/hooks/useSearch';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
-import { dataSyncSSE, type DataChangeEvent } from '@/services/DataSyncSSEService';
+import {
+  dataSyncSSE,
+  type DataChangeEvent,
+} from '@/services/DataSyncSSEService';
 import { IconSetEditModal } from '../components/IconSetEditModal';
 import { IconSetDownloadModal } from '../components/IconSetDownloadModal';
 import IconSetsToolbar from '../components/IconSetsToolbar';
 import IconSetsGrid from '../components/IconSetsGrid';
-import UsageWarningModal, { type UsageData } from '@/core/components/UsageWarningModal';
+import UsageWarningModal, {
+  type UsageData,
+} from '@/core/components/UsageWarningModal';
 import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
 import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
 import { IconSetDownloadService } from '@/services/IconSetDownloadService';
@@ -48,7 +53,9 @@ interface IconSetsPageProps {
   initialSegment?: IconSetSegment;
 }
 
-const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) => {
+const IconSetsPage: React.FC<IconSetsPageProps> = ({
+  initialSegment = 'my',
+}) => {
   const { setConfig } = useAppHeaderConfig();
   const history = useHistory();
   const iconSetApi = IconSetApiService.getInstance();
@@ -63,7 +70,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedIconSet, setSelectedIconSet] = useState<IconSetListItem | null>(null);
+  const [selectedIconSet, setSelectedIconSet] =
+    useState<IconSetListItem | null>(null);
   const [editingIconSetId, setEditingIconSetId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
@@ -158,7 +166,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
       // Only handle icon-set events when on "my" tab (user's icon sets)
       if (segmentRef.current !== 'my') return;
 
-      const iconSetEvent = event as DataChangeEvent & { entityId: string; data: IconSetListItem | null };
+      const iconSetEvent = event as DataChangeEvent & {
+        entityId: string;
+        data: IconSetListItem | null;
+      };
 
       switch (event.operation) {
         case 'created':
@@ -167,7 +178,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
             setIconSets((prev) => {
               if (!prev) return [iconSetEvent.data!];
               // Check if already exists (optimistic update already added it)
-              if (prev.some((is) => is.id === iconSetEvent.entityId)) return prev;
+              if (prev.some((is) => is.id === iconSetEvent.entityId))
+                return prev;
               return [iconSetEvent.data!, ...prev];
             });
           }
@@ -176,10 +188,13 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
         case 'updated':
           // Update icon set in list
           if (iconSetEvent.data) {
-            setIconSets((prev) =>
-              prev?.map((iconSet) =>
-                iconSet.id === iconSetEvent.entityId ? iconSetEvent.data! : iconSet,
-              ) ?? null,
+            setIconSets(
+              (prev) =>
+                prev?.map((iconSet) =>
+                  iconSet.id === iconSetEvent.entityId
+                    ? iconSetEvent.data!
+                    : iconSet,
+                ) ?? null,
             );
             // Update selected icon set if it was updated
             if (selectedIconSetRef.current?.id === iconSetEvent.entityId) {
@@ -190,8 +205,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
 
         case 'deleted':
           // Remove icon set from list
-          setIconSets((prev) =>
-            prev?.filter((iconSet) => iconSet.id !== iconSetEvent.entityId) ?? null,
+          setIconSets(
+            (prev) =>
+              prev?.filter((iconSet) => iconSet.id !== iconSetEvent.entityId) ??
+              null,
           );
           // Clear selection if deleted icon set was selected
           if (selectedIconSetRef.current?.id === iconSetEvent.entityId) {
@@ -210,23 +227,31 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
   }, []);
 
   // Search functionality
-  const { searchQuery, handleSearch, itemsToDisplay, filteredCount } = useSearch({
-    items: iconSets || [],
-    searchFields: [{ field: 'nm' }, { field: 'desc' }],
-  });
+  const { searchQuery, handleSearch, itemsToDisplay, filteredCount } =
+    useSearch({
+      items: iconSets || [],
+      searchFields: [{ field: 'nm' }, { field: 'desc' }],
+    });
 
   // Handle segment change - update both state and URL
-  const handleSegmentChange = useCallback((newSegment: IconSetSegment) => {
-    setSegment(newSegment);
-    setLoading(true);
-    // Update URL to reflect the new segment
-    const newPath = newSegment === 'community' ? ROUTES.ICON_SETS_COMMUNITY : ROUTES.ICON_SETS;
-    history.replace(newPath);
-  }, [history]);
+  const handleSegmentChange = useCallback(
+    (newSegment: IconSetSegment) => {
+      setSegment(newSegment);
+      setLoading(true);
+      // Update URL to reflect the new segment
+      const newPath =
+        newSegment === 'community'
+          ? ROUTES.ICON_SETS_COMMUNITY
+          : ROUTES.ICON_SETS;
+      history.replace(newPath);
+    },
+    [history],
+  );
 
   // Configure AppHeader with search and selected icon set name
   useEffect(() => {
-    const featureName = segment === 'community' ? 'Community Icon Sets' : 'My Icon Sets';
+    const featureName =
+      segment === 'community' ? 'Community Icons' : 'My Icons';
     setConfig({
       featureName: selectedIconSet ? 'Icon Set' : featureName,
       onSearch: handleSearch,
@@ -234,7 +259,14 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
       filteredCount,
       contextName: selectedIconSet?.nm,
     });
-  }, [handleSearch, searchQuery, filteredCount, setConfig, selectedIconSet, segment]);
+  }, [
+    handleSearch,
+    searchQuery,
+    filteredCount,
+    setConfig,
+    selectedIconSet,
+    segment,
+  ]);
 
   // Clear config on unmount
   useEffect(() => {
@@ -271,71 +303,98 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
   }, []);
 
   // Handle save with optimistic update and rollback on error
-  const handleSave = useCallback(async (data: { nm: string; icnStyle: string; lineThk: 'thin' | 'medium' | 'thick' }) => {
-    const iconSetId = editingIconSetId;
-    const wasCreating = isCreating;
+  const handleSave = useCallback(
+    async (data: {
+      nm: string;
+      icnStyle: string;
+      lineThk: 'thin' | 'medium' | 'thick';
+    }) => {
+      const iconSetId = editingIconSetId;
+      const wasCreating = isCreating;
 
-    // Clear modal state
-    setEditingIconSetId(null);
-    setIsCreating(false);
+      // Clear modal state
+      setEditingIconSetId(null);
+      setIsCreating(false);
 
-    if (wasCreating || !iconSetId) {
-      // Creating new - make API call then navigate
-      try {
-        const result = await iconSetApi.create({
-          nm: data.nm,
-          icnStyle: data.icnStyle,
-          lineThk: data.lineThk,
-        });
-        history.push(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id));
-      } catch (error) {
-        console.error('Error creating icon set:', error);
-        presentToast({
-          message: 'Failed to create icon set',
-          duration: 3000,
-          color: 'danger',
-        });
+      if (wasCreating || !iconSetId) {
+        // Creating new - make API call then navigate
+        try {
+          const result = await iconSetApi.create({
+            nm: data.nm,
+            icnStyle: data.icnStyle,
+            lineThk: data.lineThk,
+          });
+          history.push(
+            ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id),
+          );
+        } catch (error) {
+          console.error('Error creating icon set:', error);
+          presentToast({
+            message: 'Failed to create icon set',
+            duration: 3000,
+            color: 'danger',
+          });
+        }
+      } else {
+        // Updating existing - optimistic update with rollback
+        const previousIconSets = iconSets;
+        const previousSelected = selectedIconSet;
+
+        // Optimistic update
+        setIconSets(
+          (prev) =>
+            prev?.map((iconSet) =>
+              iconSet.id === iconSetId
+                ? {
+                    ...iconSet,
+                    nm: data.nm,
+                    icnStyle: data.icnStyle,
+                    lineThk: data.lineThk,
+                  }
+                : iconSet,
+            ) ?? null,
+        );
+        setSelectedIconSet((prev) =>
+          prev?.id === iconSetId
+            ? {
+                ...prev,
+                nm: data.nm,
+                icnStyle: data.icnStyle,
+                lineThk: data.lineThk,
+              }
+            : prev,
+        );
+
+        try {
+          await iconSetApi.update(iconSetId, {
+            nm: data.nm,
+            icnStyle: data.icnStyle,
+            lineThk: data.lineThk,
+          });
+          // Success - SSE will confirm (no action needed here)
+        } catch (error) {
+          console.error('Error updating icon set:', error);
+          // Revert optimistic update
+          setIconSets(previousIconSets);
+          setSelectedIconSet(previousSelected);
+          presentToast({
+            message: 'Failed to update icon set',
+            duration: 3000,
+            color: 'danger',
+          });
+        }
       }
-    } else {
-      // Updating existing - optimistic update with rollback
-      const previousIconSets = iconSets;
-      const previousSelected = selectedIconSet;
-
-      // Optimistic update
-      setIconSets((prev) =>
-        prev?.map((iconSet) =>
-          iconSet.id === iconSetId
-            ? { ...iconSet, nm: data.nm, icnStyle: data.icnStyle, lineThk: data.lineThk }
-            : iconSet,
-        ) ?? null,
-      );
-      setSelectedIconSet((prev) =>
-        prev?.id === iconSetId
-          ? { ...prev, nm: data.nm, icnStyle: data.icnStyle, lineThk: data.lineThk }
-          : prev,
-      );
-
-      try {
-        await iconSetApi.update(iconSetId, {
-          nm: data.nm,
-          icnStyle: data.icnStyle,
-          lineThk: data.lineThk,
-        });
-        // Success - SSE will confirm (no action needed here)
-      } catch (error) {
-        console.error('Error updating icon set:', error);
-        // Revert optimistic update
-        setIconSets(previousIconSets);
-        setSelectedIconSet(previousSelected);
-        presentToast({
-          message: 'Failed to update icon set',
-          duration: 3000,
-          color: 'danger',
-        });
-      }
-    }
-  }, [editingIconSetId, isCreating, iconSets, selectedIconSet, iconSetApi, history, presentToast]);
-
+    },
+    [
+      editingIconSetId,
+      isCreating,
+      iconSets,
+      selectedIconSet,
+      iconSetApi,
+      history,
+      presentToast,
+    ],
+  );
 
   // Delete handler - check usage first
   const handleDelete = useCallback(async () => {
@@ -498,89 +557,102 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
   }, [selectedIconSet]);
 
   // Like/unlike toggle handler - called from grid with the specific icon set
-  const handleToggleLike = useCallback(async (iconSet: IconSetListItem) => {
-    const iconSetId = iconSet.id;
-    const currentLikeCount = iconSet.likeCnt ?? 0;
-    const isCurrentlyLiked = iconSet.isLiked ?? false;
+  const handleToggleLike = useCallback(
+    async (iconSet: IconSetListItem) => {
+      const iconSetId = iconSet.id;
+      const currentLikeCount = iconSet.likeCnt ?? 0;
+      const isCurrentlyLiked = iconSet.isLiked ?? false;
 
-    try {
-      if (isCurrentlyLiked) {
-        // Unlike
-        await iconSetApi.unlike(iconSetId);
-        const newLikeCount = Math.max(0, currentLikeCount - 1);
-        // Update like count and isLiked in the list
-        setIconSets((prev) =>
-          prev?.map((is) =>
-            is.id === iconSetId
-              ? { ...is, likeCnt: newLikeCount, isLiked: false }
-              : is,
-          ) ?? null,
-        );
-        // Update selected icon set if this was the selected one
-        setSelectedIconSet((prev) =>
-          prev && prev.id === iconSetId
-            ? { ...prev, likeCnt: newLikeCount, isLiked: false }
-            : prev,
-        );
-      } else {
-        // Like
-        await iconSetApi.like(iconSetId);
-        const newLikeCount = currentLikeCount + 1;
-        // Update like count and isLiked in the list
-        setIconSets((prev) =>
-          prev?.map((is) =>
-            is.id === iconSetId
-              ? { ...is, likeCnt: newLikeCount, isLiked: true }
-              : is,
-          ) ?? null,
-        );
-        // Update selected icon set if this was the selected one
-        setSelectedIconSet((prev) =>
-          prev && prev.id === iconSetId
-            ? { ...prev, likeCnt: newLikeCount, isLiked: true }
-            : prev,
-        );
+      try {
+        if (isCurrentlyLiked) {
+          // Unlike
+          await iconSetApi.unlike(iconSetId);
+          const newLikeCount = Math.max(0, currentLikeCount - 1);
+          // Update like count and isLiked in the list
+          setIconSets(
+            (prev) =>
+              prev?.map((is) =>
+                is.id === iconSetId
+                  ? { ...is, likeCnt: newLikeCount, isLiked: false }
+                  : is,
+              ) ?? null,
+          );
+          // Update selected icon set if this was the selected one
+          setSelectedIconSet((prev) =>
+            prev && prev.id === iconSetId
+              ? { ...prev, likeCnt: newLikeCount, isLiked: false }
+              : prev,
+          );
+        } else {
+          // Like
+          await iconSetApi.like(iconSetId);
+          const newLikeCount = currentLikeCount + 1;
+          // Update like count and isLiked in the list
+          setIconSets(
+            (prev) =>
+              prev?.map((is) =>
+                is.id === iconSetId
+                  ? { ...is, likeCnt: newLikeCount, isLiked: true }
+                  : is,
+              ) ?? null,
+          );
+          // Update selected icon set if this was the selected one
+          setSelectedIconSet((prev) =>
+            prev && prev.id === iconSetId
+              ? { ...prev, likeCnt: newLikeCount, isLiked: true }
+              : prev,
+          );
+        }
+      } catch (err) {
+        console.error('Error toggling like on icon set:', err);
+        presentToast({
+          message: isCurrentlyLiked
+            ? 'Failed to unlike icon set'
+            : 'Failed to like icon set',
+          duration: 2000,
+          color: 'danger',
+        });
       }
-    } catch (err) {
-      console.error('Error toggling like on icon set:', err);
-      presentToast({
-        message: isCurrentlyLiked ? 'Failed to unlike icon set' : 'Failed to like icon set',
-        duration: 2000,
-        color: 'danger',
-      });
-    }
-  }, [iconSetApi, presentToast]);
+    },
+    [iconSetApi, presentToast],
+  );
 
   // Bookmark toggle handler - called from grid with the specific icon set
-  const handleToggleBookmark = useCallback(async (iconSet: IconSetListItem) => {
-    const iconSetId = iconSet.id;
-    const isCurrentlyBookmarked = iconSet.isBookmarked ?? false;
+  const handleToggleBookmark = useCallback(
+    async (iconSet: IconSetListItem) => {
+      const iconSetId = iconSet.id;
+      const isCurrentlyBookmarked = iconSet.isBookmarked ?? false;
 
-    try {
-      const result = await iconSetApi.toggleBookmark(iconSetId);
-      // Update bookmark status in the list
-      setIconSets((prev) =>
-        prev?.map((is) =>
-          is.id === iconSetId
-            ? { ...is, isBookmarked: result.isBookmarked }
-            : is,
-        ) ?? null,
-      );
-      // Update selected icon set if this was the selected one
-      setSelectedIconSet((prev) =>
-        prev && prev.id === iconSetId
-          ? { ...prev, isBookmarked: result.isBookmarked }
-          : prev,
-      );
-    } catch (err) {
-      console.error('Error toggling bookmark on icon set:', err);
-      presentToast({
-        message: isCurrentlyBookmarked ? 'Failed to remove bookmark' : 'Failed to add bookmark',
-        duration: 2000,
-        color: 'danger',
-      });
-    }
-  }, [iconSetApi, presentToast]);
+      try {
+        const result = await iconSetApi.toggleBookmark(iconSetId);
+        // Update bookmark status in the list
+        setIconSets(
+          (prev) =>
+            prev?.map((is) =>
+              is.id === iconSetId
+                ? { ...is, isBookmarked: result.isBookmarked }
+                : is,
+            ) ?? null,
+        );
+        // Update selected icon set if this was the selected one
+        setSelectedIconSet((prev) =>
+          prev && prev.id === iconSetId
+            ? { ...prev, isBookmarked: result.isBookmarked }
+            : prev,
+        );
+      } catch (err) {
+        console.error('Error toggling bookmark on icon set:', err);
+        presentToast({
+          message: isCurrentlyBookmarked
+            ? 'Failed to remove bookmark'
+            : 'Failed to add bookmark',
+          duration: 2000,
+          color: 'danger',
+        });
+      }
+    },
+    [iconSetApi, presentToast],
+  );
 
   // Loading state
   if (loading && !iconSets) {
@@ -606,11 +678,19 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
         </IonContent>
         <IonFooter>
           <IonTabBar slot="bottom" selectedTab={segment}>
-            <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+            <IonTabButton
+              tab="my"
+              selected={segment === 'my'}
+              onClick={() => handleSegmentChange('my')}
+            >
               <IonIcon icon={personOutline} />
               <IonLabel>My Icon Sets</IonLabel>
             </IonTabButton>
-            <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+            <IonTabButton
+              tab="community"
+              selected={segment === 'community'}
+              onClick={() => handleSegmentChange('community')}
+            >
               <IonIcon icon={peopleOutline} />
               <IonLabel>Community</IonLabel>
             </IonTabButton>
@@ -636,13 +716,18 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
           onPublish={handlePublish}
           onDownload={handleDownload}
           onRevoke={handleRevoke}
-          onToggleBookmarkFilter={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
+          onToggleBookmarkFilter={() =>
+            setShowBookmarkedOnly(!showBookmarkedOnly)
+          }
         />
 
         {/* Grid or Empty State */}
         {loading ? (
           /* Loading state */
-          <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+          <div
+            className="ion-padding ion-text-center"
+            style={{ marginTop: '40px' }}
+          >
             <DelayedSpinner delay={300} />
           </div>
         ) : itemsToDisplay.length === 0 ? (
@@ -660,7 +745,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
             />
           )
         ) : (
-          <div className="grid-container" style={{ flex: 1, overflow: 'hidden' }}>
+          <div
+            className="grid-container"
+            style={{ flex: 1, overflow: 'hidden' }}
+          >
             <IconSetsGrid
               iconSets={itemsToDisplay}
               selectedIconSet={selectedIconSet}
@@ -677,11 +765,19 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
 
       <IonFooter>
         <IonTabBar slot="bottom" selectedTab={segment}>
-          <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
+          <IonTabButton
+            tab="my"
+            selected={segment === 'my'}
+            onClick={() => handleSegmentChange('my')}
+          >
             <IonIcon icon={personOutline} />
             <IonLabel>My Icon Sets</IonLabel>
           </IonTabButton>
-          <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
+          <IonTabButton
+            tab="community"
+            selected={segment === 'community'}
+            onClick={() => handleSegmentChange('community')}
+          >
             <IonIcon icon={peopleOutline} />
             <IonLabel>Community</IonLabel>
           </IonTabButton>
@@ -693,12 +789,18 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({ initialSegment = 'my' }) =>
         <IconSetEditModal
           isOpen={!!editingIconSetId}
           iconSetId={isCreating ? null : editingIconSetId}
-          initialData={!isCreating && selectedIconSet ? {
-            nm: selectedIconSet.nm,
-            icnStyle: selectedIconSet.icnStyle,
-            lineThk: selectedIconSet.lineThk,
-          } : undefined}
-          readOnly={!isCreating && (segment !== 'my' || !!selectedIconSet?.revoked)}
+          initialData={
+            !isCreating && selectedIconSet
+              ? {
+                  nm: selectedIconSet.nm,
+                  icnStyle: selectedIconSet.icnStyle,
+                  lineThk: selectedIconSet.lineThk,
+                }
+              : undefined
+          }
+          readOnly={
+            !isCreating && (segment !== 'my' || !!selectedIconSet?.revoked)
+          }
           onClose={handleModalClose}
           onSave={handleSave}
         />
