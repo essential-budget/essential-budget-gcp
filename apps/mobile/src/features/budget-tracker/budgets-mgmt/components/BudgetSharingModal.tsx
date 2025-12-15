@@ -16,7 +16,6 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import {
-  trashOutline,
   personAddOutline,
   checkmarkCircle,
   globeOutline,
@@ -546,10 +545,10 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
 
                         <IonButton
                           fill="clear"
-                          color="danger"
+                          color="primary"
                           onClick={() => handleRevokeShare(share)}
                         >
-                          <IonIcon slot="icon-only" icon={trashOutline} />
+                          <IonIcon slot="icon-only" className="lucide-icon" src="/assets/icons/trash.svg" />
                         </IonButton>
                       </div>
                     </IonItem>
@@ -615,7 +614,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
 
               <div className="public-status">
                 <div className="status-indicator public">
-                  <IonIcon icon={globeOutline} />
+                  <IonIcon icon={globeOutline} color="primary" />
                   <span>This budget is PUBLIC</span>
                 </div>
 

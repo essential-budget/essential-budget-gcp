@@ -186,6 +186,11 @@
         --padding-end: 8px;
         margin: 0;
         width: 40px;
+
+        ion-icon.lucide-icon {
+          transform: scale(1);
+          font-size: 20px;
+        }
       }
     }
   }
@@ -219,7 +224,6 @@
           padding: 8px 0;
 
           ion-icon {
-            color: var(--ion-color-warning);
             font-size: 24px;
           }
 
