@@ -8,7 +8,6 @@ import {
   IonSelectOption,
   IonButton,
   IonIcon,
-  IonLabel,
   IonNote,
   IonSpinner,
   IonToggle,
@@ -46,12 +45,13 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
+import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
 import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerModal';
 import LastOwnerWarningDialog from './LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from './MultiOwnerDeleteErrorDialog';
 import { useBudgetForm } from '../hooks/useBudgetForm';
-import './BudgetSharingModal.scss';
+import './BudgetEditModal.scss';
 
 interface BudgetEditModalProps {
   isOpen: boolean;
@@ -84,6 +84,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     data: ThemeData | null;
   } | null>(null);
   const themeApiRef = useRef(ThemeApiService.getInstance());
+  const iconSetApiRef = useRef(IconSetApiService.getInstance());
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [selectedThemeName, setSelectedThemeName] = useState<string | null>(
     null,
@@ -180,6 +181,35 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       hasStoredOriginalTheme.current = false;
     }
   }, [isOpen, customTheme.themeId, customTheme.themeData]);
+
+  // Load theme and icon set names when modal opens with existing budget
+  useEffect(() => {
+    if (!isOpen || !budget) return;
+
+    // Load theme name if budget has a theme
+    if (budget.thmId && !selectedThemeName) {
+      themeApiRef.current
+        .get(budget.thmId)
+        .then((response) => {
+          setSelectedThemeName(response.theme.nm);
+        })
+        .catch((err) => {
+          console.error('Failed to load theme name:', err);
+        });
+    }
+
+    // Load icon set name if budget has an icon set
+    if (budget.icnSetId && !selectedIconSetName) {
+      iconSetApiRef.current
+        .get(budget.icnSetId)
+        .then((response) => {
+          setSelectedIconSetName(response.iconSet.nm);
+        })
+        .catch((err) => {
+          console.error('Failed to load icon set name:', err);
+        });
+    }
+  }, [isOpen, budget, selectedThemeName, selectedIconSetName]);
 
   // Theme selection handler with live preview
   const handleSelectTheme = useCallback(
@@ -724,7 +754,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       saveDisabled={isSaving || !isFormValid}
       canDismiss={confirmDiscard}
     >
-      <IonContent>
+      <IonContent className="budget-edit-modal-content">
         <IonList inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
@@ -883,9 +913,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                   shares.length >= BUDGET_SHARING_LIMITS.MAX_SHARED_USERS && (
                     <div className="limit-reached-notice">
                       <IonNote color="warning">
-                        Sharing limit reached (
-                        {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} users maximum).
-                        To share with more people, make this budget public.
+                        You can share with up to{' '}
+                        {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} editors or
+                        owners. To allow unlimited viewers, make this budget
+                        public.
                       </IonNote>
                     </div>
                   )}
@@ -903,10 +934,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                       </IonNote>
                     </div>
                   ) : (
-                    <IonList lines="full">
+                    <div className="shares-list">
                       {/* Inline add row */}
                       {isAddingShare && (
-                        <IonItem className="share-item add-share-row">
+                        <div className="share-row add-share-row">
                           <IonInput
                             type="email"
                             placeholder="user@example.com"
@@ -922,7 +953,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                             disabled={isSavingShare}
                             className="add-share-email-input"
                           />
-                          <div className="share-actions" slot="end">
+                          <div className="share-actions">
                             <IonSelect
                               value={newShare.permission}
                               onIonChange={(e) =>
@@ -977,24 +1008,20 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                               </>
                             )}
                           </div>
-                        </IonItem>
+                        </div>
                       )}
 
                       {/* Error message for add row */}
                       {isAddingShare && shareTouched && shareError && (
-                        <IonItem className="add-share-error" lines="none">
+                        <div className="add-share-error">
                           <FormError message={shareError} />
-                        </IonItem>
+                        </div>
                       )}
 
                       {/* Existing shares */}
                       {shares.map((share) => (
-                        <IonItem
-                          button={false}
-                          key={share.id}
-                          className="share-item"
-                        >
-                          <IonLabel className="share-details">
+                        <div key={share.id} className="share-row">
+                          <div className="share-details">
                             <div className="share-user-info">
                               <h3>
                                 {share.user_name || share.shared_with_email}
@@ -1021,9 +1048,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                                 />
                               )}
                             </div>
-                          </IonLabel>
+                          </div>
 
-                          <div className="share-actions" slot="end">
+                          <div className="share-actions">
                             <IonSelect
                               value={share.permission}
                               onIonChange={(e) =>
@@ -1062,46 +1089,30 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                               </IonButton>
                             )}
                           </div>
-                        </IonItem>
+                        </div>
                       ))}
-                    </IonList>
+                    </div>
                   )}
                 </div>
               </div>
 
               {/* Sharing Visibility Toggle */}
               {budget?.perm === 'owner' && (
-                <div>
-                  <IonList lines="full">
-                    <IonItem>
-                      <IonLabel>
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0',
-                            marginRight: '16px',
-                          }}
-                        >
-                          <p style={{ marginRight: '8px' }}>
-                            Show Full Sharing Details
-                          </p>
-                          <InfoPopover
-                            content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
-                            triggerId="share-visibility-info"
-                            iconSize={20}
-                          />
-                        </div>
-                      </IonLabel>
-                      <IonToggle
-                        slot="end"
-                        checked={shareVisibility}
-                        onIonChange={(e) =>
-                          handleToggleShareVisibility(e.detail.checked)
-                        }
-                      />
-                    </IonItem>
-                  </IonList>
+                <div className="toggle-row share-visibility-row">
+                  <div className="toggle-label">
+                    <span>Show Full Sharing Details</span>
+                    <InfoPopover
+                      content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
+                      triggerId="share-visibility-info"
+                      iconSize={20}
+                    />
+                  </div>
+                  <IonToggle
+                    checked={shareVisibility}
+                    onIonChange={(e) =>
+                      handleToggleShareVisibility(e.detail.checked)
+                    }
+                  />
                 </div>
               )}
 
@@ -1126,42 +1137,43 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
                 {/* Toggle for owners */}
                 {budget?.perm === 'owner' && (
-                  <IonList lines="none">
-                    <IonItem button={false} className="public-toggle-row">
+                  <div className="public-access-rows">
+                    <div className="toggle-row public-toggle-row">
                       <IonIcon
+                        key={isPublic ? 'globe' : 'lock'}
                         icon={isPublic ? globeOutline : lockClosedOutline}
-                        slot="start"
                         color={isPublic ? 'primary' : 'medium'}
                       />
-                      <IonLabel>
+                      <span className="toggle-label">
                         {isPublic
                           ? 'Anyone with the link can view'
                           : 'Only shared users can access'}
-                      </IonLabel>
+                      </span>
                       <IonToggle
                         key={toggleKey}
-                        slot="end"
                         checked={isPublic}
                         onIonChange={(e) =>
                           handleTogglePublicAccess(e.detail.checked)
                         }
                       />
-                    </IonItem>
+                    </div>
                     {isPublic && (
-                      <IonItem button={true} className="public-link-row">
+                      <div className="toggle-row public-link-row">
                         <IonIcon
                           icon={copyOutline}
-                          slot="start"
                           color="primary"
                           onClick={handleCopyPublicLink}
                           className="copy-link-icon"
                         />
-                        <IonLabel className="public-link-text">
+                        <span
+                          className="public-link-text"
+                          onClick={handleCopyPublicLink}
+                        >
                           {`${window.location.origin}/budgets/${budget?.id}/public`}
-                        </IonLabel>
-                      </IonItem>
+                        </span>
+                      </div>
                     )}
-                  </IonList>
+                  </div>
                 )}
 
                 {/* Non-owner info when public */}
