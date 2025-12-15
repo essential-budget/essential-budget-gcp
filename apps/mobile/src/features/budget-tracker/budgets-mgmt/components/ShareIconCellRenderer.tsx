@@ -388,6 +388,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                 )}
               </>
             )}
+            {/* Bottom spacer */}
+            <div style={{ height: '12px' }} />
           </IonList>
         </IonContent>
       </IonPopover>
