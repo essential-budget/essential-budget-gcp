@@ -4,6 +4,10 @@ import {
   IonButtons,
   IonButton,
   IonIcon,
+  IonModal,
+  IonHeader,
+  IonTitle,
+  IonContent,
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
@@ -12,6 +16,7 @@ import {
   cloudDownloadOutline,
   add,
   peopleOutline,
+  close,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -24,6 +29,7 @@ import {
   BackupModal,
   RestoreModal,
 } from '@/features/budget-tracker/backup-restore/components';
+import { SubscriptionView } from '@/core/features/subscription';
 import type { BudgetCreationMethod } from './BudgetMethodSelector';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
@@ -43,7 +49,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onMethodSelected,
   onShowMethodSelector,
 }) => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, canAccessPremiumFeatures } = useApp();
   const { canEdit, canShare, canDelete } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
@@ -63,6 +69,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [showSharingModal, setShowSharingModal] = useState(false);
+  const [showSubscriptionPaywall, setShowSubscriptionPaywall] = useState(false);
   const modalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-open modal for first-time users
@@ -125,6 +132,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         message: 'Please select a budget to share',
         buttons: ['OK'],
       });
+      return;
+    }
+
+    // Budget sharing is a premium feature
+    if (!canAccessPremiumFeatures) {
+      setShowSubscriptionPaywall(true);
       return;
     }
 
@@ -367,6 +380,25 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         budget={selectedBudget || null}
         onClose={() => setShowSharingModal(false)}
       />
+
+      <IonModal
+        isOpen={showSubscriptionPaywall}
+        onDidDismiss={() => setShowSubscriptionPaywall(false)}
+      >
+        <IonHeader>
+          <IonToolbar>
+            <IonTitle>Premium Feature</IonTitle>
+            <IonButtons slot="end">
+              <IonButton onClick={() => setShowSubscriptionPaywall(false)}>
+                <IonIcon icon={close} />
+              </IonButton>
+            </IonButtons>
+          </IonToolbar>
+        </IonHeader>
+        <IonContent>
+          <SubscriptionView onClose={() => setShowSubscriptionPaywall(false)} />
+        </IonContent>
+      </IonModal>
     </>
   );
 };

@@ -42,16 +42,16 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
                 your account settings.
               </p>
             </IonText>
-            <IonButton
-              expand="block"
-              color="primary"
-              onClick={handleNavigateToAccount}
-              className="account-button"
-            >
-              {/* <IonIcon icon={sparklesOutline} slot="start" /> */}
-              Go to Account Settings
-              <IonIcon icon={arrowForward} slot="end" />
-            </IonButton>
+            <div className="account-button-container">
+              <IonButton
+                color="primary"
+                onClick={handleNavigateToAccount}
+                className="account-button"
+              >
+                Go to Account Settings
+                <IonIcon icon={arrowForward} slot="end" />
+              </IonButton>
+            </div>
           </IonCardContent>
         </IonCard>
       </div>

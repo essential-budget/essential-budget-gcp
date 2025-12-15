@@ -1,17 +1,17 @@
 /**
- * ThemeSelectField - Dropdown for selecting a theme during AI budget creation
+ * ThemeSelectField - Field for selecting a theme during AI budget creation
  *
- * Loads user's themes and allows selection. Theme is stored in budget.thmId
- * for runtime application when budget is opened.
+ * Uses ThemePickerModal to allow selection from user's themes or community.
+ * Theme is stored in budget.thmId for runtime application when budget is opened.
  *
  * Theme selection is required - auto-selects first available theme on load.
  */
 
-import React, { useState, useEffect } from 'react';
-import { IonItem, IonSelect, IonSelectOption, IonSpinner } from '@ionic/react';
+import React, { useState, useEffect, useRef } from 'react';
+import { IonItem, IonInput, IonSpinner } from '@ionic/react';
 import FieldLabel from '@/core/components/FieldLabel';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
 
 interface ThemeSelectFieldProps {
   value: string | null;
@@ -22,30 +22,63 @@ const ThemeSelectField: React.FC<ThemeSelectFieldProps> = ({
   value,
   onChange,
 }) => {
-  const [themes, setThemes] = useState<ThemeListItem[]>([]);
+  const [themeName, setThemeName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const themeApiRef = useRef(ThemeApiService.getInstance());
 
+  // Load initial theme name and auto-select first theme if none selected
   useEffect(() => {
-    const loadThemes = async () => {
+    const initialize = async () => {
       try {
-        const themeService = ThemeApiService.getInstance();
-        const response = await themeService.list();
-        const loadedThemes = response.themes || [];
-        setThemes(loadedThemes);
+        const themeApi = themeApiRef.current;
 
-        // Auto-select first theme if no value is set
-        if (!value && loadedThemes.length > 0) {
-          onChange(loadedThemes[0].id);
+        // If we have a value, fetch its name
+        if (value) {
+          try {
+            const response = await themeApi.get(value);
+            setThemeName(response.theme.nm);
+          } catch {
+            // Theme not found, clear the value
+            setThemeName(null);
+          }
+        }
+
+        // If no value selected, auto-select first available theme
+        if (!value) {
+          // Try user's themes first
+          const userResponse = await themeApi.list();
+          if (userResponse.themes.length > 0) {
+            onChange(userResponse.themes[0].id);
+            setThemeName(userResponse.themes[0].nm);
+          } else {
+            // Fall back to community themes
+            const communityResponse = await themeApi.community({
+              sortBy: 'popular',
+              limit: 1,
+            });
+            if (communityResponse.themes.length > 0) {
+              onChange(communityResponse.themes[0].id);
+              setThemeName(communityResponse.themes[0].nm);
+            }
+          }
         }
       } catch (error) {
-        console.error('[ThemeSelectField] Failed to load themes:', error);
+        console.error('[ThemeSelectField] Failed to initialize:', error);
       } finally {
         setIsLoading(false);
       }
     };
 
-    loadThemes();
+    initialize();
   }, []);
+
+  const handleSelect = (themeId: string | null, name: string | null) => {
+    if (themeId) {
+      onChange(themeId);
+      setThemeName(name);
+    }
+  };
 
   const itemStyle = {
     display: 'flex',
@@ -56,46 +89,44 @@ const ThemeSelectField: React.FC<ThemeSelectFieldProps> = ({
   };
 
   return (
-    <IonItem style={itemStyle}>
-      <div style={{ width: '100%' }}>
-        <FieldLabel
-          label="Theme"
-          required
-          info="Select a theme to style this budget's colors and appearance."
-          infoTriggerId="theme-select-info"
-          stacked
-        />
-        {isLoading ? (
-          <div style={{ padding: '10px 0' }}>
-            <IonSpinner name="dots" style={{ width: '20px', height: '20px' }} />
-          </div>
-        ) : themes.length === 0 ? (
-          <div
-            style={{
-              fontSize: '0.85em',
-              color: 'var(--ion-color-danger)',
-              marginTop: '4px',
-            }}
-          >
-            No themes available. Create one in Settings → Themes before creating a budget.
-          </div>
-        ) : (
-          <IonSelect
-            value={value}
-            onIonChange={(e) => onChange(e.detail.value)}
-            placeholder="Select a theme"
-            interface="popover"
-            style={{ width: '100%', maxWidth: '100%' }}
-          >
-            {themes.map((theme) => (
-              <IonSelectOption key={theme.id} value={theme.id}>
-                {theme.nm}
-              </IonSelectOption>
-            ))}
-          </IonSelect>
-        )}
-      </div>
-    </IonItem>
+    <>
+      <IonItem style={itemStyle}>
+        <div style={{ width: '100%' }}>
+          <FieldLabel
+            label="Theme"
+            required
+            info="Select a theme to style this budget's colors and appearance."
+            infoTriggerId="theme-select-info"
+            stacked
+          />
+          {isLoading ? (
+            <div style={{ padding: '10px 0' }}>
+              <IonSpinner name="dots" style={{ width: '20px', height: '20px' }} />
+            </div>
+          ) : (
+            <IonInput
+              value={themeName || 'Select a theme...'}
+              readonly
+              onClick={() => setIsPickerOpen(true)}
+              style={{
+                cursor: 'pointer',
+                '--background': 'var(--ion-color-step-50)',
+                '--padding-start': '12px',
+                '--padding-end': '12px',
+                borderRadius: '8px',
+              }}
+            />
+          )}
+        </div>
+      </IonItem>
+
+      <ThemePickerModal
+        isOpen={isPickerOpen}
+        selectedId={value}
+        onSelect={handleSelect}
+        onClose={() => setIsPickerOpen(false)}
+      />
+    </>
   );
 };
 

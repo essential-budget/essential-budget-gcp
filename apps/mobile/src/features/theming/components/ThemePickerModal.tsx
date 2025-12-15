@@ -223,20 +223,9 @@ export function ThemePickerModal({
           </div>
         ) : (
           <IonList key={segment}>
-            <IonRadioGroup
-              value={selectedId || 'default'}
-              onIonChange={(e) => {
-                const value = e.detail.value;
-                if (value === 'default') {
-                  handleSelect(null, null);
-                } else {
-                  const theme = currentThemes.find((t) => t.id === value);
-                  handleSelect(value, theme?.nm ?? null);
-                }
-              }}
-            >
+            <IonRadioGroup value={selectedId || 'default'}>
               {/* Default Theme Option */}
-              <IonItem>
+              <IonItem button onClick={() => handleSelect(null, null)}>
                 <IonRadio slot="start" value="default" />
                 <IonLabel>
                   <h2>Default Theme</h2>
@@ -246,7 +235,7 @@ export function ThemePickerModal({
 
               {/* Theme Options */}
               {currentThemes.map((theme) => (
-                <IonItem key={theme.id}>
+                <IonItem key={theme.id} button onClick={() => handleSelect(theme.id, theme.nm)}>
                   <IonRadio slot="start" value={theme.id} />
                   <IonLabel>
                     <h2>{theme.nm}</h2>
@@ -301,7 +290,7 @@ export function ThemePickerModal({
                 <IonItem>
                   <IonLabel color="medium" className="ion-text-center">
                     {segment === 'my'
-                      ? 'No themes yet. Create one in Settings → Themes.'
+                      ? 'No personal themes yet. Browse the Community tab or select Default Theme above.'
                       : searchQuery
                         ? 'No themes found matching your search.'
                         : 'No community themes available.'}

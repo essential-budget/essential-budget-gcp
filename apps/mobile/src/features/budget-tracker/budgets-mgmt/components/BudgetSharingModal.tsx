@@ -426,7 +426,6 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
 
               <div className="button-container">
                 <IonButton
-                  expand="block"
                   onClick={handleShareBudget}
                   disabled={isSaving || !newShare.email.trim()}
                 >
@@ -644,14 +643,15 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
 
                 {/* Owner-only controls */}
                 {budget?.perm === 'owner' && (
-                  <IonButton
-                    expand="block"
-                    color="medium"
-                    onClick={handleMakeBudgetPrivate}
-                  >
-                    <IonIcon slot="start" icon={lockClosedOutline} />
-                    Make Private
-                  </IonButton>
+                  <div className="button-container">
+                    <IonButton
+                      color="medium"
+                      onClick={handleMakeBudgetPrivate}
+                    >
+                      <IonIcon slot="start" icon={lockClosedOutline} />
+                      Make Private
+                    </IonButton>
+                  </div>
                 )}
 
                 {/* Non-owner info */}
@@ -688,14 +688,15 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                   <IonIcon icon={lockClosedOutline} />
                   <span>This budget is PRIVATE</span>
                 </div>
-                <IonButton
-                  expand="block"
-                  color="primary"
-                  onClick={handleMakeBudgetPublic}
-                >
-                  <IonIcon slot="start" icon={globeOutline} />
-                  Make Public
-                </IonButton>
+                <div className="button-container">
+                  <IonButton
+                    color="primary"
+                    onClick={handleMakeBudgetPublic}
+                  >
+                    <IonIcon slot="start" icon={globeOutline} />
+                    Make Public
+                  </IonButton>
+                </div>
               </div>
             </div>
           )}

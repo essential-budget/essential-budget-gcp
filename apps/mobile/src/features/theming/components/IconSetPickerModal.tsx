@@ -234,20 +234,9 @@ export function IconSetPickerModal({
           </div>
         ) : (
           <IonList key={segment}>
-            <IonRadioGroup
-              value={selectedId || 'default'}
-              onIonChange={(e) => {
-                const value = e.detail.value;
-                if (value === 'default') {
-                  handleSelect(null, null);
-                } else {
-                  const iconSet = currentIconSets.find((s) => s.id === value);
-                  handleSelect(value, iconSet?.nm ?? null);
-                }
-              }}
-            >
+            <IonRadioGroup value={selectedId || 'default'}>
               {/* Default Icons Option */}
-              <IonItem>
+              <IonItem button onClick={() => handleSelect(null, null)}>
                 <IonRadio slot="start" value="default" />
                 <IonLabel>
                   <h2>Default Icons</h2>
@@ -257,7 +246,7 @@ export function IconSetPickerModal({
 
               {/* Icon Set Options */}
               {currentIconSets.map((iconSet) => (
-                <IonItem key={iconSet.id}>
+                <IonItem key={iconSet.id} button onClick={() => handleSelect(iconSet.id, iconSet.nm)}>
                   <IonRadio slot="start" value={iconSet.id} />
                   <IonLabel>
                     <h2>{iconSet.nm}</h2>
@@ -312,7 +301,7 @@ export function IconSetPickerModal({
                 <IonItem>
                   <IonLabel color="medium" className="ion-text-center">
                     {segment === 'my'
-                      ? 'No icon sets yet. Create one in Settings → Icon Sets.'
+                      ? 'No personal icon sets yet. Browse the Community tab or select Default Icons above.'
                       : searchQuery
                         ? 'No icon sets found matching your search.'
                         : 'No community icon sets available.'}

@@ -46,12 +46,23 @@
         color: var(--ion-color-medium-shade);
       }
 
-      .account-button {
+      .account-button-container {
+        display: flex;
+        justify-content: center;
         margin-top: 8px;
+      }
+
+      .account-button {
         font-weight: 500;
 
         ion-icon {
           font-size: 18px;
+        }
+
+        // On desktop, use auto-width centered button
+        @media (min-width: 768px) {
+          --padding-start: 24px;
+          --padding-end: 24px;
         }
       }
     }
