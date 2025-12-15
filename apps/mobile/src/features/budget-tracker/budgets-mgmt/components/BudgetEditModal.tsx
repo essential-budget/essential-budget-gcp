@@ -846,6 +846,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         {!isAddMode && (
           <div className="budget-sharing-modal">
             <div className="sharing-container">
+              <IonNote className="autosave-indicator">Changes apply immediately</IonNote>
+
               {/* Budget Access Section */}
               <div className="current-shares-section">
                 <h3 className="section-title">
