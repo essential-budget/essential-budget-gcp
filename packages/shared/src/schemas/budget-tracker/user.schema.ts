@@ -19,23 +19,11 @@ export const UsernameSchema = z
     'Username must be alphanumeric with hyphens, and start/end with a letter or number',
   );
 
-/**
- * Bio validation schema
- * - 0-500 characters
- * - Optional
- */
-export const BioSchema = z
-  .string()
-  .max(500, 'Bio must be at most 500 characters')
-  .optional()
-  .nullable();
-
 // Base user schema (for backups - no ID)
 export const UserBaseSchema = z.object({
   eml: z.string().email().optional(), // email address
   nm: z.string().optional(), // display name
   un: UsernameSchema.optional().nullable(), // public username for attribution
-  bio: BioSchema, // public bio/description
   avatar: z.string().url().optional().nullable(), // custom avatar URL
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
@@ -67,14 +55,12 @@ export const CreateUserSchema = UserBaseSchema;
 // User update schema (for API)
 export const UpdateUserSchema = UserBaseSchema.partial();
 
-// Profile update schema (for profile editing - username and bio only)
+// Profile update schema (for profile editing - username only)
 export const UpdateProfileSchema = z.object({
   un: UsernameSchema.optional(),
-  bio: BioSchema,
 });
 
 // Type exports
-export type Bio = z.infer<typeof BioSchema>;
 export type UserBase = z.infer<typeof UserBaseSchema>;
 export type User = z.infer<typeof UserSchema>;
 export type CreateUser = z.infer<typeof CreateUserSchema>;

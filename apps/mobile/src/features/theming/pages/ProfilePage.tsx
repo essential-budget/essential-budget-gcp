@@ -3,7 +3,7 @@
  *
  * Features:
  * - View a creator's public profile
- * - Display profile info (avatar, bio)
+ * - Display profile info (avatar)
  * - Tab with icon collections they've contributed to
  * - Tab with themes they've published
  * - Like/bookmark icon sets and themes
@@ -32,7 +32,6 @@ import {
   colorPaletteOutline,
   arrowBack,
   pencilOutline,
-  personCircleOutline,
   cloudDownloadOutline,
   star,
   starOutline,
@@ -67,9 +66,6 @@ type ProfileTheme = ThemeListItem;
 
 interface ProfileInfo {
   username: string;
-  displayName: string | null;
-  bio: string | null;
-  avatar: string | null;
 }
 
 const ProfilePage: React.FC = () => {
@@ -146,9 +142,6 @@ const ProfilePage: React.FC = () => {
       const response = await profileApi.getProfile(username);
       setProfileInfo({
         username: response.username,
-        displayName: response.displayName,
-        bio: response.bio,
-        avatar: response.avatar,
       });
       setIconSets(response.iconSets);
       setThemes(response.themes);
@@ -372,26 +365,8 @@ const ProfilePage: React.FC = () => {
 
     return (
       <div className="profile-page__header">
-        <div className="profile-page__avatar">
-          {profileInfo.avatar ? (
-            <img
-              src={profileInfo.avatar}
-              alt={`${profileInfo.username}'s avatar`}
-            />
-          ) : (
-            <IonIcon icon={personCircleOutline} />
-          )}
-        </div>
         <div className="profile-page__info">
           <h2 className="profile-page__username">@{profileInfo.username}</h2>
-          {profileInfo.displayName && (
-            <p className="profile-page__display-name">
-              {profileInfo.displayName}
-            </p>
-          )}
-          {profileInfo.bio && (
-            <p className="profile-page__bio">{profileInfo.bio}</p>
-          )}
         </div>
       </div>
     );
@@ -580,8 +555,6 @@ const ProfilePage: React.FC = () => {
           onClose={handleEditModalClose}
           profile={currentUserProfile.profile}
           onSave={currentUserProfile.updateProfile}
-          onUploadAvatar={currentUserProfile.uploadAvatar}
-          onDeleteAvatar={currentUserProfile.deleteAvatar}
         />
       )}
 

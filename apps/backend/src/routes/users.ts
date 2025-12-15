@@ -296,9 +296,6 @@ usersApp.get('/profile/me', async (c) => {
     // Note: pgUser uses abbreviated field names from shared schema
     return c.json({
       username: pgUser.un || null,
-      bio: pgUser.bio || null,
-      avatar: pgUser.avatar || null,
-      displayName: pgUser.nm || null,
     });
   } catch (error) {
     console.error('Error fetching user profile:', error);
@@ -306,7 +303,7 @@ usersApp.get('/profile/me', async (c) => {
   }
 });
 
-// PUT /api/users/profile/me - Update user profile (username, bio) with moderation
+// PUT /api/users/profile/me - Update user profile (username) with moderation
 const PROFILE_MODERATION_MONTHLY_LIMIT = 100;
 
 usersApp.put('/profile/me', async (c) => {
@@ -328,7 +325,7 @@ usersApp.put('/profile/me', async (c) => {
       }, 400);
     }
 
-    const { un: username, bio } = validation.data;
+    const { un: username } = validation.data;
 
     const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
@@ -402,41 +399,9 @@ usersApp.put('/profile/me', async (c) => {
       }
     }
 
-    // Moderate bio if provided and changed
-    if (bio && bio !== pgUser.bio) {
-      const bioModeration = await moderationProvider.moderateText(bio);
-
-      // Log usage
-      if (bioModeration.usage) {
-        await aiUsageRepo.recordUsage({
-          userId: pgUser.id,
-          endpoint: 'users.profile.moderation',
-          model: bioModeration.usage.api,
-          promptTokens: 0,
-          completionTokens: 0,
-          totalTokens: 0,
-          responseTimeMs: bioModeration.usage.responseTimeMs,
-          promptCostCents: 0,
-          completionCostCents: 0,
-          totalCostCents: bioModeration.usage.costCents,
-          correlationId,
-          free: true,
-          metadata: { field: 'bio', approved: bioModeration.approved },
-        });
-      }
-
-      if (!bioModeration.approved) {
-        return c.json({
-          error: 'Bio contains inappropriate content',
-          code: 'BIO_INAPPROPRIATE',
-        }, 400);
-      }
-    }
-
     // Update profile
     await userRepository.updateProfile(pgUser.id, {
       username: username || undefined,
-      bio: bio !== undefined ? bio : undefined,
     });
 
     return c.json({ success: true });

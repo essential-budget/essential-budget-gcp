@@ -31,7 +31,7 @@ profilesApp.use('*', authMiddleware);
  * GET /api/profiles/:username - Get a creator's public profile
  *
  * Returns:
- * - Profile info (username, displayName, bio, avatar)
+ * - Profile info (username)
  * - Icon sets the creator has contributed to (icons with their username)
  * - Themes the creator has published
  * - Stats (likes, copies, downloads)
@@ -72,9 +72,6 @@ profilesApp.get('/:username', async (c) => {
 
     return c.json({
       username: profileInfo.username,
-      displayName: profileInfo.displayName,
-      bio: profileInfo.bio,
-      avatar: profileInfo.avatar,
       iconSets,
       themes,
     });

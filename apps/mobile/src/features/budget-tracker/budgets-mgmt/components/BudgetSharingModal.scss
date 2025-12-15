@@ -18,6 +18,28 @@
 
   .add-share-section {
     margin-bottom: 32px;
+
+    .limit-reached-notice {
+      padding: 16px;
+      background: var(--ion-color-warning-tint);
+      border: 1px solid var(--ion-color-warning);
+      border-radius: 8px;
+      margin-top: 8px;
+
+      ion-note {
+        font-size: 14px;
+        line-height: 1.5;
+        display: block;
+        color: var(--ion-color-warning-shade);
+      }
+    }
+
+    .share-limit-note {
+      display: block;
+      text-align: center;
+      margin-top: 12px;
+      font-size: 13px;
+    }
   }
 
   .button-container {

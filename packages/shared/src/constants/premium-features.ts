@@ -26,6 +26,14 @@ export const FEATURE_IDS = {
 export type FeatureId = (typeof FEATURE_IDS)[keyof typeof FEATURE_IDS];
 
 /**
+ * Budget sharing limits - single source of truth
+ */
+export const BUDGET_SHARING_LIMITS = {
+  /** Maximum number of users a budget can be shared with (excluding owner) */
+  MAX_SHARED_USERS: 5,
+} as const;
+
+/**
  * Single source of truth for all premium features in the Essential Budget app.
  * This list is used across web, mobile, and backend to ensure consistency.
  *

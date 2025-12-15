@@ -2,9 +2,9 @@
  * useCurrentUserProfile - Hook for loading and managing the current user's profile
  *
  * Features:
- * - Loads current user's profile (username, bio, avatar, displayName)
+ * - Loads current user's profile (username)
  * - Tracks whether user has a username (for gating)
- * - Provides methods to update profile and avatar
+ * - Provides methods to update profile
  * - Handles loading and error states
  */
 
@@ -14,9 +14,6 @@ import { ApiUserRepository } from '../repositories/ApiUserRepository';
 
 export interface CurrentUserProfile {
   username: string | null;
-  bio: string | null;
-  avatar: string | null;
-  displayName: string | null;
 }
 
 export interface UseCurrentUserProfileResult {
@@ -25,18 +22,11 @@ export interface UseCurrentUserProfileResult {
   error: string | null;
   hasUsername: boolean;
   refresh: () => Promise<void>;
-  updateProfile: (updates: { un?: string; bio?: string | null }) => Promise<{
+  updateProfile: (updates: { un?: string }) => Promise<{
     success: boolean;
     error?: string;
     code?: string;
   }>;
-  uploadAvatar: (imageBlob: Blob) => Promise<{
-    success: boolean;
-    avatarUrl?: string;
-    error?: string;
-    code?: string;
-  }>;
-  deleteAvatar: () => Promise<{ success: boolean; error?: string }>;
 }
 
 export function useCurrentUserProfile(): UseCurrentUserProfileResult {
@@ -69,7 +59,7 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
   }, [user]);
 
   const updateProfile = useCallback(
-    async (updates: { un?: string; bio?: string | null }) => {
+    async (updates: { un?: string }) => {
       const result = await userRepoRef.current.updateMyProfile(updates);
 
       if (result.success) {
@@ -82,31 +72,6 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
     [fetchProfile],
   );
 
-  const uploadAvatar = useCallback(
-    async (imageBlob: Blob) => {
-      const result = await userRepoRef.current.uploadAvatar(imageBlob);
-
-      if (result.success) {
-        // Refresh profile data after successful upload
-        await fetchProfile();
-      }
-
-      return result;
-    },
-    [fetchProfile],
-  );
-
-  const deleteAvatar = useCallback(async () => {
-    const result = await userRepoRef.current.deleteAvatar();
-
-    if (result.success) {
-      // Refresh profile data after successful deletion
-      await fetchProfile();
-    }
-
-    return result;
-  }, [fetchProfile]);
-
   useEffect(() => {
     fetchProfile();
   }, [fetchProfile]);
@@ -118,7 +83,5 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
     hasUsername: !!profile?.username,
     refresh: fetchProfile,
     updateProfile,
-    uploadAvatar,
-    deleteAvatar,
   };
 }

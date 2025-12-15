@@ -1,5 +1,5 @@
 import { BaseRepository } from './base.repository';
-import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { Budget, BUDGET_SHARING_LIMITS } from '@my-eb-app/shared';
 import {
   createBudgetChangeEvent,
   createCompositeChangeEvent,
@@ -822,7 +822,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Share a budget with a user (with proper user ID handling)
-   * Enforces maximum of 100 shares per budget for performance reasons
+   * Enforces maximum of 5 shares per budget
    */
   async shareBudgetWithUser(
     budgetId: string,
@@ -840,20 +840,18 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     // Only check share limit if this is a new share (not an update)
     if (!existingShare) {
-      // Enforce 100 user limit for direct budget sharing (performance constraint)
-      // For > 100 users, use Public Budgets feature instead
+      // Enforce user limit for direct budget sharing
+      // For unlimited sharing, use Public Budgets feature instead
+      const maxShares = BUDGET_SHARING_LIMITS.MAX_SHARED_USERS;
       const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
         SELECT COUNT(*)::int as count
         FROM budget_access
         WHERE budget_id = ${budgetId}::uuid
-          AND shared_with_user_id IS NOT NULL
-          AND accepted_at IS NOT NULL
-          AND (expires_at IS NULL OR expires_at > NOW())
       `;
 
-      if (shareCount && shareCount.count >= 100) {
+      if (shareCount && shareCount.count >= maxShares) {
         throw new Error(
-          'Budget sharing limit reached (100 users maximum). For unlimited sharing, convert this budget to a Public Budget. See documentation for details.',
+          `Budget sharing limit reached (${maxShares} users maximum). For unlimited sharing, convert this budget to a Public Budget.`,
         );
       }
     }

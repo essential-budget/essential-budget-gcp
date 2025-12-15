@@ -24,8 +24,6 @@ const UserProfilePage: React.FC = () => {
     hasUsername,
     refresh,
     updateProfile,
-    uploadAvatar,
-    deleteAvatar,
   } = useCurrentUserProfile();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -68,7 +66,7 @@ const UserProfilePage: React.FC = () => {
   };
 
   // Handle successful profile save
-  const handleProfileSave = async (updates: { un?: string; bio?: string | null }) => {
+  const handleProfileSave = async (updates: { un?: string }) => {
     const result = await updateProfile(updates);
 
     if (result.success) {
@@ -99,8 +97,6 @@ const UserProfilePage: React.FC = () => {
         onClose={handleModalClose}
         profile={profile}
         onSave={handleProfileSave}
-        onUploadAvatar={uploadAvatar}
-        onDeleteAvatar={deleteAvatar}
         isFirstTimeSetup={!hasUsername}
       />
     </IonContent>

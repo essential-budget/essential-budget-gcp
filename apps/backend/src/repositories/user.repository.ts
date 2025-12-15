@@ -329,17 +329,17 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Update user profile (username and/or bio)
+   * Update user profile (username)
    */
   async updateProfile(
     userId: string,
-    profile: { username?: string; bio?: string | null }
+    profile: { username?: string }
   ): Promise<void> {
     await this.sqlClient`
       SELECT fn_update_user_profile(
         ${userId}::uuid,
         ${profile.username ?? null},
-        ${profile.bio ?? null}
+        ${null}
       )
     `;
 
@@ -364,17 +364,11 @@ export class UserRepository extends BaseRepository<User> {
    */
   async getPublicProfile(username: string): Promise<{
     username: string;
-    displayName: string | null;
-    bio: string | null;
-    avatar: string | null;
   } | null> {
     const [result] = await this.sqlClient<[{
       username: string;
-      display_name: string | null;
-      bio: string | null;
-      avatar_url: string | null;
     } | undefined]>`
-      SELECT username, display_name, bio, avatar_url
+      SELECT username
       FROM users
       WHERE LOWER(username) = LOWER(${username})
     `;
@@ -385,9 +379,6 @@ export class UserRepository extends BaseRepository<User> {
 
     return {
       username: result.username,
-      displayName: result.display_name,
-      bio: result.bio,
-      avatar: result.avatar_url,
     };
   }
 }

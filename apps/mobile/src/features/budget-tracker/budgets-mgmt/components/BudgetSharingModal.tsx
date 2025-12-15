@@ -33,6 +33,7 @@ import {
   ShareBudgetRequestSchema,
   BudgetIdParamSchema,
 } from '@my-eb-app/shared/schemas';
+import { BUDGET_SHARING_LIMITS } from '@my-eb-app/shared';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -389,59 +390,73 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
           {budget?.perm === 'owner' && (
             <div className="add-share-section">
               <h3 className="section-title">Add People</h3>
-              <IonList lines="full">
-                <IonItem>
-                  <FieldLabel label="Email Address" />
-                  <IonInput
-                    type="email"
-                    placeholder="user@example.com"
-                    value={newShare.email}
-                    onIonInput={(e) => {
-                      setNewShare({ ...newShare, email: e.detail.value || '' });
-                      setError(null);
-                    }}
-                    onIonBlur={() => setTouched(true)}
-                    disabled={isSaving}
-                  />
-                </IonItem>
+              {shares.length >= BUDGET_SHARING_LIMITS.MAX_SHARED_USERS ? (
+                <div className="limit-reached-notice">
+                  <IonNote color="warning">
+                    Sharing limit reached ({BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} users maximum).
+                    To share with more people, make this budget public.
+                  </IonNote>
+                </div>
+              ) : (
+                <>
+                  <IonList lines="full">
+                    <IonItem>
+                      <FieldLabel label="Email Address" />
+                      <IonInput
+                        type="email"
+                        placeholder="user@example.com"
+                        value={newShare.email}
+                        onIonInput={(e) => {
+                          setNewShare({ ...newShare, email: e.detail.value || '' });
+                          setError(null);
+                        }}
+                        onIonBlur={() => setTouched(true)}
+                        disabled={isSaving}
+                      />
+                    </IonItem>
 
-                <IonItem>
-                  <FieldLabel label="Permission" />
-                  <IonSelect
-                    value={newShare.permission}
-                    onIonChange={(e) =>
-                      setNewShare({ ...newShare, permission: e.detail.value })
-                    }
-                    disabled={isSaving}
-                    interface="popover"
-                  >
-                    <IonSelectOption value="view">View Only</IonSelectOption>
-                    <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                    <IonSelectOption value="owner">Owner</IonSelectOption>
-                  </IonSelect>
-                </IonItem>
-              </IonList>
+                    <IonItem>
+                      <FieldLabel label="Permission" />
+                      <IonSelect
+                        value={newShare.permission}
+                        onIonChange={(e) =>
+                          setNewShare({ ...newShare, permission: e.detail.value })
+                        }
+                        disabled={isSaving}
+                        interface="popover"
+                      >
+                        <IonSelectOption value="view">View Only</IonSelectOption>
+                        <IonSelectOption value="edit">Can Edit</IonSelectOption>
+                        <IonSelectOption value="owner">Owner</IonSelectOption>
+                      </IonSelect>
+                    </IonItem>
+                  </IonList>
 
-              {touched && error && <FormError message={error} />}
+                  {touched && error && <FormError message={error} />}
 
-              <div className="button-container">
-                <IonButton
-                  onClick={handleShareBudget}
-                  disabled={isSaving || !newShare.email.trim()}
-                >
-                  {isSaving ? (
-                    <>
-                      <IonSpinner name="crescent" />
-                      <span style={{ marginLeft: '8px' }}>Sharing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <IonIcon slot="start" icon={personAddOutline} />
-                      Share Budget
-                    </>
-                  )}
-                </IonButton>
-              </div>
+                  <div className="button-container">
+                    <IonButton
+                      onClick={handleShareBudget}
+                      disabled={isSaving || !newShare.email.trim()}
+                    >
+                      {isSaving ? (
+                        <>
+                          <IonSpinner name="crescent" />
+                          <span style={{ marginLeft: '8px' }}>Sharing...</span>
+                        </>
+                      ) : (
+                        <>
+                          <IonIcon slot="start" icon={personAddOutline} />
+                          Share Budget
+                        </>
+                      )}
+                    </IonButton>
+                  </div>
+                  <IonNote className="share-limit-note">
+                    {shares.length} of {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} shares used
+                  </IonNote>
+                </>
+              )}
             </div>
           )}
 
