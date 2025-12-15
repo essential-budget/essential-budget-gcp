@@ -4,18 +4,44 @@ import {
   IonList,
   IonItem,
   IonInput,
+  IonSelect,
+  IonSelectOption,
   IonButton,
   IonIcon,
+  IonLabel,
   IonNote,
+  IonSpinner,
+  IonToggle,
   useIonToast,
   useIonAlert,
 } from '@ionic/react';
-import { chevronForwardOutline, colorPaletteOutline, imagesOutline } from 'ionicons/icons';
+import {
+  chevronForwardOutline,
+  colorPaletteOutline,
+  imagesOutline,
+  checkmarkCircle,
+  checkmarkOutline,
+  closeOutline,
+  addOutline,
+  globeOutline,
+  lockClosedOutline,
+  copyOutline,
+} from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  BudgetShareResponse,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
+import {
+  ShareBudgetRequestSchema,
+  BudgetIdParamSchema,
+} from '@my-eb-app/shared/schemas';
+import { BUDGET_SHARING_LIMITS } from '@my-eb-app/shared';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
+import InfoPopover from '@/core/components/InfoPopover';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -25,12 +51,18 @@ import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerM
 import LastOwnerWarningDialog from './LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from './MultiOwnerDeleteErrorDialog';
 import { useBudgetForm } from '../hooks/useBudgetForm';
+import './BudgetSharingModal.scss';
 
 interface BudgetEditModalProps {
   isOpen: boolean;
   budget?: Budget;
   onClose: () => void;
   onSave: (budget: Budget) => Promise<void>;
+}
+
+interface NewShareForm {
+  email: string;
+  permission: PermissionLevel;
 }
 
 export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
@@ -42,26 +74,54 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [presentToast] = useIonToast();
   const [presentAlert] = useIonAlert();
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, settings } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
 
   // Theme state
-  const originalThemeRef = useRef<{ id: string | null; data: ThemeData | null } | null>(null);
+  const originalThemeRef = useRef<{
+    id: string | null;
+    data: ThemeData | null;
+  } | null>(null);
   const themeApiRef = useRef(ThemeApiService.getInstance());
   const [themePickerOpen, setThemePickerOpen] = useState(false);
-  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(null);
+  const [selectedThemeName, setSelectedThemeName] = useState<string | null>(
+    null,
+  );
 
   // Icon Set state
   const [iconSetPickerOpen, setIconSetPickerOpen] = useState(false);
-  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(null);
+  const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(
+    null,
+  );
+
+  // Sharing state
+  const [shares, setShares] = useState<BudgetShareResponse[]>([]);
+  const [newShare, setNewShare] = useState<NewShareForm>({
+    email: '',
+    permission: 'view',
+  });
+  const [isLoadingShares, setIsLoadingShares] = useState(false);
+  const [isSavingShare, setIsSavingShare] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareTouched, setShareTouched] = useState(false);
+  const [isAddingShare, setIsAddingShare] = useState(false);
+  const [shareVisibility, setShareVisibility] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
+  const [toggleKey, setToggleKey] = useState(0);
+
+  // Computed sharing values
+  const shareOwnerCount = shares.filter((s) => s.permission === 'owner').length;
+  const currentUserId = settings?.id;
 
   // Subscribe to budgets
   const [budgets, setBudgets] = useState<Budget[]>([]);
   useEffect(() => {
-    const subscription = budgetTrackerService.budgets$.subscribe((budgetList) => {
-      setBudgets(budgetList || []);
-    });
+    const subscription = budgetTrackerService.budgets$.subscribe(
+      (budgetList) => {
+        setBudgets(budgetList || []);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
@@ -174,7 +234,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         id: budget?.id || '',
         nm: formData.name.trim(),
         cur: formData.cur,
-        sort: budget?.sort ?? Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
+        sort:
+          budget?.sort ?? Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
         upd: new Date().toISOString(),
         // Include theme and icon set - null means "use default" and must be passed through
         // to clear the theme/icon set in the database
@@ -271,7 +332,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     return new Promise((resolve) => {
       presentAlert({
         header: 'Discard Changes?',
-        message: 'You have unsaved changes. Are you sure you want to discard them?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
         buttons: [
           { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
           {
@@ -289,11 +351,366 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     resetTouched();
     setIsSaving(false);
     clearForm();
+    // Reset sharing state
+    setNewShare({ email: '', permission: 'view' });
+    setShareTouched(false);
+    setShareError(null);
+    setIsAddingShare(false);
     // Restore original theme if user cancels
     if (originalThemeRef.current) {
-      applyCustomTheme(originalThemeRef.current.id, originalThemeRef.current.data);
+      applyCustomTheme(
+        originalThemeRef.current.id,
+        originalThemeRef.current.data,
+      );
     }
     onClose();
+  };
+
+  // ============================================================================
+  // SHARING HANDLERS
+  // ============================================================================
+
+  // Helper: Validate budget ID with Zod
+  const validateBudgetId = (budgetId: string | undefined): boolean => {
+    if (!budgetId) {
+      setShareError('Budget ID is required');
+      return false;
+    }
+
+    const validation = BudgetIdParamSchema.safeParse({ budgetId });
+    if (!validation.success) {
+      setShareError('Invalid budget ID');
+      return false;
+    }
+
+    return true;
+  };
+
+  // Load shares when modal opens
+  const loadShares = useCallback(
+    async (showLoading = true) => {
+      if (!budget?.id || !isOpen) return;
+
+      if (showLoading) {
+        setIsLoadingShares(true);
+      }
+      setShareError(null);
+
+      try {
+        const budgetShares = await budgetTrackerService.getBudgetShares(
+          budget.id,
+        );
+        setShares(budgetShares);
+      } catch (err) {
+        console.error('Failed to load budget shares:', err);
+        setShareError('Failed to load budget shares');
+        presentToast({
+          message: 'Failed to load budget shares',
+          duration: 3000,
+          color: 'danger',
+        });
+      } finally {
+        if (showLoading) {
+          setIsLoadingShares(false);
+        }
+      }
+    },
+    [budget?.id, isOpen, budgetTrackerService, presentToast],
+  );
+
+  // Load shares when modal opens (for existing budgets only)
+  useEffect(() => {
+    if (isOpen && budget?.id && !isAddMode) {
+      loadShares();
+      const initialShareVisibility = (budget as any).shrVis || false;
+      const initialIsPublic = (budget as any).isPub || false;
+      setShareVisibility(initialShareVisibility);
+      setIsPublic(initialIsPublic);
+    }
+  }, [isOpen, budget?.id, isAddMode, loadShares]);
+
+  const handleShareBudget = async () => {
+    setShareTouched(true);
+
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    // Validate share request with Zod
+    const shareValidation = ShareBudgetRequestSchema.safeParse({
+      email: newShare.email.trim(),
+      permission: newShare.permission,
+    });
+
+    if (!shareValidation.success) {
+      const firstError = shareValidation.error.issues[0];
+      setShareError(firstError.message);
+      return;
+    }
+
+    setIsSavingShare(true);
+    setShareError(null);
+
+    try {
+      await budgetTrackerService.shareBudget(
+        budget.id,
+        shareValidation.data.email,
+        shareValidation.data.permission,
+      );
+
+      // Reset form and close adding mode
+      setNewShare({ email: '', permission: 'view' });
+      setShareTouched(false);
+      setIsAddingShare(false);
+
+      // Reload shares in modal (without showing loading spinner)
+      await loadShares(false);
+    } catch (err: any) {
+      console.error('Failed to share budget:', err);
+      const errorMessage = err?.message || 'Failed to share budget';
+      setShareError(errorMessage);
+      presentToast({
+        message: errorMessage,
+        duration: 3000,
+        color: 'danger',
+      });
+    } finally {
+      setIsSavingShare(false);
+    }
+  };
+
+  const handleCancelAddShare = () => {
+    setIsAddingShare(false);
+    setNewShare({ email: '', permission: 'view' });
+    setShareTouched(false);
+    setShareError(null);
+  };
+
+  const handleStartAddShare = () => {
+    setIsAddingShare(true);
+    setNewShare({ email: '', permission: 'view' });
+    setShareTouched(false);
+    setShareError(null);
+  };
+
+  const handleUpdatePermission = async (
+    share: BudgetShareResponse,
+    newPermission: PermissionLevel,
+  ) => {
+    if (
+      !budget?.id ||
+      !validateBudgetId(budget.id) ||
+      !share.shared_with_user_id
+    )
+      return;
+
+    try {
+      await budgetTrackerService.updateSharePermission(
+        budget.id,
+        share.shared_with_user_id,
+        newPermission,
+      );
+
+      // Reload shares (without showing loading spinner)
+      await loadShares(false);
+    } catch (err: any) {
+      console.error('Failed to update permission:', err);
+      presentToast({
+        message: err?.message || 'Failed to update permission',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
+  };
+
+  const handleRevokeShare = async (share: BudgetShareResponse) => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    // For pending shares (no user_id), we need to handle differently
+    const isPending = !share.shared_with_user_id;
+    const displayMessage = isPending
+      ? `Cancel invitation for ${share.shared_with_email}?`
+      : `Remove access for ${share.shared_with_email}?`;
+
+    presentAlert({
+      header: isPending ? 'Cancel Invitation' : 'Revoke Access',
+      message: displayMessage,
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: isPending ? 'Cancel Invitation' : 'Revoke',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              if (isPending) {
+                await budgetTrackerService.revokeShare(
+                  budget.id,
+                  share.shared_with_email,
+                );
+              } else {
+                await budgetTrackerService.revokeShare(
+                  budget.id,
+                  share.shared_with_user_id!,
+                );
+              }
+
+              // Reload shares (without showing loading spinner)
+              await loadShares(false);
+            } catch (err: any) {
+              console.error('Failed to revoke share:', err);
+              presentToast({
+                message: err?.message || 'Failed to revoke access',
+                duration: 3000,
+                color: 'danger',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const handleToggleShareVisibility = (enabled: boolean) => {
+    setShareVisibility(enabled);
+
+    presentToast({
+      message: enabled
+        ? 'Full sharing details now visible to all'
+        : 'Sharing details now limited to owners only',
+      duration: 2000,
+      color: 'success',
+    });
+  };
+
+  const handleMakeBudgetPublic = async () => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    const shareCount = shares.length - 1;
+    const sharedMessage =
+      shareCount > 0
+        ? 'This budget will become publicly visible to anyone with the link (read-only). Your existing shares will be preserved, allowing editors to continue making changes.'
+        : 'This budget will become publicly visible to anyone with the link (read-only).';
+
+    presentAlert({
+      header: 'Make Budget Public',
+      message: `${sharedMessage}\n\nAre you sure you want to continue?`,
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: 'Make Public',
+          handler: async () => {
+            try {
+              await budgetTrackerService.makeBudgetPublic(budget.id);
+              setIsPublic(true);
+              await loadShares(false);
+            } catch (err: any) {
+              console.error('Failed to make budget public:', err);
+              presentToast({
+                message: err?.message || 'Failed to make budget public',
+                duration: 3000,
+                color: 'danger',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const handleMakeBudgetPrivate = async () => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    console.log(
+      '[handleMakeBudgetPrivate] called, isPublic before alert:',
+      isPublic,
+    );
+
+    presentAlert({
+      header: 'Make Budget Private',
+      message:
+        'This budget will no longer be publicly accessible. Your existing shares will be preserved - owners, editors, and viewers will still have access.',
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+          handler: () => {
+            console.log(
+              '[handleMakeBudgetPrivate] Cancel clicked, resetting toggle',
+            );
+            // Force toggle to re-render by incrementing key
+            setTimeout(() => {
+              setIsPublic(true);
+              setToggleKey((k) => k + 1);
+            }, 0);
+          },
+        },
+        {
+          text: 'Make Private',
+          handler: async () => {
+            console.log('[handleMakeBudgetPrivate] Make Private clicked');
+            try {
+              await budgetTrackerService.makeBudgetPrivate(budget.id);
+              console.log(
+                '[handleMakeBudgetPrivate] Success, setting isPublic to false',
+              );
+              setIsPublic(false);
+            } catch (err: any) {
+              console.error('Failed to make budget private:', err);
+              presentToast({
+                message: err?.message || 'Failed to make budget private',
+                duration: 3000,
+                color: 'danger',
+              });
+              console.log(
+                '[handleMakeBudgetPrivate] Error, setting isPublic to true',
+              );
+              setIsPublic(true);
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const handleTogglePublicAccess = (checked: boolean) => {
+    console.log(
+      '[handleTogglePublicAccess] called with checked:',
+      checked,
+      'current isPublic:',
+      isPublic,
+    );
+    if (checked) {
+      handleMakeBudgetPublic();
+    } else {
+      handleMakeBudgetPrivate();
+    }
+  };
+
+  const handleCopyPublicLink = async () => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    const publicUrl = `${window.location.origin}/budgets/${budget.id}/public`;
+
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      presentToast({
+        message: 'Link copied to clipboard',
+        duration: 2000,
+        color: 'success',
+        icon: copyOutline,
+      });
+    } catch (err) {
+      console.error('Failed to copy link:', err);
+      presentToast({
+        message: 'Failed to copy link',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
   };
 
   return (
@@ -359,9 +776,16 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 onClick={() => setThemePickerOpen(true)}
                 disabled={isSaving}
               >
-                <IonIcon icon={colorPaletteOutline} slot="start" color="medium" />
+                <IonIcon
+                  icon={colorPaletteOutline}
+                  slot="start"
+                  color="medium"
+                />
                 <span>Theme</span>
-                <IonNote slot="end" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <IonNote
+                  slot="end"
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
                   {selectedThemeName || (formData.thmId ? 'Custom' : 'Default')}
                   <IonIcon icon={chevronForwardOutline} />
                 </IonNote>
@@ -375,14 +799,384 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               >
                 <IonIcon icon={imagesOutline} slot="start" color="medium" />
                 <span>Icon Set</span>
-                <IonNote slot="end" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  {selectedIconSetName || (formData.icnSetId ? 'Custom' : 'Default')}
+                <IonNote
+                  slot="end"
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
+                  {selectedIconSetName ||
+                    (formData.icnSetId ? 'Custom' : 'Default')}
                   <IonIcon icon={chevronForwardOutline} />
                 </IonNote>
               </IonItem>
             </>
           )}
         </IonList>
+
+        {/* Sharing Section - only for existing budgets */}
+        {!isAddMode && (
+          <div className="budget-sharing-modal">
+            <div className="sharing-container">
+              {/* Budget Access Section */}
+              <div className="current-shares-section">
+                <h3 className="section-title">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flex: 1,
+                    }}
+                  >
+                    <span>Budget Access</span>
+                    <InfoPopover
+                      content={
+                        <div>
+                          <strong>Permission Levels:</strong>
+                          <ul
+                            style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}
+                          >
+                            <li style={{ margin: '6px 0' }}>
+                              <strong>View Only:</strong> Can view budget data
+                            </li>
+                            <li style={{ margin: '6px 0' }}>
+                              <strong>Can Edit:</strong> Can view and modify
+                              budget data
+                            </li>
+                            <li style={{ margin: '6px 0' }}>
+                              <strong>Owner:</strong> Can edit, delete and share
+                              the budget with others
+                            </li>
+                          </ul>
+                        </div>
+                      }
+                      triggerId="budget-access-info"
+                      iconSize={20}
+                    />
+
+                    {/* Spacer to push right-side elements */}
+                    <div style={{ flex: 1 }} />
+
+                    {/* Share count badge */}
+                    <span className="share-count-badge">
+                      {shares.length} of{' '}
+                      {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS}
+                    </span>
+
+                    {/* Add button - only show for owners when not at limit and not already adding */}
+                    {budget?.perm === 'owner' &&
+                      shares.length < BUDGET_SHARING_LIMITS.MAX_SHARED_USERS &&
+                      !isAddingShare && (
+                        <IonButton
+                          fill="clear"
+                          color="primary"
+                          onClick={handleStartAddShare}
+                          className="add-share-button"
+                        >
+                          <IonIcon slot="icon-only" icon={addOutline} />
+                        </IonButton>
+                      )}
+                  </div>
+                </h3>
+
+                {/* Limit reached notice */}
+                {budget?.perm === 'owner' &&
+                  shares.length >= BUDGET_SHARING_LIMITS.MAX_SHARED_USERS && (
+                    <div className="limit-reached-notice">
+                      <IonNote color="warning">
+                        Sharing limit reached (
+                        {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} users maximum).
+                        To share with more people, make this budget public.
+                      </IonNote>
+                    </div>
+                  )}
+
+                <div className="shares-scroll-container">
+                  {isLoadingShares ? (
+                    <div className="loading-container">
+                      <IonSpinner />
+                      <p>Loading shares...</p>
+                    </div>
+                  ) : !isAddingShare && shares.length === 0 ? (
+                    <div className="empty-state">
+                      <IonNote>
+                        No one else has access to this budget yet.
+                      </IonNote>
+                    </div>
+                  ) : (
+                    <IonList lines="full">
+                      {/* Inline add row */}
+                      {isAddingShare && (
+                        <IonItem className="share-item add-share-row">
+                          <IonInput
+                            type="email"
+                            placeholder="user@example.com"
+                            value={newShare.email}
+                            onIonInput={(e) => {
+                              setNewShare({
+                                ...newShare,
+                                email: e.detail.value || '',
+                              });
+                              setShareError(null);
+                            }}
+                            onIonBlur={() => setShareTouched(true)}
+                            disabled={isSavingShare}
+                            className="add-share-email-input"
+                          />
+                          <div className="share-actions" slot="end">
+                            <IonSelect
+                              value={newShare.permission}
+                              onIonChange={(e) =>
+                                setNewShare({
+                                  ...newShare,
+                                  permission: e.detail.value,
+                                })
+                              }
+                              disabled={isSavingShare}
+                              interface="popover"
+                              className="permission-select"
+                            >
+                              <IonSelectOption value="view">
+                                View Only
+                              </IonSelectOption>
+                              <IonSelectOption value="edit">
+                                Can Edit
+                              </IonSelectOption>
+                              <IonSelectOption value="owner">
+                                Owner
+                              </IonSelectOption>
+                            </IonSelect>
+
+                            {isSavingShare ? (
+                              <IonSpinner
+                                name="crescent"
+                                className="saving-spinner"
+                              />
+                            ) : (
+                              <>
+                                <IonButton
+                                  fill="clear"
+                                  color="primary"
+                                  onClick={handleShareBudget}
+                                  disabled={!newShare.email.trim()}
+                                >
+                                  <IonIcon
+                                    slot="icon-only"
+                                    icon={checkmarkOutline}
+                                  />
+                                </IonButton>
+                                <IonButton
+                                  fill="clear"
+                                  color="medium"
+                                  onClick={handleCancelAddShare}
+                                >
+                                  <IonIcon
+                                    slot="icon-only"
+                                    icon={closeOutline}
+                                  />
+                                </IonButton>
+                              </>
+                            )}
+                          </div>
+                        </IonItem>
+                      )}
+
+                      {/* Error message for add row */}
+                      {isAddingShare && shareTouched && shareError && (
+                        <IonItem className="add-share-error" lines="none">
+                          <FormError message={shareError} />
+                        </IonItem>
+                      )}
+
+                      {/* Existing shares */}
+                      {shares.map((share) => (
+                        <IonItem
+                          button={false}
+                          key={share.id}
+                          className="share-item"
+                        >
+                          <IonLabel className="share-details">
+                            <div className="share-user-info">
+                              <h3>
+                                {share.user_name || share.shared_with_email}
+                              </h3>
+                              {share.user_name && (
+                                <IonNote>{share.shared_with_email}</IonNote>
+                              )}
+                            </div>
+
+                            <div className="share-status">
+                              {!share.accepted_at && (
+                                <IonNote
+                                  color="warning"
+                                  className="pending-badge"
+                                >
+                                  PENDING
+                                </IonNote>
+                              )}
+                              {share.accepted_at && (
+                                <IonIcon
+                                  icon={checkmarkCircle}
+                                  color="success"
+                                  className="accepted-icon"
+                                />
+                              )}
+                            </div>
+                          </IonLabel>
+
+                          <div className="share-actions" slot="end">
+                            <IonSelect
+                              value={share.permission}
+                              onIonChange={(e) =>
+                                handleUpdatePermission(share, e.detail.value)
+                              }
+                              interface="alert"
+                              className="permission-select"
+                            >
+                              <IonSelectOption value="view">
+                                View Only
+                              </IonSelectOption>
+                              <IonSelectOption value="edit">
+                                Can Edit
+                              </IonSelectOption>
+                              <IonSelectOption value="owner">
+                                Owner
+                              </IonSelectOption>
+                            </IonSelect>
+
+                            {/* Hide delete for the only owner */}
+                            {!(
+                              share.shared_with_user_id === currentUserId &&
+                              share.permission === 'owner' &&
+                              shareOwnerCount === 1
+                            ) && (
+                              <IonButton
+                                fill="clear"
+                                color="primary"
+                                onClick={() => handleRevokeShare(share)}
+                              >
+                                <IonIcon
+                                  slot="icon-only"
+                                  className="lucide-icon"
+                                  src="/assets/icons/trash.svg"
+                                />
+                              </IonButton>
+                            )}
+                          </div>
+                        </IonItem>
+                      ))}
+                    </IonList>
+                  )}
+                </div>
+              </div>
+
+              {/* Sharing Visibility Toggle */}
+              {budget?.perm === 'owner' && (
+                <div>
+                  <IonList lines="full">
+                    <IonItem>
+                      <IonLabel>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0',
+                            marginRight: '16px',
+                          }}
+                        >
+                          <p style={{ marginRight: '8px' }}>
+                            Show Full Sharing Details
+                          </p>
+                          <InfoPopover
+                            content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
+                            triggerId="share-visibility-info"
+                            iconSize={20}
+                          />
+                        </div>
+                      </IonLabel>
+                      <IonToggle
+                        slot="end"
+                        checked={shareVisibility}
+                        onIonChange={(e) =>
+                          handleToggleShareVisibility(e.detail.checked)
+                        }
+                      />
+                    </IonItem>
+                  </IonList>
+                </div>
+              )}
+
+              {/* Public Access Section */}
+              <div className="public-budget-section">
+                <h3 className="section-title">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
+                  >
+                    Public Access
+                    <InfoPopover
+                      content="Public budgets can be viewed by anyone with the link (read-only). Your direct shares are preserved, allowing editors to continue making changes while the public gets read-only access."
+                      triggerId="public-budget-info"
+                      iconSize={20}
+                    />
+                  </div>
+                </h3>
+
+                {/* Toggle for owners */}
+                {budget?.perm === 'owner' && (
+                  <IonList lines="none">
+                    <IonItem button={false} className="public-toggle-row">
+                      <IonIcon
+                        icon={isPublic ? globeOutline : lockClosedOutline}
+                        slot="start"
+                        color={isPublic ? 'primary' : 'medium'}
+                      />
+                      <IonLabel>
+                        {isPublic
+                          ? 'Anyone with the link can view'
+                          : 'Only shared users can access'}
+                      </IonLabel>
+                      <IonToggle
+                        key={toggleKey}
+                        slot="end"
+                        checked={isPublic}
+                        onIonChange={(e) =>
+                          handleTogglePublicAccess(e.detail.checked)
+                        }
+                      />
+                    </IonItem>
+                    {isPublic && (
+                      <IonItem button={true} className="public-link-row">
+                        <IonIcon
+                          icon={copyOutline}
+                          slot="start"
+                          color="primary"
+                          onClick={handleCopyPublicLink}
+                          className="copy-link-icon"
+                        />
+                        <IonLabel className="public-link-text">
+                          {`${window.location.origin}/budgets/${budget?.id}/public`}
+                        </IonLabel>
+                      </IonItem>
+                    )}
+                  </IonList>
+                )}
+
+                {/* Non-owner info when public */}
+                {isPublic && budget?.perm !== 'owner' && (
+                  <div className="non-owner-info">
+                    <IonNote>
+                      You have view-only access to this public budget. Contact
+                      the budget owner to request edit access.
+                    </IonNote>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Delete Button */}
         {!isAddMode && !isReadOnly && (
@@ -393,7 +1187,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               onClick={handleDeleteBudget}
               disabled={isSaving}
             >
-              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+              <IonIcon
+                className="lucide-icon"
+                slot="start"
+                src="/assets/icons/trash.svg"
+              />
               Delete Budget
             </IonButton>
           </div>

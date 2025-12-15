@@ -15,7 +15,6 @@ import {
   cloudUploadOutline,
   cloudDownloadOutline,
   add,
-  peopleOutline,
   close,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -24,7 +23,6 @@ import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/componen
 import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
 import LastOwnerWarningDialog from '@/features/budget-tracker/budgets-mgmt/components/LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from '@/features/budget-tracker/budgets-mgmt/components/MultiOwnerDeleteErrorDialog';
-import { BudgetSharingModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetSharingModal';
 import {
   BackupModal,
   RestoreModal,
@@ -49,8 +47,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onMethodSelected,
   onShowMethodSelector,
 }) => {
-  const { budgetTrackerService, canAccessPremiumFeatures } = useApp();
-  const { canEdit, canShare, canDelete } = useBudgetPermission();
+  const { budgetTrackerService } = useApp();
+  const { canEdit, canDelete } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -68,7 +66,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   });
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
-  const [showSharingModal, setShowSharingModal] = useState(false);
   const [showSubscriptionPaywall, setShowSubscriptionPaywall] = useState(false);
   const modalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -124,24 +121,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
     setBudgetToEdit(selectedBudget);
     setIsModalOpen(true);
-  };
-
-  const handleShare = async () => {
-    if (!selectedBudget) {
-      await presentAlert({
-        message: 'Please select a budget to share',
-        buttons: ['OK'],
-      });
-      return;
-    }
-
-    // Budget sharing is a premium feature
-    if (!canAccessPremiumFeatures) {
-      setShowSubscriptionPaywall(true);
-      return;
-    }
-
-    setShowSharingModal(true);
   };
 
   const handleDelete = async () => {
@@ -299,20 +278,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               data-testid="edit-budget"
             />
           </IonButton>
-          {/* Disabled until completed with Accept/Decline/Block features */}
-          <IonButton
-            onClick={handleShare}
-            disabled={!selectedBudget || !canShare}
-            title="Share Budget"
-            aria-label="Share Budget"
-            shape="round"
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={peopleOutline}
-              data-testid="share-budget"
-            />
-          </IonButton>
           <IonButton
             onClick={handleDelete}
             disabled={!selectedBudget || !canDelete}
@@ -373,12 +338,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       <RestoreModal
         isOpen={showRestoreModal}
         onDismiss={() => setShowRestoreModal(false)}
-      />
-
-      <BudgetSharingModal
-        isOpen={showSharingModal}
-        budget={selectedBudget || null}
-        onClose={() => setShowSharingModal(false)}
       />
 
       <IonModal
