@@ -63,17 +63,17 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
           return iconSetNames?.get(value) || 'Custom';
         },
       },
-      // {
-      //   key: 'share-info',
-      //   headerName: 'Sharing',
-      //   width: 150,
-      //   minWidth: 120,
-      //   cellRenderer: 'ShareIconCellRenderer',
-      // },
+      {
+        key: 'share-info',
+        headerName: 'Sharing',
+        width: 150,
+        minWidth: 120,
+        cellRenderer: 'ShareIconCellRenderer',
+      },
       {
         key: 'open-button',
-        minWidthidth: 60,
-        width: 60,
+        minWidthidth: 80,
+        width: 80,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {
           icon: arrowForward,

@@ -34,6 +34,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
+        minWidth: 50,
         width: 150,
         sortable: true,
       });
@@ -44,22 +45,23 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Name',
-        minWidth: 150,
-        flex: 1,
+        minWidth: 50,
+        width: 200,
         sortable: true,
       },
       {
         key: 'icnStyle',
         field: 'icnStyle',
         headerName: 'Style',
-        minWidth: 100,
-        width: 500,
+        minWidth: 50,
         sortable: true,
+        flex: 1,
       },
       {
         key: 'lineThk',
         field: 'lineThk',
         headerName: 'Line',
+        minWidth: 50,
         width: 100,
         sortable: true,
       },
@@ -67,56 +69,20 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'icnCnt',
         field: 'icnCnt',
         headerName: 'Icons',
+        minWidth: 50,
         width: 100,
         align: 'right',
         sortable: true,
       },
     );
 
-    // Add community-only columns: Bookmark, Likes, Like
-    if (segment === 'community') {
-      baseColumns.push({
-        key: 'isBookmarked',
-        field: 'isBookmarked',
-        headerName: 'Bookmark',
-        width: 100,
-        sortable: true,
-        cellRenderer: 'StarCellRenderer',
-        cellRendererParams: {
-          onClick: (row: Record<string, unknown>) =>
-            onToggleBookmark(row as IconSetListItem),
-        },
-      });
-      baseColumns.push(
-        {
-          key: 'likeCnt',
-          field: 'likeCnt',
-          headerName: 'Likes',
-          width: 100,
-          align: 'right',
-          sortable: true,
-        },
-        {
-          key: 'isLiked',
-          field: 'isLiked',
-          headerName: 'Like',
-          width: 80,
-          sortable: true,
-          cellRenderer: 'LikedCellRenderer',
-          cellRendererParams: {
-            onClick: (row: Record<string, unknown>) =>
-              onToggleLike?.(row as IconSetListItem),
-          },
-        },
-      );
-    }
-
     // Add created date column
     baseColumns.push({
       key: 'crt',
       field: 'crt',
       headerName: 'Created',
-      width: 110,
+      minWidth: 50,
+      width: 130,
       sortable: true,
       valueFormatter: (params) => {
         if (!params.value) return '';
@@ -130,19 +96,39 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
+        minWidth: 50,
         width: 90,
         sortable: true,
         cellRenderer: 'RevokedCellRenderer',
       });
     }
 
-    // Add arrow button at the end (always last)
-    baseColumns.push(
-      // Arrow button - always last column (not sortable)
-      {
+    // Add actions column at the end (always last)
+    if (segment === 'community') {
+      // Community: Heart, Star, Arrow in one column
+      baseColumns.push({
+        key: 'actions',
+        headerName: 'Actions',
+        minWidth: 50,
+        width: 140,
+        cellRenderer: 'CommunityActionsCellRenderer',
+        cellRendererParams: {
+          onToggleLike: (row: Record<string, unknown>) =>
+            onToggleLike?.(row as IconSetListItem),
+          onToggleBookmark: (row: Record<string, unknown>) =>
+            onToggleBookmark(row as IconSetListItem),
+          onNavigate: (row: Record<string, unknown>) =>
+            onOpenIconSet(row as IconSetListItem),
+          showNavigate: true,
+        },
+      });
+    } else {
+      // My icon sets: just the arrow button
+      baseColumns.push({
         key: 'open-button',
-        minWidth: 60,
-        width: 60,
+        headerName: 'Actions',
+        minWidth: 80,
+        width: 80,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {
           icon: arrowForward,
@@ -150,8 +136,8 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
           onClick: (row: Record<string, unknown>) =>
             onOpenIconSet(row as IconSetListItem),
         },
-      },
-    );
+      });
+    }
 
     return baseColumns;
   }, [segment, onOpenIconSet, onToggleBookmark, onToggleLike]);

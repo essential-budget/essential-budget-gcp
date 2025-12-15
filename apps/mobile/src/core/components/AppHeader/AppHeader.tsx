@@ -17,8 +17,6 @@ import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
 import './AppHeader.scss';
 
-const HAMBURGER_MENU_TRIGGER_ID = 'hamburger-menu-trigger';
-
 interface AppHeaderProps {
   additionalToolbar?: ReactNode;
   onSearch?: (query: string) => void;
@@ -44,7 +42,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const { user } = useAuth();
   const history = useHistory();
   const [showSearch, setShowSearch] = useState(false);
-  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  // eslint-disable-next-line no-undef
+  const popoverRef = useRef<HTMLIonPopoverElement>(null);
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -96,23 +95,21 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // Close popover on window resize
   useEffect(() => {
     const handleResize = () => {
-      if (isPopoverOpen) {
-        setIsPopoverOpen(false);
-      }
+      popoverRef.current?.dismiss();
     };
 
     window.addEventListener('resize', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
     };
-  }, [isPopoverOpen]);
+  }, []);
 
   const goToHome = () => {
     history.push(ROUTES.HOME);
   };
 
-  const handleMenuToggle = () => {
-    setIsPopoverOpen(true);
+  const dismissPopover = () => {
+    popoverRef.current?.dismiss();
   };
 
   return (
@@ -176,8 +173,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             <ThemeToggle />
             {user && (
               <IonButton
-                id={HAMBURGER_MENU_TRIGGER_ID}
-                onClick={handleMenuToggle}
+                id="main-menu-button"
                 aria-label="Menu"
                 title="Menu"
               >
@@ -189,16 +185,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
         {/* Popover menu */}
         <IonPopover
-          trigger={HAMBURGER_MENU_TRIGGER_ID}
-          isOpen={isPopoverOpen}
-          onDidDismiss={() => setIsPopoverOpen(false)}
+          ref={popoverRef}
+          className="main-menu-popover"
+          trigger="main-menu-button"
+          triggerAction="click"
           showBackdrop={true}
           dismissOnSelect={true}
-          keepContentsMounted={true}
-          side="bottom"
-          alignment="end"
         >
-          <HamburgerMenu onDismiss={() => setIsPopoverOpen(false)} />
+          <HamburgerMenu onDismiss={dismissPopover} />
         </IonPopover>
       </IonToolbar>
       {showSearch && (

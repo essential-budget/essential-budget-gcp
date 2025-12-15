@@ -53,6 +53,7 @@ import AICellRenderer from '@/features/theming/components/AICellRenderer';
 import RevokedCellRenderer from '@/features/theming/components/RevokedCellRenderer';
 import StarCellRenderer from '@/features/theming/components/StarCellRenderer';
 import LikedCellRenderer from '@/features/theming/components/LikedCellRenderer';
+import CommunityActionsCellRenderer from '@/features/theming/components/CommunityActionsCellRenderer';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -507,6 +508,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'ProfileActionsCellRenderer' && {
           cellRenderer: ProfileActionsCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'CommunityActionsCellRenderer' && {
+          cellRenderer: CommunityActionsCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
       };

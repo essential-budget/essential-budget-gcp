@@ -59,13 +59,15 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           cellRendererParams: {
             onCheckChange: (data: IconRowData, checked: boolean) =>
               onToggleSelectRef.current(data.key, checked),
-            isChecked: (data: IconRowData) => selectedKeysRef.current.has(data.key),
+            isChecked: (data: IconRowData) =>
+              selectedKeysRef.current.has(data.key),
           },
         },
         {
           key: 'lucideIcon',
           field: 'key',
           headerName: 'Default',
+          minWidth: 100,
           width: 100,
           sortable: false,
           cellRenderer: 'LucideIconCellRenderer',
@@ -78,6 +80,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'svg',
           field: 'svg',
           headerName: 'Custom',
+          minWidth: 100,
           width: 100,
           sortable: true,
           cellRenderer: 'SvgPreviewCellRenderer',
@@ -103,6 +106,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'nm',
           field: 'nm',
           headerName: 'Name',
+          minWidth: 50,
           width: 200,
           sortable: true,
           sort: 'asc',
@@ -111,6 +115,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'category',
           field: 'category',
           headerName: 'Category',
+          minWidth: 50,
           width: 200,
           sortable: true,
         },
@@ -118,14 +123,15 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'desc',
           field: 'desc',
           headerName: 'Description',
-          minWidth: 200,
-          flex: 1,
+          minWidth: 50,
           sortable: true,
+          flex: 1,
         },
         {
           key: 'txtModAt',
           field: 'txtModAt',
           headerName: 'Text Moderated',
+          minWidth: 50,
           width: 160,
           sortable: true,
           cellRenderer: 'DateTimeCellRenderer',
@@ -137,6 +143,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'modAt',
           field: 'modAt',
           headerName: 'Image Moderated',
+          minWidth: 50,
           width: 160,
           sortable: true,
           cellRenderer: 'DateTimeCellRenderer',
@@ -151,6 +158,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
         cols.push({
           key: 'generate',
           headerName: '',
+          minWidth: 50,
           width: 50,
           sortable: false,
           cellRenderer: 'ButtonCellRenderer',
@@ -158,7 +166,8 @@ const IconsGrid: React.FC<IconsGridProps> = ({
             iconSrc: '/ai-wand.svg',
             ariaLabel: 'Generate icon',
             onClick: (data: IconRowData) => onGenerateIconRef.current(data),
-            isLoading: (data: IconRowData) => generatingKeysRef.current.has(data.key),
+            isLoading: (data: IconRowData) =>
+              generatingKeysRef.current.has(data.key),
           },
         });
       }

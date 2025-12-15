@@ -50,3 +50,30 @@
 ion-note {
   font-size: 0.875rem; // 14px instead of default ~12px
 }
+
+// Main menu popover - force positioning to right edge of viewport
+ion-popover.main-menu-popover {
+  // Disable Ionic's default animation to prevent conflict with position override
+  --animation-duration: 0ms;
+  // Fixed width prevents resize when AI Usage loads asynchronously
+  --width: 280px;
+
+  &::part(content) {
+    left: auto !important;
+    right: 8px !important;
+    top: 56px !important;
+    // Custom smooth animation
+    animation: menuSlideIn 0.15s ease-out;
+  }
+}
+
+@keyframes menuSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

@@ -33,6 +33,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
+        minWidth: 50,
         width: 150,
         sortable: true,
       });
@@ -43,21 +44,24 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Name',
-        flex: 1,
+        minWidth: 50,
+        width: 200,
         sortable: true,
       },
       {
         key: 'desc',
         field: 'desc',
         headerName: 'Description',
-        flex: 1,
         sortable: true,
+        minWidth: 50,
+        flex: 1,
       },
       {
         key: 'crt',
         field: 'crt',
         headerName: 'Created',
-        width: 110,
+        minWidth: 50,
+        width: 130,
         sortable: true,
         valueFormatter: (params) => {
           if (!params.value) return '';
@@ -72,6 +76,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
+        minWidth: 50,
         width: 90,
         sortable: true,
         cellRenderer: 'RevokedCellRenderer',
@@ -83,47 +88,28 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       key: 'ai',
       field: 'ai',
       headerName: 'AI',
+      minWidth: 50,
       width: 60,
       sortable: true,
       cellRenderer: 'AICellRenderer',
     });
 
-    // Add likes and bookmark columns for community segment only
+    // Add actions column for community segment (Heart, Star - no navigate for themes)
     if (segment === 'community') {
-      baseColumns.push(
-        {
-          key: 'likeCnt',
-          field: 'likeCnt',
-          headerName: 'Likes',
-          width: 100,
-          align: 'right',
-          sortable: true,
+      baseColumns.push({
+        key: 'actions',
+        headerName: 'Actions',
+        minWidth: 100,
+        width: 100,
+        cellRenderer: 'CommunityActionsCellRenderer',
+        cellRendererParams: {
+          onToggleLike: (row: Record<string, unknown>) =>
+            onToggleLike?.(row as ThemeListItem),
+          onToggleBookmark: (row: Record<string, unknown>) =>
+            onToggleBookmark(row as ThemeListItem),
+          showNavigate: false,
         },
-        {
-          key: 'isLiked',
-          field: 'isLiked',
-          headerName: 'Like',
-          width: 80,
-          sortable: true,
-          cellRenderer: 'LikedCellRenderer',
-          cellRendererParams: {
-            onClick: (row: Record<string, unknown>) =>
-              onToggleLike?.(row as ThemeListItem),
-          },
-        },
-        {
-          key: 'isBookmarked',
-          field: 'isBookmarked',
-          headerName: 'Bookmark',
-          width: 100,
-          sortable: true,
-          cellRenderer: 'StarCellRenderer',
-          cellRendererParams: {
-            onClick: (row: Record<string, unknown>) =>
-              onToggleBookmark(row as ThemeListItem),
-          },
-        },
-      );
+      });
     }
 
     return baseColumns;

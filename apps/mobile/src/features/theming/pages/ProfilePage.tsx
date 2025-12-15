@@ -6,7 +6,7 @@
  * - Display profile info (avatar, bio)
  * - Tab with icon collections they've contributed to
  * - Tab with themes they've published
- * - Like icon sets and themes
+ * - Like/bookmark icon sets and themes
  * - See stats (likes, copies, downloads)
  * - Edit own profile via pencil icon
  */
@@ -22,6 +22,8 @@ import {
   IonButton,
   IonToolbar,
   IonButtons,
+  IonSelect,
+  IonSelectOption,
   useIonToast,
 } from '@ionic/react';
 import { useParams, useHistory } from 'react-router-dom';
@@ -32,18 +34,22 @@ import {
   pencilOutline,
   personCircleOutline,
   cloudDownloadOutline,
+  star,
+  starOutline,
 } from 'ionicons/icons';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
-import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { ProfileApiService } from '@/services/api/entities/ProfileApiService';
+import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCurrentUserProfile';
 import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
 import { IconSetDownloadService } from '@/services/IconSetDownloadService';
 import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
+import IconSetsGrid from '../components/IconSetsGrid';
+import ThemesGrid from '../components/ThemesGrid';
 import type {
   IconSetListItem,
   ThemeListItem,
@@ -57,10 +63,7 @@ interface ProfileIconSet extends IconSetListItem {
   dlCnt?: number;
 }
 
-interface ProfileTheme extends ThemeListItem {
-  creatorUn?: string;
-  isLiked?: boolean;
-}
+type ProfileTheme = ThemeListItem;
 
 interface ProfileInfo {
   username: string;
@@ -89,6 +92,10 @@ const ProfilePage: React.FC = () => {
     );
   }, [currentUserProfile.profile?.username, username]);
 
+  // API services
+  const iconSetApi = IconSetApiService.getInstance();
+  const themeApi = ThemeApiService.getInstance();
+
   // State
   const [segment, setSegment] = useState<ProfileSegment>('themes');
   const [iconSets, setIconSets] = useState<ProfileIconSet[]>([]);
@@ -100,6 +107,8 @@ const ProfilePage: React.FC = () => {
   );
   const [selectedTheme, setSelectedTheme] = useState<ProfileTheme | null>(null);
   const [profileInfo, setProfileInfo] = useState<ProfileInfo | null>(null);
+  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
 
   // Edit modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -235,6 +244,66 @@ const ProfilePage: React.FC = () => {
     [username, profileApi, presentToast],
   );
 
+  // Handle icon set bookmark toggle
+  const handleToggleIconSetBookmark = useCallback(
+    async (iconSet: ProfileIconSet) => {
+      try {
+        const result = await iconSetApi.toggleBookmark(iconSet.id);
+        // Update local state
+        setIconSets((prev) =>
+          prev.map((item) =>
+            item.id === iconSet.id
+              ? { ...item, isBookmarked: result.isBookmarked }
+              : item,
+          ),
+        );
+        // Update selected icon set if this was the selected one
+        setSelectedIconSet((prev) =>
+          prev && prev.id === iconSet.id
+            ? { ...prev, isBookmarked: result.isBookmarked }
+            : prev,
+        );
+      } catch {
+        presentToast({
+          message: 'Failed to update bookmark',
+          duration: 2000,
+          color: 'danger',
+        });
+      }
+    },
+    [iconSetApi, presentToast],
+  );
+
+  // Handle theme bookmark toggle
+  const handleToggleThemeBookmark = useCallback(
+    async (theme: ProfileTheme) => {
+      try {
+        const result = await themeApi.toggleBookmark(theme.id);
+        // Update local state
+        setThemes((prev) =>
+          prev.map((item) =>
+            item.id === theme.id
+              ? { ...item, isBookmarked: result.isBookmarked }
+              : item,
+          ),
+        );
+        // Update selected theme if this was the selected one
+        setSelectedTheme((prev) =>
+          prev && prev.id === theme.id
+            ? { ...prev, isBookmarked: result.isBookmarked }
+            : prev,
+        );
+      } catch {
+        presentToast({
+          message: 'Failed to update bookmark',
+          duration: 2000,
+          color: 'danger',
+        });
+      }
+    },
+    [themeApi, presentToast],
+  );
+
   // Navigate to icon set detail
   const handleOpenIconSet = useCallback(
     (iconSet: ProfileIconSet) => {
@@ -286,106 +355,16 @@ const ProfilePage: React.FC = () => {
     }
   }, [selectedIconSet, presentToast]);
 
-  // Icon set grid columns
-  const iconSetColumns: DataGridColumn[] = useMemo(
-    () => [
-      {
-        key: 'nm',
-        field: 'nm',
-        headerName: 'Name',
-        minWidth: 150,
-        flex: 1,
-      },
-      {
-        key: 'icnStyle',
-        field: 'icnStyle',
-        headerName: 'Style',
-        minWidth: 100,
-        width: 300,
-      },
-      {
-        key: 'icnCnt',
-        field: 'icnCnt',
-        headerName: 'Icons',
-        width: 80,
-        align: 'right',
-      },
-      {
-        key: 'likeCnt',
-        field: 'likeCnt',
-        headerName: 'Likes',
-        width: 80,
-        align: 'right',
-      },
-      {
-        key: 'dlCnt',
-        field: 'dlCnt',
-        headerName: 'Downloads',
-        width: 120,
-        align: 'right',
-      },
-      {
-        key: 'actions',
-        width: 100,
-        cellRenderer: 'ProfileActionsCellRenderer',
-        cellRendererParams: {
-          onToggleLike: (row: Record<string, unknown>) =>
-            handleToggleIconSetLike(row as unknown as ProfileIconSet),
-          onNavigate: (row: Record<string, unknown>) =>
-            handleOpenIconSet(row as unknown as ProfileIconSet),
-          isLikedField: 'isLiked',
-          showNavigate: true,
-        },
-      },
-    ],
-    [handleToggleIconSetLike, handleOpenIconSet],
-  );
+  // Filter items based on bookmark filter
+  const filteredIconSets = useMemo(() => {
+    if (!showBookmarkedOnly) return iconSets;
+    return iconSets.filter((item) => item.isBookmarked);
+  }, [iconSets, showBookmarkedOnly]);
 
-  // Theme grid columns
-  const themeColumns: DataGridColumn[] = useMemo(
-    () => [
-      {
-        key: 'nm',
-        field: 'nm',
-        headerName: 'Name',
-        minWidth: 150,
-        flex: 1,
-      },
-      {
-        key: 'desc',
-        field: 'desc',
-        headerName: 'Description',
-        minWidth: 150,
-        flex: 1,
-      },
-      {
-        key: 'likeCnt',
-        field: 'likeCnt',
-        headerName: 'Likes',
-        width: 80,
-        align: 'right',
-      },
-      {
-        key: 'dlCnt',
-        field: 'dlCnt',
-        headerName: 'Downloads',
-        width: 120,
-        align: 'right',
-      },
-      {
-        key: 'actions',
-        width: 60,
-        cellRenderer: 'ProfileActionsCellRenderer',
-        cellRendererParams: {
-          onToggleLike: (row: Record<string, unknown>) =>
-            handleToggleThemeLike(row as unknown as ProfileTheme),
-          isLikedField: 'isLiked',
-          showNavigate: false,
-        },
-      },
-    ],
-    [handleToggleThemeLike],
-  );
+  const filteredThemes = useMemo(() => {
+    if (!showBookmarkedOnly) return themes;
+    return themes.filter((item) => item.isBookmarked);
+  }, [themes, showBookmarkedOnly]);
 
   // Render profile header
   const renderProfileHeader = () => {
@@ -418,46 +397,47 @@ const ProfilePage: React.FC = () => {
     );
   };
 
-  // Render toolbar based on segment
+  // Render toolbar based on segment (matches community toolbar style)
   const renderToolbar = () => {
-    if (segment === 'iconSets' && iconSets.length > 0) {
-      return (
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonButton
-              onClick={handleDownloadIconSet}
-              disabled={!selectedIconSet}
-              title="Download Icon Set"
-              aria-label="Download Icon Set"
-            >
-              <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      );
-    }
+    const items = segment === 'iconSets' ? iconSets : themes;
+    if (items.length === 0) return null;
 
-    if (segment === 'themes' && themes.length > 0) {
-      return (
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonButton
-              onClick={handleDownloadTheme}
-              disabled={!selectedTheme}
-              title="Download Theme"
-              aria-label="Download Theme"
-            >
-              <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      );
-    }
+    const downloadHandler = segment === 'iconSets' ? handleDownloadIconSet : handleDownloadTheme;
+    const selectedItem = segment === 'iconSets' ? selectedIconSet : selectedTheme;
 
-    return null;
+    return (
+      <IonToolbar>
+        <IonButtons slot="start">
+          <IonButton
+            onClick={downloadHandler}
+            disabled={!selectedItem}
+            title={segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'}
+            aria-label={segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'}
+          >
+            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+          </IonButton>
+          <IonButton
+            onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
+            color={showBookmarkedOnly ? 'warning' : undefined}
+            title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+          >
+            <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
+          </IonButton>
+          <IonSelect
+            value={sortBy}
+            onIonChange={(e) => setSortBy(e.detail.value)}
+            interface="popover"
+            className="sort-select"
+          >
+            <IonSelectOption value="recent">Most Recent</IonSelectOption>
+            <IonSelectOption value="likes">Most Liked</IonSelectOption>
+          </IonSelect>
+        </IonButtons>
+      </IonToolbar>
+    );
   };
 
-  // Render grid content
+  // Render grid content using reusable grid components
   const renderGridContent = () => {
     if (segment === 'iconSets') {
       if (iconSets.length === 0) {
@@ -470,19 +450,26 @@ const ProfilePage: React.FC = () => {
         );
       }
 
+      if (filteredIconSets.length === 0 && showBookmarkedOnly) {
+        return (
+          <EmptyListMessage
+            listName="Results"
+            description={`0 of ${iconSets.length} icon sets are bookmarked.`}
+            showToolbarTip={false}
+          />
+        );
+      }
+
       return (
-        <DataGrid
-          columns={iconSetColumns}
-          rows={iconSets}
-          selectedRow={selectedIconSet}
-          onRowClick={(row) =>
-            setSelectedIconSet(row as unknown as ProfileIconSet | null)
-          }
-          onRowDoubleClick={(row) =>
-            handleOpenIconSet(row as unknown as ProfileIconSet)
-          }
-          disableDragging
-          gridId="profile-icon-sets-grid"
+        <IconSetsGrid
+          iconSets={filteredIconSets}
+          selectedIconSet={selectedIconSet}
+          segment="community"
+          onRowClick={(iconSet) => setSelectedIconSet(iconSet)}
+          onRowDoubleClick={handleOpenIconSet}
+          onOpenIconSet={handleOpenIconSet}
+          onToggleBookmark={handleToggleIconSetBookmark}
+          onToggleLike={handleToggleIconSetLike}
         />
       );
     }
@@ -498,16 +485,26 @@ const ProfilePage: React.FC = () => {
       );
     }
 
+    if (filteredThemes.length === 0 && showBookmarkedOnly) {
+      return (
+        <EmptyListMessage
+          listName="Results"
+          description={`0 of ${themes.length} themes are bookmarked.`}
+          showToolbarTip={false}
+        />
+      );
+    }
+
     return (
-      <DataGrid
-        columns={themeColumns}
-        rows={themes}
-        selectedRow={selectedTheme}
-        onRowClick={(row) =>
-          setSelectedTheme(row as unknown as ProfileTheme | null)
-        }
-        disableDragging
-        gridId="profile-themes-grid"
+      <ThemesGrid
+        themes={filteredThemes}
+        selectedTheme={selectedTheme}
+        segment="community"
+        onRowClick={(theme) => setSelectedTheme(theme)}
+        onRowDoubleClick={() => {}} // Themes don't have a detail page
+        onOpenTheme={() => {}} // Themes don't have a detail page
+        onToggleBookmark={handleToggleThemeBookmark}
+        onToggleLike={handleToggleThemeLike}
       />
     );
   };

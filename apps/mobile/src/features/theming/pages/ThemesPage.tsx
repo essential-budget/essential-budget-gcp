@@ -348,6 +348,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           pub: result.theme.pub,
           likeCnt: result.theme.likeCnt,
           ver: result.theme.ver,
+          crt: result.theme.crt,
           upd: result.theme.upd,
         };
         setThemes((prev) => prev ? [newThemeListItem, ...prev] : [newThemeListItem]);

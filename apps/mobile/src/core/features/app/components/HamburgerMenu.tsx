@@ -192,48 +192,47 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           </IonLabel>
         </IonItem>
 
-        {/* AI Usage Section */}
-        {aiQuota !== null && (
-          <IonItem lines="full" className="ai-usage-item">
-            <IonIcon
-              icon={sparklesOutline}
-              slot="start"
-              style={{ minWidth: '24px' }}
+        {/* AI Usage Section - always rendered to reserve space */}
+        <IonItem lines="full" className="ai-usage-item">
+          <IonIcon
+            icon={sparklesOutline}
+            slot="start"
+            style={{ minWidth: '24px' }}
+          />
+          <IonLabel>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '4px',
+              }}
+            >
+              <span style={{ fontSize: '0.9rem' }}>AI Usage</span>
+              <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
+                {aiQuota ? `${aiQuota.percentUsed}%` : '—'}
+              </span>
+            </div>
+            <IonProgressBar
+              value={aiQuota ? aiQuota.percentUsed / 100 : 0}
+              color={
+                aiQuota && aiQuota.percentUsed >= 90
+                  ? 'danger'
+                  : aiQuota && aiQuota.percentUsed >= 70
+                    ? 'warning'
+                    : 'primary'
+              }
+              style={{ height: '6px', borderRadius: '3px' }}
             />
-            <IonLabel>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '4px',
-                }}
-              >
-                <span style={{ fontSize: '0.9rem' }}>AI Usage</span>
-                <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-                  {aiQuota.percentUsed}%
-                </span>
-              </div>
-              <IonProgressBar
-                value={aiQuota.percentUsed / 100}
-                color={
-                  aiQuota.percentUsed >= 90
-                    ? 'danger'
-                    : aiQuota.percentUsed >= 70
-                      ? 'warning'
-                      : 'primary'
-                }
-                style={{ height: '6px', borderRadius: '3px' }}
-              />
-              <div
-                style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '4px' }}
-              >
-                Used {Math.ceil(aiQuota.usedCents)} of {aiQuota.limitCents} /
-                month
-              </div>
-            </IonLabel>
-          </IonItem>
-        )}
+            <div
+              style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '4px' }}
+            >
+              {aiQuota
+                ? `Used ${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} / month`
+                : 'Loading...'}
+            </div>
+          </IonLabel>
+        </IonItem>
 
         <IonItemDivider>
           <IonLabel>App</IonLabel>

@@ -81,6 +81,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       likeCnt: row.like_count,
       dlCnt: row.download_count,
       ver: row.version,
+      crt: row.created_at.toISOString(),
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
     };
@@ -416,6 +417,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       dlCnt: row.download_count,
       creatorUn: row.creator_username,
       ver: 1,
+      crt: row.created_at.toISOString(),
       upd: row.created_at.toISOString(),
       isLiked: userLikes.has(row.id),
       isBookmarked: userBookmarks.has(row.id),
@@ -544,6 +546,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       like_count: number;
       download_count: number;
       version: number;
+      created_at: Date;
       updated_at: Date;
       creator_username: string | null;
       is_liked: boolean;
@@ -558,6 +561,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
         t.like_count,
         t.download_count,
         t.version,
+        t.created_at,
         t.updated_at,
         u.username as creator_username,
         EXISTS(
@@ -580,6 +584,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
       likeCnt: row.like_count,
       dlCnt: row.download_count,
       ver: row.version,
+      crt: row.created_at.toISOString(),
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
       creatorUn: row.creator_username || undefined,

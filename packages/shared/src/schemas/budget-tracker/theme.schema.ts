@@ -189,6 +189,8 @@ export const ThemeListItemSchema = z.object({
   likeCnt: z.number(),
   dlCnt: z.number().optional(),
   ver: z.number(),
+  /** Created timestamp */
+  crt: z.string(),
   upd: z.string(),
   /** Username of the theme creator (for community themes) */
   creatorUn: z.string().optional().nullable(),
