@@ -25,8 +25,8 @@ export function useAIBudgetCreation() {
   const createBudget = async (
     budgetName: string,
     currency: string,
-    themeId: string,
-    iconSetId: string,
+    themeId: string | null,
+    iconSetId: string | null,
     fileSections: FileSection[],
     scheduleStartDate: string,
   ) => {

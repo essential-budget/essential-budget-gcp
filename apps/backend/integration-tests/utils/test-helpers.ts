@@ -13,6 +13,47 @@ import type {
   Account,
   Schedule
 } from '@my-eb-app/shared';
+
+/**
+ * Set username for a test user
+ *
+ * Required before the user can share budgets (business rule: username required for sharing).
+ * This calls the real API endpoint but moderation will auto-approve in test environment
+ * when Google Cloud credentials are not available.
+ */
+export async function setUsernameForTestUser(
+  user: TestUser,
+  username?: string
+): Promise<boolean> {
+  // Generate a unique username if not provided
+  // Format: alphanumeric with hyphens, start/end with letter or number
+  const timestamp = Date.now().toString(36);
+  const finalUsername = username || `u${user.uid.slice(-6)}-${timestamp}`;
+
+  // First ensure the user exists in PostgreSQL by logging in
+  await apiRequest({
+    method: 'POST',
+    path: '/api/users/login',
+    user,
+    headers: { 'X-Client-Region': 'US' },
+    testName: 'user-login-for-username',
+  });
+
+  const response = await apiRequest<{ success?: boolean; error?: string }>({
+    method: 'PUT',
+    path: '/api/users/username',
+    user,
+    body: { username: finalUsername },
+    testName: 'set-username',
+  });
+
+  if (response.status !== 200) {
+    console.error(`Failed to set username for ${user.email}: ${response.status}`, response.data);
+  }
+
+  return response.status === 200;
+}
+
 import type {
   CreateCategory,
   CreateItem,
@@ -494,4 +535,5 @@ export default {
   scenarios,
   TestReporter,
   TEST_BASE_URL,
+  setUsernameForTestUser,
 };

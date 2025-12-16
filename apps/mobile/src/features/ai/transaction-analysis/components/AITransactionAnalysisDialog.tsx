@@ -79,8 +79,8 @@ interface AITransactionAnalysisDialogProps {
   onCreateBudget?: (
     budgetName: string,
     currency: string,
-    themeId: string,
-    iconSetId: string,
+    themeId: string | null,
+    iconSetId: string | null,
     fileSections: FileSection[],
     scheduleStartDate: string,
   ) => Promise<void>;
@@ -581,12 +581,6 @@ const AITransactionAnalysisDialog: React.FC<
     // If onCreateBudget is provided (from parent BudgetsPage), use it
     // This ensures the creation logic persists even after dialog closes
     if (onCreateBudget) {
-      // Theme and icon set are required
-      if (!themeId || !iconSetId) {
-        setError('Please select a theme and icon set');
-        return;
-      }
-
       const fileSections = fileHandling.fileNames.map((fileName) => ({
         accountName:
           fileHandling.accountNames[fileName] ||

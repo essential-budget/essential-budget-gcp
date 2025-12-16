@@ -1,7 +1,7 @@
 /* global fetch */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
@@ -42,6 +42,9 @@ describe('Comprehensive Auth & Security Tests', () => {
     });
 
     console.log('\x1b[32m✓ Created 3 test users with real Firebase tokens\x1b[0m');
+
+    // Set username (required before sharing budgets)
+    await setUsernameForTestUser(owner);
   });
 
   // Clean up after all tests

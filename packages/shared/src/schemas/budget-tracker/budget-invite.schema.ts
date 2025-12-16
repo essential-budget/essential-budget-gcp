@@ -1,0 +1,85 @@
+import { z } from 'zod';
+import { PermissionLevelSchema } from './budget-sharing.schema';
+
+/**
+ * Budget Invite API Schemas
+ *
+ * These schemas validate API requests and responses for budget invite operations.
+ * Users can accept, decline, or block when responding to budget invites.
+ */
+
+// ============================================================================
+// INVITE ACTION
+// ============================================================================
+
+export const InviteActionSchema = z.enum(['accept', 'decline']);
+
+export type InviteAction = z.infer<typeof InviteActionSchema>;
+
+// ============================================================================
+// REQUEST SCHEMAS
+// ============================================================================
+
+/**
+ * Schema for responding to a budget invite
+ * POST /api/invites/:inviteId/respond
+ */
+export const RespondToInviteRequestSchema = z.object({
+  action: InviteActionSchema,
+  blockUser: z.boolean().optional().default(false),
+});
+
+export type RespondToInviteRequest = z.infer<typeof RespondToInviteRequestSchema>;
+
+// ============================================================================
+// RESPONSE SCHEMAS
+// ============================================================================
+
+/**
+ * Schema for a pending invite record
+ */
+export const PendingInviteSchema = z.object({
+  inviteId: z.string().uuid(),
+  budgetId: z.string().uuid(),
+  budgetName: z.string(),
+  inviterUserId: z.string().uuid(),
+  inviterUsername: z.string(),
+  inviterEmail: z.string().email(),
+  permission: PermissionLevelSchema,
+  createdAt: z.string().datetime(),
+});
+
+export type PendingInvite = z.infer<typeof PendingInviteSchema>;
+
+/**
+ * Schema for get pending invites response
+ * GET /api/invites response
+ */
+export const GetPendingInvitesResponseSchema = z.object({
+  invites: z.array(PendingInviteSchema),
+});
+
+export type GetPendingInvitesResponse = z.infer<typeof GetPendingInvitesResponseSchema>;
+
+/**
+ * Schema for respond to invite response
+ * POST /api/invites/:inviteId/respond response
+ */
+export const RespondToInviteResponseSchema = z.object({
+  success: z.literal(true),
+  action: InviteActionSchema,
+  budgetId: z.string().uuid().optional(), // Present when accepted
+  message: z.string(),
+});
+
+export type RespondToInviteResponse = z.infer<typeof RespondToInviteResponseSchema>;
+
+/**
+ * Schema for invite error response
+ */
+export const InviteErrorResponseSchema = z.object({
+  error: z.string(),
+  details: z.string().optional(),
+});
+
+export type InviteErrorResponse = z.infer<typeof InviteErrorResponseSchema>;

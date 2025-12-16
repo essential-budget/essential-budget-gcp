@@ -84,6 +84,9 @@ END \$\$;
 -- Grant db_owner to current user so migrations can ALTER db_owner-owned objects
 GRANT db_owner TO "$DATABASE_USER";
 
+-- Grant db_app to current user so local dev/test can access data
+GRANT db_app TO "$DATABASE_USER";
+
 -- Grant schema permissions
 GRANT ALL ON SCHEMA public TO db_owner;
 GRANT USAGE ON SCHEMA public TO db_app;
@@ -179,6 +182,115 @@ SQL
     "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -c "SELECT id, name, executed_at FROM migrations ORDER BY id;"
 }
 
+# Fix ownership of all objects to db_owner (mirrors production)
+fix_ownership() {
+    log_info "Fixing ownership of all objects to db_owner..."
+
+    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+-- Transfer ownership of all tables to db_owner
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner != 'db_owner'
+    LOOP
+        EXECUTE 'ALTER TABLE public.' || quote_ident(r.tablename) || ' OWNER TO db_owner';
+    END LOOP;
+END \$\$;
+
+-- Transfer ownership of all views to db_owner
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT viewname FROM pg_views WHERE schemaname = 'public' AND viewowner != 'db_owner'
+    LOOP
+        EXECUTE 'ALTER VIEW public.' || quote_ident(r.viewname) || ' OWNER TO db_owner';
+    END LOOP;
+END \$\$;
+
+-- Transfer ownership of all sequences to db_owner
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' AND sequenceowner != 'db_owner'
+    LOOP
+        EXECUTE 'ALTER SEQUENCE public.' || quote_ident(r.sequencename) || ' OWNER TO db_owner';
+    END LOOP;
+END \$\$;
+
+-- Transfer ownership of all functions to db_owner
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT p.proname, pg_get_function_identity_arguments(p.oid) as args
+             FROM pg_proc p
+             JOIN pg_namespace n ON p.pronamespace = n.oid
+             JOIN pg_roles ro ON p.proowner = ro.oid
+             WHERE n.nspname = 'public' AND ro.rolname != 'db_owner'
+    LOOP
+        EXECUTE 'ALTER FUNCTION public.' || quote_ident(r.proname) || '(' || r.args || ') OWNER TO db_owner';
+    END LOOP;
+END \$\$;
+
+-- Grant CRUD permissions on all tables to db_app
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+    LOOP
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON public.' || quote_ident(r.tablename) || ' TO db_app';
+    END LOOP;
+END \$\$;
+
+-- Grant SELECT on all views to db_app
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT viewname FROM pg_views WHERE schemaname = 'public'
+    LOOP
+        EXECUTE 'GRANT SELECT ON public.' || quote_ident(r.viewname) || ' TO db_app';
+    END LOOP;
+END \$\$;
+
+-- Grant USAGE, SELECT on all sequences to db_app
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'
+    LOOP
+        EXECUTE 'GRANT USAGE, SELECT ON public.' || quote_ident(r.sequencename) || ' TO db_app';
+    END LOOP;
+END \$\$;
+
+-- Grant EXECUTE on all functions to db_app
+DO \$\$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN SELECT p.proname, pg_get_function_identity_arguments(p.oid) as args
+             FROM pg_proc p
+             JOIN pg_namespace n ON p.pronamespace = n.oid
+             WHERE n.nspname = 'public'
+    LOOP
+        EXECUTE 'GRANT EXECUTE ON FUNCTION public.' || quote_ident(r.proname) || '(' || r.args || ') TO db_app';
+    END LOOP;
+END \$\$;
+SQL
+
+    if [ $? -eq 0 ]; then
+        log_success "Ownership and permissions fixed"
+    else
+        log_error "Failed to fix ownership"
+        exit 1
+    fi
+}
+
 # Main execution
 main() {
     echo "=========================================="
@@ -200,6 +312,9 @@ main() {
 
     # Run migrations
     run_migrations
+
+    # Fix ownership to mirror production (all objects owned by db_owner)
+    fix_ownership
 
     echo ""
     echo "=========================================="

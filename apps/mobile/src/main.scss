@@ -7,6 +7,7 @@
 :root:not(.eb-custom-theme) {
   --ion-background-color: #ffffff;
   --ion-text-color: #000000;
+  --ion-border-color: rgba(0, 0, 0, 0.13);
 }
 
 // Dark theme overrides using Ionic's dark palette
@@ -16,6 +17,7 @@ body.ion-palette-dark:not(.eb-custom-theme),
 .ion-palette-dark:not(.eb-custom-theme) {
   --ion-text-color: #f4f5f8 !important;
   --ion-background-color: #1f1f1f !important;
+  --ion-border-color: rgba(255, 255, 255, 0.13) !important;
 }
 
 // Override body background for dark theme (only when not using custom theme)

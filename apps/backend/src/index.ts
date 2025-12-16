@@ -1,7 +1,8 @@
 // Load environment variables ONLY in local development
 // In production (Cloud Run), all env vars are set via backend.env.yaml and Dockerfile
+// In test (integration tests), env vars are set by the test runner script
 // The Dockerfile sets ENV NODE_ENV=production, so this block never runs in production
-if (process.env.NODE_ENV !== 'production') {
+if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
   const dotenv = await import('dotenv');
   dotenv.config({ path: '.env.local' });
 }
@@ -39,13 +40,13 @@ import iconSetsApp from './routes/icon-sets';
 import generationApp from './routes/theme-generation.routes';
 import fontsApp from './routes/fonts';
 import profilesApp from './routes/profiles';
+import notificationsApp from './routes/notifications.routes';
+import invitesApp from './routes/budget-invites.routes';
+import blockedUsersApp from './routes/blocked-users.routes';
 
 // Import audit flush worker for stats
 import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
 
-// Import placeholder apps (to be implemented)
-// import { pricesRoutes } from './routes/prices';
-// import { ocrRoutes } from './routes/ocr';
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -151,9 +152,10 @@ app.route('/api/fonts', fontsApp); // Routes are /api/fonts/* (Google Fonts vali
 app.route('/api/generate', generationApp); // Routes are /api/generate/* (AI generation endpoints)
 app.route('/api/profiles', profilesApp); // Routes are /api/profiles/* (Public creator profiles)
 
-// Legacy routes (to be refactored)
-// app.route('/api/prices', pricesRoutes);
-// app.route('/api/ocr', ocrRoutes);
+// Mount notification and invite management routes
+app.route('/api/notifications', notificationsApp); // Routes are /api/notifications/*
+app.route('/api/invites', invitesApp); // Routes are /api/invites/*
+app.route('/api/blocked-users', blockedUsersApp); // Routes are /api/blocked-users/*
 
 // 404 handler (Hono convention)
 app.notFound((c) => {

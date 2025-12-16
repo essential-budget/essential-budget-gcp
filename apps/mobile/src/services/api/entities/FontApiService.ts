@@ -46,7 +46,7 @@ export class FontApiService {
    */
   async validateFonts(fontNames: string[]): Promise<FontValidationResponse> {
     const fonts = fontNames.join(',');
-    return this.api.request<FontValidationResponse>('GET', `/fonts/validate?fonts=${encodeURIComponent(fonts)}`);
+    return this.api.request<FontValidationResponse>('GET', `/api/fonts/validate?fonts=${encodeURIComponent(fonts)}`);
   }
 
   /**
@@ -71,7 +71,7 @@ export class FontApiService {
   async searchFonts(query: string, limit = 20): Promise<string[]> {
     const response = await this.api.request<FontSearchResponse>(
       'GET',
-      `/fonts/search?q=${encodeURIComponent(query)}&limit=${limit}`
+      `/api/fonts/search?q=${encodeURIComponent(query)}&limit=${limit}`
     );
     return response.fonts;
   }
@@ -81,7 +81,7 @@ export class FontApiService {
    * @returns Cache count and last sync timestamp
    */
   async getStatus(): Promise<FontStatusResponse> {
-    return this.api.request<FontStatusResponse>('GET', '/fonts/status');
+    return this.api.request<FontStatusResponse>('GET', '/api/fonts/status');
   }
 }
 

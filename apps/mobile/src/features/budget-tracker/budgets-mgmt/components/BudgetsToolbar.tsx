@@ -89,6 +89,14 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     };
   }, []);
 
+  // Auto-close edit modal if the budget being edited is removed (e.g., access revoked via SSE)
+  useEffect(() => {
+    if (isModalOpen && budgetToEdit && !selectedBudget) {
+      setIsModalOpen(false);
+      setBudgetToEdit(undefined);
+    }
+  }, [isModalOpen, budgetToEdit, selectedBudget]);
+
   const handleAdd = () => {
     setBudgetToEdit(undefined);
 

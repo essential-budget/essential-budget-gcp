@@ -17,7 +17,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Comprehensive Access Control Tests', () => {
@@ -43,6 +43,11 @@ describe('Comprehensive Access Control Tests', () => {
     outsider = await createTestUser({ displayName: 'Outsider' });
 
     console.log('\x1b[32m✓ Created 4 test users\x1b[0m');
+
+    // Set usernames (required before sharing budgets)
+    console.log('\x1b[34mSetting usernames for test users...\x1b[0m');
+    await setUsernameForTestUser(owner);
+    console.log('\x1b[32m✓ Usernames set\x1b[0m');
 
     // Create test data
     console.log('\x1b[34mCreating test budget and data...\x1b[0m');
@@ -264,8 +269,8 @@ describe('Comprehensive Access Control Tests', () => {
       console.log('\x1b[32m✓ Owner can view shares\x1b[0m');
     });
 
-    it('should allow editor to view shares (filtered)', async () => {
-      console.log('\x1b[34mTesting: Editor can view shares (filtered)\x1b[0m');
+    it('should deny editor from viewing shares by default', async () => {
+      console.log('\x1b[34mTesting: Editor cannot view shares (visibility disabled)\x1b[0m');
 
       const response = await apiRequest({
         method: 'GET',
@@ -273,13 +278,14 @@ describe('Comprehensive Access Control Tests', () => {
         user: editor
       });
 
-      // Editors can see shares (either full list or just themselves)
-      expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Editor can view shares\x1b[0m');
+      // Non-owners can only see shares if budget has shareDetailsVisibleToAll enabled
+      // By default, this is disabled so non-owners get 403
+      expect(response.status).toBe(403);
+      console.log('\x1b[32m✓ Editor blocked from viewing shares (visibility disabled by default)\x1b[0m');
     });
 
-    it('should allow viewer to view shares (filtered)', async () => {
-      console.log('\x1b[34mTesting: Viewer can view shares (filtered)\x1b[0m');
+    it('should deny viewer from viewing shares by default', async () => {
+      console.log('\x1b[34mTesting: Viewer cannot view shares (visibility disabled)\x1b[0m');
 
       const response = await apiRequest({
         method: 'GET',
@@ -287,9 +293,10 @@ describe('Comprehensive Access Control Tests', () => {
         user: viewer
       });
 
-      // Viewers can see shares (either full list or just themselves)
-      expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Viewer can view shares\x1b[0m');
+      // Non-owners can only see shares if budget has shareDetailsVisibleToAll enabled
+      // By default, this is disabled so non-owners get 403
+      expect(response.status).toBe(403);
+      console.log('\x1b[32m✓ Viewer blocked from viewing shares (visibility disabled by default)\x1b[0m');
     });
 
     it('should prevent editor from sharing budget', async () => {

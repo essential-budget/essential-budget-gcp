@@ -17,6 +17,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
+import { setUsernameForTestUser } from './utils/test-helpers';
 
 const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
 
@@ -95,7 +96,13 @@ describe('Real API Integration Tests', () => {
     });
 
     console.log(`✅ Test user 1: ${testUser1.email}`);
-    console.log(`✅ Test user 2: ${testUser2.email}\n`);
+    console.log(`✅ Test user 2: ${testUser2.email}`);
+
+    // Set usernames for test users (required before sharing budgets)
+    console.log('📝 Setting usernames for test users...');
+    await setUsernameForTestUser(testUser1);
+    await setUsernameForTestUser(testUser2);
+    console.log('✅ Usernames set\n');
   });
 
   afterAll(async () => {

@@ -18,7 +18,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 interface ItemEventChange {
@@ -48,6 +48,9 @@ describe('Item Event Changes Lifecycle', () => {
     testUser = await createTestUser({ displayName: 'Changes Test User' });
     testUser2 = await createTestUser({ displayName: 'Changes Test User 2' });
     console.log('\x1b[32m✓ Created test users\x1b[0m');
+
+    // Set username (required before sharing budgets)
+    await setUsernameForTestUser(testUser);
 
     // Login users
     await apiRequest({

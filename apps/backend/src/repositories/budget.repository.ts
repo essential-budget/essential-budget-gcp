@@ -1,5 +1,5 @@
 import { BaseRepository } from './base.repository';
-import { Budget, BUDGET_SHARING_LIMITS } from '@my-eb-app/shared';
+import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails } from '@my-eb-app/shared';
 import {
   createBudgetChangeEvent,
   createCompositeChangeEvent,
@@ -14,51 +14,11 @@ import type { BudgetRow } from '../db/types.generated';
  */
 export class BudgetRepository extends BaseRepository<Budget> {
   /**
-   * Auto-accept any pending budget access invitations for a user
-   * Helper to eliminate code duplication
-   */
-  private async autoAcceptPendingInvitations(
-    userId: string,
-    userEmail: string,
-    budgetId?: string,
-  ): Promise<void> {
-    if (!userEmail) {
-      return; // Cannot auto-accept without email
-    }
-
-    if (budgetId) {
-      // Accept for specific budget
-      await this.sqlClient`
-        UPDATE budget_access
-        SET
-          shared_with_user_id = ${userId}::uuid,
-          accepted_at = NOW()
-        WHERE budget_id = ${budgetId}::uuid
-          AND LOWER(shared_with_email) = LOWER(${userEmail})
-          AND accepted_at IS NULL
-      `;
-    } else {
-      // Accept all pending invitations for this user
-      await this.sqlClient`
-        UPDATE budget_access
-        SET
-          shared_with_user_id = ${userId}::uuid,
-          accepted_at = NOW()
-        WHERE LOWER(shared_with_email) = LOWER(${userEmail})
-          AND accepted_at IS NULL
-      `;
-    }
-  }
-
-  /**
    * Load all budgets for a user (owned and shared)
    * Returns data in exact frontend format, sorted by user's custom sort order
+   * Note: Only returns budgets where the user has accepted the invitation (accepted_at IS NOT NULL)
    */
-  async findByUserId(userId: string, userEmail?: string): Promise<Budget[]> {
-    // Auto-accept any pending invitations for this user
-    if (userEmail) {
-      await this.autoAcceptPendingInvitations(userId, userEmail);
-    }
+  async findByUserId(userId: string, _userEmail?: string): Promise<Budget[]> {
 
     // Query normalized tables and assemble into frontend format
     // Join with user_budget_sort to get user-specific sort order
@@ -70,6 +30,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           share_count: number;
           user_permission: string;
           share_details_visible_to_all: boolean;
+          is_shared: boolean;
           is_public: boolean;
           theme_id: string | null;
           icon_set_id: string | null;
@@ -86,6 +47,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
+          b.is_shared,
           b.is_public,
           b.theme_id,
           b.icon_set_id,
@@ -98,7 +60,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
         UNION
 
-        -- Public budgets user has subscribed to
+        -- Public budgets user has subscribed to (exclude if already has access via budget_access)
         SELECT
           b.id,
           b.name,
@@ -106,6 +68,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
+          b.is_shared,
           b.is_public,
           b.theme_id,
           b.icon_set_id,
@@ -115,6 +78,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
         INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
         WHERE pbu.user_id = ${userId}
           AND b.is_public = true
+          AND NOT EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${userId}
+              AND ba.accepted_at IS NOT NULL
+          )
       )
       SELECT
         bl.*,
@@ -146,6 +115,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.share_count > 0 && { shrCnt: b.share_count }),
       perm: b.user_permission as 'owner' | 'edit' | 'view',
       shrVis: b.share_details_visible_to_all || false,
+      ...(b.is_shared && { isShr: true }),
       ...(b.is_public && { isPub: true }),
       ...(b.theme_id && { thmId: b.theme_id }),
       ...(b.icon_set_id && { icnSetId: b.icon_set_id }),
@@ -160,19 +130,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Check if a user has access to a budget (owned or shared)
-   * Also automatically accepts pending invitations
+   * Note: Pending invitations must be explicitly accepted via the notification panel
    */
   async userHasAccess(
     userId: string,
     budgetId: string,
-    userEmail?: string,
+    _userEmail?: string,
   ): Promise<boolean> {
-    // Auto-accept any pending invitations for this budget
-    if (userEmail) {
-      await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
-    }
-
-    // Now check access via budget_access or public subscription
+    // Check access via budget_access or public subscription
     // NOTE: budgets.user_id removed - budget_access is the only source of truth
     const [result] = await this.sqlClient`
       SELECT EXISTS(
@@ -213,11 +178,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_ai_generated: boolean | null;
         is_integrated_ai: boolean | null;
         share_details_visible_to_all: boolean | null;
+        is_shared: boolean | null;
         is_public: boolean | null;
         theme_id: string | null;
         icon_set_id: string | null;
         updated_at: Date;
         share_count?: number;
+        user_permission?: string;
       }>
     >`
       SELECT
@@ -227,6 +194,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.is_ai_generated,
         b.is_integrated_ai,
         b.share_details_visible_to_all,
+        b.is_shared,
         b.is_public,
         b.theme_id,
         b.icon_set_id,
@@ -242,7 +210,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
               AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
           ),
           0
-        ) as share_count`
+        ) as share_count,
+        (
+          SELECT ba.permission::text
+          FROM budget_access ba
+          WHERE ba.budget_id = b.id
+            AND ba.shared_with_user_id = ${forUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+          LIMIT 1
+        ) as user_permission`
             // row-security-ignore: Empty SQL fragment for conditional column - main query has no access check because it's a generic lookup
             : this.sqlClient``
         }
@@ -265,7 +241,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(forUserId &&
         budget.share_count !== undefined &&
         budget.share_count > 0 && { shrCnt: budget.share_count }),
+      ...(forUserId &&
+        budget.user_permission && {
+          perm: budget.user_permission as 'owner' | 'edit' | 'view',
+        }),
       shrVis: budget.share_details_visible_to_all || false,
+      ...(budget.is_shared && { isShr: true }),
       ...(budget.is_public && { isPub: true }),
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
@@ -452,12 +433,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ai?: boolean;
       int?: boolean;
       shrVis?: boolean;
+      isShr?: boolean;
       thmId?: string | null;
       icnSetId?: string | null;
     }>,
   ): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
       // Use database function for safe updates (single UPDATE statement)
+      // Note: shrVis is owner-only, so we don't pass it to fn_update_budget
       await this.sqlClient`
         SELECT fn_update_budget(
           ${userId}::uuid,
@@ -466,9 +449,23 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${updates.cur || null}::text,
           ${updates.ai ?? null}::boolean,
           ${updates.int ?? null}::boolean,
-          ${updates.shrVis ?? null}::boolean
+          ${null}::boolean
         )
       `;
+
+      // Handle share_details_visible_to_all update (owner-only setting)
+      if (updates.shrVis !== undefined) {
+        const isOwner = await this.checkAccess(userId, budgetId, 'owner');
+        if (!isOwner) {
+          throw new Error('Only budget owners can change share visibility settings');
+        }
+        // row-security-ignore: Owner access verified via checkAccess() above
+        await this.sqlClient`
+          UPDATE budgets b
+          SET share_details_visible_to_all = ${updates.shrVis}::boolean, updated_at = NOW()
+          WHERE b.id = ${budgetId}::uuid
+        `;
+      }
 
       // Handle theme_id and icon_set_id updates separately (not in fn_update_budget yet)
       if (updates.thmId !== undefined || updates.icnSetId !== undefined) {
@@ -521,6 +518,20 @@ export class BudgetRepository extends BaseRepository<Budget> {
               )
           `;
         }
+      }
+
+      // Handle is_shared update (owner-only setting)
+      if (updates.isShr !== undefined) {
+        const isOwner = await this.checkAccess(userId, budgetId, 'owner');
+        if (!isOwner) {
+          throw new Error('Only budget owners can enable or disable sharing');
+        }
+        // row-security-ignore: Owner access verified via checkAccess() above
+        await this.sqlClient`
+          UPDATE budgets b
+          SET is_shared = ${updates.isShr}::boolean, updated_at = NOW()
+          WHERE b.id = ${budgetId}::uuid
+        `;
       }
 
       // Publish personalized SSE events to all users with access
@@ -776,7 +787,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Check if user can access budget with specific permission
-   * Also automatically accepts pending invitations
+   * Note: Pending invitations must be explicitly accepted via the notification panel
    *
    * Delegates to fn_user_can_access_budget() for authorization logic (single source of truth)
    */
@@ -784,13 +795,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
     userId: string,
     budgetId: string,
     permission: 'view' | 'edit' | 'owner' = 'view',
-    userEmail?: string,
+    _userEmail?: string,
   ): Promise<boolean> {
-    // Auto-accept any pending invitations for this budget
-    if (userEmail) {
-      await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
-    }
-
     // Delegate to inherited checkAccess() which calls fn_user_can_access_budget()
     // This ensures we use the single source of truth for authorization logic
     return this.checkAccess(userId, budgetId, permission);
@@ -862,7 +868,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shared_with_email: email,
       shared_with_user_id: sharedWithUserId,
       permission,
-      accepted_at: sharedWithUserId ? new Date() : null, // Auto-accept if user exists
+      // Auto-accept if user exists in system (they can see and respond to notification)
+      // Pending only if user doesn't exist yet (email-only invite)
+      accepted_at: sharedWithUserId ? new Date() : null,
     };
 
     const [share] = await this.sqlClient`
@@ -935,12 +943,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Update share permission
    * NOTE: Database trigger prevents modifying other accepted owners' permissions
    * (fn_prevent_owner_modification trigger on budget_access table)
+   * @param requestingUserId - The user making the request (for owner verification)
    */
   async updateSharePermission(
     budgetId: string,
     sharedWithUserId: string,
     permission: 'view' | 'edit' | 'owner',
+    requestingUserId?: string,
   ) {
+    // Defense-in-depth: verify requesting user is owner (if provided)
+    if (requestingUserId) {
+      const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
+      if (!isOwner) {
+        throw new Error('Only budget owners can update share permissions');
+      }
+    }
+
     const [updated] = await this.sqlClient`
       UPDATE budget_access
       SET permission = ${permission}
@@ -974,8 +992,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * NOTE: Database triggers enforce ownership rules:
    * - fn_prevent_owner_modification: Prevents removing other accepted owners
    * - fn_delete_budget_when_last_owner_removed: Auto-deletes budget when last owner is removed
+   * @param requestingUserId - The user making the request (for owner verification)
    */
-  async revokeShare(budgetId: string, sharedWithUserId: string) {
+  async revokeShare(budgetId: string, sharedWithUserId: string, requestingUserId?: string) {
+    // Defense-in-depth: verify requesting user is owner (if provided)
+    if (requestingUserId) {
+      const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
+      if (!isOwner) {
+        throw new Error('Only budget owners can revoke shares');
+      }
+    }
+
     // Get removed user's Firebase UID before deletion
     const [removedUser] = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT u.firebase_uid
@@ -1020,7 +1047,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async getBudgetShares(budgetId: string, filterUserId?: string) {
     if (filterUserId) {
-      // Filter to only return the specified user's share
+      // Filter to only return the specified user's share (excludes rejected invites)
       return await this.sqlClient`
         SELECT
           ba.id,
@@ -1041,10 +1068,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
         LEFT JOIN users shared_by ON shared_by.id = ba.shared_by_user_id
         WHERE ba.budget_id = ${budgetId}::uuid
           AND ba.shared_with_user_id = ${filterUserId}::uuid
+          AND ba.rejected_at IS NULL
       `;
     }
 
     // Return all shares (including owners - they're in budget_access now)
+    // Excludes rejected invites (declined or blocked) - owner just sees them disappear
     return await this.sqlClient`
       SELECT
         ba.id,
@@ -1064,6 +1093,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       LEFT JOIN users u ON u.id = ba.shared_with_user_id
       LEFT JOIN users shared_by ON shared_by.id = ba.shared_by_user_id
       WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.rejected_at IS NULL
       ORDER BY
         CASE permission
           WHEN 'owner' THEN 1
@@ -1077,19 +1107,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Get the current user's permission level for a budget
    * Returns 'owner' if user owns the budget, otherwise returns their share permission
+   * Note: Pending invitations must be explicitly accepted via the notification panel
    *
    * Uses the shared authorization logic (fn_user_can_access_budget) to determine permission
    */
   async getUserPermission(
     userId: string,
     budgetId: string,
-    userEmail?: string,
+    _userEmail?: string,
   ): Promise<'view' | 'edit' | 'owner'> {
-    // Auto-accept any pending invitations for this budget
-    if (userEmail) {
-      await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
-    }
-
     // Check permission levels from highest to lowest using shared authorization logic
     // This ensures we use the same logic as canAccess/checkAccess
     if (await this.checkAccess(userId, budgetId, 'owner')) {
@@ -1129,12 +1155,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
         throw new Error('Budget is already public');
       }
 
-      // Set budget to public (shares are preserved)
+      // Set budget to public and record who made it public
       // row-security-ignore: Access verified via checkAccess(userId, budgetId, 'owner') on line 990
       await this.sqlClient`
         UPDATE budgets
         SET
           is_public = true,
+          made_public_by_user_id = ${userId}::uuid,
+          made_public_at = NOW(),
           updated_at = NOW()
         WHERE id = ${budgetId}::uuid
       `;
@@ -1171,11 +1199,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
         throw new Error('Budget is already private');
       }
 
-      // Set budget to private
+      // Set budget to private and clear public authorship info
       // row-security-ignore: Access verified via checkAccess(userId, budgetId, 'owner') on line 1031
       await this.sqlClient`
         UPDATE budgets
-        SET is_public = false, updated_at = NOW()
+        SET
+          is_public = false,
+          made_public_by_user_id = NULL,
+          made_public_at = NULL,
+          updated_at = NOW()
         WHERE id = ${budgetId}::uuid
       `;
 
@@ -1229,7 +1261,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Get public budget details (for unauthenticated viewing)
    * Only returns data if budget is public
    */
-  async getPublicBudgetDetails(budgetId: string): Promise<Budget | null> {
+  async getPublicBudgetDetails(
+    budgetId: string,
+    currentUserId?: string
+  ): Promise<PublicBudgetDetails | null> {
     const [budget] = await this.sqlClient<
       Array<{
         id: string;
@@ -1241,25 +1276,41 @@ export class BudgetRepository extends BaseRepository<Budget> {
         theme_id: string | null;
         icon_set_id: string | null;
         updated_at: Date;
+        made_public_at: Date | null;
+        made_public_by_user_id: string | null;
+        owner_username: string | null;
+        owner_display_name: string | null;
       }>
     >`
       SELECT
-        id,
-        name,
-        currency,
-        is_ai_generated,
-        is_integrated_ai,
-        is_public,
-        theme_id,
-        icon_set_id,
-        updated_at
-      FROM budgets
-      WHERE id = ${budgetId}::uuid
-        AND is_public = true
+        b.id,
+        b.name,
+        b.currency,
+        b.is_ai_generated,
+        b.is_integrated_ai,
+        b.is_public,
+        b.theme_id,
+        b.icon_set_id,
+        b.updated_at,
+        b.made_public_at,
+        b.made_public_by_user_id,
+        u.username AS owner_username,
+        u.display_name AS owner_display_name
+      FROM budgets b
+      LEFT JOIN users u ON u.id = b.made_public_by_user_id
+      WHERE b.id = ${budgetId}::uuid
+        AND b.is_public = true
     `;
 
     if (!budget) {
       return null;
+    }
+
+    // Check if current user is an owner via budget_access table (if authenticated)
+    // This handles the case where a different owner made it public but other owners exist
+    let isOwner: boolean | undefined = undefined;
+    if (currentUserId) {
+      isOwner = await this.checkAccess(currentUserId, budgetId, 'owner');
     }
 
     return {
@@ -1272,6 +1323,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       upd: budget.updated_at.toISOString(),
+      ownerUsername: budget.owner_username,
+      ownerDisplayName: budget.owner_display_name,
+      madePublicAt: budget.made_public_at?.toISOString() ?? null,
+      ...(isOwner !== undefined && { isOwner }),
     };
   }
 
@@ -1325,8 +1380,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Revoke share by email (for pending invitations)
+   * @param requestingUserId - The user making the request (for owner verification)
    */
-  async revokeShareByEmail(budgetId: string, email: string): Promise<boolean> {
+  async revokeShareByEmail(budgetId: string, email: string, requestingUserId?: string): Promise<boolean> {
+    // Defense-in-depth: verify requesting user is owner (if provided)
+    if (requestingUserId) {
+      const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
+      if (!isOwner) {
+        throw new Error('Only budget owners can revoke invitations');
+      }
+    }
+
     const [deleted] = await this.sqlClient`
       DELETE FROM budget_access
       WHERE budget_id = ${budgetId}::uuid
@@ -1343,6 +1407,32 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     return !!deleted;
+  }
+
+  // ============================================================================
+  // RATE LIMITING METHODS
+  // ============================================================================
+
+  /**
+   * Count recent share invitations by a user for a specific budget
+   * Used for rate limiting share operations
+   * @param userId - The user who sent the invitations
+   * @param budgetId - The budget being shared
+   * @param windowMinutes - Time window in minutes (default: 60)
+   */
+  async countRecentShareInvites(
+    userId: string,
+    budgetId: string,
+    windowMinutes: number = 60,
+  ): Promise<number> {
+    const [result] = await this.sqlClient<Array<{ count: number }>>`
+      SELECT COUNT(*)::int as count
+      FROM budget_access
+      WHERE shared_by_user_id = ${userId}::uuid
+        AND budget_id = ${budgetId}::uuid
+        AND created_at > NOW() - INTERVAL '1 minute' * ${windowMinutes}
+    `;
+    return result?.count || 0;
   }
 
   // ============================================================================
@@ -1435,6 +1525,178 @@ export class BudgetRepository extends BaseRepository<Budget> {
         updated_at = NOW()
       WHERE id = ${budgetId}
     `;
+  }
+
+  // ============================================================================
+  // INVITE MANAGEMENT METHODS
+  // ============================================================================
+
+  /**
+   * Get pending invites for a user
+   * Returns invites where accepted_at IS NULL AND rejected_at IS NULL
+   */
+  async getPendingInvites(userId: string): Promise<Array<{
+    inviteId: string;
+    budgetId: string;
+    budgetName: string;
+    inviterUserId: string;
+    inviterUsername: string;
+    inviterEmail: string;
+    permission: 'view' | 'edit' | 'owner';
+    createdAt: string;
+  }>> {
+    const rows = await this.sqlClient<Array<{
+      invite_id: string;
+      budget_id: string;
+      budget_name: string;
+      inviter_user_id: string;
+      inviter_username: string | null;
+      inviter_email: string;
+      permission: 'view' | 'edit' | 'owner';
+      created_at: Date;
+    }>>`
+      SELECT
+        ba.id as invite_id,
+        ba.budget_id,
+        b.name as budget_name,
+        ba.shared_by_user_id as inviter_user_id,
+        inviter.username as inviter_username,
+        inviter.email as inviter_email,
+        ba.permission,
+        ba.created_at
+      FROM budget_access ba
+      JOIN budgets b ON b.id = ba.budget_id
+      JOIN users inviter ON inviter.id = ba.shared_by_user_id
+      WHERE ba.shared_with_user_id = ${userId}
+        AND ba.accepted_at IS NULL
+        AND ba.rejected_at IS NULL
+      ORDER BY ba.created_at DESC
+    `;
+
+    return rows.map(row => ({
+      inviteId: row.invite_id,
+      budgetId: row.budget_id,
+      budgetName: row.budget_name,
+      inviterUserId: row.inviter_user_id,
+      inviterUsername: row.inviter_username || 'Unknown',
+      inviterEmail: row.inviter_email,
+      permission: row.permission,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  /**
+   * Get a specific invite by ID
+   * Only returns if the invite belongs to the specified user
+   */
+  async getInviteById(inviteId: string, userId: string): Promise<{
+    inviteId: string;
+    budgetId: string;
+    budgetName: string;
+    inviterUserId: string;
+    inviterUsername: string;
+    permission: 'view' | 'edit' | 'owner';
+  } | null> {
+    const [row] = await this.sqlClient<[{
+      invite_id: string;
+      budget_id: string;
+      budget_name: string;
+      inviter_user_id: string;
+      inviter_username: string | null;
+      permission: 'view' | 'edit' | 'owner';
+    } | undefined]>`
+      SELECT
+        ba.id as invite_id,
+        ba.budget_id,
+        b.name as budget_name,
+        ba.shared_by_user_id as inviter_user_id,
+        inviter.username as inviter_username,
+        ba.permission
+      FROM budget_access ba
+      JOIN budgets b ON b.id = ba.budget_id
+      JOIN users inviter ON inviter.id = ba.shared_by_user_id
+      WHERE ba.id = ${inviteId}
+        AND ba.shared_with_user_id = ${userId}
+        AND ba.accepted_at IS NULL
+        AND ba.rejected_at IS NULL
+    `;
+
+    if (!row) {
+      return null;
+    }
+
+    return {
+      inviteId: row.invite_id,
+      budgetId: row.budget_id,
+      budgetName: row.budget_name,
+      inviterUserId: row.inviter_user_id,
+      inviterUsername: row.inviter_username || 'Unknown',
+      permission: row.permission,
+    };
+  }
+
+  /**
+   * Accept a budget invite
+   * Returns the budget ID for the caller to use
+   */
+  async acceptInvite(inviteId: string, userId: string): Promise<string> {
+    const [result] = await this.sqlClient<[{ budget_id: string } | undefined]>`
+      UPDATE budget_access
+      SET accepted_at = NOW()
+      WHERE id = ${inviteId}
+        AND shared_with_user_id = ${userId}
+        AND accepted_at IS NULL
+        AND rejected_at IS NULL
+      RETURNING budget_id
+    `;
+
+    if (!result) {
+      throw new Error('Invite not found or already responded to');
+    }
+
+    const budgetId = result.budget_id;
+
+    // Emit local event
+    this.emit('invite:accepted', { inviteId, userId, budgetId });
+
+    // Publish SSE event to all users with budget access so they see the updated share list
+    if (this.firebaseUid) {
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+    }
+
+    return budgetId;
+  }
+
+  /**
+   * Decline a budget invite
+   * Returns the budget ID for the caller to use
+   */
+  async declineInvite(inviteId: string, userId: string): Promise<string> {
+    const [result] = await this.sqlClient<[{ budget_id: string } | undefined]>`
+      UPDATE budget_access
+      SET rejected_at = NOW()
+      WHERE id = ${inviteId}
+        AND shared_with_user_id = ${userId}
+        AND accepted_at IS NULL
+        AND rejected_at IS NULL
+      RETURNING budget_id
+    `;
+
+    if (!result) {
+      throw new Error('Invite not found or already responded to');
+    }
+
+    const budgetId = result.budget_id;
+
+    // Emit local event
+    this.emit('invite:declined', { inviteId, userId, budgetId });
+
+    // Publish SSE event to all users with budget access so they see the updated share list
+    if (this.firebaseUid) {
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+    }
+
+    return budgetId;
   }
 }
 

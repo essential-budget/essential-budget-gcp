@@ -38,7 +38,8 @@ export type EventType =
   | 'bulk'
   | 'composite'
   | 'ai-quota'
-  | 'icon-generation-progress';
+  | 'icon-generation-progress'
+  | 'notification';
 
 /**
  * Operation types for data changes
@@ -342,7 +343,7 @@ export class DataSyncSSEService {
       const currentAbortController = new AbortController();
       this.abortController = currentAbortController;
 
-      const url = `${this.baseUrl}/api/sse/events`;
+      const url = `${this.baseUrl}/api/sse/stream`;
       console.log('!!! [SSE] Connecting to SSE endpoint:', url);
 
       // Use fetchEventSource with Authorization header
@@ -440,7 +441,19 @@ export class DataSyncSSEService {
         },
 
         onerror: (err) => {
-          console.error('!!! [SSE] Connection error occurred:', err);
+          // Only silence errors for intentional aborts (when we called disconnect())
+          const isIntentionalAbort = currentAbortController.signal.aborted;
+
+          if (!isIntentionalAbort) {
+            // Log network errors as warnings (common during page navigation)
+            // Log other errors as errors (something is actually broken)
+            const isNetworkError = err instanceof TypeError && err.message === 'network error';
+            if (isNetworkError) {
+              console.warn('[SSE] Network error (may be page navigation):', err.message);
+            } else {
+              console.error('!!! [SSE] Connection error occurred:', err);
+            }
+          }
           // fetchEventSource will automatically retry with exponential backoff
           // We can throw to stop retrying, or just log and let it retry
           throw err; // This will trigger reconnection via scheduleReconnect
@@ -465,18 +478,22 @@ export class DataSyncSSEService {
         }
 
         // Check if this was an intentional abort (from disconnect())
-        // AbortError is thrown when abortController.abort() is called
-        const isAbortError = error?.name === 'AbortError' ||
+        const isIntentionalAbort = error?.name === 'AbortError' ||
           (error instanceof DOMException && error.name === 'AbortError') ||
           currentAbortController.signal.aborted;
 
-        if (isAbortError) {
-          console.log('!!! [SSE] Connection aborted (intentional disconnect), not scheduling reconnect');
-          // State already cleared by disconnect(), just return
+        if (isIntentionalAbort) {
+          // Silently ignore - this is expected during intentional disconnect
           return;
         }
 
-        console.error('!!! [SSE] fetchEventSource error:', error);
+        // Log network errors as warnings, other errors as errors
+        const isNetworkError = error instanceof TypeError && error.message === 'network error';
+        if (isNetworkError) {
+          console.warn('[SSE] Network error, will retry:', error.message);
+        } else {
+          console.error('!!! [SSE] fetchEventSource error:', error);
+        }
         this.isConnectedFlag = false;
         this.isConnecting = false;
         this.abortController = null;
@@ -546,6 +563,7 @@ export class DataSyncSSEService {
       'composite',
       'ai-quota',
       'icon-generation-progress',
+      'notification',
     ];
     if (dataEventTypes.includes(eventType)) {
       this.handleDataChangeEvent(data);

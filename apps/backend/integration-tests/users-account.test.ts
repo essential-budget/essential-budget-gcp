@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('User Account Management', () => {
@@ -30,6 +30,10 @@ describe('User Account Management', () => {
     testUser = await createTestUser({ displayName: 'Account Test User' });
     testUser2 = await createTestUser({ displayName: 'Second Test User' });
     console.log('\x1b[32m✓ Created test users\x1b[0m');
+
+    // Set username (required before sharing budgets)
+    await setUsernameForTestUser(testUser);
+    await setUsernameForTestUser(testUser2);
   });
 
   afterAll(async () => {

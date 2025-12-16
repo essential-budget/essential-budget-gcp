@@ -124,24 +124,22 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     if (
       !budgetName ||
       !currency ||
-      !themeId ||
-      !iconSetId ||
       !fileSections ||
       !Array.isArray(fileSections) ||
       !scheduleStartDate
     ) {
       throw new HTTPException(400, {
         message:
-          'Missing required fields: budgetName, currency, themeId, iconSetId, fileSections, scheduleStartDate',
+          'Missing required fields: budgetName, currency, fileSections, scheduleStartDate',
       });
     }
 
-    // Validate required UUIDs
+    // Validate optional UUIDs if provided (null means "use default styling")
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(themeId)) {
+    if (themeId !== null && !uuidRegex.test(themeId)) {
       throw new HTTPException(400, { message: 'Invalid themeId format' });
     }
-    if (!uuidRegex.test(iconSetId)) {
+    if (iconSetId !== null && !uuidRegex.test(iconSetId)) {
       throw new HTTPException(400, { message: 'Invalid iconSetId format' });
     }
 

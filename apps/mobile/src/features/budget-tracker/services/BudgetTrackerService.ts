@@ -40,6 +40,7 @@ import {
 import type {
   BudgetShareResponse,
   PermissionLevel,
+  PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import { UserRepository } from '@/core/features/user-account/repositories/UserRepository';
 import { BudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/BudgetService';
@@ -616,7 +617,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async getPublicBudget(budgetId: string): Promise<Budget | null> {
+  async getPublicBudget(budgetId: string): Promise<PublicBudgetDetails | null> {
     try {
       return await this.budgetRepository.getPublicBudget(budgetId);
     } catch (error) {

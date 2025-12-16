@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 // Mock AI provider is automatically used in test/CI environments
@@ -35,6 +35,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     outsider = await createTestUser({ displayName: 'Outsider' });
 
     console.log('\x1b[32m✓ Created 2 test users\x1b[0m');
+
+    // Set username (required before sharing budgets)
+    await setUsernameForTestUser(owner);
 
     // Create test budget
     console.log('\x1b[34mCreating test budget...\x1b[0m');

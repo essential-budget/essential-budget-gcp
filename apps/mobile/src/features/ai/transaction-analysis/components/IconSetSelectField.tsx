@@ -15,7 +15,7 @@ import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerM
 
 interface IconSetSelectFieldProps {
   value: string | null;
-  onChange: (iconSetId: string) => void;
+  onChange: (iconSetId: string | null) => void;
 }
 
 const IconSetSelectField: React.FC<IconSetSelectFieldProps> = ({
@@ -27,40 +27,18 @@ const IconSetSelectField: React.FC<IconSetSelectFieldProps> = ({
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const iconSetApiRef = useRef(IconSetApiService.getInstance());
 
-  // Load initial icon set name and auto-select first icon set if none selected
+  // Load icon set name if a value is provided
   useEffect(() => {
     const initialize = async () => {
       try {
-        const iconSetApi = iconSetApiRef.current;
-
-        // If we have a value, fetch its name
         if (value) {
+          const iconSetApi = iconSetApiRef.current;
           try {
             const response = await iconSetApi.get(value);
             setIconSetName(response.iconSet.nm);
           } catch {
-            // Icon set not found, clear the value
+            // Icon set not found, clear the name
             setIconSetName(null);
-          }
-        }
-
-        // If no value selected, auto-select first available icon set
-        if (!value) {
-          // Try user's icon sets first
-          const userResponse = await iconSetApi.list();
-          if (userResponse.iconSets.length > 0) {
-            onChange(userResponse.iconSets[0].id);
-            setIconSetName(userResponse.iconSets[0].nm);
-          } else {
-            // Fall back to community icon sets
-            const communityResponse = await iconSetApi.community({
-              sortBy: 'popular',
-              limit: 1,
-            });
-            if (communityResponse.iconSets.length > 0) {
-              onChange(communityResponse.iconSets[0].id);
-              setIconSetName(communityResponse.iconSets[0].nm);
-            }
           }
         }
       } catch (error) {
@@ -71,13 +49,11 @@ const IconSetSelectField: React.FC<IconSetSelectFieldProps> = ({
     };
 
     initialize();
-  }, []);
+  }, [value]);
 
   const handleSelect = (iconSetId: string | null, name: string | null) => {
-    if (iconSetId) {
-      onChange(iconSetId);
-      setIconSetName(name);
-    }
+    onChange(iconSetId);
+    setIconSetName(name);
   };
 
   const itemStyle = {
@@ -90,31 +66,22 @@ const IconSetSelectField: React.FC<IconSetSelectFieldProps> = ({
 
   return (
     <>
-      <IonItem style={itemStyle}>
+      <IonItem
+        button
+        detail={true}
+        style={itemStyle}
+        onClick={() => setIsPickerOpen(true)}
+        disabled={isLoading}
+      >
         <div style={{ width: '100%' }}>
-          <FieldLabel
-            label="Icon Set"
-            required
-            info="Select an icon set for category and account icons."
-            infoTriggerId="icon-set-select-info"
-            stacked
-          />
+          <FieldLabel label="Icon Set" stacked />
           {isLoading ? (
-            <div style={{ padding: '10px 0' }}>
-              <IonSpinner name="dots" style={{ width: '20px', height: '20px' }} />
-            </div>
+            <IonSpinner name="dots" style={{ width: '16px', height: '16px' }} />
           ) : (
             <IonInput
-              value={iconSetName || 'Select an icon set...'}
+              className="no-underline"
+              value={iconSetName || (value ? 'Custom' : 'Default')}
               readonly
-              onClick={() => setIsPickerOpen(true)}
-              style={{
-                cursor: 'pointer',
-                '--background': 'var(--ion-color-step-50)',
-                '--padding-start': '12px',
-                '--padding-end': '12px',
-                borderRadius: '8px',
-              }}
             />
           )}
         </div>

@@ -27,6 +27,7 @@ export const UserBaseSchema = z.object({
   avatar: z.string().url().optional().nullable(), // custom avatar URL
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
+  vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)
   in: z
     .date()
     .or(z.string().transform((val) => new Date(val)))
@@ -55,9 +56,10 @@ export const CreateUserSchema = UserBaseSchema;
 // User update schema (for API)
 export const UpdateUserSchema = UserBaseSchema.partial();
 
-// Profile update schema (for profile editing - username only)
+// Profile update schema (for profile editing - username and visibility)
 export const UpdateProfileSchema = z.object({
   un: UsernameSchema.optional(),
+  vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)
 });
 
 // Type exports

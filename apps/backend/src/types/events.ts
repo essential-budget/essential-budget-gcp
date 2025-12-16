@@ -13,7 +13,7 @@ import type {
   Category,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
-import type { Theme, IconSet } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { Theme, IconSet, Notification } from '@my-eb-app/shared/schemas/budget-tracker';
 
 // Import Subscription from backend repository
 import type { Subscription } from '../repositories/subscription.repository';
@@ -40,7 +40,8 @@ export interface BaseChangeEvent {
     | 'ai-quota'
     | 'theme'
     | 'icon-set'
-    | 'icon-generation-progress';
+    | 'icon-generation-progress'
+    | 'notification';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
@@ -268,6 +269,19 @@ export interface IconGenerationProgressEvent extends BaseChangeEvent {
 }
 
 /**
+ * Notification change event
+ * Sent when a notification is created for a user
+ * Used for real-time notification delivery (budget invites, updates, etc.)
+ */
+export interface NotificationChangeEvent extends BaseChangeEvent {
+  eventType: 'notification';
+  operation: 'created';
+  data: {
+    notification: Notification;
+  };
+}
+
+/**
  * Discriminated union for type-safe event handling
  */
 export type DataChangeEvent =
@@ -283,7 +297,8 @@ export type DataChangeEvent =
   | AiQuotaChangeEvent
   | ThemeChangeEvent
   | IconSetChangeEvent
-  | IconGenerationProgressEvent;
+  | IconGenerationProgressEvent
+  | NotificationChangeEvent;
 
 /**
  * Type guard functions for narrowing event types
@@ -364,6 +379,12 @@ export function isIconGenerationProgressEvent(
   event: DataChangeEvent,
 ): event is IconGenerationProgressEvent {
   return event.eventType === 'icon-generation-progress';
+}
+
+export function isNotificationChangeEvent(
+  event: DataChangeEvent,
+): event is NotificationChangeEvent {
+  return event.eventType === 'notification';
 }
 
 /**
@@ -844,5 +865,25 @@ export function createIconGenerationProgressEvent(
     iconKey,
     step,
     status: 'complete',
+  };
+}
+
+/**
+ * Create a notification change event
+ * Used to send real-time notifications to users (budget invites, updates, etc.)
+ * Routed to the target user via Firebase UID
+ */
+export function createNotificationChangeEvent(
+  targetUserId: string,
+  notification: Notification,
+  correlationId?: string,
+): NotificationChangeEvent {
+  return {
+    ...createBaseEvent('notification', 'created', targetUserId, undefined, correlationId),
+    eventType: 'notification',
+    operation: 'created',
+    data: {
+      notification,
+    },
   };
 }

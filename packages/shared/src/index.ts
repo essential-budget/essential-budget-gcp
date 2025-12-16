@@ -101,6 +101,8 @@ export {
   type GetBudgetSharesResponse,
   ShareErrorResponseSchema,
   type ShareErrorResponse,
+  PublicBudgetDetailsSchema,
+  type PublicBudgetDetails,
 } from './schemas/budget-tracker/budget-sharing.schema';
 
 // Constants

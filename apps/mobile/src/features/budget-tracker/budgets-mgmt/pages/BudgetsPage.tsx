@@ -197,6 +197,17 @@ const BudgetsPage: React.FC = () => {
     setIsEditModalOpen(true);
   }, []);
 
+  // Auto-close edit modal if the budget being edited is removed (e.g., access revoked via SSE)
+  useEffect(() => {
+    if (isEditModalOpen && budgetToEdit && budgets) {
+      const budgetStillExists = budgets.some((b) => b.id === budgetToEdit.id);
+      if (!budgetStillExists) {
+        setIsEditModalOpen(false);
+        setBudgetToEdit(undefined);
+      }
+    }
+  }, [isEditModalOpen, budgetToEdit, budgets]);
+
   const handleEditModalClose = () => {
     setIsEditModalOpen(false);
     setBudgetToEdit(undefined);

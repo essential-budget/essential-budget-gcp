@@ -15,7 +15,7 @@ import './StandardModalLayout.scss';
 interface StandardModalLayoutProps {
   isOpen: boolean;
   onClose: () => void;
-  title: string;
+  title: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   breakpoints?: number[];

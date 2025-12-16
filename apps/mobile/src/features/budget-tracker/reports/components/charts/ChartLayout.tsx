@@ -346,6 +346,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     };
 
     // Mouse move - check direction based on context
+    // Updates start position on each move to eliminate dead zones at bounds
     const handleMouseMove = (e: MouseEvent) => {
       if (isDraggingVerticalRef.current) {
         const deltaY = dragStartY.current - e.clientY;
@@ -354,6 +355,9 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           0,
           Math.min(maxHeight, dragStartHeight.current + deltaY),
         );
+        // Update start position for next frame to avoid dead zones at bounds
+        dragStartY.current = e.clientY;
+        dragStartHeight.current = newHeight;
         setLegendHeight(newHeight);
       } else {
         const deltaX = dragStartX.current - e.clientX;
@@ -362,11 +366,15 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           0,
           Math.min(maxWidth, dragStartWidth.current + deltaX),
         );
+        // Update start position for next frame to avoid dead zones at bounds
+        dragStartX.current = e.clientX;
+        dragStartWidth.current = newWidth;
         setLegendWidth(newWidth);
       }
     };
 
     // Touch move - always vertical
+    // Updates start position on each move to eliminate dead zones at bounds
     const handleTouchMove = (e: TouchEvent) => {
       // Prevent scrolling while dragging splitter
       if (e.cancelable) {
@@ -378,6 +386,9 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         0,
         Math.min(maxHeight, dragStartHeight.current + deltaY),
       );
+      // Update start position for next frame to avoid dead zones at bounds
+      dragStartY.current = e.touches[0].clientY;
+      dragStartHeight.current = newHeight;
       setLegendHeight(newHeight);
     };
 
@@ -527,12 +538,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
-              // Account for absolutely positioned legend + splitter + padding on desktop
+              // Account for absolutely positioned legend + splitter on desktop
               marginRight:
                 !isMobile && legendDimensionsLoaded
-                  ? legendOpen
-                    ? `${visualLegendWidth + 32}px`
-                    : '8px' // legend visual width + padding (24) + splitter (8) when open, just splitter when closed
+                  ? `${legendWidth + 8}px` // legend width + splitter (8)
                   : undefined,
               // Account for absolutely positioned legend + splitter on mobile
               marginBottom:
@@ -571,7 +580,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                right: legendOpen ? `${visualLegendWidth + 24}px` : 0, // legend visual width + padding (8+16) when open, edge when closed
+                right: `${legendWidth}px`, // matches mobile behavior - reaches edge at 0
                 top: '-56px', // Extend up to match legend
                 bottom: 0,
                 width: '8px',
@@ -617,7 +626,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                right: -legendOffsetX, // slides off-screen when below minimum width
+                right: -legendOffsetX - 24, // align with splitter, slides off-screen when closing
                 top: '-56px', // Extend up into title area for full height
                 bottom: 0,
                 width: `${visualLegendWidth + 24}px`, // Visual width + left padding (8) + right padding (16)

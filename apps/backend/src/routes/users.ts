@@ -296,6 +296,7 @@ usersApp.get('/profile/me', async (c) => {
     // Note: pgUser uses abbreviated field names from shared schema
     return c.json({
       username: pgUser.un || null,
+      vis: pgUser.vis ?? true, // Profile visibility defaults to true
     });
   } catch (error) {
     console.error('Error fetching user profile:', error);
@@ -325,7 +326,7 @@ usersApp.put('/profile/me', async (c) => {
       }, 400);
     }
 
-    const { un: username } = validation.data;
+    const { un: username, vis: profileVisible } = validation.data;
 
     const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
@@ -402,6 +403,7 @@ usersApp.put('/profile/me', async (c) => {
     // Update profile
     await userRepository.updateProfile(pgUser.id, {
       username: username || undefined,
+      profileVisible,
     });
 
     return c.json({ success: true });
@@ -820,6 +822,52 @@ usersApp.delete('/account', async (c) => {
   } catch (error) {
     console.error('Error deleting user account:', error);
     return c.json({ error: 'Failed to delete account' }, 500);
+  }
+});
+
+// =============================================================================
+// UGC CONSENT ENDPOINTS
+// =============================================================================
+
+// GET /api/users/ugc-consent - Check if user has accepted UGC consent
+usersApp.get('/ugc-consent', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const pgUserId = c.get('pgUserId');
+  if (!pgUserId) return c.json({ error: 'User not found' }, 404);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const hasAccepted = await userRepository.hasAcceptedUGCConsent(pgUserId);
+
+    return c.json({ hasAccepted });
+  } catch (error) {
+    console.error('Error checking UGC consent:', error);
+    return c.json({ error: 'Failed to check UGC consent' }, 500);
+  }
+});
+
+// POST /api/users/ugc-consent - Accept UGC consent
+usersApp.post('/ugc-consent', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const pgUserId = c.get('pgUserId');
+  if (!pgUserId) return c.json({ error: 'User not found' }, 404);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    await userRepository.acceptUGCConsent(pgUserId);
+
+    return c.json({ success: true, message: 'UGC consent accepted' });
+  } catch (error) {
+    console.error('Error accepting UGC consent:', error);
+    return c.json({ error: 'Failed to accept UGC consent' }, 500);
   }
 });
 

@@ -25,6 +25,7 @@ import { Observable } from 'rxjs';
 import type {
   BudgetShareResponse,
   PermissionLevel,
+  PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 
 export interface BudgetService extends Repository<Budget> {
@@ -164,9 +165,9 @@ export interface BudgetService extends Repository<Budget> {
   /**
    * Get public budget details (no authentication required)
    * @param budgetId Budget ID
-   * @returns Budget data or null if not found or not public
+   * @returns Public budget details (with owner info) or null if not found or not public
    */
-  getPublicBudget(budgetId: string): Promise<Budget | null>;
+  getPublicBudget(budgetId: string): Promise<PublicBudgetDetails | null>;
 
   /**
    * Add a public budget to user's list

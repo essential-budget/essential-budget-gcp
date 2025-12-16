@@ -1,0 +1,181 @@
+import { BaseRepository, RepositoryOptions } from './base.repository';
+import type {
+  Notification,
+  NotificationType,
+  NotificationListResponse,
+} from '@my-eb-app/shared/schemas';
+import { redisService } from '../services/redis';
+import { createNotificationChangeEvent } from '../types/events';
+
+/**
+ * Database row type for notifications
+ */
+interface NotificationRow {
+  id: string;
+  user_id: string;
+  type: NotificationType;
+  data: Record<string, unknown>;
+  read_at: Date | null;
+  actioned_at: Date | null;
+  created_at: Date;
+}
+
+/**
+ * NotificationRepository - Handles notification persistence and retrieval
+ *
+ * Notifications are auto-pruned to keep only the last 100 per user (via database trigger).
+ */
+export class NotificationRepository extends BaseRepository<Notification> {
+  /**
+   * Transform database row to API format
+   */
+  private toApiFormat(row: NotificationRow): Notification {
+    return {
+      id: row.id,
+      type: row.type,
+      data: row.data,
+      readAt: row.read_at?.toISOString() ?? null,
+      actionedAt: row.actioned_at?.toISOString() ?? null,
+      createdAt: row.created_at.toISOString(),
+    };
+  }
+
+  /**
+   * Get notifications for a user (most recent first, max 100)
+   */
+  async findByUserId(userId: string): Promise<NotificationListResponse> {
+    const rows = await this.sqlClient<NotificationRow[]>`
+      SELECT id, user_id, type, data, read_at, actioned_at, created_at
+      FROM notifications
+      WHERE user_id = ${userId}
+      ORDER BY created_at DESC
+      LIMIT 100
+    `;
+
+    const notifications = rows.map((row) => this.toApiFormat(row));
+
+    const [countResult] = await this.sqlClient<[{ count: string }]>`
+      SELECT COUNT(*) as count
+      FROM notifications
+      WHERE user_id = ${userId} AND read_at IS NULL
+    `;
+
+    return {
+      notifications,
+      unreadCount: parseInt(countResult.count, 10),
+    };
+  }
+
+  /**
+   * Get unread notification count for a user
+   */
+  async getUnreadCount(userId: string): Promise<number> {
+    const [result] = await this.sqlClient<[{ count: string }]>`
+      SELECT COUNT(*) as count
+      FROM notifications
+      WHERE user_id = ${userId} AND read_at IS NULL
+    `;
+
+    return parseInt(result.count, 10);
+  }
+
+  /**
+   * Mark notifications as read
+   * Only marks notifications owned by the user
+   */
+  async markAsRead(userId: string, notificationIds: string[]): Promise<number> {
+    const result = await this.sqlClient`
+      UPDATE notifications
+      SET read_at = NOW()
+      WHERE user_id = ${userId}
+        AND id = ANY(${notificationIds}::uuid[])
+        AND read_at IS NULL
+    `;
+
+    return result.count;
+  }
+
+  /**
+   * Mark a notification as actioned (user took action like accept/decline)
+   */
+  async markAsActioned(userId: string, notificationId: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE notifications
+      SET actioned_at = NOW(), read_at = COALESCE(read_at, NOW())
+      WHERE user_id = ${userId} AND id = ${notificationId}
+    `;
+  }
+
+  /**
+   * Create a notification for a user
+   * Returns the created notification
+   *
+   * @param pgUserId - PostgreSQL user ID (for database storage)
+   * @param type - Notification type
+   * @param data - Notification data payload
+   * @param firebaseUid - Firebase UID (for SSE routing). If not provided, SSE event won't be sent.
+   */
+  async create(
+    pgUserId: string,
+    type: NotificationType,
+    data: Record<string, unknown>,
+    firebaseUid?: string
+  ): Promise<Notification> {
+    const [row] = await this.sqlClient<[NotificationRow]>`
+      INSERT INTO notifications (user_id, type, data)
+      VALUES (${pgUserId}, ${type}, ${JSON.stringify(data)}::jsonb)
+      RETURNING id, user_id, type, data, read_at, actioned_at, created_at
+    `;
+
+    const notification = this.toApiFormat(row);
+
+    // Publish SSE event if Firebase UID is provided
+    if (firebaseUid) {
+      const event = createNotificationChangeEvent(firebaseUid, notification);
+      redisService.publish('data-changes', event).catch((error) => {
+        console.error('[NotificationRepository] Failed to publish SSE event:', error);
+      });
+    }
+
+    return notification;
+  }
+
+  /**
+   * Delete a notification
+   * Only deletes if owned by the user
+   */
+  async delete(userId: string, notificationId: string): Promise<boolean> {
+    const result = await this.sqlClient`
+      DELETE FROM notifications
+      WHERE user_id = ${userId} AND id = ${notificationId}
+    `;
+
+    return result.count > 0;
+  }
+
+  /**
+   * Find notification by ID (for verification)
+   */
+  async findById(notificationId: string): Promise<Notification | null> {
+    const [row] = await this.sqlClient<[NotificationRow | undefined]>`
+      SELECT id, user_id, type, data, read_at, actioned_at, created_at
+      FROM notifications
+      WHERE id = ${notificationId}
+    `;
+
+    if (!row) {
+      return null;
+    }
+
+    return this.toApiFormat(row);
+  }
+}
+
+/**
+ * Factory function to create a new NotificationRepository instance
+ */
+export function createNotificationRepository(
+  options?: RepositoryOptions
+): NotificationRepository {
+  return new NotificationRepository(options);
+}

@@ -18,7 +18,7 @@ sseApp.use('*', authMiddleware);
  * This single endpoint handles all events.
  * Events are filtered on the server side based on user permissions (via userId and sharedUserIds).
  */
-sseApp.get('/events', async (c) => {
+sseApp.get('/stream', async (c) => {
   // Redis subscription happens automatically in SSE manager constructor
 
   const user = c.get('user');
@@ -59,25 +59,6 @@ sseApp.get('/events', async (c) => {
       logger.info('SSE connection closed (finally)', { userId, connectionId });
     }
   });
-});
-
-/**
- * Legacy budget-specific endpoint (for backward compatibility)
- * @deprecated Use /events instead
- */
-sseApp.get('/budgets/:budgetId', async (c) => {
-  // Redirect to the main events endpoint
-  // The frontend should migrate to using /events
-  return c.redirect('/api/sse/events', 301);
-});
-
-/**
- * Legacy budgets list endpoint (for backward compatibility)
- * @deprecated Use /events instead
- */
-sseApp.get('/budgets', async (c) => {
-  // Redirect to the main events endpoint
-  return c.redirect('/api/sse/events', 301);
 });
 
 export default sseApp;

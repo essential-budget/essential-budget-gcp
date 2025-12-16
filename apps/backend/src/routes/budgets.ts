@@ -24,6 +24,7 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { budgetSharingRoutes } from './budgets-sharing.routes';
 import { budgetAIRoutes } from './budgets-ai.routes';
+import { flagBudgetRoutes } from './flag-budget.routes';
 import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type for user context from auth middleware
@@ -428,5 +429,12 @@ budgetRoutes.route('/', budgetSharingRoutes);
 
 // Mount AI routes
 budgetRoutes.route('/', budgetAIRoutes);
+
+// ============================================================================
+// FLAG ENDPOINTS - For reporting budget policy violations
+// ============================================================================
+
+// Mount flag routes
+budgetRoutes.route('/', flagBudgetRoutes);
 
 export default budgetRoutes;

@@ -15,7 +15,7 @@ import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal
 
 interface ThemeSelectFieldProps {
   value: string | null;
-  onChange: (themeId: string) => void;
+  onChange: (themeId: string | null) => void;
 }
 
 const ThemeSelectField: React.FC<ThemeSelectFieldProps> = ({
@@ -27,40 +27,18 @@ const ThemeSelectField: React.FC<ThemeSelectFieldProps> = ({
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const themeApiRef = useRef(ThemeApiService.getInstance());
 
-  // Load initial theme name and auto-select first theme if none selected
+  // Load theme name if a value is provided
   useEffect(() => {
     const initialize = async () => {
       try {
-        const themeApi = themeApiRef.current;
-
-        // If we have a value, fetch its name
         if (value) {
+          const themeApi = themeApiRef.current;
           try {
             const response = await themeApi.get(value);
             setThemeName(response.theme.nm);
           } catch {
-            // Theme not found, clear the value
+            // Theme not found, clear the name
             setThemeName(null);
-          }
-        }
-
-        // If no value selected, auto-select first available theme
-        if (!value) {
-          // Try user's themes first
-          const userResponse = await themeApi.list();
-          if (userResponse.themes.length > 0) {
-            onChange(userResponse.themes[0].id);
-            setThemeName(userResponse.themes[0].nm);
-          } else {
-            // Fall back to community themes
-            const communityResponse = await themeApi.community({
-              sortBy: 'popular',
-              limit: 1,
-            });
-            if (communityResponse.themes.length > 0) {
-              onChange(communityResponse.themes[0].id);
-              setThemeName(communityResponse.themes[0].nm);
-            }
           }
         }
       } catch (error) {
@@ -71,13 +49,11 @@ const ThemeSelectField: React.FC<ThemeSelectFieldProps> = ({
     };
 
     initialize();
-  }, []);
+  }, [value]);
 
   const handleSelect = (themeId: string | null, name: string | null) => {
-    if (themeId) {
-      onChange(themeId);
-      setThemeName(name);
-    }
+    onChange(themeId);
+    setThemeName(name);
   };
 
   const itemStyle = {
@@ -90,31 +66,22 @@ const ThemeSelectField: React.FC<ThemeSelectFieldProps> = ({
 
   return (
     <>
-      <IonItem style={itemStyle}>
+      <IonItem
+        button
+        detail={true}
+        style={itemStyle}
+        onClick={() => setIsPickerOpen(true)}
+        disabled={isLoading}
+      >
         <div style={{ width: '100%' }}>
-          <FieldLabel
-            label="Theme"
-            required
-            info="Select a theme to style this budget's colors and appearance."
-            infoTriggerId="theme-select-info"
-            stacked
-          />
+          <FieldLabel label="Theme" stacked />
           {isLoading ? (
-            <div style={{ padding: '10px 0' }}>
-              <IonSpinner name="dots" style={{ width: '20px', height: '20px' }} />
-            </div>
+            <IonSpinner name="dots" style={{ width: '16px', height: '16px' }} />
           ) : (
             <IonInput
-              value={themeName || 'Select a theme...'}
+              className="no-underline"
+              value={themeName || (value ? 'Custom' : 'Default')}
               readonly
-              onClick={() => setIsPickerOpen(true)}
-              style={{
-                cursor: 'pointer',
-                '--background': 'var(--ion-color-step-50)',
-                '--padding-start': '12px',
-                '--padding-end': '12px',
-                borderRadius: '8px',
-              }}
             />
           )}
         </div>

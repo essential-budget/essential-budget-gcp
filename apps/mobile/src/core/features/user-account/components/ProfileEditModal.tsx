@@ -14,6 +14,7 @@ import {
   IonInput,
   IonText,
   IonNote,
+  IonToggle,
   useIonToast,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -25,8 +26,9 @@ interface ProfileEditModalProps {
   onClose: () => void;
   profile: {
     username: string | null;
+    vis?: boolean;
   } | null;
-  onSave: (updates: { un?: string }) => Promise<{
+  onSave: (updates: { un?: string; vis?: boolean }) => Promise<{
     success: boolean;
     error?: string;
     code?: string;
@@ -45,6 +47,7 @@ export function ProfileEditModal({
 
   // Form state
   const [username, setUsername] = useState('');
+  const [profileVisible, setProfileVisible] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +58,7 @@ export function ProfileEditModal({
   useEffect(() => {
     if (isOpen && profile) {
       setUsername(profile.username || '');
+      setProfileVisible(profile.vis ?? true);
       setError(null);
       setUsernameError(null);
     }
@@ -90,11 +94,16 @@ export function ProfileEditModal({
     setError(null);
 
     try {
-      const updates: { un?: string } = {};
+      const updates: { un?: string; vis?: boolean } = {};
 
       // Only include changed fields
       if (username !== profile?.username) {
         updates.un = username;
+      }
+
+      // Include visibility if changed
+      if (profileVisible !== (profile?.vis ?? true)) {
+        updates.vis = profileVisible;
       }
 
       // Skip API call if nothing changed
@@ -174,6 +183,21 @@ export function ProfileEditModal({
               3-30 characters, letters, numbers, and hyphens only
             </IonNote>
           </IonItem>
+
+          {/* Profile visibility toggle - only show after first-time setup */}
+          {!isFirstTimeSetup && (
+            <IonItem>
+              <IonLabel>
+                <h3>Allow budget invites</h3>
+                <p>When disabled, other users cannot find you by username to send budget sharing invites</p>
+              </IonLabel>
+              <IonToggle
+                checked={profileVisible}
+                onIonChange={(e) => setProfileVisible(e.detail.checked)}
+                disabled={isSaving}
+              />
+            </IonItem>
+          )}
         </IonList>
 
         {/* General error */}
@@ -187,7 +211,7 @@ export function ProfileEditModal({
         {isFirstTimeSetup && (
           <div className="profile-edit-modal__hint">
             <IonText color="medium">
-              Your username will be visible on any themes or icon sets you share with the community.
+              Your username keeps your email private and will be displayed on any public budgets, themes, or icon sets you share with the community.
             </IonText>
           </div>
         )}

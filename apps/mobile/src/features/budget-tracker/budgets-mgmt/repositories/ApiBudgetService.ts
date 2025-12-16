@@ -18,6 +18,7 @@ import type {
   ShareBudgetRequest,
   UpdateSharePermissionRequest,
   PermissionLevel,
+  PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import {
   ShareBudgetRequestSchema,
@@ -74,6 +75,7 @@ export class ApiBudgetService implements BudgetService {
     if (budget.ai !== undefined) updates.ai = budget.ai;
     if (budget.int !== undefined) updates.int = budget.int;
     if (budget.shrVis !== undefined) updates.shrVis = budget.shrVis;
+    if (budget.isShr !== undefined) updates.isShr = budget.isShr;
     if ((budget as any).isPub !== undefined) (updates as any).isPub = (budget as any).isPub;
     // Theme and Icon Set - nullable (null means "default")
     if (budget.thmId !== undefined) updates.thmId = budget.thmId;
@@ -367,11 +369,11 @@ export class ApiBudgetService implements BudgetService {
   /**
    * Get public budget details (no authentication required)
    * @param budgetId Budget ID
-   * @returns Budget data or null if not found or not public
+   * @returns Public budget details (with owner info) or null if not found or not public
    */
-  async getPublicBudget(budgetId: string): Promise<Budget | null> {
+  async getPublicBudget(budgetId: string): Promise<PublicBudgetDetails | null> {
     try {
-      return await this.apiService.request<Budget>(
+      return await this.apiService.request<PublicBudgetDetails>(
         'GET',
         `/api/budgets/${budgetId}/public`
       );

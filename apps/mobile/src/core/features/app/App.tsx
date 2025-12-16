@@ -52,6 +52,7 @@ const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
 import { AppHeaderProvider, useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { NotificationProvider } from '@/core/features/notifications/contexts/NotificationContext';
 
 /**
  * Wrapper for standalone pages that need AppHeader (outside BudgetTrackerLayout)
@@ -749,10 +750,12 @@ const App: React.FC = () => {
           <PlatformIconProvider>
             <AuthProvider>
               <AppProvider>
-                <IonReactRouter>
-                  <AppContent />
-                  <div id="portal-root" className={darkClasses.join(' ')} />
-                </IonReactRouter>
+                <NotificationProvider>
+                  <IonReactRouter>
+                    <AppContent />
+                    <div id="portal-root" className={darkClasses.join(' ')} />
+                  </IonReactRouter>
+                </NotificationProvider>
               </AppProvider>
             </AuthProvider>
           </PlatformIconProvider>

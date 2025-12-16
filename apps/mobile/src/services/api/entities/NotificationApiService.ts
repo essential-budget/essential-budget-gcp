@@ -1,0 +1,176 @@
+/**
+ * NotificationApiService - Handles notification API calls
+ *
+ * Provides methods for:
+ * - Fetching user notifications
+ * - Getting unread count
+ * - Marking notifications as read
+ * - Responding to budget invites
+ * - Blocking users
+ * - Flagging budgets
+ */
+
+import { ApiClient } from '../ApiClient';
+import type {
+  NotificationListResponse,
+  MarkNotificationsReadResponse,
+  PendingInvite,
+  RespondToInviteResponse,
+  InviteAction,
+  BlockedUser,
+  BlockReason,
+  FlagReason,
+  FlagBudgetRecord,
+} from '@my-eb-app/shared/schemas';
+
+/**
+ * Response from block user endpoint
+ */
+interface BlockUserResponse {
+  blockedUser: BlockedUser;
+}
+
+/**
+ * API service for notifications and related features
+ */
+export class NotificationApiService {
+  private static instance: NotificationApiService;
+  private client = ApiClient.getInstance();
+
+  private constructor() {}
+
+  static getInstance(): NotificationApiService {
+    if (!NotificationApiService.instance) {
+      NotificationApiService.instance = new NotificationApiService();
+    }
+    return NotificationApiService.instance;
+  }
+
+  // ============================================================================
+  // NOTIFICATIONS
+  // ============================================================================
+
+  /**
+   * Get notifications for the current user
+   */
+  async getNotifications(): Promise<NotificationListResponse> {
+    return this.client.request<NotificationListResponse>(
+      'GET',
+      '/api/notifications'
+    );
+  }
+
+  /**
+   * Get unread notification count
+   */
+  async getUnreadCount(): Promise<number> {
+    const response = await this.client.request<{ count: number }>(
+      'GET',
+      '/api/notifications/unread-count'
+    );
+    return response.count;
+  }
+
+  /**
+   * Mark notifications as read
+   */
+  async markAsRead(notificationIds: string[]): Promise<MarkNotificationsReadResponse> {
+    return this.client.request<MarkNotificationsReadResponse>(
+      'PATCH',
+      '/api/notifications/read',
+      { notificationIds }
+    );
+  }
+
+  // ============================================================================
+  // BUDGET INVITES
+  // ============================================================================
+
+  /**
+   * Get pending budget invites for the current user
+   */
+  async getPendingInvites(): Promise<PendingInvite[]> {
+    const response = await this.client.request<{ invites: PendingInvite[] }>(
+      'GET',
+      '/api/invites'
+    );
+    return response.invites;
+  }
+
+  /**
+   * Respond to a budget invite (accept or decline, optionally block user)
+   */
+  async respondToInvite(
+    inviteId: string,
+    action: InviteAction,
+    blockUser?: boolean
+  ): Promise<RespondToInviteResponse> {
+    return this.client.request<RespondToInviteResponse>(
+      'POST',
+      `/api/invites/${inviteId}/respond`,
+      { action, blockUser }
+    );
+  }
+
+  // ============================================================================
+  // BLOCKED USERS
+  // ============================================================================
+
+  /**
+   * Get list of users blocked by the current user
+   */
+  async getBlockedUsers(): Promise<BlockedUser[]> {
+    const response = await this.client.request<{ blockedUsers: BlockedUser[] }>(
+      'GET',
+      '/api/blocked-users'
+    );
+    return response.blockedUsers;
+  }
+
+  /**
+   * Block a user
+   */
+  async blockUser(blockedUserId: string, reason?: BlockReason): Promise<BlockedUser> {
+    const response = await this.client.request<BlockUserResponse>(
+      'POST',
+      '/api/blocked-users',
+      { blockedUserId, reason }
+    );
+    return response.blockedUser;
+  }
+
+  /**
+   * Unblock a user
+   */
+  async unblockUser(blockedUserId: string): Promise<void> {
+    await this.client.request<{ success: boolean }>(
+      'DELETE',
+      `/api/blocked-users/${blockedUserId}`
+    );
+  }
+
+  // ============================================================================
+  // FLAG BUDGET
+  // ============================================================================
+
+  /**
+   * Flag a budget for policy violation
+   */
+  async flagBudget(
+    budgetId: string,
+    reason: FlagReason,
+    comment?: string
+  ): Promise<FlagBudgetRecord> {
+    const response = await this.client.request<{ flag: FlagBudgetRecord }>(
+      'POST',
+      `/api/budgets/${budgetId}/flag`,
+      { reason, comment }
+    );
+    return response.flag;
+  }
+}
+
+/**
+ * Singleton instance for convenience
+ */
+export const notificationApi = NotificationApiService.getInstance();

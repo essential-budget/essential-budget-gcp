@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { sql } from '../src/db/config';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Application-Level Data Filtering Tests', () => {
@@ -39,6 +39,9 @@ describe('Application-Level Data Filtering Tests', () => {
     // Create two users with completely isolated data
     user1 = await createTestUser({ displayName: 'Data Filter User 1' });
     user2 = await createTestUser({ displayName: 'Data Filter User 2' });
+
+    // Set username (required before sharing budgets)
+    await setUsernameForTestUser(user1);
 
     // Create budgets for both users
     const user1BudgetRes = await apiRequest<{ id: string }>({

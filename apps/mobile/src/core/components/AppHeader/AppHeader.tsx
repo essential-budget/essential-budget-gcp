@@ -15,6 +15,10 @@ import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
+import NotificationBadge, {
+  NOTIFICATION_TRIGGER_ID,
+} from '@/core/features/notifications/components/NotificationBadge';
+import NotificationPanel from '@/core/features/notifications/components/NotificationPanel';
 import './AppHeader.scss';
 
 interface AppHeaderProps {
@@ -172,13 +176,17 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             )}
             <ThemeToggle />
             {user && (
-              <IonButton
-                id="main-menu-button"
-                aria-label="Menu"
-                title="Menu"
-              >
-                <IonIcon slot="icon-only" icon={menu} />
-              </IonButton>
+              <>
+                <NotificationBadge />
+                <NotificationPanel triggerId={NOTIFICATION_TRIGGER_ID} />
+                <IonButton
+                  id="main-menu-button"
+                  aria-label="Menu"
+                  title="Menu"
+                >
+                  <IonIcon slot="icon-only" icon={menu} />
+                </IonButton>
+              </>
             )}
           </div>
         </IonButtons>

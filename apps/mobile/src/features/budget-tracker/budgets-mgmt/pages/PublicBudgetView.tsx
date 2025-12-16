@@ -2,10 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   IonPage,
   IonContent,
-  IonCard,
-  IonCardHeader,
-  IonCardTitle,
-  IonCardContent,
   IonButton,
   IonIcon,
   IonNote,
@@ -13,15 +9,42 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { checkmarkCircle, globeOutline, lockClosedOutline } from 'ionicons/icons';
+import {
+  addOutline,
+  calendarOutline,
+  checkmarkCircle,
+  flagOutline,
+  globeOutline,
+  listOutline,
+  lockClosedOutline,
+  personOutline,
+  sparklesOutline,
+} from 'ionicons/icons';
 import { useHistory, useParams } from 'react-router';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { FlagBudgetDialog } from '@/core/features/notifications/components/FlagBudgetDialog';
+import { UGCConsentModal } from '@/core/components/UGCConsentModal/UGCConsentModal';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
-import { BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
+import { BudgetIdParamSchema, PublicBudgetDetails } from '@my-eb-app/shared/schemas';
 import './PublicBudgetView.scss';
+
+/** Format a date as "Dec 15, 2025" */
+function formatPublishDate(isoDate: string | null): string | null {
+  if (!isoDate) return null;
+  try {
+    const date = new Date(isoDate);
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return null;
+  }
+}
 
 interface PublicBudgetViewParams {
   budgetId: string;
@@ -36,10 +59,12 @@ const PublicBudgetView: React.FC = () => {
   const [presentToast] = useIonToast();
 
   const [loading, setLoading] = useState(true);
-  const [budget, setBudget] = useState<Budget | null>(null);
+  const [budget, setBudget] = useState<PublicBudgetDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [hasAlreadyAdded, setHasAlreadyAdded] = useState(false);
+  const [showFlagDialog, setShowFlagDialog] = useState(false);
+  const [showUGCConsent, setShowUGCConsent] = useState(false);
 
   useEffect(() => {
     // Validate budget ID before making API call
@@ -75,10 +100,18 @@ const PublicBudgetView: React.FC = () => {
 
       setBudget(budgetData);
 
-      // If user is authenticated, check if they've already added it
+      // If user is authenticated, check UGC consent and if they've already added it
       if (user) {
-        const hasAdded = await budgetTrackerService.hasAddedPublicBudget(validation.data.budgetId);
+        const [hasAdded, hasConsent] = await Promise.all([
+          budgetTrackerService.hasAddedPublicBudget(validation.data.budgetId),
+          ugcConsentApi.checkConsent(),
+        ]);
         setHasAlreadyAdded(hasAdded);
+
+        // Show UGC consent modal if not yet accepted
+        if (!hasConsent) {
+          setShowUGCConsent(true);
+        }
       }
     } catch (err) {
       console.error('Error loading public budget:', err);
@@ -86,6 +119,10 @@ const PublicBudgetView: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleUGCConsentAccepted = () => {
+    setShowUGCConsent(false);
   };
 
   const handleAddBudget = async () => {
@@ -203,76 +240,165 @@ const PublicBudgetView: React.FC = () => {
       <AppHeader />
       <IonContent className="public-budget-view">
         <div className="public-budget-container">
-          <IonCard className="budget-info-card">
-            <IonCardHeader>
+          <div className="budget-card">
+            {/* Header with icon */}
+            <div className="card-header">
+              <div className="budget-icon-container">
+                <IonIcon icon={globeOutline} className="budget-icon" />
+              </div>
               <div className="public-badge">
                 <IonIcon icon={globeOutline} />
                 <span>Public Budget</span>
               </div>
-              <IonCardTitle>{budget.nm}</IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              {budget.ai && (
-                <div className="budget-details">
-                  <div className="detail-row">
-                    <IonNote>This budget was created with AI assistance</IonNote>
-                  </div>
+            </div>
+
+            {/* Budget name */}
+            <h1 className="budget-name">{budget.nm}</h1>
+
+            {/* Metadata row: author and date */}
+            <div className="budget-metadata">
+              {(budget.ownerUsername || budget.ownerDisplayName) && (
+                <div className="metadata-item">
+                  <IonIcon icon={personOutline} />
+                  <span>
+                    {budget.ownerUsername
+                      ? `@${budget.ownerUsername}`
+                      : budget.ownerDisplayName}
+                  </span>
                 </div>
               )}
+              {budget.madePublicAt && (
+                <div className="metadata-item">
+                  <IonIcon icon={calendarOutline} />
+                  <span>{formatPublishDate(budget.madePublicAt)}</span>
+                </div>
+              )}
+            </div>
 
-              <div className="action-section">
-                {hasAlreadyAdded ? (
-                  <>
-                    <div className="already-added">
-                      <IonIcon icon={checkmarkCircle} />
-                      <p>You've already added this budget to your list.</p>
-                    </div>
-                    <IonButton expand="block" onClick={handleViewBudgets}>
-                      View My Budgets
-                    </IonButton>
-                  </>
-                ) : (
-                  <div className="add-prompt">
-                    <p>
-                      Would you like to add this public budget to your list?
-                      You'll be able to view all the budget items and categories (read-only).
-                    </p>
-                    <IonButton
-                      expand="block"
-                      color="primary"
-                      onClick={handleAddBudget}
-                      disabled={adding}
-                    >
-                      {adding ? (
-                        <>
-                          <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
-                          Adding...
-                        </>
-                      ) : (
-                        'Add to My Budgets'
-                      )}
-                    </IonButton>
-                    <IonButton
-                      expand="block"
-                      fill="outline"
-                      onClick={handleViewBudgets}
-                      disabled={adding}
-                    >
-                      View My Budgets
-                    </IonButton>
+            {/* AI badge if applicable */}
+            {budget.ai && (
+              <div className="ai-badge">
+                <IonIcon icon={sparklesOutline} />
+                <span>Created with AI</span>
+              </div>
+            )}
+
+            {/* Description */}
+            <p className="budget-description">
+              {budget.isOwner
+                ? 'This is your public budget. Others can view and add it to their list.'
+                : hasAlreadyAdded
+                  ? 'This budget is in your list. You can view all items and categories.'
+                  : 'Add this budget to view all items and categories in read-only mode.'}
+            </p>
+
+            {/* Action section */}
+            <div className="action-section">
+              {budget.isOwner ? (
+                <div className="owner-section">
+                  <div className="owner-indicator">
+                    <IonIcon icon={checkmarkCircle} />
+                    <span>You own this budget</span>
                   </div>
-                )}
-              </div>
+                  <IonButton
+                    className="action-button"
+                    expand="block"
+                    onClick={handleViewBudgets}
+                  >
+                    <IonIcon slot="start" icon={listOutline} />
+                    View My Budgets
+                  </IonButton>
+                </div>
+              ) : hasAlreadyAdded ? (
+                <div className="already-added-section">
+                  <div className="success-indicator">
+                    <IonIcon icon={checkmarkCircle} />
+                    <span>Already in your budgets</span>
+                  </div>
+                  <IonButton
+                    className="action-button"
+                    expand="block"
+                    onClick={handleViewBudgets}
+                  >
+                    <IonIcon slot="start" icon={listOutline} />
+                    View My Budgets
+                  </IonButton>
+                </div>
+              ) : (
+                <div className="add-section">
+                  <IonButton
+                    className="action-button primary-action"
+                    expand="block"
+                    color="primary"
+                    onClick={handleAddBudget}
+                    disabled={adding}
+                  >
+                    {adding ? (
+                      <>
+                        <IonSpinner name="crescent" />
+                        <span>Adding...</span>
+                      </>
+                    ) : (
+                      <>
+                        <IonIcon slot="start" icon={addOutline} />
+                        Add to My Budgets
+                      </>
+                    )}
+                  </IonButton>
+                  <IonButton
+                    className="action-button secondary-action"
+                    expand="block"
+                    fill="outline"
+                    onClick={handleViewBudgets}
+                    disabled={adding}
+                  >
+                    <IonIcon slot="start" icon={listOutline} />
+                    View My Budgets
+                  </IonButton>
+                </div>
+              )}
+            </div>
 
-              <div className="info-note">
-                <IonNote>
-                  <strong>Note:</strong> Public budgets are view-only.
-                  You won't be able to make changes to this budget.
-                </IonNote>
-              </div>
-            </IonCardContent>
-          </IonCard>
+            {/* Footer note */}
+            <div className="footer-note">
+              <IonNote>View-only access. You cannot edit this budget.</IonNote>
+            </div>
+
+            {/* Report button */}
+            <IonButton
+              className="report-button"
+              fill="clear"
+              color="medium"
+              size="small"
+              onClick={() => setShowFlagDialog(true)}
+            >
+              <IonIcon slot="start" icon={flagOutline} />
+              Report
+            </IonButton>
+          </div>
         </div>
+
+        {/* Flag Budget Dialog - only render when needed */}
+        {showFlagDialog && (
+          <FlagBudgetDialog
+            isOpen={showFlagDialog}
+            onDismiss={() => setShowFlagDialog(false)}
+            budgetId={budget.id}
+            budgetName={budget.nm}
+            onFlagged={() => {
+              // Optionally navigate away after flagging
+              history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
+            }}
+          />
+        )}
+
+        {/* UGC Consent Modal - shown once per user for Google Play compliance */}
+        {showUGCConsent && (
+          <UGCConsentModal
+            isOpen={showUGCConsent}
+            onAccept={handleUGCConsentAccepted}
+          />
+        )}
       </IonContent>
     </IonPage>
   );

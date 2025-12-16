@@ -72,7 +72,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       },
       {
         key: 'open-button',
-        minWidthidth: 80,
+        minWidth: 80,
         width: 80,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {

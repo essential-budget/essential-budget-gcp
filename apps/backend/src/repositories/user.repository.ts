@@ -298,6 +298,17 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
+   * Get the Firebase UID for a user by their PostgreSQL ID
+   * Used for SSE event routing when we only have the PG ID
+   */
+  async getFirebaseUid(pgUserId: string): Promise<string | null> {
+    const [result] = await this.sqlClient<[{ firebase_uid: string }]>`
+      SELECT firebase_uid FROM users WHERE id = ${pgUserId}
+    `;
+    return result?.firebase_uid ?? null;
+  }
+
+  /**
    * Check if a username is available
    */
   async isUsernameAvailable(username: string, excludeUserId?: string): Promise<boolean> {
@@ -329,17 +340,18 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Update user profile (username)
+   * Update user profile (username, profile visibility)
    */
   async updateProfile(
     userId: string,
-    profile: { username?: string }
+    profile: { username?: string; profileVisible?: boolean }
   ): Promise<void> {
     await this.sqlClient`
       SELECT fn_update_user_profile(
         ${userId}::uuid,
         ${profile.username ?? null},
-        ${null}
+        ${null},
+        ${profile.profileVisible ?? null}
       )
     `;
 
@@ -380,6 +392,32 @@ export class UserRepository extends BaseRepository<User> {
     return {
       username: result.username,
     };
+  }
+
+  /**
+   * Check if user has accepted UGC (User Generated Content) consent
+   * Required before viewing public budgets, shared budgets, themes, or icons
+   */
+  async hasAcceptedUGCConsent(userId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ accepted: boolean } | undefined]>`
+      SELECT ugc_consent_accepted_at IS NOT NULL AS accepted
+      FROM users
+      WHERE id = ${userId}::uuid
+    `;
+
+    return result?.accepted ?? false;
+  }
+
+  /**
+   * Record user's acceptance of UGC consent
+   * Sets the timestamp to NOW() if not already set
+   */
+  async acceptUGCConsent(userId: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE users
+      SET ugc_consent_accepted_at = COALESCE(ugc_consent_accepted_at, NOW())
+      WHERE id = ${userId}::uuid
+    `;
   }
 }
 

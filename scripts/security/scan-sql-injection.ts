@@ -177,8 +177,10 @@ function hasBudgetIdFilter(query: string): boolean {
 
 /**
  * Check if query has user_id filter
+ * For the users table, WHERE id = ${userId} is equivalent to user_id filter
+ * because 'id' IS the user's ID (users can only modify their own record)
  */
-function hasUserIdFilter(query: string): boolean {
+function hasUserIdFilter(query: string, tableName?: string): boolean {
   const patterns = [
     /WHERE[^`]*user_id\s*=/i,
     /AND[^`]*user_id\s*=/i,
@@ -187,6 +189,15 @@ function hasUserIdFilter(query: string): boolean {
     /WHERE[^`]*shared_with_user_id\s*=/i,
     /AND[^`]*shared_with_user_id\s*=/i,
   ];
+
+  // For 'users' table: WHERE id = ${userId} is valid authorization
+  // because the user's id IS the primary key they're authorized to modify
+  if (tableName === 'users') {
+    patterns.push(
+      /WHERE[^`]*id\s*=\s*\$\{/i,
+      /AND[^`]*id\s*=\s*\$\{/i,
+    );
+  }
 
   return patterns.some(pattern => pattern.test(query));
 }
@@ -517,7 +528,7 @@ async function scanFile(filePath: string): Promise<void> {
 
     // Check user-scoped tables
     if (TABLE_SCOPES.userScoped.includes(tableName)) {
-      const hasUserFilter = hasUserIdFilter(fullQuery);
+      const hasUserFilter = hasUserIdFilter(fullQuery, tableName);
 
       if (!hasUserFilter) {
         const isSelect = /SELECT/i.test(fullQuery);

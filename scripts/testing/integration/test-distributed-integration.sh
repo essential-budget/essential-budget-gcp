@@ -307,8 +307,8 @@ start_backend_instances() {
     echo "  Expected: Each instance connects to test database and Pub/Sub"
     echo ""
 
-    # Use environment variables from CI if set, otherwise use defaults
-    local DB_URL="${DATABASE_URL:-postgresql://localhost:5432/$TEST_DATABASE}"
+    # Always use test database - ignore any existing DATABASE_URL from shell
+    local DB_URL="postgresql://localhost:5432/$TEST_DATABASE"
     local REDIS_H="${REDIS_HOST:-localhost}"
     local REDIS_P="${REDIS_PORT:-6379}"
     local FB_AUTH="${FIREBASE_AUTH_EMULATOR_HOST:-localhost:$FIREBASE_AUTH_PORT}"

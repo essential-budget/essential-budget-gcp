@@ -21,6 +21,7 @@ import {
 import type {
   BudgetShareResponse,
   PermissionLevel,
+  PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 
 export interface IBudgetTrackerService {
@@ -66,7 +67,7 @@ export interface IBudgetTrackerService {
   makeBudgetPrivate(budgetId: string): Promise<void>;
 
   // Public Budget Operations
-  getPublicBudget(budgetId: string): Promise<Budget | null>;
+  getPublicBudget(budgetId: string): Promise<PublicBudgetDetails | null>;
   addPublicBudget(budgetId: string): Promise<void>;
   removePublicBudget(budgetId: string): Promise<void>;
   hasAddedPublicBudget(budgetId: string): Promise<boolean>;

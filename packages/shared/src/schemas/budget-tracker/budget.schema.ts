@@ -30,6 +30,8 @@ export const BudgetBaseSchema = z.object({
   perm: z.enum(['owner', 'edit', 'view']).optional(),
   // Whether full sharing details are visible to all shared users (default: false)
   shrVis: z.boolean().optional(),
+  // Whether sharing is enabled for this budget (controls if sharing UI is shown)
+  isShr: z.boolean().optional(),
   // Whether this budget is public (unlimited subscribers via opt-in)
   isPub: z.boolean().optional(),
   // Theme ID (optional - reference to user_themes table, null = use default)
@@ -58,12 +60,13 @@ export const CreateBudgetSchema = z.object({
 // Budget update schema (for API)
 // Note: sort order is managed separately via PATCH /api/budgets/:id/my-sort
 // Note: Currency is restricted to USD for legal compliance until restrictions are lifted
+// Note: isPub is NOT included - use dedicated /make-public and /make-private endpoints
 export const UpdateBudgetSchema = BudgetBaseSchema.pick({
   ddt: true,
   ai: true,
   int: true,
   shrVis: true,
-  isPub: true,
+  isShr: true,
   thmId: true,
   icnSetId: true,
 }).extend({

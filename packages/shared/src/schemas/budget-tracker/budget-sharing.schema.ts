@@ -47,7 +47,7 @@ export type UpdateSharePermissionRequest = z.infer<typeof UpdateSharePermissionR
 export const BudgetShareResponseSchema = z.object({
   id: z.string().uuid(),
   budget_id: z.string().uuid(),
-  shared_by_user_id: z.string().uuid(),
+  shared_by_user_id: z.string().uuid(), // Same as shared_with_user_id for budget creator
   shared_with_email: z.string().email(),
   shared_with_user_id: z.string().uuid().nullable(),
   permission: PermissionLevelSchema,
@@ -196,3 +196,27 @@ export const HasAddedPublicBudgetResponseSchema = z.object({
 });
 
 export type HasAddedPublicBudgetResponse = z.infer<typeof HasAddedPublicBudgetResponseSchema>;
+
+/**
+ * Schema for public budget details response
+ * GET /api/budgets/:id/public
+ * Extends Budget with owner information for display
+ */
+export const PublicBudgetDetailsSchema = z.object({
+  id: z.string().uuid(),
+  nm: z.string(), // Budget name
+  cur: z.string(), // Currency code
+  ai: z.boolean().optional(), // AI-generated flag
+  int: z.boolean().optional(), // Integrated AI flag
+  isPub: z.literal(true), // Must be public
+  thmId: z.string().uuid().nullable().optional(), // Theme ID
+  icnSetId: z.string().uuid().nullable().optional(), // Icon Set ID
+  upd: z.string(), // Updated at timestamp
+  // Owner/publisher information
+  ownerUsername: z.string().nullable(), // Publisher's public username (null if not set)
+  ownerDisplayName: z.string().nullable(), // Publisher's display name (null if not set)
+  madePublicAt: z.string().nullable(), // When the budget was made public (ISO timestamp)
+  isOwner: z.boolean().optional(), // True if the current user owns this budget (only set for authenticated requests)
+});
+
+export type PublicBudgetDetails = z.infer<typeof PublicBudgetDetailsSchema>;

@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import admin from 'firebase-admin';
 import { createBudgetRepository, createUserRepository } from '../repositories';
+import { createBlockedUserRepository } from '../repositories/blocked-user.repository';
+import { createNotificationRepository } from '../repositories/notification.repository';
 import {
   ShareBudgetRequestSchema,
   UpdateSharePermissionRequestSchema,
@@ -29,6 +31,12 @@ interface UserContext {
  */
 export const budgetSharingRoutes = new Hono<{ Variables: UserContext }>();
 
+// Rate limiting constants for share operations
+const SHARE_RATE_LIMITS = {
+  MAX_INVITES_PER_BUDGET_PER_HOUR: 10,
+  WINDOW_MINUTES: 60,
+};
+
 // POST /api/budgets/:id/share - Share a budget with another user
 budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) => {
   const user = c.get('user');
@@ -47,16 +55,60 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       return c.json({ error: 'Cannot share budget with yourself' }, 400);
     }
 
+    // Rate limiting: check recent share invitations for this budget
+    const budgetRepository = createBudgetRepository(options);
+    const recentInviteCount = await budgetRepository.countRecentShareInvites(
+      pgUserId,
+      budgetId,
+      SHARE_RATE_LIMITS.WINDOW_MINUTES,
+    );
+
+    if (recentInviteCount >= SHARE_RATE_LIMITS.MAX_INVITES_PER_BUDGET_PER_HOUR) {
+      return c.json({
+        error: 'Rate limit exceeded',
+        details: `Maximum ${SHARE_RATE_LIMITS.MAX_INVITES_PER_BUDGET_PER_HOUR} invitations per budget per hour`,
+      }, 429);
+    }
+
+    // Check if current user has a username (required for sharing)
+    const userRepository = createUserRepository(options);
+    const currentUserUsername = await userRepository.getUsername(pgUserId);
+    if (!currentUserUsername) {
+      return c.json({
+        error: 'Username required',
+        code: 'USERNAME_REQUIRED',
+        details: 'You must set a username before sharing budgets'
+      }, 400);
+    }
+
     // Check if the user we're sharing with exists in Firebase Auth
     // If they exist, ensure they have a PostgreSQL user record
     let sharedWithUserId: string | null = null;
+    let sharedWithFirebaseUid: string | null = null;
     try {
       // Try to get the Firebase user by email
       const firebaseUser = await admin.auth().getUserByEmail(body.email);
       if (firebaseUser) {
+        // Store Firebase UID for SSE notification routing
+        sharedWithFirebaseUid = firebaseUser.uid;
+
         // Ensure PostgreSQL user exists for this Firebase user
         const sharedPgUser = await ensurePostgresUser(firebaseUser.uid, firebaseUser.email || body.email, options);
         sharedWithUserId = sharedPgUser.id;
+
+        // Check if target user has blocked the current user
+        const blockedUserRepo = createBlockedUserRepository(options);
+        const isBlocked = await blockedUserRepo.isBlocked(pgUserId, sharedPgUser.id);
+        if (isBlocked) {
+          // Silently fail - don't reveal that user is blocked
+          // Return success but don't actually share
+          console.log(`Share blocked: User ${sharedPgUser.id} has blocked ${pgUserId}`);
+          return c.json({
+            success: true,
+            share: null,
+            message: 'Invitation sent'
+          }, 201);
+        }
       }
     } catch {
       // User doesn't exist in Firebase yet, that's okay
@@ -64,7 +116,7 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       console.log(`User ${body.email} not found in Firebase, will create invitation`);
     }
 
-    const budgetRepository = createBudgetRepository(options);
+    // budgetRepository already created above for rate limiting
     const share = await budgetRepository.shareBudgetWithUser(
       budgetId,
       pgUserId,
@@ -72,6 +124,27 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       sharedWithUserId,
       body.permission
     );
+
+    // Create notification for the recipient if they exist
+    if (sharedWithUserId && share?.id) {
+      const notificationRepo = createNotificationRepository(options);
+      const budget = await budgetRepository.findById(budgetId, pgUserId);
+
+      // Pass Firebase UID for SSE real-time notification delivery
+      await notificationRepo.create(
+        sharedWithUserId,
+        'budget_invite',
+        {
+          inviteId: share.id, // budget_access record ID for responding to invite
+          budgetId,
+          budgetName: budget?.nm || 'Unknown Budget',
+          inviterUserId: pgUserId,
+          inviterUsername: currentUserUsername,
+          permission: body.permission,
+        },
+        sharedWithFirebaseUid ?? undefined
+      );
+    }
 
     return c.json({
       success: true,
@@ -96,6 +169,7 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
 });
 
 // GET /api/budgets/:id/shares - Get all shares for a budget
+// Owners can always see, non-owners can see if shareDetailsVisibleToAll is enabled
 budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
@@ -108,19 +182,6 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
     // Check user's permission level
     const userPermission = await budgetRepository.getUserPermission(pgUserId, budgetId);
 
-    // Get budget to check visibility setting and if it's public
-    const budgetSettings = await budgetRepository.getBudgetVisibilitySettings(budgetId);
-
-    if (!budgetSettings) {
-      return c.json({ error: 'Budget not found' }, 404);
-    }
-
-    const { shareDetailsVisibleToAll } = budgetSettings;
-
-    // Note: Public budgets preserve all shares (v2.1.0)
-    // Direct shares (owners, editors, viewers) continue to exist and should be displayed
-    // Public status only adds read-only access for anyone with the link
-
     // Owners always see full list
     if (userPermission === 'owner') {
       const shares = await budgetRepository.getBudgetShares(budgetId);
@@ -128,23 +189,25 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
     }
 
     // For non-owners, check visibility setting
-    if (shareDetailsVisibleToAll) {
-      // If visibility is enabled, return full list
-      const shares = await budgetRepository.getBudgetShares(budgetId);
+    const budgetSettings = await budgetRepository.getBudgetVisibilitySettings(budgetId);
 
-      // Mark which share belongs to the current user
-      const sharesWithMarker = shares.map(share => ({
-        ...share,
-        is_current_user: share.shared_with_user_id === pgUserId
-      }));
-
-      return c.json(sharesWithMarker);
-    } else {
-      // If visibility is disabled, only return the user's own share info
-      const userShares = await budgetRepository.getBudgetShares(budgetId, pgUserId);
-
-      return c.json(userShares);
+    if (!budgetSettings) {
+      return c.json({ error: 'Budget not found' }, 404);
     }
+
+    // Non-owners can only see shares if visibility is enabled
+    if (!budgetSettings.shareDetailsVisibleToAll) {
+      return c.json({ error: 'Access denied' }, 403);
+    }
+
+    // Return full list with marker for current user
+    const shares = await budgetRepository.getBudgetShares(budgetId);
+    const sharesWithMarker = shares.map(share => ({
+      ...share,
+      is_current_user: share.shared_with_user_id === pgUserId
+    }));
+
+    return c.json(sharesWithMarker);
   } catch (error) {
     console.error('Error fetching budget shares:', error);
     return c.json({
@@ -157,6 +220,7 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
 // PATCH /api/budgets/:id/share/:shareUserId - Update share permission
 budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const shareUserFirebaseUid = c.req.param('shareUserId');
 
   const options = getRepositoryOptions(c);
@@ -168,6 +232,7 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
 
     const userRepository = createUserRepository(options);
     const budgetRepository = createBudgetRepository(options);
+    const notificationRepository = createNotificationRepository(options);
 
     // Look up the shared user's PostgreSQL ID from their Firebase UID
     const sharedPgUser = await userRepository.findByIdentifier(shareUserFirebaseUid);
@@ -176,14 +241,42 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
       return c.json({ error: 'User not found' }, 404);
     }
 
+    // Get the old permission before updating
+    const oldPermission = await budgetRepository.getUserPermission(sharedPgUser.id, budgetId);
+
     const updated = await budgetRepository.updateSharePermission(
       budgetId,
       sharedPgUser.id,
-      body.permission
+      body.permission,
+      pgUserId // Defense-in-depth: verify owner at repository level
     );
 
     if (!updated) {
       return c.json({ error: 'Share not found' }, 404);
+    }
+
+    // Send notification to the user whose permission changed (if not self)
+    if (sharedPgUser.id !== pgUserId) {
+      const [budget, currentUser] = await Promise.all([
+        budgetRepository.findById(budgetId, pgUserId),
+        userRepository.findById(pgUserId),
+      ]);
+
+      if (budget && currentUser) {
+        // shareUserFirebaseUid is the Firebase UID from the URL parameter
+        await notificationRepository.create(
+          sharedPgUser.id,
+          'access_changed',
+          {
+            budgetId,
+            budgetName: budget.nm,
+            oldPermission: oldPermission || undefined,
+            newPermission: body.permission,
+            changedByUsername: currentUser.un || currentUser.eml,
+          },
+          shareUserFirebaseUid
+        );
+      }
     }
 
     return c.json({
@@ -192,6 +285,18 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
     });
   } catch (error) {
     console.error('Error updating share permission:', error);
+
+    // Handle specific PostgreSQL error for owner modification
+    if (error instanceof Error && (
+      error.message.includes('Cannot modify another owner') ||
+      error.message.includes('Owners can only modify their own')
+    )) {
+      return c.json({
+        error: 'Cannot modify owner permission',
+        details: 'Owner permissions cannot be changed by other owners. Owners can only modify their own access.'
+      }, 403);
+    }
+
     return c.json({
       error: 'Failed to update share permission',
       details: error instanceof Error ? error.message : 'Unknown error'
@@ -202,6 +307,7 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
 // DELETE /api/budgets/:id/share/:shareUserId - Revoke share
 budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner'), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const shareUserIdentifier = c.req.param('shareUserId');
 
   const options = getRepositoryOptions(c);
@@ -209,16 +315,41 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner
   try {
     const userRepository = createUserRepository(options);
     const budgetRepository = createBudgetRepository(options);
+    const notificationRepository = createNotificationRepository(options);
+
+    // Get budget name and current user info for notification (before deletion)
+    const [budget, currentUser] = await Promise.all([
+      budgetRepository.findById(budgetId, pgUserId),
+      userRepository.findById(pgUserId),
+    ]);
 
     // Try to find user by Firebase UID or PostgreSQL ID
     const sharedPgUser = await userRepository.findByIdentifier(shareUserIdentifier);
 
     if (sharedPgUser) {
       // User exists - delete by user ID (for accepted shares)
-      const deleted = await budgetRepository.revokeShare(budgetId, sharedPgUser.id);
+      const deleted = await budgetRepository.revokeShare(budgetId, sharedPgUser.id, pgUserId);
 
       if (!deleted) {
         return c.json({ error: 'Share not found' }, 404);
+      }
+
+      // Send notification to the removed user (if not self-removal)
+      if (sharedPgUser.id !== pgUserId && budget && currentUser) {
+        // Get the Firebase UID for SSE routing
+        const sharedUserFirebaseUid = await userRepository.getFirebaseUid(sharedPgUser.id);
+        if (sharedUserFirebaseUid) {
+          await notificationRepository.create(
+            sharedPgUser.id,
+            'access_revoked',
+            {
+              budgetId,
+              budgetName: budget.nm,
+              revokedByUsername: currentUser.un || currentUser.eml,
+            },
+            sharedUserFirebaseUid
+          );
+        }
       }
 
       return c.json({
@@ -228,11 +359,14 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner
     } else {
       // No user found - try deleting by email (for pending shares)
       // The shareUserIdentifier might be an email address
-      const deleted = await budgetRepository.revokeShareByEmail(budgetId, shareUserIdentifier);
+      const deleted = await budgetRepository.revokeShareByEmail(budgetId, shareUserIdentifier, pgUserId);
 
       if (!deleted) {
         return c.json({ error: 'Share not found' }, 404);
       }
+
+      // Note: For pending invitations (no user_id yet), we can't send notifications
+      // because there's no user account to notify.
 
       return c.json({
         success: true,
@@ -241,6 +375,23 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner
     }
   } catch (error) {
     console.error('Error revoking share:', error);
+
+    // Handle owner protection errors
+    if (error instanceof Error) {
+      if (error.message.includes('Cannot remove another owner')) {
+        return c.json({
+          error: 'Cannot remove owner',
+          details: 'Owners cannot remove other owners. They can only remove themselves.'
+        }, 403);
+      }
+      if (error.message.includes('you are the only owner')) {
+        return c.json({
+          error: 'Cannot leave budget',
+          details: 'You are the only owner. Transfer ownership first or delete the budget.'
+        }, 400);
+      }
+    }
+
     return c.json({
       error: 'Failed to revoke share',
       details: error instanceof Error ? error.message : 'Unknown error'
@@ -351,7 +502,7 @@ budgetSharingRoutes.post('/:id/make-private', requireBudgetAccess('owner'), asyn
   }
 });
 
-// GET /api/budgets/:id/public - Get public budget details (no auth required)
+// GET /api/budgets/:id/public - Get public budget details (no auth required, but optional auth for ownership check)
 budgetSharingRoutes.get('/:id/public', async (c) => {
   // Validate budget ID parameter
   const budgetId = validateBudgetIdParam(c);
@@ -359,9 +510,13 @@ budgetSharingRoutes.get('/:id/public', async (c) => {
 
   const options = getRepositoryOptions(c);
 
+  // Optional: get current user ID if authenticated (for ownership check)
+  // pgUserId is set by verifyAuth middleware, which runs on all routes
+  const currentUserId = c.get('pgUserId') as string | undefined;
+
   try {
     const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.getPublicBudgetDetails(budgetId);
+    const budget = await budgetRepository.getPublicBudgetDetails(budgetId, currentUserId);
 
     if (!budget) {
       return c.json({

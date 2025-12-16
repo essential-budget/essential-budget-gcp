@@ -1,10 +1,23 @@
 import React, { useState } from 'react';
-import { IonIcon, IonPopover, IonContent, IonList, IonItem, IonSpinner } from '@ionic/react';
-import { peopleOutline, lockClosedOutline, chevronDown, globeOutline } from 'ionicons/icons';
+import {
+  IonIcon,
+  IonPopover,
+  IonContent,
+  IonList,
+  IonItem,
+  IonSpinner,
+} from '@ionic/react';
+import {
+  peopleOutline,
+  lockClosedOutline,
+  chevronDown,
+  globeOutline,
+} from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetShareResponse } from '@my-eb-app/shared/schemas';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
+import './ShareIconCellRenderer.scss';
 
 interface ShareIconCellRendererProps {
   data: Budget;
@@ -26,7 +39,9 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
     open: boolean;
     event: Event | null;
   }>({ open: false, event: null });
-  const [sharingData, setSharingData] = useState<BudgetShareResponse[] | null>(null);
+  const [sharingData, setSharingData] = useState<BudgetShareResponse[] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,12 +88,13 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
     // Open popover and fetch data if not already loaded
     setPopoverState({ open: true, event: e.nativeEvent });
 
-    if (!sharingData && !loading) {
+    // Only fetch if user is owner OR visibility is enabled
+    const canViewShares = permission === 'owner' || (data as any).shrVis;
+
+    if (!sharingData && !loading && canViewShares) {
       setLoading(true);
       setError(null);
       try {
-        // For public budgets, this will return owner information
-        // For shared budgets, this will return share information
         const shares = await budgetTrackerService.getBudgetShares(data.id);
         setSharingData(shares);
       } catch (err) {
@@ -93,24 +109,25 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   // Determine if we're showing limited view (non-owner without full access)
   const isLimitedView = permission !== 'owner' && !(data as any).shrVis;
 
-  // For limited view, find the current user's share info
-  const currentUserShare = isLimitedView && sharingData && sharingData.length > 0
-    ? sharingData[0] // When limited, backend only returns the current user's share
-    : null;
-
   // Group shares by permission level (for full view)
-  const groupedShares = !isLimitedView && sharingData
-    ? {
-        owners: sharingData.filter(s => s.permission === 'owner'),
-        editors: sharingData.filter(s => s.permission === 'edit'),
-        viewers: sharingData.filter(s => s.permission === 'view'),
-      }
-    : null;
+  const groupedShares =
+    !isLimitedView && sharingData
+      ? {
+          owners: sharingData.filter((s) => s.permission === 'owner'),
+          editors: sharingData.filter((s) => s.permission === 'edit'),
+          viewers: sharingData.filter((s) => s.permission === 'view'),
+        }
+      : null;
 
-  // For full view non-owners, find their own share to show "Shared By" info
-  const myShareInfo = !isLimitedView && permission !== 'owner' && sharingData
-    ? sharingData.find(s => (s as any).is_current_user)
-    : null;
+  // For non-owners, find their own share to show "Shared By" info
+  const myShareInfo =
+    !isLimitedView && permission !== 'owner' && sharingData
+      ? sharingData.find((s) => (s as any).is_current_user)
+      : null;
+
+  // For public budget users who are not in the share list, get owner info
+  const publicBudgetOwner =
+    isPublic && permission !== 'owner' && !myShareInfo && groupedShares?.owners[0];
 
   // Format date
   const formatDate = (dateString: string) => {
@@ -121,6 +138,23 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
       day: 'numeric',
     });
   };
+
+  // Get shared by text for header
+  const getSharedByText = () => {
+    if (myShareInfo) {
+      // User is in share list - can show email
+      const name = (myShareInfo as any).shared_by_name || (myShareInfo as any).shared_by_email || 'Unknown';
+      return `Shared by ${name} on ${formatDate(myShareInfo.created_at)}`;
+    }
+    if (publicBudgetOwner) {
+      // Public budget user not in share list - show username only for privacy
+      const name = publicBudgetOwner.user_name || 'the owner';
+      return `Created by ${name}`;
+    }
+    return null;
+  };
+
+  const sharedByText = getSharedByText();
 
   return (
     <>
@@ -136,7 +170,14 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
           width: '100%',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            flex: 1,
+          }}
+        >
           <div
             style={{
               position: 'relative',
@@ -204,194 +245,131 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
         showBackdrop={true}
         side="bottom"
         alignment="end"
-        style={{
-          '--min-width': '280px',
-          '--max-width': '360px',
-          '--max-height': '400px',
-          '--offset-y': '8px',
-        }}
+        className="share-details-popover"
       >
-        <IonContent>
-          <IonList>
-            {/* Public budget message */}
-            {isPublic && (
-              <>
-                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '8px', '--padding-bottom': '4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <IonIcon icon={globeOutline} style={{ fontSize: '1.25rem' }} />
-                    <strong>Public Budget</strong>
+        <div className="share-details-container">
+          {/* Fixed header section */}
+          {isPublic && (
+            <div className={`share-details-header${isLimitedView && !loading && !error ? ' no-border' : ''}`}>
+              <div className="share-details-title">
+                <IonIcon icon={globeOutline} style={{ fontSize: '1.25rem' }} />
+                <strong>Public Budget</strong>
+              </div>
+              <div className="share-details-subtitle">
+                This budget is publicly accessible to anyone with the link
+                (read-only).
+                {permission === 'owner' &&
+                  ' Direct shares below retain their individual permissions.'}
+              </div>
+              {sharedByText && permission !== 'owner' && (
+                <div className="share-details-shared-by">{sharedByText}</div>
+              )}
+            </div>
+          )}
+
+          {/* Scrollable content section */}
+          <IonContent>
+            <IonList>
+              {/* Loading state */}
+              {loading && (
+                <IonItem lines="none">
+                  <div className="share-details-loading">
+                    <IonSpinner />
                   </div>
                 </IonItem>
-                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '2px', '--padding-bottom': '8px', fontSize: '0.875rem', opacity: 0.8 }}>
-                  This budget is publicly accessible to anyone with the link (read-only).
-                  {permission === 'owner' && ' Direct shares below retain their individual permissions.'}
+              )}
+
+              {/* Error state */}
+              {error && (
+                <IonItem lines="none">
+                  <div className="share-details-error">{error}</div>
                 </IonItem>
-              </>
-            )}
+              )}
 
-            {/* Loading state */}
-            {loading && (
-              <IonItem lines="none">
-                <div style={{ display: 'flex', justifyContent: 'center', width: '100%', padding: '0.5rem' }}>
-                  <IonSpinner />
-                </div>
-              </IonItem>
-            )}
-
-            {/* Error state */}
-            {error && (
-              <IonItem lines="none">
-                <div style={{ padding: '0.5rem 0.75rem', color: 'var(--ion-color-danger)' }}>
-                  {error}
-                </div>
-              </IonItem>
-            )}
-
-            {/* Limited view (non-public, non-owner without full visibility) */}
-            {!isPublic && !loading && !error && isLimitedView && currentUserShare && (
-              <>
-                {/* Limited view: Show only shared by and shared on */}
-                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '4px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                  <strong>Shared by:</strong>
+              {/* Limited view message (non-owner without full visibility enabled) */}
+              {!isPublic && !loading && !error && isLimitedView && (
+                <IonItem lines="none">
+                  <div className="share-details-limited">
+                    The budget owner has not enabled sharing details visibility.
+                  </div>
                 </IonItem>
-                <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}>
-                  {(currentUserShare as any).shared_by_email || 'Unknown'}
-                  {(currentUserShare as any).shared_by_name && (
-                    <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
-                      {(currentUserShare as any).shared_by_name}
-                    </div>
+              )}
+
+              {/* Full view (owner or full visibility enabled - includes public budgets) */}
+              {!loading && !error && !isLimitedView && groupedShares && (
+                <>
+                  {/* Owners Section */}
+                  {groupedShares.owners.length > 0 && (
+                    <>
+                      <IonItem lines="none">
+                        <strong>Owners:</strong>
+                      </IonItem>
+                      {groupedShares.owners.map((share) => (
+                        <IonItem key={share.id} lines="none">
+                          <div className="share-user-entry">
+                            <div>{share.user_name || share.user_email || share.shared_with_email}</div>
+                            {share.user_name && share.user_email && (
+                              <div className="share-user-email">{share.user_email}</div>
+                            )}
+                          </div>
+                        </IonItem>
+                      ))}
+                    </>
                   )}
-                </IonItem>
 
-                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '6px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                  <strong>Shared On:</strong>
-                </IonItem>
-                <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '4px', '--min-height': '28px', fontSize: '0.875rem' }}>
-                  {formatDate(currentUserShare.created_at)}
-                </IonItem>
-              </>
-            )}
+                  {/* Editors Section */}
+                  {groupedShares.editors.length > 0 && (
+                    <>
+                      <IonItem lines="none">
+                        <strong>Editors:</strong>
+                      </IonItem>
+                      {groupedShares.editors.map((share) => (
+                        <IonItem key={share.id} lines="none">
+                          <div className="share-user-entry">
+                            <div>{share.user_name || share.user_email || share.shared_with_email}</div>
+                            {share.user_name && share.user_email && (
+                              <div className="share-user-email">{share.user_email}</div>
+                            )}
+                          </div>
+                        </IonItem>
+                      ))}
+                    </>
+                  )}
 
-            {/* Full view (owner or full visibility enabled - includes public budgets) */}
-            {!loading && !error && !isLimitedView && groupedShares && (
-              <>
-                {/* Full view: Show all users grouped by permission */}
+                  {/* Viewers Section */}
+                  {groupedShares.viewers.length > 0 && (
+                    <>
+                      <IonItem lines="none">
+                        <strong>Viewers:</strong>
+                      </IonItem>
+                      {groupedShares.viewers.map((share) => (
+                        <IonItem key={share.id} lines="none">
+                          <div className="share-user-entry">
+                            <div>{share.user_name || share.user_email || share.shared_with_email}</div>
+                            {share.user_name && share.user_email && (
+                              <div className="share-user-email">{share.user_email}</div>
+                            )}
+                          </div>
+                        </IonItem>
+                      ))}
+                    </>
+                  )}
 
-                {/* For non-owners, show who shared with them first */}
-                {myShareInfo && (
-                  <>
-                    <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '4px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                      <strong>Shared by:</strong>
-                    </IonItem>
-                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}>
-                      {(myShareInfo as any).shared_by_email || 'Unknown'}
-                      {(myShareInfo as any).shared_by_name && (
-                        <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
-                          {(myShareInfo as any).shared_by_name}
-                        </div>
-                      )}
-                    </IonItem>
-
-                    <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '6px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                      <strong>Shared On:</strong>
-                    </IonItem>
-                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '6px', '--min-height': '28px', fontSize: '0.875rem' }}>
-                      {formatDate(myShareInfo.created_at)}
-                    </IonItem>
-                  </>
-                )}
-
-                {/* Owners Section */}
-                {groupedShares.owners.length > 0 && (
-                  <>
-                    <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': myShareInfo ? '8px' : '4px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                      <strong>Owners:</strong>
-                    </IonItem>
-                    {groupedShares.owners.map((share) => (
-                      <IonItem
-                        key={share.id}
-                        lines="none"
-                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}
-                      >
-                        <div style={{ width: '100%' }}>
-                          <div>{share.user_email || share.shared_with_email}</div>
-                          {share.user_name && (
-                            <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
-                              {share.user_name}
-                            </div>
-                          )}
+                  {/* No shares found */}
+                  {groupedShares.owners.length === 0 &&
+                    groupedShares.editors.length === 0 &&
+                    groupedShares.viewers.length === 0 && (
+                      <IonItem lines="none">
+                        <div className="share-details-empty">
+                          No sharing details available
                         </div>
                       </IonItem>
-                    ))}
-                  </>
-                )}
-
-                {/* Editors Section */}
-                {groupedShares.editors.length > 0 && (
-                  <>
-                    <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '6px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                      <strong>Editors:</strong>
-                    </IonItem>
-                    {groupedShares.editors.map((share) => (
-                      <IonItem
-                        key={share.id}
-                        lines="none"
-                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}
-                      >
-                        <div style={{ width: '100%' }}>
-                          <div>{share.user_email || share.shared_with_email}</div>
-                          {share.user_name && (
-                            <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
-                              {share.user_name}
-                            </div>
-                          )}
-                        </div>
-                      </IonItem>
-                    ))}
-                  </>
-                )}
-
-                {/* Viewers Section */}
-                {groupedShares.viewers.length > 0 && (
-                  <>
-                    <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '6px', '--padding-bottom': '2px', '--min-height': '32px' }}>
-                      <strong>Viewers:</strong>
-                    </IonItem>
-                    {groupedShares.viewers.map((share) => (
-                      <IonItem
-                        key={share.id}
-                        lines="none"
-                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}
-                      >
-                        <div style={{ width: '100%' }}>
-                          <div>{share.user_email || share.shared_with_email}</div>
-                          {share.user_name && (
-                            <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
-                              {share.user_name}
-                            </div>
-                          )}
-                        </div>
-                      </IonItem>
-                    ))}
-                  </>
-                )}
-
-                {/* No shares found */}
-                {groupedShares.owners.length === 0 &&
-                 groupedShares.editors.length === 0 &&
-                 groupedShares.viewers.length === 0 && (
-                  <IonItem lines="none">
-                    <div style={{ padding: '0.5rem 0.75rem', opacity: 0.7 }}>
-                      No sharing details available
-                    </div>
-                  </IonItem>
-                )}
-              </>
-            )}
-            {/* Bottom spacer */}
-            <div style={{ height: '12px' }} />
-          </IonList>
-        </IonContent>
+                    )}
+                </>
+              )}
+            </IonList>
+          </IonContent>
+        </div>
       </IonPopover>
     </>
   );

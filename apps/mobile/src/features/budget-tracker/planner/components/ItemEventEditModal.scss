@@ -6,10 +6,14 @@
   margin-bottom: 8px;
 }
 
-// Style the datetime button to match other form fields
+// Style the datetime field to match other form fields
 .datetime-field {
-  ion-datetime-button {
-    margin: 12px 0;
+  // Ensure border matches other items (prevent doubling)
+  --inner-border-width: 0 0 1px 0;
+  --border-width: 0;
+
+  .date-picker-container {
+    margin: 6px 0;
   }
 }
 

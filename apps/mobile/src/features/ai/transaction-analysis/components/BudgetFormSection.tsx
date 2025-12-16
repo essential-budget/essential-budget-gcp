@@ -18,8 +18,8 @@ interface BudgetFormSectionProps {
   onFormChange: (field: 'name' | 'cur', value: string) => void;
   onFieldBlur: (field: 'name' | 'cur') => void;
   onScheduleStartDateChange?: (date: string) => void;
-  onThemeIdChange?: (themeId: string) => void;
-  onIconSetIdChange?: (iconSetId: string) => void;
+  onThemeIdChange?: (themeId: string | null) => void;
+  onIconSetIdChange?: (iconSetId: string | null) => void;
 }
 
 export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
@@ -85,6 +85,7 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
         </div>
       </IonItem>
 
+      {/* Theme and Icon Set Selection - matches Edit Budget dialog style */}
       <ThemeSelectField
         value={themeId ?? null}
         onChange={(id) => onThemeIdChange?.(id)}
