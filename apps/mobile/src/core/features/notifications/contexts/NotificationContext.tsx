@@ -155,7 +155,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     try {
       setIsLoading(true);
+      console.log('[NotificationContext] Fetching notifications...');
       const response = await notificationApi.getNotifications();
+      console.log('[NotificationContext] Received notifications:', {
+        count: response.notifications.length,
+        unreadCount: response.unreadCount,
+        notifications: response.notifications.map(n => ({ id: n.id, type: n.type, readAt: n.readAt }))
+      });
       setNotifications(response.notifications);
       setUnreadCount(response.unreadCount);
     } catch (error) {
@@ -167,9 +173,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
   /**
    * Handle new notification from SSE
+   * The SSE service passes the entire event object, not just data
    */
-  const handleNewNotification = useCallback(async (data: { notification: Notification }) => {
-    const { notification } = data;
+  const handleNewNotification = useCallback(async (event: { data: { notification: Notification } }) => {
+    const notification = event.data?.notification;
+
+    if (!notification) {
+      console.error('[NotificationContext] Received notification event without notification data:', event);
+      return;
+    }
 
     setNotifications((prev) => {
       // Add to beginning of list, maintain max 100

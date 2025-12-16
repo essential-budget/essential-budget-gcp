@@ -1,5 +1,5 @@
 import React from 'react';
-import { IonContent, IonText, IonButton } from '@ionic/react';
+import { IonContent, IonText } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface MultiOwnerDeleteErrorDialogProps {
@@ -13,11 +13,9 @@ interface MultiOwnerDeleteErrorDialogProps {
  * Per ownership rules: Cannot delete budget directly when multiple owners exist
  * User must remove their own access instead, which only removes them
  */
-const MultiOwnerDeleteErrorDialog: React.FC<MultiOwnerDeleteErrorDialogProps> = ({
-  isOpen,
-  onClose,
-  ownerCount,
-}) => {
+const MultiOwnerDeleteErrorDialog: React.FC<
+  MultiOwnerDeleteErrorDialogProps
+> = ({ isOpen, onClose, ownerCount }) => {
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -41,19 +39,11 @@ const MultiOwnerDeleteErrorDialog: React.FC<MultiOwnerDeleteErrorDialogProps> = 
             </p>
             <ol style={{ marginBottom: '1rem' }}>
               <li>Other owners must remove themselves first</li>
-              <li>When you are the last owner, you can then delete the budget</li>
+              <li>
+                When you are the last owner, you can then delete the budget
+              </li>
             </ol>
           </IonText>
-
-          <div style={{ marginTop: '2rem' }}>
-            <IonButton
-              expand="block"
-              className="responsive-button"
-              onClick={onClose}
-            >
-              OK
-            </IonButton>
-          </div>
         </div>
       </IonContent>
     </StandardModalLayout>
