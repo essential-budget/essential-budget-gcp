@@ -99,16 +99,22 @@ export class NotificationApiService {
 
   /**
    * Respond to a budget invite (accept or decline, optionally block user)
+   *
+   * @param inviteId - Budget access record ID (from notification data.inviteId)
+   * @param action - 'accept' or 'decline'
+   * @param blockUser - If true, also block the inviter when declining
+   * @param notificationId - Notification ID to mark as actioned
    */
   async respondToInvite(
     inviteId: string,
     action: InviteAction,
-    blockUser?: boolean
+    blockUser?: boolean,
+    notificationId?: string
   ): Promise<RespondToInviteResponse> {
     return this.client.request<RespondToInviteResponse>(
       'POST',
       `/api/invites/${inviteId}/respond`,
-      { action, blockUser }
+      { action, blockUser, notificationId }
     );
   }
 

@@ -85,8 +85,10 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
       // Accept the invite
       await budgetRepo.acceptInvite(inviteId, pgUser.id);
 
-      // Mark related notification as actioned
-      await notificationRepo.markAsActioned(pgUser.id, inviteId);
+      // Mark the notification as actioned if notificationId was provided
+      if (body.notificationId) {
+        await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+      }
 
       return c.json({
         success: true,
@@ -98,8 +100,10 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
       // Decline the invite
       await budgetRepo.declineInvite(inviteId, pgUser.id);
 
-      // Mark related notification as actioned
-      await notificationRepo.markAsActioned(pgUser.id, inviteId);
+      // Mark the notification as actioned if notificationId was provided
+      if (body.notificationId) {
+        await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+      }
 
       // Block the inviter if requested
       if (body.blockUser && invite.inviterUserId) {

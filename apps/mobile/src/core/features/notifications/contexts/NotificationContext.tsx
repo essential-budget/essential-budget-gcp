@@ -314,9 +314,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       blockUser?: boolean
     ) => {
       try {
-        await notificationApi.respondToInvite(inviteId, action, blockUser);
+        // Pass notificationId so backend can mark the correct notification as actioned
+        await notificationApi.respondToInvite(inviteId, action, blockUser, notificationId);
 
-        // Update notification as actioned
+        // Update notification as actioned locally (optimistic update)
         setNotifications((prev) =>
           prev.map((n) =>
             n.id === notificationId

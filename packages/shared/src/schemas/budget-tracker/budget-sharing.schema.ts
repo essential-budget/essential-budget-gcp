@@ -54,12 +54,11 @@ export const BudgetShareResponseSchema = z.object({
   accepted_at: z.string().datetime().nullable(), // ISO string
   expires_at: z.string().datetime().nullable().optional(), // ISO string
   created_at: z.string().datetime(), // ISO string
-  // Optional joined user data (for shared WITH user)
+  // Optional joined user data (for shared WITH user) - email only for privacy
   user_email: z.string().email().optional(),
-  user_name: z.string().optional(),
-  // Optional joined user data (for shared BY user)
+  // Optional joined user data (for shared BY user) - username for display
   shared_by_email: z.string().email().optional(),
-  shared_by_name: z.string().optional(),
+  shared_by_username: z.string().nullable().optional(),
 });
 
 export type BudgetShareResponse = z.infer<typeof BudgetShareResponseSchema>;
@@ -212,9 +211,8 @@ export const PublicBudgetDetailsSchema = z.object({
   thmId: z.string().uuid().nullable().optional(), // Theme ID
   icnSetId: z.string().uuid().nullable().optional(), // Icon Set ID
   upd: z.string(), // Updated at timestamp
-  // Owner/publisher information
+  // Owner/publisher information - username only for privacy
   ownerUsername: z.string().nullable(), // Publisher's public username (null if not set)
-  ownerDisplayName: z.string().nullable(), // Publisher's display name (null if not set)
   madePublicAt: z.string().nullable(), // When the budget was made public (ISO timestamp)
   isOwner: z.boolean().optional(), // True if the current user owns this budget (only set for authenticated requests)
 });

@@ -257,14 +257,10 @@ const PublicBudgetView: React.FC = () => {
 
             {/* Metadata row: author and date */}
             <div className="budget-metadata">
-              {(budget.ownerUsername || budget.ownerDisplayName) && (
+              {budget.ownerUsername && (
                 <div className="metadata-item">
                   <IonIcon icon={personOutline} />
-                  <span>
-                    {budget.ownerUsername
-                      ? `@${budget.ownerUsername}`
-                      : budget.ownerDisplayName}
-                  </span>
+                  <span>@{budget.ownerUsername}</span>
                 </div>
               )}
               {budget.madePublicAt && (

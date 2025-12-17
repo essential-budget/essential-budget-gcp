@@ -426,7 +426,9 @@ export function IconEditDialog({
                 <IonSelectOption value="standard">
                   Standard (10 credits)
                 </IonSelectOption>
-                <IonSelectOption value="high">High (15 credits)</IonSelectOption>
+                <IonSelectOption value="high">
+                  High (15 credits)
+                </IonSelectOption>
               </IonSelect>
             </div>
           </IonItem>

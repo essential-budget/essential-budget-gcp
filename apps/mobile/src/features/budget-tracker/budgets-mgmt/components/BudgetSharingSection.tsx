@@ -319,10 +319,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
     // Show confirmation dialog when promoting to Owner
     if (newPermission === 'owner') {
-      const userName = share.user_name || share.shared_with_email;
       presentAlert({
         header: 'Promote to Owner',
-        message: `Promoting ${userName} to Owner gives them full control over this budget, including the ability to delete it, remove other users (except other owners), and make it public.\n\nOnce promoted, you cannot revoke their owner access — they would need to remove themselves.\n\nAre you sure you want to promote them to Owner?`,
+        message: `Promoting ${share.shared_with_email} to Owner gives them full control over this budget, including the ability to delete it, remove other users (except other owners), and make it public.\n\nOnce promoted, you cannot revoke their owner access — they would need to remove themselves.\n\nAre you sure you want to promote them to Owner?`,
         buttons: [
           {
             text: 'Cancel',
@@ -382,6 +381,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           text: confirmText,
           role: 'destructive',
           handler: async () => {
+            // Check if user is removing themselves
+            const isRemovingSelf = share.shared_with_user_id === currentUserId;
+
             try {
               if (isPendingNoUser) {
                 // No user_id yet - use email-based revoke
@@ -397,8 +399,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 );
               }
 
-              // Reload shares (without showing loading spinner)
-              await loadShares(false);
+              // Only reload shares if user didn't remove themselves
+              // (if they removed themselves, they no longer have access to load shares)
+              if (!isRemovingSelf) {
+                await loadShares(false);
+              }
+              // Note: If user removed themselves, SSE will handle the budget disappearing from their list
             } catch (err: any) {
               console.error('Failed to revoke share:', err);
               presentToast({
@@ -788,12 +794,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                         {shares.map((share) => (
                           <div key={share.id} className="share-row">
                             <div className="share-user-info">
-                              <h3>
-                                {share.user_name || share.shared_with_email}
-                              </h3>
-                              {share.user_name && (
-                                <IonNote>{share.shared_with_email}</IonNote>
-                              )}
+                              <h3>{share.shared_with_email}</h3>
                             </div>
 
                             <IonSelect

@@ -1016,20 +1016,32 @@ export class BudgetRepository extends BaseRepository<Budget> {
     if (deleted) {
       this.emit('budget:share-revoked', { budgetId, sharedWithUserId });
 
-      // Publish personalized SSE events to notify all remaining users plus the removed user
+      // Publish SSE events to notify users
       if (!this.firebaseUid) {
         throw new Error(
           '[REVOKE SHARE] Missing firebaseUid! Cannot route SSE events.',
         );
       }
 
-      // Include removed user's Firebase UID so they get notified (budget will disappear from their list)
-      const additionalUserIds = removedUser ? [removedUser.firebase_uid] : [];
-      await this.publishBudgetUpdateToAllUsers(
-        'deleted',
-        budgetId,
-        additionalUserIds,
-      );
+      // Send 'updated' to remaining users (share count changed, budget still exists for them)
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+
+      // Send 'deleted' only to the removed user (budget disappears from their list)
+      if (removedUser) {
+        const budget = await this.findById(budgetId);
+        if (budget) {
+          await this.publishEvent(
+            createBudgetChangeEvent(
+              'deleted',
+              removedUser.firebase_uid,
+              budgetId,
+              budget,
+              [removedUser.firebase_uid],
+              this.correlationId,
+            ),
+          );
+        }
+      }
     }
 
     return deleted;
@@ -1044,6 +1056,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   async getBudgetShares(budgetId: string, filterUserId?: string) {
     if (filterUserId) {
       // Filter to only return the specified user's share (excludes rejected invites)
+      // Note: Only email is returned for shared users (privacy), username for shared_by
       return await this.sqlClient`
         SELECT
           ba.id,
@@ -1056,9 +1069,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ba.accepted_at,
           ba.expires_at,
           u.email as user_email,
-          u.display_name as user_name,
           shared_by.email as shared_by_email,
-          shared_by.display_name as shared_by_name
+          shared_by.username as shared_by_username
         FROM budget_access ba
         LEFT JOIN users u ON u.id = ba.shared_with_user_id
         LEFT JOIN users shared_by ON shared_by.id = ba.shared_by_user_id
@@ -1070,6 +1082,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     // Return all shares (including owners - they're in budget_access now)
     // Excludes rejected invites (declined or blocked) - owner just sees them disappear
+    // Note: Only email is returned for shared users (privacy), username for shared_by
     return await this.sqlClient`
       SELECT
         ba.id,
@@ -1082,9 +1095,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         ba.accepted_at,
         ba.expires_at,
         u.email as user_email,
-        u.display_name as user_name,
         shared_by.email as shared_by_email,
-        shared_by.display_name as shared_by_name
+        shared_by.username as shared_by_username
       FROM budget_access ba
       LEFT JOIN users u ON u.id = ba.shared_with_user_id
       LEFT JOIN users shared_by ON shared_by.id = ba.shared_by_user_id
@@ -1261,6 +1273,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     budgetId: string,
     currentUserId?: string
   ): Promise<PublicBudgetDetails | null> {
+    // Note: Only username is returned for privacy (not display_name)
     const [budget] = await this.sqlClient<
       Array<{
         id: string;
@@ -1275,7 +1288,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         made_public_at: Date | null;
         made_public_by_user_id: string | null;
         owner_username: string | null;
-        owner_display_name: string | null;
       }>
     >`
       SELECT
@@ -1290,8 +1302,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.updated_at,
         b.made_public_at,
         b.made_public_by_user_id,
-        u.username AS owner_username,
-        u.display_name AS owner_display_name
+        u.username AS owner_username
       FROM budgets b
       LEFT JOIN users u ON u.id = b.made_public_by_user_id
       WHERE b.id = ${budgetId}::uuid
@@ -1320,7 +1331,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       upd: budget.updated_at.toISOString(),
       ownerUsername: budget.owner_username,
-      ownerDisplayName: budget.owner_display_name,
       madePublicAt: budget.made_public_at?.toISOString() ?? null,
       ...(isOwner !== undefined && { isOwner }),
     };

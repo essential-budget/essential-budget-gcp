@@ -142,13 +142,13 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   // Get shared by text for header
   const getSharedByText = () => {
     if (myShareInfo) {
-      // User is in share list - can show email
-      const name = (myShareInfo as any).shared_by_name || (myShareInfo as any).shared_by_email || 'Unknown';
+      // User is in share list - show username if available, otherwise email
+      const name = (myShareInfo as any).shared_by_username || (myShareInfo as any).shared_by_email || 'Unknown';
       return `Shared by ${name} on ${formatDate(myShareInfo.created_at)}`;
     }
     if (publicBudgetOwner) {
-      // Public budget user not in share list - show username only for privacy
-      const name = publicBudgetOwner.user_name || 'the owner';
+      // Public budget user not in share list - show email only for privacy
+      const name = publicBudgetOwner.shared_with_email || 'the owner';
       return `Created by ${name}`;
     }
     return null;
@@ -307,10 +307,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                       {groupedShares.owners.map((share) => (
                         <IonItem key={share.id} lines="none">
                           <div className="share-user-entry">
-                            <div>{share.user_name || share.user_email || share.shared_with_email}</div>
-                            {share.user_name && share.user_email && (
-                              <div className="share-user-email">{share.user_email}</div>
-                            )}
+                            <div>{share.shared_with_email}</div>
                           </div>
                         </IonItem>
                       ))}
@@ -326,10 +323,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                       {groupedShares.editors.map((share) => (
                         <IonItem key={share.id} lines="none">
                           <div className="share-user-entry">
-                            <div>{share.user_name || share.user_email || share.shared_with_email}</div>
-                            {share.user_name && share.user_email && (
-                              <div className="share-user-email">{share.user_email}</div>
-                            )}
+                            <div>{share.shared_with_email}</div>
                           </div>
                         </IonItem>
                       ))}
@@ -345,10 +339,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                       {groupedShares.viewers.map((share) => (
                         <IonItem key={share.id} lines="none">
                           <div className="share-user-entry">
-                            <div>{share.user_name || share.user_email || share.shared_with_email}</div>
-                            {share.user_name && share.user_email && (
-                              <div className="share-user-email">{share.user_email}</div>
-                            )}
+                            <div>{share.shared_with_email}</div>
                           </div>
                         </IonItem>
                       ))}

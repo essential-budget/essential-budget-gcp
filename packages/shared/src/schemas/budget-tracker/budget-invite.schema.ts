@@ -27,6 +27,7 @@ export type InviteAction = z.infer<typeof InviteActionSchema>;
 export const RespondToInviteRequestSchema = z.object({
   action: InviteActionSchema,
   blockUser: z.boolean().optional().default(false),
+  notificationId: z.string().uuid().optional(), // ID of the notification to mark as actioned
 });
 
 export type RespondToInviteRequest = z.infer<typeof RespondToInviteRequestSchema>;

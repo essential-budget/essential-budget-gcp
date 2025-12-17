@@ -108,6 +108,10 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     transform: { undefined: null },
     debug: process.env.NODE_ENV === 'development',
     onnotice: () => {},
+    // Ensure timestamps are interpreted in UTC to avoid timezone double-conversion
+    connection: {
+      timezone: 'UTC',
+    },
   };
 };
 
@@ -131,6 +135,10 @@ if (isLocalhost) {
       transform: { undefined: null },
       debug: process.env.NODE_ENV === 'development',
       onnotice: () => {},
+      // Ensure timestamps are interpreted in UTC to avoid timezone double-conversion
+      connection: {
+        timezone: 'UTC',
+      },
     },
   ];
 } else {
