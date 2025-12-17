@@ -221,7 +221,10 @@ const NotificationItem: React.FC<{
   // Parse ISO timestamp ensuring UTC interpretation
   // Backend sends ISO strings with Z suffix (UTC), but if missing, treat as UTC anyway
   // This fixes timezone issues where timestamps without Z are interpreted as local time
-  const ensureUTC = (timestamp: string): Date => {
+  const parseTimestamp = (timestamp: string | undefined | null): Date => {
+    if (!timestamp) {
+      return new Date(); // Fallback to now if no timestamp
+    }
     // If timestamp already has timezone info (Z or +/-offset), parse directly
     if (/[Z+-]\d{0,4}$/.test(timestamp)) {
       return parseISO(timestamp);
@@ -229,10 +232,13 @@ const NotificationItem: React.FC<{
     // Otherwise, append Z to ensure UTC interpretation
     return parseISO(`${timestamp}Z`);
   };
-  const createdDate = ensureUTC(notification.createdAt);
-  const timeAgo = formatDistanceToNow(createdDate, {
-    addSuffix: true,
-  });
+
+  const createdDate = parseTimestamp(notification.createdAt);
+  // Handle invalid dates gracefully
+  const isValidDate = createdDate instanceof Date && !isNaN(createdDate.getTime());
+  const timeAgo = isValidDate
+    ? formatDistanceToNow(createdDate, { addSuffix: true })
+    : 'Just now';
 
   // Check if item is actionable (not budget invite or app update)
   const hasActions = isBudgetInvite || isAppUpdate;
