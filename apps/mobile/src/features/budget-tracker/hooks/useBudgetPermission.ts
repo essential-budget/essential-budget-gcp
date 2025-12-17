@@ -26,7 +26,9 @@ export interface UseBudgetPermissionReturn {
 
 export function useBudgetPermission(): UseBudgetPermissionReturn {
   const { budgetTrackerService } = useApp();
-  const [permission, setPermission] = useState<BudgetPermission>('owner');
+  // Default to 'view' to prevent race conditions where owner-only features
+  // briefly activate before the actual permission is loaded from subscription
+  const [permission, setPermission] = useState<BudgetPermission>('view');
 
   useEffect(() => {
     const subscription = budgetTrackerService.budgetPermission$.subscribe(

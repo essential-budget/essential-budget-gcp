@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
 
+// Build-time constants injected by Vite's define option
+// Used by VersionUtils.ts for auto-update detection
+declare const __APP_VERSION__: string;
+
 interface ImportMetaEnv {
   // Backend Configuration (required for all environments)
   readonly VITE_BACKEND_URL: string;

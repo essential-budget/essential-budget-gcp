@@ -17,42 +17,11 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
-import { toastController } from '@ionic/core';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
-import type { Notification, InviteAction, NotificationType } from '@my-eb-app/shared/schemas';
-
-/**
- * Get toast message for notification types that should show an immediate toast
- * Returns null for notification types that shouldn't show a toast
- */
-function getToastMessage(notification: Notification): { message: string; color: string } | null {
-  const data = notification.data as Record<string, unknown>;
-
-  switch (notification.type as NotificationType) {
-    case 'access_revoked':
-      return {
-        message: `Your access to "${data.budgetName}" was removed`,
-        color: 'warning',
-      };
-    case 'access_changed': {
-      const newPerm = data.newPermission as string;
-      return {
-        message: `Your access to "${data.budgetName}" changed to ${newPerm}`,
-        color: 'primary',
-      };
-    }
-    case 'budget_invite':
-      return {
-        message: `${data.inviterUsername} invited you to "${data.budgetName}"`,
-        color: 'primary',
-      };
-    default:
-      // Other notification types don't need an immediate toast
-      return null;
-  }
-}
+import { getCurrentVersion } from '@/core/utils/VersionUtils';
+import type { Notification, InviteAction } from '@my-eb-app/shared/schemas';
 
 interface NotificationContextType {
   /**
@@ -124,6 +93,18 @@ interface NotificationContextType {
    * Clear badge animation
    */
   clearBadgeAnimation: () => void;
+
+  /**
+   * Trigger badge animation (bell icon rings)
+   * Used when version check detects an update
+   */
+  triggerBadgeAnimation: () => void;
+
+  /**
+   * Dismiss an app update notification (persisted to backend)
+   * Call this before reloading to apply the update
+   */
+  dismissAppUpdate: (appUpdateId: string) => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(
@@ -145,6 +126,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
   /**
    * Fetch notifications from the server
+   * Includes current app version to merge pending app updates
    */
   const refreshNotifications = useCallback(async () => {
     if (!user) {
@@ -155,8 +137,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     try {
       setIsLoading(true);
-      console.log('[NotificationContext] Fetching notifications...');
-      const response = await notificationApi.getNotifications();
+      const currentVersion = getCurrentVersion();
+      console.log('[NotificationContext] Fetching notifications with version:', currentVersion);
+      const response = await notificationApi.getNotifications(currentVersion);
       console.log('[NotificationContext] Received notifications:', {
         count: response.notifications.length,
         unreadCount: response.unreadCount,
@@ -195,30 +178,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     // Increment unread count
     setUnreadCount((prev) => prev + 1);
 
-    // Trigger badge animation
+    // Trigger badge animation (bell icon will ring)
     setShouldAnimateBadge(true);
-
-    // Show toast for important notifications
-    const toastInfo = getToastMessage(notification);
-    if (toastInfo) {
-      const toast = await toastController.create({
-        message: toastInfo.message,
-        duration: 4000,
-        color: toastInfo.color,
-        position: 'top',
-        buttons: [
-          {
-            text: 'View',
-            side: 'end',
-            handler: () => {
-              // Open notification panel
-              setIsPanelOpen(true);
-            },
-          },
-        ],
-      });
-      await toast.present();
-    }
   }, []);
 
   /**
@@ -350,6 +311,32 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     setShouldAnimateBadge(false);
   }, []);
 
+  /**
+   * Trigger badge animation
+   */
+  const triggerBadgeAnimation = useCallback(() => {
+    setShouldAnimateBadge(true);
+  }, []);
+
+  /**
+   * Dismiss an app update notification
+   * This persists the dismissal to the backend so the user won't see it again
+   */
+  const dismissAppUpdate = useCallback(async (appUpdateId: string) => {
+    try {
+      await notificationApi.dismissAppUpdate(appUpdateId);
+
+      // Remove from local state
+      setNotifications((prev) => prev.filter((n) => n.id !== appUpdateId));
+
+      // Decrement unread count since app_update notifications are always "unread"
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (error) {
+      console.error('[NotificationContext] Failed to dismiss app update:', error);
+      throw error;
+    }
+  }, []);
+
   const value: NotificationContextType = {
     notifications,
     unreadCount,
@@ -363,6 +350,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     respondToInvite,
     refreshNotifications,
     clearBadgeAnimation,
+    triggerBadgeAnimation,
+    dismissAppUpdate,
   };
 
   return (

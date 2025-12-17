@@ -43,7 +43,17 @@ export default defineConfig(({ mode }) => {
     return env.VITE_BACKEND_PROXY_TARGET || 'http://localhost:3000';
   };
 
+  // Read package.json for version injection
+  const packageJson = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'),
+  );
+
   return {
+    // Inject build-time constants into the JavaScript bundle
+    // __APP_VERSION__ is used by VersionUtils.ts for auto-update detection
+    define: {
+      __APP_VERSION__: JSON.stringify(packageJson.version || '0.0.0'),
+    },
     build: {
       // Modern caching strategy: Content-addressed assets with hash in filename
       // This allows long-term caching while ensuring users always get latest code

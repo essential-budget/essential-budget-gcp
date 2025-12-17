@@ -2,7 +2,12 @@ import { Hono } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { authMiddleware } from '../middleware/auth';
 import { createNotificationRepository } from '../repositories/notification.repository';
-import { MarkNotificationsReadRequestSchema } from '@my-eb-app/shared/schemas';
+import { createAppUpdateRepository } from '../repositories/app-update.repository';
+import {
+  MarkNotificationsReadRequestSchema,
+  DismissAppUpdateRequestSchema,
+  type Notification,
+} from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
@@ -28,16 +33,47 @@ notificationRoutes.use('*', authMiddleware);
 /**
  * GET /api/notifications
  * Get all notifications for the current user (max 100, most recent first)
+ *
+ * Query params:
+ * - currentVersion: User's current app version (for merging pending app updates)
  */
 notificationRoutes.get('/', async (c) => {
   const user = c.get('user');
   const options = getRepositoryOptions(c);
+  const currentVersion = c.req.query('currentVersion');
 
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
     const notificationRepo = createNotificationRepository(options);
+    const appUpdateRepo = createAppUpdateRepository(options);
 
+    // Fetch user notifications
     const result = await notificationRepo.findByUserId(pgUser.id);
+
+    // Check for pending app update if currentVersion provided
+    if (currentVersion) {
+      const pendingUpdate = await appUpdateRepo.getPendingUpdate(pgUser.id, currentVersion);
+
+      if (pendingUpdate) {
+        // Create a notification-shaped object for the app update
+        const appUpdateNotification: Notification = {
+          id: pendingUpdate.id,
+          type: 'app_update',
+          data: {
+            currentVersion,
+            newVersion: pendingUpdate.version,
+            releaseNotes: pendingUpdate.releaseNotes,
+          },
+          readAt: null, // App updates are always "unread" until dismissed
+          actionedAt: null,
+          createdAt: pendingUpdate.createdAt,
+        };
+
+        // Add to beginning of notifications list
+        result.notifications.unshift(appUpdateNotification);
+        result.unreadCount += 1;
+      }
+    }
 
     return c.json(result);
   } catch (error) {
@@ -98,6 +134,33 @@ notificationRoutes.patch('/read', async (c) => {
     console.error('Error marking notifications as read:', error);
     return c.json(
       { error: 'Failed to mark notifications as read' },
+      500
+    );
+  }
+});
+
+/**
+ * POST /api/notifications/dismiss-app-update
+ * Dismiss an app update notification for the current user
+ */
+notificationRoutes.post('/dismiss-app-update', async (c) => {
+  const user = c.get('user');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const body = await validateRequestBody(c, DismissAppUpdateRequestSchema);
+    if (!body) return;
+
+    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const appUpdateRepo = createAppUpdateRepository(options);
+
+    await appUpdateRepo.dismiss(pgUser.id, body.appUpdateId);
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error dismissing app update:', error);
+    return c.json(
+      { error: 'Failed to dismiss app update' },
       500
     );
   }

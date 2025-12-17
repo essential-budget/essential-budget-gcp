@@ -3,7 +3,7 @@
  *
  * Features:
  * - Badge positioned on top-right of bell icon
- * - Animation on new notification
+ * - Bell ring animation on new notification
  * - Responsive sizing
  */
 
@@ -16,6 +16,12 @@
   .notification-button {
     --padding-start: 8px;
     --padding-end: 8px;
+    transform-origin: top center;
+
+    // Bell ring animation when new notification arrives
+    &.ring {
+      animation: bell-ring 0.8s ease-in-out;
+    }
   }
 
   .notification-count {
@@ -36,28 +42,39 @@
     background: var(--ion-color-danger);
     border-radius: 50%;
     pointer-events: none;
-
-    // Animation for new notifications
-    &.animate {
-      animation: badge-pulse 0.6s ease-in-out;
-    }
   }
 }
 
-@keyframes badge-pulse {
+// Bell ring animation - swings like a ringing bell
+@keyframes bell-ring {
   0% {
-    transform: scale(1);
+    transform: rotate(0deg);
   }
-  25% {
-    transform: scale(1.4);
+  10% {
+    transform: rotate(14deg);
+  }
+  20% {
+    transform: rotate(-12deg);
+  }
+  30% {
+    transform: rotate(10deg);
+  }
+  40% {
+    transform: rotate(-8deg);
   }
   50% {
-    transform: scale(0.9);
+    transform: rotate(6deg);
   }
-  75% {
-    transform: scale(1.15);
+  60% {
+    transform: rotate(-4deg);
+  }
+  70% {
+    transform: rotate(2deg);
+  }
+  80% {
+    transform: rotate(-1deg);
   }
   100% {
-    transform: scale(1);
+    transform: rotate(0deg);
   }
 }

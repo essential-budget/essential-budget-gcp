@@ -20,6 +20,7 @@ export const NotificationTypeSchema = z.enum([
   'theme_published',
   'icon_set_published',
   'system',
+  'app_update', // Client-side only: new app version available
 ]);
 
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -99,6 +100,13 @@ export const SystemNotificationDataSchema = z.object({
 
 export type SystemNotificationData = z.infer<typeof SystemNotificationDataSchema>;
 
+export const AppUpdateDataSchema = z.object({
+  currentVersion: z.string(),
+  newVersion: z.string(),
+});
+
+export type AppUpdateData = z.infer<typeof AppUpdateDataSchema>;
+
 // ============================================================================
 // RESPONSE SCHEMAS
 // ============================================================================
@@ -161,6 +169,27 @@ export const MarkNotificationsReadResponseSchema = z.object({
 });
 
 export type MarkNotificationsReadResponse = z.infer<typeof MarkNotificationsReadResponseSchema>;
+
+/**
+ * Schema for dismissing an app update notification
+ * POST /api/notifications/dismiss-app-update
+ */
+export const DismissAppUpdateRequestSchema = z.object({
+  appUpdateId: z.string().uuid(),
+});
+
+export type DismissAppUpdateRequest = z.infer<typeof DismissAppUpdateRequestSchema>;
+
+/**
+ * Schema for registering a new app version (CI/CD endpoint)
+ * POST /api/notifications/register-version
+ */
+export const RegisterAppVersionRequestSchema = z.object({
+  version: z.string().regex(/^\d+\.\d+\.\d+$/, 'Version must be semantic (e.g., 1.2.3)'),
+  releaseNotes: z.string().max(5000).optional(),
+});
+
+export type RegisterAppVersionRequest = z.infer<typeof RegisterAppVersionRequestSchema>;
 
 // ============================================================================
 // SSE EVENT SCHEMA

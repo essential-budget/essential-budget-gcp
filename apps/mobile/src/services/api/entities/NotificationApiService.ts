@@ -52,11 +52,24 @@ export class NotificationApiService {
 
   /**
    * Get notifications for the current user
+   *
+   * @param currentVersion - User's current app version (for merging pending app updates)
    */
-  async getNotifications(): Promise<NotificationListResponse> {
-    return this.client.request<NotificationListResponse>(
-      'GET',
-      '/api/notifications'
+  async getNotifications(currentVersion?: string): Promise<NotificationListResponse> {
+    const url = currentVersion
+      ? `/api/notifications?currentVersion=${encodeURIComponent(currentVersion)}`
+      : '/api/notifications';
+    return this.client.request<NotificationListResponse>('GET', url);
+  }
+
+  /**
+   * Dismiss an app update notification
+   */
+  async dismissAppUpdate(appUpdateId: string): Promise<void> {
+    await this.client.request<{ success: boolean }>(
+      'POST',
+      '/api/notifications/dismiss-app-update',
+      { appUpdateId }
     );
   }
 

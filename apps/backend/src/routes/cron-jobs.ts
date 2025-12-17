@@ -52,7 +52,8 @@ import { Hono } from 'hono';
 import { sql } from '../db/config';
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
-import { createGoogleFontsRepository } from '../repositories';
+import { createGoogleFontsRepository, createAppUpdateRepository } from '../repositories';
+import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
 
 const app = new Hono();
 
@@ -514,6 +515,60 @@ app.post('/sync-google-fonts', async (c) => {
     return c.json(
       {
         error: 'Failed to sync Google Fonts',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+// ============================================
+// CI/CD Hooks
+// ============================================
+
+/**
+ * Register a new app version after deployment
+ *
+ * Called by CI/CD pipeline after successful deployment to notify users
+ * of the new version. Creates an app_updates record that will be merged
+ * with user notifications.
+ *
+ * Request body:
+ * - version: Semantic version string (e.g., "1.2.3")
+ * - releaseNotes: Optional release notes/changelog
+ */
+app.post('/register-app-version', async (c) => {
+  try {
+    const body = await c.req.json();
+    const parsed = RegisterAppVersionRequestSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return c.json(
+        { error: 'Invalid request', details: parsed.error.flatten() },
+        400,
+      );
+    }
+
+    const { version, releaseNotes } = parsed.data;
+
+    console.log(`[CI/CD] Registering app version: ${version}`);
+
+    const appUpdateRepo = createAppUpdateRepository();
+    const updateId = await appUpdateRepo.registerVersion(version, releaseNotes);
+
+    console.log(`[CI/CD] App version ${version} registered with ID: ${updateId}`);
+
+    return c.json({
+      success: true,
+      version,
+      updateId,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[CI/CD] Error registering app version:', error);
+    return c.json(
+      {
+        error: 'Failed to register app version',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       500,

@@ -44,15 +44,13 @@ const NotificationBadge: React.FC<NotificationBadgeProps> = ({ className }) => {
         onClick={handleClick}
         aria-label="Notifications"
         title="Notifications"
-        className="notification-button"
+        className={`notification-button ${shouldAnimateBadge ? 'ring' : ''}`}
+        onAnimationEnd={clearBadgeAnimation}
       >
         <IonIcon slot="icon-only" icon={notificationsOutline} />
       </IonButton>
       {unreadCount > 0 && (
-        <span
-          className={`notification-count ${shouldAnimateBadge ? 'animate' : ''}`}
-          onAnimationEnd={clearBadgeAnimation}
-        >
+        <span className="notification-count">
           {displayCount}
         </span>
       )}

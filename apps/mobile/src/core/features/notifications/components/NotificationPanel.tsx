@@ -34,15 +34,18 @@ import {
   checkmarkDoneOutline,
   timeOutline,
   banOutline,
+  refreshOutline,
 } from 'ionicons/icons';
 import { useState, useRef } from 'react';
 import { useNotifications } from '../contexts/NotificationContext';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, parseISO } from 'date-fns';
 import type {
   Notification,
   NotificationType,
   BudgetInviteData,
+  AppUpdateData,
 } from '@my-eb-app/shared/schemas';
+import { applyUpdate } from '@/core/utils/VersionUtils';
 import './NotificationPanel.scss';
 
 interface NotificationPanelProps {
@@ -64,6 +67,7 @@ function getNotificationIcon(type: NotificationType, isRead: boolean): string {
   if (type === 'theme_published') return colorPaletteOutline;
   if (type === 'icon_set_published') return brushOutline;
   if (type === 'system') return megaphoneOutline;
+  if (type === 'app_update') return refreshOutline;
   return isRead ? mailOpenOutline : mailOutline;
 }
 
@@ -90,6 +94,8 @@ function getNotificationTitle(notification: Notification): string {
       return `New Icon Set Available`;
     case 'system':
       return (data.title as string) || 'System Notification';
+    case 'app_update':
+      return `App Update Available`;
     default:
       return 'Notification';
   }
@@ -146,6 +152,10 @@ function getNotificationDescription(notification: Notification): string {
     case 'system': {
       return (data.message as string) || '';
     }
+    case 'app_update': {
+      const updateData = data as AppUpdateData;
+      return `Version ${updateData.newVersion} is available (you're on ${updateData.currentVersion})`;
+    }
     default:
       return '';
   }
@@ -163,11 +173,13 @@ const NotificationItem: React.FC<{
     blockUser?: boolean
   ) => Promise<void>;
   onMarkAsRead: (notificationId: string) => void;
-}> = ({ notification, onRespond, onMarkAsRead }) => {
+  onApplyUpdate: (appUpdateId: string) => Promise<void>;
+}> = ({ notification, onRespond, onMarkAsRead, onApplyUpdate }) => {
   const [isLoading, setIsLoading] = useState(false);
   const isRead = !!notification.readAt;
   const isActioned = !!notification.actionedAt;
   const isBudgetInvite = notification.type === 'budget_invite';
+  const isAppUpdate = notification.type === 'app_update';
   const data = notification.data as BudgetInviteData;
 
   const handleAccept = async () => {
@@ -206,16 +218,31 @@ const NotificationItem: React.FC<{
     }
   };
 
-  const timeAgo = formatDistanceToNow(new Date(notification.createdAt), {
+  // Parse ISO timestamp ensuring UTC interpretation
+  // Backend sends ISO strings with Z suffix (UTC), but if missing, treat as UTC anyway
+  // This fixes timezone issues where timestamps without Z are interpreted as local time
+  const ensureUTC = (timestamp: string): Date => {
+    // If timestamp already has timezone info (Z or +/-offset), parse directly
+    if (/[Z+-]\d{0,4}$/.test(timestamp)) {
+      return parseISO(timestamp);
+    }
+    // Otherwise, append Z to ensure UTC interpretation
+    return parseISO(`${timestamp}Z`);
+  };
+  const createdDate = ensureUTC(notification.createdAt);
+  const timeAgo = formatDistanceToNow(createdDate, {
     addSuffix: true,
   });
+
+  // Check if item is actionable (not budget invite or app update)
+  const hasActions = isBudgetInvite || isAppUpdate;
 
   return (
     <IonItem
       className={`notification-item ${isRead ? 'read' : 'unread'}`}
       lines="full"
-      button={!isBudgetInvite}
-      onClick={!isBudgetInvite ? handleClick : undefined}
+      button={!hasActions}
+      onClick={!hasActions ? handleClick : undefined}
     >
       <IonIcon
         icon={getNotificationIcon(notification.type, isRead)}
@@ -283,6 +310,28 @@ const NotificationItem: React.FC<{
             <span>Responded</span>
           </div>
         )}
+
+        {/* App update action */}
+        {isAppUpdate && (
+          <div className="app-update-actions">
+            <IonButton
+              size="small"
+              fill="solid"
+              color="primary"
+              onClick={() => onApplyUpdate(notification.id)}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <IonSpinner name="dots" />
+              ) : (
+                <>
+                  <IonIcon slot="start" icon={refreshOutline} />
+                  Update Now
+                </>
+              )}
+            </IonButton>
+          </div>
+        )}
       </IonLabel>
     </IonItem>
   );
@@ -298,6 +347,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
     markAsRead,
     markAllAsRead,
     respondToInvite,
+    dismissAppUpdate,
   } = useNotifications();
 
   // eslint-disable-next-line no-undef
@@ -314,6 +364,22 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
     blockUser?: boolean
   ) => {
     await respondToInvite(notificationId, inviteId, action, blockUser);
+  };
+
+  /**
+   * Handle clicking "Update Now" on an app update notification
+   * Dismisses the notification first, then reloads to apply the update
+   */
+  const handleApplyUpdate = async (appUpdateId: string) => {
+    try {
+      // Dismiss first so if the reload fails, user won't be stuck
+      await dismissAppUpdate(appUpdateId);
+    } catch {
+      // Even if dismiss fails, we should still reload
+      console.warn('[NotificationPanel] Failed to dismiss app update, reloading anyway');
+    }
+    // Reload to apply the update
+    applyUpdate();
   };
 
   const handleMarkAllAsRead = () => {
@@ -385,6 +451,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
                       notification={notification}
                       onRespond={handleRespond}
                       onMarkAsRead={handleMarkAsRead}
+                      onApplyUpdate={handleApplyUpdate}
                     />
                   ))}
               </>
@@ -404,6 +471,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
                       notification={notification}
                       onRespond={handleRespond}
                       onMarkAsRead={handleMarkAsRead}
+                      onApplyUpdate={handleApplyUpdate}
                     />
                   ))}
               </>

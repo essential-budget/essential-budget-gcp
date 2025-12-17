@@ -1,11 +1,19 @@
 /**
- * Version checking and auto-update utilities
- * Checks for new versions and prompts user to reload
+ * Version checking and update notification utilities
+ * Checks for new versions and notifies user via callback (no auto-reload)
+ *
+ * KEY DESIGN: We compare against a BUILD-TIME embedded version, not stored preferences.
+ * This guarantees that old JavaScript will always detect a mismatch with new deployments,
+ * even if a previous reload attempt failed to fetch fresh assets.
+ *
+ * IMPORTANT: We do NOT auto-reload because users may have unsaved changes.
+ * Instead, we call a callback so the app can show a notification/toast.
  */
 
-import { StorageUtils } from './StorageUtils';
+// This version is embedded at build time via Vite's define plugin
+// It represents the version THIS JavaScript bundle was built with
+declare const __APP_VERSION__: string;
 
-const STORAGE_KEY = 'app_version';
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // Check every 5 minutes
 
 interface VersionInfo {
@@ -14,7 +22,20 @@ interface VersionInfo {
 }
 
 let checkIntervalId: ReturnType<typeof setInterval> | null = null;
-let visibilityHandler: (() => void) | null = null;
+let updateAvailableCallback: ((newVersion: string) => void) | null = null;
+let hasNotifiedUser = false; // Only notify once per session until they reload
+
+/**
+ * Get the version this JavaScript was built with.
+ */
+function getEmbeddedVersion(): string | undefined {
+  try {
+    // __APP_VERSION__ is defined at build time by Vite
+    return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Fetch the current deployed version from version.json
@@ -42,53 +63,42 @@ async function fetchCurrentVersion(): Promise<VersionInfo | null> {
 }
 
 /**
- * Get the stored version from Capacitor Preferences
- */
-async function getStoredVersion(): Promise<string | null> {
-  try {
-    return await StorageUtils.get(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Store the current version in Capacitor Preferences
- */
-async function storeVersion(version: string): Promise<void> {
-  try {
-    await StorageUtils.set(STORAGE_KEY, version);
-  } catch (error) {
-    console.warn('Failed to store version:', error);
-  }
-}
-
-/**
- * Check if a new version is available and reload if so
+ * Check if a new version is available.
+ *
+ * Compares the BUILD-TIME version (embedded in this JS) against the server's version.json.
+ * This ensures old JavaScript will ALWAYS detect a mismatch, regardless of localStorage state.
+ *
+ * Does NOT auto-reload - instead calls the registered callback so the app can
+ * show a notification and let the user choose when to update.
  */
 async function checkForUpdates(): Promise<boolean> {
-  const currentVersion = await fetchCurrentVersion();
+  const serverVersion = await fetchCurrentVersion();
 
-  if (!currentVersion) {
+  if (!serverVersion) {
     return false;
   }
 
-  const storedVersion = await getStoredVersion();
+  const embeddedVersion = getEmbeddedVersion();
 
-  // If no stored version, this is first load - store and continue
-  if (!storedVersion) {
-    await storeVersion(currentVersion.version);
+  // If no embedded version (shouldn't happen in production), skip check
+  if (!embeddedVersion) {
+    console.warn('No embedded version found, skipping version check');
     return false;
   }
 
-  // If versions differ, new deployment is available
-  if (storedVersion !== currentVersion.version) {
-    console.log(`New version available: ${currentVersion.version} (current: ${storedVersion})`);
-    await storeVersion(currentVersion.version);
+  // Compare BUILD-TIME version against server version
+  // If they differ, this JavaScript is outdated
+  if (embeddedVersion !== serverVersion.version) {
+    console.log(
+      `New version available: ${serverVersion.version} (running: ${embeddedVersion})`,
+    );
 
-    // Reload to get the latest version
-    // Use location.reload(true) to force bypass cache
-    window.location.reload();
+    // Only notify once per session to avoid spamming the user
+    if (!hasNotifiedUser && updateAvailableCallback) {
+      hasNotifiedUser = true;
+      updateAvailableCallback(serverVersion.version);
+    }
+
     return true;
   }
 
@@ -98,8 +108,18 @@ async function checkForUpdates(): Promise<boolean> {
 /**
  * Start periodic version checking
  * Call this once when the app initializes
+ *
+ * @param onUpdateAvailable - Callback fired when a new version is detected.
+ *                            Use this to show a toast/notification to the user.
+ *                            Only called once per session until user reloads.
+ *
+ * Note: Visibility-based checking is handled by useAppLifecycle hook which calls
+ * checkVersion() when the user returns to the app. This consolidates all
+ * "user came back" logic in one place.
  */
-export function startVersionChecking(): void {
+export function startVersionChecking(
+  onUpdateAvailable?: (newVersion: string) => void,
+): void {
   // Don't run in development
   if (import.meta.env.DEV) {
     return;
@@ -108,6 +128,10 @@ export function startVersionChecking(): void {
   // Clear any existing listeners
   stopVersionChecking();
 
+  // Store the callback
+  updateAvailableCallback = onUpdateAvailable || null;
+  hasNotifiedUser = false;
+
   // Check immediately on start
   checkForUpdates();
 
@@ -115,14 +139,6 @@ export function startVersionChecking(): void {
   checkIntervalId = setInterval(() => {
     checkForUpdates();
   }, CHECK_INTERVAL_MS);
-
-  // Check when tab becomes visible (user switches back to app)
-  visibilityHandler = () => {
-    if (document.visibilityState === 'visible') {
-      checkForUpdates();
-    }
-  };
-  document.addEventListener('visibilitychange', visibilityHandler);
 }
 
 /**
@@ -133,10 +149,7 @@ export function stopVersionChecking(): void {
     clearInterval(checkIntervalId);
     checkIntervalId = null;
   }
-  if (visibilityHandler) {
-    document.removeEventListener('visibilitychange', visibilityHandler);
-    visibilityHandler = null;
-  }
+  updateAvailableCallback = null;
 }
 
 /**
@@ -144,4 +157,19 @@ export function stopVersionChecking(): void {
  */
 export async function checkVersion(): Promise<boolean> {
   return checkForUpdates();
+}
+
+/**
+ * Reload the page to apply the new version.
+ * Call this when the user clicks "Update Now" in the notification.
+ */
+export function applyUpdate(): void {
+  window.location.reload();
+}
+
+/**
+ * Get the current running version (embedded at build time)
+ */
+export function getCurrentVersion(): string {
+  return getEmbeddedVersion() || 'unknown';
 }
