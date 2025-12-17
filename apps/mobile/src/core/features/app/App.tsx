@@ -114,8 +114,6 @@ import {
   DEFAULT_INCOME_COLOR,
   type ThemePalette,
 } from '@my-eb-app/shared';
-import { startVersionChecking } from '@/core/utils/VersionUtils';
-import { useNotifications } from '@/core/features/notifications/contexts/NotificationContext';
 import { ConnectionToast } from '../../components/ConnectionToast';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
@@ -250,21 +248,6 @@ const AppContent: React.FC = () => {
     disconnectedSince: null as Date | null,
     attemptCount: 0,
   });
-
-  // Get notification context for app update notifications
-  const { refreshNotifications, triggerBadgeAnimation } = useNotifications();
-
-  // Start version checking on app initialization (web only)
-  useEffect(() => {
-    if (!isPlatform('hybrid')) {
-      startVersionChecking(() => {
-        // When a new version is detected, refresh notifications to fetch the
-        // app_update notification from the backend and trigger badge animation
-        refreshNotifications();
-        triggerBadgeAnimation();
-      });
-    }
-  }, [refreshNotifications, triggerBadgeAnimation]);
 
   // Subscribe to connection state events for toast
   useEffect(() => {

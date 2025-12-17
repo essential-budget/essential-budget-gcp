@@ -24,7 +24,6 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCurrentUserProfile';
 import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -55,7 +54,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [presentToast] = useIonToast();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
-  const { isReadOnly, canShare: isOwner } = useBudgetPermission();
+
+  // Derive permission from the budget prop, not the global state
+  // This ensures correct behavior when editing a budget that isn't currently selected
+  const isOwner = !budget || budget.perm === 'owner';
+  const isReadOnly = budget?.perm === 'view';
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
   const {
     hasUsername,

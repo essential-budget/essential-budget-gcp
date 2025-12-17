@@ -3,7 +3,6 @@ import { App } from '@capacitor/app';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
-import { checkVersion } from '@/core/utils/VersionUtils';
 
 // Grace period before disconnecting SSE when tab is hidden (saves costs)
 // Reduced from 10 minutes to 30 seconds - we refresh data on focus anyway
@@ -132,8 +131,6 @@ export const useAppLifecycle = () => {
         await budgetTrackerService.refreshCurrentBudget();
       }
 
-      // Check for app updates when user returns (non-blocking)
-      checkVersion();
     };
 
     /**

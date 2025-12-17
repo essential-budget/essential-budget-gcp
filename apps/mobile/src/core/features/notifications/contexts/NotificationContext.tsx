@@ -3,10 +3,18 @@
  *
  * Provides:
  * - Real-time notification updates via SSE
+ * - App update detection via backend (refreshed on SSE reconnect)
  * - Badge animation state for new notifications
  * - Notification panel open/close state
  * - Methods to mark notifications as read
  * - Methods to respond to budget invites
+ *
+ * App Update Flow:
+ * 1. CI/CD registers new version in app_updates table after deployment
+ * 2. Backend deploy causes SSE connections to drop and reconnect
+ * 3. On reconnect, we refresh notifications with currentVersion param
+ * 4. Backend merges pending app_update into response if newer version exists
+ * 5. If app_update found, trigger badge animation to alert user
  */
 
 import React, {
@@ -127,8 +135,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   /**
    * Fetch notifications from the server
    * Includes current app version to merge pending app updates
+   *
+   * @param triggerAnimationOnAppUpdate - If true, triggers badge animation when app_update is found
    */
-  const refreshNotifications = useCallback(async () => {
+  const refreshNotifications = useCallback(async (triggerAnimationOnAppUpdate = false) => {
     if (!user) {
       setNotifications([]);
       setUnreadCount(0);
@@ -147,6 +157,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       });
       setNotifications(response.notifications);
       setUnreadCount(response.unreadCount);
+
+      // Check for app_update notification and trigger animation if requested
+      if (triggerAnimationOnAppUpdate) {
+        const hasAppUpdate = response.notifications.some(n => n.type === 'app_update');
+        if (hasAppUpdate) {
+          console.log('[NotificationContext] App update found, triggering badge animation');
+          setShouldAnimateBadge(true);
+        }
+      }
     } catch (error) {
       console.error('[NotificationContext] Failed to fetch notifications:', error);
     } finally {
@@ -202,10 +221,20 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Subscribe to notification events from SSE
     // The backend will emit 'notification' event type with the new notification
-    const unsubscribe = dataSyncSSE.subscribe('notification', handleNewNotification);
+    const unsubscribeNotification = dataSyncSSE.subscribe('notification', handleNewNotification);
+
+    // Subscribe to SSE reconnection events
+    // When backend deploys, SSE connections drop and reconnect
+    // This is our trigger to check for app updates (new version registered by CI/CD)
+    const unsubscribeConnected = dataSyncSSE.subscribe('system.connected', async () => {
+      console.log('[NotificationContext] SSE reconnected, refreshing notifications');
+      // Pass true to trigger badge animation if app_update is found
+      await refreshNotifications(true);
+    });
 
     return () => {
-      unsubscribe();
+      unsubscribeNotification();
+      unsubscribeConnected();
     };
   }, [user, refreshNotifications, handleNewNotification]);
 

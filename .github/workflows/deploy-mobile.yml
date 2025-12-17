@@ -141,13 +141,40 @@ jobs:
           npm install -g firebase-tools
           firebase deploy --only hosting --project your-firebase-app
 
+      - name: Register App Version
+        run: |
+          # Get the version from package.json
+          NEW_VERSION=$(grep '"version"' apps/mobile/package.json | head -1 | cut -d'"' -f4)
+          echo "Registering app version: ${NEW_VERSION}"
+
+          # Fetch CRON_AUTH_TOKEN from Secret Manager
+          CRON_AUTH=$(gcloud secrets versions access latest --secret=CRON_AUTH_TOKEN --project=your-firebase-app)
+
+          # Call the backend to register this version for app update notifications
+          # This allows users running old versions to see an "Update Available" notification
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            "https://api.eb.app/cron/register-app-version" \
+            -H "Content-Type: application/json" \
+            -H "X-Cron-Auth: ${CRON_AUTH}" \
+            -d "{\"version\": \"${NEW_VERSION}\"}")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | head -n-1)
+
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "✅ Version ${NEW_VERSION} registered successfully"
+            echo "$BODY"
+          else
+            echo "⚠️ Warning: Failed to register version (HTTP ${HTTP_CODE})"
+            echo "$BODY"
+            # Don't fail the build - version registration is non-critical
+          fi
+
       - name: Deployment Summary
         run: |
           NEW_VERSION=$(grep '"version"' apps/mobile/package.json | head -1 | cut -d'"' -f4)
-          echo "✅ Mobile app successfully built!"
+          echo "✅ Mobile app successfully deployed!"
           echo "Version: ${NEW_VERSION}"
-          echo "Build artifacts uploaded to GitHub Actions"
+          echo "Firebase Hosting: https://eb.app"
           echo ""
-          echo "Next steps:"
-          echo "1. Download artifacts and deploy to hosting platform"
-          echo "2. Or configure automatic deployment in this workflow"
+          echo "App update notifications will be shown to users running older versions."
