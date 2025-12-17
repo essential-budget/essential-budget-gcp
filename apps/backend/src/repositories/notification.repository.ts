@@ -123,7 +123,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
   ): Promise<Notification> {
     const [row] = await this.sqlClient<[NotificationRow]>`
       INSERT INTO notifications (user_id, type, data)
-      VALUES (${pgUserId}, ${type}, ${JSON.stringify(data)}::jsonb)
+      VALUES (${pgUserId}, ${type}, ${this.sqlClient.json(data as never)})
       RETURNING id, user_id, type, data, read_at, actioned_at, created_at
     `;
 
