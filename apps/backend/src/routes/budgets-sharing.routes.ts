@@ -221,7 +221,8 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
 budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
-  const shareUserFirebaseUid = c.req.param('shareUserId');
+  // Note: This parameter may be Firebase UID or PostgreSQL UUID depending on frontend
+  const shareUserIdentifier = c.req.param('shareUserId');
 
   const options = getRepositoryOptions(c);
 
@@ -234,12 +235,16 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
     const budgetRepository = createBudgetRepository(options);
     const notificationRepository = createNotificationRepository(options);
 
-    // Look up the shared user's PostgreSQL ID from their Firebase UID
-    const sharedPgUser = await userRepository.findByIdentifier(shareUserFirebaseUid);
+    // Look up the shared user - findByIdentifier handles both Firebase UID and PostgreSQL UUID
+    const sharedPgUser = await userRepository.findByIdentifier(shareUserIdentifier);
 
     if (!sharedPgUser) {
       return c.json({ error: 'User not found' }, 404);
     }
+
+    // Get the actual Firebase UID for SSE routing
+    // The User object from v_users includes firebase_uid even though it's not in the TypeScript type
+    const sharedUserFirebaseUid = (sharedPgUser as unknown as { firebase_uid: string }).firebase_uid;
 
     // Get the old permission before updating
     const oldPermission = await budgetRepository.getUserPermission(sharedPgUser.id, budgetId);
@@ -263,7 +268,7 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
       ]);
 
       if (budget && currentUser) {
-        // shareUserFirebaseUid is the Firebase UID from the URL parameter
+        // Use actual Firebase UID for SSE routing (not the URL parameter which may be PostgreSQL UUID)
         await notificationRepository.create(
           sharedPgUser.id,
           'access_changed',
@@ -274,7 +279,7 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
             newPermission: body.permission,
             changedByUsername: currentUser.un || currentUser.eml,
           },
-          shareUserFirebaseUid
+          sharedUserFirebaseUid
         );
       }
     }
