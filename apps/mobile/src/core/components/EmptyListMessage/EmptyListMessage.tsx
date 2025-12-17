@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, ReactNode } from 'react';
 import { IonText, IonContent, IonIcon } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import './EmptyListMessage.scss';
@@ -8,6 +8,10 @@ interface DelayedEmptyListMessageProps {
   description: string;
   showToolbarTip?: boolean;
   delay?: number;
+  /** Custom title to override the default "No {listName} Found" */
+  title?: string;
+  /** Custom instructions to override "Click the + button above to create one." */
+  userInstructions?: ReactNode;
 }
 
 const DelayedEmptyListMessage: React.FC<DelayedEmptyListMessageProps> = ({
@@ -15,6 +19,8 @@ const DelayedEmptyListMessage: React.FC<DelayedEmptyListMessageProps> = ({
   description,
   showToolbarTip = true,
   delay = 500,
+  title,
+  userInstructions,
 }) => {
   const [showMessage, setShowMessage] = useState(false);
 
@@ -36,12 +42,16 @@ const DelayedEmptyListMessage: React.FC<DelayedEmptyListMessageProps> = ({
   return (
     <IonContent>
       <IonText className="empty-list-message" color="medium">
-        <h2>No {listName} Found</h2>
+        <h2>{title ?? `No ${listName} Found`}</h2>
         {showToolbarTip && (
           <p>
-            Click the
-            <IonIcon icon={add} className="icon-sample" />
-            button above to create one.
+            {userInstructions ?? (
+              <>
+                Click the
+                <IonIcon icon={add} className="icon-sample" />
+                button above to create one.
+              </>
+            )}
           </p>
         )}
         <p className="description">{description}</p>

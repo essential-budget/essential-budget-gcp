@@ -2,17 +2,39 @@
  * ProfileApiService - Handles public creator profile API operations
  *
  * Responsibilities:
- * - Fetch creator profiles (icon sets and themes they've contributed to)
+ * - Fetch creator profiles (icon sets, themes, and budgets they've published)
  * - Like/unlike icon sets and themes from profile pages
  */
 
 import { ApiClient } from '../ApiClient';
 import type { IconSetListItem, ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
+export interface ProfileBudgetItem {
+  id: string;
+  nm: string;
+  cur: string;
+  ai?: boolean;
+  int?: boolean;
+  isPub: true;
+  thmId?: string;
+  icnSetId?: string;
+  upd: string;
+  ownerUsername: string;
+  madePublicAt: string | null;
+  isBookmarked?: boolean;
+  subCnt?: number;
+}
+
 interface ProfileResponse {
   username: string;
+  profileVisible: boolean;
+  isOwnProfile: boolean;
+  visThemes: boolean;
+  visIconSets: boolean;
+  visBudgets: boolean;
   iconSets: Array<IconSetListItem & { isLiked?: boolean; dlCnt?: number }>;
   themes: Array<ThemeListItem & { creatorUn?: string; isLiked?: boolean }>;
+  budgets: ProfileBudgetItem[];
 }
 
 export class ProfileApiService {

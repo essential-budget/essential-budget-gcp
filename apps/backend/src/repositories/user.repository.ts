@@ -340,18 +340,26 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Update user profile (username, profile visibility)
+   * Update user profile (username, visibility settings)
    */
   async updateProfile(
     userId: string,
-    profile: { username?: string; profileVisible?: boolean }
+    profile: {
+      username?: string;
+      profileVisible?: boolean;
+      budgetsVisible?: boolean;
+      themesVisible?: boolean;
+      iconSetsVisible?: boolean;
+    }
   ): Promise<void> {
     await this.sqlClient`
       SELECT fn_update_user_profile(
         ${userId}::uuid,
         ${profile.username ?? null},
-        ${null},
-        ${profile.profileVisible ?? null}
+        ${profile.profileVisible ?? null},
+        ${profile.budgetsVisible ?? null},
+        ${profile.themesVisible ?? null},
+        ${profile.iconSetsVisible ?? null}
       )
     `;
 
@@ -373,14 +381,27 @@ export class UserRepository extends BaseRepository<User> {
 
   /**
    * Get public profile info for a username
+   * Returns null if user not found.
+   * Returns profile with profileVisible=false if hidden (unless viewer is the owner).
+   * For owners viewing their own profile, always returns the profile info.
    */
-  async getPublicProfile(username: string): Promise<{
+  async getPublicProfile(username: string, viewerId?: string): Promise<{
     username: string;
+    profileVisible: boolean;
+    visThemes: boolean;
+    visIconSets: boolean;
+    visBudgets: boolean;
+    isOwnProfile: boolean;
   } | null> {
     const [result] = await this.sqlClient<[{
+      id: string;
       username: string;
+      profile_visible: boolean;
+      themes_visible: boolean;
+      icon_sets_visible: boolean;
+      budgets_visible: boolean;
     } | undefined]>`
-      SELECT username
+      SELECT id, username, profile_visible, themes_visible, icon_sets_visible, budgets_visible
       FROM users
       WHERE LOWER(username) = LOWER(${username})
     `;
@@ -389,8 +410,20 @@ export class UserRepository extends BaseRepository<User> {
       return null;
     }
 
+    const isOwnProfile = viewerId ? result.id === viewerId : false;
+
+    // If profile is hidden and viewer is not the owner, return null (treat as not found)
+    if (!result.profile_visible && !isOwnProfile) {
+      return null;
+    }
+
     return {
       username: result.username,
+      profileVisible: result.profile_visible,
+      visThemes: result.themes_visible,
+      visIconSets: result.icon_sets_visible,
+      visBudgets: result.budgets_visible,
+      isOwnProfile,
     };
   }
 

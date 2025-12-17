@@ -126,6 +126,40 @@
     font-size: 14px;
   }
 
+  &__checking {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+
+    ion-spinner {
+      width: 16px;
+      height: 16px;
+    }
+
+    ion-text {
+      font-size: 12px;
+    }
+  }
+
+  &__available {
+    display: block;
+    padding: 8px 0;
+    font-size: 12px;
+  }
+
+  &__nested-item {
+    --padding-start: 24px;
+
+    h3 {
+      font-size: 14px;
+    }
+
+    p {
+      font-size: 12px;
+    }
+  }
+
   .required {
     color: var(--ion-color-danger);
   }

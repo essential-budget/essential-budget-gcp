@@ -57,6 +57,7 @@ import CommunityActionsCellRenderer from '@/features/theming/components/Communit
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 
 import 'ag-grid-community/styles/ag-grid.css';
 
@@ -111,6 +112,7 @@ export interface DataGridColumn {
   align?: 'left' | 'center' | 'right';
   width?: number;
   minWidth?: number;
+  maxWidth?: number;
   flex?: number;
   cellClass?: string | ((params: CellClassParams) => string);
   headerClass?: string;
@@ -280,6 +282,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
   const { dateFormat } = useDateFormatContext();
+  const { settings } = useApp();
+  const rememberColumnWidths = settings?.rmbColW ?? false;
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
   const [isDraggingState, setIsDraggingState] = useState(false);
@@ -411,7 +415,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
         cellStyle: align ? { textAlign: align } : undefined,
         suppressSizeToFit: !!col.width,
         valueFormatter: col.valueFormatter || fieldFormatter,
-        flex: col.flex,
+        // Pass through maxWidth if explicitly specified (allows flex columns with max constraint)
+        ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
+        // When rememberColumnWidths is false (default), columns without explicit width get flex:1
+        // Columns with explicit width get locked via minWidth/maxWidth (e.g., Icon, Actions columns)
+        // When rememberColumnWidths is true, use the column's defined flex or none
+        ...(col.width
+          ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) } // Lock width unless maxWidth explicitly set
+          : { flex: rememberColumnWidths ? col.flex : 1 }),
         // Sorting configuration
         // When serverSorted is true, disable all client-side sorting
         ...(sort && !serverSorted && { sort }),
@@ -518,7 +529,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter, serverSorted]);
+  }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, rememberColumnWidths]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {
@@ -707,7 +718,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     const loadColumnState = async () => {
       try {
         // Register column definitions so the service knows which columns have flex
-        columnStateService.registerColumnDefs(gridId, columnDefs);
+        columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
 
         const restored = await columnStateService.restoreColumnState(
           gridId,
@@ -813,7 +824,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         gridApi.setGridOption('columnDefs', columnDefs);
 
         // Re-register column definitions to update flex column tracking
-        columnStateService.registerColumnDefs(gridId, columnDefs);
+        columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
 
         // Restore state after column structure changes
         setTimeout(() => {
@@ -822,6 +833,31 @@ export const DataGrid: React.FC<DataGridProps> = ({
       }
     }
   }, [columnDefs, gridApi, isGridReady, gridId]);
+
+  // Handle rememberColumnWidths setting changes
+  const prevRememberColumnWidths = useRef<boolean>(rememberColumnWidths);
+  useEffect(() => {
+    if (gridApi && isGridReady && columnDefs) {
+      // Only run when the setting actually changed
+      if (prevRememberColumnWidths.current !== rememberColumnWidths) {
+        prevRememberColumnWidths.current = rememberColumnWidths;
+
+        // Update column definitions with new flex behavior
+        gridApi.setGridOption('columnDefs', columnDefs);
+
+        // Re-register with the new setting
+        columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
+
+        // When turning ON, try to restore saved state
+        // When turning OFF, columns will just use the new flex definitions
+        if (rememberColumnWidths) {
+          setTimeout(() => {
+            columnStateService.restoreColumnState(gridId, gridApi);
+          }, 0);
+        }
+      }
+    }
+  }, [rememberColumnWidths, gridApi, isGridReady, gridId, columnDefs]);
 
   // Window resize handler - removed as it was overriding saved column widths
   // Users can manually resize columns if needed after window resize

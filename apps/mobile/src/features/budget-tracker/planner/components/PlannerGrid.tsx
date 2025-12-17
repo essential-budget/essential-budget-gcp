@@ -10,10 +10,7 @@ import { OrderedEntityWithId } from '@/core/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
-import {
-  getCategoryColor,
-  type CategoryForColor,
-} from '@my-eb-app/shared';
+import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
 import {
   IonIcon,
   IonPopover,
@@ -37,24 +34,10 @@ export const getColumns = (
 ): DataGridColumn[] => {
   const baseColumns: DataGridColumn[] = [
     {
-      key: 'catNm',
-      field: 'item.category.nm',
-      headerName: 'Category',
-      width: 150,
-    },
-    {
-      key: 'nm',
-      field: 'displayName',
-      headerName: 'Name',
-      minWidth: 100,
-      flex: 1,
-      cellRenderer: 'NameWithBadgeCellRenderer',
-    },
-    {
       key: 'typ',
       field: 'item.category.typ',
       headerName: 'Type',
-      width: 100,
+      maxWidth: 150,
       valueFormatter: (params: { value: string }) =>
         params.value === 'I'
           ? 'Income'
@@ -63,16 +46,26 @@ export const getColumns = (
             : 'Expense',
     },
     {
+      key: 'catNm',
+      field: 'item.category.nm',
+      headerName: 'Category',
+    },
+    {
+      key: 'nm',
+      field: 'displayName',
+      headerName: 'Name',
+      cellRenderer: 'NameWithBadgeCellRenderer',
+    },
+    {
       key: 'actNm',
       field: 'item.account.nm',
       headerName: 'Account',
-      width: 150,
     },
     {
       key: 'sts',
       field: 'stsFormatted',
       headerName: 'Paid',
-      width: 120,
+      maxWidth: 120,
       align: 'center',
       cellRenderer: 'StatusCellRenderer',
     },
@@ -80,7 +73,7 @@ export const getColumns = (
       key: 'due',
       field: 'dueOn',
       headerName: 'Due',
-      width: 140,
+      maxWidth: 150,
       align: 'left',
       cellRenderer: 'DueDateCellRenderer',
     },
@@ -104,7 +97,7 @@ export const getColumns = (
       key: 'auto',
       field: 'item.auto',
       headerName: 'Auto Pay',
-      width: 100,
+      maxWidth: 120,
       align: 'center',
       cellRenderer: 'PlannerAutoPayCellRenderer',
     },
@@ -137,7 +130,7 @@ export const getColumns = (
       key: 'amt',
       field: 'amt',
       headerName: 'Amount',
-      width: 120,
+      maxWidth: 175,
       align: 'right',
       cellRenderer: 'AmountCellRenderer',
       valueFormatter: (params: { value: number }) =>
@@ -158,47 +151,49 @@ export const getColumns = (
     // Find the account's current balance from accounts list
     const account = accounts.find((a) => a.id === total.id);
     const currentBalance = account?.bal ?? 0;
-    const formattedBalance = NumberUtils.formatCurrency(currentBalance, currency);
+    const formattedBalance = NumberUtils.formatCurrency(
+      currentBalance,
+      currency,
+    );
 
     return {
       key: `tot_${index}_${total.nm.replace(/\s+/g, '_')}`,
       field: `totals.${index}.bal`,
       headerName: `${total.nm}\n${formattedBalance}`,
+      maxWidth: 175,
       headerClass: 'account-balance-header',
       headerComponent: 'AccountBalanceHeader',
       headerComponentParams: {
         accountId: total.id,
         onAccountDoubleClick,
       },
-      width: 140,
-      minWidth: 120,
       align: 'right' as const,
-    valueFormatter: (params: any) => {
-      // Hide the running balance if this is not the account associated with the event
-      const rowData = params.data as GridItemEvent;
+      valueFormatter: (params: any) => {
+        // Hide the running balance if this is not the account associated with the event
+        const rowData = params.data as GridItemEvent;
 
-      // If it's a header, we don't show balances in these columns
-      if (!rowData || isItemEventHeader(rowData)) {
-        return '';
-      }
+        // If it's a header, we don't show balances in these columns
+        if (!rowData || isItemEventHeader(rowData)) {
+          return '';
+        }
 
-      const isSourceAccount = total.nm === rowData.item?.account?.nm;
-      const isTransferDestination =
-        rowData.item?.category?.typ === 'T' && rowData.item?.xfr === total.id;
+        const isSourceAccount = total.nm === rowData.item?.account?.nm;
+        const isTransferDestination =
+          rowData.item?.category?.typ === 'T' && rowData.item?.xfr === total.id;
 
-      // Show balance if this is the source account OR the transfer destination
-      if (!isSourceAccount && !isTransferDestination) {
-        return '';
-      }
+        // Show balance if this is the source account OR the transfer destination
+        if (!isSourceAccount && !isTransferDestination) {
+          return '';
+        }
 
-      return NumberUtils.formatCurrency(params.value ?? 0, currency);
-    },
-    cellClass: (params: any) => {
-      const classes = [];
-      if (params.value < 0) classes.push('negative-value');
-      return classes.join(' ');
-    },
-  };
+        return NumberUtils.formatCurrency(params.value ?? 0, currency);
+      },
+      cellClass: (params: any) => {
+        const classes = [];
+        if (params.value < 0) classes.push('negative-value');
+        return classes.join(' ');
+      },
+    };
   });
 
   return [...baseColumns, ...totalColumns];

@@ -24,7 +24,7 @@ export const getHistoryColumns = (
     key: 'sts',
     field: 'sts',
     headerName: 'Action',
-    width: 100,
+    maxWidth: 150,
     valueFormatter: (params: { value: string | null | undefined }) => {
       const status = params.value;
       if (!status) return 'Unknown';
@@ -45,15 +45,13 @@ export const getHistoryColumns = (
     key: 'nm',
     field: 'nm',
     headerName: 'Item',
-    minWidth: 100,
-    flex: 1,
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },
   {
     key: 'amt',
     field: 'amt',
     headerName: 'Amount',
-    width: 120,
+    maxWidth: 175,
     align: 'right',
     valueFormatter: (params: { value: number }) =>
       NumberUtils.formatCurrency(params.value ?? 0, currency),
@@ -69,14 +67,14 @@ export const getHistoryColumns = (
     key: 'pd',
     field: 'pd',
     headerName: 'Paid',
-    width: 120,
-    align: 'right',
+    maxWidth: 120,
+    align: 'center',
   },
   {
     key: 'dt',
     field: 'dt',
     headerName: 'Action Date',
-    width: 200,
+    maxWidth: 150,
     align: 'right',
     valueFormatter: (params: { value: string | Date | number }) => {
       if (!params.value) return '';
@@ -172,7 +170,7 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
       // Call parent's onGridReady if provided
       onGridReady?.(params);
     },
-    [onGridReady]
+    [onGridReady],
   );
 
   return (

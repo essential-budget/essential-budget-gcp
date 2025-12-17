@@ -268,14 +268,23 @@ export class ApiUserRepository implements UserRepository {
   async getMyProfile(): Promise<{
     username: string | null;
     vis: boolean;
+    visBudgets: boolean;
+    visThemes: boolean;
+    visIconSets: boolean;
   }> {
     return this.request('GET', '/api/users/profile/me');
   }
 
   /**
-   * Update the user's profile (username, visibility)
+   * Update the user's profile (username, visibility settings)
    */
-  async updateMyProfile(profile: { un?: string; vis?: boolean }): Promise<{ success: boolean; error?: string; code?: string }> {
+  async updateMyProfile(profile: {
+    un?: string;
+    vis?: boolean;
+    visBudgets?: boolean;
+    visThemes?: boolean;
+    visIconSets?: boolean;
+  }): Promise<{ success: boolean; error?: string; code?: string }> {
     try {
       await this.request('PUT', '/api/users/profile/me', profile);
       return { success: true };

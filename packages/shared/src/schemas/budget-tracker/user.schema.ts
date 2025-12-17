@@ -28,6 +28,9 @@ export const UserBaseSchema = z.object({
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
   vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)
+  visBudgets: z.boolean().optional(), // public budgets visibility on profile page
+  visThemes: z.boolean().optional(), // themes visibility on profile page
+  visIconSets: z.boolean().optional(), // icon sets visibility on profile page
   in: z
     .date()
     .or(z.string().transform((val) => new Date(val)))
@@ -60,6 +63,9 @@ export const UpdateUserSchema = UserBaseSchema.partial();
 export const UpdateProfileSchema = z.object({
   un: UsernameSchema.optional(),
   vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)
+  visBudgets: z.boolean().optional(), // public budgets visibility on profile
+  visThemes: z.boolean().optional(), // themes visibility on profile
+  visIconSets: z.boolean().optional(), // icon sets visibility on profile
 });
 
 // Type exports

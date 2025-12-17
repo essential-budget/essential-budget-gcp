@@ -32,34 +32,33 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       key: 'nm',
       field: 'nm',
       headerName: 'Item',
-      minWidth: 100,
-      flex: 1,
     },
     {
       key: 'typ',
       field: 'category.typ',
       headerName: 'Type',
-      width: 100,
       valueFormatter: (params: { value: string }) =>
-        params.value === 'I' ? 'Income' : params.value === 'T' ? 'Transfer' : 'Expense',
+        params.value === 'I'
+          ? 'Income'
+          : params.value === 'T'
+            ? 'Transfer'
+            : 'Expense',
     },
     {
       key: 'catNm',
       field: 'category.nm',
       headerName: 'Category',
-      width: 150,
     },
     {
       key: 'actNm',
       field: 'account.nm',
       headerName: 'Account',
-      width: 150,
     },
     {
       key: 'auto',
       field: 'auto',
       headerName: 'Auto Pay',
-      width: 100,
+      maxWidth: 120,
       align: 'center',
       cellRenderer: 'AutoPayCellRenderer',
     },

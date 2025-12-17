@@ -10,6 +10,8 @@ export class ColumnStateService {
   private allColumnIds = new Map<string, string[]>();
   // Track flex column IDs (columns with flex: 1 that should not save/restore width)
   private flexColumnIds = new Map<string, Set<string>>();
+  // Track whether each grid should remember column widths
+  private rememberColumnWidths = new Map<string, boolean>();
 
   private constructor() {}
 
@@ -21,9 +23,12 @@ export class ColumnStateService {
   }
 
   /**
-   * Registers column definitions to identify flex columns
+   * Registers column definitions to identify flex columns and remember width setting
    */
-  registerColumnDefs(gridId: string, columnDefs: any[]): void {
+  registerColumnDefs(gridId: string, columnDefs: any[], rememberWidths: boolean = false): void {
+    // Store the rememberColumnWidths setting for this grid
+    this.rememberColumnWidths.set(gridId, rememberWidths);
+
     const flexCols = new Set<string>();
     columnDefs.forEach(col => {
       if (col.flex === 1 && col.colId) {
@@ -35,6 +40,7 @@ export class ColumnStateService {
 
   /**
    * Saves the current column state to storage
+   * Always saves column ORDER, only saves column WIDTHS when rememberColumnWidths is enabled
    * Debounced to avoid excessive saves during rapid changes
    */
   async saveColumnState(gridId: string, gridApi: GridApi): Promise<void> {
@@ -50,13 +56,20 @@ export class ColumnStateService {
         // Get the current visible column state
         const visibleState = gridApi.getColumnState();
 
+        // Check if we should remember column widths for this grid
+        const shouldRememberWidths = this.rememberColumnWidths.get(gridId) ?? false;
+
         // Get flex column IDs for this grid
         const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
 
-        // Remove width from flex columns before saving and preserve flex property
+        // Process column state based on rememberWidths setting
         const stateToSave = visibleState.map(col => {
-          if (flexCols.has(col.colId)) {
-            // Remove width property for flex columns and ensure flex is set
+          if (!shouldRememberWidths) {
+            // Strip ALL widths when not remembering - only preserve order
+            const { width: _width, ...restOfCol } = col;
+            return restOfCol;
+          } else if (flexCols.has(col.colId)) {
+            // Only strip width from flex columns when remembering widths
             const { width: _width, ...restOfCol } = col;
             return { ...restOfCol, flex: 1 };
           }
@@ -136,6 +149,7 @@ export class ColumnStateService {
 
   /**
    * Restores column state from storage
+   * Always restores column ORDER, only restores column WIDTHS when rememberColumnWidths is enabled
    */
   async restoreColumnState(gridId: string, gridApi: GridApi): Promise<boolean> {
     try {
@@ -155,26 +169,31 @@ export class ColumnStateService {
       const columnIds = state.map((c: any) => c.colId);
       this.allColumnIds.set(gridId, columnIds);
 
+      // Check if we should remember column widths for this grid
+      const shouldRememberWidths = this.rememberColumnWidths.get(gridId) ?? false;
+
       // Get flex column IDs for this grid
       const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
 
-      // Remove hide and width (for flex columns) properties from state before applying
-      // AG Grid will use current visibility, we just want to restore order and widths (except for flex columns)
-      const stateWithoutHide = state.map((col: any) => {
+      // Process state based on rememberWidths setting
+      const stateToApply = state.map((col: any) => {
         const { hide: _hide, ...restOfCol } = col;
-        // Also remove width for flex columns and restore flex property
-        if (flexCols.has(col.colId)) {
+
+        if (!shouldRememberWidths) {
+          // Strip ALL widths when not remembering - only restore order
+          const { width: _width, ...withoutWidth } = restOfCol;
+          return withoutWidth;
+        } else if (flexCols.has(col.colId)) {
+          // Only strip width for flex columns when remembering widths
           const { width: _width, ...withoutWidth } = restOfCol;
           return { ...withoutWidth, flex: 1 };
         }
         return restOfCol;
       });
 
-      // Apply the saved state without hide flags
-      // Flex columns will automatically expand to fill remaining space
-      // because we restore them with flex: 1 (not a fixed width)
+      // Apply the saved state (always apply order, widths depend on setting)
       gridApi.applyColumnState({
-        state: stateWithoutHide,
+        state: stateToApply,
         applyOrder: true,
       });
 
@@ -224,6 +243,28 @@ export class ColumnStateService {
       await StorageUtils.remove(key);
     } catch (error) {
       console.error(`Failed to clear column state for grid ${gridId}:`, error);
+    }
+  }
+
+  /**
+   * Clears all saved column states for all grids
+   */
+  async clearAllColumnStates(): Promise<void> {
+    try {
+      // Get all keys from storage and filter for grid state keys
+      const allKeys = await StorageUtils.keys();
+      const gridStateKeys = allKeys.filter(key => key.startsWith('grid-state-'));
+
+      // Clear each grid state
+      await Promise.all(gridStateKeys.map(key => StorageUtils.remove(key)));
+
+      // Clear in-memory state
+      this.completeColumnState.clear();
+      this.allColumnIds.clear();
+
+      console.log(`Cleared ${gridStateKeys.length} saved grid column states`);
+    } catch (error) {
+      console.error('Failed to clear all column states:', error);
     }
   }
 

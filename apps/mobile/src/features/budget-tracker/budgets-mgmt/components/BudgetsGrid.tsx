@@ -38,15 +38,11 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Budget',
-        minWidth: 50,
-        flex: 1,
       },
       {
         key: 'theme',
         field: 'thmId',
         headerName: 'Theme',
-        minWidth: 50,
-        width: 200,
         valueFormatter: ({ value }) => {
           if (!value) return 'Default';
           return themeNames?.get(value) || 'Custom';
@@ -56,8 +52,6 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'iconSet',
         field: 'icnSetId',
         headerName: 'Icon Set',
-        minWidth: 50,
-        width: 200,
         valueFormatter: ({ value }) => {
           if (!value) return 'Default';
           return iconSetNames?.get(value) || 'Custom';
@@ -66,13 +60,10 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       {
         key: 'share-info',
         headerName: 'Sharing',
-        width: 150,
-        minWidth: 120,
         cellRenderer: 'ShareIconCellRenderer',
       },
       {
         key: 'open-button',
-        minWidth: 80,
         width: 80,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {

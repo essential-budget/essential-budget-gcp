@@ -22900,6 +22900,8 @@ export interface UserSettings {
   dont_ask_ai_offers: boolean | null;
   created_at: Date;
   updated_at: Date;
+  /** When true, grid column widths are saved and restored. When false, all columns flex equally. */
+  remember_column_widths: boolean | null;
 }
 export interface UserSettingsInput {
   user_id: string;
@@ -22917,10 +22919,12 @@ export interface UserSettingsInput {
   dont_ask_ai_offers?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
+  /** When true, grid column widths are saved and restored. When false, all columns flex equally. */
+  remember_column_widths?: boolean | null;
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at', 'remember_column_widths'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -23040,6 +23044,12 @@ export interface Users {
   profile_visible: boolean | null;
   /** Timestamp when user accepted the UGC/community content disclaimer. NULL if not yet accepted. Required before viewing public budgets, shared budgets, community themes, or community icons. */
   ugc_consent_accepted_at: Date | null;
+  /** Whether public budgets are visible on the user profile page (true = visible) */
+  budgets_visible: boolean | null;
+  /** Whether themes are visible on the user profile page (true = visible) */
+  themes_visible: boolean | null;
+  /** Whether icon sets are visible on the user profile page (true = visible) */
+  icon_sets_visible: boolean | null;
 }
 export interface UsersInput {
   id?: string;
@@ -23078,10 +23088,16 @@ export interface UsersInput {
   profile_visible?: boolean | null;
   /** Timestamp when user accepted the UGC/community content disclaimer. NULL if not yet accepted. Required before viewing public budgets, shared budgets, community themes, or community icons. */
   ugc_consent_accepted_at?: Date | null;
+  /** Whether public budgets are visible on the user profile page (true = visible) */
+  budgets_visible?: boolean | null;
+  /** Whether themes are visible on the user profile page (true = visible) */
+  themes_visible?: boolean | null;
+  /** Whether icon sets are visible on the user profile page (true = visible) */
+  icon_sets_visible?: boolean | null;
 }
 const users = {
   tableName: 'users',
-  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username', 'bio', 'avatar_url', 'profile_visible', 'ugc_consent_accepted_at'],
+  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username', 'bio', 'avatar_url', 'profile_visible', 'ugc_consent_accepted_at', 'budgets_visible', 'themes_visible', 'icon_sets_visible'],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -23421,6 +23437,7 @@ export interface VSettings {
   dismissHistoryLimitWarning: boolean | null;
   dontAskAiOffers: boolean | null;
   emlPref: Json | null;
+  rmbColW: boolean | null;
 }
 export interface VSettingsInput {
   user_id?: string | null;
@@ -23435,10 +23452,11 @@ export interface VSettingsInput {
   dismissHistoryLimitWarning?: boolean | null;
   dontAskAiOffers?: boolean | null;
   emlPref?: Json | null;
+  rmbColW?: boolean | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'emlPref'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'emlPref', 'rmbColW'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
@@ -23488,6 +23506,9 @@ export interface VUsers {
   prv: string | null;
   loc: string | null;
   vis: boolean | null;
+  visBudgets: boolean | null;
+  visThemes: boolean | null;
+  visIconSets: boolean | null;
   in: Date | null;
   up: Date | null;
   signup_country: string | null;
@@ -23507,6 +23528,9 @@ export interface VUsersInput {
   prv?: string | null;
   loc?: string | null;
   vis?: boolean | null;
+  visBudgets?: boolean | null;
+  visThemes?: boolean | null;
+  visIconSets?: boolean | null;
   in?: Date | null;
   up?: Date | null;
   signup_country?: string | null;
@@ -23516,7 +23540,7 @@ export interface VUsersInput {
 }
 const v_users = {
   tableName: 'v_users',
-  columns: ['id', 'firebase_uid', 'eml', 'nm', 'un', 'bio', 'avatar', 'photo_url', 'prv', 'loc', 'vis', 'in', 'up', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'ugc_consent_accepted_at'],
+  columns: ['id', 'firebase_uid', 'eml', 'nm', 'un', 'bio', 'avatar', 'photo_url', 'prv', 'loc', 'vis', 'visBudgets', 'visThemes', 'visIconSets', 'in', 'up', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'ugc_consent_accepted_at'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

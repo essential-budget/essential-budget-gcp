@@ -297,6 +297,9 @@ usersApp.get('/profile/me', async (c) => {
     return c.json({
       username: pgUser.un || null,
       vis: pgUser.vis ?? true, // Profile visibility defaults to true
+      visBudgets: pgUser.visBudgets ?? true,
+      visThemes: pgUser.visThemes ?? true,
+      visIconSets: pgUser.visIconSets ?? true,
     });
   } catch (error) {
     console.error('Error fetching user profile:', error);
@@ -326,7 +329,7 @@ usersApp.put('/profile/me', async (c) => {
       }, 400);
     }
 
-    const { un: username, vis: profileVisible } = validation.data;
+    const { un: username, vis: profileVisible, visBudgets, visThemes, visIconSets } = validation.data;
 
     const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
@@ -404,6 +407,9 @@ usersApp.put('/profile/me', async (c) => {
     await userRepository.updateProfile(pgUser.id, {
       username: username || undefined,
       profileVisible,
+      budgetsVisible: visBudgets,
+      themesVisible: visThemes,
+      iconSetsVisible: visIconSets,
     });
 
     return c.json({ success: true });

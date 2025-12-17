@@ -14,6 +14,10 @@ import { ApiUserRepository } from '../repositories/ApiUserRepository';
 
 export interface CurrentUserProfile {
   username: string | null;
+  vis?: boolean;
+  visBudgets?: boolean;
+  visThemes?: boolean;
+  visIconSets?: boolean;
 }
 
 export interface UseCurrentUserProfileResult {
@@ -22,7 +26,13 @@ export interface UseCurrentUserProfileResult {
   error: string | null;
   hasUsername: boolean;
   refresh: () => Promise<void>;
-  updateProfile: (updates: { un?: string }) => Promise<{
+  updateProfile: (updates: {
+    un?: string;
+    vis?: boolean;
+    visBudgets?: boolean;
+    visThemes?: boolean;
+    visIconSets?: boolean;
+  }) => Promise<{
     success: boolean;
     error?: string;
     code?: string;
@@ -59,7 +69,13 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
   }, [user]);
 
   const updateProfile = useCallback(
-    async (updates: { un?: string }) => {
+    async (updates: {
+      un?: string;
+      vis?: boolean;
+      visBudgets?: boolean;
+      visThemes?: boolean;
+      visIconSets?: boolean;
+    }) => {
       const result = await userRepoRef.current.updateMyProfile(updates);
 
       if (result.success) {

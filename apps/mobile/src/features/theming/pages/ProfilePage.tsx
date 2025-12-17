@@ -30,8 +30,7 @@ import { useParams, useHistory } from 'react-router-dom';
 import {
   imagesOutline,
   colorPaletteOutline,
-  arrowBack,
-  pencilOutline,
+  walletOutline,
   cloudDownloadOutline,
   star,
   starOutline,
@@ -39,7 +38,10 @@ import {
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
-import { ProfileApiService } from '@/services/api/entities/ProfileApiService';
+import {
+  ProfileApiService,
+  ProfileBudgetItem,
+} from '@/services/api/entities/ProfileApiService';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCurrentUserProfile';
@@ -49,13 +51,15 @@ import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService'
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import IconSetsGrid from '../components/IconSetsGrid';
 import ThemesGrid from '../components/ThemesGrid';
+import PublicBudgetsGrid from '../components/PublicBudgetsGrid';
+import ProfileToolbar from '../components/ProfileToolbar';
 import type {
   IconSetListItem,
   ThemeListItem,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import './ProfilePage.scss';
 
-type ProfileSegment = 'iconSets' | 'themes';
+type ProfileSegment = 'budgets' | 'iconSets' | 'themes';
 
 interface ProfileIconSet extends IconSetListItem {
   isLiked?: boolean;
@@ -64,8 +68,15 @@ interface ProfileIconSet extends IconSetListItem {
 
 type ProfileTheme = ThemeListItem;
 
+type ProfileBudget = ProfileBudgetItem;
+
 interface ProfileInfo {
   username: string;
+  profileVisible: boolean;
+  isOwnProfile: boolean;
+  visThemes: boolean;
+  visIconSets: boolean;
+  visBudgets: boolean;
 }
 
 const ProfilePage: React.FC = () => {
@@ -76,32 +87,27 @@ const ProfilePage: React.FC = () => {
 
   const profileApi = ProfileApiService.getInstance();
 
-  // Current user's profile (for checking if viewing own profile)
+  // Current user's profile (for edit modal and save functionality)
   const currentUserProfile = useCurrentUserProfile();
-
-  // Check if this is the user's own profile
-  const isOwnProfile = useMemo(() => {
-    if (!currentUserProfile.profile?.username || !username) return false;
-    return (
-      currentUserProfile.profile.username.toLowerCase() ===
-      username.toLowerCase()
-    );
-  }, [currentUserProfile.profile?.username, username]);
 
   // API services
   const iconSetApi = IconSetApiService.getInstance();
   const themeApi = ThemeApiService.getInstance();
 
   // State
-  const [segment, setSegment] = useState<ProfileSegment>('themes');
+  const [segment, setSegment] = useState<ProfileSegment>('budgets');
   const [iconSets, setIconSets] = useState<ProfileIconSet[]>([]);
   const [themes, setThemes] = useState<ProfileTheme[]>([]);
+  const [budgets, setBudgets] = useState<ProfileBudget[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedIconSet, setSelectedIconSet] = useState<ProfileIconSet | null>(
     null,
   );
   const [selectedTheme, setSelectedTheme] = useState<ProfileTheme | null>(null);
+  const [selectedBudget, setSelectedBudget] = useState<ProfileBudget | null>(
+    null,
+  );
   const [profileInfo, setProfileInfo] = useState<ProfileInfo | null>(null);
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
@@ -109,27 +115,21 @@ const ProfilePage: React.FC = () => {
   // Edit modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  // Configure header with edit button if own profile
+  // Check if this is the user's own profile (from API response)
+  const isOwnProfile = profileInfo?.isOwnProfile ?? false;
+
+  // Configure header
   useEffect(() => {
     setConfig({
       featureName: 'Profile',
       contextName: `@${username}`,
       onSearch: undefined,
-      extraButtons: isOwnProfile ? (
-        <IonButton
-          onClick={() => setIsEditModalOpen(true)}
-          aria-label="Edit profile"
-          title="Edit profile"
-        >
-          <IonIcon slot="icon-only" icon={pencilOutline} />
-        </IonButton>
-      ) : undefined,
     });
 
     return () => {
       setConfig({});
     };
-  }, [username, setConfig, isOwnProfile]);
+  }, [username, setConfig]);
 
   // Load profile data
   const loadProfile = useCallback(async () => {
@@ -142,9 +142,24 @@ const ProfilePage: React.FC = () => {
       const response = await profileApi.getProfile(username);
       setProfileInfo({
         username: response.username,
+        profileVisible: response.profileVisible,
+        isOwnProfile: response.isOwnProfile,
+        visThemes: response.visThemes,
+        visIconSets: response.visIconSets,
+        visBudgets: response.visBudgets,
       });
       setIconSets(response.iconSets);
       setThemes(response.themes);
+      setBudgets(response.budgets);
+
+      // Set initial segment to first visible tab
+      if (response.visBudgets) {
+        setSegment('budgets');
+      } else if (response.visThemes) {
+        setSegment('themes');
+      } else if (response.visIconSets) {
+        setSegment('iconSets');
+      }
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Failed to load profile';
@@ -158,14 +173,24 @@ const ProfilePage: React.FC = () => {
     loadProfile();
   }, [loadProfile]);
 
-  // Handle profile edit close - refresh data if own profile
+  // Handle profile edit close - just close the modal, don't reload
   const handleEditModalClose = useCallback(() => {
     setIsEditModalOpen(false);
-    if (isOwnProfile) {
-      loadProfile();
-      currentUserProfile.refresh();
-    }
-  }, [isOwnProfile, loadProfile, currentUserProfile]);
+  }, []);
+
+  // Handle profile save - refresh data after successful save
+  const handleProfileSave = useCallback(
+    async (updates: Parameters<typeof currentUserProfile.updateProfile>[0]) => {
+      const result = await currentUserProfile.updateProfile(updates);
+      if (result.success) {
+        // Refresh profile data after successful save
+        loadProfile();
+        currentUserProfile.refresh();
+      }
+      return result;
+    },
+    [currentUserProfile, loadProfile],
+  );
 
   // Handle icon set like toggle
   const handleToggleIconSetLike = useCallback(
@@ -359,44 +384,80 @@ const ProfilePage: React.FC = () => {
     return themes.filter((item) => item.isBookmarked);
   }, [themes, showBookmarkedOnly]);
 
-  // Render profile header
-  const renderProfileHeader = () => {
-    if (!profileInfo) return null;
+  const filteredBudgets = useMemo(() => {
+    if (!showBookmarkedOnly) return budgets;
+    return budgets.filter((item) => item.isBookmarked);
+  }, [budgets, showBookmarkedOnly]);
 
+  // Check if all tabs are hidden (show "user not found")
+  const allTabsHidden = useMemo(() => {
+    if (!profileInfo) return false;
     return (
-      <div className="profile-page__header">
-        <div className="profile-page__info">
-          <h2 className="profile-page__username">@{profileInfo.username}</h2>
-        </div>
-      </div>
+      !profileInfo.visBudgets &&
+      !profileInfo.visThemes &&
+      !profileInfo.visIconSets
     );
-  };
+  }, [profileInfo]);
 
   // Render toolbar based on segment (matches community toolbar style)
   const renderToolbar = () => {
-    const items = segment === 'iconSets' ? iconSets : themes;
-    if (items.length === 0) return null;
+    const items =
+      segment === 'iconSets'
+        ? iconSets
+        : segment === 'themes'
+          ? themes
+          : budgets;
+    const downloadHandler =
+      segment === 'iconSets' ? handleDownloadIconSet : handleDownloadTheme;
+    const selectedItem =
+      segment === 'iconSets'
+        ? selectedIconSet
+        : segment === 'themes'
+          ? selectedTheme
+          : selectedBudget;
 
-    const downloadHandler = segment === 'iconSets' ? handleDownloadIconSet : handleDownloadTheme;
-    const selectedItem = segment === 'iconSets' ? selectedIconSet : selectedTheme;
+    // If no items, only show edit button for own profile
+    if (items.length === 0) {
+      if (isOwnProfile) {
+        return (
+          <ProfileToolbar
+            isOwnProfile={isOwnProfile}
+            onEdit={() => setIsEditModalOpen(true)}
+          />
+        );
+      }
+      return null;
+    }
+
+    // Budgets don't have a download feature (yet)
+    const showDownload = segment !== 'budgets';
 
     return (
       <IonToolbar>
         <IonButtons slot="start">
-          <IonButton
-            onClick={downloadHandler}
-            disabled={!selectedItem}
-            title={segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'}
-            aria-label={segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'}
-          >
-            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-          </IonButton>
+          {showDownload && (
+            <IonButton
+              onClick={downloadHandler}
+              disabled={!selectedItem}
+              title={
+                segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'
+              }
+              aria-label={
+                segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'
+              }
+            >
+              <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+            </IonButton>
+          )}
           <IonButton
             onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
             color={showBookmarkedOnly ? 'warning' : undefined}
             title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
           >
-            <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
+            <IonIcon
+              slot="icon-only"
+              icon={showBookmarkedOnly ? star : starOutline}
+            />
           </IonButton>
           <IonSelect
             value={sortBy}
@@ -408,12 +469,81 @@ const ProfilePage: React.FC = () => {
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
           </IonSelect>
         </IonButtons>
+        {isOwnProfile && (
+          <IonButtons slot="end">
+            <IonButton
+              onClick={() => setIsEditModalOpen(true)}
+              title="Edit Profile"
+              aria-label="Edit Profile"
+              shape="round"
+            >
+              <IonIcon
+                className="lucide-icon"
+                slot="icon-only"
+                src="/assets/icons/pencil.svg"
+              />
+            </IonButton>
+          </IonButtons>
+        )}
       </IonToolbar>
     );
   };
 
   // Render grid content using reusable grid components
   const renderGridContent = () => {
+    // Budgets tab
+    if (segment === 'budgets') {
+      if (budgets.length === 0) {
+        return (
+          <EmptyListMessage
+            listName="Budgets"
+            description={`@${username} hasn't published any public budgets yet. When they do, you'll find them here!`}
+            showToolbarTip={false}
+          />
+        );
+      }
+
+      if (filteredBudgets.length === 0 && showBookmarkedOnly) {
+        return (
+          <EmptyListMessage
+            listName="Results"
+            description={`0 of ${budgets.length} budgets are bookmarked.`}
+            showToolbarTip={false}
+          />
+        );
+      }
+
+      return (
+        <PublicBudgetsGrid
+          budgets={filteredBudgets}
+          selectedBudget={selectedBudget}
+          onRowClick={(budget) => setSelectedBudget(budget)}
+          onRowDoubleClick={(budget) => {
+            // Navigate to public budget page
+            history.push(
+              ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET.replace(
+                ':budgetId',
+                budget.id,
+              ),
+            );
+          }}
+          onToggleBookmark={() => {
+            // Budget bookmarking happens via public_budget_users table
+            // This would need an API endpoint similar to icon sets/themes
+          }}
+          onNavigate={(budget) => {
+            history.push(
+              ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET.replace(
+                ':budgetId',
+                budget.id,
+              ),
+            );
+          }}
+        />
+      );
+    }
+
+    // Icon Sets tab
     if (segment === 'iconSets') {
       if (iconSets.length === 0) {
         return (
@@ -490,32 +620,72 @@ const ProfilePage: React.FC = () => {
       return <DelayedSpinner delay={200} />;
     }
 
+    // Handle error for other users' profiles (e.g., 404 from hidden profile)
     if (error) {
       return (
-        <>
-          <EmptyListMessage
-            listName="Profile"
-            description={
-              error === 'Profile not found'
-                ? 'Profile not found'
-                : 'Error loading profile'
-            }
-            showToolbarTip={false}
-          />
-          <div className="ion-padding ion-text-center">
-            <IonButton onClick={() => history.goBack()}>
-              <IonIcon slot="start" icon={arrowBack} />
-              Go Back
-            </IonButton>
-          </div>
-        </>
+        <EmptyListMessage
+          listName="Profile"
+          description=""
+          showToolbarTip={false}
+        />
+      );
+    }
+
+    // Own profile that's hidden (backend returns data with profileVisible=false for owner)
+    if (profileInfo && !profileInfo.profileVisible && isOwnProfile) {
+      return (
+        <EmptyListMessage
+          listName="Profile"
+          title="Your Profile is Hidden"
+          description="Your profile is currently hidden from other users."
+          userInstructions={
+            <>
+              Tap the
+              <IonIcon
+                className="lucide-icon icon-sample"
+                src="/assets/icons/pencil.svg"
+              />
+              button above to change your visibility settings.
+            </>
+          }
+        />
+      );
+    }
+
+    // Own profile with all tabs hidden (but profile itself is visible)
+    if (allTabsHidden && isOwnProfile) {
+      return (
+        <EmptyListMessage
+          listName="Sections"
+          title="All Sections Hidden"
+          description="All profile sections are currently hidden."
+          userInstructions={
+            <>
+              Tap the
+              <IonIcon
+                className="lucide-icon icon-sample"
+                src="/assets/icons/pencil.svg"
+              />
+              button above to change your visibility settings.
+            </>
+          }
+        />
+      );
+    }
+
+    // If all tabs are hidden, show user not found (for other users - shouldn't happen as backend returns 404)
+    if (allTabsHidden && !isOwnProfile) {
+      return (
+        <EmptyListMessage
+          listName="Profile"
+          description=""
+          showToolbarTip={false}
+        />
       );
     }
 
     return (
       <>
-        {renderProfileHeader()}
-        {renderToolbar()}
         <div className="profile-page__grid">{renderGridContent()}</div>
       </>
     );
@@ -523,30 +693,68 @@ const ProfilePage: React.FC = () => {
 
   return (
     <>
-      <IonContent className="profile-page">
-        <div className="profile-page__content">{renderContent()}</div>
-      </IonContent>
+      <div
+        className="page-layout"
+        style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+      >
+        {/* Toolbar directly below app header */}
+        {/* Show toolbar normally when profile is visible with tabs, or show edit-only toolbar for own hidden profile */}
+        {!loading &&
+          !error &&
+          profileInfo?.profileVisible &&
+          !allTabsHidden &&
+          renderToolbar()}
+        {!loading &&
+          isOwnProfile &&
+          (!profileInfo?.profileVisible || allTabsHidden) && (
+            <ProfileToolbar
+              isOwnProfile={true}
+              onEdit={() => setIsEditModalOpen(true)}
+            />
+          )}
 
-      <IonFooter>
-        <IonTabBar>
-          <IonTabButton
-            tab="themes"
-            selected={segment === 'themes'}
-            onClick={() => setSegment('themes')}
-          >
-            <IonIcon icon={colorPaletteOutline} />
-            <IonLabel>Themes ({themes.length})</IonLabel>
-          </IonTabButton>
-          <IonTabButton
-            tab="iconSets"
-            selected={segment === 'iconSets'}
-            onClick={() => setSegment('iconSets')}
-          >
-            <IonIcon icon={imagesOutline} />
-            <IonLabel>Icon Sets ({iconSets.length})</IonLabel>
-          </IonTabButton>
-        </IonTabBar>
-      </IonFooter>
+        <IonContent className="profile-page">
+          <div className="profile-page__content">{renderContent()}</div>
+        </IonContent>
+      </div>
+
+      {/* Only show footer when profile is visible and at least one tab is visible */}
+      {profileInfo?.profileVisible && !allTabsHidden && (
+        <IonFooter>
+          <IonTabBar>
+            {profileInfo?.visBudgets && (
+              <IonTabButton
+                tab="budgets"
+                selected={segment === 'budgets'}
+                onClick={() => setSegment('budgets')}
+              >
+                <IonIcon icon={walletOutline} />
+                <IonLabel>Budgets ({budgets.length})</IonLabel>
+              </IonTabButton>
+            )}
+            {profileInfo?.visThemes && (
+              <IonTabButton
+                tab="themes"
+                selected={segment === 'themes'}
+                onClick={() => setSegment('themes')}
+              >
+                <IonIcon icon={colorPaletteOutline} />
+                <IonLabel>Themes ({themes.length})</IonLabel>
+              </IonTabButton>
+            )}
+            {profileInfo?.visIconSets && (
+              <IonTabButton
+                tab="iconSets"
+                selected={segment === 'iconSets'}
+                onClick={() => setSegment('iconSets')}
+              >
+                <IonIcon icon={imagesOutline} />
+                <IonLabel>Icon Sets ({iconSets.length})</IonLabel>
+              </IonTabButton>
+            )}
+          </IonTabBar>
+        </IonFooter>
+      )}
 
       {/* Profile Edit Modal - only for own profile */}
       {isOwnProfile && currentUserProfile.profile && (
@@ -554,10 +762,9 @@ const ProfilePage: React.FC = () => {
           isOpen={isEditModalOpen}
           onClose={handleEditModalClose}
           profile={currentUserProfile.profile}
-          onSave={currentUserProfile.updateProfile}
+          onSave={handleProfileSave}
         />
       )}
-
     </>
   );
 };

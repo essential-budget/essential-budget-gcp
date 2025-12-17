@@ -1337,6 +1337,84 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Get public budgets published by a specific username
+   * Used for profile pages to show a creator's public budgets
+   */
+  async findPublicByUsername(
+    username: string,
+    viewerId: string,
+  ): Promise<Array<{
+    id: string;
+    nm: string;
+    cur: string;
+    ai?: boolean;
+    int?: boolean;
+    isPub: true;
+    thmId?: string;
+    icnSetId?: string;
+    upd: string;
+    ownerUsername: string;
+    madePublicAt: string | null;
+    isBookmarked?: boolean;
+    subCnt?: number;
+  }>> {
+    const budgets = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        currency: string;
+        is_ai_generated: boolean | null;
+        is_integrated_ai: boolean | null;
+        theme_id: string | null;
+        icon_set_id: string | null;
+        updated_at: Date;
+        made_public_at: Date | null;
+        owner_username: string;
+        is_bookmarked: boolean;
+        subscriber_count: number;
+      }>
+    >`
+      SELECT
+        b.id,
+        b.name,
+        b.currency,
+        b.is_ai_generated,
+        b.is_integrated_ai,
+        b.theme_id,
+        b.icon_set_id,
+        b.updated_at,
+        b.made_public_at,
+        u.username AS owner_username,
+        EXISTS(
+          SELECT 1 FROM public_budget_users pbu
+          WHERE pbu.budget_id = b.id AND pbu.user_id = ${viewerId}::uuid
+        ) AS is_bookmarked,
+        COALESCE((SELECT COUNT(*)::int FROM public_budget_users pbu WHERE pbu.budget_id = b.id), 0) AS subscriber_count
+      FROM budgets b
+      INNER JOIN users u ON u.id = b.made_public_by_user_id
+      WHERE b.is_public = true
+        AND LOWER(u.username) = LOWER(${username})
+      ORDER BY b.made_public_at DESC NULLS LAST
+    `;
+
+    return budgets.map((budget) => ({
+      id: budget.id,
+      nm: budget.name,
+      cur: budget.currency,
+      ...(budget.is_ai_generated && { ai: true }),
+      ...(budget.is_integrated_ai && { int: true }),
+      isPub: true as const,
+      ...(budget.theme_id && { thmId: budget.theme_id }),
+      ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
+      upd: budget.updated_at.toISOString(),
+      ownerUsername: budget.owner_username,
+      madePublicAt: budget.made_public_at?.toISOString() ?? null,
+      isBookmarked: budget.is_bookmarked,
+      subCnt: budget.subscriber_count,
+    }));
+  }
+
+  /**
    * Check if user has already added a public budget to their list
    */
   async hasAddedPublicBudget(

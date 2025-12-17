@@ -7,7 +7,7 @@
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createIconSetRepository, createThemeRepository, createUserRepository } from '../repositories';
+import { createBudgetRepository, createIconSetRepository, createThemeRepository, createUserRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
@@ -31,9 +31,10 @@ profilesApp.use('*', authMiddleware);
  * GET /api/profiles/:username - Get a creator's public profile
  *
  * Returns:
- * - Profile info (username)
- * - Icon sets the creator has contributed to (icons with their username)
- * - Themes the creator has published
+ * - Profile info (username, visibility flags)
+ * - Icon sets the creator has contributed to (if visIconSets)
+ * - Themes the creator has published (if visThemes)
+ * - Public budgets (if visBudgets)
  * - Stats (likes, copies, downloads)
  */
 profilesApp.get('/:username', async (c) => {
@@ -54,26 +55,48 @@ profilesApp.get('/:username', async (c) => {
     const userRepository = createUserRepository(options);
     const iconSetRepository = createIconSetRepository(options);
     const themeRepository = createThemeRepository(options);
+    const budgetRepository = createBudgetRepository(options);
 
     // Get the public profile info for this username
-    const profileInfo = await userRepository.getPublicProfile(username);
+    // Returns null if user not found or profile is hidden (for non-owners)
+    const profileInfo = await userRepository.getPublicProfile(username, pgUser.id);
 
     if (!profileInfo) {
       return c.json({ error: 'Profile not found' }, 404);
     }
 
-    // Get icon sets that this creator has contributed to (published with their icons)
-    const iconSets = await iconSetRepository.findPublishedByCreatorUsername(username, pgUser.id);
+    // Only fetch content for visible tabs (and only if profile is visible)
+    const iconSets = profileInfo.profileVisible && profileInfo.visIconSets
+      ? await iconSetRepository.findPublishedByCreatorUsername(username, pgUser.id)
+      : [];
 
-    // Get themes that this creator has published
-    const themes = await themeRepository.findPublishedByUsername(username, pgUser.id);
+    const themes = profileInfo.profileVisible && profileInfo.visThemes
+      ? await themeRepository.findPublishedByUsername(username, pgUser.id)
+      : [];
 
-    logger.info('Profile fetched', { username, iconSetCount: iconSets.length, themeCount: themes.length });
+    const budgets = profileInfo.profileVisible && profileInfo.visBudgets
+      ? await budgetRepository.findPublicByUsername(username, pgUser.id)
+      : [];
+
+    logger.info('Profile fetched', {
+      username,
+      iconSetCount: iconSets.length,
+      themeCount: themes.length,
+      budgetCount: budgets.length,
+      isOwnProfile: profileInfo.isOwnProfile,
+      profileVisible: profileInfo.profileVisible,
+    });
 
     return c.json({
       username: profileInfo.username,
+      profileVisible: profileInfo.profileVisible,
+      isOwnProfile: profileInfo.isOwnProfile,
+      visThemes: profileInfo.visThemes,
+      visIconSets: profileInfo.visIconSets,
+      visBudgets: profileInfo.visBudgets,
       iconSets,
       themes,
+      budgets,
     });
   } catch (error) {
     logger.error('Error fetching profile', error);

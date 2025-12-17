@@ -14,19 +14,14 @@ import {
   IonSelect,
   IonSelectOption,
   IonRange,
-  IonInput,
-  IonButton,
-  IonSpinner,
-  IonText,
 } from '@ionic/react';
 import {
   settings,
   mail,
   timeOutline,
   accessibility,
-  personOutline,
+  gridOutline,
 } from 'ionicons/icons';
-import { UsernameSchema } from '@my-eb-app/shared/schemas';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
@@ -55,23 +50,15 @@ export const UserSettingsPage: React.FC = () => {
     features: false,
   });
   const [timezone, setTimezone] = React.useState<string>('UTC');
+  const [rememberColumnWidths, setRememberColumnWidths] = React.useState(false);
   const [savingPreferences, setSavingPreferences] = React.useState(false);
   const [savingTimezone, setSavingTimezone] = React.useState(false);
+  const [savingColumnWidths, setSavingColumnWidths] = React.useState(false);
   const [showErrorToast, setShowErrorToast] = React.useState(false);
   const [showSuccessToast, setShowSuccessToast] = React.useState(false);
   const [showFontSizeToast, setShowFontSizeToast] = React.useState(false);
+  const [showColumnWidthsToast, setShowColumnWidthsToast] = React.useState(false);
 
-  // Username state
-  const [username, setUsername] = React.useState<string>('');
-  const [savedUsername, setSavedUsername] = React.useState<string | null>(null);
-  const [usernameError, setUsernameError] = React.useState<string | null>(null);
-  const [checkingUsername, setCheckingUsername] = React.useState(false);
-  const [savingUsername, setSavingUsername] = React.useState(false);
-  const [showUsernameSuccessToast, setShowUsernameSuccessToast] = React.useState(false);
-  const [validatedUsername, setValidatedUsername] = React.useState<string | null>(null);
-  const [pendingValidation, setPendingValidation] = React.useState(false);
-  const usernameCheckTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const currentUsernameRef = React.useRef<string>('');
   const fontSizeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -89,9 +76,6 @@ export const UserSettingsPage: React.FC = () => {
       if (fontSizeTimeoutRef.current) {
         clearTimeout(fontSizeTimeoutRef.current);
       }
-      if (usernameCheckTimeoutRef.current) {
-        clearTimeout(usernameCheckTimeoutRef.current);
-      }
     };
   }, []);
 
@@ -101,14 +85,6 @@ export const UserSettingsPage: React.FC = () => {
       if (user) {
         try {
           await userRepository.setUser(user);
-
-          // Load username
-          const currentUsername = await userRepository.getUsername();
-          if (currentUsername) {
-            setUsername(currentUsername);
-            setSavedUsername(currentUsername);
-            setValidatedUsername(currentUsername);
-          }
 
           // Load settings for timezone and email preferences
           const settings = await userRepository.loadSettings(user.uid);
@@ -141,6 +117,11 @@ export const UserSettingsPage: React.FC = () => {
               svcUpdates: settings.emlPref.svcUpdates || false,
               features: settings.emlPref.features || false,
             });
+          }
+
+          // Load remember column widths setting
+          if (settings?.rmbColW !== undefined) {
+            setRememberColumnWidths(settings.rmbColW);
           }
         } catch (error) {
           console.error('Failed to load user data:', error);
@@ -238,99 +219,30 @@ export const UserSettingsPage: React.FC = () => {
     }, 500); // 500ms debounce
   };
 
-  const handleUsernameChange = (newUsername: string) => {
-    setUsername(newUsername);
-    setUsernameError(null);
-    setValidatedUsername(null); // Invalidate immediately on any change
-    currentUsernameRef.current = newUsername; // Track current value in ref
-
-    // Clear any pending validation
-    if (usernameCheckTimeoutRef.current) {
-      clearTimeout(usernameCheckTimeoutRef.current);
-      usernameCheckTimeoutRef.current = null;
-    }
-
-    // Don't validate empty or if it's the same as saved
-    if (!newUsername || newUsername === savedUsername) {
-      setPendingValidation(false);
-      setCheckingUsername(false);
-      if (newUsername === savedUsername) {
-        setValidatedUsername(newUsername);
-      }
-      return;
-    }
-
-    // Validate format immediately
-    const formatValidation = UsernameSchema.safeParse(newUsername);
-    if (!formatValidation.success) {
-      setUsernameError(formatValidation.error.issues[0]?.message || 'Invalid username');
-      setPendingValidation(false);
-      setCheckingUsername(false);
-      return;
-    }
-
-    // Mark as pending validation and debounce the API check
-    setPendingValidation(true);
-    const usernameToCheck = newUsername;
-
-    usernameCheckTimeoutRef.current = setTimeout(async () => {
-      setPendingValidation(false);
-      setCheckingUsername(true);
-
-      try {
-        const result = await userRepository.checkUsernameAvailability(usernameToCheck);
-
-        // Ignore stale response if username changed during API call (use ref, not state)
-        if (currentUsernameRef.current !== usernameToCheck) {
-          return;
-        }
-
-        if (!result.available) {
-          setUsernameError(result.error || 'Username is already taken');
-        } else {
-          setUsernameError(null);
-          setValidatedUsername(usernameToCheck);
-        }
-      } catch (error) {
-        console.error('Failed to check username availability:', error);
-        setUsernameError('Failed to check availability');
-      } finally {
-        // Only clear checking state if this is still the current check
-        if (currentUsernameRef.current === usernameToCheck) {
-          setCheckingUsername(false);
-        }
-      }
-    }, 2000);
-  };
-
-  const handleSaveUsername = async () => {
-    // Only save if validation is complete and successful
-    if (!canSaveUsername) {
-      return;
-    }
-
+  const handleRememberColumnWidthsChange = async (value: boolean) => {
     try {
-      setSavingUsername(true);
-      const result = await userRepository.setUsername(username);
-      if (result.success) {
-        setSavedUsername(username);
-        setValidatedUsername(username);
-        setShowUsernameSuccessToast(true);
-      } else {
-        setUsernameError(result.error || 'Failed to save username');
-        setValidatedUsername(null);
+      setSavingColumnWidths(true);
+      setRememberColumnWidths(value);
+
+      // Note: We don't clear saved column states when turning OFF
+      // Column ORDER is always preserved, only widths are affected by this setting
+
+      if (user) {
+        await userRepository.setUser(user);
+        await userRepository.updateSettings({
+          rmbColW: value,
+        });
+        // Refresh global settings so DataGrid components pick up the change
+        await refreshSettings();
+        setShowColumnWidthsToast(true);
       }
     } catch (error) {
-      console.error('Failed to save username:', error);
+      console.error('Failed to save column width preference:', error);
       setShowErrorToast(true);
     } finally {
-      setSavingUsername(false);
+      setSavingColumnWidths(false);
     }
   };
-
-  const isUsernameChanged = username !== (savedUsername || '') && username.length > 0;
-  const isValidationComplete = validatedUsername === username && !usernameError;
-  const canSaveUsername = isUsernameChanged && isValidationComplete && !checkingUsername && !pendingValidation;
 
   return (
     <IonPage>
@@ -364,8 +276,8 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={personOutline} />
-                  <span>Public Profile</span>
+                  <IonIcon icon={gridOutline} />
+                  <span>Grid Settings</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
@@ -376,58 +288,16 @@ export const UserSettingsPage: React.FC = () => {
                   marginBottom: '16px',
                 }}
               >
-                Your username is used for attribution when you publish icon sets
-                or themes. It will be visible to other users.
+                Control how data grids behave throughout the app
               </p>
               <IonList lines="none">
-                <IonItem>
-                  <IonLabel position="stacked">Username</IonLabel>
-                  <IonInput
-                    value={username}
-                    placeholder="Enter a username (e.g., john-doe)"
-                    onIonInput={(e) =>
-                      handleUsernameChange(e.detail.value || '')
-                    }
-                    disabled={savingUsername}
-                    className={usernameError ? 'ion-invalid' : ''}
-                  />
-                </IonItem>
-                {usernameError && (
-                  <IonText color="danger" style={{ padding: '0 16px', fontSize: '12px' }}>
-                    {usernameError}
-                  </IonText>
-                )}
-                {(pendingValidation || checkingUsername) && (
-                  <div style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <IonSpinner name="dots" style={{ width: '16px', height: '16px' }} />
-                    <IonText color="medium" style={{ fontSize: '12px' }}>
-                      {checkingUsername ? 'Checking availability...' : 'Validating...'}
-                    </IonText>
-                  </div>
-                )}
-                {isValidationComplete && isUsernameChanged && (
-                  <IonText color="success" style={{ padding: '0 16px', fontSize: '12px' }}>
-                    Username is available
-                  </IonText>
-                )}
-                <div style={{ padding: '16px' }}>
-                  <IonButton
-                    expand="block"
-                    onClick={handleSaveUsername}
-                    disabled={!canSaveUsername || savingUsername}
-                  >
-                    {savingUsername ? (
-                      <>
-                        <IonSpinner name="dots" style={{ marginRight: '8px' }} />
-                        Saving...
-                      </>
-                    ) : savedUsername ? (
-                      'Update Username'
-                    ) : (
-                      'Save Username'
-                    )}
-                  </IonButton>
-                </div>
+                <CheckboxSelectorWithDescription
+                  label="Remember Column Widths"
+                  description="When enabled, column widths you set will be saved. When disabled, columns resize equally."
+                  checked={rememberColumnWidths}
+                  onToggle={handleRememberColumnWidthsChange}
+                  disabled={savingColumnWidths}
+                />
               </IonList>
             </IonCardContent>
           </IonCard>
@@ -674,11 +544,11 @@ export const UserSettingsPage: React.FC = () => {
         position="top"
       />
 
-      {/* Username Toast */}
+      {/* Column Widths Toast */}
       <IonToast
-        isOpen={showUsernameSuccessToast}
-        onDidDismiss={() => setShowUsernameSuccessToast(false)}
-        message="Username saved successfully"
+        isOpen={showColumnWidthsToast}
+        onDidDismiss={() => setShowColumnWidthsToast(false)}
+        message="Grid column behavior updated"
         duration={2000}
         color="success"
         position="top"
