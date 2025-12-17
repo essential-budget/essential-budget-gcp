@@ -868,9 +868,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shared_with_email: email,
       shared_with_user_id: sharedWithUserId,
       permission,
-      // Auto-accept if user exists in system (they can see and respond to notification)
-      // Pending only if user doesn't exist yet (email-only invite)
-      accepted_at: sharedWithUserId ? new Date() : null,
+      // Always require explicit acceptance via the notification panel
+      // Users must click Accept/Decline to respond to invitations
+      accepted_at: null,
     };
 
     const [share] = await this.sqlClient`
@@ -889,12 +889,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ON CONFLICT (budget_id, shared_with_email)
       DO UPDATE SET
         permission = EXCLUDED.permission,
-        shared_with_user_id = COALESCE(EXCLUDED.shared_with_user_id, budget_access.shared_with_user_id),
-        accepted_at = CASE
-          WHEN EXCLUDED.shared_with_user_id IS NOT NULL AND budget_access.shared_with_user_id IS NULL
-          THEN NOW()  -- Set accepted when user is linked for first time
-          ELSE COALESCE(budget_access.accepted_at, EXCLUDED.accepted_at)
-        END
+        shared_with_user_id = COALESCE(EXCLUDED.shared_with_user_id, budget_access.shared_with_user_id)
+        -- NOTE: accepted_at is NOT updated here - user must explicitly accept via notification panel
       RETURNING *
     `;
 

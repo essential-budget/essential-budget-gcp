@@ -99,33 +99,51 @@ function getNotificationTitle(notification: Notification): string {
 
 /**
  * Get description for notification
+ * Uses fallback values for any missing data to handle legacy notifications
  */
 function getNotificationDescription(notification: Notification): string {
   const data = notification.data as Record<string, unknown>;
+  const unknownBudget = 'a budget';
+  const unknownUser = 'someone';
 
   switch (notification.type) {
     case 'budget_invite': {
       const inviteData = data as BudgetInviteData;
-      return `${inviteData.inviterUsername} invited you to "${inviteData.budgetName}" with ${inviteData.permission} access`;
+      const inviter = inviteData.inviterUsername || unknownUser;
+      const budget = inviteData.budgetName || unknownBudget;
+      const perm = inviteData.permission || 'view';
+      return `${inviter} invited you to "${budget}" with ${perm} access`;
     }
     case 'budget_updated': {
-      return `"${data.budgetName}" was updated by ${data.editorUsername}`;
+      const budget = (data.budgetName as string) || unknownBudget;
+      const editor = (data.editorUsername as string) || unknownUser;
+      return `"${budget}" was updated by ${editor}`;
     }
     case 'access_changed': {
+      const budget = (data.budgetName as string) || unknownBudget;
       const oldPerm = data.oldPermission ? `${data.oldPermission} → ` : '';
-      return `Your access to "${data.budgetName}" changed: ${oldPerm}${data.newPermission}`;
+      const newPerm = (data.newPermission as string) || 'view';
+      return `Your access to "${budget}" changed: ${oldPerm}${newPerm}`;
     }
     case 'access_revoked': {
-      return `Your access to "${data.budgetName}" was removed by ${data.revokedByUsername}`;
+      const budget = (data.budgetName as string) || unknownBudget;
+      const revoker = (data.revokedByUsername as string) || unknownUser;
+      return `Your access to "${budget}" was removed by ${revoker}`;
     }
     case 'budget_deleted': {
-      return `"${data.budgetName}" was deleted by ${data.deletedByUsername}`;
+      const budget = (data.budgetName as string) || unknownBudget;
+      const deleter = (data.deletedByUsername as string) || unknownUser;
+      return `"${budget}" was deleted by ${deleter}`;
     }
     case 'theme_published': {
-      return `"${data.themeName}" by ${data.publisherUsername}`;
+      const theme = (data.themeName as string) || 'a theme';
+      const publisher = (data.publisherUsername as string) || unknownUser;
+      return `"${theme}" by ${publisher}`;
     }
     case 'icon_set_published': {
-      return `"${data.iconSetName}" by ${data.publisherUsername}`;
+      const iconSet = (data.iconSetName as string) || 'an icon set';
+      const publisher = (data.publisherUsername as string) || unknownUser;
+      return `"${iconSet}" by ${publisher}`;
     }
     case 'system': {
       return (data.message as string) || '';
@@ -230,6 +248,7 @@ const NotificationItem: React.FC<{
               <>
                 <IonButton
                   size="small"
+                  fill="outline"
                   color="success"
                   onClick={handleAccept}
                   title="Accept invitation"
@@ -239,6 +258,7 @@ const NotificationItem: React.FC<{
                 </IonButton>
                 <IonButton
                   size="small"
+                  fill="outline"
                   color="medium"
                   onClick={handleDecline}
                   title="Decline invitation"
@@ -248,10 +268,11 @@ const NotificationItem: React.FC<{
                 </IonButton>
                 <IonButton
                   size="small"
-                  color="danger"
                   fill="clear"
+                  color="medium"
                   onClick={handleBlock}
                   title="Decline and block this user from sending future invites"
+                  className="block-user-button"
                 >
                   <IonIcon slot="icon-only" icon={banOutline} />
                 </IonButton>

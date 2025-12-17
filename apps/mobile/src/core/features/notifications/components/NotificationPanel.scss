@@ -160,6 +160,21 @@
         --padding-end: 12px;
         margin: 0;
         font-size: 0.85rem;
+        text-transform: uppercase;
+        font-weight: 500;
+      }
+
+      // Block user button - subtle and less prominent
+      .block-user-button {
+        --padding-start: 8px;
+        --padding-end: 8px;
+        opacity: 0.6;
+        transition: opacity 0.2s ease;
+
+        &:hover {
+          opacity: 1;
+          --color: var(--ion-color-danger);
+        }
       }
 
       ion-spinner {
