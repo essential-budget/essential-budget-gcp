@@ -916,12 +916,15 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
           fontWeight: '600',
           color: 'var(--ion-text-color)',
-          paddingLeft: '4px',
-          marginBottom: '8px',
+          padding: '0 16px 8px 16px', // Match TreeLegend's internal padding (12px) + item padding (4px)
           flexShrink: 0,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
         }}
       >
-        Total Unpaid: {NumberUtils.getFormatter(currency).format(chartData.reduce((sum, item) => sum + item.amount, 0))}
+        <span>Total Unpaid</span>
+        <span>{NumberUtils.getFormatter(currency).format(chartData.reduce((sum, item) => sum + item.amount, 0))}</span>
       </div>
       <TreeLegend
         items={legendItems}

@@ -484,7 +484,8 @@ const CategoryBreakdown3LevelChart: React.FC<
         <D3SunburstChart
           data={sunburstData}
           formatValue={(value) => formatCurrency(value)}
-          legendTitle={`Total Expenses: ${formatCurrency(summaryStats.totalExpensesInMinorUnits)}`}
+          legendTitle="Total Expenses"
+          legendValue={formatCurrency(summaryStats.totalExpensesInMinorUnits)}
           chartStyle={isMobile ? undefined : { paddingRight: '16px' }}
         />
       )}

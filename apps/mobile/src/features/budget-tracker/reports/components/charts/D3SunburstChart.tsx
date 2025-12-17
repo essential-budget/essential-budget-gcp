@@ -26,6 +26,8 @@ interface D3SunburstChartProps {
   formatValue?: (value: number) => string;
   showLegend?: boolean;
   legendTitle?: string;
+  /** Optional value to display on the right side of the legend title (uses space-between layout) */
+  legendValue?: string;
   isLoading?: boolean;
   loadingMessage?: string;
   isEmpty?: boolean;
@@ -53,6 +55,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   formatValue = (v) => v.toString(),
   showLegend = true,
   legendTitle,
+  legendValue,
   isLoading = false,
   loadingMessage,
   isEmpty = false,
@@ -350,12 +353,21 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
             fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
             fontWeight: '600',
             color: 'var(--ion-text-color)',
-            paddingLeft: '4px',
-            marginBottom: '8px',
+            padding: '0 16px 8px 16px', // Match TreeLegend's internal padding
             flexShrink: 0,
+            display: legendValue ? 'flex' : undefined,
+            justifyContent: legendValue ? 'space-between' : undefined,
+            alignItems: legendValue ? 'center' : undefined,
           }}
         >
-          {legendTitle}
+          {legendValue ? (
+            <>
+              <span>{legendTitle}</span>
+              <span>{legendValue}</span>
+            </>
+          ) : (
+            legendTitle
+          )}
         </div>
       )}
       <TreeLegend

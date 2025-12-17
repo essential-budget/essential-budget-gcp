@@ -624,6 +624,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {/* Sidebar: Legend - always render on desktop, hide with width */}
           {!isMobile && legendDimensionsLoaded && (
             <div
+              className="legend"
               style={{
                 position: 'absolute',
                 right: -legendOffsetX - 24, // align with splitter, slides off-screen when closing
@@ -638,7 +639,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                   'var(--eb-theme-surface, var(--ion-background-color))',
                 paddingTop: '16px', // Small top padding for content
                 paddingLeft: '8px',
-                paddingRight: '16px',
+                paddingRight: '30px',
                 zIndex: 10,
                 pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
               }}

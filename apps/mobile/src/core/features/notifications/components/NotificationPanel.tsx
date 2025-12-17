@@ -31,11 +31,9 @@ import {
   colorPaletteOutline,
   brushOutline,
   megaphoneOutline,
-  checkmarkCircleOutline,
-  closeCircleOutline,
-  banOutline,
   checkmarkDoneOutline,
   timeOutline,
+  banOutline,
 } from 'ionicons/icons';
 import { useState, useRef } from 'react';
 import { useNotifications } from '../contexts/NotificationContext';
@@ -192,11 +190,10 @@ const NotificationItem: React.FC<{
     }
   };
 
-  const handleBlock = async () => {
+  const handleDeclineAndBlock = async () => {
     if (!data.inviteId) return;
     setIsLoading(true);
     try {
-      // Decline and block the user from sending future invites
       await onRespond(notification.id, data.inviteId, 'decline', true);
     } finally {
       setIsLoading(false);
@@ -241,41 +238,39 @@ const NotificationItem: React.FC<{
 
         {/* Budget invite actions */}
         {isBudgetInvite && !isActioned && (
-          <div className="notification-actions">
+          <div className="invite-actions">
             {isLoading ? (
-              <IonSpinner name="dots" />
+              <div className="invite-actions-loading">
+                <IonSpinner name="dots" />
+              </div>
             ) : (
               <>
-                <IonButton
-                  size="small"
-                  fill="outline"
-                  color="success"
-                  onClick={handleAccept}
-                  title="Accept invitation"
+                <div className="invite-actions-primary">
+                  <IonButton
+                    size="small"
+                    fill="solid"
+                    color="success"
+                    onClick={handleAccept}
+                  >
+                    Accept
+                  </IonButton>
+                  <IonButton
+                    size="small"
+                    fill="outline"
+                    color="medium"
+                    onClick={handleDecline}
+                  >
+                    Decline
+                  </IonButton>
+                </div>
+                <button
+                  className="invite-actions-block"
+                  onClick={handleDeclineAndBlock}
+                  type="button"
                 >
-                  <IonIcon slot="start" icon={checkmarkCircleOutline} />
-                  Accept
-                </IonButton>
-                <IonButton
-                  size="small"
-                  fill="outline"
-                  color="medium"
-                  onClick={handleDecline}
-                  title="Decline invitation"
-                >
-                  <IonIcon slot="start" icon={closeCircleOutline} />
-                  Decline
-                </IonButton>
-                <IonButton
-                  size="small"
-                  fill="clear"
-                  color="medium"
-                  onClick={handleBlock}
-                  title="Decline and block this user from sending future invites"
-                  className="block-user-button"
-                >
-                  <IonIcon slot="icon-only" icon={banOutline} />
-                </IonButton>
+                  <IonIcon icon={banOutline} />
+                  <span>Decline &amp; block user</span>
+                </button>
               </>
             )}
           </div>

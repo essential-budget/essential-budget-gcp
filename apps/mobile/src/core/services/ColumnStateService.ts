@@ -171,24 +171,12 @@ export class ColumnStateService {
       });
 
       // Apply the saved state without hide flags
+      // Flex columns will automatically expand to fill remaining space
+      // because we restore them with flex: 1 (not a fixed width)
       gridApi.applyColumnState({
         state: stateWithoutHide,
         applyOrder: true,
       });
-
-      // If there are flex columns, trigger a resize to ensure they fill available space
-      if (flexCols.size > 0) {
-        // Use setTimeout to ensure grid is fully rendered before sizing
-        setTimeout(() => {
-          try {
-            if (!gridApi.isDestroyed()) {
-              gridApi.sizeColumnsToFit();
-            }
-          } catch (error) {
-            console.debug(`[ColumnStateService] Error sizing columns after restore:`, error);
-          }
-        }, 0);
-      }
 
       return true; // State was restored
     } catch (error) {

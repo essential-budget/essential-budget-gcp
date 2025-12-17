@@ -2056,21 +2056,26 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
           fontWeight: '600',
           color: 'var(--ion-text-color)',
-          paddingLeft: '4px',
-          marginBottom: '8px',
+          padding: '0 16px 8px 16px', // Match TreeLegend's internal padding
           flexShrink: 0,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
         }}
       >
         {chartData.length > 0 && finalBalances && (
           <>
-            Total: {NumberUtils.formatCurrency(
-              // Starting visible total
-              visibleAccounts.reduce((sum, acc) => {
-                const val = chartData[0][acc.nm] as number;
-                return sum + (typeof val === 'number' ? val : 0);
-              }, 0),
-              currency
-            )} → {NumberUtils.formatCurrency(visibleTotal, currency)}
+            <span>Total</span>
+            <span>
+              {NumberUtils.formatCurrency(
+                // Starting visible total
+                visibleAccounts.reduce((sum, acc) => {
+                  const val = chartData[0][acc.nm] as number;
+                  return sum + (typeof val === 'number' ? val : 0);
+                }, 0),
+                currency
+              )} → {NumberUtils.formatCurrency(visibleTotal, currency)}
+            </span>
           </>
         )}
       </div>

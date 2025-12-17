@@ -42,7 +42,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
 
   // Extract position badge from name like "Food (1)" -> ["Food", "1"]
   const match = item.name ? item.name.match(/^(.+?)\s*\((\d+)\)$/) : null;
-  const displayName = match ? match[1].trim() : (item.name || '');
+  const displayName = match ? match[1].trim() : item.name || '';
   const positionBadge = match ? match[2] : null;
 
   return (
@@ -54,7 +54,9 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
           padding: '6px 4px',
           borderRadius: '4px',
           transition: 'background-color 0.2s',
-          backgroundColor: isHovered ? 'var(--ion-color-primary-tint, rgba(128, 128, 128, 0.2))' : 'transparent',
+          backgroundColor: isHovered
+            ? 'var(--ion-color-primary-tint, rgba(128, 128, 128, 0.2))'
+            : 'transparent',
         }}
         onMouseEnter={() => {
           onHover(item);
@@ -203,7 +205,7 @@ const TreeLegend: React.FC<TreeLegendProps> = ({
   return (
     <div
       style={{
-        padding: '12px',
+        padding: '12px 14px 12px 12px', // Extra right padding for values
         backgroundColor: 'transparent',
         borderRadius: '8px',
       }}

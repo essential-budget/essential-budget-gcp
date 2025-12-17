@@ -1505,9 +1505,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         style={{
           fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
           fontWeight: '600',
-          color: summaryStats.netFlow >= 0 ? chartColors.income : chartColors.expense,
-          paddingLeft: '4px',
-          marginBottom: '8px',
+          color: 'var(--ion-text-color)',
+          padding: '0 16px 8px 16px', // Match TreeLegend's internal padding (12px) + item padding (4px)
           flexShrink: 0,
           display: 'flex',
           justifyContent: 'space-between',
@@ -1515,7 +1514,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         }}
       >
         <span>Net Flow</span>
-        <span>{NumberUtils.getFormatter(currency).format(summaryStats.netFlow)}</span>
+        <span style={{ color: summaryStats.netFlow >= 0 ? chartColors.income : chartColors.expense }}>
+          {NumberUtils.getFormatter(currency).format(summaryStats.netFlow)}
+        </span>
       </div>
 
       <TreeLegend

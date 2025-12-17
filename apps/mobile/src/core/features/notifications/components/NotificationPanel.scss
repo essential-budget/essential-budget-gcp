@@ -148,38 +148,61 @@
       line-height: 1.4;
     }
 
-    .notification-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    .invite-actions {
       margin-top: 12px;
-      flex-wrap: wrap;
 
-      ion-button {
-        --padding-start: 12px;
-        --padding-end: 12px;
-        margin: 0;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        font-weight: 500;
-      }
+      .invite-actions-loading {
+        display: flex;
+        align-items: center;
+        height: 32px;
 
-      // Block user button - subtle and less prominent
-      .block-user-button {
-        --padding-start: 8px;
-        --padding-end: 8px;
-        opacity: 0.6;
-        transition: opacity 0.2s ease;
-
-        &:hover {
-          opacity: 1;
-          --color: var(--ion-color-danger);
+        ion-spinner {
+          width: 24px;
+          height: 24px;
         }
       }
 
-      ion-spinner {
-        width: 24px;
-        height: 24px;
+      .invite-actions-primary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        ion-button {
+          --padding-start: 20px;
+          --padding-end: 20px;
+          --border-radius: 6px;
+          margin: 0;
+          font-size: 0.8rem;
+          font-weight: 600;
+          letter-spacing: 0.3px;
+          height: 32px;
+        }
+      }
+
+      .invite-actions-block {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 10px;
+        padding: 0;
+        background: none;
+        border: none;
+        font-size: 0.75rem;
+        color: var(--ion-color-medium);
+        cursor: pointer;
+        transition: color 0.15s ease;
+
+        ion-icon {
+          font-size: 14px;
+        }
+
+        &:hover {
+          color: var(--ion-color-danger);
+        }
+
+        &:active {
+          opacity: 0.7;
+        }
       }
     }
 
