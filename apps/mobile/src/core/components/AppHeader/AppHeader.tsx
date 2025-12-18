@@ -61,6 +61,11 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     setLocalSearchValue(searchQuery);
   }, [searchQuery]);
 
+  // Reset search bar visibility when navigating between pages
+  useEffect(() => {
+    setShowSearch(false);
+  }, [onSearch]);
+
   // Debounced search handler (500ms)
   const handleSearchInput = useCallback(
     (value: string) => {

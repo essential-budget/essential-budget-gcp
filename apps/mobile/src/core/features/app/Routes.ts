@@ -27,6 +27,9 @@ export const ROUTES = {
   ICON_SET_DETAIL: '/icon-sets/:iconSetId',
   // Public Profiles
   PROFILE: '/profiles/:username',
+  PROFILE_BUDGETS: '/profiles/:username/budgets',
+  PROFILE_THEMES: '/profiles/:username/themes',
+  PROFILE_ICON_SETS: '/profiles/:username/icon-sets',
   // Receipt Scanner (ON HOLD)
   // RECEIPT_SCANNER: '/receipt-scanner',
   // RECEIPT_DETAILS: '/receipt/:id',

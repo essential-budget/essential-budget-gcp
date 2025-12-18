@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, ReactNode, useRef } from 'react';
 import { IonContent, IonText, IonIcon } from '@ionic/react';
-import { useParams, useHistory } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import { barChart, analytics } from 'ionicons/icons';
 import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -34,14 +35,20 @@ interface RouteParams {
   chartName?: string;
 }
 
+const DEFAULT_CHART = 'account-balance';
+
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService, isMobile } = useApp();
   const { budgetId, chartName } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
-  const history = useHistory();
-  const [selectedChart, setSelectedChart] = useState<string>(
-    chartName || 'account-balance',
-  );
+  const { navigate, replace } = useNavigation();
+
+  // URL is the source of truth for selected chart
+  const selectedChart = chartName || DEFAULT_CHART;
+
+  // Track if we've done URL normalization (entering via /reports without chartName)
+  const hasNormalizedUrl = useRef(!!chartName);
+
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
@@ -61,23 +68,30 @@ const ChartsPage: React.FC = () => {
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
   const scaledFontSizes = getScaledChartFonts();
 
-  // Update URL when chart changes
+  // URL normalization: if entering via /reports without chartName, replace with default chart
+  // This only runs once on mount - not a bidirectional sync
   useEffect(() => {
-    if (budgetId && selectedChart) {
-      const newRoute = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+    if (!hasNormalizedUrl.current && budgetId) {
+      hasNormalizedUrl.current = true;
+      const normalizedRoute = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
         ':budgetId',
         budgetId,
-      ).replace(':chartName', selectedChart);
-      history.replace(newRoute);
+      ).replace(':chartName', DEFAULT_CHART);
+      replace(normalizedRoute);
     }
-  }, [selectedChart, budgetId, history]);
+  }, [budgetId, replace]);
 
-  // Update selected chart when URL changes (e.g., on refresh)
-  useEffect(() => {
-    if (chartName && chartName !== selectedChart) {
-      setSelectedChart(chartName);
-    }
-  }, [chartName]);
+  // Handle chart selection - navigates directly from click, no useEffect sync
+  const handleChartSelect = useCallback(
+    (chartId: string) => {
+      const route = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+        ':budgetId',
+        budgetId,
+      ).replace(':chartName', chartId);
+      navigate(route);
+    },
+    [budgetId, navigate],
+  );
 
   // Load saved chart period type on mount
   useEffect(() => {
@@ -270,6 +284,7 @@ const ChartsPage: React.FC = () => {
           <D3CashFlowChart
             itemEvents={filteredEvents}
             categories={categories}
+            accounts={accounts}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
@@ -287,6 +302,7 @@ const ChartsPage: React.FC = () => {
           <D3CashFlowChart
             itemEvents={filteredEvents}
             categories={categories}
+            accounts={accounts}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
@@ -382,7 +398,7 @@ const ChartsPage: React.FC = () => {
         <div className="page-layout">
           <ChartToolbar
             selectedChart={selectedChart}
-            onChartSelect={setSelectedChart}
+            onChartSelect={handleChartSelect}
             selectedPeriod={selectedPeriod}
             onPeriodChange={handlePeriodChange}
             dateRangeText={dateRangeText}

@@ -69,6 +69,7 @@ export const UserSettingsPage: React.FC = () => {
   const [showColumnWidthsToast, setShowColumnWidthsToast] = React.useState(false);
   const [blockedUsers, setBlockedUsers] = React.useState<BlockedUser[]>([]);
   const [loadingBlocked, setLoadingBlocked] = React.useState(false);
+  const [settingsLoaded, setSettingsLoaded] = React.useState(false);
   const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(null);
   const [showUnblockToast, setShowUnblockToast] = React.useState(false);
 
@@ -136,8 +137,11 @@ export const UserSettingsPage: React.FC = () => {
           if (settings?.rmbColW !== undefined) {
             setRememberColumnWidths(settings.rmbColW);
           }
+
+          setSettingsLoaded(true);
         } catch (error) {
           console.error('Failed to load user data:', error);
+          setSettingsLoaded(true);
         }
       }
     };
@@ -314,22 +318,30 @@ export const UserSettingsPage: React.FC = () => {
               <IonCardTitle>
                 <div className="section-header">
                   <IonIcon icon={settings} />
-                  <span>App Settings</span>
+                  <span>Theme Variant</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
+              <p
+                style={{
+                  color: 'var(--ion-color-medium)',
+                  marginBottom: '16px',
+                }}
+              >
+                Each theme has a light and dark variant. Themes can be applied per budget when creating or editing a budget.
+              </p>
               <IonList lines="none">
                 <IonItem lines="none">
                   <IonLabel>
-                    <h3>Dark Mode</h3>
-                    <IonNote color="medium">Switch between light and dark themes</IonNote>
+                    <h3>{isDark ? 'Dark Mode' : 'Light Mode'}</h3>
+                    <IonNote color="medium">Switch between light and dark variants</IonNote>
                   </IonLabel>
                   <IonToggle
                     slot="end"
                     checked={isDark}
                     onIonChange={() => toggleTheme()}
-                    aria-label="Dark Mode"
+                    aria-label={isDark ? 'Dark Mode' : 'Light Mode'}
                   />
                 </IonItem>
               </IonList>
@@ -361,6 +373,7 @@ export const UserSettingsPage: React.FC = () => {
                     <IonNote color="medium">When enabled, column widths you set will be saved. When disabled, columns resize equally.</IonNote>
                   </IonLabel>
                   <IonToggle
+                    key={settingsLoaded ? 'loaded' : 'loading'}
                     slot="end"
                     checked={rememberColumnWidths}
                     onIonChange={(e) => handleRememberColumnWidthsChange(e.detail.checked)}

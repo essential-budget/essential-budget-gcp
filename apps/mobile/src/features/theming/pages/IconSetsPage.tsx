@@ -21,7 +21,7 @@ import {
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
-import { useHistory } from 'react-router';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -56,15 +56,15 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   initialSegment = 'my',
 }) => {
   const { setConfig } = useAppHeaderConfig();
-  const history = useHistory();
+  const { navigate, location } = useNavigation();
   const iconSetApi = IconSetApiService.getInstance();
   const [presentAlert] = useIonAlert();
   const { present: presentToast } = useAppToast();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
-  // State - use initialSegment from route
-  const [segment, setSegment] = useState<IconSetSegment>(initialSegment);
+  // Derive segment from URL for proper history support (Ionic caches pages)
+  const segment: IconSetSegment = location.pathname.includes('/community') ? 'community' : 'my';
   const [username, setUsername] = useState<string | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -229,19 +229,16 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       searchFields: [{ field: 'nm' }, { field: 'desc' }],
     });
 
-  // Handle segment change - update both state and URL
+  // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback(
     (newSegment: IconSetSegment) => {
-      setSegment(newSegment);
-      setLoading(true);
-      // Update URL to reflect the new segment
       const newPath =
         newSegment === 'community'
           ? ROUTES.ICON_SETS_COMMUNITY
           : ROUTES.ICON_SETS;
-      history.replace(newPath);
+      navigate(newPath);
     },
-    [history],
+    [navigate],
   );
 
   // Configure AppHeader with search and selected icon set name
@@ -274,9 +271,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Navigate to icon set detail page
   const handleOpenIconSet = useCallback(
     (iconSet: IconSetListItem) => {
-      history.push(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', iconSet.id));
+      navigate(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', iconSet.id));
     },
-    [history],
+    [navigate],
   );
 
   // Handlers
@@ -320,7 +317,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             icnStyle: data.icnStyle,
             lineThk: data.lineThk,
           });
-          history.push(
+          navigate(
             ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id),
           );
         } catch (error) {
@@ -387,7 +384,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       iconSets,
       selectedIconSet,
       iconSetApi,
-      history,
+      navigate,
       presentToast,
     ],
   );

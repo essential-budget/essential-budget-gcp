@@ -161,14 +161,30 @@ function buildSankeyData(
     return accountDataMap.get(accountId)!;
   };
 
+  // Get hidden accounts from displayLevels
+  const hiddenAccountIds = new Set(displayLevels.hiddenAccounts || []);
+
+  // Check if an account's data should be filtered out
+  const isAccountHidden = (accountId: string): boolean => {
+    return hiddenAccountIds.has(accountId);
+  };
+
   // Categorize all events by account and type
   allIncomeEvents.forEach((event) => {
+    // Skip events from hidden accounts
+    const accountId = event.item?.account?.id || 'unknown';
+    if (isAccountHidden(accountId)) return;
+
     const accountData = getAccountData(event);
     accountData.incomeEvents.push(event);
     accountData.totalIncome += event.amt || 0;
   });
 
   allExpenseEvents.forEach((event) => {
+    // Skip events from hidden accounts
+    const accountId = event.item?.account?.id || 'unknown';
+    if (isAccountHidden(accountId)) return;
+
     const category = categoryMap.get(event.item?.category?.id || '');
 
     if (category?.typ === 'T') {
@@ -177,15 +193,15 @@ function buildSankeyData(
       accountData.transferOutEvents.push(event);
       accountData.totalTransferOut += event.amt || 0;
 
-      // Track destination account for transfer-in
+      // Track destination account for transfer-in (only if destination is not hidden)
       const destAccountId = event.item?.xfr;
-      if (destAccountId) {
+      if (destAccountId && !isAccountHidden(destAccountId)) {
         // Create a synthetic event for the destination account
         const destAccount = accountDataMap.get(destAccountId);
         if (destAccount) {
           destAccount.transferInEvents.push(event);
           destAccount.totalTransferIn += event.amt || 0;
-        } else if (destAccountId) {
+        } else {
           // Destination account not yet in map - create it
           const destAccountName = `Account ${destAccountId}`;
           accountDataMap.set(destAccountId, {
@@ -645,6 +661,7 @@ interface DisplayLevels {
   expenseCategories: boolean;
   expenseSubcategories: boolean;
   expenseItems: boolean;
+  hiddenAccounts?: string[];
 }
 
 interface RenderSankeyChartOptions {

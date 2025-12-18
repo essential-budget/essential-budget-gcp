@@ -510,6 +510,51 @@ const AppContent: React.FC = () => {
           />
           <PrivateRoute
             exact
+            path={ROUTES.PROFILE_BUDGETS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ProfilePage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.PROFILE_THEMES}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ProfilePage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.PROFILE_ICON_SETS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <ProfilePage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
             path={ROUTES.PROFILE}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>

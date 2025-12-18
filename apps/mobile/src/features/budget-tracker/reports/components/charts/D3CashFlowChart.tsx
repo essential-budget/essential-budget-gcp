@@ -35,6 +35,7 @@ import {
   ItemEvent,
   Category,
   GridItemEvent,
+  Account,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -57,6 +58,7 @@ import { IonItem, IonList, IonListHeader } from '@ionic/react';
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
   categories: Category[];
+  accounts: Account[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
   selectedPeriod?: PeriodType;
@@ -83,6 +85,7 @@ interface ChartDataPoint {
 const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   itemEvents: gridItemEvents,
   categories,
+  accounts,
   currency,
   budgetTrackerService,
   selectedPeriod = 'monthly',
@@ -127,6 +130,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     expenseSubcategories: true,
     expenseItems: true,
   });
+  const [hiddenAccounts, setHiddenAccounts] = useState<string[]>([]);
   const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
   const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
   const [tooltipData, setTooltipData] = useState<{
@@ -148,6 +152,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         if (saved.showAmountsInDiagram !== undefined) {
           setShowAmountsInDiagram(saved.showAmountsInDiagram);
         }
+        if (saved.hiddenAccounts) {
+          setHiddenAccounts(saved.hiddenAccounts);
+        }
       }
       setIsSettingsLoaded(true);
     };
@@ -160,8 +167,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     StorageUtils.saveSankeySettings({
       displayLevels,
       showAmountsInDiagram,
+      hiddenAccounts,
     });
-  }, [displayLevels, showAmountsInDiagram, isSettingsLoaded]);
+  }, [displayLevels, showAmountsInDiagram, hiddenAccounts, isSettingsLoaded]);
 
   useEffect(() => {
     if (scrollContainerNode) {
@@ -510,7 +518,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         height: dimensions.height,
         fontSize: scaledFontSizes.xAxisTick,
         showAmounts: showAmountsInDiagram,
-        displayLevels,
+        displayLevels: { ...displayLevels, hiddenAccounts },
         hoveredEventId: hoveredLegendItem?.id || null,
         palette,
       });
@@ -955,6 +963,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     yAxisWidth,
     categories,
     displayLevels,
+    hiddenAccounts,
     showAmountsInDiagram,
     chartColors,
   ]);
@@ -1406,12 +1415,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     const formatLevelName = (level: string) => {
       const nameMap: Record<string, string> = {
-        incomeCategories: 'Categories',
-        incomeSubcategories: 'Subcategories',
-        incomeItems: 'Items',
-        expenseCategories: 'Categories',
-        expenseSubcategories: 'Subcategories',
-        expenseItems: 'Items',
+        incomeCategories: 'Show categories',
+        incomeSubcategories: 'Show subcategories',
+        incomeItems: 'Show items',
+        expenseCategories: 'Show categories',
+        expenseSubcategories: 'Show subcategories',
+        expenseItems: 'Show items',
       };
       return nameMap[level] || level;
     };
@@ -1429,67 +1438,93 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           <IonListHeader style={{ fontSize: '18px', fontWeight: 600 }}>
             General
           </IonListHeader>
-          <IonItem style={nestedItemStyle}>
+          <IonItem
+            button
+            style={nestedItemStyle}
+            onClick={() => setShowAmountsInDiagram((prev) => !prev)}
+          >
             <IonLabel style={{ fontSize: '14px' }}>Show amounts</IonLabel>
-            <IonToggle
-              slot="end"
-              checked={showAmountsInDiagram}
-              onIonChange={(e) => setShowAmountsInDiagram(e.detail.checked)}
-            />
+            <IonToggle slot="end" checked={showAmountsInDiagram} />
           </IonItem>
+
+          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+            Accounts
+          </IonListHeader>
+          <IonItem
+            button
+            style={nestedItemStyle}
+            onClick={() =>
+              setDisplayLevels((prev) => ({ ...prev, accounts: !prev.accounts }))
+            }
+          >
+            <IonLabel style={{ fontSize: '14px' }}>Show account level</IonLabel>
+            <IonToggle slot="end" checked={displayLevels.accounts} />
+          </IonItem>
+          {accounts.length > 1 && (
+            <>
+              <IonItem style={nestedItemStyle} lines="none">
+                <IonLabel style={{ fontSize: '13px', fontWeight: 500, color: 'var(--ion-color-medium)' }}>
+                  Data Filters
+                </IonLabel>
+              </IonItem>
+              {accounts
+                .filter((account) => account.id)
+                .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+                .map((account) => {
+                  const accountId = account.id!;
+                  const isVisible = !hiddenAccounts.includes(accountId);
+                  return (
+                    <IonItem
+                      key={accountId}
+                      button
+                      style={{ paddingLeft: '40px' }}
+                      onClick={() => {
+                        if (isVisible) {
+                          setHiddenAccounts((prev) => [...prev, accountId]);
+                        } else {
+                          setHiddenAccounts((prev) => prev.filter((id) => id !== accountId));
+                        }
+                      }}
+                    >
+                      <IonLabel style={{ fontSize: '14px' }}>{account.nm}</IonLabel>
+                      <IonToggle slot="end" checked={isVisible} />
+                    </IonItem>
+                  );
+                })}
+            </>
+          )}
 
           <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
             Income
           </IonListHeader>
           {incomeLevels.map((level) => (
-            <IonItem key={level} style={nestedItemStyle}>
+            <IonItem
+              key={level}
+              button
+              style={nestedItemStyle}
+              onClick={() =>
+                setDisplayLevels((prev) => ({ ...prev, [level]: !prev[level] }))
+              }
+            >
               <IonLabel style={{ fontSize: '14px' }}>{formatLevelName(level)}</IonLabel>
-              <IonToggle
-                slot="end"
-                checked={displayLevels[level]}
-                onIonChange={(e) =>
-                  setDisplayLevels((prev) => ({
-                    ...prev,
-                    [level]: e.detail.checked,
-                  }))
-                }
-              />
+              <IonToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
-
-          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
-            Accounts
-          </IonListHeader>
-          <IonItem style={nestedItemStyle}>
-            <IonLabel style={{ fontSize: '14px' }}>Show accounts</IonLabel>
-            <IonToggle
-              slot="end"
-              checked={displayLevels.accounts}
-              onIonChange={(e) =>
-                setDisplayLevels((prev) => ({
-                  ...prev,
-                  accounts: e.detail.checked,
-                }))
-              }
-            />
-          </IonItem>
 
           <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
             Expenses
           </IonListHeader>
           {expenseLevels.map((level) => (
-            <IonItem key={level} style={nestedItemStyle}>
+            <IonItem
+              key={level}
+              button
+              style={nestedItemStyle}
+              onClick={() =>
+                setDisplayLevels((prev) => ({ ...prev, [level]: !prev[level] }))
+              }
+            >
               <IonLabel style={{ fontSize: '14px' }}>{formatLevelName(level)}</IonLabel>
-              <IonToggle
-                slot="end"
-                checked={displayLevels[level]}
-                onIonChange={(e) =>
-                  setDisplayLevels((prev) => ({
-                    ...prev,
-                    [level]: e.detail.checked,
-                  }))
-                }
-              />
+              <IonToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
         </IonList>

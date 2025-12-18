@@ -18,7 +18,7 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonCheckbox,
+  IonToggle,
   IonListHeader,
 } from '@ionic/react';
 import { settingsOutline } from 'ionicons/icons';
@@ -1732,7 +1732,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           {/* Main chart SVG */}
           <svg
             ref={svgCallbackRef}
-            width={layoutDimensions.width - yAxisWidth}
+            width={Math.max(0, layoutDimensions.width - yAxisWidth)}
             height={layoutDimensions.height}
             style={{
               display: 'block',
@@ -2116,11 +2116,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             button
             onClick={() => toggleAccountVisibility(account.id)}
           >
-            <IonCheckbox
-              slot="start"
+            <IonLabel>{account.nm}</IonLabel>
+            <IonToggle
+              slot="end"
               checked={!hiddenAccountIds.includes(account.id)}
             />
-            <IonLabel>{account.nm}</IonLabel>
           </IonItem>
         ))}
       </IonList>

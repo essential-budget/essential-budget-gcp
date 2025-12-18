@@ -53,8 +53,20 @@ export class ColumnStateService {
     // Debounce the save operation
     const timeoutId = setTimeout(async () => {
       try {
+        // Check if grid is still valid (may have been destroyed during debounce)
+        if (gridApi.isDestroyed()) {
+          this.pendingSaves.delete(gridId);
+          return;
+        }
+
         // Get the current visible column state
         const visibleState = gridApi.getColumnState();
+
+        // Guard against undefined return (can happen during grid teardown)
+        if (!visibleState) {
+          this.pendingSaves.delete(gridId);
+          return;
+        }
 
         // Check if we should remember column widths for this grid
         const shouldRememberWidths = this.rememberColumnWidths.get(gridId) ?? false;

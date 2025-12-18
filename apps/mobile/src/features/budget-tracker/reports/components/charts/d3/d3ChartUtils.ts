@@ -31,8 +31,8 @@ export function calculateDimensions(
     marginRight: margins.right,
     marginBottom: margins.bottom,
     marginLeft: margins.left,
-    innerWidth: width - margins.left - margins.right,
-    innerHeight: height - margins.top - margins.bottom,
+    innerWidth: Math.max(0, width - margins.left - margins.right),
+    innerHeight: Math.max(0, height - margins.top - margins.bottom),
   };
 }
 

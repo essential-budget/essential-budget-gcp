@@ -232,6 +232,7 @@ export const StorageUtils = {
   saveSankeySettings: async (settings: {
     displayLevels: Record<string, boolean>;
     showAmountsInDiagram: boolean;
+    hiddenAccounts?: string[];
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -249,6 +250,7 @@ export const StorageUtils = {
   getSankeySettings: async (): Promise<{
     displayLevels: Record<string, boolean>;
     showAmountsInDiagram: boolean;
+    hiddenAccounts?: string[];
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: SANKEY_SETTINGS_KEY });

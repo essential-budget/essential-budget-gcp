@@ -852,12 +852,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
         // Re-register with the new setting
         columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
 
-        // When turning ON, try to restore saved state
-        // When turning OFF, columns will just use the new flex definitions
         if (rememberColumnWidths) {
+          // When turning ON, try to restore saved state
           setTimeout(() => {
             columnStateService.restoreColumnState(gridId, gridApi);
           }, 0);
+        } else {
+          // When turning OFF, reset column state to force flex sizing
+          // This clears any saved widths and makes columns auto-fill the space
+          gridApi.resetColumnState();
         }
       }
     }

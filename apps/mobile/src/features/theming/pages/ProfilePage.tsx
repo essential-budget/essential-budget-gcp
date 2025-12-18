@@ -26,7 +26,9 @@ import {
   IonSelectOption,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { useParams, useHistory } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useNavigation } from '@/core/hooks/useNavigation';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import {
   imagesOutline,
   colorPaletteOutline,
@@ -80,9 +82,10 @@ interface ProfileInfo {
 
 const ProfilePage: React.FC = () => {
   const { username } = useParams<{ username: string }>();
-  const history = useHistory();
+  const { navigate, replace, location } = useNavigation();
   const { setConfig } = useAppHeaderConfig();
   const { present: presentToast } = useAppToast();
+  const { applyCustomTheme, clearCustomTheme } = useTheme();
 
   const profileApi = ProfileApiService.getInstance();
 
@@ -93,8 +96,12 @@ const ProfilePage: React.FC = () => {
   const iconSetApi = IconSetApiService.getInstance();
   const themeApi = ThemeApiService.getInstance();
 
-  // State
-  const [segment, setSegment] = useState<ProfileSegment>('budgets');
+  // Derive segment from URL for proper history support (Ionic caches pages)
+  const segment: ProfileSegment = useMemo(() => {
+    if (location.pathname.includes('/themes')) return 'themes';
+    if (location.pathname.includes('/icon-sets')) return 'iconSets';
+    return 'budgets'; // Default to budgets (includes /budgets and base profile URL)
+  }, [location.pathname]);
   const [iconSets, setIconSets] = useState<ProfileIconSet[]>([]);
   const [themes, setThemes] = useState<ProfileTheme[]>([]);
   const [budgets, setBudgets] = useState<ProfileBudget[]>([]);
@@ -167,13 +174,21 @@ const ProfilePage: React.FC = () => {
       setThemes(response.themes);
       setBudgets(response.budgets);
 
-      // Set initial segment to first visible tab
-      if (response.visBudgets) {
-        setSegment('budgets');
-      } else if (response.visThemes) {
-        setSegment('themes');
-      } else if (response.visIconSets) {
-        setSegment('iconSets');
+      // Redirect to first visible tab if current segment's tab is hidden
+      const currentSegmentVisible =
+        (segment === 'budgets' && response.visBudgets) ||
+        (segment === 'themes' && response.visThemes) ||
+        (segment === 'iconSets' && response.visIconSets);
+
+      if (!currentSegmentVisible) {
+        // Redirect to first visible tab (use replace since this is URL normalization)
+        if (response.visBudgets) {
+          replace(ROUTES.PROFILE_BUDGETS.replace(':username', username));
+        } else if (response.visThemes) {
+          replace(ROUTES.PROFILE_THEMES.replace(':username', username));
+        } else if (response.visIconSets) {
+          replace(ROUTES.PROFILE_ICON_SETS.replace(':username', username));
+        }
       }
     } catch (err) {
       const message =
@@ -410,9 +425,9 @@ const ProfilePage: React.FC = () => {
   // Navigate to icon set detail
   const handleOpenIconSet = useCallback(
     (iconSet: ProfileIconSet) => {
-      history.push(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', iconSet.id));
+      navigate(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', iconSet.id));
     },
-    [history],
+    [navigate],
   );
 
   // Download handlers
@@ -457,6 +472,24 @@ const ProfilePage: React.FC = () => {
       });
     }
   }, [selectedIconSet, presentToast]);
+
+  // Handle theme row click with preview
+  const handleThemeRowClick = useCallback(async (theme: ProfileTheme | null) => {
+    setSelectedTheme(theme);
+
+    // Apply theme preview when selecting, clear when deselecting
+    if (theme) {
+      try {
+        const response = await themeApi.get(theme.id);
+        applyCustomTheme(theme.id, response.theme.data);
+      } catch (err) {
+        console.error('Error loading theme preview:', err);
+        // Don't show toast - just silently fail the preview
+      }
+    } else {
+      clearCustomTheme();
+    }
+  }, [themeApi, applyCustomTheme, clearCustomTheme]);
 
   // Filter items based on bookmark filter
   const filteredIconSets = useMemo(() => {
@@ -581,7 +614,7 @@ const ProfilePage: React.FC = () => {
           onRowClick={(budget) => setSelectedBudget(budget)}
           onRowDoubleClick={(budget) => {
             // Navigate directly to budget planner
-            history.push(
+            navigate(
               ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budget.id),
             );
           }}
@@ -589,7 +622,7 @@ const ProfilePage: React.FC = () => {
           onToggleLike={isOwnProfile ? undefined : handleToggleBudgetLike}
           onNavigate={(budget) => {
             // Navigate directly to budget planner
-            history.push(
+            navigate(
               ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budget.id),
             );
           }}
@@ -660,7 +693,7 @@ const ProfilePage: React.FC = () => {
         themes={filteredThemes}
         selectedTheme={selectedTheme}
         segment="community"
-        onRowClick={(theme) => setSelectedTheme(theme)}
+        onRowClick={handleThemeRowClick}
         onRowDoubleClick={() => {}} // Themes don't have a detail page
         onOpenTheme={() => {}} // Themes don't have a detail page
         onToggleBookmark={handleToggleThemeBookmark}
@@ -768,12 +801,12 @@ const ProfilePage: React.FC = () => {
       {/* Only show footer when profile is visible and at least one tab is visible */}
       {profileInfo?.profileVisible && !allTabsHidden && (
         <IonFooter>
-          <IonTabBar>
+          <IonTabBar slot="bottom" selectedTab={segment}>
             {profileInfo?.visBudgets && (
               <IonTabButton
                 tab="budgets"
                 selected={segment === 'budgets'}
-                onClick={() => setSegment('budgets')}
+                onClick={() => navigate(ROUTES.PROFILE_BUDGETS.replace(':username', username))}
               >
                 <IonIcon icon={walletOutline} />
                 <IonLabel>Budgets</IonLabel>
@@ -783,7 +816,7 @@ const ProfilePage: React.FC = () => {
               <IonTabButton
                 tab="themes"
                 selected={segment === 'themes'}
-                onClick={() => setSegment('themes')}
+                onClick={() => navigate(ROUTES.PROFILE_THEMES.replace(':username', username))}
               >
                 <IonIcon icon={colorPaletteOutline} />
                 <IonLabel>Themes</IonLabel>
@@ -793,7 +826,7 @@ const ProfilePage: React.FC = () => {
               <IonTabButton
                 tab="iconSets"
                 selected={segment === 'iconSets'}
-                onClick={() => setSegment('iconSets')}
+                onClick={() => navigate(ROUTES.PROFILE_ICON_SETS.replace(':username', username))}
               >
                 <IonIcon icon={imagesOutline} />
                 <IonLabel>Icon Sets</IonLabel>

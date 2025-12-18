@@ -23,9 +23,10 @@ import {
   IonCheckbox,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { useHistory } from 'react-router-dom';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -67,10 +68,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const { present: presentToast } = useAppToast();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
-  const history = useHistory();
+  const { navigate, location } = useNavigation();
+  const { applyCustomTheme, clearCustomTheme } = useTheme();
 
-  // State - use initialSegment from route
-  const [segment, setSegment] = useState<ThemeSegment>(initialSegment);
+  // Derive segment from URL for proper history support (Ionic caches pages)
+  const segment: ThemeSegment = location.pathname.includes('/community') ? 'community' : 'my';
   const [username, setUsername] = useState<string | null>(null);
   const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -246,14 +248,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
 
-  // Handle segment change - update both state and URL
+  // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback((newSegment: ThemeSegment) => {
-    setSegment(newSegment);
-    setLoading(true);
-    // Update URL to reflect the new segment
     const newPath = newSegment === 'community' ? ROUTES.THEMES_COMMUNITY : ROUTES.THEMES;
-    history.replace(newPath);
-  }, [history]);
+    navigate(newPath);
+  }, [navigate]);
 
   // Configure AppHeader with search and feature name
   useEffect(() => {
@@ -275,9 +274,22 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   }, [setConfig]);
 
   // Handlers
-  const handleRowClick = useCallback((theme: ThemeListItem | null) => {
+  const handleRowClick = useCallback(async (theme: ThemeListItem | null) => {
     setSelectedTheme(theme);
-  }, []);
+
+    // Apply theme preview when selecting, clear when deselecting
+    if (theme) {
+      try {
+        const response = await themeApi.get(theme.id);
+        applyCustomTheme(theme.id, response.theme.data);
+      } catch (err) {
+        console.error('Error loading theme preview:', err);
+        // Don't show toast - just silently fail the preview
+      }
+    } else {
+      clearCustomTheme();
+    }
+  }, [themeApi, applyCustomTheme, clearCustomTheme]);
 
   const handleRowDoubleClick = useCallback((theme: ThemeListItem) => {
     setEditingThemeId(theme.id);

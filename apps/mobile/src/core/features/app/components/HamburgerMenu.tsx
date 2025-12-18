@@ -8,7 +8,6 @@ import {
   IonNote,
   IonItemDivider,
   IonProgressBar,
-  useIonRouter,
 } from '@ionic/react';
 import {
   personCircleOutline,
@@ -30,6 +29,7 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { auth } from '@/core/config/firebase-config';
 import { signOut } from 'firebase/auth';
 import { ROUTES } from '@/core/features/app/Routes';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import { useState, useEffect, useCallback } from 'react';
 import { ApiClient } from '@/services/api/ApiClient';
 import { ApiStateManager } from '@/services/api/ApiStateManager';
@@ -41,7 +41,7 @@ interface HamburgerMenuProps {
 
 const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
   const { user } = useAuth();
-  const ionRouter = useIonRouter();
+  const { navigate } = useNavigation();
   const [imageLoadError, setImageLoadError] = useState(false);
   const [aiQuota, setAiQuota] = useState<{
     percentUsed: number;
@@ -88,11 +88,11 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
     };
   }, [fetchQuota]);
 
-  const closeMenuAndNavigate = async (route: string) => {
+  const closeMenuAndNavigate = (route: string) => {
     if (onDismiss) {
       onDismiss();
     }
-    ionRouter.push(route, 'forward', 'push');
+    navigate(route);
   };
 
   const handleSignOut = async () => {

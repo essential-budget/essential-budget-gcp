@@ -31,7 +31,7 @@ import {
   settingsOutline,
   trendingUpOutline,
 } from 'ionicons/icons';
-import { Bot, Landmark } from 'lucide-react';
+import { Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { paddleService } from '@/core/services/PaddleService';
@@ -310,16 +310,19 @@ export const WebSubscriptionManagement: React.FC = () => {
             {getPremiumFeatures().map((feature) => {
               const iconComponent = getIconForFeature(feature.icon);
               const isCustomIcon =
-                feature.icon === 'bot' || feature.icon === 'landmark';
+                feature.icon === 'eb-pig' || feature.icon === 'landmark';
               const iconColor = feature.available
                 ? 'var(--ion-color-success)'
                 : 'var(--ion-color-medium)';
 
               // Render custom icon based on type
               let customIcon = null;
-              if (feature.icon === 'bot') {
+              if (feature.icon === 'eb-pig') {
                 customIcon = (
-                  <Bot size={32} color={iconColor} strokeWidth={1.5} />
+                  <IonIcon
+                    src="/eb-pig.svg?v=1"
+                    style={{ fontSize: '32px', color: iconColor }}
+                  />
                 );
               } else if (feature.icon === 'landmark') {
                 customIcon = (

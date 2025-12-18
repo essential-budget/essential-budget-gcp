@@ -38,7 +38,7 @@ export const BUDGET_SHARING_LIMITS = {
  * This list is used across web, mobile, and backend to ensure consistency.
  *
  * Icon names map to ionicons in the frontend:
- * - 'bot' is a custom icon (Lucide Bot component)
+ * - 'eb-pig' renders the app mascot SVG (/eb-pig.svg)
  * - 'landmark' is a custom icon (Lucide Landmark component)
  * - Others map to ionicons (e.g., 'time-outline' -> timeOutline)
  */
@@ -49,7 +49,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     title: 'Integrated AI Budget Creation and Reconciliation',
     description:
       'Use integrated AI to automatically create a complete budget and match transactions to events',
-    icon: 'bot', // Custom icon (Lucide Bot component)
+    icon: 'eb-pig', // App mascot SVG
     isPremium: true,
   },
   {

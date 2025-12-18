@@ -243,6 +243,12 @@
         font-weight: 600;
         letter-spacing: 0.3px;
         height: 32px;
+
+        ion-icon {
+          // Use currentColor to match the button's text color (set via --ion-color-contrast)
+          // This ensures proper theming with custom themes
+          color: currentColor;
+        }
       }
     }
   }

@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import AccountsView from '@/features/budget-tracker/setup/components/AccountsView';
 
@@ -10,7 +11,7 @@ interface RouteParams {
 }
 
 const AccountsPage: React.FC = () => {
-  const history = useHistory();
+  const { navigate } = useNavigation();
   const { budgetId } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
   const [handleSearch, setHandleSearch] = useState<((query: string) => void) | undefined>();
@@ -40,9 +41,9 @@ const AccountsPage: React.FC = () => {
           onIonChange={(e) => {
             const value = e.detail.value;
             if (value === 'categories') {
-              history.push(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
+              navigate(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
             } else if (value === 'items') {
-              history.push(ROUTES.BUDGET_TRACKER_ITEMS.replace(':budgetId', budgetId));
+              navigate(ROUTES.BUDGET_TRACKER_ITEMS.replace(':budgetId', budgetId));
             }
           }}
         >
@@ -58,7 +59,7 @@ const AccountsPage: React.FC = () => {
         </IonSegment>
       </IonToolbar>
     ),
-    [history, budgetId],
+    [navigate, budgetId],
   );
 
   // Configure the shared AppHeader whenever this page's state changes

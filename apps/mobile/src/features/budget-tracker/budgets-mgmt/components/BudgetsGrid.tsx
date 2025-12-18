@@ -38,7 +38,10 @@ function getBudgetGroup(budget: Budget): BudgetGroup {
   return 'personal';
 }
 
-const GROUP_CONFIG: Record<BudgetGroup, { label: string; icon: string; order: number }> = {
+const GROUP_CONFIG: Record<
+  BudgetGroup,
+  { label: string; icon: string; order: number }
+> = {
   personal: { label: 'Personal', icon: lockClosedOutline, order: 0 },
   shared: { label: 'Shared', icon: peopleOutline, order: 1 },
   public: { label: 'Public', icon: globeOutline, order: 2 },
@@ -82,7 +85,9 @@ function groupBudgetsWithHeaders(budgets: Budget[]): BudgetGridRow[] {
   return result;
 }
 
-const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({ data }) => {
+const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({
+  data,
+}) => {
   const headerData = data as BudgetGroupHeader;
   const config = GROUP_CONFIG[headerData.groupType];
 
@@ -106,10 +111,10 @@ const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({ da
           opacity: 0.9,
         }}
       />
-      <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{config.label}</span>
-      <span className="plain-badge-style">
-        {headerData.count}
+      <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
+        {config.label}
       </span>
+      <span className="plain-badge-style">{headerData.count}</span>
     </div>
   );
 };
@@ -141,7 +146,10 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   const { fontSize } = useFontSize();
 
   // Group budgets with headers for Personal, Shared, Public sections
-  const groupedRows = useMemo(() => groupBudgetsWithHeaders(budgets), [budgets]);
+  const groupedRows = useMemo(
+    () => groupBudgetsWithHeaders(budgets),
+    [budgets],
+  );
 
   // Calculate scaled column widths based on font size
   const columns: DataGridColumn[] = useMemo(
@@ -176,6 +184,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       },
       {
         key: 'open-button',
+        headerName: 'Actions',
         width: 80,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {

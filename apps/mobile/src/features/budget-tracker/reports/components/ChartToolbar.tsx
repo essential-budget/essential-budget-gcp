@@ -10,12 +10,9 @@ import {
   IonLabel,
 } from '@ionic/react';
 import { barChart, chevronForward } from 'ionicons/icons';
-import PeriodSelector, {
-  PeriodType,
-} from './charts/PeriodSelector';
+import PeriodSelector, { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
 import { chartTypes } from '../constants/chartTypes';
-
 
 interface ChartToolbarProps {
   selectedChart: string;
@@ -61,9 +58,14 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         style={{
           display: 'flex',
           alignItems: 'center',
+          // gap: '4px',
         }}
       >
-        <IonButton id="chart-select" title="Select Chart Type" aria-label="Select Chart Type">
+        <IonButton
+          id="chart-select"
+          title="Select Chart Type"
+          aria-label="Select Chart Type"
+        >
           <IonIcon slot="icon-only" icon={barChart} />
         </IonButton>
         <IonPopover
@@ -103,7 +105,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                     </IonItem>
                     {/* Flyout submenu */}
                     <IonPopover
-                      ref={(el) => { submenuRefs.current[chart.id] = el; }}
+                      ref={(el) => {
+                        submenuRefs.current[chart.id] = el;
+                      }}
                       trigger={`submenu-trigger-${chart.id}`}
                       triggerAction="click"
                       side="end"
@@ -115,7 +119,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                             key={child.id}
                             button
                             onClick={() => handleChartSelect(child.id)}
-                            className={selectedChart === child.id ? 'ion-activated' : ''}
+                            className={
+                              selectedChart === child.id ? 'ion-activated' : ''
+                            }
                           >
                             <div
                               style={{
@@ -138,7 +144,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                   <IonItem
                     button
                     onClick={() => handleChartSelect(chart.id)}
-                    className={selectedChart === chart.id ? 'ion-activated' : ''}
+                    className={
+                      selectedChart === chart.id ? 'ion-activated' : ''
+                    }
                   >
                     <div
                       style={{
@@ -160,6 +168,10 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         </IonPopover>
         <div
           style={{
+            display: 'flex',
+            flexDirection: 'row',
+            gap: '16px',
+            justifyContent: 'space-between',
             flexShrink: 0,
           }}
         >
@@ -178,11 +190,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
           canGoNext={canGoNext}
         />
       </IonButtons>
-      {settingsButton && (
-        <IonButtons slot="end">
-          {settingsButton}
-        </IonButtons>
-      )}
+      {settingsButton && <IonButtons slot="end">{settingsButton}</IonButtons>}
     </IonToolbar>
   );
 };
