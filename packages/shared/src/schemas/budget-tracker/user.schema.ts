@@ -7,7 +7,7 @@ import { z } from 'zod';
 /**
  * Username validation schema
  * - 3-30 characters
- * - Alphanumeric with hyphens
+ * - Alphanumeric with underscores only
  * - Must start and end with alphanumeric
  */
 export const UsernameSchema = z
@@ -15,9 +15,36 @@ export const UsernameSchema = z
   .min(3, 'Username must be at least 3 characters')
   .max(30, 'Username must be at most 30 characters')
   .regex(
-    /^[a-zA-Z0-9]([a-zA-Z0-9-]{1,28}[a-zA-Z0-9])?$/,
-    'Username must be alphanumeric with hyphens, and start/end with a letter or number',
+    /^[a-zA-Z0-9]([a-zA-Z0-9_]{1,28}[a-zA-Z0-9])?$/,
+    'Username must be alphanumeric with underscores, and start/end with a letter or number',
   );
+
+/**
+ * Reserved username patterns that are not available for registration.
+ * These are blocked to prevent brand impersonation.
+ */
+const RESERVED_USERNAME_PATTERNS = [
+  /essential[_]?budget/i, // Essential_Budget or EssentialBudget
+  /eb[_]?app/i, // EB_APP or EBAPP
+];
+
+const RESERVED_USERNAME_EXACT = ['eb', 'official'];
+
+/**
+ * Check if a username is reserved (not available for registration)
+ * Returns true if the username is reserved
+ */
+export function isReservedUsername(username: string): boolean {
+  const lower = username.toLowerCase();
+
+  // Check exact matches
+  if (RESERVED_USERNAME_EXACT.includes(lower)) {
+    return true;
+  }
+
+  // Check patterns (contains)
+  return RESERVED_USERNAME_PATTERNS.some((pattern) => pattern.test(username));
+}
 
 // Base user schema (for backups - no ID)
 export const UserBaseSchema = z.object({

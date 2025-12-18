@@ -40,4 +40,5 @@ export const ROUTES = {
   USER_BILLING: '/user/billing',
   USER_PROFILE: '/user/profile',
   USER_SETTINGS: '/user/settings',
+  USER_NOTIFICATIONS: '/user/notifications',
 };

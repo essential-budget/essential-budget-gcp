@@ -18,8 +18,8 @@ import {
   IonIcon,
   IonLabel,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
 import { useHistory } from 'react-router';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
@@ -59,7 +59,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const history = useHistory();
   const iconSetApi = IconSetApiService.getInstance();
   const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 

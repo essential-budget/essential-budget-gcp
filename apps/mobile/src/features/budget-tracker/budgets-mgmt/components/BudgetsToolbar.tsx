@@ -9,8 +9,8 @@ import {
   IonTitle,
   IonContent,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   cloudUploadOutline,
   cloudDownloadOutline,
@@ -50,7 +50,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const { budgetTrackerService } = useApp();
   const { canEdit, canDelete } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [budgetToEdit, setBudgetToEdit] = useState<Budget | undefined>(
     undefined,

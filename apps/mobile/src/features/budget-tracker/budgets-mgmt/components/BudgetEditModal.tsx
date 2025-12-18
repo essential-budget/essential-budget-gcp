@@ -7,9 +7,9 @@ import {
   IonButton,
   IonIcon,
   IonNote,
-  useIonToast,
   useIonAlert,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   chevronForwardOutline,
   colorPaletteOutline,
@@ -51,13 +51,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   onSave,
 }) => {
   const [isSaving, setIsSaving] = useState(false);
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
 
   // Derive permission from the budget prop, not the global state
   // This ensures correct behavior when editing a budget that isn't currently selected
-  const isOwner = !budget || budget.perm === 'owner';
+  // Treat undefined perm as owner (newly created budgets may not have perm set yet)
+  const isOwner = !budget || !budget.perm || budget.perm === 'owner';
   const isReadOnly = budget?.perm === 'view';
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
   const {

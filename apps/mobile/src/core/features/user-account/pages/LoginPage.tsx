@@ -1,7 +1,6 @@
 import {
   IonContent,
   IonPage,
-  useIonToast,
   IonText,
   IonCheckbox,
   IonItem,
@@ -10,6 +9,7 @@ import {
   IonCard,
   IonCardContent,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmarkCircleOutline,
   shieldCheckmarkOutline,
@@ -44,7 +44,7 @@ const LoginPage: React.FC = () => {
   } | null>(null);
   const history = useHistory();
   const location = useLocation<{ from?: { pathname: string } }>();
-  const [present] = useIonToast();
+  const { present } = useAppToast();
 
   // Get redirect path from query parameter
   const getRedirectPath = (): string => {
@@ -63,7 +63,6 @@ const LoginPage: React.FC = () => {
       present({
         message,
         duration: 3000,
-        position: 'bottom',
         color: isError ? 'danger' : 'success',
         buttons: [
           {

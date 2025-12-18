@@ -8,12 +8,12 @@ import {
   IonNote,
   IonItemDivider,
   IonToggle,
-  useIonToast,
   IonSpinner,
   IonButtons,
   IonButton,
   IonContent,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
@@ -38,7 +38,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const { palette, backgroundColor } = useTheme();
-  const [present] = useIonToast();
+  const { present } = useAppToast();
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
@@ -58,7 +58,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         message,
         duration: 3000,
         color: color || 'success',
-        position: 'bottom',
       });
     });
   }, [present]);
@@ -95,7 +94,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         message: 'Failed to load budget data',
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -153,7 +151,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         message: `Backup created successfully (${selectedItemIds.size} items)`,
         duration: 3000,
         color: 'success',
-        position: 'bottom',
       });
       // Close modal after successful backup
       setTimeout(() => {
@@ -165,7 +162,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         message: `Failed to create backup: ${error.message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -291,8 +287,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                                   style={{
                                     width: '40px',
                                     height: '40px',
-                                    borderRadius: '50%',
-                                    backgroundColor: 'var(--ion-color-medium)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',

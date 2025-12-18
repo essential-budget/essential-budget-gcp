@@ -216,4 +216,71 @@ profilesApp.delete('/:username/themes/:themeId/like', async (c) => {
   }
 });
 
+/**
+ * POST /api/profiles/:username/budgets/:budgetId/like - Like a budget from profile page
+ */
+profilesApp.post('/:username/budgets/:budgetId/like', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('budgetId');
+  const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'profiles.likeBudget');
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const budgetRepository = createBudgetRepository(options);
+    await budgetRepository.likeBudget(pgUser.id, budgetId);
+
+    logger.info('Budget liked from profile', { budgetId, userId: pgUser.id });
+
+    return c.json({ success: true });
+  } catch (error) {
+    logger.error('Error liking budget', error);
+
+    // Handle specific error cases
+    if (error instanceof Error) {
+      if (error.message.includes('not found')) {
+        return c.json({ error: 'Budget not found' }, 404);
+      }
+      if (error.message.includes('Cannot like')) {
+        return c.json({ error: error.message }, 400);
+      }
+    }
+
+    return c.json({ error: 'Failed to like budget' }, 500);
+  }
+});
+
+/**
+ * DELETE /api/profiles/:username/budgets/:budgetId/like - Unlike a budget from profile page
+ */
+profilesApp.delete('/:username/budgets/:budgetId/like', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('budgetId');
+  const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'profiles.unlikeBudget');
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const budgetRepository = createBudgetRepository(options);
+    await budgetRepository.unlikeBudget(pgUser.id, budgetId);
+
+    logger.info('Budget unliked from profile', { budgetId, userId: pgUser.id });
+
+    return c.json({ success: true });
+  } catch (error) {
+    logger.error('Error unliking budget', error);
+    return c.json({ error: 'Failed to unlike budget' }, 500);
+  }
+});
+
 export default profilesApp;

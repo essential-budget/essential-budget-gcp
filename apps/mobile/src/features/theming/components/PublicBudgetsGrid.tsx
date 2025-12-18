@@ -9,7 +9,10 @@ interface PublicBudgetsGridProps {
   onRowClick: (budget: ProfileBudgetItem | null) => void;
   onRowDoubleClick: (budget: ProfileBudgetItem) => void;
   onToggleBookmark: (budget: ProfileBudgetItem) => void;
+  onToggleLike?: (budget: ProfileBudgetItem) => void;
   onNavigate?: (budget: ProfileBudgetItem) => void;
+  /** Hide like/bookmark buttons (e.g., on own profile) */
+  hideActions?: boolean;
 }
 
 const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
@@ -18,20 +21,16 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
   onRowClick,
   onRowDoubleClick,
   onToggleBookmark,
+  onToggleLike,
   onNavigate,
+  hideActions = false,
 }) => {
   const columns: DataGridColumn[] = useMemo(() => {
-    return [
+    const cols: DataGridColumn[] = [
       {
         key: 'nm',
         field: 'nm',
         headerName: 'Name',
-        sortable: true,
-      },
-      {
-        key: 'cur',
-        field: 'cur',
-        headerName: 'Currency',
         sortable: true,
       },
       {
@@ -45,18 +44,26 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
         },
       },
       {
-        key: 'ai',
-        field: 'ai',
-        headerName: 'AI',
+        key: 'likeCnt',
+        field: 'likeCnt',
+        headerName: 'Likes',
         sortable: true,
-        cellRenderer: 'AICellRenderer',
+        width: 80,
       },
-      {
+    ];
+
+    // Only show actions column if not hiding actions
+    if (!hideActions) {
+      cols.push({
         key: 'actions',
         headerName: 'Actions',
         width: 150,
         cellRenderer: 'CommunityActionsCellRenderer',
         cellRendererParams: {
+          onToggleLike: onToggleLike
+            ? (row: Record<string, unknown>) =>
+                onToggleLike(row as unknown as ProfileBudgetItem)
+            : undefined,
           onToggleBookmark: (row: Record<string, unknown>) =>
             onToggleBookmark(row as unknown as ProfileBudgetItem),
           onNavigate: onNavigate
@@ -64,11 +71,13 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
                 onNavigate(row as unknown as ProfileBudgetItem)
             : undefined,
           showNavigate: !!onNavigate,
-          showLike: false, // Budget likes not implemented yet
+          showLike: !!onToggleLike,
         },
-      },
-    ];
-  }, [onToggleBookmark, onNavigate]);
+      });
+    }
+
+    return cols;
+  }, [onToggleBookmark, onToggleLike, onNavigate, hideActions]);
 
   return (
     <DataGrid

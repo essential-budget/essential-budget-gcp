@@ -8,9 +8,9 @@ import {
   IonNote,
   IonSpinner,
   IonToggle,
-  useIonToast,
   useIonAlert,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmarkCircle,
   checkmarkOutline,
@@ -55,7 +55,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   currentUserId,
   onOpenProfileEdit,
 }) => {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService } = useApp();
 

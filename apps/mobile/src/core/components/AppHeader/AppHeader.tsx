@@ -30,6 +30,8 @@ interface AppHeaderProps {
   featureName?: string;
   /** Context name to show below title (e.g., budget name, icon set name, theme name) */
   contextName?: string;
+  /** Action button to render next to the context name (e.g., edit button) */
+  contextActionButton?: ReactNode;
   /** Extra buttons to render in the header toolbar */
   extraButtons?: ReactNode;
 }
@@ -41,6 +43,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   filteredCount = 0,
   featureName,
   contextName,
+  contextActionButton,
   extraButtons,
 }) => {
   const { user } = useAuth();
@@ -137,17 +140,18 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               }}
               aria-label="Go to home"
             />
-            <div className="title-container">
-              <div
-                className={`app-title ${contextName && 'budget-selected'}`}
-              >
-                {featureName || 'Essential Budget'}
-              </div>
-              {contextName && (
-                <div className="budget-name" title={contextName}>
-                  <span className="budget-chip">{contextName}</span>
+            <div className="title-wrapper">
+              <div className="title-container">
+                <div className={`app-title ${contextName && 'budget-selected'}`}>
+                  {featureName || 'Essential Budget'}
                 </div>
-              )}
+                {contextName && (
+                  <div className="budget-name" title={contextName}>
+                    <span className="budget-chip">{contextName}</span>
+                  </div>
+                )}
+              </div>
+              {contextActionButton}
             </div>
           </div>
 
@@ -157,6 +161,12 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           <div className="right-buttons">
             {extraButtons}
+            {user && (
+              <>
+                <NotificationBadge />
+                <NotificationPanel triggerId={NOTIFICATION_TRIGGER_ID} />
+              </>
+            )}
             {onSearch && (
               <div>
                 {filteredCount > 0 && (
@@ -177,13 +187,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             <ThemeToggle />
             {user && (
               <>
-                <NotificationBadge />
-                <NotificationPanel triggerId={NOTIFICATION_TRIGGER_ID} />
-                <IonButton
-                  id="main-menu-button"
-                  aria-label="Menu"
-                  title="Menu"
-                >
+                <IonButton id="main-menu-button" aria-label="Menu" title="Menu">
                   <IonIcon slot="icon-only" icon={menu} />
                 </IonButton>
               </>

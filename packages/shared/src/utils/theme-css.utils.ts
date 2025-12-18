@@ -281,6 +281,9 @@ export function generateIonicColorOverrides(colors: ColorPalette): Record<string
     '--ion-item-background': colors.surface,
     '--ion-card-background': colors.surfaceAlt,
     '--ion-toolbar-background': colors.surface,
+    // Custom theme variables for components that need direct access
+    '--eb-theme-surface': colors.surface,
+    '--eb-theme-surface-alt': colors.surfaceAlt,
 
     // Text
     '--ion-text-color': colors.text,

@@ -9,10 +9,10 @@ import {
   IonLabel,
   IonNote,
   IonItemDivider,
-  useIonToast,
   IonSpinner,
   IonContent,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { setToastHandler } from '@/utils/fileSaver';
@@ -30,7 +30,7 @@ export const ThemeBackupModal: React.FC<ThemeBackupModalProps> = ({
   onDismiss,
   theme,
 }) => {
-  const [present] = useIonToast();
+  const { present } = useAppToast();
   const [isLoading, setIsLoading] = useState(false);
 
   const backupService = useMemo(() => new ThemeBackupRestoreService(), []);
@@ -42,7 +42,6 @@ export const ThemeBackupModal: React.FC<ThemeBackupModalProps> = ({
         message,
         duration: 3000,
         color: color || 'success',
-        position: 'bottom',
       });
     });
   }, [present]);
@@ -62,7 +61,6 @@ export const ThemeBackupModal: React.FC<ThemeBackupModalProps> = ({
         message: `Theme "${theme.nm}" backup created successfully`,
         duration: 3000,
         color: 'success',
-        position: 'bottom',
       });
 
       // Close modal after successful backup
@@ -76,7 +74,6 @@ export const ThemeBackupModal: React.FC<ThemeBackupModalProps> = ({
         message: `Failed to create backup: ${message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);

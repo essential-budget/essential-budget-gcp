@@ -21,8 +21,8 @@ import {
   IonList,
   IonItem,
   IonCheckbox,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useHistory } from 'react-router-dom';
 import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -64,7 +64,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const { setConfig } = useAppHeaderConfig();
   const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
   const history = useHistory();

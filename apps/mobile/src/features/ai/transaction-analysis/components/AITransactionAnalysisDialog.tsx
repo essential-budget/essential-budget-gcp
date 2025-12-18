@@ -5,13 +5,13 @@ import {
   IonCard,
   IonCardContent,
   IonSpinner,
-  useIonToast,
   IonItem,
   IonLabel,
   useIonAlert,
   IonAccordion,
   IonAccordionGroup,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { AIModeToggle } from '@/core/components/AIModeToggle';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -111,7 +111,7 @@ const AITransactionAnalysisDialog: React.FC<
   onLoadingChange,
 }) => {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
 
   // Core state

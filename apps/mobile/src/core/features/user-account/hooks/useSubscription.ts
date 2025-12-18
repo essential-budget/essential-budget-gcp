@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useIonToast } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import {
   SubscriptionInfo,
@@ -37,7 +37,7 @@ export const useSubscription = (): UseSubscriptionResult => {
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [error, setError] = useState<SubscriptionError | null>(null);
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const { user } = useAuth();
   const { isMobile } = useApp();
 

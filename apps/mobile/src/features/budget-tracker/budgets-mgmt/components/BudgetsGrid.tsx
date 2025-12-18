@@ -1,9 +1,118 @@
 import React, { useMemo } from 'react';
+import { IonIcon } from '@ionic/react';
+import {
+  lockClosedOutline,
+  peopleOutline,
+  globeOutline,
+  arrowForward,
+} from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityWithId } from '@/core/types';
-import { arrowForward } from 'ionicons/icons';
 import { useFontSize } from '@/core/hooks/useFontSize';
+
+type BudgetGroup = 'personal' | 'shared' | 'public';
+
+interface BudgetGroupHeader {
+  id: string;
+  header: true;
+  groupType: BudgetGroup;
+  count: number;
+}
+
+type BudgetGridRow = Budget | BudgetGroupHeader;
+
+function isGroupHeader(row: BudgetGridRow): row is BudgetGroupHeader {
+  return 'header' in row && row.header === true;
+}
+
+/**
+ * Categorizes a budget into Personal, Shared, or Public
+ */
+function getBudgetGroup(budget: Budget): BudgetGroup {
+  const isPublic = (budget as any).isPub || false;
+  const isShared = (budget as any).isShr || false;
+
+  if (isPublic) return 'public';
+  if (isShared) return 'shared';
+  return 'personal';
+}
+
+const GROUP_CONFIG: Record<BudgetGroup, { label: string; icon: string; order: number }> = {
+  personal: { label: 'Personal', icon: lockClosedOutline, order: 0 },
+  shared: { label: 'Shared', icon: peopleOutline, order: 1 },
+  public: { label: 'Public', icon: globeOutline, order: 2 },
+};
+
+/**
+ * Groups budgets by category and inserts header rows
+ */
+function groupBudgetsWithHeaders(budgets: Budget[]): BudgetGridRow[] {
+  // Group budgets by category
+  const groups: Record<BudgetGroup, Budget[]> = {
+    personal: [],
+    shared: [],
+    public: [],
+  };
+
+  for (const budget of budgets) {
+    const group = getBudgetGroup(budget);
+    groups[group].push(budget);
+  }
+
+  // Build result with headers for non-empty groups
+  const result: BudgetGridRow[] = [];
+  const groupOrder: BudgetGroup[] = ['personal', 'shared', 'public'];
+
+  for (const groupType of groupOrder) {
+    const groupBudgets = groups[groupType];
+    if (groupBudgets.length > 0) {
+      // Add header row
+      result.push({
+        id: `header-${groupType}`,
+        header: true,
+        groupType,
+        count: groupBudgets.length,
+      });
+      // Add budgets in this group
+      result.push(...groupBudgets);
+    }
+  }
+
+  return result;
+}
+
+const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({ data }) => {
+  const headerData = data as BudgetGroupHeader;
+  const config = GROUP_CONFIG[headerData.groupType];
+
+  return (
+    <div
+      className="budget-group-header"
+      style={{
+        display: 'flex',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: '0.5rem',
+        paddingLeft: '0.25rem',
+        height: '100%',
+        opacity: 0.85,
+      }}
+    >
+      <IonIcon
+        icon={config.icon}
+        style={{
+          fontSize: '1.1rem',
+          opacity: 0.9,
+        }}
+      />
+      <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{config.label}</span>
+      <span className="plain-badge-style">
+        {headerData.count}
+      </span>
+    </div>
+  );
+};
 
 interface BudgetsGridProps {
   budgets: Budget[];
@@ -30,6 +139,9 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   iconSetNames,
 }) => {
   const { fontSize } = useFontSize();
+
+  // Group budgets with headers for Personal, Shared, Public sections
+  const groupedRows = useMemo(() => groupBudgetsWithHeaders(budgets), [budgets]);
 
   // Calculate scaled column widths based on font size
   const columns: DataGridColumn[] = useMemo(
@@ -76,16 +188,28 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
     [fontSize, onOpen, themeNames, iconSetNames],
   );
 
+  const handleRowClick = (row: Record<string, any> | null) => {
+    if (row && isGroupHeader(row as BudgetGridRow)) return;
+    onSelect?.(row as Budget | null);
+  };
+
+  const handleRowDoubleClick = (row: Record<string, any>) => {
+    if (isGroupHeader(row as BudgetGridRow)) return;
+    onRowDoubleClick?.(row as Budget);
+  };
+
   return (
     <DataGrid
       data-testid="budgets-data-grid"
       columns={columns}
-      rows={budgets}
+      rows={groupedRows}
       onReorder={onReorder}
-      onRowClick={(row) => onSelect?.(row as Budget | null)}
-      onRowDoubleClick={(row) => onRowDoubleClick?.(row as Budget)}
+      onRowClick={handleRowClick}
+      onRowDoubleClick={handleRowDoubleClick}
       selectedRow={selectedBudget}
       gridId="budgets"
+      groupHeaderRenderer={BudgetGroupHeaderRenderer}
+      disableDragging
     />
   );
 };

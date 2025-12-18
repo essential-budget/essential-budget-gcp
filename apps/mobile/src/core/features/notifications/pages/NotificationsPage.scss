@@ -1,0 +1,81 @@
+/**
+ * NotificationsPage styles
+ *
+ * Full page view for displaying notifications
+ */
+
+.notifications-page-content {
+  --padding-top: 0;
+  --padding-bottom: 0;
+
+  .notifications-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    border-bottom: 1px solid var(--ion-border-color);
+    background: var(--ion-background-color);
+
+    .header-info {
+      .unread-count {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--ion-color-primary);
+      }
+
+      .all-read {
+        font-size: 0.9rem;
+        color: var(--ion-color-medium);
+      }
+    }
+
+    .mark-all-read-button {
+      --padding-start: 8px;
+      --padding-end: 8px;
+      font-size: 0.85rem;
+    }
+  }
+
+  .notification-loading,
+  .notification-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 24px;
+    text-align: center;
+    color: var(--ion-color-medium);
+
+    ion-icon {
+      font-size: 64px;
+      margin-bottom: 16px;
+      opacity: 0.5;
+    }
+
+    h3 {
+      margin: 0 0 8px 0;
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--ion-text-color);
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+  }
+
+  .notification-list {
+    padding: 0;
+
+    ion-item-divider {
+      --background: var(--ion-background-color-step-50);
+      --color: var(--ion-color-medium);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      min-height: 32px;
+    }
+  }
+}

@@ -11,11 +11,11 @@ import {
   IonIcon,
   IonInput,
   IonItemDivider,
-  useIonToast,
   IonSpinner,
   IonNote,
   IonContent,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { ThemeBackupRestoreService, ThemeValidationResult } from '@/services/ThemeBackupRestoreService';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
@@ -41,7 +41,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
   existingThemes,
   onThemeRestored,
 }) => {
-  const [present] = useIonToast();
+  const { present } = useAppToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<'file' | 'details' | 'confirm'>('file');
@@ -59,7 +59,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         message,
         duration: 3000,
         color: color || 'success',
-        position: 'bottom',
       });
     });
   }, [present]);
@@ -117,7 +116,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         message: 'Please drop a JSON theme backup file',
         duration: 3000,
         color: 'warning',
-        position: 'bottom',
       });
     }
   };
@@ -132,8 +130,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
           message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom',
-        });
+          });
         return;
       }
 
@@ -151,7 +148,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         message: `Failed to read backup file: ${message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -182,7 +178,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         message: `Theme "${newThemeName}" restored successfully`,
         duration: 3000,
         color: 'success',
-        position: 'bottom',
       });
 
       onThemeRestored?.();
@@ -193,7 +188,6 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         message: `Failed to restore theme: ${message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -327,8 +321,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
                   message: 'Please select a JSON theme backup file',
                   duration: 3000,
                   color: 'warning',
-                  position: 'bottom',
-                });
+                          });
                 if (fileInputRef.current) {
                   fileInputRef.current.value = '';
                 }

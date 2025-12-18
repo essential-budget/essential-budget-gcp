@@ -18,8 +18,8 @@ import {
   IonIcon,
   IonSpinner,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { refreshOutline } from 'ionicons/icons';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -47,7 +47,7 @@ const IconsPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const iconSetApi = IconSetApiService.getInstance();
   const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   // State
   const [loading, setLoading] = useState(true);

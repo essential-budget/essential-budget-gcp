@@ -9,10 +9,10 @@ import {
   IonTextarea,
   IonButton,
   IonIcon,
-  useIonToast,
   useIonAlert,
   IonText,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { add, lockClosed, trash } from 'ionicons/icons';
 import { Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -125,7 +125,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState<FormData>({

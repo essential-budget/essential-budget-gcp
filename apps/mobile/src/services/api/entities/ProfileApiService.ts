@@ -22,6 +22,8 @@ export interface ProfileBudgetItem {
   ownerUsername: string;
   madePublicAt: string | null;
   isBookmarked?: boolean;
+  isLiked?: boolean;
+  likeCnt?: number;
   subCnt?: number;
 }
 
@@ -97,6 +99,46 @@ export class ProfileApiService {
     return this.apiClient.request<{ success: boolean }>(
       'DELETE',
       `/api/profiles/${encodeURIComponent(username)}/themes/${themeId}/like`,
+    );
+  }
+
+  /**
+   * Add a public budget to user's bookmarks
+   */
+  async bookmarkBudget(budgetId: string): Promise<{ success: boolean }> {
+    return this.apiClient.request<{ success: boolean }>(
+      'POST',
+      `/api/budgets/${budgetId}/add-public`,
+    );
+  }
+
+  /**
+   * Remove a public budget from user's bookmarks
+   */
+  async unbookmarkBudget(budgetId: string): Promise<{ success: boolean }> {
+    return this.apiClient.request<{ success: boolean }>(
+      'DELETE',
+      `/api/budgets/${budgetId}/remove-public`,
+    );
+  }
+
+  /**
+   * Like a budget from a profile page
+   */
+  async likeBudget(username: string, budgetId: string): Promise<{ success: boolean }> {
+    return this.apiClient.request<{ success: boolean }>(
+      'POST',
+      `/api/profiles/${encodeURIComponent(username)}/budgets/${budgetId}/like`,
+    );
+  }
+
+  /**
+   * Unlike a budget from a profile page
+   */
+  async unlikeBudget(username: string, budgetId: string): Promise<{ success: boolean }> {
+    return this.apiClient.request<{ success: boolean }>(
+      'DELETE',
+      `/api/profiles/${encodeURIComponent(username)}/budgets/${budgetId}/like`,
     );
   }
 }

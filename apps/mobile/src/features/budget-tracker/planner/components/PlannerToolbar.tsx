@@ -15,8 +15,8 @@ import {
   IonLabel,
   IonSelect,
   IonSelectOption,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmark,
   shuffleOutline,
@@ -94,7 +94,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
-    const [present] = useIonToast();
+    const { present } = useAppToast();
     const [showActionsMenu, setShowActionsMenu] = useState<any>(null);
 
     // Set up toast handler
@@ -104,7 +104,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           message,
           duration: 3000,
           color: color || 'success',
-          position: 'bottom',
         });
       });
     }, [present]);
@@ -150,7 +149,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           message: `Export failed: ${error.message}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom',
         });
       }
     };
@@ -176,7 +174,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           message: `Export failed: ${error.message}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom',
         });
       }
     };

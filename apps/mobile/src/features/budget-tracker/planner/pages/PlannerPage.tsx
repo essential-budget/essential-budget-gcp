@@ -268,19 +268,30 @@ const PlannerPage: React.FC = () => {
   // Transaction resolver for AI import
   const { resolveItems } = useTransactionResolver();
 
-  // Create a search function
+  // Create a search function with formatted category type for searching "Income", "Expense", "Transfer"
   const searchEvents = useMemo(() => {
-    return SearchUtils.createSearchIndex<ItemEvent>(
-      itemEvents.filter((event) => !isItemEventHeader(event)) as ItemEvent[],
-      {
-        fields: [
-          { field: 'displayName' },
-          { field: 'stsFormatted' },
-          { field: 'item.category.nm' },
-          { field: 'item.account.nm' },
-        ],
-      },
-    );
+    // Map item events to include formatted category type for search
+    const eventsWithFormattedType = (
+      itemEvents.filter((event) => !isItemEventHeader(event)) as ItemEvent[]
+    ).map((event) => ({
+      ...event,
+      typFormatted:
+        event.item.category?.typ === 'I'
+          ? 'Income'
+          : event.item.category?.typ === 'T'
+            ? 'Transfer'
+            : 'Expense',
+    }));
+
+    return SearchUtils.createSearchIndex(eventsWithFormattedType, {
+      fields: [
+        { field: 'displayName' },
+        { field: 'stsFormatted' },
+        { field: 'item.category.nm' },
+        { field: 'item.account.nm' },
+        { field: 'typFormatted' },
+      ],
+    });
   }, [itemEvents]);
 
   // Create debounced search function ONCE using useMemo

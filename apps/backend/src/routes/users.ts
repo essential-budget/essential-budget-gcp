@@ -3,7 +3,7 @@ import { authMiddleware } from '../middleware/auth';
 import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema } from '@my-eb-app/shared/schemas';
+import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema, isReservedUsername } from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 
@@ -365,6 +365,14 @@ usersApp.put('/profile/me', async (c) => {
         }, 400);
       }
 
+      // Check for reserved usernames (brand protection)
+      if (isReservedUsername(username)) {
+        return c.json({
+          error: 'This username is not available',
+          code: 'USERNAME_TAKEN',
+        }, 409);
+      }
+
       const usernameModeration = await moderationProvider.moderateText(username);
 
       // Log usage
@@ -651,6 +659,14 @@ usersApp.get('/username/check/:username', async (c) => {
       });
     }
 
+    // Check for reserved usernames (brand protection)
+    if (isReservedUsername(username)) {
+      return c.json({
+        available: false,
+        error: 'This username is not available',
+      });
+    }
+
     const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
 
@@ -690,6 +706,14 @@ usersApp.put('/username', async (c) => {
     }
 
     const username = validation.data;
+
+    // Check for reserved usernames (brand protection)
+    if (isReservedUsername(username)) {
+      return c.json({
+        error: 'This username is not available',
+        code: 'USERNAME_TAKEN',
+      }, 409);
+    }
 
     // Get user first (needed for rate limit check and logging)
     const userRepository = createUserRepository(options);

@@ -7,8 +7,8 @@ import {
   IonIcon,
   IonSelect,
   IonSelectOption,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { chevronExpand } from 'ionicons/icons';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { getCategoryColor } from '@my-eb-app/shared';
@@ -55,7 +55,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   parentCategory,
   isSaving,
 }) => {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const { budgetTrackerService } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();

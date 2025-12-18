@@ -11,9 +11,14 @@ import {
   IonToast,
   IonItem,
   IonLabel,
+  IonNote,
   IonSelect,
   IonSelectOption,
   IonRange,
+  IonButton,
+  IonBadge,
+  IonSpinner,
+  IonToggle,
 } from '@ionic/react';
 import {
   settings,
@@ -21,6 +26,8 @@ import {
   timeOutline,
   accessibility,
   gridOutline,
+  banOutline,
+  trashOutline,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -30,7 +37,9 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { DateFormatType } from '@my-eb-app/shared';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import CheckboxSelectorWithDescription from '@/core/components/CheckboxSelector/CheckboxSelectorWithDescription';
+import { columnStateService } from '@/core/services/ColumnStateService';
+import { notificationApi } from '@/services/api/entities/NotificationApiService';
+import type { BlockedUser } from '@my-eb-app/shared/schemas';
 import './UserSettingsPage.scss';
 
 export const UserSettingsPage: React.FC = () => {
@@ -58,6 +67,10 @@ export const UserSettingsPage: React.FC = () => {
   const [showSuccessToast, setShowSuccessToast] = React.useState(false);
   const [showFontSizeToast, setShowFontSizeToast] = React.useState(false);
   const [showColumnWidthsToast, setShowColumnWidthsToast] = React.useState(false);
+  const [blockedUsers, setBlockedUsers] = React.useState<BlockedUser[]>([]);
+  const [loadingBlocked, setLoadingBlocked] = React.useState(false);
+  const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(null);
+  const [showUnblockToast, setShowUnblockToast] = React.useState(false);
 
   const fontSizeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -130,6 +143,24 @@ export const UserSettingsPage: React.FC = () => {
     };
     loadUserData();
   }, [user, userRepository]);
+
+  // Load blocked users on mount
+  React.useEffect(() => {
+    const loadBlockedUsers = async () => {
+      if (!user) return;
+
+      try {
+        setLoadingBlocked(true);
+        const users = await notificationApi.getBlockedUsers();
+        setBlockedUsers(users);
+      } catch (error) {
+        console.error('Failed to load blocked users:', error);
+      } finally {
+        setLoadingBlocked(false);
+      }
+    };
+    loadBlockedUsers();
+  }, [user]);
 
   const handleEmailPreferenceChange = async (
     preference: 'optOut' | 'svcUpdates' | 'features',
@@ -224,8 +255,10 @@ export const UserSettingsPage: React.FC = () => {
       setSavingColumnWidths(true);
       setRememberColumnWidths(value);
 
-      // Note: We don't clear saved column states when turning OFF
-      // Column ORDER is always preserved, only widths are affected by this setting
+      // When disabling, clear saved widths from storage (preserves column order)
+      if (!value) {
+        await columnStateService.clearAllColumnWidths();
+      }
 
       if (user) {
         await userRepository.setUser(user);
@@ -241,6 +274,33 @@ export const UserSettingsPage: React.FC = () => {
       setShowErrorToast(true);
     } finally {
       setSavingColumnWidths(false);
+    }
+  };
+
+  const handleUnblock = async (blockedUserId: string) => {
+    try {
+      setUnblockingUserId(blockedUserId);
+      await notificationApi.unblockUser(blockedUserId);
+      setBlockedUsers((prev) => prev.filter((u) => u.blockedUserId !== blockedUserId));
+      setShowUnblockToast(true);
+    } catch (error) {
+      console.error('Failed to unblock user:', error);
+      setShowErrorToast(true);
+    } finally {
+      setUnblockingUserId(null);
+    }
+  };
+
+  const getReasonLabel = (reason: string | null): string => {
+    switch (reason) {
+      case 'declined_invite':
+        return 'Declined invite';
+      case 'flagged_budget':
+        return 'Flagged budget';
+      case 'manual':
+        return 'Manual';
+      default:
+        return '';
     }
   };
 
@@ -260,14 +320,17 @@ export const UserSettingsPage: React.FC = () => {
             </IonCardHeader>
             <IonCardContent>
               <IonList lines="none">
-                <CheckboxSelectorWithDescription
-                  label="Dark Mode"
-                  description="Switch between light and dark themes"
-                  checked={isDark}
-                  onToggle={() => {
-                    toggleTheme();
-                  }}
-                />
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Dark Mode</h3>
+                    <IonNote color="medium">Switch between light and dark themes</IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    checked={isDark}
+                    onIonChange={() => toggleTheme()}
+                    aria-label="Dark Mode"
+                  />
+                </IonItem>
               </IonList>
             </IonCardContent>
           </IonCard>
@@ -291,13 +354,18 @@ export const UserSettingsPage: React.FC = () => {
                 Control how data grids behave throughout the app
               </p>
               <IonList lines="none">
-                <CheckboxSelectorWithDescription
-                  label="Remember Column Widths"
-                  description="When enabled, column widths you set will be saved. When disabled, columns resize equally."
-                  checked={rememberColumnWidths}
-                  onToggle={handleRememberColumnWidthsChange}
-                  disabled={savingColumnWidths}
-                />
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Remember Column Widths</h3>
+                    <IonNote color="medium">When enabled, column widths you set will be saved. When disabled, columns resize equally.</IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    checked={rememberColumnWidths}
+                    onIonChange={(e) => handleRememberColumnWidthsChange(e.detail.checked)}
+                    disabled={savingColumnWidths}
+                    aria-label="Remember Column Widths"
+                  />
+                </IonItem>
               </IonList>
             </IonCardContent>
           </IonCard>
@@ -476,39 +544,141 @@ export const UserSettingsPage: React.FC = () => {
                   marginBottom: '16px',
                 }}
               >
-                Check the boxes below to stop receiving emails
+                Toggle these options to stop receiving emails
               </p>
               <IonList lines="none">
-                <CheckboxSelectorWithDescription
-                  label="Stop all emails"
-                  description="Opt out of all email communications"
-                  checked={emailPreferences.optOut}
-                  onToggle={(checked) =>
-                    handleEmailPreferenceChange('optOut', checked)
-                  }
-                  disabled={savingPreferences}
-                />
-                <CheckboxSelectorWithDescription
-                  label="Stop service updates"
-                  description="No emails about service changes or issues"
-                  checked={
-                    emailPreferences.svcUpdates || emailPreferences.optOut
-                  }
-                  onToggle={(checked) =>
-                    handleEmailPreferenceChange('svcUpdates', checked)
-                  }
-                  disabled={savingPreferences || emailPreferences.optOut}
-                />
-                <CheckboxSelectorWithDescription
-                  label="Stop feature announcements"
-                  description="No emails about new features and improvements"
-                  checked={emailPreferences.features || emailPreferences.optOut}
-                  onToggle={(checked) =>
-                    handleEmailPreferenceChange('features', checked)
-                  }
-                  disabled={savingPreferences || emailPreferences.optOut}
-                />
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Stop all emails</h3>
+                    <IonNote color="medium">Opt out of all email communications</IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    checked={emailPreferences.optOut}
+                    onIonChange={(e) => handleEmailPreferenceChange('optOut', e.detail.checked)}
+                    disabled={savingPreferences}
+                    aria-label="Stop all emails"
+                  />
+                </IonItem>
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Stop service updates</h3>
+                    <IonNote color="medium">No emails about service changes or issues</IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    checked={emailPreferences.svcUpdates || emailPreferences.optOut}
+                    onIonChange={(e) => handleEmailPreferenceChange('svcUpdates', e.detail.checked)}
+                    disabled={savingPreferences || emailPreferences.optOut}
+                    aria-label="Stop service updates"
+                  />
+                </IonItem>
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>Stop feature announcements</h3>
+                    <IonNote color="medium">No emails about new features and improvements</IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    checked={emailPreferences.features || emailPreferences.optOut}
+                    onIonChange={(e) => handleEmailPreferenceChange('features', e.detail.checked)}
+                    disabled={savingPreferences || emailPreferences.optOut}
+                    aria-label="Stop feature announcements"
+                  />
+                </IonItem>
               </IonList>
+            </IonCardContent>
+          </IonCard>
+
+          <IonCard>
+            <IonCardHeader>
+              <IonCardTitle>
+                <div className="section-header">
+                  <IonIcon icon={banOutline} />
+                  <span>Privacy & Blocking</span>
+                  {blockedUsers.length > 0 && (
+                    <span
+                      style={{
+                        fontSize: '0.75rem',
+                        fontWeight: 500,
+                        backgroundColor: 'var(--ion-text-color)',
+                        color: 'var(--ion-background-color)',
+                        padding: blockedUsers.length < 10 ? '0.125rem 0.375rem' : '0.125rem 0.4rem',
+                        borderRadius: '0.75rem',
+                        minWidth: blockedUsers.length < 10 ? '1.25rem' : undefined,
+                        height: '1.25rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginLeft: '0.5rem',
+                      }}
+                    >
+                      {blockedUsers.length}
+                    </span>
+                  )}
+                </div>
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <p
+                style={{
+                  color: 'var(--ion-color-medium)',
+                  marginBottom: '16px',
+                }}
+              >
+                Users you've blocked cannot send you budget invites
+              </p>
+              {loadingBlocked ? (
+                <div style={{ textAlign: 'center', padding: '16px' }}>
+                  <IonSpinner name="crescent" />
+                </div>
+              ) : blockedUsers.length === 0 ? (
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  You haven't blocked anyone
+                </p>
+              ) : (
+                <IonList lines="full">
+                  {blockedUsers.map((blockedUser) => (
+                    <IonItem key={blockedUser.id}>
+                      <IonLabel>
+                        <h2>
+                          {blockedUser.blockedUsername || blockedUser.blockedEmail}
+                        </h2>
+                        {blockedUser.blockedUsername && (
+                          <p>{blockedUser.blockedEmail}</p>
+                        )}
+                        {blockedUser.reason && (
+                          <IonBadge
+                            color="medium"
+                            style={{ marginTop: '4px' }}
+                          >
+                            {getReasonLabel(blockedUser.reason)}
+                          </IonBadge>
+                        )}
+                      </IonLabel>
+                      <IonButton
+                        slot="end"
+                        fill="outline"
+                        color="danger"
+                        size="small"
+                        onClick={() => handleUnblock(blockedUser.blockedUserId)}
+                        disabled={unblockingUserId === blockedUser.blockedUserId}
+                      >
+                        {unblockingUserId === blockedUser.blockedUserId ? (
+                          <IonSpinner name="crescent" />
+                        ) : (
+                          <>
+                            <IonIcon icon={trashOutline} slot="start" />
+                            Unblock
+                          </>
+                        )}
+                      </IonButton>
+                    </IonItem>
+                  ))}
+                </IonList>
+              )}
             </IonCardContent>
           </IonCard>
         </div>
@@ -549,6 +719,16 @@ export const UserSettingsPage: React.FC = () => {
         isOpen={showColumnWidthsToast}
         onDidDismiss={() => setShowColumnWidthsToast(false)}
         message="Grid column behavior updated"
+        duration={2000}
+        color="success"
+        position="top"
+      />
+
+      {/* Unblock Toast */}
+      <IonToast
+        isOpen={showUnblockToast}
+        onDidDismiss={() => setShowUnblockToast(false)}
+        message="User unblocked successfully"
         duration={2000}
         color="success"
         position="top"

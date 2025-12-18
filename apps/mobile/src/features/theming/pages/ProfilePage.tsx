@@ -24,8 +24,8 @@ import {
   IonButtons,
   IonSelect,
   IonSelectOption,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useParams, useHistory } from 'react-router-dom';
 import {
   imagesOutline,
@@ -52,7 +52,6 @@ import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import IconSetsGrid from '../components/IconSetsGrid';
 import ThemesGrid from '../components/ThemesGrid';
 import PublicBudgetsGrid from '../components/PublicBudgetsGrid';
-import ProfileToolbar from '../components/ProfileToolbar';
 import type {
   IconSetListItem,
   ThemeListItem,
@@ -83,7 +82,7 @@ const ProfilePage: React.FC = () => {
   const { username } = useParams<{ username: string }>();
   const history = useHistory();
   const { setConfig } = useAppHeaderConfig();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   const profileApi = ProfileApiService.getInstance();
 
@@ -124,12 +123,28 @@ const ProfilePage: React.FC = () => {
       featureName: 'Profile',
       contextName: `@${username}`,
       onSearch: undefined,
+      contextActionButton: isOwnProfile ? (
+        <IonButton
+          fill="clear"
+          size="small"
+          onClick={() => setIsEditModalOpen(true)}
+          title="Edit Profile"
+          aria-label="Edit Profile"
+          className="context-action-button"
+        >
+          <IonIcon
+            className="lucide-icon"
+            slot="icon-only"
+            src="/assets/icons/pencil.svg"
+          />
+        </IonButton>
+      ) : undefined,
     });
 
     return () => {
       setConfig({});
     };
-  }, [username, setConfig]);
+  }, [username, setConfig, isOwnProfile]);
 
   // Load profile data
   const loadProfile = useCallback(async () => {
@@ -322,6 +337,76 @@ const ProfilePage: React.FC = () => {
     [themeApi, presentToast],
   );
 
+  // Handle budget bookmark toggle
+  const handleToggleBudgetBookmark = useCallback(
+    async (budget: ProfileBudget) => {
+      try {
+        if (budget.isBookmarked) {
+          await profileApi.unbookmarkBudget(budget.id);
+        } else {
+          await profileApi.bookmarkBudget(budget.id);
+        }
+
+        // Update local state
+        setBudgets((prev) =>
+          prev.map((item) =>
+            item.id === budget.id
+              ? { ...item, isBookmarked: !item.isBookmarked }
+              : item,
+          ),
+        );
+        // Update selected budget if this was the selected one
+        setSelectedBudget((prev) =>
+          prev && prev.id === budget.id
+            ? { ...prev, isBookmarked: !prev.isBookmarked }
+            : prev,
+        );
+      } catch {
+        presentToast({
+          message: 'Failed to update bookmark',
+          duration: 2000,
+          color: 'danger',
+        });
+      }
+    },
+    [profileApi, presentToast],
+  );
+
+  // Handle budget like toggle
+  const handleToggleBudgetLike = useCallback(
+    async (budget: ProfileBudget) => {
+      try {
+        if (budget.isLiked) {
+          await profileApi.unlikeBudget(username, budget.id);
+        } else {
+          await profileApi.likeBudget(username, budget.id);
+        }
+
+        // Update local state
+        setBudgets((prev) =>
+          prev.map((item) =>
+            item.id === budget.id
+              ? {
+                  ...item,
+                  isLiked: !item.isLiked,
+                  likeCnt: item.isLiked
+                    ? (item.likeCnt || 1) - 1
+                    : (item.likeCnt || 0) + 1,
+                }
+              : item,
+          ),
+        );
+      } catch {
+        presentToast({
+          message: 'Failed to update like',
+          duration: 2000,
+          color: 'danger',
+        });
+      }
+    },
+    [username, profileApi, presentToast],
+  );
+
   // Navigate to icon set detail
   const handleOpenIconSet = useCallback(
     (iconSet: ProfileIconSet) => {
@@ -416,16 +501,8 @@ const ProfilePage: React.FC = () => {
           ? selectedTheme
           : selectedBudget;
 
-    // If no items, only show edit button for own profile
+    // If no items, no toolbar needed (edit button is in header)
     if (items.length === 0) {
-      if (isOwnProfile) {
-        return (
-          <ProfileToolbar
-            isOwnProfile={isOwnProfile}
-            onEdit={() => setIsEditModalOpen(true)}
-          />
-        );
-      }
       return null;
     }
 
@@ -469,22 +546,6 @@ const ProfilePage: React.FC = () => {
             <IonSelectOption value="likes">Most Liked</IonSelectOption>
           </IonSelect>
         </IonButtons>
-        {isOwnProfile && (
-          <IonButtons slot="end">
-            <IonButton
-              onClick={() => setIsEditModalOpen(true)}
-              title="Edit Profile"
-              aria-label="Edit Profile"
-              shape="round"
-            >
-              <IonIcon
-                className="lucide-icon"
-                slot="icon-only"
-                src="/assets/icons/pencil.svg"
-              />
-            </IonButton>
-          </IonButtons>
-        )}
       </IonToolbar>
     );
   };
@@ -519,26 +580,20 @@ const ProfilePage: React.FC = () => {
           selectedBudget={selectedBudget}
           onRowClick={(budget) => setSelectedBudget(budget)}
           onRowDoubleClick={(budget) => {
-            // Navigate to public budget page
+            // Navigate directly to budget planner
             history.push(
-              ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET.replace(
-                ':budgetId',
-                budget.id,
-              ),
+              ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budget.id),
             );
           }}
-          onToggleBookmark={() => {
-            // Budget bookmarking happens via public_budget_users table
-            // This would need an API endpoint similar to icon sets/themes
-          }}
+          onToggleBookmark={handleToggleBudgetBookmark}
+          onToggleLike={isOwnProfile ? undefined : handleToggleBudgetLike}
           onNavigate={(budget) => {
+            // Navigate directly to budget planner
             history.push(
-              ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET.replace(
-                ':budgetId',
-                budget.id,
-              ),
+              ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budget.id),
             );
           }}
+          hideActions={isOwnProfile}
         />
       );
     }
@@ -704,14 +759,6 @@ const ProfilePage: React.FC = () => {
           profileInfo?.profileVisible &&
           !allTabsHidden &&
           renderToolbar()}
-        {!loading &&
-          isOwnProfile &&
-          (!profileInfo?.profileVisible || allTabsHidden) && (
-            <ProfileToolbar
-              isOwnProfile={true}
-              onEdit={() => setIsEditModalOpen(true)}
-            />
-          )}
 
         <IonContent className="profile-page">
           <div className="profile-page__content">{renderContent()}</div>
@@ -729,7 +776,7 @@ const ProfilePage: React.FC = () => {
                 onClick={() => setSegment('budgets')}
               >
                 <IonIcon icon={walletOutline} />
-                <IonLabel>Budgets ({budgets.length})</IonLabel>
+                <IonLabel>Budgets</IonLabel>
               </IonTabButton>
             )}
             {profileInfo?.visThemes && (
@@ -739,7 +786,7 @@ const ProfilePage: React.FC = () => {
                 onClick={() => setSegment('themes')}
               >
                 <IonIcon icon={colorPaletteOutline} />
-                <IonLabel>Themes ({themes.length})</IonLabel>
+                <IonLabel>Themes</IonLabel>
               </IonTabButton>
             )}
             {profileInfo?.visIconSets && (
@@ -749,7 +796,7 @@ const ProfilePage: React.FC = () => {
                 onClick={() => setSegment('iconSets')}
               >
                 <IonIcon icon={imagesOutline} />
-                <IonLabel>Icon Sets ({iconSets.length})</IonLabel>
+                <IonLabel>Icon Sets</IonLabel>
               </IonTabButton>
             )}
           </IonTabBar>

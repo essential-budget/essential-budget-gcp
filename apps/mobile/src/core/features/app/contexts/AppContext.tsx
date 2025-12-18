@@ -20,7 +20,7 @@ import { ApiUserRepository } from '@/core/features/user-account/repositories/Api
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
 import { ApiService, SanitizedApiError } from '@/services/api/ApiService';
 import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
-import { useIonToast } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
@@ -117,7 +117,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const { user } = useAuth();
 
   // Service instances - using API services

@@ -269,6 +269,46 @@ export class ColumnStateService {
   }
 
   /**
+   * Clears all saved column WIDTHS from storage while preserving column ORDER.
+   * Used when user disables the "Remember Column Widths" setting.
+   * This allows immediate effect without page refresh.
+   */
+  async clearAllColumnWidths(): Promise<void> {
+    try {
+      // Get all keys from storage and filter for grid state keys
+      const allKeys = await StorageUtils.keys();
+      const gridStateKeys = allKeys.filter(key => key.startsWith('grid-state-'));
+
+      // Process each grid state - strip widths but keep order
+      await Promise.all(gridStateKeys.map(async (key) => {
+        const savedState = await StorageUtils.get(key);
+        if (savedState) {
+          const state = JSON.parse(savedState);
+          // Strip width from all columns, keep everything else (order, hide, pinned, etc.)
+          const stateWithoutWidths = state.map((col: any) => {
+            const { width: _width, ...restOfCol } = col;
+            return restOfCol;
+          });
+          await StorageUtils.set(key, JSON.stringify(stateWithoutWidths));
+        }
+      }));
+
+      // Update in-memory state as well
+      for (const [gridId, state] of this.completeColumnState.entries()) {
+        const stateWithoutWidths = state.map((col: any) => {
+          const { width: _width, ...restOfCol } = col;
+          return restOfCol;
+        });
+        this.completeColumnState.set(gridId, stateWithoutWidths);
+      }
+
+      console.log(`Cleared column widths from ${gridStateKeys.length} saved grid states`);
+    } catch (error) {
+      console.error('Failed to clear column widths:', error);
+    }
+  }
+
+  /**
    * Gets the column order for a grid
    */
   async getColumnOrder(gridId: string): Promise<string[]> {

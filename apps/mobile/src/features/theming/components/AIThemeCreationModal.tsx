@@ -23,8 +23,8 @@ import {
   IonIcon,
   IonText,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { clipboardOutline, checkmarkCircle } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { AIModeToggle } from '@/core/components/AIModeToggle';
@@ -83,7 +83,7 @@ export function AIThemeCreationModal({
   const themeApi = ThemeApiService.getInstance();
   const userIsPremium = subscriptionService.isPremium();
   const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   // AI mode management
   const aiMode = useAIMode(userIsPremium);

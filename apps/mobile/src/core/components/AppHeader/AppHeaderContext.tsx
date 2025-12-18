@@ -9,6 +9,8 @@ export interface AppHeaderConfig {
   featureName?: string;
   /** Context name to show below title (e.g., budget name, icon set name, theme name) */
   contextName?: string;
+  /** Action button to render next to the context name (e.g., edit button) */
+  contextActionButton?: ReactNode;
   /** Extra buttons to render in the header toolbar */
   extraButtons?: ReactNode;
 }

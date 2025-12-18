@@ -7,11 +7,11 @@ import {
   IonIcon,
   IonInput,
   IonItemDivider,
-  useIonToast,
   IonSpinner,
   IonNote,
   IonContent,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -44,7 +44,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   suggestedBudgetName,
 }) => {
   const { budgetTrackerService } = useApp();
-  const [present] = useIonToast();
+  const { present } = useAppToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<'file' | 'details' | 'confirm'>('file');
@@ -66,7 +66,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         message,
         duration: 3000,
         color: color || 'success',
-        position: 'bottom',
       });
     });
   }, [present]);
@@ -111,7 +110,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom',
         });
         return;
       }
@@ -128,7 +126,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         message: `Failed to process backup file: ${error.message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     }
   };
@@ -175,7 +172,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           message: `Successfully restored ${result.itemCount} items`,
           duration: 3000,
           color: 'success',
-          position: 'bottom',
         });
 
         // Reload budgets to include the newly created one
@@ -191,7 +187,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           message: `Restore failed: ${result.errors?.join(', ') || 'Unknown error'}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom',
         });
       }
     } catch (error: any) {
@@ -199,7 +194,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         message: `Failed to restore backup: ${error.message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -252,7 +246,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         message: 'Please drop a JSON backup file',
         duration: 3000,
         color: 'warning',
-        position: 'bottom',
       });
     }
   };
@@ -269,7 +262,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom',
         });
         return;
       }
@@ -287,7 +279,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         message: `Failed to read backup file: ${error.message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -386,8 +377,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
                     'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
                   duration: 3000,
                   color: 'warning',
-                  position: 'bottom',
-                });
+                        });
                 // Reset the file input
                 if (fileInputRef.current) {
                   fileInputRef.current.value = '';

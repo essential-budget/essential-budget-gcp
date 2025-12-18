@@ -12,8 +12,8 @@ import {
   IonItem,
   IonLabel,
   IonIcon,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { checkmark } from 'ionicons/icons';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
@@ -48,7 +48,7 @@ const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
   const { dateFormat } = useDateFormatContext();
   const { setConfig } = useAppHeaderConfig();
-  const [present] = useIonToast();
+  const { present } = useAppToast();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const { historyStatus, showModal, dismissModal, dismissForever } = useHistoryLimitWarning();
 
@@ -437,7 +437,6 @@ const HistoryPage: React.FC = () => {
           message: errorMessage,
           duration: 5000,
           color: 'danger',
-          position: 'top',
         });
       } finally {
         setIsUndoing(false);

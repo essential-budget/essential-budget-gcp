@@ -11,9 +11,9 @@ import {
   IonButtons,
   IonButton,
   IonIcon,
-  useIonToast,
   IonToggle,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { add, alertCircle, chevronDown, chevronExpand } from 'ionicons/icons';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -59,7 +59,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [isSaving, setIsSaving] = useState(false);
   const [loadedItems, setLoadedItems] = useState<Item[]>([]);
 

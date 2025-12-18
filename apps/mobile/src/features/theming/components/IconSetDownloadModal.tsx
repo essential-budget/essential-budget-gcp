@@ -9,10 +9,10 @@ import {
   IonLabel,
   IonNote,
   IonItemDivider,
-  useIonToast,
   IonSpinner,
   IonContent,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { IconSetDownloadService } from '@/services/IconSetDownloadService';
 import { setToastHandler } from '@/utils/fileSaver';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -29,7 +29,7 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
   onDismiss,
   iconSet,
 }) => {
-  const [present] = useIonToast();
+  const { present } = useAppToast();
   const [isLoading, setIsLoading] = useState(false);
 
   const downloadService = useMemo(() => new IconSetDownloadService(), []);
@@ -40,7 +40,6 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
         message,
         duration: 3000,
         color: color || 'success',
-        position: 'bottom',
       });
     });
   }, [present]);
@@ -56,7 +55,6 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
         message: `Icon set "${iconSet.nm}" downloaded successfully`,
         duration: 3000,
         color: 'success',
-        position: 'bottom',
       });
 
       // Close modal after successful download
@@ -70,7 +68,6 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
         message: `Failed to download: ${message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom',
       });
     } finally {
       setIsLoading(false);

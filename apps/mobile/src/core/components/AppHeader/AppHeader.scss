@@ -37,6 +37,14 @@ ion-button {
   grid-column: 1;
 }
 
+// Wrapper for title + action button
+.title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 // Title container - next to logo
 .title-container {
   display: flex;
@@ -44,6 +52,19 @@ ion-button {
   align-items: flex-start;
   justify-content: center;
   min-width: 0; // Essential for text truncation
+}
+
+// Context action button (e.g., edit profile) - in title-wrapper
+.title-wrapper > .context-action-button {
+  --padding-start: 4px;
+  --padding-end: 4px;
+  margin: 0;
+  height: 28px;
+  min-height: 28px;
+
+  ion-icon {
+    font-size: 18px;
+  }
 }
 
 .app-title {
@@ -85,7 +106,6 @@ ion-button {
       transform: translateY(-1px);
     }
   }
-
 }
 
 // Hide/show based on screen size

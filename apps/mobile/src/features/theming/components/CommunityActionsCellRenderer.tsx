@@ -10,11 +10,12 @@ export interface CommunityActionsCellRendererProps extends ICellRendererParams {
   onToggleLike?: (data: unknown) => void;
   onToggleBookmark?: (data: unknown) => void;
   onNavigate?: (data: unknown) => void;
+  showLike?: boolean;
   showNavigate?: boolean;
 }
 
 const CommunityActionsCellRenderer: React.FC<CommunityActionsCellRendererProps> = (props) => {
-  const { data, onToggleLike, onToggleBookmark, onNavigate, showNavigate = true } = props;
+  const { data, onToggleLike, onToggleBookmark, onNavigate, showLike = true, showNavigate = true } = props;
 
   if (!data || data.header) return null;
 
@@ -47,20 +48,22 @@ const CommunityActionsCellRenderer: React.FC<CommunityActionsCellRendererProps> 
 
   return (
     <div style={containerStyle}>
-      <IonButton
-        className="grid-cell-button"
-        onClick={handleLikeClick}
-        aria-label={isLiked ? 'Unlike' : 'Like'}
-        fill="clear"
-        color={isLiked ? 'danger' : 'medium'}
-        size="small"
-      >
-        <IonIcon
-          slot="icon-only"
-          icon={isLiked ? heart : heartOutline}
-          style={{ fontSize: '1.2rem' }}
-        />
-      </IonButton>
+      {showLike && (
+        <IonButton
+          className="grid-cell-button"
+          onClick={handleLikeClick}
+          aria-label={isLiked ? 'Unlike' : 'Like'}
+          fill="clear"
+          color={isLiked ? 'danger' : 'medium'}
+          size="small"
+        >
+          <IonIcon
+            slot="icon-only"
+            icon={isLiked ? heart : heartOutline}
+            style={{ fontSize: '1.2rem' }}
+          />
+        </IonButton>
+      )}
       <IonButton
         className="grid-cell-button"
         onClick={handleBookmarkClick}

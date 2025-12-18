@@ -25,8 +25,8 @@ import {
   IonTextarea,
   IonNote,
   IonSpinner,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { close, flagOutline } from 'ionicons/icons';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import type { FlagReason } from '@my-eb-app/shared/schemas';
@@ -57,7 +57,7 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
   budgetName,
   onFlagged,
 }) => {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [selectedReason, setSelectedReason] = useState<FlagReason | null>(null);
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);

@@ -21,6 +21,7 @@ import {
   calculatorOutline,
   sparklesOutline,
   walletOutline,
+  notificationsOutline,
   // trophyOutline,
   // receiptOutline,
   // cartOutline,
@@ -91,7 +92,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
     if (onDismiss) {
       onDismiss();
     }
-    ionRouter.push(route, 'forward', 'replace');
+    ionRouter.push(route, 'forward', 'push');
   };
 
   const handleSignOut = async () => {
@@ -111,6 +112,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
 
   const handleSettingsClick = () => {
     closeMenuAndNavigate(ROUTES.USER_SETTINGS);
+  };
+
+  const handleNotificationsClick = () => {
+    closeMenuAndNavigate(ROUTES.USER_NOTIFICATIONS);
   };
 
   const handleAboutClick = () => {
@@ -463,6 +468,28 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
             }}
           >
             Settings
+          </IonLabel>
+        </IonItem>
+
+        {/* Notifications Menu */}
+        <IonItem
+          button
+          onClick={handleNotificationsClick}
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <IonIcon
+            icon={notificationsOutline}
+            slot="start"
+            style={{ minWidth: '24px' }}
+          />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Notifications
           </IonLabel>
         </IonItem>
 

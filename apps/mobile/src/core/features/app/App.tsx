@@ -6,8 +6,8 @@ import {
   IonPage,
   IonContent,
   isPlatform,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { IonReactRouter } from '@ionic/react-router';
 import { onAuthStateChanged } from 'firebase/auth';
 import { Preferences } from '@capacitor/preferences';
@@ -43,6 +43,9 @@ const BudgetTrackerLayout = lazy(
 const UserSettingsPage = lazy(
   () => import('../user-settings/pages/UserSettingsPage'),
 );
+const NotificationsPage = lazy(
+  () => import('../notifications/pages/NotificationsPage'),
+);
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
 const UserProfilePage = lazy(() => import('../user-account/pages/UserProfilePage'));
@@ -68,6 +71,7 @@ const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({ childr
         additionalToolbar={config.additionalToolbar}
         featureName={config.featureName}
         contextName={config.contextName}
+        contextActionButton={config.contextActionButton}
         extraButtons={config.extraButtons}
       />
       {children}
@@ -216,7 +220,7 @@ const AppContent: React.FC = () => {
   const history = useHistory();
   const { user, loading } = useAuth();
   const { budgetTrackerService } = useApp();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   // Initialize font size accessibility setting
   // This hook automatically applies the user's font size preference from settings
@@ -232,7 +236,6 @@ const AppContent: React.FC = () => {
         message: event.detail.message,
         duration: 5000,
         color: 'warning',
-        position: 'top',
       });
     };
 
@@ -418,6 +421,15 @@ const AppContent: React.FC = () => {
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <UserSettingsPage />
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.USER_NOTIFICATIONS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <NotificationsPage />
               </Suspense>
             )}
           />

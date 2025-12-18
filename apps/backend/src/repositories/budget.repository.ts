@@ -1356,6 +1356,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
     ownerUsername: string;
     madePublicAt: string | null;
     isBookmarked?: boolean;
+    isLiked?: boolean;
+    likeCnt?: number;
     subCnt?: number;
   }>> {
     const budgets = await this.sqlClient<
@@ -1371,6 +1373,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         made_public_at: Date | null;
         owner_username: string;
         is_bookmarked: boolean;
+        is_liked: boolean;
+        like_count: number;
         subscriber_count: number;
       }>
     >`
@@ -1384,11 +1388,16 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.icon_set_id,
         b.updated_at,
         b.made_public_at,
+        b.like_count,
         u.username AS owner_username,
         EXISTS(
           SELECT 1 FROM public_budget_users pbu
           WHERE pbu.budget_id = b.id AND pbu.user_id = ${viewerId}::uuid
         ) AS is_bookmarked,
+        EXISTS(
+          SELECT 1 FROM budget_likes bl
+          WHERE bl.budget_id = b.id AND bl.user_id = ${viewerId}::uuid
+        ) AS is_liked,
         COALESCE((SELECT COUNT(*)::int FROM public_budget_users pbu WHERE pbu.budget_id = b.id), 0) AS subscriber_count
       FROM budgets b
       INNER JOIN users u ON u.id = b.made_public_by_user_id
@@ -1410,6 +1419,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ownerUsername: budget.owner_username,
       madePublicAt: budget.made_public_at?.toISOString() ?? null,
       isBookmarked: budget.is_bookmarked,
+      isLiked: budget.is_liked,
+      likeCnt: budget.like_count,
       subCnt: budget.subscriber_count,
     }));
   }
@@ -1781,6 +1792,69 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     return budgetId;
+  }
+
+  /**
+   * Like a public budget
+   * Users cannot like their own budgets or non-public budgets
+   */
+  async likeBudget(userId: string, budgetId: string): Promise<void> {
+    // Verify budget is public and user is not the owner
+    const [budget] = await this.sqlClient<
+      Array<{ is_public: boolean; is_owner: boolean }>
+    >`
+      SELECT
+        b.is_public,
+        EXISTS(
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = b.id
+            AND ba.shared_with_user_id = ${userId}::uuid
+            AND ba.permission = 'owner'
+        ) AS is_owner
+      FROM budgets b
+      WHERE b.id = ${budgetId}::uuid
+    `;
+
+    if (!budget) {
+      throw new Error('Budget not found');
+    }
+
+    if (!budget.is_public) {
+      throw new Error('Cannot like non-public budgets');
+    }
+
+    if (budget.is_owner) {
+      throw new Error('Cannot like your own budget');
+    }
+
+    await this.sqlClient`
+      INSERT INTO budget_likes (user_id, budget_id)
+      VALUES (${userId}::uuid, ${budgetId}::uuid)
+      ON CONFLICT (user_id, budget_id) DO NOTHING
+    `;
+  }
+
+  /**
+   * Unlike a public budget
+   */
+  async unlikeBudget(userId: string, budgetId: string): Promise<void> {
+    await this.sqlClient`
+      DELETE FROM budget_likes
+      WHERE user_id = ${userId}::uuid AND budget_id = ${budgetId}::uuid
+    `;
+  }
+
+  /**
+   * Check if user has liked a budget
+   */
+  async hasLikedBudget(userId: string, budgetId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<Array<{ exists: boolean }>>`
+      SELECT EXISTS(
+        SELECT 1 FROM budget_likes
+        WHERE user_id = ${userId}::uuid AND budget_id = ${budgetId}::uuid
+      ) AS exists
+    `;
+    return result?.exists ?? false;
   }
 }
 

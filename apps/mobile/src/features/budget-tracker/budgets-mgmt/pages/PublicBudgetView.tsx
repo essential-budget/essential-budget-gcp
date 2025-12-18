@@ -7,8 +7,8 @@ import {
   IonNote,
   IonSpinner,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   addOutline,
   calendarOutline,
@@ -56,7 +56,7 @@ const PublicBudgetView: React.FC = () => {
   const { user } = useAuth();
   const history = useHistory();
   const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   const [loading, setLoading] = useState(true);
   const [budget, setBudget] = useState<PublicBudgetDetails | null>(null);

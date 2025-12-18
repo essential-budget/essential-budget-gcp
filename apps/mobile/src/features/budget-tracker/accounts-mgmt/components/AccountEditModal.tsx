@@ -5,8 +5,8 @@ import {
   IonInput,
   IonButton,
   IonIcon,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconPicker from '@/core/components/IconPicker';
@@ -41,7 +41,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   isSaving,
   focusField = 'name',
 }) => {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette } = useTheme();

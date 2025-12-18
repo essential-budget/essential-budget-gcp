@@ -1,5 +1,5 @@
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { useIonToast } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { take } from 'rxjs/operators';
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
@@ -9,7 +9,7 @@ import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   const resolveItems = async (
     resolutions: any[], // Matches with isTracking and transaction fields

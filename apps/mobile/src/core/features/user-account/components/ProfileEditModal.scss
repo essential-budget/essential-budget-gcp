@@ -148,6 +148,12 @@
     font-size: 12px;
   }
 
+  &__error-text {
+    display: block;
+    padding: 8px 0;
+    font-size: 12px;
+  }
+
   &__nested-item {
     --padding-start: 24px;
 

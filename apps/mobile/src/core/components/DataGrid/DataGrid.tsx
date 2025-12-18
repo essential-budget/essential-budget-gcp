@@ -330,8 +330,11 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
   // Configure column definitions
   const columnDefs = useMemo<ColDef[]>(() => {
-    // Icon column configuration - only include when dragging is enabled
-    const iconColumn: ColDef | null = disableDragging
+    // Icon column configuration - include when:
+    // 1. Dragging is enabled (for drag handle), OR
+    // 2. groupHeaderRenderer is provided (for header row colSpan rendering)
+    const needsIconColumn = !disableDragging || groupHeaderRenderer;
+    const iconColumn: ColDef | null = !needsIconColumn
       ? null
       : {
           headerName: '',
@@ -346,6 +349,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
           suppressSizeToFit: true,
           suppressMovable: true,
           lockPosition: true,
+          lockVisible: true, // Prevent column state from hiding this column
           suppressNavigable: true,
           sortable: false,
           cellClass: (params) => {
@@ -529,7 +533,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, rememberColumnWidths]);
+  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, rememberColumnWidths]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {

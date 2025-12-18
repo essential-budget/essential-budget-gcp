@@ -19,8 +19,8 @@ import {
   IonSelect,
   IonSelectOption,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmarkCircle,
   closeCircle,
@@ -177,7 +177,7 @@ export function IconEditDialog({
   onQualityChange,
 }: IconEditDialogProps) {
   const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   // Capture icon at open time to prevent stale comparisons during close animation
   const [originalIcon, setOriginalIcon] = useState<IconRowData | null>(null);

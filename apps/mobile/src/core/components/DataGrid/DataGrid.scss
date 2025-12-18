@@ -4,7 +4,7 @@
   // =====================================
   --ag-foreground-color: var(--ion-text-color);
   --ag-background-color: var(--eb-theme-grid-row, var(--ion-background-color));
-  --ag-header-background-color: var(--ion-toolbar-background);
+  --ag-header-background-color: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background)));
   --ag-odd-row-background-color: var(
     --eb-theme-grid-row-alt,
     var(--ion-background-color)
@@ -182,18 +182,27 @@
     }
   }
 
-  .header-row {
-    padding-top: 1px !important;
-    // overlap bottom border of row above the header
-    margin-top: -1px;
-  }
-
   // =====================================
   // Row Styles & States
   // =====================================
   .ag-row {
     // background-color: var(--ion-background-color);
     border-width: 0 !important;
+
+    // Group header rows - must be nested to override border-width above
+    &.header-row {
+      background: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background))) !important;
+      // Bottom border only to separate from content below
+      border-width: 0 0 1px 0 !important;
+      border-style: solid !important;
+      border-color: var(--ion-border-color) !important;
+      // Overlap the bottom border of the row above to prevent double border
+      margin-top: -1px !important;
+
+      .ag-cell {
+        background: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background))) !important;
+      }
+    }
 
     // Row bottom border (pseudo-element)
     &::after {

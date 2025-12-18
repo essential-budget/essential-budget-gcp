@@ -45,14 +45,14 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Show icon if budget has a permission level set
-  if (!permission) return null;
-
   // Check if row is selected
   const isSelected = node?.isSelected();
 
+  // Treat undefined permission as 'owner' (newly created budgets may not have perm set yet)
+  const effectivePermission = permission || 'owner';
+
   // Private budget (owner who hasn't shared and budget is not public)
-  const isPrivate = permission === 'owner' && shareCount === 0 && !isPublic;
+  const isPrivate = effectivePermission === 'owner' && shareCount === 0 && !isPublic;
 
   // Map permission to display label
   const permissionLabels = {
@@ -72,7 +72,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
     displayLabel = 'Private';
     displayIcon = lockClosedOutline;
   } else {
-    displayLabel = permissionLabels[permission];
+    displayLabel = permissionLabels[effectivePermission];
     displayIcon = peopleOutline;
   }
 
@@ -89,7 +89,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
     setPopoverState({ open: true, event: e.nativeEvent });
 
     // Only fetch if user is owner OR visibility is enabled
-    const canViewShares = permission === 'owner' || (data as any).shrVis;
+    const canViewShares = effectivePermission === 'owner' || (data as any).shrVis;
 
     if (!sharingData && !loading && canViewShares) {
       setLoading(true);
@@ -107,7 +107,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   };
 
   // Determine if we're showing limited view (non-owner without full access)
-  const isLimitedView = permission !== 'owner' && !(data as any).shrVis;
+  const isLimitedView = effectivePermission !== 'owner' && !(data as any).shrVis;
 
   // Group shares by permission level (for full view)
   const groupedShares =
@@ -121,13 +121,13 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
 
   // For non-owners, find their own share to show "Shared By" info
   const myShareInfo =
-    !isLimitedView && permission !== 'owner' && sharingData
+    !isLimitedView && effectivePermission !== 'owner' && sharingData
       ? sharingData.find((s) => (s as any).is_current_user)
       : null;
 
   // For public budget users who are not in the share list, get owner info
   const publicBudgetOwner =
-    isPublic && permission !== 'owner' && !myShareInfo && groupedShares?.owners[0];
+    isPublic && effectivePermission !== 'owner' && !myShareInfo && groupedShares?.owners[0];
 
   // Format date
   const formatDate = (dateString: string) => {
@@ -258,10 +258,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               <div className="share-details-subtitle">
                 This budget is publicly accessible to anyone with the link
                 (read-only).
-                {permission === 'owner' &&
+                {effectivePermission === 'owner' &&
                   ' Direct shares below retain their individual permissions.'}
               </div>
-              {sharedByText && permission !== 'owner' && (
+              {sharedByText && effectivePermission !== 'owner' && (
                 <div className="share-details-shared-by">{sharedByText}</div>
               )}
             </div>

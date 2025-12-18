@@ -34,7 +34,7 @@ import {
 import type { FlattenedItem, SensorContext, TreeItem } from './types';
 import { sortableTreeKeyboardCoordinates } from './keyboardCoordinates';
 import { SortableTreeItem } from '.';
-import { useIonToast } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import './SortableTree.scss';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { BudgetIcon } from '../BudgetIcon';
@@ -82,7 +82,7 @@ export function SortableTree({
   onDrop,
   onChange,
 }: Props) {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [selectedId, setSelectedId] = useState<UniqueIdentifier | null>(null);
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
   const [overId, setOverId] = useState<UniqueIdentifier | null>(null);
@@ -363,7 +363,6 @@ export function SortableTree({
         message:
           maxLevelMessage?.trim() || `Cannot move beyond ${maxLevel} levels`,
         duration: 3000,
-        position: 'bottom',
         color: 'warning',
         buttons: [
           {
@@ -385,7 +384,6 @@ export function SortableTree({
         message:
           'Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.',
         duration: 3000,
-        position: 'bottom',
         color: 'warning',
         buttons: [
           {
@@ -440,8 +438,7 @@ export function SortableTree({
             presentToast({
               message: error.message || 'Failed to update category',
               duration: 3000,
-              position: 'bottom',
-              color: 'danger',
+                    color: 'danger',
             });
           });
         }

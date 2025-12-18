@@ -18,8 +18,8 @@ import {
   IonNote,
   IonToggle,
   IonSpinner,
-  useIonToast,
 } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { UsernameSchema } from '@my-eb-app/shared/schemas/budget-tracker';
 import { ApiUserRepository } from '../repositories/ApiUserRepository';
@@ -56,7 +56,7 @@ export function ProfileEditModal({
   onSave,
   isFirstTimeSetup = false,
 }: ProfileEditModalProps) {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
 
   // Form state
   const [username, setUsername] = useState('');
@@ -133,20 +133,25 @@ export function ProfileEditModal({
       return;
     }
 
-    // Validate format immediately
-    const formatValidation = UsernameSchema.safeParse(newUsername);
-    if (!formatValidation.success) {
-      setUsernameError(formatValidation.error.issues[0]?.message || 'Invalid username');
-      setPendingValidation(false);
-      setCheckingUsername(false);
-      return;
-    }
-
-    // Mark as pending validation and debounce the API check
+    // Mark as pending validation and debounce all validation
     setPendingValidation(true);
     const usernameToCheck = newUsername;
 
     usernameCheckTimeoutRef.current = setTimeout(async () => {
+      // Ignore if username changed during debounce
+      if (currentUsernameRef.current !== usernameToCheck) {
+        return;
+      }
+
+      // Validate format first
+      const formatValidation = UsernameSchema.safeParse(usernameToCheck);
+      if (!formatValidation.success) {
+        setUsernameError(formatValidation.error.issues[0]?.message || 'Invalid username');
+        setPendingValidation(false);
+        setCheckingUsername(false);
+        return;
+      }
+
       setPendingValidation(false);
       setCheckingUsername(true);
 
@@ -320,7 +325,7 @@ export function ProfileEditModal({
       <div className="profile-edit-modal">
         {/* Form fields */}
         <IonList>
-          <IonItem className={usernameError ? 'ion-invalid' : ''}>
+          <IonItem>
             <IonLabel position="stacked">
               Username <span className="required">*</span>
             </IonLabel>
@@ -331,13 +336,8 @@ export function ProfileEditModal({
               maxlength={30}
               disabled={isSaving}
             />
-            {usernameError && (
-              <IonNote slot="error" color="danger">
-                {usernameError}
-              </IonNote>
-            )}
             <IonNote slot="helper">
-              3-30 characters, letters, numbers, and hyphens only
+              3-30 characters, letters, numbers, and underscores only
             </IonNote>
           </IonItem>
           {(pendingValidation || checkingUsername) && (
@@ -347,6 +347,11 @@ export function ProfileEditModal({
                 {checkingUsername ? 'Checking availability...' : 'Validating...'}
               </IonText>
             </div>
+          )}
+          {usernameError && !pendingValidation && !checkingUsername && (
+            <IonText color="danger" className="profile-edit-modal__error-text">
+              {usernameError}
+            </IonText>
           )}
           {isValidationComplete && isUsernameChanged && (
             <IonText color="success" className="profile-edit-modal__available">
