@@ -78,6 +78,7 @@ jobs:
     if: ${{ needs.check-changes.outputs.should_deploy == 'true' }}
 
     permissions:
+      contents: read # Required to checkout code
       id-token: write # Required for Google Cloud auth
       actions: read # Required for workflow_run trigger to access workflow run info
 
