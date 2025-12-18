@@ -80,8 +80,8 @@ ion-popover.main-menu-popover {
 
 // App Toast - consistent top-left positioning
 ion-toast.app-toast-top-left {
-  // Position toast in top-left corner
-  --start: 16px;
+  // Position toast after the logo (logo is ~52px wide)
+  --start: 56px;
   --end: auto;
 
   &::part(container) {

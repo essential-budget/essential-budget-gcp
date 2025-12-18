@@ -209,6 +209,34 @@ themeRoutes.get('/:id/version', async (c) => {
   }
 });
 
+// POST /api/themes/:id/download - Track theme download and increment counter
+themeRoutes.post('/:id/download', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const themeId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'themes.download');
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    logger.debug('Tracking theme download', { themeId });
+
+    const themeRepository = createThemeRepository(options);
+    const downloadCount = await themeRepository.incrementDownloadCount(themeId);
+
+    logger.info('Theme download tracked', { themeId, downloadCount });
+
+    return c.json({ success: true, downloadCount });
+  } catch (error) {
+    logger.error('Error tracking theme download', error);
+    return c.json({ error: 'Failed to track download' }, 500);
+  }
+});
+
 // POST /api/themes - Create a new theme
 themeRoutes.post('/', jsonValidator(CreateThemeSchema), async (c) => {
   const user = c.get('user');

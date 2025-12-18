@@ -82,7 +82,7 @@ export class ThemeApiService {
    */
   async community(params: {
     search?: string;
-    sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
+    sortBy?: 'popular' | 'likes' | 'recent' | 'downloads';
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;
@@ -116,6 +116,16 @@ export class ThemeApiService {
     return this.apiClient.request<ThemeVersionResponse>(
       'GET',
       `/api/themes/${themeId}/version`,
+    );
+  }
+
+  /**
+   * Track a theme download (increments download counter)
+   */
+  async trackDownload(themeId: string): Promise<{ success: boolean; downloadCount: number }> {
+    return this.apiClient.request<{ success: boolean; downloadCount: number }>(
+      'POST',
+      `/api/themes/${themeId}/download`,
     );
   }
 

@@ -55,13 +55,13 @@ import './ThemesPage.scss';
 
 type ThemeSegment = 'my' | 'community';
 
-type SortOption = 'popular' | 'likes' | 'recent';
+type SortOption = 'popular' | 'likes' | 'recent' | 'downloads';
 
 interface ThemesPageProps {
   initialSegment?: ThemeSegment;
 }
 
-const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
+const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment = 'my' }) => {
   const { setConfig } = useAppHeaderConfig();
   const { budgets: appBudgets, budgetTrackerService } = useApp();
   const themeApi = ThemeApiService.getInstance();
@@ -83,6 +83,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
+
+  // Server-side search for community themes
+  const [communitySearchQuery, setCommunitySearchQuery] = useState('');
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Method selector state
   const [showMethodSelector, setShowMethodSelector] = useState(false);
@@ -119,7 +123,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   const [applyingTheme, setApplyingTheme] = useState(false);
 
   // Fetch themes based on segment
-  const fetchThemes = useCallback(async () => {
+  const fetchThemes = useCallback(async (searchQuery?: string) => {
     setLoading(true);
     setError(null);
 
@@ -135,7 +139,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
         }
         case 'community': {
           // Backend returns totalCount (total public themes) efficiently
-          const communityResponse = await themeApi.community({ sortBy, bookmarkedOnly: showBookmarkedOnly });
+          const communityResponse = await themeApi.community({
+            sortBy,
+            bookmarkedOnly: showBookmarkedOnly,
+            search: searchQuery || undefined,
+          });
           result = communityResponse.themes;
           setTotalCommunityCount(communityResponse.totalCount);
           break;
@@ -156,8 +164,8 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
 
   // Load themes on mount and segment change
   useEffect(() => {
-    fetchThemes();
-  }, [fetchThemes]);
+    fetchThemes(segment === 'community' ? communitySearchQuery : undefined);
+  }, [fetchThemes, segment, communitySearchQuery]);
 
   // Fetch username for publish modal
   useEffect(() => {
@@ -242,11 +250,41 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
     };
   }, []);
 
-  // Search functionality
-  const { searchQuery, handleSearch, itemsToDisplay, filteredCount } = useSearch({
+  // Client-side search for "my" themes
+  const { searchQuery: mySearchQuery, handleSearch: handleMySearch, itemsToDisplay: myItemsToDisplay, filteredCount: myFilteredCount } = useSearch({
     items: themes || [],
     searchFields: [{ field: 'nm' }, { field: 'desc' }],
   });
+
+  // Server-side search handler for community themes (debounced)
+  const handleCommunitySearch = useCallback((query: string) => {
+    // Clear any pending debounce
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+    }
+
+    // Debounce the search by 300ms
+    searchDebounceRef.current = setTimeout(() => {
+      setCommunitySearchQuery(query);
+    }, 300);
+  }, []);
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current);
+      }
+    };
+  }, []);
+
+  // Determine which search to use based on segment
+  const searchQuery = segment === 'community' ? communitySearchQuery : mySearchQuery;
+  const handleSearch = segment === 'community' ? handleCommunitySearch : handleMySearch;
+  const itemsToDisplay = segment === 'community' ? (themes || []) : myItemsToDisplay;
+  const filteredCount = segment === 'community'
+    ? (communitySearchQuery.trim() ? (themes?.length ?? 0) : 0)
+    : myFilteredCount;
 
   // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback((newSegment: ThemeSegment) => {
@@ -258,7 +296,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
   useEffect(() => {
     const featureName = segment === 'community' ? 'Community Themes' : 'My Themes';
     setConfig({
-      featureName: selectedTheme ? 'Theme' : featureName,
+      featureName,
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
@@ -437,6 +475,25 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
       const response = await themeApi.get(selectedTheme.id);
       const backupService = new ThemeBackupRestoreService();
       await backupService.createBackup(response.theme);
+      // Track download for community themes with optimistic update
+      if (segment === 'community') {
+        const themeId = selectedTheme.id;
+        // Optimistic update - increment count immediately
+        setThemes((prev) =>
+          prev?.map((t) =>
+            t.id === themeId ? { ...t, dlCnt: (t.dlCnt ?? 0) + 1 } : t,
+          ) ?? null,
+        );
+        setSelectedTheme((prev) =>
+          prev && prev.id === themeId
+            ? { ...prev, dlCnt: (prev.dlCnt ?? 0) + 1 }
+            : prev,
+        );
+        // Track on server (fire and forget)
+        themeApi.trackDownload(themeId).catch(() => {
+          // Silently ignore tracking errors - download itself succeeded
+        });
+      }
       presentToast({
         message: `Theme "${selectedTheme.nm}" downloaded`,
         duration: 2000,
@@ -450,7 +507,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
         color: 'danger',
       });
     }
-  }, [selectedTheme, themeApi, presentToast]);
+  }, [selectedTheme, segment, themeApi, presentToast]);
 
   const handleRestore = useCallback(() => {
     setShowRestoreModal(true);
@@ -762,7 +819,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
             showToolbarTip={false}
           />
           <div className="ion-padding ion-text-center">
-            <IonButton onClick={fetchThemes}>
+            <IonButton onClick={() => fetchThemes()}>
               <IonIcon slot="start" icon={refreshOutline} />
               Retry
             </IonButton>
@@ -806,6 +863,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment = 'my' }) => {
           onRestore={handleRestore}
           onPublish={handlePublish}
           onRevoke={handleRevoke}
+          onView={handleEdit}
           onToggleBookmarkFilter={() => {
             setLoading(true);
             setShowBookmarkedOnly(!showBookmarkedOnly);

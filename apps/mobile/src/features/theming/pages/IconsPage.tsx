@@ -27,6 +27,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { useSearch } from '@/core/hooks/useSearch';
 import { useAIQuota } from '@/core/hooks/useAIQuota';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import { IconSetDownloadService } from '@/services/IconSetDownloadService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import IconsToolbar from '../components/IconsToolbar';
 import IconsGrid from '../components/IconsGrid';
@@ -544,6 +545,27 @@ const IconsPage: React.FC = () => {
     setShowEditDialog(true);
   }, []);
 
+  // Download icon set handler
+  const handleDownload = useCallback(async () => {
+    if (!iconSetId || !iconSet) return;
+    try {
+      const downloadService = new IconSetDownloadService();
+      await downloadService.download(iconSetId);
+      presentToast({
+        message: `Icon set "${iconSet.nm}" downloaded`,
+        duration: 2000,
+        color: 'success',
+      });
+    } catch (err) {
+      console.error('Error downloading icon set:', err);
+      presentToast({
+        message: 'Failed to download icon set',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
+  }, [iconSetId, iconSet, presentToast]);
+
   // Loading state
   if (loading && !iconSet) {
     return <DelayedSpinner delay={500} />;
@@ -582,6 +604,7 @@ const IconsPage: React.FC = () => {
             onGenerateSelected={handleGenerateSelected}
             onSelectAll={handleSelectAll}
             onDeselectAll={handleDeselectAll}
+            onDownload={handleDownload}
             totalCount={iconRows.length}
           />
 

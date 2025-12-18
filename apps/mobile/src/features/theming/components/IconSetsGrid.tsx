@@ -25,6 +25,10 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
   onToggleBookmark,
   onToggleLike,
 }) => {
+  // Only enable column sorting for "my" segment (client-side)
+  // Community uses dropdown for server-side sorting
+  const enableColumnSorting = segment === 'my';
+
   const columns: DataGridColumn[] = useMemo(() => {
     const baseColumns: DataGridColumn[] = [];
 
@@ -34,9 +38,6 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
-        minWidth: 50,
-        width: 150,
-        sortable: true,
       });
     }
 
@@ -45,34 +46,26 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Name',
-        minWidth: 50,
-        width: 200,
-        sortable: true,
+        sortable: enableColumnSorting,
       },
       {
         key: 'icnStyle',
         field: 'icnStyle',
         headerName: 'Style',
-        minWidth: 50,
-        sortable: true,
-        flex: 1,
+        sortable: enableColumnSorting,
       },
       {
         key: 'lineThk',
         field: 'lineThk',
         headerName: 'Line',
-        minWidth: 50,
-        width: 100,
-        sortable: true,
+        sortable: enableColumnSorting,
       },
       {
         key: 'icnCnt',
         field: 'icnCnt',
         headerName: 'Icons',
-        minWidth: 50,
-        width: 100,
         align: 'right',
-        sortable: true,
+        sortable: enableColumnSorting,
       },
     );
 
@@ -81,9 +74,8 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       key: 'crt',
       field: 'crt',
       headerName: 'Created',
-      minWidth: 50,
-      width: 130,
-      sortable: true,
+      align: 'right',
+      sortable: enableColumnSorting,
       valueFormatter: (params) => {
         if (!params.value) return '';
         return DateUtils.formatDate(new Date(params.value));
@@ -96,11 +88,30 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
-        minWidth: 50,
-        width: 90,
-        sortable: true,
+        maxWidth: 90,
+        sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
       });
+    }
+
+    // Add downloads and likes columns for community icon sets only
+    if (segment === 'community') {
+      baseColumns.push(
+        {
+          key: 'dlCnt',
+          field: 'dlCnt',
+          headerName: 'Downloads',
+          align: 'right',
+          valueFormatter: (params) => String(params.value ?? 0),
+        },
+        {
+          key: 'likeCnt',
+          field: 'likeCnt',
+          headerName: 'Likes',
+          align: 'right',
+          valueFormatter: (params) => String(params.value ?? 0),
+        },
+      );
     }
 
     // Add actions column at the end (always last)
@@ -109,7 +120,6 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       baseColumns.push({
         key: 'actions',
         headerName: 'Actions',
-        minWidth: 50,
         width: 140,
         cellRenderer: 'CommunityActionsCellRenderer',
         cellRendererParams: {
@@ -127,7 +137,6 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       baseColumns.push({
         key: 'open-button',
         headerName: 'Actions',
-        minWidth: 80,
         width: 80,
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {
@@ -140,7 +149,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
     }
 
     return baseColumns;
-  }, [segment, onOpenIconSet, onToggleBookmark, onToggleLike]);
+  }, [segment, enableColumnSorting, onOpenIconSet, onToggleBookmark, onToggleLike]);
 
   return (
     <DataGrid
@@ -151,7 +160,6 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       onRowDoubleClick={(row) => onRowDoubleClick(row as IconSetListItem)}
       disableDragging
       gridId={`icon-sets-grid-${segment}`}
-      serverSorted={segment === 'community'}
     />
   );
 };

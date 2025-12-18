@@ -103,7 +103,7 @@ export class IconSetApiService {
    */
   async community(params: {
     search?: string;
-    sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
+    sortBy?: 'popular' | 'likes' | 'recent' | 'downloads';
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;

@@ -4,13 +4,12 @@ import {
   IonButtons,
   IonButton,
   IonIcon,
-  IonSelect,
-  IonSelectOption,
 } from '@ionic/react';
 import { add, cloudDownloadOutline, globeOutline, star, starOutline } from 'ionicons/icons';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
 
-type SortOption = 'recent' | 'likes';
+type SortOption = CommunitySortOption;
 
 interface IconSetsToolbarProps {
   segment: 'my' | 'community';
@@ -70,16 +69,11 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
               <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
             </IonButton>
           )}
-          <IonSelect
+          <CommunitySortSelect
             value={sortBy}
-            onIonChange={(e) => onSortChange(e.detail.value)}
-            interface="popover"
-            className="sort-select"
+            onChange={onSortChange}
             disabled={itemCount === 0}
-          >
-            <IonSelectOption value="recent">Most Recent</IonSelectOption>
-            <IonSelectOption value="likes">Most Liked</IonSelectOption>
-          </IonSelect>
+          />
         </IonButtons>
       )}
       <IonButtons slot="end">

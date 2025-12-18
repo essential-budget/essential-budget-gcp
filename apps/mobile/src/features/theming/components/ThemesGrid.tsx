@@ -24,6 +24,10 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
   onToggleBookmark,
   onToggleLike,
 }) => {
+  // Only enable column sorting for "my" segment (client-side)
+  // Community uses dropdown for server-side sorting
+  const enableColumnSorting = segment === 'my';
+
   const columns: DataGridColumn[] = useMemo(() => {
     const baseColumns: DataGridColumn[] = [];
 
@@ -33,9 +37,6 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
-        minWidth: 50,
-        width: 150,
-        sortable: true,
       });
     }
 
@@ -44,25 +45,20 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Name',
-        minWidth: 50,
-        width: 200,
-        sortable: true,
+        sortable: enableColumnSorting,
       },
       {
         key: 'desc',
         field: 'desc',
         headerName: 'Description',
-        sortable: true,
-        minWidth: 50,
-        flex: 1,
+        sortable: enableColumnSorting,
       },
       {
         key: 'crt',
         field: 'crt',
         headerName: 'Created',
-        minWidth: 50,
-        width: 130,
-        sortable: true,
+        align: 'right',
+        sortable: enableColumnSorting,
         valueFormatter: (params) => {
           if (!params.value) return '';
           return DateUtils.formatDate(new Date(params.value));
@@ -76,21 +72,39 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
-        minWidth: 50,
-        width: 90,
-        sortable: true,
+        maxWidth: 90,
+        sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
       });
     }
 
-    // AI column comes after revoked
+    // Add downloads and likes columns for community themes only
+    if (segment === 'community') {
+      baseColumns.push(
+        {
+          key: 'dlCnt',
+          field: 'dlCnt',
+          headerName: 'Downloads',
+          align: 'right',
+          valueFormatter: (params) => String(params.value ?? 0),
+        },
+        {
+          key: 'likeCnt',
+          field: 'likeCnt',
+          headerName: 'Likes',
+          align: 'right',
+          valueFormatter: (params) => String(params.value ?? 0),
+        },
+      );
+    }
+
+    // AI column comes after revoked/downloads
     baseColumns.push({
       key: 'ai',
       field: 'ai',
       headerName: 'AI',
-      minWidth: 50,
-      width: 60,
-      sortable: true,
+      maxWidth: 60,
+      sortable: enableColumnSorting,
       cellRenderer: 'AICellRenderer',
     });
 
@@ -99,7 +113,6 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       baseColumns.push({
         key: 'actions',
         headerName: 'Actions',
-        minWidth: 100,
         width: 100,
         cellRenderer: 'CommunityActionsCellRenderer',
         cellRendererParams: {
@@ -113,7 +126,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
     }
 
     return baseColumns;
-  }, [segment, onOpenTheme, onToggleBookmark, onToggleLike]);
+  }, [segment, enableColumnSorting, onOpenTheme, onToggleBookmark, onToggleLike]);
 
   return (
     <DataGrid
@@ -124,7 +137,6 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       onRowDoubleClick={(row) => onRowDoubleClick(row as ThemeListItem)}
       disableDragging
       gridId={`themes-grid-${segment}`}
-      serverSorted={segment === 'community'}
     />
   );
 };

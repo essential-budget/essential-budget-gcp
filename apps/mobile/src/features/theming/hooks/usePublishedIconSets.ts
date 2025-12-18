@@ -8,7 +8,7 @@ import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface UsePublishedIconSetsOptions {
   search?: string;
-  sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
+  sortBy?: 'popular' | 'likes' | 'recent' | 'downloads';
   limit?: number;
 }
 

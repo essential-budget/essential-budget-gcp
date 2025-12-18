@@ -142,6 +142,11 @@ export interface IconData {
   icn?: string;
 }
 
+export interface SortChangedEvent {
+  columnKey: string;
+  direction: 'asc' | 'desc' | null;
+}
+
 export interface DataGridProps {
   columns: DataGridColumn[];
   rows?: any[];
@@ -159,8 +164,10 @@ export interface DataGridProps {
   scrollToSelection?: boolean; // Explicitly scroll to selected row (e.g., when switching from calendar view)
   'data-testid'?: string; // For E2E testing
   refreshTrigger?: number; // Increment to force cell refresh (for cell renderers that read external state)
-  /** When true, disables client-side sorting - data order is controlled by server */
+  /** When true, disables client-side sorting - calls onSortChanged instead */
   serverSorted?: boolean;
+  /** Called when sort changes (for server-side sorting). Only used when serverSorted is true. */
+  onSortChanged?: (event: SortChangedEvent) => void;
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
@@ -278,6 +285,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   'data-testid': dataTestId,
   refreshTrigger,
   serverSorted = false,
+  onSortChanged,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -428,9 +436,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
           ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) } // Lock width unless maxWidth explicitly set
           : { flex: rememberColumnWidths ? col.flex : 1 }),
         // Sorting configuration
-        // When serverSorted is true, disable all client-side sorting
+        // When serverSorted is true, columns are still clickable but no client-side sorting
         ...(sort && !serverSorted && { sort }),
-        sortable: serverSorted ? false : (sortable ?? false),
+        sortable: sortable ?? false,
         ...(comparator && !serverSorted && { comparator }),
         // Auto-configure button columns using the simplified syntax
         ...(isButtonColumn && {
@@ -659,6 +667,21 @@ export const DataGrid: React.FC<DataGridProps> = ({
           onRowDoubleClick(event.data);
         }
       },
+      // Server-side sorting: call onSortChanged when user clicks column header
+      onSortChanged: serverSorted && onSortChanged
+        ? (event) => {
+            const sortModel = event.api.getColumnState()
+              .filter((col) => col.sort)
+              .map((col) => ({ colId: col.colId, sort: col.sort }));
+
+            if (sortModel.length > 0) {
+              const { colId, sort } = sortModel[0];
+              onSortChanged({ columnKey: colId ?? '', direction: sort as 'asc' | 'desc' });
+            } else {
+              // Sort cleared - could call with null direction if needed
+            }
+          }
+        : undefined,
       suppressMovableColumns: false,
       suppressColumnMoveAnimation: true,
       // Column state persistence is handled by ColumnStateService in onGridReady
@@ -675,6 +698,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onRowDoubleClick,
       gridId,
       scaledRowHeight,
+      serverSorted,
+      onSortChanged,
     ],
   );
 

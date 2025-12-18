@@ -11,7 +11,7 @@ type IconSetSegment = 'my' | 'community';
 interface UseIconSetListOptions {
   segment?: IconSetSegment;
   search?: string;
-  sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
+  sortBy?: 'popular' | 'likes' | 'recent' | 'downloads';
 }
 
 interface UseIconSetListResult {

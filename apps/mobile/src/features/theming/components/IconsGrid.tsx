@@ -50,19 +50,24 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   const columns: DataGridColumn[] = useMemo(
     () => {
       const cols: DataGridColumn[] = [
-        {
-          key: 'checkbox',
-          headerName: '',
-          width: 50,
-          sortable: false,
-          cellRenderer: 'CheckboxCellRenderer',
-          cellRendererParams: {
-            onCheckChange: (data: IconRowData, checked: boolean) =>
-              onToggleSelectRef.current(data.key, checked),
-            isChecked: (data: IconRowData) =>
-              selectedKeysRef.current.has(data.key),
-          },
-        },
+        // Only show checkbox column when not read-only (editable icon sets)
+        ...(!readOnly
+          ? [
+              {
+                key: 'checkbox',
+                headerName: '',
+                width: 50,
+                sortable: false,
+                cellRenderer: 'CheckboxCellRenderer',
+                cellRendererParams: {
+                  onCheckChange: (data: IconRowData, checked: boolean) =>
+                    onToggleSelectRef.current(data.key, checked),
+                  isChecked: (data: IconRowData) =>
+                    selectedKeysRef.current.has(data.key),
+                },
+              },
+            ]
+          : []),
         {
           key: 'lucideIcon',
           field: 'key',
@@ -151,26 +156,28 @@ const IconsGrid: React.FC<IconsGridProps> = ({
             format: 'short',
           },
         },
+        // Only show generate column when not read-only
+        ...(!readOnly
+          ? [
+              {
+                key: 'generate',
+                headerName: '',
+                minWidth: 50,
+                width: 50,
+                sortable: false,
+                cellRenderer: 'ButtonCellRenderer',
+                cellRendererParams: {
+                  iconSrc: '/ai-wand.svg',
+                  ariaLabel: 'Generate icon',
+                  onClick: (data: IconRowData) =>
+                    onGenerateIconRef.current(data),
+                  isLoading: (data: IconRowData) =>
+                    generatingKeysRef.current.has(data.key),
+                },
+              },
+            ]
+          : []),
       ];
-
-      // Only show generate column when not read-only
-      if (!readOnly) {
-        cols.push({
-          key: 'generate',
-          headerName: '',
-          minWidth: 50,
-          width: 50,
-          sortable: false,
-          cellRenderer: 'ButtonCellRenderer',
-          cellRendererParams: {
-            iconSrc: '/ai-wand.svg',
-            ariaLabel: 'Generate icon',
-            onClick: (data: IconRowData) => onGenerateIconRef.current(data),
-            isLoading: (data: IconRowData) =>
-              generatingKeysRef.current.has(data.key),
-          },
-        });
-      }
 
       return cols;
     },

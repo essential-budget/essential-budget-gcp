@@ -852,6 +852,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       creator_id: string;
       creator_username: string | null;
       like_count: number;
+      download_count: number;
       created_at: Date;
     }>>`
       SELECT * FROM fn_search_public_icon_sets(
@@ -896,6 +897,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       creatorUn: row.creator_username,
       pub: true,
       likeCnt: row.like_count,
+      dlCnt: row.download_count,
       ver: 1,
       crt: row.created_at.toISOString(),
       upd: row.created_at.toISOString(), // Function doesn't return updated_at, use created_at as fallback

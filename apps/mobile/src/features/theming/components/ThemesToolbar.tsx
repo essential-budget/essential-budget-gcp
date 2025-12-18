@@ -13,14 +13,13 @@ import {
   IonButtons,
   IonButton,
   IonIcon,
-  IonSelect,
-  IonSelectOption,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, cloudUploadOutline, globeOutline, star, starOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, cloudUploadOutline, eyeOutline, globeOutline, star, starOutline } from 'ionicons/icons';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
 
 type ThemeSegment = 'my' | 'community';
-type SortOption = 'popular' | 'likes' | 'recent';
+type SortOption = CommunitySortOption;
 
 interface ThemesToolbarProps {
   segment: ThemeSegment;
@@ -36,6 +35,8 @@ interface ThemesToolbarProps {
   onRestore: () => void;
   onPublish?: () => void;
   onRevoke?: () => void;
+  /** View theme (for community themes - read-only) */
+  onView?: () => void;
   /** Toggle bookmark filter (show only bookmarked items) */
   onToggleBookmarkFilter?: () => void;
 }
@@ -54,6 +55,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onRestore,
   onPublish,
   onRevoke,
+  onView,
   onToggleBookmarkFilter,
 }) => {
   const isPublished = selectedTheme?.pub ?? false;
@@ -69,6 +71,16 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
         >
           <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
         </IonButton>
+        {segment === 'community' && onView && (
+          <IonButton
+            onClick={onView}
+            disabled={!selectedTheme}
+            title="View Theme"
+            aria-label="View Theme"
+          >
+            <IonIcon slot="icon-only" icon={eyeOutline} />
+          </IonButton>
+        )}
         {segment === 'my' && (
           <IonButton
             onClick={onRestore}
@@ -90,17 +102,11 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
               <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
             </IonButton>
           )}
-          <IonSelect
+          <CommunitySortSelect
             value={sortBy}
-            onIonChange={(e) => onSortChange(e.detail.value)}
-            interface="popover"
-            className="sort-select"
+            onChange={onSortChange}
             disabled={itemCount === 0}
-          >
-            <IonSelectOption value="popular">Most Popular</IonSelectOption>
-            <IonSelectOption value="recent">Most Recent</IonSelectOption>
-            <IonSelectOption value="likes">Most Liked</IonSelectOption>
-          </IonSelect>
+          />
         </IonButtons>
       )}
       <IonButtons slot="end">

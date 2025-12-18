@@ -1,4 +1,4 @@
-import React, { useEffect, useState, lazy, Suspense, useCallback } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import { Switch, Redirect, useParams } from 'react-router-dom';
 import {
   IonIcon,
@@ -16,7 +16,6 @@ import {
 } from 'ionicons/icons';
 import { combineLatest } from 'rxjs';
 import { ROUTES } from '@/core/features/app/Routes';
-import { useNavigation } from '@/core/hooks/useNavigation';
 import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
 import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
 import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';

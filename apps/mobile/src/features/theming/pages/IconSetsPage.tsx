@@ -53,7 +53,7 @@ interface IconSetsPageProps {
 }
 
 const IconSetsPage: React.FC<IconSetsPageProps> = ({
-  initialSegment = 'my',
+  initialSegment: _initialSegment = 'my',
 }) => {
   const { setConfig } = useAppHeaderConfig();
   const { navigate, location } = useNavigation();
@@ -64,7 +64,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
   // Derive segment from URL for proper history support (Ionic caches pages)
-  const segment: IconSetSegment = location.pathname.includes('/community') ? 'community' : 'my';
+  const segment: IconSetSegment = location.pathname.includes('/community')
+    ? 'community'
+    : 'my';
   const [username, setUsername] = useState<string | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,9 +75,13 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     useState<IconSetListItem | null>(null);
   const [editingIconSetId, setEditingIconSetId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
+  const [sortBy, setSortBy] = useState<'popular' | 'likes' | 'recent' | 'downloads'>('popular');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
+
+  // Server-side search for community icon sets
+  const [communitySearchQuery, setCommunitySearchQuery] = useState('');
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Usage warning modal state
   const [showUsageWarning, setShowUsageWarning] = useState(false);
@@ -88,9 +94,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Publish modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
 
-
   // Fetch icon sets based on segment
-  const fetchIconSets = useCallback(async () => {
+  const fetchIconSets = useCallback(async (searchQuery?: string) => {
     setLoading(true);
     setError(null);
 
@@ -106,7 +111,12 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         }
         case 'community': {
           // Backend returns totalCount (total public icon sets) efficiently
-          const communityResponse = await iconSetApi.community({ sortBy, limit: 100, bookmarkedOnly: showBookmarkedOnly });
+          const communityResponse = await iconSetApi.community({
+            sortBy,
+            limit: 100,
+            bookmarkedOnly: showBookmarkedOnly,
+            search: searchQuery || undefined,
+          });
           result = communityResponse.iconSets;
           setTotalCommunityCount(communityResponse.totalCount);
           break;
@@ -127,8 +137,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
 
   // Load icon sets on mount and segment change
   useEffect(() => {
-    fetchIconSets();
-  }, [fetchIconSets]);
+    fetchIconSets(segment === 'community' ? communitySearchQuery : undefined);
+  }, [fetchIconSets, segment, communitySearchQuery]);
 
   // Fetch username for publish modal
   useEffect(() => {
@@ -222,12 +232,42 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     };
   }, []);
 
-  // Search functionality
-  const { searchQuery, handleSearch, itemsToDisplay, filteredCount } =
+  // Client-side search for "my" icon sets
+  const { searchQuery: mySearchQuery, handleSearch: handleMySearch, itemsToDisplay: myItemsToDisplay, filteredCount: myFilteredCount } =
     useSearch({
       items: iconSets || [],
       searchFields: [{ field: 'nm' }, { field: 'desc' }],
     });
+
+  // Server-side search handler for community icon sets (debounced)
+  const handleCommunitySearch = useCallback((query: string) => {
+    // Clear any pending debounce
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+    }
+
+    // Debounce the search by 300ms
+    searchDebounceRef.current = setTimeout(() => {
+      setCommunitySearchQuery(query);
+    }, 300);
+  }, []);
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current);
+      }
+    };
+  }, []);
+
+  // Determine which search to use based on segment
+  const searchQuery = segment === 'community' ? communitySearchQuery : mySearchQuery;
+  const handleSearch = segment === 'community' ? handleCommunitySearch : handleMySearch;
+  const itemsToDisplay = segment === 'community' ? (iconSets || []) : myItemsToDisplay;
+  const filteredCount = segment === 'community'
+    ? (communitySearchQuery.trim() ? (iconSets?.length ?? 0) : 0)
+    : myFilteredCount;
 
   // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback(
@@ -246,7 +286,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     const featureName =
       segment === 'community' ? 'Community Icons' : 'My Icons';
     setConfig({
-      featureName: selectedIconSet ? 'Icon Set' : featureName,
+      featureName,
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
@@ -580,8 +620,22 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const handleDownload = useCallback(async () => {
     if (!selectedIconSet) return;
     try {
+      const iconSetId = selectedIconSet.id;
       const downloadService = new IconSetDownloadService();
-      await downloadService.download(selectedIconSet.id);
+      await downloadService.download(iconSetId);
+      // Optimistic update - increment count immediately (backend already incremented)
+      if (segment === 'community') {
+        setIconSets((prev) =>
+          prev?.map((s) =>
+            s.id === iconSetId ? { ...s, dlCnt: (s.dlCnt ?? 0) + 1 } : s,
+          ) ?? null,
+        );
+        setSelectedIconSet((prev) =>
+          prev && prev.id === iconSetId
+            ? { ...prev, dlCnt: (prev.dlCnt ?? 0) + 1 }
+            : prev,
+        );
+      }
       presentToast({
         message: `Icon set "${selectedIconSet.nm}" downloaded`,
         duration: 2000,
@@ -595,7 +649,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         color: 'danger',
       });
     }
-  }, [selectedIconSet, presentToast]);
+  }, [selectedIconSet, segment, presentToast]);
 
   // Like/unlike toggle handler - called from grid with the specific icon set
   const handleToggleLike = useCallback(
@@ -711,7 +765,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             showToolbarTip={false}
           />
           <div className="ion-padding ion-text-center">
-            <IonButton onClick={fetchIconSets}>
+            <IonButton onClick={() => fetchIconSets()}>
               <IonIcon slot="start" icon={refreshOutline} />
               Retry
             </IonButton>
@@ -725,7 +779,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               onClick={() => handleSegmentChange('my')}
             >
               <IonIcon icon={personOutline} />
-              <IonLabel>My Icon Sets</IonLabel>
+              <IonLabel>My Icons</IonLabel>
             </IonTabButton>
             <IonTabButton
               tab="community"
@@ -779,7 +833,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           /* Empty state with filter counts */
           (() => {
             const hasSearchFilter = searchQuery.trim().length > 0;
-            const hasBookmarkFilter = showBookmarkedOnly && segment === 'community';
+            const hasBookmarkFilter =
+              showBookmarkedOnly && segment === 'community';
             const iconSetsBeforeSearch = iconSets?.length ?? 0;
 
             if (hasSearchFilter && hasBookmarkFilter) {
@@ -857,7 +912,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             onClick={() => handleSegmentChange('my')}
           >
             <IonIcon icon={personOutline} />
-            <IonLabel>My Icon Sets</IonLabel>
+            <IonLabel>My Icons</IonLabel>
           </IonTabButton>
           <IonTabButton
             tab="community"

@@ -51,7 +51,9 @@ export function IconSetPickerModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [myIconSets, setMyIconSets] = useState<IconSetListItem[]>([]);
-  const [communityIconSets, setCommunityIconSets] = useState<IconSetListItem[]>([]);
+  const [communityIconSets, setCommunityIconSets] = useState<IconSetListItem[]>(
+    [],
+  );
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
 
@@ -158,7 +160,9 @@ export function IconSetPickerModal({
         // Update the icon set in the community list
         setCommunityIconSets((prev) =>
           prev.map((s) =>
-            s.id === iconSet.id ? { ...s, isBookmarked: result.isBookmarked } : s,
+            s.id === iconSet.id
+              ? { ...s, isBookmarked: result.isBookmarked }
+              : s,
           ),
         );
       } catch (error) {
@@ -186,7 +190,7 @@ export function IconSetPickerModal({
           style={{ padding: '8px 16px' }}
         >
           <IonSegmentButton value="my">
-            <IonLabel>My Icon Sets</IonLabel>
+            <IonLabel>My Icons</IonLabel>
           </IonSegmentButton>
           <IonSegmentButton value="community">
             <IonLabel>Community</IonLabel>
@@ -208,7 +212,9 @@ export function IconSetPickerModal({
                 <IonButton
                   onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
                   color={showBookmarkedOnly ? 'warning' : undefined}
-                  title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+                  title={
+                    showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'
+                  }
                 >
                   <IonIcon
                     slot="icon-only"
@@ -246,7 +252,11 @@ export function IconSetPickerModal({
 
               {/* Icon Set Options */}
               {currentIconSets.map((iconSet) => (
-                <IonItem key={iconSet.id} button onClick={() => handleSelect(iconSet.id, iconSet.nm)}>
+                <IonItem
+                  key={iconSet.id}
+                  button
+                  onClick={() => handleSelect(iconSet.id, iconSet.nm)}
+                >
                   <IonRadio slot="start" value={iconSet.id} />
                   <IonLabel>
                     <h2>{iconSet.nm}</h2>
@@ -263,7 +273,11 @@ export function IconSetPickerModal({
                     >
                       {/* Bookmark toggle */}
                       <div
-                        style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          cursor: 'pointer',
+                        }}
                         onClick={(e) => handleToggleBookmark(e, iconSet)}
                       >
                         <IonIcon
@@ -287,7 +301,12 @@ export function IconSetPickerModal({
                           color={iconSet.isLiked ? 'danger' : 'medium'}
                           style={{ fontSize: '1.2em' }}
                         />
-                        <span style={{ fontSize: '0.85em', color: 'var(--ion-color-medium)' }}>
+                        <span
+                          style={{
+                            fontSize: '0.85em',
+                            color: 'var(--ion-color-medium)',
+                          }}
+                        >
                           {iconSet.likeCnt || 0}
                         </span>
                       </div>

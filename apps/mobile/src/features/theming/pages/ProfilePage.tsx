@@ -22,8 +22,6 @@ import {
   IonButton,
   IonToolbar,
   IonButtons,
-  IonSelect,
-  IonSelectOption,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useParams } from 'react-router-dom';
@@ -54,6 +52,7 @@ import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import IconSetsGrid from '../components/IconSetsGrid';
 import ThemesGrid from '../components/ThemesGrid';
 import PublicBudgetsGrid from '../components/PublicBudgetsGrid';
+import CommunitySortSelect, { CommunitySortOption } from '../components/CommunitySortSelect';
 import type {
   IconSetListItem,
   ThemeListItem,
@@ -116,7 +115,7 @@ const ProfilePage: React.FC = () => {
   );
   const [profileInfo, setProfileInfo] = useState<ProfileInfo | null>(null);
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<'recent' | 'likes'>('recent');
+  const [sortBy, setSortBy] = useState<CommunitySortOption>('popular');
 
   // Edit modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -434,10 +433,25 @@ const ProfilePage: React.FC = () => {
   const handleDownloadTheme = useCallback(async () => {
     if (!selectedTheme) return;
     try {
-      const themeApi = ThemeApiService.getInstance();
-      const response = await themeApi.get(selectedTheme.id);
+      const themeId = selectedTheme.id;
+      const response = await themeApi.get(themeId);
       const backupService = new ThemeBackupRestoreService();
       await backupService.createBackup(response.theme);
+      // Optimistic update - increment count immediately
+      setThemes((prev) =>
+        prev.map((t) =>
+          t.id === themeId ? { ...t, dlCnt: (t.dlCnt ?? 0) + 1 } : t,
+        ),
+      );
+      setSelectedTheme((prev) =>
+        prev && prev.id === themeId
+          ? { ...prev, dlCnt: (prev.dlCnt ?? 0) + 1 }
+          : prev,
+      );
+      // Track on server (fire and forget)
+      themeApi.trackDownload(themeId).catch(() => {
+        // Silently ignore tracking errors - download itself succeeded
+      });
       presentToast({
         message: `Theme "${selectedTheme.nm}" downloaded`,
         duration: 2000,
@@ -451,13 +465,25 @@ const ProfilePage: React.FC = () => {
         color: 'danger',
       });
     }
-  }, [selectedTheme, presentToast]);
+  }, [selectedTheme, themeApi, presentToast]);
 
   const handleDownloadIconSet = useCallback(async () => {
     if (!selectedIconSet) return;
     try {
+      const iconSetId = selectedIconSet.id;
       const downloadService = new IconSetDownloadService();
-      await downloadService.download(selectedIconSet.id);
+      await downloadService.download(iconSetId);
+      // Optimistic update - increment count immediately (backend already incremented)
+      setIconSets((prev) =>
+        prev.map((s) =>
+          s.id === iconSetId ? { ...s, dlCnt: (s.dlCnt ?? 0) + 1 } : s,
+        ),
+      );
+      setSelectedIconSet((prev) =>
+        prev && prev.id === iconSetId
+          ? { ...prev, dlCnt: (prev.dlCnt ?? 0) + 1 }
+          : prev,
+      );
       presentToast({
         message: `Icon set "${selectedIconSet.nm}" downloaded`,
         duration: 2000,
@@ -491,21 +517,51 @@ const ProfilePage: React.FC = () => {
     }
   }, [themeApi, applyCustomTheme, clearCustomTheme]);
 
-  // Filter items based on bookmark filter
+  // Sort helper for community items
+  // Uses crt (themes/icon sets) or madePublicAt (budgets) for date sorting
+  const sortItems = useCallback(<T extends { likeCnt?: number; dlCnt?: number; crt?: string; madePublicAt?: string | null }>(
+    items: T[],
+    sort: CommunitySortOption,
+  ): T[] => {
+    return [...items].sort((a, b) => {
+      switch (sort) {
+        case 'popular':
+          return ((b.dlCnt ?? 0) + (b.likeCnt ?? 0)) - ((a.dlCnt ?? 0) + (a.likeCnt ?? 0));
+        case 'downloads':
+          return (b.dlCnt ?? 0) - (a.dlCnt ?? 0);
+        case 'likes':
+          return (b.likeCnt ?? 0) - (a.likeCnt ?? 0);
+        case 'recent':
+        default: {
+          const dateA = a.crt ?? a.madePublicAt ?? '';
+          const dateB = b.crt ?? b.madePublicAt ?? '';
+          return new Date(dateB).getTime() - new Date(dateA).getTime();
+        }
+      }
+    });
+  }, []);
+
+  // Filter and sort items
   const filteredIconSets = useMemo(() => {
-    if (!showBookmarkedOnly) return iconSets;
-    return iconSets.filter((item) => item.isBookmarked);
-  }, [iconSets, showBookmarkedOnly]);
+    const items = showBookmarkedOnly
+      ? iconSets.filter((item) => item.isBookmarked)
+      : iconSets;
+    return sortItems(items, sortBy);
+  }, [iconSets, showBookmarkedOnly, sortBy, sortItems]);
 
   const filteredThemes = useMemo(() => {
-    if (!showBookmarkedOnly) return themes;
-    return themes.filter((item) => item.isBookmarked);
-  }, [themes, showBookmarkedOnly]);
+    const items = showBookmarkedOnly
+      ? themes.filter((item) => item.isBookmarked)
+      : themes;
+    return sortItems(items, sortBy);
+  }, [themes, showBookmarkedOnly, sortBy, sortItems]);
 
   const filteredBudgets = useMemo(() => {
-    if (!showBookmarkedOnly) return budgets;
-    return budgets.filter((item) => item.isBookmarked);
-  }, [budgets, showBookmarkedOnly]);
+    const items = showBookmarkedOnly
+      ? budgets.filter((item) => item.isBookmarked)
+      : budgets;
+    return sortItems(items, sortBy);
+  }, [budgets, showBookmarkedOnly, sortBy, sortItems]);
 
   // Check if all tabs are hidden (show "user not found")
   const allTabsHidden = useMemo(() => {
@@ -569,15 +625,10 @@ const ProfilePage: React.FC = () => {
               icon={showBookmarkedOnly ? star : starOutline}
             />
           </IonButton>
-          <IonSelect
+          <CommunitySortSelect
             value={sortBy}
-            onIonChange={(e) => setSortBy(e.detail.value)}
-            interface="popover"
-            className="sort-select"
-          >
-            <IonSelectOption value="recent">Most Recent</IonSelectOption>
-            <IonSelectOption value="likes">Most Liked</IonSelectOption>
-          </IonSelect>
+            onChange={setSortBy}
+          />
         </IonButtons>
       </IonToolbar>
     );

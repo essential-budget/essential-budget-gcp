@@ -11,7 +11,7 @@ type ThemeSegment = 'my' | 'community';
 interface UseThemeListOptions {
   segment: ThemeSegment;
   search?: string;
-  sortBy?: 'popular' | 'copies' | 'likes' | 'recent';
+  sortBy?: 'popular' | 'likes' | 'recent' | 'downloads';
 }
 
 interface UseThemeListResult {
