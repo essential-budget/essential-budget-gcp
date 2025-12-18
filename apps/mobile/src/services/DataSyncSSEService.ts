@@ -39,7 +39,8 @@ export type EventType =
   | 'composite'
   | 'ai-quota'
   | 'icon-generation-progress'
-  | 'notification';
+  | 'notification'
+  | 'app-update';
 
 /**
  * Operation types for data changes
@@ -203,6 +204,18 @@ export interface IconGenerationProgressEvent extends DataChangeEvent {
 }
 
 /**
+ * App update event - sent to ALL connected users when a new app version is deployed
+ */
+export interface AppUpdateChangeEvent extends DataChangeEvent {
+  eventType: 'app-update';
+  operation: 'created';
+  data: {
+    version: string;
+    releaseNotes?: string | null;
+  };
+}
+
+/**
  * System events from SSE connection
  */
 export interface SystemEvent {
@@ -281,6 +294,12 @@ export function isIconGenerationProgressEvent(
   return event.eventType === 'icon-generation-progress';
 }
 
+export function isAppUpdateChangeEvent(
+  event: DataChangeEvent,
+): event is AppUpdateChangeEvent {
+  return event.eventType === 'app-update';
+}
+
 /**
  * DataSyncSSEService - Manages real-time data synchronization
  */
@@ -325,6 +344,14 @@ export class DataSyncSSEService {
     if (this.abortController || this.isConnecting) {
       return;
     }
+
+    // Skip connection if page is hidden (e.g., Safari bfcache resume)
+    // The visibility change handler will connect when page becomes visible
+    if (typeof document !== 'undefined' && document.hidden) {
+      console.log('[SSE] Page hidden, skipping connection (will connect on visibility)');
+      return;
+    }
+
     this.isConnecting = true;
 
     try {
@@ -445,13 +472,17 @@ export class DataSyncSSEService {
           const isIntentionalAbort = currentAbortController.signal.aborted;
 
           if (!isIntentionalAbort) {
-            // Log network errors as warnings (common during page navigation)
-            // Log other errors as errors (something is actually broken)
-            const isNetworkError = err instanceof TypeError && err.message === 'network error';
-            if (isNetworkError) {
-              console.warn('[SSE] Network error (may be page navigation):', err.message);
+            // Detect common transient errors that don't need scary error logging:
+            // - "network error": Chrome/Firefox network failure
+            // - "Load failed": Safari's generic network/fetch error
+            const errorMessage = err instanceof Error ? err.message : String(err);
+            const isTransientNetworkError = err instanceof TypeError &&
+              (errorMessage === 'network error' || errorMessage === 'Load failed');
+
+            if (isTransientNetworkError) {
+              console.warn('[SSE] Network error, will retry:', errorMessage);
             } else {
-              console.error('!!! [SSE] Connection error occurred:', err);
+              console.error('[SSE] Connection error:', err);
             }
           }
           // fetchEventSource will automatically retry with exponential backoff
@@ -487,12 +518,15 @@ export class DataSyncSSEService {
           return;
         }
 
-        // Log network errors as warnings, other errors as errors
-        const isNetworkError = error instanceof TypeError && error.message === 'network error';
-        if (isNetworkError) {
-          console.warn('[SSE] Network error, will retry:', error.message);
+        // Log transient network errors as warnings, other errors as errors
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        const isTransientNetworkError = error instanceof TypeError &&
+          (errorMessage === 'network error' || errorMessage === 'Load failed');
+
+        if (isTransientNetworkError) {
+          console.warn('[SSE] Network error, will retry:', errorMessage);
         } else {
-          console.error('!!! [SSE] fetchEventSource error:', error);
+          console.error('[SSE] Connection error:', error);
         }
         this.isConnectedFlag = false;
         this.isConnecting = false;
@@ -734,7 +768,14 @@ export class DataSyncSSEService {
 
     // Check if offline
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      console.log('!!! [SSE] Browser offline, will reconnect when back online');
+      console.log('[SSE] Browser offline, will reconnect when back online');
+      return;
+    }
+
+    // Check if page is hidden (Safari bfcache, tab in background)
+    // The visibility change handler will reconnect when page becomes visible
+    if (typeof document !== 'undefined' && document.hidden) {
+      console.log('[SSE] Page hidden, will reconnect when visible');
       return;
     }
 

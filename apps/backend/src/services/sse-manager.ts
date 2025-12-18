@@ -254,6 +254,18 @@ export class SSEConnectionManager {
     const event = eventWithMetadata.event;
     // console.log('!!! [BACKEND SSE] handleDataChangeEvent called:', event.eventType, event.operation);
 
+    // Strip userId from the event before sending to clients for privacy
+    const sanitizedEvent = this.sanitizeEventForClient(event);
+
+    // Check if this is a broadcast-to-all event (e.g., app updates)
+    if (event.broadcastToAll) {
+      await this.broadcastToAllConnectedUsers(sanitizedEvent);
+      console.log(
+        `Broadcasted ${event.eventType} event to all connected users (${this.connections.size} unique users)`,
+      );
+      return;
+    }
+
     // Determine affected users based on event type
     const affectedUsers = new Set<string>();
 
@@ -268,9 +280,6 @@ export class SSEConnectionManager {
       return;
     }
 
-    // Strip userId from the event before sending to clients for privacy
-    const sanitizedEvent = this.sanitizeEventForClient(event);
-
     // Broadcast to all affected users
     for (const userId of affectedUsers) {
       await this.broadcastToUser(userId, sanitizedEvent);
@@ -279,6 +288,45 @@ export class SSEConnectionManager {
     console.log(
       `Broadcasted ${event.eventType} event to ${affectedUsers.size} users`,
     );
+  }
+
+  /**
+   * Broadcast an event to ALL connected users on this instance
+   * Used for system-wide events like app updates
+   */
+  private async broadcastToAllConnectedUsers(
+    event: DataChangeEvent,
+  ): Promise<void> {
+    console.log(`[SSE-MANAGER] broadcastToAllConnectedUsers called for eventType: ${event.eventType}`);
+
+    const deadConnections = new Set<SSEConnection>();
+
+    for (const [userId, userConnections] of this.connections) {
+      for (const connection of userConnections) {
+        try {
+          console.log(
+            `[SSE-MANAGER] Sending ${event.eventType} to user ${userId}, connection ${connection.connectionId}`,
+          );
+          await this.sendToConnection(connection, event);
+          connection.lastActivity = new Date();
+        } catch (error) {
+          console.error(
+            `[SSE-MANAGER] Failed to send to connection ${connection.connectionId}:`,
+            error,
+          );
+          deadConnections.add(connection);
+        }
+      }
+    }
+
+    // Remove dead connections
+    for (const connection of deadConnections) {
+      this.removeConnection(connection.connectionId);
+    }
+
+    if (deadConnections.size > 0) {
+      console.log(`Removed ${deadConnections.size} dead connections during broadcast`);
+    }
   }
 
   /**

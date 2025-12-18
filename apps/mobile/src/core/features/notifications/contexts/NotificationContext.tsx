@@ -223,9 +223,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     // The backend will emit 'notification' event type with the new notification
     const unsubscribeNotification = dataSyncSSE.subscribe('notification', handleNewNotification);
 
+    // Subscribe to app-update events from SSE
+    // When a new version is deployed, CI/CD registers it and broadcasts via SSE
+    const unsubscribeAppUpdate = dataSyncSSE.subscribe('app-update', async (event: { data: { version: string; releaseNotes?: string | null } }) => {
+      console.log('[NotificationContext] App update event received:', event.data);
+      // Refresh notifications to get the app_update notification from the backend
+      // This ensures the notification has the proper format for display
+      await refreshNotifications(true);
+    });
+
     // Subscribe to SSE reconnection events
     // When backend deploys, SSE connections drop and reconnect
-    // This is our trigger to check for app updates (new version registered by CI/CD)
+    // This is our fallback trigger to check for app updates (new version registered by CI/CD)
     const unsubscribeConnected = dataSyncSSE.subscribe('system.connected', async () => {
       console.log('[NotificationContext] SSE reconnected, refreshing notifications');
       // Pass true to trigger badge animation if app_update is found
@@ -234,6 +243,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     return () => {
       unsubscribeNotification();
+      unsubscribeAppUpdate();
       unsubscribeConnected();
     };
   }, [user, refreshNotifications, handleNewNotification]);

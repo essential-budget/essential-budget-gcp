@@ -52,8 +52,10 @@ import { Hono } from 'hono';
 import { sql } from '../db/config';
 import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
+import { redisService } from '../services/redis';
 import { createGoogleFontsRepository, createAppUpdateRepository } from '../repositories';
 import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
+import { createAppUpdateChangeEvent } from '../types/events';
 
 const app = new Hono();
 
@@ -557,6 +559,17 @@ app.post('/register-app-version', async (c) => {
     const updateId = await appUpdateRepo.registerVersion(version, releaseNotes);
 
     console.log(`[CI/CD] App version ${version} registered with ID: ${updateId}`);
+
+    // Broadcast app-update event to ALL connected users via Redis Pub/Sub
+    // This will be received by all backend instances and sent to all connected SSE clients
+    const event = createAppUpdateChangeEvent(version, releaseNotes);
+    try {
+      await redisService.publish('data-changes', event);
+      console.log(`[CI/CD] App update event published to Redis for version ${version}`);
+    } catch (error) {
+      console.error('[CI/CD] Failed to publish app update event:', error);
+      // Don't fail the request - version was registered successfully
+    }
 
     return c.json({
       success: true,

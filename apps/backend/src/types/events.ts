@@ -41,10 +41,12 @@ export interface BaseChangeEvent {
     | 'theme'
     | 'icon-set'
     | 'icon-generation-progress'
-    | 'notification';
+    | 'notification'
+    | 'app-update';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
+  broadcastToAll?: boolean; // If true, broadcast to ALL connected users (for system events)
   timestamp: string; // ISO 8601 timestamp
   correlationId?: string; // For request tracing
 }
@@ -282,6 +284,21 @@ export interface NotificationChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * App Update change event
+ * Sent to ALL connected users when a new app version is deployed
+ * This is a system-wide broadcast event (uses broadcastToAll flag)
+ */
+export interface AppUpdateChangeEvent extends BaseChangeEvent {
+  eventType: 'app-update';
+  operation: 'created';
+  broadcastToAll: true;
+  data: {
+    version: string;
+    releaseNotes?: string | null;
+  };
+}
+
+/**
  * Discriminated union for type-safe event handling
  */
 export type DataChangeEvent =
@@ -298,7 +315,8 @@ export type DataChangeEvent =
   | ThemeChangeEvent
   | IconSetChangeEvent
   | IconGenerationProgressEvent
-  | NotificationChangeEvent;
+  | NotificationChangeEvent
+  | AppUpdateChangeEvent;
 
 /**
  * Type guard functions for narrowing event types
@@ -385,6 +403,12 @@ export function isNotificationChangeEvent(
   event: DataChangeEvent,
 ): event is NotificationChangeEvent {
   return event.eventType === 'notification';
+}
+
+export function isAppUpdateChangeEvent(
+  event: DataChangeEvent,
+): event is AppUpdateChangeEvent {
+  return event.eventType === 'app-update';
 }
 
 /**
@@ -884,6 +908,28 @@ export function createNotificationChangeEvent(
     operation: 'created',
     data: {
       notification,
+    },
+  };
+}
+
+/**
+ * Create an app update change event
+ * Used to notify ALL connected users when a new app version is deployed
+ * This is a system-wide broadcast event that goes to all users via broadcastToAll flag
+ */
+export function createAppUpdateChangeEvent(
+  version: string,
+  releaseNotes?: string | null,
+  correlationId?: string,
+): AppUpdateChangeEvent {
+  return {
+    ...createBaseEvent('app-update', 'created', undefined, undefined, correlationId),
+    eventType: 'app-update',
+    operation: 'created',
+    broadcastToAll: true,
+    data: {
+      version,
+      releaseNotes,
     },
   };
 }
