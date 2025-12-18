@@ -48,7 +48,6 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
     markAsRead,
     markAllAsRead,
     respondToInvite,
-    dismissAppUpdate,
   } = useNotifications();
 
   const ionRouter = useIonRouter();
@@ -66,10 +65,6 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
     blockUser?: boolean
   ) => {
     await respondToInvite(notificationId, inviteId, action, blockUser);
-  };
-
-  const handleApplyUpdate = async (appUpdateId: string) => {
-    await dismissAppUpdate(appUpdateId);
   };
 
   const handleMarkAllAsRead = () => {
@@ -157,7 +152,6 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
                       notification={notification}
                       onRespond={handleRespond}
                       onMarkAsRead={handleMarkAsRead}
-                      onApplyUpdate={handleApplyUpdate}
                     />
                   ))}
               </>
@@ -177,7 +171,6 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
                       notification={notification}
                       onRespond={handleRespond}
                       onMarkAsRead={handleMarkAsRead}
-                      onApplyUpdate={handleApplyUpdate}
                     />
                   ))}
               </>

@@ -32,7 +32,6 @@ const NotificationsPage: React.FC = () => {
     markAsRead,
     markAllAsRead,
     respondToInvite,
-    dismissAppUpdate,
   } = useNotifications();
 
   const handleMarkAsRead = (notificationId: string) => {
@@ -46,10 +45,6 @@ const NotificationsPage: React.FC = () => {
     blockUser?: boolean
   ) => {
     await respondToInvite(notificationId, inviteId, action, blockUser);
-  };
-
-  const handleApplyUpdate = async (appUpdateId: string) => {
-    await dismissAppUpdate(appUpdateId);
   };
 
   const handleMarkAllAsRead = () => {
@@ -116,7 +111,6 @@ const NotificationsPage: React.FC = () => {
                       notification={notification}
                       onRespond={handleRespond}
                       onMarkAsRead={handleMarkAsRead}
-                      onApplyUpdate={handleApplyUpdate}
                     />
                   ))}
               </>
@@ -136,7 +130,6 @@ const NotificationsPage: React.FC = () => {
                       notification={notification}
                       onRespond={handleRespond}
                       onMarkAsRead={handleMarkAsRead}
-                      onApplyUpdate={handleApplyUpdate}
                     />
                   ))}
               </>

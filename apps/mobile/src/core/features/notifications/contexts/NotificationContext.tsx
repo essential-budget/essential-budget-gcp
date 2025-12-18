@@ -107,12 +107,6 @@ interface NotificationContextType {
    * Used when version check detects an update
    */
   triggerBadgeAnimation: () => void;
-
-  /**
-   * Dismiss an app update notification (persisted to backend)
-   * Call this before reloading to apply the update
-   */
-  dismissAppUpdate: (appUpdateId: string) => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(
@@ -155,12 +149,32 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         unreadCount: response.unreadCount,
         notifications: response.notifications.map(n => ({ id: n.id, type: n.type, readAt: n.readAt }))
       });
-      setNotifications(response.notifications);
-      setUnreadCount(response.unreadCount);
+
+      // Filter out app_update notifications where the user already has the new version
+      // This handles the case where browser cache served an old bundle when the notification was created,
+      // but now the user has the new version (e.g., after a hard refresh)
+      // Note: We intentionally do NOT dismiss these in the database - that would create a row per user per release
+      const filteredNotifications = response.notifications.filter(n => {
+        if (n.type === 'app_update') {
+          const updateData = n.data as { newVersion?: string };
+          if (updateData.newVersion === currentVersion) {
+            console.log('[NotificationContext] Filtering out stale app_update notification - user already has version:', currentVersion);
+            return false;
+          }
+        }
+        return true;
+      });
+
+      // Adjust unread count if we filtered any app_update notifications
+      const filteredCount = response.notifications.length - filteredNotifications.length;
+      const adjustedUnreadCount = Math.max(0, response.unreadCount - filteredCount);
+
+      setNotifications(filteredNotifications);
+      setUnreadCount(adjustedUnreadCount);
 
       // Check for app_update notification and trigger animation if requested
       if (triggerAnimationOnAppUpdate) {
-        const hasAppUpdate = response.notifications.some(n => n.type === 'app_update');
+        const hasAppUpdate = filteredNotifications.some(n => n.type === 'app_update');
         if (hasAppUpdate) {
           console.log('[NotificationContext] App update found, triggering badge animation');
           setShouldAnimateBadge(true);
@@ -357,25 +371,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     setShouldAnimateBadge(true);
   }, []);
 
-  /**
-   * Dismiss an app update notification
-   * This persists the dismissal to the backend so the user won't see it again
-   */
-  const dismissAppUpdate = useCallback(async (appUpdateId: string) => {
-    try {
-      await notificationApi.dismissAppUpdate(appUpdateId);
-
-      // Remove from local state
-      setNotifications((prev) => prev.filter((n) => n.id !== appUpdateId));
-
-      // Decrement unread count since app_update notifications are always "unread"
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch (error) {
-      console.error('[NotificationContext] Failed to dismiss app update:', error);
-      throw error;
-    }
-  }, []);
-
   const value: NotificationContextType = {
     notifications,
     unreadCount,
@@ -390,7 +385,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     refreshNotifications,
     clearBadgeAnimation,
     triggerBadgeAnimation,
-    dismissAppUpdate,
   };
 
   return (

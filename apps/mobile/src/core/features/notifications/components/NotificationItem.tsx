@@ -166,14 +166,12 @@ interface NotificationItemProps {
     blockUser?: boolean
   ) => Promise<void>;
   onMarkAsRead: (notificationId: string) => void;
-  onApplyUpdate: (appUpdateId: string) => Promise<void>;
 }
 
 const NotificationItem: React.FC<NotificationItemProps> = ({
   notification,
   onRespond,
   onMarkAsRead,
-  onApplyUpdate,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const isRead = !!notification.readAt;
@@ -218,13 +216,10 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     }
   };
 
-  const handleApplyUpdate = async () => {
+  const handleApplyUpdate = () => {
     setIsLoading(true);
-    try {
-      await onApplyUpdate(notification.id);
-    } catch {
-      console.warn('[NotificationItem] Failed to dismiss app update, reloading anyway');
-    }
+    // Just reload - no need to dismiss in database
+    // After reload, frontend will have new version and filter out stale notifications
     applyUpdate();
   };
 
