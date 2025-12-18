@@ -598,6 +598,7 @@ export class DataSyncSSEService {
       'ai-quota',
       'icon-generation-progress',
       'notification',
+      'app-update',
     ];
     if (dataEventTypes.includes(eventType)) {
       this.handleDataChangeEvent(data);
