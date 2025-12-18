@@ -1,15 +1,15 @@
 {
   "name": "@my-eb-app/mobile",
   "private": true,
-  "version": "1.1.25",
+  "version": "1.1.28",
   "type": "module",
   "scripts": {
     "web": "vite",
     "dev": "vite",
     "emulate": "firebase emulators:start --ui --project=demo-eb --import ./seed --only auth --export-on-exit",
     "emulate:export": "firebase emulators:export --project=demo-eb seed",
-    "build": "bun run lint && bun run type-check && vite build",
-    "build:production": "bun run lint && bun run type-check && vite build --mode production",
+    "build": "node scripts/increment-version.js && bun run lint && bun run type-check && vite build",
+    "build:production": "node scripts/increment-version.js && bun run lint && bun run type-check && vite build --mode production",
     "deploy:frontend": "npm run build:production && firebase deploy --only hosting",
     "deploy:prod": "source ~/.nvm/nvm.sh && nvm use && npm run build:production && firebase deploy",
     "deploy:functions:prod": "source ~/.nvm/nvm.sh && cd functions && npm install && npm run build && cd .. && firebase deploy --only functions",

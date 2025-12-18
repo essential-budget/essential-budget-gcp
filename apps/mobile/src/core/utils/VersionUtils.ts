@@ -31,9 +31,15 @@ function getEmbeddedVersion(): string | undefined {
 /**
  * Reload the page to apply the new version.
  * Call this when the user clicks "Update Now" in the notification.
+ *
+ * Uses cache-busting query param to ensure browser fetches fresh assets.
+ * Vite uses content-hashed filenames, but the initial index.html may be cached.
  */
 export function applyUpdate(): void {
-  window.location.reload();
+  // Add cache-busting query param to force fresh index.html fetch
+  const url = new URL(window.location.href);
+  url.searchParams.set('_v', Date.now().toString());
+  window.location.href = url.toString();
 }
 
 /**

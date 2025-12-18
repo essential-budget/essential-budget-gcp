@@ -78,18 +78,12 @@ jobs:
     if: ${{ needs.check-changes.outputs.should_deploy == 'true' }}
 
     permissions:
-      contents: write # Required to commit version bump back to repo
       id-token: write # Required for Google Cloud auth
       actions: read # Required for workflow_run trigger to access workflow run info
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        with:
-          # Fetch full history so we can commit and push
-          fetch-depth: 0
-          # Use PAT or GITHUB_TOKEN with write permissions
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Google Cloud Auth (Workload Identity Federation)
         uses: google-github-actions/auth@v2
@@ -119,14 +113,6 @@ jobs:
         run: |
           cd apps/mobile
           bun run build:production
-
-      - name: Commit version bump
-        run: |
-          # Run the commit script
-          bash apps/mobile/scripts/commit-version-bump.sh
-
-          # Push the commit (will not trigger another build due to [skip ci])
-          git push origin main || echo "⚠️  No changes to push (version might already be committed)"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

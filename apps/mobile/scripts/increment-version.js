@@ -4,6 +4,12 @@ import { readFileSync, writeFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 
+// Skip auto-increment in CI environments (version should already be set in package.json)
+if (process.env.CI || process.env.GITHUB_ACTIONS) {
+  console.log('ℹ️  Skipping version increment in CI environment');
+  process.exit(0);
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 

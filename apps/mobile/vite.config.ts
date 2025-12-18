@@ -7,7 +7,6 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import removeConsole from 'vite-plugin-remove-console';
 import path from 'path';
 import fs from 'fs';
-import { execSync } from 'child_process';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -216,20 +215,8 @@ export default defineConfig(({ mode }) => {
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
       {
         name: 'version-file-generator',
-        buildStart() {
-          // Auto-increment version before production build
-          if (mode === 'production') {
-            try {
-              execSync('node scripts/increment-version.js', {
-                cwd: __dirname,
-                stdio: 'inherit',
-              });
-            } catch (error) {
-              console.error('❌ Version increment failed:', error);
-              throw error;
-            }
-          }
-        },
+        // Version is read from package.json at build time.
+        // Local builds auto-increment; CI builds use the committed version.
         writeBundle() {
           // Generate version.json after build completes
           if (mode === 'production') {
