@@ -12,11 +12,6 @@ import {
 import { alertCircle, refresh, arrowBack } from 'ionicons/icons';
 import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
 
-// Session storage key to prevent infinite refresh loops
-const CHUNK_ERROR_REFRESH_KEY = 'chunk_error_refresh_timestamp';
-// Only auto-refresh if last refresh was more than 10 seconds ago
-const MIN_REFRESH_INTERVAL_MS = 10000;
-
 /**
  * Detects if an error is caused by a stale chunk reference after deployment.
  *
@@ -26,65 +21,69 @@ const MIN_REFRESH_INTERVAL_MS = 10000;
  * 3. The old bundle tries to load chunks that no longer exist
  * 4. Server returns HTML (404 page) instead of JavaScript
  */
-function isChunkLoadError(error: Error): boolean {
-  const message = error.message || '';
-  const name = error.name || '';
+function isChunkLoadError(error: Error | any): boolean {
+  // Defensive coding to handle non-Error objects
+  const message = (error?.message || '').toLowerCase();
+  const name = (error?.name || '').toLowerCase();
+  const stack = (error?.stack || '').toLowerCase();
+  const stringified = (error?.toString() || '').toLowerCase();
 
-  return (
-    // Vite/ES modules error
-    message.includes('Failed to fetch dynamically imported module') ||
-    // Webpack-style chunk errors
-    name === 'ChunkLoadError' ||
-    message.includes('Loading chunk') ||
-    message.includes('Loading CSS chunk') ||
-    // MIME type mismatch (server returned HTML instead of JS)
-    message.includes('MIME type') ||
-    message.includes('text/html')
+  // Common patterns for chunk loading failures
+  const patterns = [
+    'failed to fetch dynamically imported module',
+    'importing a module script failed',
+    'missing: failed to fetch',
+    'error loading dynamically imported module',
+    'chunkloaderror',
+    'loading chunk',
+    'loading css chunk',
+    'mime type',
+    'text/html'
+  ];
+
+  return patterns.some(pattern =>
+    message.includes(pattern) ||
+    name.includes(pattern) ||
+    stack.includes(pattern) ||
+    stringified.includes(pattern)
   );
 }
 
 /**
  * Checks if we should auto-refresh for a chunk load error.
- * Returns false if we already refreshed recently (prevents infinite loops).
+ * Returns false if we already refreshed (indicated by URL param) to prevent infinite loops.
  */
 function shouldAutoRefreshForChunkError(): boolean {
   try {
-    const lastRefresh = sessionStorage.getItem(CHUNK_ERROR_REFRESH_KEY);
-    if (lastRefresh) {
-      const elapsed = Date.now() - parseInt(lastRefresh, 10);
-      if (elapsed < MIN_REFRESH_INTERVAL_MS) {
-        console.warn(
-          '[ErrorBoundary] Skipping auto-refresh - already refreshed',
-          Math.round(elapsed / 1000),
-          'seconds ago',
-        );
-        return false;
-      }
+    // Check if we've already tried to refresh
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('force_refresh')) {
+      console.warn('[ErrorBoundary] Skipping auto-refresh - already refreshed once');
+      return false;
     }
     return true;
-  } catch {
-    // sessionStorage might be unavailable in some contexts
+  } catch (e) {
+    console.warn('[ErrorBoundary] Error parsing URL, allowing refresh', e);
     return true;
   }
 }
 
 /**
  * Performs a hard refresh to load the latest version of the app.
+ * Adds a query parameter to bypass cache and prevent loops.
  */
 function performHardRefresh(): void {
-  try {
-    // Mark that we're refreshing to prevent loops
-    sessionStorage.setItem(CHUNK_ERROR_REFRESH_KEY, Date.now().toString());
-  } catch {
-    // Ignore sessionStorage errors
-  }
-
   console.log('[ErrorBoundary] Performing hard refresh to load latest app version');
 
-  // Use location.reload(true) for a hard refresh that bypasses cache
-  // Note: The `true` parameter is deprecated but still works in most browsers
-  // For modern browsers, this is equivalent to Ctrl+Shift+R
-  window.location.reload();
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('force_refresh', Date.now().toString());
+    window.location.href = url.toString();
+  } catch (e) {
+    console.error('[ErrorBoundary] Failed to construct refresh URL', e);
+    // Fallback if URL construction fails
+    (window.location as any).reload(true);
+  }
 }
 
 interface Props {
@@ -129,12 +128,16 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('[ErrorBoundary] Caught error:', error, errorInfo);
-
     const chunkError = isChunkLoadError(error);
+    const shouldRefresh = shouldAutoRefreshForChunkError();
+
+    console.error('[ErrorBoundary] Caught error:', error);
+    console.log(
+      `[ErrorBoundary] Chunk error detection: isChunkError=${chunkError}, shouldRefresh=${shouldRefresh}`
+    );
 
     // Auto-refresh for chunk load errors (stale deployment)
-    if (chunkError && shouldAutoRefreshForChunkError()) {
+    if (chunkError && shouldRefresh) {
       console.log('[ErrorBoundary] Detected stale chunk error, auto-refreshing...');
       performHardRefresh();
       return; // Don't update state, we're refreshing

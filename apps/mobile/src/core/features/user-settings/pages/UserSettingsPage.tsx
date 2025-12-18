@@ -326,6 +326,7 @@ export const UserSettingsPage: React.FC = () => {
                     <IonNote color="medium">Switch between light and dark themes</IonNote>
                   </IonLabel>
                   <IonToggle
+                    slot="end"
                     checked={isDark}
                     onIonChange={() => toggleTheme()}
                     aria-label="Dark Mode"
@@ -360,6 +361,7 @@ export const UserSettingsPage: React.FC = () => {
                     <IonNote color="medium">When enabled, column widths you set will be saved. When disabled, columns resize equally.</IonNote>
                   </IonLabel>
                   <IonToggle
+                    slot="end"
                     checked={rememberColumnWidths}
                     onIonChange={(e) => handleRememberColumnWidthsChange(e.detail.checked)}
                     disabled={savingColumnWidths}
@@ -553,6 +555,7 @@ export const UserSettingsPage: React.FC = () => {
                     <IonNote color="medium">Opt out of all email communications</IonNote>
                   </IonLabel>
                   <IonToggle
+                    slot="end"
                     checked={emailPreferences.optOut}
                     onIonChange={(e) => handleEmailPreferenceChange('optOut', e.detail.checked)}
                     disabled={savingPreferences}
@@ -565,6 +568,7 @@ export const UserSettingsPage: React.FC = () => {
                     <IonNote color="medium">No emails about service changes or issues</IonNote>
                   </IonLabel>
                   <IonToggle
+                    slot="end"
                     checked={emailPreferences.svcUpdates || emailPreferences.optOut}
                     onIonChange={(e) => handleEmailPreferenceChange('svcUpdates', e.detail.checked)}
                     disabled={savingPreferences || emailPreferences.optOut}
@@ -577,6 +581,7 @@ export const UserSettingsPage: React.FC = () => {
                     <IonNote color="medium">No emails about new features and improvements</IonNote>
                   </IonLabel>
                   <IonToggle
+                    slot="end"
                     checked={emailPreferences.features || emailPreferences.optOut}
                     onIonChange={(e) => handleEmailPreferenceChange('features', e.detail.checked)}
                     disabled={savingPreferences || emailPreferences.optOut}

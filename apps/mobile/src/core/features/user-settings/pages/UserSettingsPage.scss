@@ -56,6 +56,11 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
   }
 
+  ion-toggle {
+    --track-background: #505050;
+    --handle-background: #888888;
+  }
+
   ion-item {
     --background: #2a2a2a !important;
     --color: #ffffff;
