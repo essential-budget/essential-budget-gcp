@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
+import { getCorrelationId } from '../middleware/correlationId';
 import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema, isReservedUsername } from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
+import { sql } from '../db/config';
 
 const usersApp = new Hono<{
   Variables: { user: DecodedIdToken; pgUserId: string };
@@ -442,11 +444,8 @@ usersApp.get('/settings', async (c) => {
 
     const settings = await userRepository.loadSettings(pgUser.id);
 
-    if (!settings) {
-      return c.json({ error: 'Settings not found' }, 404);
-    }
-
-    return c.json(settings);
+    // Return empty object if no settings exist yet - all fields are optional
+    return c.json(settings ?? {});
   } catch (error) {
     console.error('Error fetching user settings:', error);
     return c.json({ error: 'Failed to fetch settings' }, 500);
@@ -720,8 +719,15 @@ usersApp.delete('/account', async (c) => {
       return c.json({ error: 'User not found' }, 404);
     }
 
-    // Delete all PostgreSQL data (cascades via fn_delete_user)
-    await userRepository.delete(pgUser.id);
+    // Get audit context for the deletion log
+    const auditContext = {
+      ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip'),
+      userAgent: c.req.header('user-agent'),
+      correlationId: getCorrelationId(c),
+    };
+
+    // Delete all PostgreSQL data (cascades via fn_delete_user, creates audit log entry)
+    await userRepository.delete(pgUser.id, auditContext);
 
     // Delete Firebase user
     const { deleteUser } = await import('../lib/firebase-admin');
@@ -777,6 +783,30 @@ usersApp.post('/ugc-consent', async (c) => {
   try {
     const userRepository = createUserRepository(options);
     await userRepository.acceptUGCConsent(pgUserId);
+
+    // Permanent audit log for compliance - records consent acceptance with context
+    // Uses dedicated ugc_consent_log table (not auto-cleaned like audit_logs)
+    const correlationId = getCorrelationId(c);
+    const ipAddress = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+      || c.req.header('x-real-ip')
+      || 'unknown';
+    const userAgent = c.req.header('user-agent') || null;
+
+    await sql`
+      INSERT INTO ugc_consent_log (
+        user_id,
+        ip_address,
+        user_agent,
+        correlation_id,
+        accepted_at
+      ) VALUES (
+        ${pgUserId}::uuid,
+        ${ipAddress},
+        ${userAgent},
+        ${correlationId},
+        NOW()
+      )
+    `;
 
     return c.json({ success: true, message: 'UGC consent accepted' });
   } catch (error) {

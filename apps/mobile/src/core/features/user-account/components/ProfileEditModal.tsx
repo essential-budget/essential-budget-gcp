@@ -65,7 +65,6 @@ export function ProfileEditModal({
   const [themesVisible, setThemesVisible] = useState(true);
   const [iconSetsVisible, setIconSetsVisible] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Username validation state
   const [usernameError, setUsernameError] = useState<string | null>(null);
@@ -101,7 +100,6 @@ export function ProfileEditModal({
       setIconSetsVisible(initIconSets);
       // Profile page is visible if any nested item is visible
       setProfileVisible(initBudgets || initThemes || initIconSets);
-      setError(null);
       setUsernameError(null);
       setValidatedUsername(initialUsername || null);
       setPendingValidation(false);
@@ -234,7 +232,6 @@ export function ProfileEditModal({
     }
 
     setIsSaving(true);
-    setError(null);
 
     try {
       const updates: {
@@ -292,20 +289,14 @@ export function ProfileEditModal({
           setValidatedUsername(null);
           presentError(result.error || 'Username contains inappropriate content');
         } else if (result.code === 'PROFILE_MONTHLY_LIMIT_EXCEEDED') {
-          const limitMsg = 'Monthly profile update limit reached. Please try again next month.';
-          setError(limitMsg);
-          presentError(limitMsg);
+          presentError('Monthly profile update limit reached. Please try again next month.');
         } else {
-          const genericError = result.error || 'Failed to save profile';
-          setError(genericError);
-          presentError(genericError);
+          presentError(result.error || 'Failed to save profile');
         }
       }
     } catch (err) {
       console.error('Failed to save profile:', err);
-      const catchError = 'Failed to save profile';
-      setError(catchError);
-      presentError(catchError);
+      presentError('Failed to save profile');
     } finally {
       setIsSaving(false);
     }

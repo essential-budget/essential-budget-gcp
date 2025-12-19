@@ -1,0 +1,152 @@
+// ============================================================================
+// UGC CONSENT CONTENT - Shared styles
+// Used by both UGCConsentModal and UGCConsentInline
+// ============================================================================
+
+// Mixin for the shared content styles
+// Pass the prefix to generate class names (e.g., 'ugc-consent', 'ugc-modal', 'ugc-inline')
+@mixin ugc-consent-content($prefix: 'ugc-consent') {
+  .#{$prefix}__content {
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    background: var(--ion-background-color);
+  }
+
+  // Header
+  .#{$prefix}__header {
+    margin-bottom: 24px;
+
+    .#{$prefix}__icon-container {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      background: linear-gradient(
+        135deg,
+        rgba(var(--ion-color-primary-rgb), 0.15),
+        rgba(var(--ion-color-primary-rgb), 0.05)
+      );
+      border: 2px solid rgba(var(--ion-color-primary-rgb), 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      .#{$prefix}__icon {
+        font-size: 32px;
+        color: var(--ion-color-primary);
+      }
+    }
+
+    h2 {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--ion-text-color);
+      margin: 0;
+    }
+  }
+
+  // Body
+  .#{$prefix}__body {
+    text-align: left;
+    margin-bottom: 24px;
+
+    p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--ion-text-color);
+      margin: 0 0 16px 0;
+    }
+
+    .#{$prefix}__notice {
+      display: flex;
+      gap: 12px;
+      padding: 14px;
+      background: rgba(var(--ion-color-success-rgb), 0.1);
+      border: 1px solid rgba(var(--ion-color-success-rgb), 0.3);
+      border-radius: 10px;
+      margin-bottom: 16px;
+
+      ion-icon {
+        font-size: 24px;
+        color: var(--ion-color-success);
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+
+      p {
+        font-size: 14px;
+        margin: 0;
+        color: var(--ion-text-color);
+      }
+    }
+
+    .#{$prefix}__disclaimer {
+      font-size: 14px;
+      color: var(--ion-color-medium);
+      font-style: italic;
+    }
+
+    .#{$prefix}__terms {
+      font-size: 13px;
+      color: var(--ion-color-medium);
+      text-align: center;
+
+      a {
+        color: var(--ion-color-primary);
+        text-decoration: none;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+    }
+  }
+
+  // Accept button
+  .#{$prefix}__accept-button {
+    --border-radius: 10px;
+    --padding-top: 14px;
+    --padding-bottom: 14px;
+    font-weight: 600;
+    font-size: 16px;
+  }
+
+  // ============================================================================
+  // RESPONSIVE
+  // ============================================================================
+
+  @media (max-width: 480px) {
+    .#{$prefix}__header {
+      .#{$prefix}__icon-container {
+        width: 64px;
+        height: 64px;
+
+        .#{$prefix}__icon {
+          font-size: 28px;
+        }
+      }
+
+      h2 {
+        font-size: 22px;
+      }
+    }
+
+    .#{$prefix}__body {
+      p {
+        font-size: 14px;
+      }
+
+      .#{$prefix}__notice {
+        padding: 12px;
+
+        p {
+          font-size: 13px;
+        }
+      }
+    }
+  }
+}
+
+// Default styles using 'ugc-consent' prefix
+@include ugc-consent-content('ugc-consent');

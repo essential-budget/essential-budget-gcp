@@ -38,6 +38,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
+        valueFormatter: (params) => params.value || 'Unknown User',
       });
     }
 

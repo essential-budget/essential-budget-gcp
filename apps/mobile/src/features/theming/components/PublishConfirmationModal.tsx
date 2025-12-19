@@ -20,7 +20,7 @@ import {
   IonContent,
   IonSpinner,
 } from '@ionic/react';
-import { globeOutline, openOutline, alertCircleOutline, lockClosedOutline, personOutline } from 'ionicons/icons';
+import { globeOutline, openOutline, alertCircleOutline, lockClosedOutline, personOutline, trashOutline } from 'ionicons/icons';
 import { Browser } from '@capacitor/browser';
 import { useHistory } from 'react-router';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -206,6 +206,15 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
                 <p>
                   <strong>Moves to Community</strong> - This {resourceType} will appear
                   in the Community tab and on your public profile.
+                </p>
+              </IonLabel>
+            </IonItem>
+            <IonItem lines="none">
+              <IonIcon icon={trashOutline} slot="start" color="medium" />
+              <IonLabel className="ion-text-wrap">
+                <p>
+                  <strong>Permanent</strong> - If you delete your account, this {resourceType} will
+                  remain in the community as &quot;Unknown User&quot;.
                 </p>
               </IonLabel>
             </IonItem>

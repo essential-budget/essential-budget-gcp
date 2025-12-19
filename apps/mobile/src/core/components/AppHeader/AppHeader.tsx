@@ -8,7 +8,7 @@ import {
   IonPopover,
 } from '@ionic/react';
 import { search, menu } from 'ionicons/icons';
-import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
+import { ReactNode, useEffect, useRef, useState, useCallback, useId } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory } from 'react-router';
@@ -55,6 +55,10 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [localSearchValue, setLocalSearchValue] = useState(searchQuery);
+
+  // Generate a unique ID for this instance of the menu button
+  const uniqueMenuId = useId();
+  const menuButtonId = `main-menu-button-${uniqueMenuId.replace(/:/g, '')}`;
 
   // Sync local value when parent search query changes (e.g., on clear)
   useEffect(() => {
@@ -192,7 +196,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             <ThemeToggle />
             {user && (
               <>
-                <IonButton id="main-menu-button" aria-label="Menu" title="Menu">
+                <IonButton id={menuButtonId} aria-label="Menu" title="Menu">
                   <IonIcon slot="icon-only" icon={menu} />
                 </IonButton>
               </>
@@ -204,7 +208,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         <IonPopover
           ref={popoverRef}
           className="main-menu-popover"
-          trigger="main-menu-button"
+          trigger={menuButtonId}
           triggerAction="click"
           showBackdrop={true}
           dismissOnSelect={true}

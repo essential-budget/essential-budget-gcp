@@ -53,6 +53,9 @@ import IconSetsGrid from '../components/IconSetsGrid';
 import ThemesGrid from '../components/ThemesGrid';
 import PublicBudgetsGrid from '../components/PublicBudgetsGrid';
 import CommunitySortSelect, { CommunitySortOption } from '../components/CommunitySortSelect';
+import { UGCConsentInline } from '@/core/components/UGCConsentInline';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
+import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import type {
   IconSetListItem,
   ThemeListItem,
@@ -119,6 +122,11 @@ const ProfilePage: React.FC = () => {
 
   // Edit modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  // UGC consent state (for viewing other users' profiles)
+  // null = not checked yet, true = has consent, false = needs consent
+  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
+  const { user } = useAuth();
 
   // Check if this is the user's own profile (from API response)
   const isOwnProfile = profileInfo?.isOwnProfile ?? false;
@@ -202,9 +210,31 @@ const ProfilePage: React.FC = () => {
     loadProfile();
   }, [loadProfile]);
 
+  // Check UGC consent when viewing another user's profile (not own profile)
+  useEffect(() => {
+    if (!isOwnProfile && profileInfo && hasUGCConsent === null && user) {
+      const checkConsent = async () => {
+        try {
+          const hasConsent = await ugcConsentApi.checkConsent();
+          setHasUGCConsent(hasConsent);
+        } catch (err) {
+          console.error('Error checking UGC consent:', err);
+          // Default to showing consent on error
+          setHasUGCConsent(false);
+        }
+      };
+      checkConsent();
+    }
+  }, [isOwnProfile, profileInfo, hasUGCConsent, user]);
+
   // Handle profile edit close - just close the modal, don't reload
   const handleEditModalClose = useCallback(() => {
     setIsEditModalOpen(false);
+  }, []);
+
+  // UGC consent handler
+  const handleUGCConsentAccepted = useCallback(() => {
+    setHasUGCConsent(true);
   }, []);
 
   // Handle profile save - refresh data after successful save
@@ -757,6 +787,18 @@ const ProfilePage: React.FC = () => {
   const renderContent = () => {
     if (loading) {
       return <DelayedSpinner delay={200} />;
+    }
+
+    // For other users' profiles, check UGC consent status
+    if (!isOwnProfile && profileInfo) {
+      // Still checking consent - show spinner
+      if (hasUGCConsent === null) {
+        return <DelayedSpinner delay={200} />;
+      }
+      // Needs consent - show inline consent in place of content
+      if (hasUGCConsent === false) {
+        return <UGCConsentInline onAccept={handleUGCConsentAccepted} />;
+      }
     }
 
     // Handle error for other users' profiles (e.g., 404 from hidden profile)

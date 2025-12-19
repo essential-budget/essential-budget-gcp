@@ -50,6 +50,8 @@ import UsageWarningModal, { type UsageData } from '@/core/components/UsageWarnin
 import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { UGCConsentInline } from '@/core/components/UGCConsentInline';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import type { ThemeListItem, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import './ThemesPage.scss';
 
@@ -122,6 +124,10 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<Set<string>>(new Set());
   const [applyingTheme, setApplyingTheme] = useState(false);
 
+  // UGC consent state (for community content)
+  // null = checking, true = consented, false = not consented
+  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
+
   // Fetch themes based on segment
   const fetchThemes = useCallback(async (searchQuery?: string) => {
     setLoading(true);
@@ -162,10 +168,32 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     }
   }, [segment, sortBy, showBookmarkedOnly, themeApi]);
 
-  // Load themes on mount and segment change
+  // Check UGC consent when on community segment (must happen before loading content)
   useEffect(() => {
+    if (segment === 'community' && hasUGCConsent === null && user) {
+      const checkConsent = async () => {
+        try {
+          const hasConsent = await ugcConsentApi.checkConsent();
+          setHasUGCConsent(hasConsent);
+        } catch (err) {
+          console.error('Error checking UGC consent:', err);
+          // Default to showing consent on error
+          setHasUGCConsent(false);
+        }
+      };
+      checkConsent();
+    }
+  }, [segment, hasUGCConsent, user]);
+
+  // Load themes on mount and segment change
+  // For community segment, only load after consent is confirmed
+  useEffect(() => {
+    // Skip loading community themes until consent is confirmed
+    if (segment === 'community' && hasUGCConsent !== true) {
+      return;
+    }
     fetchThemes(segment === 'community' ? communitySearchQuery : undefined);
-  }, [fetchThemes, segment, communitySearchQuery]);
+  }, [fetchThemes, segment, communitySearchQuery, hasUGCConsent]);
 
   // Fetch username for publish modal
   useEffect(() => {
@@ -803,8 +831,14 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     setSelectedBudgetIds(new Set());
   }, []);
 
-  // Loading state
-  if (loading && !themes) {
+  // UGC consent handler
+  const handleUGCConsentAccepted = useCallback(() => {
+    setHasUGCConsent(true);
+  }, []);
+
+  // Loading state - but not for community segment when waiting for consent
+  const isWaitingForConsent = segment === 'community' && hasUGCConsent !== true;
+  if (loading && !themes && !isWaitingForConsent) {
     return <DelayedSpinner delay={500} />;
   }
 
@@ -901,6 +935,17 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
               showTimeEstimates={true}
             />
           </div>
+        ) : isWaitingForConsent ? (
+          /* UGC Consent required for community content */
+          hasUGCConsent === null ? (
+            /* Still checking consent status */
+            <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+              <DelayedSpinner delay={300} />
+            </div>
+          ) : (
+            /* Show consent inline */
+            <UGCConsentInline onAccept={handleUGCConsentAccepted} />
+          )
         ) : loading ? (
           /* Loading state */
           <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
@@ -1160,6 +1205,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           <DelayedSpinner delay={0} />
         </div>
       )}
+
     </>
   );
 };

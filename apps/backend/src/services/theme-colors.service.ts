@@ -20,20 +20,24 @@ import type { RepositoryOptions } from '../repositories/base.repository';
 import { createGoogleFontsRepository } from '../repositories/google-fonts.repository';
 
 /**
- * Recursively removes null values from an object.
- * AI sometimes returns null for required fields which causes Zod validation to fail.
+ * Recursively removes null and empty string values from an object.
+ * AI sometimes returns null or "" for optional fields which causes Zod validation to fail.
  */
-function removeNullValues(obj: unknown): unknown {
+function removeNullAndEmptyValues(obj: unknown): unknown {
   if (obj === null) {
     return undefined;
   }
+  // Empty strings should be treated as "no value" for optional color fields
+  if (typeof obj === 'string' && obj.trim() === '') {
+    return undefined;
+  }
   if (Array.isArray(obj)) {
-    return obj.map(removeNullValues).filter((item) => item !== undefined);
+    return obj.map(removeNullAndEmptyValues).filter((item) => item !== undefined);
   }
   if (typeof obj === 'object' && obj !== null) {
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(obj)) {
-      const cleaned = removeNullValues(value);
+      const cleaned = removeNullAndEmptyValues(value);
       if (cleaned !== undefined) {
         result[key] = cleaned;
       }
@@ -293,8 +297,8 @@ export async function generateThemeColors(
       };
     }
 
-    // Clean up null values - AI sometimes returns null for optional fields
-    const cleaned = removeNullValues(parsed);
+    // Clean up null and empty string values - AI sometimes returns null or "" for optional fields
+    const cleaned = removeNullAndEmptyValues(parsed);
 
     // Normalize hex colors - AI sometimes returns invalid formats like #RRGGBBAA
     const normalized = normalizeThemeColors(cleaned);
@@ -303,20 +307,28 @@ export async function generateThemeColors(
     const validated = ThemeDataSchema.safeParse(normalized);
 
     if (!validated.success) {
-      // Log the problematic value for debugging
-      const issue = validated.error.issues[0];
-      if (issue?.path) {
-        const path = issue.path.join('.');
-        let problematicValue: unknown = normalized;
-        for (const key of issue.path) {
-          if (problematicValue && typeof problematicValue === 'object') {
-            problematicValue = (problematicValue as Record<string, unknown>)[key as string];
+      // Log full AI response and validation errors for debugging
+      console.error('[ThemeColors] Schema validation failed');
+      console.error('[ThemeColors] AI raw response:', response.content);
+      console.error('[ThemeColors] After cleanup/normalization:', JSON.stringify(normalized, null, 2));
+      console.error('[ThemeColors] Validation errors:', JSON.stringify(validated.error.issues, null, 2));
+
+      // Log each problematic value
+      for (const issue of validated.error.issues) {
+        if (issue?.path) {
+          const path = issue.path.join('.');
+          let problematicValue: unknown = normalized;
+          for (const key of issue.path) {
+            if (problematicValue && typeof problematicValue === 'object') {
+              problematicValue = (problematicValue as Record<string, unknown>)[key as string];
+            }
           }
+          console.error(`[ThemeColors] Invalid value at ${path}:`, JSON.stringify(problematicValue));
         }
-        console.error(`[ThemeColors] Invalid value at ${path}:`, JSON.stringify(problematicValue));
       }
-      const errorMsg = `AI generated invalid theme data: ${issue?.message || 'Schema validation failed'}`;
-      console.error('[ThemeColors] Schema validation failed:', validated.error.issues);
+
+      const firstIssue = validated.error.issues[0];
+      const errorMsg = `AI generated invalid theme data: ${firstIssue?.message || 'Schema validation failed'}`;
       await trackedAIProvider.updateUsageError(response.requestId, errorMsg);
       return {
         success: false,

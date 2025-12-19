@@ -42,6 +42,8 @@ import { PublishConfirmationModal } from '../components/PublishConfirmationModal
 import { IconSetDownloadService } from '@/services/IconSetDownloadService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { UGCConsentInline } from '@/core/components/UGCConsentInline';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconSetsPage.scss';
@@ -94,6 +96,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Publish modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
 
+  // UGC consent state (for community content)
+  // null = checking, true = consented, false = not consented
+  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
+
   // Fetch icon sets based on segment
   const fetchIconSets = useCallback(async (searchQuery?: string) => {
     setLoading(true);
@@ -135,10 +141,32 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     }
   }, [segment, sortBy, showBookmarkedOnly, iconSetApi]);
 
-  // Load icon sets on mount and segment change
+  // Check UGC consent when on community segment (must happen before loading content)
   useEffect(() => {
+    if (segment === 'community' && hasUGCConsent === null && user) {
+      const checkConsent = async () => {
+        try {
+          const hasConsent = await ugcConsentApi.checkConsent();
+          setHasUGCConsent(hasConsent);
+        } catch (err) {
+          console.error('Error checking UGC consent:', err);
+          // Default to showing consent on error
+          setHasUGCConsent(false);
+        }
+      };
+      checkConsent();
+    }
+  }, [segment, hasUGCConsent, user]);
+
+  // Load icon sets on mount and segment change
+  // For community segment, only load after consent is confirmed
+  useEffect(() => {
+    // Skip loading community icon sets until consent is confirmed
+    if (segment === 'community' && hasUGCConsent !== true) {
+      return;
+    }
     fetchIconSets(segment === 'community' ? communitySearchQuery : undefined);
-  }, [fetchIconSets, segment, communitySearchQuery]);
+  }, [fetchIconSets, segment, communitySearchQuery, hasUGCConsent]);
 
   // Fetch username for publish modal
   useEffect(() => {
@@ -712,6 +740,11 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     [iconSetApi, presentToast],
   );
 
+  // UGC consent handler
+  const handleUGCConsentAccepted = useCallback(() => {
+    setHasUGCConsent(true);
+  }, []);
+
   // Bookmark toggle handler - called from grid with the specific icon set
   const handleToggleBookmark = useCallback(
     async (iconSet: IconSetListItem) => {
@@ -749,8 +782,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     [iconSetApi, presentToast],
   );
 
-  // Loading state
-  if (loading && !iconSets) {
+  // Loading state - but not for community segment when waiting for consent
+  const isWaitingForConsent = segment === 'community' && hasUGCConsent !== true;
+  if (loading && !iconSets && !isWaitingForConsent) {
     return <DelayedSpinner delay={500} />;
   }
 
@@ -821,7 +855,18 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         />
 
         {/* Grid or Empty State */}
-        {loading ? (
+        {isWaitingForConsent ? (
+          /* UGC Consent required for community content */
+          hasUGCConsent === null ? (
+            /* Still checking consent status */
+            <div className="ion-padding ion-text-center" style={{ marginTop: '40px' }}>
+              <DelayedSpinner delay={300} />
+            </div>
+          ) : (
+            /* Show consent inline */
+            <UGCConsentInline onAccept={handleUGCConsentAccepted} />
+          )
+        ) : loading ? (
           /* Loading state */
           <div
             className="ion-padding ion-text-center"
@@ -1003,6 +1048,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           <DelayedSpinner delay={0} />
         </div>
       )}
+
     </>
   );
 };

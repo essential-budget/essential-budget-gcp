@@ -3,6 +3,9 @@
 // Community Content Disclaimer for Google Play UGC compliance
 // ============================================================================
 
+// Import shared content styles
+@import '../UGCConsentContent/UGCConsentContent.scss';
+
 .ugc-consent-modal {
   --width: 90%;
   --max-width: 440px;
@@ -18,116 +21,9 @@
   }
 }
 
-.ugc-consent-content {
-  display: flex;
-  flex-direction: column;
+.ugc-consent-modal__wrapper {
   padding: 24px;
-  text-align: center;
-  background: var(--ion-background-color);
   min-height: 100%;
-}
-
-// Header
-.ugc-header {
-  margin-bottom: 24px;
-
-  .ugc-icon-container {
-    width: 72px;
-    height: 72px;
-    margin: 0 auto 16px;
-    border-radius: 50%;
-    background: linear-gradient(
-      135deg,
-      rgba(var(--ion-color-primary-rgb), 0.15),
-      rgba(var(--ion-color-primary-rgb), 0.05)
-    );
-    border: 2px solid rgba(var(--ion-color-primary-rgb), 0.3);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    .ugc-icon {
-      font-size: 32px;
-      color: var(--ion-color-primary);
-    }
-  }
-
-  h1 {
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--ion-text-color);
-    margin: 0;
-  }
-}
-
-// Body
-.ugc-body {
-  text-align: left;
-  margin-bottom: 24px;
-
-  p {
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--ion-text-color);
-    margin: 0 0 16px 0;
-  }
-
-  .ugc-notice {
-    display: flex;
-    gap: 12px;
-    padding: 14px;
-    background: rgba(var(--ion-color-success-rgb), 0.1);
-    border: 1px solid rgba(var(--ion-color-success-rgb), 0.3);
-    border-radius: 10px;
-    margin-bottom: 16px;
-
-    ion-icon {
-      font-size: 24px;
-      color: var(--ion-color-success);
-      flex-shrink: 0;
-      margin-top: 2px;
-    }
-
-    p {
-      font-size: 14px;
-      margin: 0;
-      color: var(--ion-text-color);
-    }
-  }
-
-  .ugc-disclaimer {
-    font-size: 14px;
-    color: var(--ion-color-medium);
-    font-style: italic;
-  }
-
-  .ugc-terms {
-    font-size: 13px;
-    color: var(--ion-color-medium);
-    text-align: center;
-
-    a {
-      color: var(--ion-color-primary);
-      text-decoration: none;
-
-      &:hover {
-        text-decoration: underline;
-      }
-    }
-  }
-}
-
-// Accept button
-.ugc-accept-button {
-  --border-radius: 10px;
-  --padding-top: 14px;
-  --padding-bottom: 14px;
-  font-weight: 600;
-  font-size: 16px;
-
-  ion-spinner {
-    margin-right: 8px;
-  }
 }
 
 // ============================================================================
@@ -139,36 +35,7 @@
     --max-width: calc(100% - 32px);
   }
 
-  .ugc-consent-content {
+  .ugc-consent-modal__wrapper {
     padding: 20px;
-  }
-
-  .ugc-header {
-    .ugc-icon-container {
-      width: 64px;
-      height: 64px;
-
-      .ugc-icon {
-        font-size: 28px;
-      }
-    }
-
-    h1 {
-      font-size: 22px;
-    }
-  }
-
-  .ugc-body {
-    p {
-      font-size: 14px;
-    }
-
-    .ugc-notice {
-      padding: 12px;
-
-      p {
-        font-size: 13px;
-      }
-    }
   }
 }

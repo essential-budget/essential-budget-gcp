@@ -1,0 +1,102 @@
+/**
+ * UGCConsentContent - Shared content for UGC consent UI
+ *
+ * Used by both UGCConsentModal and UGCConsentInline to avoid duplication.
+ */
+
+import React, { useState, useCallback } from 'react';
+import { IonButton, IonIcon, IonSpinner } from '@ionic/react';
+import { peopleOutline, shieldCheckmarkOutline } from 'ionicons/icons';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
+import './UGCConsentContent.scss';
+
+interface UGCConsentContentProps {
+  onAccept: () => void;
+  /** CSS class prefix for styling (e.g., 'ugc-modal' or 'ugc-inline') */
+  classPrefix?: string;
+}
+
+export const UGCConsentContent: React.FC<UGCConsentContentProps> = ({
+  onAccept,
+  classPrefix = 'ugc-consent',
+}) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleAccept = useCallback(async () => {
+    setIsSubmitting(true);
+    try {
+      await ugcConsentApi.acceptConsent();
+      onAccept();
+    } catch (error) {
+      console.error('[UGCConsentContent] Failed to record consent:', error);
+      // Still allow access on error - don't block the user
+      onAccept();
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [onAccept]);
+
+  return (
+    <div className={`${classPrefix}__content`}>
+      {/* Header */}
+      <div className={`${classPrefix}__header`}>
+        <div className={`${classPrefix}__icon-container`}>
+          <IonIcon icon={peopleOutline} className={`${classPrefix}__icon`} />
+        </div>
+        <h2>Community Content</h2>
+      </div>
+
+      {/* Body */}
+      <div className={`${classPrefix}__body`}>
+        <p>
+          Essential Budget features content created by other users, including
+          Public Budgets, Themes, and Icons.
+        </p>
+
+        <div className={`${classPrefix}__notice`}>
+          <IonIcon icon={shieldCheckmarkOutline} />
+          <p>
+            While we use AI moderation to filter inappropriate material,
+            user-generated content is not verified by Essential Budget.
+          </p>
+        </div>
+
+        <p className={`${classPrefix}__disclaimer`}>
+          Some community content may reflect personal opinions or financial
+          strategies and does not constitute financial advice.
+        </p>
+
+        <p className={`${classPrefix}__terms`}>
+          By continuing, you agree to our{' '}
+          <a
+            href="https://eb.app/terms-of-service.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Terms of Service
+          </a>
+          .
+        </p>
+      </div>
+
+      {/* Action */}
+      <IonButton
+        expand="block"
+        className={`${classPrefix}__accept-button`}
+        onClick={handleAccept}
+        disabled={isSubmitting}
+      >
+        {isSubmitting ? (
+          <>
+            <IonSpinner name="crescent" />
+            <span style={{ marginLeft: '8px' }}>Please wait...</span>
+          </>
+        ) : (
+          'I Understand'
+        )}
+      </IonButton>
+    </div>
+  );
+};
+
+export default UGCConsentContent;

@@ -1,0 +1,31 @@
+// ============================================================================
+// UGC CONSENT INLINE
+// Inline Community Content Disclaimer for Google Play UGC compliance
+// ============================================================================
+
+// Import shared content styles
+@import '../UGCConsentContent/UGCConsentContent.scss';
+
+.ugc-consent-inline {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 16px;
+  min-height: 100%;
+
+  // Limit content width
+  .ugc-consent__content {
+    max-width: 440px;
+    width: 100%;
+  }
+}
+
+// ============================================================================
+// RESPONSIVE
+// ============================================================================
+
+@media (max-width: 480px) {
+  .ugc-consent-inline {
+    padding: 20px 16px;
+  }
+}

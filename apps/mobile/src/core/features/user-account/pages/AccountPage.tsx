@@ -23,10 +23,7 @@ export const AccountPage: React.FC = () => {
   const [showErrorToast, setShowErrorToast] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
-  const userRepository = React.useMemo(
-    () => new ApiUserRepository(),
-    [],
-  );
+  const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
   const handleDeleteAccount = () => {
     setShowDeleteConfirm(true);
@@ -58,7 +55,7 @@ export const AccountPage: React.FC = () => {
           console.error('Logout failed:', error);
           window.location.href = 'https://eb.app';
         }
-      }, 3000);
+      }, 5000);
     } catch (error) {
       console.error('Account deletion failed:', error);
       setShowErrorToast(true);
@@ -102,17 +99,14 @@ export const AccountPage: React.FC = () => {
         onDidDismiss={() => setShowSuccessDialog(false)}
         title="Account Deleted Successfully"
         dialogType="info"
+        showCloseButton={false}
         body={
-          <div>
+          <div style={{ textAlign: 'left' }}>
             <p>
-              Your account and all associated data have been permanently deleted.
+              Your account and all associated data will be permanently deleted
+              within 72 hours. Any active subscription will also be cancelled.
             </p>
-            <p>
-              <strong>Remember to cancel any active subscriptions through your app store.</strong>
-            </p>
-            <p>
-              You will be redirected in 3 seconds.
-            </p>
+            <p>You will be redirected in 5 seconds.</p>
           </div>
         }
         buttons={[

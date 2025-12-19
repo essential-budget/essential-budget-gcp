@@ -265,7 +265,11 @@ export const THEME_LIMITS = {
 // Uses z.string() for font families to avoid enum state explosion.
 // The full ThemeDataSchema is used for validation after generation.
 
-const HexColorRawSchema = z.string();
+// IMPORTANT: Use min(3) to prevent empty/invalid strings in AI output.
+// Minimum valid color: 3 chars (CSS names like "red", "tan")
+// Hex colors: #RGB (4), #RRGGBB (7), #RRGGBBAA (9)
+// Without this, Gemini may return "" for optional fields, which fails validation.
+const HexColorRawSchema = z.string().min(3);
 
 const ColorPaletteRawSchema = z.object({
   primary: HexColorRawSchema,

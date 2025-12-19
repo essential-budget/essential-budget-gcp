@@ -26,19 +26,28 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
           {/* Warning */}
           <IonText color="danger">
             <p style={{ marginBottom: '1rem' }}>
-              <strong>
-                This action cannot be undone. All your data will be permanently
-                deleted immediately.
-              </strong>
+              <strong>This action cannot be undone.</strong>
             </p>
           </IonText>
 
           <IonText>
             <p style={{ marginBottom: '1rem' }}>
-              Before proceeding, please note that you are responsible for
-              canceling any active subscriptions through your app store (Google
-              Play or Apple App Store).
+              Your account and all associated data (budgets, accounts,
+              categories, items, and private themes/icon sets) will be
+              permanently deleted within 72 hours. Any active subscription will
+              also be cancelled.
             </p>
+            <p style={{ marginBottom: '1rem' }}>
+              <strong>The following will NOT be deleted:</strong>
+            </p>
+            <ul style={{ marginBottom: '1rem', paddingLeft: '1.5rem' }}>
+              <li>Shared budgets that have other owners</li>
+              <li>
+                Published themes and icon sets (will remain in the community as
+                &quot;Unknown User&quot;)
+              </li>
+              <li>Audit logs (e.g., UGC consent records for legal compliance)</li>
+            </ul>
             <p>Are you sure you want to delete your account?</p>
           </IonText>
 

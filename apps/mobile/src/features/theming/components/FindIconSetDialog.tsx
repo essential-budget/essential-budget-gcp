@@ -126,9 +126,9 @@ export function FindIconSetDialog({
                 <div className="icon-set-info">
                   <div className="icon-set-header">
                     <span className="icon-set-name">{iconSet.nm}</span>
-                    {iconSet.creatorUn && (
-                      <span className="icon-set-creator">by @{iconSet.creatorUn}</span>
-                    )}
+                    <span className="icon-set-creator">
+                      by {iconSet.creatorUn ? `@${iconSet.creatorUn}` : 'Unknown User'}
+                    </span>
                   </div>
                   {iconSet.desc && (
                     <p className="icon-set-description">{iconSet.desc}</p>

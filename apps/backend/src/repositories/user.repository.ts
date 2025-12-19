@@ -249,12 +249,33 @@ export class UserRepository extends BaseRepository<User> {
 
   /**
    * Delete user (hard delete with cascading)
+   * Creates an audit log entry with user email and signup date before deletion.
+   *
+   * @param userId - PostgreSQL user ID
+   * @param auditContext - Optional context for audit logging
+   * @returns The audit log entry ID
    */
-  async delete(userId: string): Promise<void> {
-    await this.callProcedure<void, { p_user_id: string }>('fn_delete_user', { p_user_id: userId }, true);
+  async delete(
+    userId: string,
+    auditContext?: {
+      ipAddress?: string;
+      userAgent?: string;
+      correlationId?: string;
+    },
+  ): Promise<string> {
+    const [result] = await this.sqlClient<Array<{ fn_delete_user: string }>>`
+      SELECT fn_delete_user(
+        ${userId}::uuid,
+        ${auditContext?.ipAddress ?? null},
+        ${auditContext?.userAgent ?? null},
+        ${auditContext?.correlationId ?? null}
+      )
+    `;
 
     // Emit event for SSE
     this.emit('user:deleted', { userId });
+
+    return result.fn_delete_user;
   }
 
   /**

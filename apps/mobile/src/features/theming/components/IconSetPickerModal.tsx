@@ -280,7 +280,7 @@ export function IconSetPickerModal({
                       <IonIcon icon={lockClosed} style={{ fontSize: '0.85em' }} />
                     </h2>
                     <p>
-                      Private icon set by @{unavailableSelectedSet.creatorUn || 'unknown'}
+                      Private icon set by {unavailableSelectedSet.creatorUn ? `@${unavailableSelectedSet.creatorUn}` : 'Unknown User'}
                     </p>
                   </IonLabel>
                 </IonItem>

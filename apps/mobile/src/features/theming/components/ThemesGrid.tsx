@@ -37,6 +37,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
+        valueFormatter: (params) => params.value || 'Unknown User',
       });
     }
 
