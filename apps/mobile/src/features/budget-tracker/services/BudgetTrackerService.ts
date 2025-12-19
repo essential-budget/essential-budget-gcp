@@ -475,6 +475,28 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  /**
+   * Preview a budget without loading child data (accounts, categories, items, changes).
+   * Sets the selectedBudget observable which triggers theme loading.
+   * Use this for row selection in the budgets grid.
+   * Full data loading happens via selectBudget() when navigating into the budget.
+   */
+  async previewBudget(budgetId: string | null): Promise<void> {
+    try {
+      if (budgetId) {
+        await this.budgetRepository.selectBudget(budgetId);
+      } else {
+        await this.budgetRepository.selectBudget('');
+      }
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'previewBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+    }
+  }
+
   async saveBudget(budget: Budget, select: boolean = false): Promise<void> {
     try {
       // Check for duplicate name when updating

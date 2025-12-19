@@ -8,7 +8,6 @@ import {
   IonContent,
 } from '@ionic/react';
 import { ellipse, close } from 'ionicons/icons';
-import { take } from 'rxjs';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -149,35 +148,11 @@ const BudgetsPage: React.FC = () => {
     }
   };
 
+  // Preview budget - sets selectedBudget and loads theme, but NOT child data
+  // Full data loading happens when user navigates to the budget (via BudgetRequiredRoute)
   const handleSelected = useCallback(
     (budget: Budget | null) => {
-      // Get the CURRENT value from the observable (not the stale React state)
-      // This prevents stale closure issues when clicking rapidly
-      const getCurrentlySelected = (): Budget | null => {
-        let current: Budget | null = null;
-        budgetTrackerService.selectedBudget$.pipe(take(1)).subscribe((b) => {
-          current = b;
-        });
-        return current;
-      };
-
-      const currentlySelected = getCurrentlySelected();
-
-      // Skip if already selected (prevents redundant calls)
-      if (budget?.id === currentlySelected?.id) {
-        return;
-      }
-
-      // Also skip if both are null/undefined (prevents redundant deselection)
-      if (!budget && !currentlySelected) {
-        return;
-      }
-
-      if (budget) {
-        budgetTrackerService.selectBudget(budget.id);
-      } else {
-        budgetTrackerService.selectBudget('');
-      }
+      budgetTrackerService.previewBudget(budget?.id ?? null);
     },
     [budgetTrackerService],
   );

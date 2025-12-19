@@ -48,6 +48,12 @@ export interface IBudgetTrackerService {
   // Budget Operations
   selectBudget(budgetId: string): Promise<void>;
   /**
+   * Preview a budget without loading child data (accounts, categories, items, changes).
+   * Sets the selectedBudget observable which triggers theme loading.
+   * Use this for row selection in the budgets grid.
+   */
+  previewBudget(budgetId: string | null): Promise<void>;
+  /**
    * Refreshes data for the currently selected budget.
    * Used by useAppLifecycle for multi-tab sync on focus.
    * Unlike selectBudget(), this always fetches fresh data even if already selected.

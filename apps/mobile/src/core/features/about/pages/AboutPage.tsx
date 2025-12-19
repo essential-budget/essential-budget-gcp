@@ -5,7 +5,6 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonButton,
   IonIcon,
   IonCard,
   IonCardContent,
@@ -80,19 +79,12 @@ export const AboutPage: React.FC = () => {
                 <p style={{ marginBottom: '24px' }}>
                   Take control of your finances with the Essential Budget app
                   designed for real life. Schedule one-time or recurring items
-                  (income or expense), then see your projected, running bank
-                  balances for the next five years. Stay on track by resolving
-                  items in the planner, and keep them in searchable history.
+                  (income, expenses, or transfers), then see your projected,
+                  running bank balances for the next five years. Stay on track
+                  by resolving items in the planner, and preserve them in
+                  searchable history.
                 </p>
               </IonText>
-              <IonButton
-                expand="block"
-                fill="outline"
-                onClick={handleVisitWebsite}
-              >
-                <IonIcon icon={globeOutline} slot="start" />
-                Visit eb.app
-              </IonButton>
             </IonCardContent>
           </IonCard>
 
