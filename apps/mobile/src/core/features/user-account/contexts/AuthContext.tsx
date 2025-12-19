@@ -1,7 +1,11 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, redirectResultPromise } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
+
+// Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
+// 5 seconds is enough for slow connections; stuck state hangs indefinitely
+const AUTH_INIT_TIMEOUT_MS = 5000;
 
 interface AuthContextType {
   user: User | null;
@@ -13,13 +17,57 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
 });
 
+/**
+ * Clears Firebase's IndexedDB databases and reloads the page.
+ * This recovers from Safari's auth iframe caching issue where
+ * onAuthStateChanged hangs indefinitely due to stuck IndexedDB.
+ * @see https://github.com/firebase/firebase-js-sdk/issues/7888
+ */
+async function recoverFromStuckAuth(): Promise<void> {
+  console.warn('[AuthContext] Auth initialization stuck, clearing IndexedDB and reloading...');
+
+  try {
+    // Get all IndexedDB databases
+    if (indexedDB.databases) {
+      const databases = await indexedDB.databases();
+      const deletePromises = databases
+        .filter((db) => db.name?.startsWith('firebase'))
+        .map((db) => {
+          console.log(`[AuthContext] Deleting IndexedDB: ${db.name}`);
+          return new Promise<void>((resolve) => {
+            const request = indexedDB.deleteDatabase(db.name!);
+            request.onsuccess = () => resolve();
+            request.onerror = () => resolve(); // Continue even if delete fails
+            request.onblocked = () => resolve();
+          });
+        });
+      await Promise.all(deletePromises);
+    }
+  } catch (error) {
+    console.error('[AuthContext] Error clearing IndexedDB:', error);
+  }
+
+  // Force reload to reinitialize with fresh state
+  window.location.reload();
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const authInitializedRef = useRef(false);
+  const recoveryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    // Start recovery timeout - if auth doesn't initialize within the timeout,
+    // we assume IndexedDB is stuck (Safari issue) and trigger recovery
+    recoveryTimeoutRef.current = setTimeout(() => {
+      if (!authInitializedRef.current) {
+        recoverFromStuckAuth();
+      }
+    }, AUTH_INIT_TIMEOUT_MS);
+
     // Handle redirect result BEFORE setting up auth state listener
     const handleInitialAuth = async () => {
       console.log('[AuthContext] Awaiting redirect result from firebase-config...');
@@ -83,6 +131,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         setUser(user);
         setLoading(false);
 
+        // Mark auth as initialized and clear recovery timeout
+        authInitializedRef.current = true;
+        if (recoveryTimeoutRef.current) {
+          clearTimeout(recoveryTimeoutRef.current);
+          recoveryTimeoutRef.current = null;
+        }
+
         // Disconnect SSE when user logs out
         // Note: SSE connection is established in AppContext AFTER user login completes
         if (!user && dataSyncSSE.isConnected()) {
@@ -103,6 +158,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       if (unsubscribe) {
         unsubscribe();
+      }
+      // Clear recovery timeout on unmount
+      if (recoveryTimeoutRef.current) {
+        clearTimeout(recoveryTimeoutRef.current);
+        recoveryTimeoutRef.current = null;
       }
       setLoading(true);
       // Disconnect SSE when unmounting
