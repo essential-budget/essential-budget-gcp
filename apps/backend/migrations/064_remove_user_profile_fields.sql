@@ -19,60 +19,70 @@ DROP FUNCTION IF EXISTS fn_update_user_avatar(UUID, TEXT);
 -- 2. Update fn_create_user to remove display_name and photo_url parameters
 -- ============================================================================
 
--- Drop the old function with all its parameters
+-- Drop the old function with all its parameters (including display_name and photo_url)
 DROP FUNCTION IF EXISTS fn_create_user(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, CHAR, INET, BOOLEAN);
 
+-- Recreate without display_name and photo_url parameters
 CREATE OR REPLACE FUNCTION fn_create_user(
   p_firebase_uid TEXT,
   p_email TEXT,
   p_provider TEXT,
   p_locale TEXT,
-  p_signup_country CHAR(2) DEFAULT NULL,
-  p_signup_ip_address INET DEFAULT NULL
+  p_timezone TEXT,
+  p_email_preferences TEXT,
+  p_ai_preferences TEXT,
+  p_signup_country CHAR(2) DEFAULT 'US',
+  p_signup_ip_address INET DEFAULT NULL,
+  p_attested_us_resident BOOLEAN DEFAULT true
 )
-RETURNS UUID AS $$
+RETURNS TABLE(p_user_id UUID) AS $$
 DECLARE
   v_user_id UUID;
+  v_existing_user_id UUID;
 BEGIN
-  -- Check for existing user
-  SELECT id INTO v_user_id
+  -- Check if user already exists with this firebase_uid
+  SELECT id INTO v_existing_user_id
   FROM users
   WHERE firebase_uid = p_firebase_uid;
 
-  IF v_user_id IS NOT NULL THEN
-    -- Update existing user on login
+  -- If user exists, return their ID (idempotent behavior)
+  IF v_existing_user_id IS NOT NULL THEN
+    -- Update last login
     UPDATE users
     SET
       last_login = NOW(),
       provider = COALESCE(p_provider, provider),
       updated_at = NOW()
-    WHERE id = v_user_id;
+    WHERE id = v_existing_user_id;
 
-    RETURN v_user_id;
+    RETURN QUERY SELECT v_existing_user_id;
+    RETURN;
   END IF;
 
-  -- Create new user
+  -- Generate new user ID
+  v_user_id := gen_random_uuid();
+
+  -- Insert user with geo-blocking fields (no display_name or photo_url)
   INSERT INTO users (
     id, firebase_uid, email, provider, locale,
-    signup_country, signup_ip_address,
+    signup_country, signup_ip_address, attested_us_resident,
     last_login, created_at, updated_at
   )
   VALUES (
-    gen_random_uuid(), p_firebase_uid, p_email, p_provider, p_locale,
-    p_signup_country, p_signup_ip_address,
+    v_user_id, p_firebase_uid, p_email, p_provider, p_locale,
+    p_signup_country, p_signup_ip_address, p_attested_us_resident,
     NOW(), NOW(), NOW()
-  )
-  RETURNING id INTO v_user_id;
+  );
 
-  RETURN v_user_id;
+  RETURN QUERY SELECT v_user_id;
 END;
 $$ LANGUAGE plpgsql;
 
-ALTER FUNCTION fn_create_user(TEXT, TEXT, TEXT, TEXT, CHAR(2), INET) OWNER TO db_owner;
-GRANT EXECUTE ON FUNCTION fn_create_user(TEXT, TEXT, TEXT, TEXT, CHAR(2), INET) TO db_app;
+ALTER FUNCTION fn_create_user(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, CHAR, INET, BOOLEAN) OWNER TO db_owner;
+GRANT EXECUTE ON FUNCTION fn_create_user(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, CHAR, INET, BOOLEAN) TO db_app;
 
 COMMENT ON FUNCTION fn_create_user IS
-  'Create or update user on login. Returns the user ID.';
+  'Create or update user on login. Returns the user ID. Removed display_name and photo_url in migration 064.';
 
 -- ============================================================================
 -- 3. Update fn_update_user_login to remove display_name parameter
