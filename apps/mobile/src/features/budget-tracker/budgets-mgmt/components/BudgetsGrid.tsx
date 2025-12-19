@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import { IonIcon } from '@ionic/react';
 import {
   lockClosedOutline,
@@ -85,6 +85,43 @@ function groupBudgetsWithHeaders(budgets: Budget[]): BudgetGridRow[] {
   return result;
 }
 
+/**
+ * Gets the group type for a position in the grouped rows array.
+ * Returns the group that the row at the given index belongs to.
+ */
+function getGroupAtIndex(
+  groupedRows: BudgetGridRow[],
+  index: number,
+): BudgetGroup | null {
+  // Walk backwards from the index to find the nearest header
+  for (let i = index; i >= 0; i--) {
+    const row = groupedRows[i];
+    if (isGroupHeader(row)) {
+      return row.groupType;
+    }
+  }
+  return null;
+}
+
+/**
+ * Calculates the position within a group (excluding header rows from other groups)
+ * for reordering purposes.
+ */
+function getPositionWithinGroup(
+  groupedRows: BudgetGridRow[],
+  targetIndex: number,
+  targetGroup: BudgetGroup,
+): number {
+  let position = 0;
+  for (let i = 0; i < groupedRows.length && i < targetIndex; i++) {
+    const row = groupedRows[i];
+    if (!isGroupHeader(row) && getBudgetGroup(row) === targetGroup) {
+      position++;
+    }
+  }
+  return position;
+}
+
 const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({
   data,
 }) => {
@@ -151,6 +188,31 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
     [budgets],
   );
 
+  // Handle reorder with constraint to keep budgets within their group
+  const handleReorder = useCallback(
+    (draggedData: EntityWithId, toIndex: number) => {
+      if (!onReorder) return;
+
+      const draggedBudget = draggedData as Budget;
+      const draggedGroup = getBudgetGroup(draggedBudget);
+      const targetGroup = getGroupAtIndex(groupedRows, toIndex);
+
+      // Only allow reorder within the same group
+      if (targetGroup !== draggedGroup) {
+        return;
+      }
+
+      // Calculate position within the group for the parent's onReorder
+      const positionInGroup = getPositionWithinGroup(
+        groupedRows,
+        toIndex,
+        draggedGroup,
+      );
+      onReorder(draggedData, positionInGroup);
+    },
+    [onReorder, groupedRows],
+  );
+
   // Calculate scaled column widths based on font size
   const columns: DataGridColumn[] = useMemo(
     () => [
@@ -212,13 +274,12 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       data-testid="budgets-data-grid"
       columns={columns}
       rows={groupedRows}
-      onReorder={onReorder}
+      onReorder={handleReorder}
       onRowClick={handleRowClick}
       onRowDoubleClick={handleRowDoubleClick}
       selectedRow={selectedBudget}
       gridId="budgets"
       groupHeaderRenderer={BudgetGroupHeaderRenderer}
-      disableDragging
     />
   );
 };

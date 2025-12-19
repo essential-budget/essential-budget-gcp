@@ -109,16 +109,26 @@ export class ApiBudgetService implements BudgetService {
     const allBudgets = await firstValueFrom(this.budgets$);
     if (!allBudgets) return;
 
+    // Helper to determine budget group (personal, shared, public)
+    const getBudgetGroup = (budget: Budget): 'personal' | 'shared' | 'public' => {
+      if ((budget as any).isPub) return 'public';
+      if ((budget as any).isShr) return 'shared';
+      return 'personal';
+    };
+
     // Filter budgets with valid sort values and sort them
     // Budgets without sort values are treated as having sort = 0
     // IMPORTANT: Convert sort to number (it may be a string from the API)
-    const sortedBudgets = [...allBudgets]
+    const allSortedBudgets = [...allBudgets]
       .map((b) => ({ ...b, sort: typeof b.sort === 'number' ? b.sort : parseFloat(String(b.sort)) || 0 }))
       .sort((a, b) => a.sort - b.sort);
 
-    const draggedBudget = sortedBudgets.find((b) => b.id === budgetId);
-
+    const draggedBudget = allSortedBudgets.find((b) => b.id === budgetId);
     if (!draggedBudget) return;
+
+    // Filter to only budgets in the same group (personal, shared, or public)
+    const draggedGroup = getBudgetGroup(draggedBudget);
+    const sortedBudgets = allSortedBudgets.filter((b) => getBudgetGroup(b) === draggedGroup);
 
     const oldPosition = sortedBudgets.findIndex((b) => b.id === budgetId);
     if (oldPosition === newPosition) return;
@@ -126,19 +136,19 @@ export class ApiBudgetService implements BudgetService {
     // Remove budget from current position to get the correct neighbors
     sortedBudgets.splice(oldPosition, 1);
 
-    // Calculate new sort value based on neighbors at new position
+    // Calculate new sort value based on neighbors at new position within the group
     let newSort: number;
 
     if (newPosition === 0) {
-      // Moving to first position
+      // Moving to first position in group
       const firstSort = sortedBudgets[0]?.sort ?? 1;
       newSort = firstSort / 2;
     } else if (newPosition >= sortedBudgets.length) {
-      // Moving to last position
+      // Moving to last position in group
       const lastSort = sortedBudgets[sortedBudgets.length - 1]?.sort ?? 0;
       newSort = lastSort + 1;
     } else {
-      // Moving between two items
+      // Moving between two items in group
       const prevBudget = sortedBudgets[newPosition - 1];
       const nextBudget = sortedBudgets[newPosition];
       const prevSort = prevBudget?.sort ?? 0;

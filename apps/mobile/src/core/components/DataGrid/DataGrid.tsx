@@ -298,6 +298,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const isDragging = useRef(false);
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
+  const originalRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
   const prevFontSize = useRef<number>(fontSize);
 
@@ -622,6 +623,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         : (event: RowDragEnterEvent) => {
             isDragging.current = true;
             setIsDraggingState(true);
+            // Store original position on first enter (drag start)
+            if (originalRowIndex.current === null) {
+              originalRowIndex.current = event.node.rowIndex;
+            }
             lastValidRowIndex.current = event.node.rowIndex;
             draggedData.current = event.node.data;
           },
@@ -632,16 +637,44 @@ export const DataGrid: React.FC<DataGridProps> = ({
             isDragging.current = false;
             setIsDraggingState(false);
             const toIndex = event.node.rowIndex;
+            const fromIndex = originalRowIndex.current;
+
+            // Check if drag crossed a header row (group boundary)
+            if (groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+              const minIdx = Math.min(fromIndex, toIndex);
+              const maxIdx = Math.max(fromIndex, toIndex);
+              let crossedHeader = false;
+
+              // Check if any header row exists between original and new position
+              for (let i = minIdx; i <= maxIdx; i++) {
+                const rowNode = event.api.getDisplayedRowAtIndex(i);
+                if (rowNode?.data?.header) {
+                  crossedHeader = true;
+                  break;
+                }
+              }
+
+              if (crossedHeader) {
+                // Reset grid to original data order - don't allow cross-group drag
+                event.api.setGridOption('rowData', rows);
+                originalRowIndex.current = null;
+                lastValidRowIndex.current = null;
+                draggedData.current = null;
+                return;
+              }
+            }
+
             if (draggedData.current !== null && toIndex !== null) {
               onReorder?.(draggedData.current, toIndex);
             }
+            originalRowIndex.current = null;
             lastValidRowIndex.current = null;
             draggedData.current = null;
           },
       // Handle drag stopped (includes when mouse is released outside grid)
       onDragStopped: disableDragging
         ? undefined
-        : (_) => {
+        : (event) => {
             if (
               isDragging.current &&
               lastValidRowIndex.current !== null &&
@@ -649,12 +682,41 @@ export const DataGrid: React.FC<DataGridProps> = ({
             ) {
               isDragging.current = false;
               setIsDraggingState(false);
-              onReorder?.(draggedData.current, lastValidRowIndex.current);
+              const fromIndex = originalRowIndex.current;
+              const toIndex = lastValidRowIndex.current;
+
+              // Check if drag crossed a header row (group boundary)
+              if (groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+                const minIdx = Math.min(fromIndex, toIndex);
+                const maxIdx = Math.max(fromIndex, toIndex);
+                let crossedHeader = false;
+
+                for (let i = minIdx; i <= maxIdx; i++) {
+                  const rowNode = event.api.getDisplayedRowAtIndex(i);
+                  if (rowNode?.data?.header) {
+                    crossedHeader = true;
+                    break;
+                  }
+                }
+
+                if (crossedHeader) {
+                  // Reset grid to original data order
+                  event.api.setGridOption('rowData', rows);
+                  originalRowIndex.current = null;
+                  lastValidRowIndex.current = null;
+                  draggedData.current = null;
+                  return;
+                }
+              }
+
+              onReorder?.(draggedData.current, toIndex);
+              originalRowIndex.current = null;
               lastValidRowIndex.current = null;
               draggedData.current = null;
             } else {
               // Ensure dragging state is cleared even if no reorder happened
               setIsDraggingState(false);
+              originalRowIndex.current = null;
             }
           },
       onRowClicked: (event: RowClickedEvent) => {
@@ -700,6 +762,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
       scaledRowHeight,
       serverSorted,
       onSortChanged,
+      rows,
+      groupHeaderRenderer,
     ],
   );
 
