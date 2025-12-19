@@ -547,10 +547,16 @@ export class DataSyncSSEService {
 
   /**
    * Handle messages that come with an event type
+   *
+   * Note: System events (connected, heartbeat, shutdown) are sent by the backend
+   * with `type` in the payload but without `eventType`, so the SSE event name
+   * falls back to 'message'. We check both the SSE event name AND data.type
+   * to handle system events correctly.
    */
   private handleEventMessage(eventType: string, data: any): void {
-    // Handle system events
-    if (eventType === 'connected') {
+    // Handle system events - check both SSE event name and data.type
+    // Backend sends system events with type:'connected' but SSE event name 'message'
+    if (eventType === 'connected' || data.type === 'connected') {
       console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
       console.log('[SSE] RECEIVED SYSTEM EVENT: CONNECTED');
       console.log('[SSE] Connection ID:', data.connectionId || 'N/A');
@@ -563,14 +569,14 @@ export class DataSyncSSEService {
       return;
     }
 
-    if (eventType === 'heartbeat') {
+    if (eventType === 'heartbeat' || data.type === 'heartbeat') {
       // Log heartbeat with minimal output to avoid spam
       console.log('[SSE] Heartbeat received');
       this.notifyListeners('system.heartbeat', {});
       return;
     }
 
-    if (eventType === 'shutdown') {
+    if (eventType === 'shutdown' || data.type === 'shutdown') {
       console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
       console.log('[SSE] RECEIVED SYSTEM EVENT: SHUTDOWN');
       console.log('[SSE] Message:', data.message || 'N/A');
