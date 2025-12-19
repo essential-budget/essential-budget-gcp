@@ -175,7 +175,6 @@ async function authenticateAndGetUser(c: Context): Promise<{
     pgUser = await userRepository.create(
       decodedToken.uid,
       decodedToken.email || '',
-      decodedToken.name,
       timezone,
       country,
       ipAddress,

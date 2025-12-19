@@ -18,6 +18,5 @@ export interface BudgetShare {
   expires_at?: Date;
   created_at: Date;
   budget_name?: string;
-  shared_by_name?: string;
   shared_by_email?: string;
 }

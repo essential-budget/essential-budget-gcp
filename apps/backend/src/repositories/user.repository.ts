@@ -57,7 +57,6 @@ export class UserRepository extends BaseRepository<User> {
   async create(
     firebaseUid: string,
     email: string,
-    displayName?: string,
     timezone?: string,
     signupCountry?: string,
     signupIpAddress?: string,
@@ -66,7 +65,6 @@ export class UserRepository extends BaseRepository<User> {
     console.log('[USER REPO DEBUG] create() called with:', {
       firebaseUid,
       email,
-      displayName,
       timezone,
       signupCountry,
       signupIpAddress,
@@ -80,11 +78,9 @@ export class UserRepository extends BaseRepository<User> {
     } = {
       p_firebase_uid: firebaseUid,
       p_email: email,
-      p_display_name: displayName || null,
       p_provider: 'google',
       p_locale: 'en-US',
       p_timezone: timezone || null,
-      p_photo_url: null,
       p_email_preferences: JSON.stringify({
         optOut: false,
         svcUpdates: false,
@@ -123,11 +119,10 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Find or create user (handles race conditions with duplicate key retry)
    */
-  async findOrCreate(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
+  async findOrCreate(firebaseUid: string, email: string, timezone?: string): Promise<User> {
     console.log('[USER REPO DEBUG] findOrCreate() called with:', {
       firebaseUid,
       email,
-      displayName,
       timezone
     });
 
@@ -141,7 +136,7 @@ export class UserRepository extends BaseRepository<User> {
     console.log('[USER REPO DEBUG] No existing user, creating new user');
 
     try {
-      const newUser = await this.create(firebaseUid, email, displayName, timezone);
+      const newUser = await this.create(firebaseUid, email, timezone);
       console.log('[USER REPO DEBUG] Created new user:', JSON.stringify(newUser));
       return newUser;
     } catch (error: unknown) {
@@ -166,7 +161,6 @@ export class UserRepository extends BaseRepository<User> {
   async update(userId: string, updates: Partial<User>): Promise<User | null> {
     const params: UpdateUserParams = {
       p_user_id: userId,
-      p_display_name: updates.nm || null,
       p_locale: updates.loc || null,
       p_timezone: null, // Timezone is now in settings
       p_email_preferences: null, // Email preferences moved to settings
@@ -188,12 +182,11 @@ export class UserRepository extends BaseRepository<User> {
 
   /**
    * Update user login timestamp (called on each login)
-   * Only updates: last_login, display_name (if changed), provider
+   * Only updates: last_login, provider
    */
-  async updateLogin(userId: string, displayName?: string, provider?: string): Promise<User | null> {
+  async updateLogin(userId: string, provider?: string): Promise<User | null> {
     const params = {
       p_user_id: userId,
-      p_display_name: displayName || null,
       p_provider: provider || null
     };
 
@@ -217,7 +210,6 @@ export class UserRepository extends BaseRepository<User> {
 
     const params: UpdateUserParams = {
       p_user_id: userId,
-      p_display_name: null,
       p_locale: null,
       p_timezone: null,
       p_email_preferences: null,
@@ -368,18 +360,6 @@ export class UserRepository extends BaseRepository<User> {
 
     // Emit event for SSE
     this.emit('user:profile-updated', { userId, ...profile });
-  }
-
-  /**
-   * Update user avatar URL
-   */
-  async updateAvatarUrl(userId: string, avatarUrl: string | null): Promise<void> {
-    await this.sqlClient`
-      SELECT fn_update_user_avatar(${userId}::uuid, ${avatarUrl})
-    `;
-
-    // Emit event for SSE
-    this.emit('user:avatar-updated', { userId, avatarUrl });
   }
 
   /**

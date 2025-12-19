@@ -10,7 +10,6 @@
 export interface UserViewResult {
   id: string;
   eml: string;
-  nm: string | null;
   prv: string | null;
   loc: string;
   in: Date | null;
@@ -134,18 +133,15 @@ export interface UserAccessibleBudgetViewResult extends BudgetViewResult {
 export interface CreateUserParams {
   p_firebase_uid: string;
   p_email: string;
-  p_display_name: string | null;
   p_provider: string | null;
   p_locale: string;
   p_timezone: string | null;
-  p_photo_url: string | null;
   p_email_preferences: string | null; // JSON string
   p_ai_preferences: string | null; // JSON string
 }
 
 export interface UpdateUserParams {
   p_user_id: string;
-  p_display_name?: string | null;
   p_locale?: string | null;
   p_timezone?: string | null;
   p_email_preferences?: string | null; // JSON string

@@ -4,13 +4,11 @@ import {
   IonItem,
   IonIcon,
   IonLabel,
-  IonAvatar,
   IonNote,
   IonItemDivider,
   IonProgressBar,
 } from '@ionic/react';
 import {
-  personCircleOutline,
   logOutOutline,
   settingsOutline,
   personOutline,
@@ -42,17 +40,11 @@ interface HamburgerMenuProps {
 const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
   const { user } = useAuth();
   const { navigate } = useNavigation();
-  const [imageLoadError, setImageLoadError] = useState(false);
   const [aiQuota, setAiQuota] = useState<{
     percentUsed: number;
     usedCents: number;
     limitCents: number;
   } | null>(null);
-
-  // Reset image load error when user changes
-  useEffect(() => {
-    setImageLoadError(false);
-  }, [user?.photoURL]);
 
   // Fetch AI quota
   const fetchQuota = useCallback(async () => {
@@ -140,34 +132,11 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
         <IonItem
           lines="full"
           style={{
-            '--min-height': '60px',
+            '--min-height': '48px',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
           }}
         >
-          <IonAvatar
-            slot="start"
-            style={{
-              minWidth: '50px',
-              minHeight: '50px',
-              margin: '8px 12px 8px 0',
-            }}
-          >
-            {user?.photoURL && !imageLoadError ? (
-              <img
-                src={user.photoURL}
-                style={{ minWidth: '50px', minHeight: '50px' }}
-                alt="User Avatar"
-                referrerPolicy="no-referrer"
-                onError={() => setImageLoadError(true)}
-              />
-            ) : (
-              <IonIcon
-                icon={personCircleOutline}
-                style={{ minWidth: '50px', minHeight: '50px' }}
-              />
-            )}
-          </IonAvatar>
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -175,16 +144,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
               whiteSpace: 'nowrap',
             }}
           >
-            <h2
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                margin: 0,
-              }}
-            >
-              {user?.displayName || 'User'}
-            </h2>
             <IonNote
               style={{
                 overflow: 'hidden',

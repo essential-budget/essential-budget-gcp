@@ -21,5 +21,5 @@ export async function ensurePostgresUser(
   timezone?: string,
 ): Promise<User> {
   const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '', undefined, timezone);
+  return userRepository.findOrCreate(firebaseUid, email || '', timezone);
 }

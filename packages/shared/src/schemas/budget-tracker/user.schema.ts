@@ -49,9 +49,7 @@ export function isReservedUsername(username: string): boolean {
 // Base user schema (for backups - no ID)
 export const UserBaseSchema = z.object({
   eml: z.string().email().optional(), // email address
-  nm: z.string().optional(), // display name
   un: UsernameSchema.optional().nullable(), // public username for attribution
-  avatar: z.string().url().optional().nullable(), // custom avatar URL
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
   vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)

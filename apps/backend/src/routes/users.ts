@@ -87,7 +87,6 @@ usersApp.post('/login', async (c) => {
         // Update login timestamp
         const updatedUser = await userRepository.updateLogin(
           existingUser.id,
-          fbUser.name,
           fbUser.firebase?.sign_in_provider,
         );
 
@@ -177,7 +176,6 @@ usersApp.post('/login', async (c) => {
     const pgUser = await userRepository.create(
       fbUser.uid,
       fbUser.email || '',
-      fbUser.name,
       timezone,
       clientCountry,
       clientIP,
@@ -424,120 +422,6 @@ usersApp.put('/profile/me', async (c) => {
   } catch (error) {
     console.error('Error updating profile:', error);
     return c.json({ error: 'Failed to update profile' }, 500);
-  }
-});
-
-// POST /api/users/avatar - Upload avatar with moderation
-usersApp.post('/avatar', async (c) => {
-  const fbUser = c.get('user');
-  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-  const correlationId = c.req.header('X-Correlation-ID');
-
-  try {
-    const formData = await c.req.formData();
-    const file = formData.get('avatar') as File | null;
-
-    if (!file) {
-      return c.json({ error: 'No avatar file provided' }, 400);
-    }
-
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      return c.json({ error: 'Avatar must be less than 5MB' }, 400);
-    }
-
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    if (!validTypes.includes(file.type)) {
-      return c.json({ error: 'Avatar must be JPEG, PNG, WebP, or GIF' }, 400);
-    }
-
-    const userRepository = createUserRepository(options);
-    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
-
-    if (!pgUser) {
-      return c.json({ error: 'User not found' }, 404);
-    }
-
-    // Convert to buffer and base64 for moderation
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const base64 = buffer.toString('base64');
-
-    // Moderate image
-    const moderationProvider = getContentModerationProvider();
-    const moderation = await moderationProvider.moderateImage(base64);
-
-    // Log usage
-    if (moderation.usage) {
-      const aiUsageRepo = createAIUsageRepository();
-      await aiUsageRepo.recordUsage({
-        userId: pgUser.id,
-        endpoint: 'users.avatar.moderation',
-        model: 'vision-api',
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        responseTimeMs: moderation.usage.responseTimeMs,
-        promptCostCents: 0,
-        completionCostCents: 0,
-        totalCostCents: moderation.usage.costCents,
-        correlationId,
-        free: true,
-        metadata: { approved: moderation.approved, categories: moderation.categories },
-      });
-    }
-
-    if (!moderation.approved) {
-      return c.json({
-        error: 'Avatar image violates content guidelines',
-        code: 'AVATAR_INAPPROPRIATE',
-        reason: moderation.rejectionReason,
-      }, 400);
-    }
-
-    // Process image: resize to 256x256, convert to WebP
-    const { processAvatarImage, uploadAvatarToStorage } = await import('../lib/avatar-storage');
-    const processedImage = await processAvatarImage(buffer);
-    const avatarUrl = await uploadAvatarToStorage(pgUser.id, processedImage);
-
-    // Update user record
-    await userRepository.updateAvatarUrl(pgUser.id, avatarUrl);
-
-    return c.json({ success: true, avatarUrl });
-  } catch (error) {
-    console.error('Error uploading avatar:', error);
-    return c.json({ error: 'Failed to upload avatar' }, 500);
-  }
-});
-
-// DELETE /api/users/avatar - Remove custom avatar
-usersApp.delete('/avatar', async (c) => {
-  const fbUser = c.get('user');
-  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const userRepository = createUserRepository(options);
-    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
-
-    if (!pgUser) {
-      return c.json({ error: 'User not found' }, 404);
-    }
-
-    // Delete from Cloud Storage
-    const { deleteAvatarFromStorage } = await import('../lib/avatar-storage');
-    await deleteAvatarFromStorage(pgUser.id);
-
-    // Clear avatar URL in database
-    await userRepository.updateAvatarUrl(pgUser.id, null);
-
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error deleting avatar:', error);
-    return c.json({ error: 'Failed to delete avatar' }, 500);
   }
 });
 
