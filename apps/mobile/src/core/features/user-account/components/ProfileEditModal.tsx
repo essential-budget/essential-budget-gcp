@@ -56,7 +56,7 @@ export function ProfileEditModal({
   onSave,
   isFirstTimeSetup = false,
 }: ProfileEditModalProps) {
-  const { present: presentToast } = useAppToast();
+  const { present: presentToast, presentError } = useAppToast();
 
   // Form state
   const [username, setUsername] = useState('');
@@ -286,18 +286,26 @@ export function ProfileEditModal({
         if (result.code === 'USERNAME_TAKEN') {
           setUsernameError('Username is already taken');
           setValidatedUsername(null);
+          presentError('Username is already taken');
         } else if (result.code === 'USERNAME_INAPPROPRIATE') {
-          setUsernameError('Username contains inappropriate content');
+          setUsernameError(result.error || 'Username contains inappropriate content');
           setValidatedUsername(null);
+          presentError(result.error || 'Username contains inappropriate content');
         } else if (result.code === 'PROFILE_MONTHLY_LIMIT_EXCEEDED') {
-          setError('Monthly profile update limit reached. Please try again next month.');
+          const limitMsg = 'Monthly profile update limit reached. Please try again next month.';
+          setError(limitMsg);
+          presentError(limitMsg);
         } else {
-          setError(result.error || 'Failed to save profile');
+          const genericError = result.error || 'Failed to save profile';
+          setError(genericError);
+          presentError(genericError);
         }
       }
     } catch (err) {
       console.error('Failed to save profile:', err);
-      setError('Failed to save profile');
+      const catchError = 'Failed to save profile';
+      setError(catchError);
+      presentError(catchError);
     } finally {
       setIsSaving(false);
     }
@@ -427,12 +435,7 @@ export function ProfileEditModal({
           )}
         </IonList>
 
-        {/* General error */}
-        {error && (
-          <div className="profile-edit-modal__error">
-            <IonText color="danger">{error}</IonText>
-          </div>
-        )}
+
 
         {/* First-time setup hint */}
         {isFirstTimeSetup && (

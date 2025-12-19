@@ -4,7 +4,6 @@ import {
   IonItem,
   IonIcon,
   IonLabel,
-  IonNote,
   IonItemDivider,
   IonProgressBar,
 } from '@ionic/react';
@@ -40,6 +39,7 @@ interface HamburgerMenuProps {
 const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
   const { user } = useAuth();
   const { navigate } = useNavigation();
+  const [username, setUsername] = useState<string | null>(null);
   const [aiQuota, setAiQuota] = useState<{
     percentUsed: number;
     usedCents: number;
@@ -67,6 +67,25 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
   useEffect(() => {
     fetchQuota();
   }, [fetchQuota]);
+
+  // Fetch username when menu opens
+  useEffect(() => {
+    const fetchUsername = async () => {
+      if (!user) return;
+      try {
+        const apiClient = ApiClient.getInstance();
+        const response = await apiClient.request<{ username: string | null }>(
+          'GET',
+          '/api/users/username',
+        );
+        setUsername(response.username);
+      } catch (error) {
+        // Silently fail - username display is not critical
+        console.debug('[HamburgerMenu] Failed to fetch username:', error);
+      }
+    };
+    fetchUsername();
+  }, [user]);
 
   // Subscribe to AI quota refresh events (triggered after icon generation)
   useEffect(() => {
@@ -129,30 +148,15 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
   return (
     <IonContent className="popover-menu-content">
       <IonList className="ion-no-padding">
-        <IonItem
-          lines="full"
-          style={{
-            '--min-height': '48px',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-          }}
-        >
-          <IonLabel
-            style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <IonNote
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {user?.email}
-            </IonNote>
+        {/* User Profile Header */}
+        <IonItem lines="full" className="user-profile-header">
+          <IonLabel className="user-info">
+            {user?.email && <p className="user-email">{user?.email}</p>}
+            {username && (
+              <p className="username" onClick={handleProfileClick}>
+                @{username}
+              </p>
+            )}
           </IonLabel>
         </IonItem>
 

@@ -394,7 +394,7 @@ usersApp.put('/profile/me', async (c) => {
 
       if (!usernameModeration.approved) {
         return c.json({
-          error: 'Username contains inappropriate content',
+          error: usernameModeration.rejectionReason || 'Username contains inappropriate content',
           code: 'USERNAME_INAPPROPRIATE',
         }, 400);
       }
