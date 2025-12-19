@@ -319,7 +319,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
                 <IonSpinner name="dots" />
               ) : (
                 <>
-                  <IonIcon slot="start" icon={refreshOutline} />
+                  <IonIcon icon={refreshOutline} className="update-icon" />
                   Update Now
                 </>
               )}

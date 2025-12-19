@@ -52,14 +52,6 @@ export const AboutPage: React.FC = () => {
     }
   };
 
-  const handleVisitWebsite = async () => {
-    try {
-      await Browser.open({ url: 'https://eb.app' });
-    } catch (error) {
-      console.error('Failed to open website:', error);
-    }
-  };
-
   return (
     <IonPage>
       <AppHeader featureName="About" />

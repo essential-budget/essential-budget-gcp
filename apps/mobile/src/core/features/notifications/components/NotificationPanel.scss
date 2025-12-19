@@ -244,9 +244,9 @@
         letter-spacing: 0.3px;
         height: 32px;
 
-        ion-icon {
-          // Use currentColor to match the button's text color (set via --ion-color-contrast)
-          // This ensures proper theming with custom themes
+        .update-icon {
+          margin-right: 6px;
+          font-size: 16px;
           color: currentColor;
         }
       }

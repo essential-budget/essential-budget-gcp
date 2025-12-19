@@ -20,6 +20,11 @@ import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
  * 2. Users still have the old main bundle in memory/cache
  * 3. The old bundle tries to load chunks that no longer exist
  * 4. Server returns HTML (404 page) instead of JavaScript
+ *
+ * LAYERED ERROR HANDLING:
+ * Primary: Global handler in index.html catches vite:preloadError, unhandledrejection, and script errors
+ * Fallback: This ErrorBoundary catches errors that slip through and auto-refreshes
+ * The global handler is more reliable because it runs BEFORE React's render cycle.
  */
 function isChunkLoadError(error: Error | any): boolean {
   // Defensive coding to handle non-Error objects

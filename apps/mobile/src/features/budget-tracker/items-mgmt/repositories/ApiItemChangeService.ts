@@ -344,8 +344,8 @@ export class ApiItemChangeService implements ItemChangeService {
         await this.apiService.bulkUpsertChanges(upserts);
       }
     } catch (error) {
+      // Log but don't re-throw - optimistic update already happened
       console.error('Error in reorderItemEvent:', error);
-      throw error;
     }
   }
 

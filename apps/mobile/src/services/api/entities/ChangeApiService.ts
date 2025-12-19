@@ -13,6 +13,39 @@ import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
 import type { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
+ * Sanitizes an ItemEventChange for API submission.
+ * Only includes fields that UpsertChangeSchema expects, preventing validation errors.
+ */
+function sanitizeChangePayload(change: ItemEventChange): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    itemId: change.itemId,
+    pos: typeof change.pos === 'number' ? change.pos : Number(change.pos),
+  };
+
+  if (change.nm !== undefined) payload.nm = change.nm;
+  if (change.des !== undefined) payload.des = change.des;
+  if (change.cat !== undefined) payload.cat = change.cat;
+  if (change.act !== undefined) payload.act = change.act;
+  if (change.xfr !== undefined) payload.xfr = change.xfr;
+  if (change.sort !== undefined) payload.sort = change.sort;
+  if (change.amt !== undefined) payload.amt = change.amt;
+  if (change.sts !== undefined) payload.sts = change.sts;
+  if (change.payOn !== undefined) payload.payOn = change.payOn;
+  if (change.pdOn !== undefined) payload.pdOn = change.pdOn;
+
+  if (change.txs && Array.isArray(change.txs)) {
+    payload.txs = change.txs.map((tx) => ({
+      id: tx.id,
+      amount: tx.amount,
+      date: tx.date,
+      description: tx.description || undefined,
+    }));
+  }
+
+  return payload;
+}
+
+/**
  * Service for item event change API operations
  */
 export class ChangeApiService {
@@ -120,36 +153,10 @@ export class ChangeApiService {
         apiCall: async () => {
           console.log(`[API:${isUpdate ? 'update' : 'create'}-change] Calling backend...`);
 
-          // Sanitize payload
-          const payload: Record<string, unknown> = {
-            itemId: change.itemId,
-            pos: typeof change.pos === 'number' ? change.pos : Number(change.pos),
-          };
-
-          if (change.nm !== undefined) payload.nm = change.nm;
-          if (change.des !== undefined) payload.des = change.des;
-          if (change.cat !== undefined) payload.cat = change.cat;
-          if (change.act !== undefined) payload.act = change.act;
-          if (change.xfr !== undefined) payload.xfr = change.xfr;
-          if (change.sort !== undefined) payload.sort = change.sort;
-          if (change.amt !== undefined) payload.amt = change.amt;
-          if (change.sts !== undefined) payload.sts = change.sts;
-          if (change.payOn !== undefined) payload.payOn = change.payOn;
-          if (change.pdOn !== undefined) payload.pdOn = change.pdOn;
-
-          if (change.txs && Array.isArray(change.txs)) {
-            payload.txs = change.txs.map((tx) => ({
-              id: tx.id,
-              amount: tx.amount,
-              date: tx.date,
-              description: tx.description || undefined,
-            }));
-          }
-
           const created = await this.apiClient.request<ItemEventChange>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/changes`,
-            payload,
+            sanitizeChangePayload(change),
           );
           console.log(`[API:${isUpdate ? 'update' : 'create'}-change] Success:`, created.id);
           return created;
@@ -245,9 +252,11 @@ export class ChangeApiService {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
     if (changes.length === 0) return;
 
+    // Save current state for potential rollback
+    const previousChanges = this.stateManager.currentChanges || [];
+
     // Optimistic update
-    const currentChanges = this.stateManager.currentChanges || [];
-    const changeMap = new Map(currentChanges.map((c) => [`${c.itemId}_${c.pos}`, c]));
+    const changeMap = new Map(previousChanges.map((c) => [`${c.itemId}_${c.pos}`, c]));
 
     changes.forEach((change) => {
       changeMap.set(`${change.itemId}_${change.pos}`, change);
@@ -256,11 +265,18 @@ export class ChangeApiService {
     const updatedChanges = Array.from(changeMap.values());
     this.stateManager.setChanges(updatedChanges);
 
-    // Send to API
-    await this.apiClient.request(
-      'POST',
-      `/api/budgets/${this.stateManager.budgetId}/items/events/changes/bulk`,
-      { changes },
-    );
+    try {
+      // Send to API with sanitized payloads
+      await this.apiClient.request(
+        'POST',
+        `/api/budgets/${this.stateManager.budgetId}/items/events/changes/bulk`,
+        { changes: changes.map(sanitizeChangePayload) },
+      );
+    } catch (error) {
+      // Rollback optimistic update on failure
+      console.error('[bulkUpsertChanges] API call failed, rolling back:', error);
+      this.stateManager.setChanges(previousChanges);
+      throw error;
+    }
   }
 }

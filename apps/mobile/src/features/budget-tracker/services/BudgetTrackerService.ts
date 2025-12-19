@@ -1108,8 +1108,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // No need to manually refresh events - changes to the repository
       // will trigger updates through the changes$ observable
     } catch (error) {
+      // Log but don't re-throw - optimistic update already happened,
+      // and re-throwing causes unhandled promise rejections that can break UI
       console.error('Error reordering item event:', error);
-      throw error;
     } finally {
       this.isReordering = false;
     }

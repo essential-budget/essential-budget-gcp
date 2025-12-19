@@ -55,6 +55,87 @@
 
 <body>
   <div id="root"></div>
+
+  <!--
+    Chunk Load Error Handler - handles stale deployments gracefully.
+    When a new version is deployed, users with cached bundles may try to load
+    chunks that no longer exist. This handler auto-refreshes to load the latest version.
+    Must be inline and BEFORE main script to catch all dynamic import failures.
+  -->
+  <script>
+    (function() {
+      var REFRESH_KEY = 'chunk_refresh_timestamp';
+      var COOLDOWN_MS = 30000; // 30 second cooldown to prevent infinite loops
+
+      function shouldRefresh() {
+        try {
+          var lastRefresh = sessionStorage.getItem(REFRESH_KEY);
+          if (lastRefresh) {
+            var elapsed = Date.now() - parseInt(lastRefresh, 10);
+            if (elapsed < COOLDOWN_MS) {
+              console.warn('[ChunkErrorHandler] Skipping refresh - within cooldown period');
+              return false;
+            }
+          }
+          return true;
+        } catch (e) {
+          return true; // If sessionStorage fails, allow refresh
+        }
+      }
+
+      function performRefresh() {
+        try {
+          sessionStorage.setItem(REFRESH_KEY, Date.now().toString());
+        } catch (e) {
+          // Ignore sessionStorage errors
+        }
+        console.log('[ChunkErrorHandler] Refreshing page to load latest version...');
+        window.location.reload();
+      }
+
+      function isChunkLoadError(error) {
+        var msg = (error && (error.message || error.reason?.message || String(error))) || '';
+        msg = msg.toLowerCase();
+        return msg.includes('failed to fetch dynamically imported module') ||
+               msg.includes('importing a module script failed') ||
+               msg.includes('error loading dynamically imported module') ||
+               msg.includes('loading chunk') ||
+               msg.includes('chunkloaderror') ||
+               (msg.includes('mime') && msg.includes('text/html'));
+      }
+
+      // Vite-specific: fires when preloaded chunks fail (most reliable)
+      window.addEventListener('vite:preloadError', function(event) {
+        console.warn('[ChunkErrorHandler] vite:preloadError detected:', event);
+        event.preventDefault();
+        if (shouldRefresh()) {
+          performRefresh();
+        }
+      });
+
+      // Fallback: catch unhandled promise rejections from dynamic imports
+      window.addEventListener('unhandledrejection', function(event) {
+        if (isChunkLoadError(event.reason)) {
+          console.warn('[ChunkErrorHandler] Chunk load error in promise:', event.reason);
+          event.preventDefault();
+          if (shouldRefresh()) {
+            performRefresh();
+          }
+        }
+      });
+
+      // Fallback: catch script load errors (for module scripts)
+      window.addEventListener('error', function(event) {
+        if (event.target && event.target.tagName === 'SCRIPT') {
+          console.warn('[ChunkErrorHandler] Script load error:', event);
+          if (shouldRefresh()) {
+            performRefresh();
+          }
+        }
+      }, true); // Use capture phase for script errors
+    })();
+  </script>
+
   <script type="module" src="/src/main.tsx"></script>
 </body>
 
