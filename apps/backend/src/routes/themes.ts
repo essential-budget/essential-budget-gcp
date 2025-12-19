@@ -145,10 +145,15 @@ themeRoutes.get('/public', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const themeRepository = createThemeRepository(options);
-    const [themes, totalCount] = await Promise.all([
-      themeRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly),
-      themeRepository.countPublic(),
-    ]);
+    // Single optimized query returns both themes and total count
+    const { themes, totalCount } = await themeRepository.searchPublic(
+      pgUser.id,
+      query,
+      sortBy,
+      limit,
+      offset,
+      bookmarkedOnly,
+    );
 
     return c.json({ themes, totalCount });
   } catch (error) {

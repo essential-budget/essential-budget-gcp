@@ -28,7 +28,6 @@ import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCur
 import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
 import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerModal';
 import LastOwnerWarningDialog from './LastOwnerWarningDialog';
@@ -74,7 +73,6 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     data: ThemeData | null;
   } | null>(null);
   const themeApiRef = useRef(ThemeApiService.getInstance());
-  const iconSetApiRef = useRef(IconSetApiService.getInstance());
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [selectedThemeName, setSelectedThemeName] = useState<string | null>(
     null,
@@ -160,32 +158,19 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     }
   }, [isOpen, customTheme.themeId, customTheme.themeData]);
 
-  // Load theme and icon set names when modal opens with existing budget
+  // Initialize theme and icon set names from budget payload when modal opens
+  // Names are included in budget data via JOIN, eliminating need for extra API calls
   useEffect(() => {
     if (!isOpen || !budget) return;
 
-    // Load theme name if budget has a theme
-    if (budget.thmId && !selectedThemeName) {
-      themeApiRef.current
-        .get(budget.thmId)
-        .then((response) => {
-          setSelectedThemeName(response.theme.nm);
-        })
-        .catch((err) => {
-          console.error('Failed to load theme name:', err);
-        });
+    // Use theme name from budget payload (or keep existing selection)
+    if (budget.thmId && !selectedThemeName && budget.thmNm) {
+      setSelectedThemeName(budget.thmNm);
     }
 
-    // Load icon set name if budget has an icon set
-    if (budget.icnSetId && !selectedIconSetName) {
-      iconSetApiRef.current
-        .get(budget.icnSetId)
-        .then((response) => {
-          setSelectedIconSetName(response.iconSet.nm);
-        })
-        .catch((err) => {
-          console.error('Failed to load icon set name:', err);
-        });
+    // Use icon set name from budget payload (or keep existing selection)
+    if (budget.icnSetId && !selectedIconSetName && budget.icnSetNm) {
+      setSelectedIconSetName(budget.icnSetNm);
     }
   }, [isOpen, budget, selectedThemeName, selectedIconSetName]);
 

@@ -345,26 +345,17 @@ export class ThemeRepository extends BaseRepository<Theme> {
   }
 
   /**
-   * Count total public themes (for "X of Y" display)
-   */
-  async countPublic(): Promise<number> {
-    const [result] = await this.sqlClient<[{ count: string }]>`
-      SELECT COUNT(*) as count FROM user_themes WHERE is_public = TRUE
-    `;
-    return parseInt(result?.count ?? '0', 10);
-  }
-
-  /**
    * Search public themes
+   * Returns themes and total count in a single optimized query
    */
   async searchPublic(
+    userId: string,
     query?: string,
     sortBy: 'popular' | 'likes' | 'recent' = 'popular',
     limit = 20,
     offset = 0,
-    userId?: string,
     bookmarkedOnly?: boolean,
-  ): Promise<ThemeListItem[]> {
+  ): Promise<{ themes: ThemeListItem[]; totalCount: number }> {
     const result = await this.sqlClient<Array<{
       id: string;
       name: string;
@@ -374,8 +365,12 @@ export class ThemeRepository extends BaseRepository<Theme> {
       like_count: number;
       download_count: number;
       created_at: Date;
+      is_liked: boolean;
+      is_bookmarked: boolean;
+      total_count: string;
     }>>`
       SELECT * FROM fn_search_public_themes(
+        ${userId},
         ${query || null},
         ${sortBy},
         ${limit},
@@ -383,31 +378,15 @@ export class ThemeRepository extends BaseRepository<Theme> {
       )
     `;
 
-    // Get user's likes and bookmarks if userId is provided
-    let userLikes = new Set<string>();
-    let userBookmarks = new Set<string>();
-    if (userId && result.length > 0) {
-      const themeIds = result.map(r => r.id);
-      const [likes, bookmarks] = await Promise.all([
-        this.sqlClient<Array<{ theme_id: string }>>`
-          SELECT theme_id FROM theme_likes
-          WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
-        `,
-        this.sqlClient<Array<{ theme_id: string }>>`
-          SELECT theme_id FROM theme_bookmarks
-          WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
-        `,
-      ]);
-      userLikes = new Set(likes.map(l => l.theme_id));
-      userBookmarks = new Set(bookmarks.map(b => b.theme_id));
-    }
-
-    // Filter by bookmarks if requested and map results
-    const rowsToProcess = bookmarkedOnly && userId
-      ? [...result].filter(row => userBookmarks.has(row.id))
+    // Filter by bookmarks if requested
+    const rowsToProcess = bookmarkedOnly
+      ? result.filter(row => row.is_bookmarked)
       : result;
 
-    return rowsToProcess.map(row => ({
+    // Total count is included in each row via window function
+    const totalCount = result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
+
+    const themes = rowsToProcess.map(row => ({
       id: row.id,
       nm: row.name,
       desc: row.description || undefined,
@@ -419,9 +398,11 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ver: 1,
       crt: row.created_at.toISOString(),
       upd: row.created_at.toISOString(),
-      isLiked: userLikes.has(row.id),
-      isBookmarked: userBookmarks.has(row.id),
+      isLiked: row.is_liked,
+      isBookmarked: row.is_bookmarked,
     }));
+
+    return { themes, totalCount };
   }
 
   /**

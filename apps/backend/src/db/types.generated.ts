@@ -16868,6 +16868,7 @@ export interface IconSets {
   unreferenced_at: Date | null;
   download_count: number | null;
   search_vector: any | null;
+  icon_count: number | null;
 }
 export interface IconSetsInput {
   id?: string;
@@ -16887,10 +16888,11 @@ export interface IconSetsInput {
   unreferenced_at?: Date | null;
   download_count?: number | null;
   search_vector?: any | null;
+  icon_count?: number | null;
 }
 const icon_sets = {
   tableName: 'icon_sets',
-  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector'],
+  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector', 'icon_count'],
   requiredForInsert: ['creator_id', 'name'],
   primaryKey: 'id',
   foreignKeys: { creator_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -23004,6 +23006,7 @@ export interface UserThemes {
   revoked_at: Date | null;
   unreferenced_at: Date | null;
   download_count: number | null;
+  search_vector: any | null;
 }
 export interface UserThemesInput {
   id?: string;
@@ -23025,10 +23028,11 @@ export interface UserThemesInput {
   revoked_at?: Date | null;
   unreferenced_at?: Date | null;
   download_count?: number | null;
+  search_vector?: any | null;
 }
 const user_themes = {
   tableName: 'user_themes',
-  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count'],
+  columns: ['id', 'user_id', 'name', 'description', 'theme_data', 'prompts', 'is_ai_generated', 'is_public', 'like_count', 'version', 'data_updated_at', 'created_at', 'updated_at', 'style_preset', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector'],
   requiredForInsert: ['user_id', 'name', 'theme_data'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -23080,6 +23084,7 @@ export interface Users {
   themes_visible: boolean | null;
   /** Whether icon sets are visible on the user profile page (true = visible) */
   icon_sets_visible: boolean | null;
+  search_vector: any | null;
 }
 export interface UsersInput {
   id?: string;
@@ -23124,10 +23129,11 @@ export interface UsersInput {
   themes_visible?: boolean | null;
   /** Whether icon sets are visible on the user profile page (true = visible) */
   icon_sets_visible?: boolean | null;
+  search_vector?: any | null;
 }
 const users = {
   tableName: 'users',
-  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username', 'bio', 'avatar_url', 'profile_visible', 'ugc_consent_accepted_at', 'budgets_visible', 'themes_visible', 'icon_sets_visible'],
+  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at', 'username', 'bio', 'avatar_url', 'profile_visible', 'ugc_consent_accepted_at', 'budgets_visible', 'themes_visible', 'icon_sets_visible', 'search_vector'],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
   foreignKeys: {},

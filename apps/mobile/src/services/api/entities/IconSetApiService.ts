@@ -131,6 +131,14 @@ export class IconSetApiService {
   }
 
   /**
+   * Get icon set metadata only (no icons)
+   * Lightweight endpoint for displaying icon set name in dialogs
+   */
+  async getMetadata(iconSetId: string): Promise<{ iconSet: IconSet }> {
+    return this.apiClient.request<{ iconSet: IconSet }>('GET', `/api/icon-sets/${iconSetId}/metadata`);
+  }
+
+  /**
    * Get icon set version for cache validation
    */
   async getVersion(iconSetId: string): Promise<IconSetVersionResponse> {

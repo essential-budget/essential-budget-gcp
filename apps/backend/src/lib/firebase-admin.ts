@@ -12,11 +12,13 @@ if (!getApps().length) {
     // Test environment: Use Firebase Auth Emulator
     process.env.FIREBASE_AUTH_EMULATOR_HOST =
       process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
+    // Use same project ID as frontend to ensure user lookups work correctly
+    const projectId = process.env.FIREBASE_PROJECT_ID || 'test-project';
     initializeApp({
-      projectId: 'test-project', // Can be any value for emulator
+      projectId,
     });
     console.log(
-      `🧪 Firebase Admin: Using Auth Emulator at ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`,
+      `🧪 Firebase Admin: Using Auth Emulator at ${process.env.FIREBASE_AUTH_EMULATOR_HOST} (project: ${projectId})`,
     );
   } else if (process.env.NODE_ENV === 'development') {
     // Development: Use Application Default Credentials (ADC)

@@ -270,13 +270,16 @@ export class UserRepository extends BaseRepository<User> {
    * Tries Firebase UID first, then falls back to PostgreSQL ID
    */
   async findByIdentifier(identifier: string): Promise<User | null> {
+    // Check if identifier is a valid UUID format to enable index usage on id column
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);
+
     const [user] = await this.sqlClient<Array<{
       id: string;
     }>>`
       SELECT id
       FROM users
       WHERE firebase_uid = ${identifier}
-         OR id::text = ${identifier}
+         ${isUuid ? this.sqlClient`OR id = ${identifier}::uuid` : this.sqlClient``}
     `;
 
     if (!user) {

@@ -1339,9 +1339,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       });
 
       // Calculate Y-axis width: label width + padding
-      // Use a small multiplier (1.1) to account for any font rendering differences
-      const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-      const leftPadding = 10; // Enough space so "-$" isn't cropped
+      // Use a small multiplier (1.15) to account for font rendering differences
+      const measuredWidth = Math.ceil(maxLabelWidth * 1.15);
+      const leftPadding = 16; // Space for negative signs and currency symbols
       const rightPadding = 6;
       const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
 

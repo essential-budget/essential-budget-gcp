@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Development Script
-# Starts backend, frontend, Stripe webhook listener, and emulators for local development
+# Starts backend, frontend, and supporting services for local development
 #
 # Usage:
 #   ./scripts/dev.sh              - Single backend instance (default)
@@ -29,7 +29,6 @@ MAGENTA='\033[0;35m'
 NC='\033[0m' # No Color
 
 # Configuration
-FIREBASE_AUTH_PORT=9099
 REDIS_PORT=6379
 NGINX_PORT=8080
 BACKEND_PORT_1=3000
@@ -88,7 +87,6 @@ docker compose --profile multi-instance down --remove-orphans 2>/dev/null || doc
 docker rm -f my-eb-app-redis my-eb-app-nginx 2>/dev/null || true
 
 # Kill any leftover processes from previous runs
-pkill -f "firebase.*emulators" 2>/dev/null || true
 pkill -f "stripe listen" 2>/dev/null || true
 
 check_and_kill_port $BACKEND_PORT_1 "backend-1"
@@ -102,8 +100,6 @@ fi
 check_and_kill_port 4000 "frontend"
 sleep 0.2
 check_and_kill_port 4242 "Stripe CLI"
-sleep 0.2
-check_and_kill_port $FIREBASE_AUTH_PORT "Firebase Auth emulator"
 # Note: Don't kill Redis or nginx ports - they're handled by docker-compose down above
 echo ""
 
@@ -152,9 +148,6 @@ cleanup() {
     # Small delay to let concurrently propagate signals
     sleep 0.5
 
-    # Stop Firebase Auth emulator
-    pkill -f "firebase.*emulators" 2>/dev/null || true
-
     # Give processes time to shut down gracefully before docker operations
     sleep 1
 
@@ -170,13 +163,12 @@ cleanup() {
     if [ -n "$CHILD_PIDS" ]; then
         echo "$CHILD_PIDS" | xargs kill -9 2>/dev/null || true
     fi
-    pkill -9 -f "firebase.*emulators" 2>/dev/null || true
 
     # Small delay before port verification to avoid EAGAIN on lsof
     sleep 0.5
 
     # Verify all ports are cleared (with retry on EAGAIN)
-    PORTS_TO_CHECK="4000 4242 $FIREBASE_AUTH_PORT $REDIS_PORT $BACKEND_PORT_1 $BACKEND_PORT_2 $BACKEND_PORT_3 $NGINX_PORT"
+    PORTS_TO_CHECK="4000 4242 $REDIS_PORT $BACKEND_PORT_1 $BACKEND_PORT_2 $BACKEND_PORT_3 $NGINX_PORT"
     for port in $PORTS_TO_CHECK; do
         # Use timeout and retry to handle EAGAIN gracefully
         local attempt=0
@@ -201,32 +193,6 @@ cleanup() {
 
     echo -e "${GREEN}Development environment stopped.${NC}"
     exit 0
-}
-
-# Function to start Firebase Auth emulator
-start_firebase_auth_emulator() {
-    echo -e "${CYAN}Starting Firebase Auth emulator on port $FIREBASE_AUTH_PORT...${NC}"
-
-    # Check if already running
-    if lsof -Pi :$FIREBASE_AUTH_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
-        echo -e "${GREEN}✓ Firebase Auth emulator already running${NC}"
-        return
-    fi
-
-    # Start emulator in background (from repo root where firebase.json is)
-    nohup firebase emulators:start --only auth --project my-eb-app > /dev/null 2>&1 &
-
-    # Wait for startup
-    for i in {1..30}; do
-        if curl -s "http://localhost:$FIREBASE_AUTH_PORT" >/dev/null 2>&1; then
-            echo -e "${GREEN}✓ Firebase Auth emulator started${NC}"
-            return
-        fi
-        sleep 1
-    done
-
-    echo -e "${YELLOW}⚠️  Firebase Auth emulator may not have started${NC}"
-    echo -e "${YELLOW}   Continuing anyway...${NC}"
 }
 
 # Function to check and start PostgreSQL
@@ -382,11 +348,6 @@ if [ "$MULTI_INSTANCE" = true ]; then
     echo ""
 fi
 
-# Start Firebase Auth emulator
-echo -e "${CYAN}Starting Firebase Auth emulator...${NC}"
-start_firebase_auth_emulator
-echo ""
-
 echo -e "${CYAN}Starting services:${NC}"
 echo "  • PostgreSQL (localhost:5432)"
 echo "  • Redis (localhost:$REDIS_PORT)"
@@ -399,7 +360,6 @@ else
     echo "  • Backend (http://localhost:$BACKEND_PORT_1)"
 fi
 echo "  • Frontend (https://localhost:4000)"
-echo "  • Firebase Auth Emulator (localhost:$FIREBASE_AUTH_PORT)"
 echo ""
 echo -e "${GREEN}Open in browser: https://localhost:4000/${NC}"
 # DISABLED: Stripe functionality temporarily disabled
@@ -411,11 +371,12 @@ echo ""
 # Add bun to PATH
 export PATH="$HOME/.bun/bin:$PATH"
 
-# Set emulator environment variables
-export FIREBASE_AUTH_EMULATOR_HOST="localhost:$FIREBASE_AUTH_PORT"
-export USE_FIREBASE_EMULATOR=true
-export FIREBASE_PROJECT_ID=my-eb-app
-export GOOGLE_CLOUD_PROJECT=my-eb-app
+# Firebase configuration - use real Firebase Auth (not emulator) so backend can look up users
+# Both frontend and backend must talk to the same Firebase Auth instance
+# To use emulator instead, set USE_FIREBASE_EMULATOR=true and FIREBASE_AUTH_EMULATOR_HOST
+export USE_FIREBASE_EMULATOR=false
+export FIREBASE_PROJECT_ID=your-firebase-app
+export GOOGLE_CLOUD_PROJECT=your-firebase-app
 
 # Set multi-instance mode for frontend (Vite will read this)
 if [ "$MULTI_INSTANCE" = true ]; then

@@ -36,8 +36,12 @@ export const BudgetBaseSchema = z.object({
   isPub: z.boolean().optional(),
   // Theme ID (optional - reference to user_themes table, null = use default)
   thmId: z.string().uuid().nullable().optional(),
+  // Theme name (denormalized for display without extra API call)
+  thmNm: z.string().optional(),
   // Icon Set ID (optional - reference to user_icon_sets table, null = use default)
   icnSetId: z.string().uuid().nullable().optional(),
+  // Icon Set name (denormalized for display without extra API call)
+  icnSetNm: z.string().optional(),
 });
 
 // Runtime budget schema (includes ID and timestamp)

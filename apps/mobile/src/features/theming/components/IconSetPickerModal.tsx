@@ -25,10 +25,10 @@ import {
   IonButtons,
   IonToolbar,
 } from '@ionic/react';
-import { heart, heartOutline, star, starOutline } from 'ionicons/icons';
+import { heart, heartOutline, star, starOutline, lockClosed } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
-import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { IconSetListItem, IconSet } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface IconSetPickerModalProps {
   isOpen: boolean;
@@ -56,6 +56,8 @@ export function IconSetPickerModal({
   );
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
+  // For showing icon sets the user doesn't own but has access to via shared budgets
+  const [unavailableSelectedSet, setUnavailableSelectedSet] = useState<IconSet | null>(null);
 
   // Load user's icon sets on mount
   useEffect(() => {
@@ -66,6 +68,20 @@ export function IconSetPickerModal({
       try {
         const response = await iconSetApi.current.list();
         setMyIconSets(response.iconSets);
+
+        // Check if selectedId is in the user's list
+        // If not, fetch its metadata (user may have access via shared budget)
+        if (selectedId && !response.iconSets.some((s) => s.id === selectedId)) {
+          try {
+            const metaResponse = await iconSetApi.current.getMetadata(selectedId);
+            setUnavailableSelectedSet(metaResponse.iconSet);
+          } catch {
+            // Icon set not accessible - user doesn't have access
+            setUnavailableSelectedSet(null);
+          }
+        } else {
+          setUnavailableSelectedSet(null);
+        }
       } catch (error) {
         console.error('Error loading icon sets:', error);
       } finally {
@@ -74,7 +90,7 @@ export function IconSetPickerModal({
     };
 
     loadMyIconSets();
-  }, [isOpen]);
+  }, [isOpen, selectedId]);
 
   // Load community icon sets when switching to community tab or searching
   useEffect(() => {
@@ -108,6 +124,7 @@ export function IconSetPickerModal({
       setSegment('my');
       setSearchQuery('');
       setShowBookmarkedOnly(false);
+      setUnavailableSelectedSet(null);
     }
   }, [isOpen]);
 
@@ -249,6 +266,25 @@ export function IconSetPickerModal({
                   <p>Use the system default icons</p>
                 </IonLabel>
               </IonItem>
+
+              {/* Unavailable Selected Icon Set (from shared budget) */}
+              {segment === 'my' && unavailableSelectedSet && (
+                <IonItem
+                  disabled
+                  style={{ opacity: 0.6 }}
+                >
+                  <IonRadio slot="start" value={unavailableSelectedSet.id} disabled />
+                  <IonLabel>
+                    <h2 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {unavailableSelectedSet.nm}
+                      <IonIcon icon={lockClosed} style={{ fontSize: '0.85em' }} />
+                    </h2>
+                    <p>
+                      Private icon set by @{unavailableSelectedSet.creatorUn || 'unknown'}
+                    </p>
+                  </IonLabel>
+                </IonItem>
+              )}
 
               {/* Icon Set Options */}
               {currentIconSets.map((iconSet) => (

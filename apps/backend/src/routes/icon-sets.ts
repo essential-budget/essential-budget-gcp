@@ -114,10 +114,15 @@ iconSetRoutes.get('/public', async (c) => {
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
 
     const iconSetRepository = createIconSetRepository(options);
-    const [iconSets, totalCount] = await Promise.all([
-      iconSetRepository.searchPublic(query, sortBy, limit, offset, pgUser.id, bookmarkedOnly),
-      iconSetRepository.countPublic(),
-    ]);
+    // Single optimized query returns both icon sets and total count
+    const { iconSets, totalCount } = await iconSetRepository.searchPublic(
+      pgUser.id,
+      query,
+      sortBy,
+      limit,
+      offset,
+      bookmarkedOnly,
+    );
 
     return c.json({ iconSets, totalCount });
   } catch (error) {
@@ -163,6 +168,33 @@ iconSetRoutes.get('/:id', async (c) => {
   } catch (error) {
     console.error('Error fetching icon set:', error);
     return c.json({ error: 'Failed to fetch icon set' }, 500);
+  }
+});
+
+// GET /api/icon-sets/:id/metadata - Get icon set metadata only (no icons)
+// Lightweight endpoint for displaying icon set name in dialogs without fetching all icons
+iconSetRoutes.get('/:id/metadata', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconSetId = c.req.param('id');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    const iconSet = await iconSetRepository.findByIdForUser(pgUser.id, iconSetId);
+
+    if (!iconSet) {
+      return c.json({ error: 'Icon set not found' }, 404);
+    }
+
+    return c.json({ iconSet });
+  } catch (error) {
+    console.error('Error fetching icon set metadata:', error);
+    return c.json({ error: 'Failed to fetch icon set metadata' }, 500);
   }
 });
 

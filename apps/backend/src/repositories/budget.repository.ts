@@ -22,6 +22,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     // Query normalized tables and assemble into frontend format
     // Join with user_budget_sort to get user-specific sort order
+    // Join with user_themes and icon_sets to get names (avoid extra API calls)
     // NOTE: budgets.user_id removed - ownership determined by budget_access
     const budgets = await this.sqlClient<
       Array<
@@ -33,7 +34,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
           is_shared: boolean;
           is_public: boolean;
           theme_id: string | null;
+          theme_name: string | null;
           icon_set_id: string | null;
+          icon_set_name: string | null;
           updated_at: Date;
         }
       >
@@ -97,9 +100,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
               AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
           ),
           0
-        ) as share_count
+        ) as share_count,
+        t.name as theme_name,
+        ics.name as icon_set_name
       FROM budget_list bl
       LEFT JOIN user_budget_sort ubs ON ubs.budget_id = bl.id AND ubs.user_id = ${userId}
+      LEFT JOIN user_themes t ON t.id = bl.theme_id
+      LEFT JOIN icon_sets ics ON ics.id = bl.icon_set_id
       ORDER BY sort_order, bl.name
     `;
 
@@ -118,7 +125,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.is_shared && { isShr: true }),
       ...(b.is_public && { isPub: true }),
       ...(b.theme_id && { thmId: b.theme_id }),
+      ...(b.theme_name && { thmNm: b.theme_name }),
       ...(b.icon_set_id && { icnSetId: b.icon_set_id }),
+      ...(b.icon_set_name && { icnSetNm: b.icon_set_name }),
       upd: b.updated_at.toISOString(),
     }));
 
@@ -181,7 +190,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_shared: boolean | null;
         is_public: boolean | null;
         theme_id: string | null;
+        theme_name: string | null;
         icon_set_id: string | null;
+        icon_set_name: string | null;
         updated_at: Date;
         share_count?: number;
         user_permission?: string;
@@ -197,7 +208,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.is_shared,
         b.is_public,
         b.theme_id,
+        t.name as theme_name,
         b.icon_set_id,
+        ics.name as icon_set_name,
         b.updated_at
         ${
           forUserId
@@ -223,6 +236,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
             : this.sqlClient``
         }
       FROM budgets b
+      LEFT JOIN user_themes t ON t.id = b.theme_id
+      LEFT JOIN icon_sets ics ON ics.id = b.icon_set_id
       WHERE b.id = ${budgetId}
     `;
 
@@ -249,7 +264,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.is_shared && { isShr: true }),
       ...(budget.is_public && { isPub: true }),
       ...(budget.theme_id && { thmId: budget.theme_id }),
+      ...(budget.theme_name && { thmNm: budget.theme_name }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
+      ...(budget.icon_set_name && { icnSetNm: budget.icon_set_name }),
       upd: budget.updated_at.toISOString(),
     };
 

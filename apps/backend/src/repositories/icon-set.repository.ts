@@ -28,6 +28,7 @@ interface IconSetRow {
   is_revoked: boolean;
   like_count: number;
   download_count: number;
+  icon_count: number;
   version: number;
   icons_updated_at: Date;
   created_at: Date;
@@ -260,11 +261,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
    * Get all icon sets for a user
    */
   async findByUserId(userId: string): Promise<IconSetListItem[]> {
-    const result = await this.sqlClient<(IconSetRow & { icon_count: string; username: string | null })[]>`
+    const result = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
       SELECT
         s.*,
-        u.username,
-        (SELECT COUNT(*) FROM icon_set_items i WHERE i.icon_set_id = s.id) as icon_count
+        u.username
       FROM icon_sets s
       JOIN users u ON u.id = s.creator_id
       WHERE s.creator_id = ${userId}
@@ -284,7 +284,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
     return result.map(row => ({
       ...this.transformToListItem(
-        { ...row, icon_count: parseInt(row.icon_count, 10), is_mine: true },
+        { ...row, icon_count: row.icon_count ?? 0, is_mine: true },
         row.username || undefined,
       ),
       isBookmarked: userBookmarks.has(row.id),
@@ -834,28 +834,33 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Search public icon sets
+   * Returns icon sets and total count in a single optimized query
    */
   async searchPublic(
+    userId: string,
     query?: string,
     sortBy: 'popular' | 'copies' | 'likes' | 'recent' = 'popular',
     limit = 20,
     offset = 0,
-    userId?: string,
     bookmarkedOnly?: boolean,
-  ): Promise<IconSetListItem[]> {
+  ): Promise<{ iconSets: IconSetListItem[]; totalCount: number }> {
     const result = await this.sqlClient<Array<{
       id: string;
       name: string;
       description: string | null;
       icon_style: string | null;
-      icon_count: string;
+      icon_count: number;
       creator_id: string;
       creator_username: string | null;
       like_count: number;
       download_count: number;
       created_at: Date;
+      is_liked: boolean;
+      is_bookmarked: boolean;
+      total_count: string;
     }>>`
       SELECT * FROM fn_search_public_icon_sets(
+        ${userId},
         ${query || null},
         ${sortBy},
         ${limit},
@@ -863,47 +868,33 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       )
     `;
 
-    // Get user's likes and bookmarks if userId is provided
-    let userLikes = new Set<string>();
-    let userBookmarks = new Set<string>();
-    if (userId && result.length > 0) {
-      const iconSetIds = result.map(r => r.id);
-      const [likes, bookmarks] = await Promise.all([
-        this.sqlClient<Array<{ icon_set_id: string }>>`
-          SELECT icon_set_id FROM icon_set_likes
-          WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
-        `,
-        this.sqlClient<Array<{ icon_set_id: string }>>`
-          SELECT icon_set_id FROM icon_set_bookmarks
-          WHERE user_id = ${userId} AND icon_set_id = ANY(${iconSetIds})
-        `,
-      ]);
-      userLikes = new Set(likes.map(l => l.icon_set_id));
-      userBookmarks = new Set(bookmarks.map(b => b.icon_set_id));
-    }
-
-    // Filter by bookmarks if requested and map results
-    const rowsToProcess = bookmarkedOnly && userId
-      ? [...result].filter(row => userBookmarks.has(row.id))
+    // Filter by bookmarks if requested
+    const rowsToProcess = bookmarkedOnly
+      ? result.filter(row => row.is_bookmarked)
       : result;
 
-    return rowsToProcess.map(row => ({
+    // Total count is included in each row via window function
+    const totalCount = result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
+
+    const iconSets = rowsToProcess.map(row => ({
       id: row.id,
       nm: row.name,
       desc: row.description,
       icnStyle: row.icon_style,
-      lineThk: 'thick' as const, // Default for search results (function doesn't return this yet)
-      icnCnt: parseInt(row.icon_count, 10),
+      lineThk: 'thick' as const,
+      icnCnt: row.icon_count,
       creatorUn: row.creator_username,
       pub: true,
       likeCnt: row.like_count,
       dlCnt: row.download_count,
       ver: 1,
       crt: row.created_at.toISOString(),
-      upd: row.created_at.toISOString(), // Function doesn't return updated_at, use created_at as fallback
-      isLiked: userLikes.has(row.id),
-      isBookmarked: userBookmarks.has(row.id),
+      upd: row.created_at.toISOString(),
+      isLiked: row.is_liked,
+      isBookmarked: row.is_bookmarked,
     }));
+
+    return { iconSets, totalCount };
   }
 
   /**
@@ -1028,16 +1019,6 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     return parseInt(result?.count ?? '0', 10);
   }
 
-  /**
-   * Count total public icon sets (for "X of Y" display)
-   */
-  async countPublic(): Promise<number> {
-    const [result] = await this.sqlClient<[{ count: string }]>`
-      SELECT COUNT(*) as count FROM icon_sets WHERE is_public = TRUE
-    `;
-    return parseInt(result?.count ?? '0', 10);
-  }
-
   // ============================================================================
   // USAGE & REVOKE
   // ============================================================================
@@ -1125,7 +1106,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       version: number;
       created_at: Date;
       updated_at: Date;
-      icon_count: string;
+      icon_count: number;
       creator_username: string | null;
       is_liked: boolean;
     }>>`
@@ -1142,7 +1123,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         s.version,
         s.created_at,
         s.updated_at,
-        (SELECT COUNT(*) FROM icon_set_items i WHERE i.icon_set_id = s.id)::text as icon_count,
+        s.icon_count,
         u.username as creator_username,
         EXISTS(
           SELECT 1 FROM icon_set_likes l
@@ -1160,7 +1141,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         ...row,
         creator_id: '', // Not needed for list items
         icons_updated_at: row.updated_at,
-        icon_count: parseInt(row.icon_count, 10),
+        icon_count: row.icon_count ?? 0,
         is_mine: false,
         is_liked: row.is_liked,
       },
