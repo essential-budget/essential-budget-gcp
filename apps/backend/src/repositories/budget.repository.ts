@@ -492,48 +492,62 @@ export class BudgetRepository extends BaseRepository<Budget> {
           throw new Error('User does not have permission to edit this budget');
         }
 
-        // Update theme_id if provided (validate it exists first, unless setting to null)
+        // Fetch current theme_id and icon_set_id to check if values are actually changing
+        // This allows shared budget users to keep existing values they don't have direct access to
+        const [currentValues] = await this.sqlClient<
+          Array<{ theme_id: string | null; icon_set_id: string | null }>
+        >`
+          SELECT theme_id, icon_set_id FROM budgets WHERE id = ${budgetId}::uuid
+        `;
+
+        // Update theme_id if provided and changed (validate it exists first, unless setting to null)
         if (updates.thmId !== undefined) {
-          if (updates.thmId !== null) {
+          const isThemeChanging = updates.thmId !== currentValues?.theme_id;
+          if (isThemeChanging && updates.thmId !== null) {
             const themeExists = await this.validateThemeAccess(userId, updates.thmId);
             if (!themeExists) {
               throw new Error(`Theme not found or not accessible: ${updates.thmId}`);
             }
           }
-          await this.sqlClient`
-            UPDATE budgets b
-            SET theme_id = ${updates.thmId}::uuid, updated_at = NOW()
-            WHERE b.id = ${budgetId}::uuid
-              AND EXISTS (
-                SELECT 1 FROM budget_access ba
-                WHERE ba.budget_id = b.id
-                  AND ba.shared_with_user_id = ${userId}::uuid
-                  AND ba.permission IN ('owner', 'edit')
-                  AND ba.accepted_at IS NOT NULL
-              )
-          `;
+          if (isThemeChanging) {
+            await this.sqlClient`
+              UPDATE budgets b
+              SET theme_id = ${updates.thmId}::uuid, updated_at = NOW()
+              WHERE b.id = ${budgetId}::uuid
+                AND EXISTS (
+                  SELECT 1 FROM budget_access ba
+                  WHERE ba.budget_id = b.id
+                    AND ba.shared_with_user_id = ${userId}::uuid
+                    AND ba.permission IN ('owner', 'edit')
+                    AND ba.accepted_at IS NOT NULL
+                )
+            `;
+          }
         }
 
-        // Update icon_set_id if provided (validate it exists first, unless setting to null)
+        // Update icon_set_id if provided and changed (validate it exists first, unless setting to null)
         if (updates.icnSetId !== undefined) {
-          if (updates.icnSetId !== null) {
+          const isIconSetChanging = updates.icnSetId !== currentValues?.icon_set_id;
+          if (isIconSetChanging && updates.icnSetId !== null) {
             const iconSetExists = await this.validateIconSetAccess(userId, updates.icnSetId);
             if (!iconSetExists) {
               throw new Error(`Icon set not found or not accessible: ${updates.icnSetId}`);
             }
           }
-          await this.sqlClient`
-            UPDATE budgets b
-            SET icon_set_id = ${updates.icnSetId}::uuid, updated_at = NOW()
-            WHERE b.id = ${budgetId}::uuid
-              AND EXISTS (
-                SELECT 1 FROM budget_access ba
-                WHERE ba.budget_id = b.id
-                  AND ba.shared_with_user_id = ${userId}::uuid
-                  AND ba.permission IN ('owner', 'edit')
-                  AND ba.accepted_at IS NOT NULL
-              )
-          `;
+          if (isIconSetChanging) {
+            await this.sqlClient`
+              UPDATE budgets b
+              SET icon_set_id = ${updates.icnSetId}::uuid, updated_at = NOW()
+              WHERE b.id = ${budgetId}::uuid
+                AND EXISTS (
+                  SELECT 1 FROM budget_access ba
+                  WHERE ba.budget_id = b.id
+                    AND ba.shared_with_user_id = ${userId}::uuid
+                    AND ba.permission IN ('owner', 'edit')
+                    AND ba.accepted_at IS NOT NULL
+                )
+            `;
+          }
         }
       }
 
