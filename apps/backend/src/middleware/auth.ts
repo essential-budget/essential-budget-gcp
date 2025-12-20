@@ -167,7 +167,7 @@ async function authenticateAndGetUser(c: Context): Promise<{
   if (existingUser) {
     // User exists - update login timestamp
     pgUser = existingUser;
-    await userRepository.updateLogin(pgUser.id, decodedToken.name);
+    await userRepository.updateLogin(pgUser.id, decodedToken.firebase?.sign_in_provider);
   } else {
     // New user - create with geo-blocking fields
     const attestationId = c.req.header('X-Attestation-ID');

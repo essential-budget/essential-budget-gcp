@@ -199,22 +199,21 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 <IonButton id={menuButtonId} aria-label="Menu" title="Menu">
                   <IonIcon slot="icon-only" icon={menu} />
                 </IonButton>
+                {/* Popover menu - only render when trigger button exists */}
+                <IonPopover
+                  ref={popoverRef}
+                  className="main-menu-popover"
+                  trigger={menuButtonId}
+                  triggerAction="click"
+                  showBackdrop={true}
+                  dismissOnSelect={true}
+                >
+                  <HamburgerMenu onDismiss={dismissPopover} />
+                </IonPopover>
               </>
             )}
           </div>
         </IonButtons>
-
-        {/* Popover menu */}
-        <IonPopover
-          ref={popoverRef}
-          className="main-menu-popover"
-          trigger={menuButtonId}
-          triggerAction="click"
-          showBackdrop={true}
-          dismissOnSelect={true}
-        >
-          <HamburgerMenu onDismiss={dismissPopover} />
-        </IonPopover>
       </IonToolbar>
       {showSearch && (
         <IonToolbar>
