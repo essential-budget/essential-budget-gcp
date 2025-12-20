@@ -452,14 +452,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('User ID not set.');
       }
 
-      // Check if we're already on this budget
-      const isAlreadySelected = this.budgetId === budgetId;
-
-      // If already selected, don't reload everything
-      if (isAlreadySelected) {
-        return;
-      }
-
       this.budgetId = budgetId;
 
       await this.loadBudgetData(budgetId);

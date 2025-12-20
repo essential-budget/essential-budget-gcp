@@ -225,8 +225,10 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'theme',
         field: 'thmId',
         headerName: 'Theme',
-        valueFormatter: ({ value }) => {
+        valueFormatter: ({ value, data }) => {
           if (!value) return 'Default';
+          // Use name from budget data (set via JOIN), fallback to lookup map
+          if (data?.thmNm) return data.thmNm;
           return themeNames?.get(value) || 'Custom';
         },
       },
@@ -234,8 +236,10 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'iconSet',
         field: 'icnSetId',
         headerName: 'Icon Set',
-        valueFormatter: ({ value }) => {
+        valueFormatter: ({ value, data }) => {
           if (!value) return 'Default';
+          // Use name from budget data (set via JOIN), fallback to lookup map
+          if (data?.icnSetNm) return data.icnSetNm;
           return iconSetNames?.get(value) || 'Custom';
         },
       },

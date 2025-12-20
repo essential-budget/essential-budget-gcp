@@ -1,5 +1,5 @@
-import React, { useEffect, useState, lazy, Suspense } from 'react';
-import { Switch, Redirect, useParams } from 'react-router-dom';
+import React, { useEffect, useState, lazy, Suspense, useRef } from 'react';
+import { Switch, Redirect, useParams, Route, useHistory } from 'react-router-dom';
 import {
   IonIcon,
   IonLabel,
@@ -7,6 +7,7 @@ import {
   IonTabBar,
   IonTabButton,
   IonTabs,
+  IonButton,
 } from '@ionic/react';
 import {
   construct,
@@ -16,13 +17,13 @@ import {
 } from 'ionicons/icons';
 import { combineLatest } from 'rxjs';
 import { ROUTES } from '@/core/features/app/Routes';
-import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
 import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
 import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';
 import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
 import './TabsContainer.scss';
 
 // Lazy load ChartsPage to defer loading chart libraries (d3)
@@ -43,9 +44,18 @@ interface RouteParams {
   budgetId: string;
 }
 
+type LoadingState = 'loading' | 'ready' | 'error';
+
 const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
   const { budgetId } = useParams<RouteParams>();
+  const history = useHistory();
+
+  // Budget loading state
+  const [loadingState, setLoadingState] = useState<LoadingState>('loading');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const errorHandlerRef = useRef(new ApiErrorHandler());
+  const loadingBudgetIdRef = useRef<string | null>(null);
 
   // Note: useBudgetTheme() is called at BudgetTrackerLayout level to handle
   // theme changes on both BudgetsPage (budget selection) and here (TabsContainer)
@@ -53,6 +63,36 @@ const TabsContainer: React.FC = () => {
   // Use single state for tab enablement derived from combined observables
   // This ensures all three data sources are in sync before enabling tabs
   const [isDataTabsEnabled, setIsDataTabsEnabled] = useState(false);
+
+  // Load budget data ONCE when this layout mounts or budgetId changes
+  useEffect(() => {
+    // Prevent duplicate loads for the same budget
+    if (loadingBudgetIdRef.current === budgetId) {
+      return;
+    }
+
+    loadingBudgetIdRef.current = budgetId;
+    setLoadingState('loading');
+    setErrorMessage(null);
+
+    budgetTrackerService
+      .selectBudget(budgetId)
+      .then(() => {
+        // Verify we're still loading this budget (not stale)
+        if (loadingBudgetIdRef.current === budgetId) {
+          setLoadingState('ready');
+        }
+      })
+      .catch((error) => {
+        // Verify we're still loading this budget (not stale)
+        if (loadingBudgetIdRef.current === budgetId) {
+          console.error('[TabsContainer] Failed to load budget:', error);
+          const sanitized = errorHandlerRef.current.sanitize(error);
+          setErrorMessage(sanitized.message);
+          setLoadingState('error');
+        }
+      });
+  }, [budgetId, budgetTrackerService]);
 
   useEffect(() => {
     // Use combineLatest to ensure all observables emit together
@@ -77,6 +117,51 @@ const TabsContainer: React.FC = () => {
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
+  // Handle retry
+  const handleRetry = () => {
+    loadingBudgetIdRef.current = null; // Reset to allow reload
+    setLoadingState('loading');
+    setErrorMessage(null);
+
+    budgetTrackerService
+      .selectBudget(budgetId)
+      .then(() => {
+        setLoadingState('ready');
+      })
+      .catch((error) => {
+        console.error('[TabsContainer] Retry failed:', error);
+        const sanitized = errorHandlerRef.current.sanitize(error);
+        setErrorMessage(sanitized.message);
+        setLoadingState('error');
+      });
+  };
+
+  // Handle go back to budgets
+  const handleGoBack = () => {
+    history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
+  };
+
+  // Show loading state
+  if (loadingState === 'loading') {
+    return <DelayedSpinner delay={0} />;
+  }
+
+  // Show error state
+  if (loadingState === 'error') {
+    return (
+      <div className="budget-load-error">
+        <h2>Unable to Load Budget</h2>
+        <p>{errorMessage || 'An unexpected error occurred.'}</p>
+        <div className="error-actions">
+          <IonButton onClick={handleRetry}>Retry</IonButton>
+          <IonButton fill="outline" onClick={handleGoBack}>
+            Back to Budgets
+          </IonButton>
+        </div>
+      </div>
+    );
+  }
+
   // Tab enablement based on data dependencies
   const isSetupTabEnabled = true; // Setup tab is always enabled
   const isPlannerTabEnabled = isDataTabsEnabled;
@@ -88,22 +173,10 @@ const TabsContainer: React.FC = () => {
     <IonTabs>
       <IonRouterOutlet>
         <Switch>
-          <BudgetRequiredRoute
-            exact
-            path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
-            component={AccountsPage}
-          />
-          <BudgetRequiredRoute
-            exact
-            path={ROUTES.BUDGET_TRACKER_CATEGORIES}
-            component={CategoriesPage}
-          />
-          <BudgetRequiredRoute
-            exact
-            path={ROUTES.BUDGET_TRACKER_ITEMS}
-            component={ItemsPage}
-          />
-          <BudgetRequiredRoute
+          <Route exact path={ROUTES.BUDGET_TRACKER_ACCOUNTS} component={AccountsPage} />
+          <Route exact path={ROUTES.BUDGET_TRACKER_CATEGORIES} component={CategoriesPage} />
+          <Route exact path={ROUTES.BUDGET_TRACKER_ITEMS} component={ItemsPage} />
+          <Route
             exact
             path={ROUTES.BUDGET_TRACKER_PLANNER}
             render={() => (
@@ -112,16 +185,9 @@ const TabsContainer: React.FC = () => {
               </Suspense>
             )}
           />
-          <BudgetRequiredRoute
-            exact
-            path={ROUTES.BUDGET_TRACKER_MORE}
-            component={MorePage}
-          />
-          <BudgetRequiredRoute
-            path={ROUTES.BUDGET_TRACKER_HISTORY}
-            component={HistoryPage}
-          />
-          <BudgetRequiredRoute
+          <Route exact path={ROUTES.BUDGET_TRACKER_MORE} component={MorePage} />
+          <Route path={ROUTES.BUDGET_TRACKER_HISTORY} component={HistoryPage} />
+          <Route
             exact
             path={ROUTES.BUDGET_TRACKER_REPORTS_CHART}
             render={() => (
@@ -130,7 +196,7 @@ const TabsContainer: React.FC = () => {
               </Suspense>
             )}
           />
-          <BudgetRequiredRoute
+          <Route
             exact
             path={ROUTES.BUDGET_TRACKER_REPORTS}
             render={() => (
@@ -139,7 +205,7 @@ const TabsContainer: React.FC = () => {
               </Suspense>
             )}
           />
-          <BudgetRequiredRoute
+          <Route
             exact
             path={ROUTES.BUDGET_TRACKER_OFFERS}
             render={() => (

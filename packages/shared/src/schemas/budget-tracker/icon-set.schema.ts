@@ -123,7 +123,8 @@ export type IconSetBase = z.infer<typeof IconSetBaseSchema>;
 
 export const IconSetSchema = IconSetBaseSchema.extend({
   id: z.string().uuid(),
-  creatorId: z.string().uuid(),
+  /** Creator ID - null if the creator deleted their account (see migration 065) */
+  creatorId: z.string().uuid().nullable(),
   creatorUn: z.string().optional(),
   icnUpd: z.string(),
   crt: z.string(),

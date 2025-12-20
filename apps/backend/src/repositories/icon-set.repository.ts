@@ -16,10 +16,11 @@ import { createIconSetChangeEvent } from '../types/events';
 
 /**
  * Database row type for icon_sets table
+ * Note: creator_id can be NULL if the creator deleted their account (see migration 065)
  */
 interface IconSetRow {
   id: string;
-  creator_id: string;
+  creator_id: string | null;
   name: string;
   description: string | null;
   icon_style: string | null;
@@ -102,10 +103,11 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     }
 
     // Fetch the full icon set data for create/update
+    // Use LEFT JOIN to handle icon sets where creator was deleted (creator_id = NULL)
     const [set] = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
       SELECT s.*, u.username
       FROM icon_sets s
-      JOIN users u ON u.id = s.creator_id
+      LEFT JOIN users u ON u.id = s.creator_id
       WHERE s.id = ${iconSetId}
     `;
 
@@ -293,12 +295,13 @@ export class IconSetRepository extends BaseRepository<IconSet> {
 
   /**
    * Find a single icon set by ID
+   * Uses LEFT JOIN to handle icon sets where creator was deleted (creator_id = NULL)
    */
   async findById(iconSetId: string): Promise<IconSet | null> {
     const [set] = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
       SELECT s.*, u.username
       FROM icon_sets s
-      JOIN users u ON u.id = s.creator_id
+      LEFT JOIN users u ON u.id = s.creator_id
       WHERE s.id = ${iconSetId}
     `;
 
@@ -310,12 +313,13 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   /**
    * Find icon set by ID with user access check
    * Uses fn_user_can_view_icon_set to check implicit access via shared budgets
+   * Uses LEFT JOIN to handle icon sets where creator was deleted (creator_id = NULL)
    */
   async findByIdForUser(userId: string, iconSetId: string): Promise<IconSet | null> {
     const [set] = await this.sqlClient<(IconSetRow & { username: string | null })[]>`
       SELECT s.*, u.username
       FROM icon_sets s
-      JOIN users u ON u.id = s.creator_id
+      LEFT JOIN users u ON u.id = s.creator_id
       WHERE s.id = ${iconSetId}
         AND fn_user_can_view_icon_set(${userId}::uuid, ${iconSetId}::uuid)
     `;

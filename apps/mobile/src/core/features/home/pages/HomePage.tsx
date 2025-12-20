@@ -28,7 +28,7 @@ const HomePage: React.FC = () => {
   const { budgets } = useApp();
 
   const handleBudgetClick = (budget: Budget) => {
-    // Navigate to accounts page - BudgetRequiredRoute will load the budget from URL
+    // Navigate to accounts page - TabsContainer will load the budget data
     history.push(
       ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
     );

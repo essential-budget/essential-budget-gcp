@@ -149,7 +149,7 @@ const BudgetsPage: React.FC = () => {
   };
 
   // Preview budget - sets selectedBudget and loads theme, but NOT child data
-  // Full data loading happens when user navigates to the budget (via BudgetRequiredRoute)
+  // Full data loading happens when user navigates to the budget (via TabsContainer)
   const handleSelected = useCallback(
     (budget: Budget | null) => {
       budgetTrackerService.previewBudget(budget?.id ?? null);
@@ -159,7 +159,7 @@ const BudgetsPage: React.FC = () => {
 
   const handleOpen = useCallback(
     (budget: Budget) => {
-      // Navigate to setup page - BudgetRequiredRoute will load the budget from URL
+      // Navigate to setup page - TabsContainer will load the budget data
       history.push(
         ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
       );

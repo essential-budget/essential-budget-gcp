@@ -118,7 +118,7 @@ export interface DataGridColumn {
   headerClass?: string;
   headerComponent?: string;
   headerComponentParams?: Record<string, unknown>;
-  valueFormatter?: (params: { value: any }) => string;
+  valueFormatter?: (params: { value: any; data?: any }) => string;
   cellRenderer?: string;
   cellRendererParams?: any;
   // Button column properties for simplified syntax
