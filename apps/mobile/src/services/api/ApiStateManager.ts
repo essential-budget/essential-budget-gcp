@@ -991,12 +991,15 @@ export class ApiStateManager {
     );
 
     // Update each entity type in batch
+    // Note: Convert ISO date strings to Date objects for all entity types
     if (budgetChanges.length > 0) {
       const current = this.budgetsSubject.value;
       if (current) {
         const updated = current.map((budget) => {
           const change = budgetChanges.find((c) => c.entityId === budget.id);
-          return change && change.data ? (change.data as Budget) : budget;
+          return change && change.data
+            ? this.convertDatesToObjects<Budget>(change.data)
+            : budget;
         });
         this.budgetsSubject.next(updated);
       }
@@ -1007,7 +1010,9 @@ export class ApiStateManager {
       if (current) {
         const updated = current.map((account) => {
           const change = accountChanges.find((c) => c.entityId === account.id);
-          return change && change.data ? (change.data as Account) : account;
+          return change && change.data
+            ? this.convertDatesToObjects<Account>(change.data)
+            : account;
         });
         this.accountsSubject.next(updated);
       }
@@ -1020,7 +1025,9 @@ export class ApiStateManager {
           const change = categoryChanges.find(
             (c) => c.entityId === category.id,
           );
-          return change && change.data ? (change.data as Category) : category;
+          return change && change.data
+            ? this.convertDatesToObjects<Category>(change.data)
+            : category;
         });
         this.categoriesSubject.next(updated);
       }
@@ -1031,7 +1038,9 @@ export class ApiStateManager {
       if (current) {
         const updated = current.map((item) => {
           const change = itemChanges.find((c) => c.entityId === item.id);
-          return change && change.data ? (change.data as Item) : item;
+          return change && change.data
+            ? this.convertDatesToObjects<Item>(change.data)
+            : item;
         });
         this.itemsSubject.next(updated);
       }
@@ -1265,7 +1274,10 @@ export class ApiStateManager {
         if (event.data.items && event.data.items.length > 0) {
           const items = this.itemsSubject.value || [];
           // Merge incoming items: update existing, add new
-          const incomingItems = event.data.items;
+          // Convert ISO date strings to Date objects (normalized to noon)
+          const incomingItems = event.data.items.map((item) =>
+            this.convertDatesToObjects<Item>(item),
+          );
 
           // Create a map of existing items for O(1) lookup
           const itemMap = new Map(items.map((i) => [i.id, i]));
@@ -1292,8 +1304,12 @@ export class ApiStateManager {
         if (event.data.accounts && event.data.accounts.length > 0) {
           const accounts = this.accountsSubject.value;
           if (accounts) {
+            // Convert ISO date strings to Date objects (normalized to noon)
+            const convertedAccounts = event.data.accounts.map((a) =>
+              this.convertDatesToObjects<Account>(a),
+            );
             const updated = accounts.map((a) => {
-              const eventAccount = event.data!.accounts!.find(
+              const eventAccount = convertedAccounts.find(
                 (ea) => ea.id === a.id,
               );
               return eventAccount ? eventAccount : a;
@@ -1322,11 +1338,15 @@ export class ApiStateManager {
           // If new history items were added, emit them for incremental update
           // (HistoryPage will filter based on current status/search filters)
           if (event.data.history && event.data.history.length > 0) {
+            // Convert ISO date strings to Date objects (normalized to noon)
+            const convertedHistory = event.data.history.map((h) =>
+              this.convertDatesToObjects<HistoryItem>(h),
+            );
             console.log(
               '[SSE] History items added/updated:',
-              event.data.history.length,
+              convertedHistory.length,
             );
-            this.historyItemsAddedSubject.next(event.data.history);
+            this.historyItemsAddedSubject.next(convertedHistory);
           }
         }
 
@@ -1356,7 +1376,10 @@ export class ApiStateManager {
           event.data.updatedChangeRecords.length > 0
         ) {
           const changes = this.changesSubject.value || [];
-          const incomingChanges = event.data.updatedChangeRecords;
+          // Convert ISO date strings to Date objects (normalized to noon)
+          const incomingChanges = event.data.updatedChangeRecords.map((c) =>
+            this.convertDatesToObjects<ItemEventChange>(c),
+          );
 
           // Create a map of existing changes for O(1) lookup
           const changeMap = new Map(
