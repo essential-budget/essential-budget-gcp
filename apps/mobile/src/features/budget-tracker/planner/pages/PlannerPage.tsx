@@ -764,7 +764,6 @@ const PlannerPage: React.FC = () => {
               <div className="grid-container">
                 {viewMode === 'grid' ? (
                   <>
-                    {console.log('!!! PlannerGrid props:', { canEdit, filteredCount, disableDragging: !canEdit || filteredCount > 0, hasOnReorder: !!(canEdit ? handleReorder : undefined) })}
                     <PlannerGrid
                       events={eventsToDisplay}
                       categories={categories}
