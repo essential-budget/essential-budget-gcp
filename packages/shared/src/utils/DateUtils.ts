@@ -200,9 +200,13 @@ export class DateUtils {
   }
 
   /**
-   * Formats a date according to the user's locale or specified locale
+   * Formats a date according to the user's locale or specified locale.
+   * Returns 'Invalid Date' if the date is not valid.
    */
   static formatDate(date: Date, locale?: string): string {
+    if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
+      return 'Invalid Date';
+    }
     return this.getFormatter(locale).format(date);
   }
 

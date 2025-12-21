@@ -66,6 +66,29 @@ function normalizeItemDates(item: Item): Item {
 }
 
 /**
+ * Normalizes dates in an ItemEventChange from API (ISO strings) to Date objects.
+ * This includes payOn, pdOn, and transaction dates.
+ */
+function normalizeChangeDates(change: ItemEventChange): ItemEventChange {
+  const normalized = { ...change };
+
+  if (change.payOn) {
+    normalized.payOn = DateUtils.toDateAtNoon(change.payOn);
+  }
+  if (change.pdOn) {
+    normalized.pdOn = DateUtils.toDateAtNoon(change.pdOn);
+  }
+  if (change.txs && change.txs.length > 0) {
+    normalized.txs = change.txs.map((tx) => ({
+      ...tx,
+      date: DateUtils.toDateAtNoon(tx.date),
+    }));
+  }
+
+  return normalized;
+}
+
+/**
  * Interface for entity loading operations.
  * ApiService implements this to allow SSE handlers to trigger data refresh.
  */
@@ -267,7 +290,9 @@ export class ApiStateManager {
         sort: c.sort,
       })), null, 2));
     }
-    this.changesSubject.next(changes);
+    // Normalize dates in changes (payOn, pdOn, and transaction dates)
+    const normalized = changes ? changes.map(normalizeChangeDates) : null;
+    this.changesSubject.next(normalized);
   }
 
   setSelectedHistoryItem(historyItem: HistoryItem | null): void {

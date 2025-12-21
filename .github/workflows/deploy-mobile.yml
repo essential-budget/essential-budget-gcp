@@ -16,7 +16,7 @@ env:
   VITE_FIREBASE_PROJECT_ID: your-firebase-app
 
 jobs:
-  # Check if mobile-related files changed
+  # Check if mobile-related files changed since last deploy
   check-changes:
     name: Check for Mobile Changes
     runs-on: ubuntu-latest
@@ -43,23 +43,31 @@ jobs:
           # Get the commit SHA from the workflow run that triggered this
           HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
 
-          # Get the previous commit on main before this one
-          git fetch origin main
-          PREV_SHA=$(git rev-parse "${HEAD_SHA}^" 2>/dev/null || echo "")
+          # Get the last deployed commit from the tag (not just parent commit)
+          # This ensures we catch ALL changes since the last successful deploy
+          git fetch origin --tags
+          LAST_DEPLOY_SHA=$(git rev-parse "mobile-last-deploy" 2>/dev/null || echo "")
 
-          if [ -z "$PREV_SHA" ]; then
-            echo "Could not determine previous commit - deploying to be safe"
+          if [ -z "$LAST_DEPLOY_SHA" ]; then
+            echo "No previous deploy tag found - deploying to establish baseline"
             echo "should_deploy=true" >> $GITHUB_OUTPUT
             exit 0
           fi
 
-          echo "Comparing $PREV_SHA to $HEAD_SHA"
+          # Check if HEAD is the same as last deploy (no new commits)
+          if [ "$HEAD_SHA" == "$LAST_DEPLOY_SHA" ]; then
+            echo "HEAD is same as last deploy - skipping"
+            echo "should_deploy=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
 
-          # Check if any mobile-related files changed
+          echo "Comparing last deploy ($LAST_DEPLOY_SHA) to current ($HEAD_SHA)"
+
+          # Check if any mobile-related files changed since last deploy
           # Mobile depends on: apps/mobile/*, packages/shared/*, package.json
-          CHANGED_FILES=$(git diff --name-only "$PREV_SHA" "$HEAD_SHA" || echo "")
+          CHANGED_FILES=$(git diff --name-only "$LAST_DEPLOY_SHA" "$HEAD_SHA" || echo "")
 
-          echo "Changed files:"
+          echo "Changed files since last deploy:"
           echo "$CHANGED_FILES"
 
           # Check for mobile-relevant changes
@@ -78,7 +86,7 @@ jobs:
     if: ${{ needs.check-changes.outputs.should_deploy == 'true' }}
 
     permissions:
-      contents: read # Required to checkout code
+      contents: write # Required to checkout code and push deploy tag
       id-token: write # Required for Google Cloud auth
       actions: read # Required for workflow_run trigger to access workflow run info
 
@@ -156,6 +164,16 @@ jobs:
             echo "$BODY"
             # Don't fail the build - version registration is non-critical
           fi
+
+      - name: Update deploy tag
+        run: |
+          # Update the mobile-last-deploy tag to current commit
+          # This tag is used to track what's been deployed for change detection
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f mobile-last-deploy HEAD
+          git push origin mobile-last-deploy --force
+          echo "✅ Updated mobile-last-deploy tag to $(git rev-parse HEAD)"
 
       - name: Deployment Summary
         run: |
