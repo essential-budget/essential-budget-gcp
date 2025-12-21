@@ -70,17 +70,6 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       }, 429);
     }
 
-    // Check if current user has a username (required for sharing)
-    const userRepository = createUserRepository(options);
-    const currentUserUsername = await userRepository.getUsername(pgUserId);
-    if (!currentUserUsername) {
-      return c.json({
-        error: 'Username required',
-        code: 'USERNAME_REQUIRED',
-        details: 'You must set a username before sharing budgets'
-      }, 400);
-    }
-
     // Check if the user we're sharing with exists in Firebase Auth
     // If they exist, ensure they have a PostgreSQL user record
     let sharedWithUserId: string | null = null;
@@ -128,7 +117,11 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
     // Create notification for the recipient if they exist
     if (sharedWithUserId && share?.id) {
       const notificationRepo = createNotificationRepository(options);
-      const budget = await budgetRepository.findById(budgetId, pgUserId);
+      const userRepository = createUserRepository(options);
+      const [budget, inviterUsername] = await Promise.all([
+        budgetRepository.findById(budgetId, pgUserId),
+        userRepository.getUsername(pgUserId),
+      ]);
 
       // Pass Firebase UID for SSE real-time notification delivery
       await notificationRepo.create(
@@ -139,7 +132,7 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
           budgetId,
           budgetName: budget?.nm || 'Unknown Budget',
           inviterUserId: pgUserId,
-          inviterUsername: currentUserUsername,
+          inviterUsername: inviterUsername || user.email || 'Someone',
           permission: body.permission,
         },
         sharedWithFirebaseUid ?? undefined

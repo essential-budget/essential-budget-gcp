@@ -331,18 +331,18 @@ itemsApp.patch(
 );
 
 // POST /api/budgets/:budgetId/items/:id/resolve - Mark item position as resolved (deprecated, use /resolve-event)
+// Note: Now requires scheduleId since positions are per-schedule
 itemsApp.post(
   '/budgets/:budgetId/items/:id/resolve',
   requireBudgetAccess('edit'),
-  jsonValidator(MarkPositionSchema),
+  jsonValidator(MarkPositionSchema.extend({ scheduleId: z.string() })),
   async (c) => {
-    const itemId = c.req.param('id');
     const validated = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
-      await itemRepository.markResolved(itemId, validated.position);
+      await itemRepository.markScheduleResolved(validated.scheduleId, validated.position);
       return c.json({ success: true }, 201);
     } catch (error) {
       console.error('Error resolving item:', error);
@@ -405,18 +405,18 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
 });
 
 // POST /api/budgets/:budgetId/items/:id/delete-position - Mark item position as deleted (deprecated, use /delete-event)
+// Note: Now requires scheduleId since positions are per-schedule
 itemsApp.post(
   '/budgets/:budgetId/items/:id/delete-position',
   requireBudgetAccess('edit'),
-  jsonValidator(MarkPositionSchema),
+  jsonValidator(MarkPositionSchema.extend({ scheduleId: z.string() })),
   async (c) => {
-    const itemId = c.req.param('id');
     const validated = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
-      await itemRepository.markDeleted(itemId, validated.position);
+      await itemRepository.markScheduleDeleted(validated.scheduleId, validated.position);
       return c.json({ success: true });
     } catch (error) {
       console.error('Error marking item as deleted:', error);

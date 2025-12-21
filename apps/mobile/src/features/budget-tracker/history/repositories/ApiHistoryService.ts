@@ -68,6 +68,7 @@ export class ApiHistoryService implements HistoryService {
     const createHistoryEntry = {
       itemEvent: {
         id: '', // Not used by backend
+        schId: item.schId || '', // Schedule ID (required for schedule-level positions)
         pos: item.pos,
         dueOn: item.due,
         amt: item.amt,

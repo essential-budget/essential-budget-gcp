@@ -18,8 +18,8 @@ describe('History Retention', () => {
     // Create test user
     testUserId = randomUUID();
     await sql`
-      INSERT INTO users (id, firebase_uid, email, display_name)
-      VALUES (${testUserId}, ${`firebase_${testUserId}`}, 'test@example.com', 'Test User')
+      INSERT INTO users (id, firebase_uid, email)
+      VALUES (${testUserId}, ${`firebase_${testUserId}`}, 'test@example.com')
     `;
 
     // Create test budget

@@ -85,6 +85,18 @@ export class ApiItemChangeService implements ItemChangeService {
       .length;
   }
 
+  getChangesForSchedule(scheduleId: string): ItemEventChange[] {
+    // Synchronously get changes for a specific schedule
+    return this.apiService.currentChanges.filter((c) => c.schId === scheduleId);
+  }
+
+  async deleteChangesForSchedule(scheduleId: string): Promise<void> {
+    const changes = this.getChangesForSchedule(scheduleId);
+    for (const change of changes) {
+      await this.apiService.deleteChange(change.id);
+    }
+  }
+
   async reorderItemEvent(
     eventId: string,
     toIndex: number,
@@ -228,6 +240,7 @@ export class ApiItemChangeService implements ItemChangeService {
 
               budgetId: event.item.bgt,
               itemId: event.item.id,
+              schId: event.schId, // Schedule ID - required for schedule-level positions
               pos: event.pos,
 
               // All affected events have the same payOn date

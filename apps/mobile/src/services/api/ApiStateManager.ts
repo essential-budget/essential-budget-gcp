@@ -8,11 +8,9 @@
  * - All entity BehaviorSubjects (budgets, accounts, categories, items, changes)
  * - SSE event handling and state synchronization
  * - Safety guards (budgetId, isRefreshing, lastEventTimestamp)
- * - Date conversion utilities
  */
 
 import { BehaviorSubject, Subject } from 'rxjs';
-import { DateUtils } from '@my-eb-app/shared';
 import {
   dataSyncSSE,
   type BudgetChangeEvent,
@@ -221,6 +219,16 @@ export class ApiStateManager {
   }
 
   setChanges(changes: ItemEventChange[] | null): void {
+    console.log('[ApiStateManager] setChanges called with', changes?.length ?? 0, 'changes');
+    if (changes?.length) {
+      console.log('[ApiStateManager] setChanges data:', JSON.stringify(changes.slice(0, 5).map(c => ({
+        schId: c.schId,
+        itemId: c.itemId,
+        pos: c.pos,
+        payOn: c.payOn,
+        sort: c.sort,
+      })), null, 2));
+    }
     this.changesSubject.next(changes);
   }
 
@@ -292,74 +300,6 @@ export class ApiStateManager {
     this.historyRefreshTriggerSubject.complete();
     this.historyItemsRemovedSubject.complete();
     this.historyItemsAddedSubject.complete();
-  }
-
-  // Keys that should be treated as timestamps (preserved as-is or parsed to Date without time normalization)
-  // These represent specific points in time, not "dates" like "payment date"
-  private readonly TIMESTAMP_KEYS = new Set([
-    'textModeratedAt',
-    'moderatedAt',
-    'txtModAt',
-    'modAt',
-    'generatedAt',
-    'genAt',
-    'timestamp',
-    'crt', // Created at
-    'upd', // Updated at
-    'created_at',
-    'updated_at',
-    'last_login', // Users table
-    'icnUpd', // Icon sets updated at
-    'in', // User last login (abbreviated)
-    'up' // User sign up (abbreviated)
-  ]);
-
-  // ============= DATE CONVERSION UTILITY =============
-
-  /**
-   * Recursively convert ISO date strings to Date objects (normalized to noon UTC)
-   * Handles nested objects and arrays
-   * Uses DateUtils.toDateAtNoon() to ensure timezone-safe date handling
-   */
-  convertDatesToObjects<T>(obj: unknown): T {
-    if (obj === null || obj === undefined) {
-      return obj as T;
-    }
-
-    // Handle arrays
-    if (Array.isArray(obj)) {
-      return obj.map((item) => this.convertDatesToObjects(item)) as T;
-    }
-
-    // Handle objects
-    if (typeof obj === 'object') {
-      const converted: Record<string, unknown> = {};
-      for (const key in obj as Record<string, unknown>) {
-        const value = (obj as Record<string, unknown>)[key];
-
-        // Check if value is an ISO date string
-        if (
-          typeof value === 'string' &&
-          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)
-        ) {
-          // For timestamp fields, preserve the exact time
-          if (this.TIMESTAMP_KEYS.has(key)) {
-            converted[key] = new Date(value);
-          } else {
-            // For other date fields (likely business dates like payOn, periodStart),
-            // normalize to noon UTC for consistent date handling across timezones
-            converted[key] = DateUtils.toDateAtNoon(value);
-          }
-        } else if (typeof value === 'object') {
-          converted[key] = this.convertDatesToObjects(value);
-        } else {
-          converted[key] = value;
-        }
-      }
-      return converted as T;
-    }
-
-    return obj as T;
   }
 
   // ============= SSE SETUP =============
@@ -518,39 +458,36 @@ export class ApiStateManager {
     const budgets = this.budgetsSubject.value;
     if (!budgets) return;
 
-    // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data
-      ? this.convertDatesToObjects<Budget>(event.data)
-      : null;
+    const data = event.data as Budget | null;
 
     switch (event.operation) {
       case 'created':
-        if (convertedData && !budgets.find((b) => b.id === convertedData.id)) {
-          this.budgetsSubject.next([...budgets, convertedData]);
+        if (data && !budgets.find((b) => b.id === data.id)) {
+          this.budgetsSubject.next([...budgets, data]);
         }
         break;
 
       case 'updated':
-        if (convertedData) {
-          const existingBudget = budgets.find((b) => b.id === convertedData.id);
+        if (data) {
+          const existingBudget = budgets.find((b) => b.id === data.id);
 
           if (existingBudget) {
             // Merge SSE data with existing budget to preserve fields not sent in SSE (like perm)
             const updatedBudgets = budgets.map((b) =>
-              b.id === convertedData.id ? { ...b, ...convertedData } : b,
+              b.id === data.id ? { ...b, ...data } : b,
             );
             this.budgetsSubject.next(updatedBudgets);
 
-            if (this.selectedBudgetSubject.value?.id === convertedData.id) {
+            if (this.selectedBudgetSubject.value?.id === data.id) {
               const mergedBudget = {
                 ...this.selectedBudgetSubject.value,
-                ...convertedData,
+                ...data,
               };
               this.selectedBudgetSubject.next(mergedBudget);
             }
           } else {
             // Budget doesn't exist in list yet (newly shared budget) - add it
-            this.budgetsSubject.next([...budgets, convertedData]);
+            this.budgetsSubject.next([...budgets, data]);
           }
         }
         break;
@@ -583,27 +520,24 @@ export class ApiStateManager {
     const accounts = this.accountsSubject.value;
     if (!accounts) return;
 
-    // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data
-      ? this.convertDatesToObjects<Account>(event.data)
-      : null;
+    const data = event.data as Account | null;
 
     switch (event.operation) {
       case 'created':
-        if (convertedData && !accounts.find((a) => a.id === convertedData.id)) {
-          this.accountsSubject.next([...accounts, convertedData]);
+        if (data && !accounts.find((a) => a.id === data.id)) {
+          this.accountsSubject.next([...accounts, data]);
         }
         break;
 
       case 'updated':
-        if (convertedData) {
+        if (data) {
           this.accountsSubject.next(
             accounts.map((a) =>
-              a.id === convertedData.id ? convertedData : a,
+              a.id === data.id ? data : a,
             ),
           );
-          if (this.selectedAccountSubject.value?.id === convertedData.id) {
-            this.selectedAccountSubject.next(convertedData);
+          if (this.selectedAccountSubject.value?.id === data.id) {
+            this.selectedAccountSubject.next(data);
           }
         }
         break;
@@ -636,18 +570,15 @@ export class ApiStateManager {
     const categories = this.categoriesSubject.value;
     if (!categories) return;
 
-    // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data
-      ? this.convertDatesToObjects<Category>(event.data)
-      : null;
+    const data = event.data as Category | null;
 
     switch (event.operation) {
       case 'created':
-        if (convertedData) {
+        if (data) {
           // Check if this might be replacing a temp ID from an optimistic update
           const hasTempId = categories.some((c) => c.id.startsWith('temp-'));
           const alreadyExists = categories.find(
-            (c) => c.id === convertedData.id,
+            (c) => c.id === data.id,
           );
 
           if (hasTempId && !alreadyExists) {
@@ -660,7 +591,7 @@ export class ApiStateManager {
             );
             const updated = categories.map((c) =>
               c.id === tempCategory?.id
-                ? { ...convertedData, children: [] as Category[] }
+                ? { ...data, children: [] as Category[] }
                 : { ...c, children: [] as Category[] },
             );
 
@@ -673,7 +604,7 @@ export class ApiStateManager {
             );
             const updated = [
               ...categories,
-              { ...convertedData, children: [] as Category[] },
+              { ...data, children: [] as Category[] },
             ].map((c) => ({ ...c, children: [] as Category[] }));
 
             this.rebuildCategoryHierarchy(updated);
@@ -684,19 +615,19 @@ export class ApiStateManager {
         break;
 
       case 'updated':
-        if (convertedData) {
+        if (data) {
           // Update with hierarchy rebuild
           const updated = categories.map((c) =>
-            c.id === convertedData.id
-              ? { ...convertedData, children: [] as Category[] }
+            c.id === data.id
+              ? { ...data, children: [] as Category[] }
               : { ...c, children: [] as Category[] },
           );
 
           this.rebuildCategoryHierarchy(updated);
           this.categoriesSubject.next(updated);
 
-          if (this.selectedCategorySubject.value?.id === convertedData.id) {
-            this.selectedCategorySubject.next(convertedData);
+          if (this.selectedCategorySubject.value?.id === data.id) {
+            this.selectedCategorySubject.next(data);
           }
         }
         break;
@@ -754,25 +685,22 @@ export class ApiStateManager {
     const items = this.itemsSubject.value;
     if (!items) return;
 
-    // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data
-      ? this.convertDatesToObjects<Item>(event.data)
-      : null;
+    const data = event.data as Item | null;
 
     switch (event.operation) {
       case 'created':
-        if (convertedData && !items.find((i) => i.id === convertedData.id)) {
-          this.itemsSubject.next([...items, convertedData]);
+        if (data && !items.find((i) => i.id === data.id)) {
+          this.itemsSubject.next([...items, data]);
         }
         break;
 
       case 'updated':
-        if (convertedData) {
+        if (data) {
           this.itemsSubject.next(
-            items.map((i) => (i.id === convertedData.id ? convertedData : i)),
+            items.map((i) => (i.id === data.id ? data : i)),
           );
-          if (this.selectedItemSubject.value?.id === convertedData.id) {
-            this.selectedItemSubject.next(convertedData);
+          if (this.selectedItemSubject.value?.id === data.id) {
+            this.selectedItemSubject.next(data);
           }
         }
         break;
@@ -808,21 +736,28 @@ export class ApiStateManager {
       return;
     }
 
-    // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = this.convertDatesToObjects<ItemEventChange>(
-      event.data,
-    );
+    const data = event.data as ItemEventChange;
 
+    console.log('[SSE:item-event] Processing change data:', {
+      schId: data.schId,
+      itemId: data.itemId,
+      pos: data.pos,
+      payOn: data.payOn,
+      sort: data.sort,
+      operation: event.operation,
+    });
+
+    // Changes are keyed by schId + pos (schedule-level positions)
     switch (event.operation) {
       case 'created':
         // Add if not already present
         if (
           !changes.find(
             (c) =>
-              c.itemId === convertedData.itemId && c.pos === convertedData.pos,
+              c.schId === data.schId && c.pos === data.pos,
           )
         ) {
-          this.changesSubject.next([...changes, convertedData]);
+          this.changesSubject.next([...changes, data]);
         }
         break;
 
@@ -830,21 +765,24 @@ export class ApiStateManager {
         // Update if exists, add if doesn't (upsert behavior)
         const existingIndex = changes.findIndex(
           (c) =>
-            c.itemId === convertedData.itemId && c.pos === convertedData.pos,
+            c.schId === data.schId && c.pos === data.pos,
         );
+
+        console.log('[SSE:item-event] existingIndex:', existingIndex);
+
         if (existingIndex >= 0) {
           const existing = changes[existingIndex];
 
           // Conflict resolution: Only apply update if incoming data is newer
           // This prevents stale SSE events from overwriting recent local changes
-          if (convertedData.upd && existing.upd) {
-            const incomingTime = new Date(convertedData.upd).getTime();
+          if (data.upd && existing.upd) {
+            const incomingTime = new Date(data.upd).getTime();
             const existingTime = new Date(existing.upd).getTime();
 
             if (incomingTime < existingTime) {
               console.log('[SSE] Ignoring stale item event update:', {
-                itemId: convertedData.itemId,
-                pos: convertedData.pos,
+                schId: data.schId,
+                pos: data.pos,
                 incomingTime: new Date(incomingTime).toISOString(),
                 existingTime: new Date(existingTime).toISOString(),
                 timeDiff: existingTime - incomingTime,
@@ -857,22 +795,26 @@ export class ApiStateManager {
           // So we can safely replace the entire object
           this.changesSubject.next(
             changes.map((c) =>
-              c.itemId === convertedData.itemId && c.pos === convertedData.pos
-                ? convertedData
+              c.schId === data.schId && c.pos === data.pos
+                ? data
                 : c,
             ),
           );
         } else {
-          this.changesSubject.next([...changes, convertedData]);
+          this.changesSubject.next([...changes, data]);
         }
         break;
       }
 
       case 'deleted':
-        // Remove by itemId + position
+        // Remove by schId + position (schedule-level positions)
+        console.log('[SSE:item-event] Deleting change:', {
+          schId: data.schId,
+          pos: data.pos,
+        });
         this.changesSubject.next(
           changes.filter(
-            (c) => !(c.itemId === event.itemId && c.pos === convertedData.pos),
+            (c) => !(c.schId === data.schId && c.pos === data.pos),
           ),
         );
         break;
@@ -991,15 +933,12 @@ export class ApiStateManager {
     );
 
     // Update each entity type in batch
-    // Note: Convert ISO date strings to Date objects for all entity types
     if (budgetChanges.length > 0) {
       const current = this.budgetsSubject.value;
       if (current) {
         const updated = current.map((budget) => {
           const change = budgetChanges.find((c) => c.entityId === budget.id);
-          return change && change.data
-            ? this.convertDatesToObjects<Budget>(change.data)
-            : budget;
+          return change && change.data ? (change.data as Budget) : budget;
         });
         this.budgetsSubject.next(updated);
       }
@@ -1010,9 +949,7 @@ export class ApiStateManager {
       if (current) {
         const updated = current.map((account) => {
           const change = accountChanges.find((c) => c.entityId === account.id);
-          return change && change.data
-            ? this.convertDatesToObjects<Account>(change.data)
-            : account;
+          return change && change.data ? (change.data as Account) : account;
         });
         this.accountsSubject.next(updated);
       }
@@ -1025,9 +962,7 @@ export class ApiStateManager {
           const change = categoryChanges.find(
             (c) => c.entityId === category.id,
           );
-          return change && change.data
-            ? this.convertDatesToObjects<Category>(change.data)
-            : category;
+          return change && change.data ? (change.data as Category) : category;
         });
         this.categoriesSubject.next(updated);
       }
@@ -1038,40 +973,50 @@ export class ApiStateManager {
       if (current) {
         const updated = current.map((item) => {
           const change = itemChanges.find((c) => c.entityId === item.id);
-          return change && change.data
-            ? this.convertDatesToObjects<Item>(change.data)
-            : item;
+          return change && change.data ? (change.data as Item) : item;
         });
         this.itemsSubject.next(updated);
       }
     }
 
     if (itemEventChanges.length > 0) {
-      // Item events are keyed by itemId + position, so handle them specially
+      // Item event changes are keyed by schId + position (schedule-level positions)
       const current = this.changesSubject.value;
       if (current) {
         let updated = [...current];
 
         for (const change of itemEventChanges) {
           if (change.data) {
-            // Convert dates in the payload before storing
-            const convertedChangeData =
-              this.convertDatesToObjects<ItemEventChange>(change.data);
+            const changeData = change.data as ItemEventChange;
 
-            // Upsert: update if exists, add if new
+            console.log('[SSE:bulk] Processing item-event change:', {
+              schId: changeData.schId,
+              itemId: changeData.itemId,
+              pos: changeData.pos,
+              payOn: changeData.payOn,
+              sort: changeData.sort,
+            });
+
+            // Upsert: update if exists, add if new (keyed by schId + pos)
             const index = updated.findIndex(
               (c) =>
-                c.itemId === convertedChangeData.itemId &&
-                c.pos === convertedChangeData.pos,
+                c.schId === changeData.schId &&
+                c.pos === changeData.pos,
             );
 
+            console.log('[SSE:bulk] Found existing change at index:', index);
+
             if (index >= 0) {
-              updated[index] = convertedChangeData;
+              updated[index] = changeData;
             } else {
-              updated.push(convertedChangeData);
+              updated.push(changeData);
             }
           } else {
-            // Deletion (data is empty/null)
+            // Deletion (data is empty/null) - use schId from the event
+            console.log('[SSE:bulk] Deleting change:', {
+              itemId: change.itemId,
+              entityId: change.entityId,
+            });
             updated = updated.filter(
               (c) => !(c.itemId === change.itemId && c.pos === Number(change.entityId)),
             );
@@ -1273,11 +1218,7 @@ export class ApiStateManager {
         // Update items from event data (for undo operations where items reappear)
         if (event.data.items && event.data.items.length > 0) {
           const items = this.itemsSubject.value || [];
-          // Merge incoming items: update existing, add new
-          // Convert ISO date strings to Date objects (normalized to noon)
-          const incomingItems = event.data.items.map((item) =>
-            this.convertDatesToObjects<Item>(item),
-          );
+          const incomingItems = event.data.items as Item[];
 
           // Create a map of existing items for O(1) lookup
           const itemMap = new Map(items.map((i) => [i.id, i]));
@@ -1304,12 +1245,9 @@ export class ApiStateManager {
         if (event.data.accounts && event.data.accounts.length > 0) {
           const accounts = this.accountsSubject.value;
           if (accounts) {
-            // Convert ISO date strings to Date objects (normalized to noon)
-            const convertedAccounts = event.data.accounts.map((a) =>
-              this.convertDatesToObjects<Account>(a),
-            );
+            const incomingAccounts = event.data.accounts as Account[];
             const updated = accounts.map((a) => {
-              const eventAccount = convertedAccounts.find(
+              const eventAccount = incomingAccounts.find(
                 (ea) => ea.id === a.id,
               );
               return eventAccount ? eventAccount : a;
@@ -1338,15 +1276,12 @@ export class ApiStateManager {
           // If new history items were added, emit them for incremental update
           // (HistoryPage will filter based on current status/search filters)
           if (event.data.history && event.data.history.length > 0) {
-            // Convert ISO date strings to Date objects (normalized to noon)
-            const convertedHistory = event.data.history.map((h) =>
-              this.convertDatesToObjects<HistoryItem>(h),
-            );
+            const incomingHistory = event.data.history as HistoryItem[];
             console.log(
               '[SSE] History items added/updated:',
-              convertedHistory.length,
+              incomingHistory.length,
             );
-            this.historyItemsAddedSubject.next(convertedHistory);
+            this.historyItemsAddedSubject.next(incomingHistory);
           }
         }
 
@@ -1376,10 +1311,7 @@ export class ApiStateManager {
           event.data.updatedChangeRecords.length > 0
         ) {
           const changes = this.changesSubject.value || [];
-          // Convert ISO date strings to Date objects (normalized to noon)
-          const incomingChanges = event.data.updatedChangeRecords.map((c) =>
-            this.convertDatesToObjects<ItemEventChange>(c),
-          );
+          const incomingChanges = event.data.updatedChangeRecords as ItemEventChange[];
 
           // Create a map of existing changes for O(1) lookup
           const changeMap = new Map(

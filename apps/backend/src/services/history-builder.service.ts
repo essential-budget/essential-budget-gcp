@@ -12,6 +12,7 @@ export interface ChangeWithItemData {
   id: string;
   budget_id: string;
   item_id: string;
+  schedule_id: string;  // Schedule ID (positions are per-schedule)
   position: number;
   name: string | null;
   description: string | null;
@@ -44,7 +45,8 @@ export interface ResolutionOverrides {
  */
 export interface ItemEventData {
   id: string;
-  pos: number;
+  schId: string;  // Schedule ID (required for schedule-level positions)
+  pos: number;    // Schedule-local position
   dueOn: Date;
   amt: number;
   actualAmount?: number;
@@ -106,6 +108,7 @@ export function buildFromChangeRecord(
 
   return {
     id: itemId,
+    schId: change.schedule_id,  // Schedule ID from change record
     pos: position,
     dueOn: effectiveDueOn,
     amt: effectiveAmount,
@@ -154,6 +157,7 @@ export interface BulkEventData {
  */
 export function buildFromBulkEventData(
   itemId: string,
+  scheduleId: string,
   position: number,
   dueDate: string,
   budgetedAmount: number,
@@ -169,6 +173,7 @@ export function buildFromBulkEventData(
 
   return {
     id: itemId,
+    schId: scheduleId,  // Schedule ID for schedule-level positions
     pos: position,
     dueOn: new Date(dueDate),
     amt: budgetedAmount,

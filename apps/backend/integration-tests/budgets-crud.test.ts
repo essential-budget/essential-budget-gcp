@@ -17,7 +17,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
-import { setUsernameForTestUser } from './utils/test-helpers';
+import { setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
 
 const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
 
@@ -655,6 +655,9 @@ describe('Real API Integration Tests', () => {
         expectedStatus: 201,
       });
 
+      // Accept the invite (required for share to be active)
+      await acceptBudgetInvite(testUser2, sharedBudgetId);
+
       // Get share count before making public
       const beforeShares = await apiCall({
         method: 'GET',
@@ -818,13 +821,8 @@ describe('Real API Integration Tests', () => {
         expectedStatus: 201,
       });
 
-      // User2 accepts the share by accessing the budget
-      await apiCall({
-        method: 'GET',
-        path: `/api/budgets/${multiOwnerBudgetId}`,
-        token: testUser2.token,
-        expectedStatus: 200,
-      });
+      // User2 must explicitly accept the share invite
+      await acceptBudgetInvite(testUser2, multiOwnerBudgetId);
 
       // Now either owner should be able to make it public
       const response = await apiCall({
@@ -991,6 +989,9 @@ describe('Real API Integration Tests', () => {
           expectedStatus: 201,
         });
 
+        // Accept the invite (required for share to be active)
+        await acceptBudgetInvite(testUser2, lifecycleBudgetId);
+
         // Editor should not be able to cascade delete
         const response = await apiCall({
           method: 'DELETE',
@@ -1112,13 +1113,8 @@ describe('Real API Integration Tests', () => {
           expectedStatus: 201,
         });
 
-        // testUser2 accesses to accept
-        await apiCall({
-          method: 'GET',
-          path: `/api/budgets/${budget.data.id}`,
-          token: testUser2.token,
-          expectedStatus: 200,
-        });
+        // testUser2 accepts the invite
+        await acceptBudgetInvite(testUser2, budget.data.id);
 
         const response = await apiCall({
           method: 'GET',
@@ -1148,6 +1144,9 @@ describe('Real API Integration Tests', () => {
           body: { email: testUser2.email, permission: 'edit' },
           expectedStatus: 201,
         });
+
+        // Accept the invite (required for share to be active)
+        await acceptBudgetInvite(testUser2, budget.data.id);
 
         const response = await apiCall({
           method: 'GET',

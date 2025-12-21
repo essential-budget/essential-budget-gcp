@@ -95,6 +95,18 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
   getChangeCount(itemId: string): number;
 
   /**
+   * Gets all changes for a specific schedule
+   * @param scheduleId Schedule ID
+   */
+  getChangesForSchedule(scheduleId: string): ItemEventChange[];
+
+  /**
+   * Deletes all changes for a specific schedule
+   * @param scheduleId Schedule ID
+   */
+  deleteChangesForSchedule(scheduleId: string): Promise<void>;
+
+  /**
    * Reorders an item event by creating or updating ItemEventChanges
    * to reflect the new position and date context.
    *

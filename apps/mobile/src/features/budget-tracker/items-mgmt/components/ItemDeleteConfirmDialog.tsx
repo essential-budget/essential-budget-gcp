@@ -49,8 +49,9 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
     if (isOpen && item) {
       console.log('ItemDeleteConfirmDialog: Analyzing item', item);
 
-      const resolvedCount = item.res?.length || 0;
-      const deletedCount = item.del?.length || 0;
+      // Aggregate resolved/deleted positions from all schedules
+      const resolvedCount = item.sch?.flatMap(s => s.res || []).length || 0;
+      const deletedCount = item.sch?.flatMap(s => s.del || []).length || 0;
       const totalEvents = resolvedCount + deletedCount;
       const hasPaymentHistory = totalEvents > 0;
       const scheduleCount = item.sch?.length || 0;

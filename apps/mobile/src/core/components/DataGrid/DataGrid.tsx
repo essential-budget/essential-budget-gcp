@@ -168,6 +168,8 @@ export interface DataGridProps {
   serverSorted?: boolean;
   /** Called when sort changes (for server-side sorting). Only used when serverSorted is true. */
   onSortChanged?: (event: SortChangedEvent) => void;
+  /** When false, prevents dragging rows across header row boundaries (default: true) */
+  allowCrossHeaderDrag?: boolean;
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
@@ -286,6 +288,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   refreshTrigger,
   serverSorted = false,
   onSortChanged,
+  allowCrossHeaderDrag = true,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -639,13 +642,12 @@ export const DataGrid: React.FC<DataGridProps> = ({
             const toIndex = event.node.rowIndex;
             const fromIndex = originalRowIndex.current;
 
-            // Check if drag crossed a header row (group boundary)
-            if (groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+            // Check if drag crossed a header row (group boundary) - only when cross-header drag is disabled
+            if (!allowCrossHeaderDrag && groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
               const minIdx = Math.min(fromIndex, toIndex);
               const maxIdx = Math.max(fromIndex, toIndex);
               let crossedHeader = false;
 
-              // Check if any header row exists between original and new position
               for (let i = minIdx; i <= maxIdx; i++) {
                 const rowNode = event.api.getDisplayedRowAtIndex(i);
                 if (rowNode?.data?.header) {
@@ -685,8 +687,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
               const fromIndex = originalRowIndex.current;
               const toIndex = lastValidRowIndex.current;
 
-              // Check if drag crossed a header row (group boundary)
-              if (groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+              // Check if drag crossed a header row (group boundary) - only when cross-header drag is disabled
+              if (!allowCrossHeaderDrag && groupHeaderRenderer && fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
                 const minIdx = Math.min(fromIndex, toIndex);
                 const maxIdx = Math.max(fromIndex, toIndex);
                 let crossedHeader = false;
@@ -764,6 +766,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onSortChanged,
       rows,
       groupHeaderRenderer,
+      allowCrossHeaderDrag,
     ],
   );
 

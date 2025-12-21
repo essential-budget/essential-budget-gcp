@@ -49,6 +49,9 @@ interface DbSchedule {
   end_date?: Date | null;
   monthly_dates?: number[];
   week_days?: number[];
+  // Schedule-level positions (from schedule_resolved_positions and schedule_deleted_positions)
+  res?: number[];
+  del?: number[];
   created_at: Date;
   updated_at: Date;
 }
@@ -79,9 +82,7 @@ interface DbItem {
 }
 
 interface DbItemWithRelations extends DbItem {
-  schedules: DbSchedule[];
-  deleted_positions: number[];
-  resolved_positions: number[];
+  schedules: DbSchedule[]; // Schedules now include res and del arrays
   transaction_hashes: DbTransactionHash[];
   category: DbCategory | null;
   account: DbAccount | null;
@@ -266,9 +267,7 @@ export class ItemRepository extends BaseRepository<Item> {
         sort_order: item.sort_order,
         created_at: item.created_at,
         updated_at: item.updated_at,
-        schedules: createdSchedules,
-        deleted_positions: [],
-        resolved_positions: [],
+        schedules: createdSchedules, // New schedules have empty res and del arrays
         transaction_hashes: [],
         category: category as DbCategory | null,
         account: account as DbAccount | null,
@@ -463,68 +462,30 @@ export class ItemRepository extends BaseRepository<Item> {
         }
       }
 
-      // Update resolved positions if provided (supports Fresh Start vs Preserve Sequence)
+      // Update schedule-level positions if provided in schedule data
+      // Positions are now stored per-schedule, not per-item
       // Uses bulk operations for scalability (5M MAU)
-      if (data.res !== undefined) {
-        console.log(
-          `[Item Update] Updating resolved positions for item ${itemId}:`,
-          data.res,
-        );
+      if (data.sch) {
+        for (const schedule of data.sch) {
+          // Skip schedules without an ID (new schedules don't have positions yet)
+          if (!schedule.id) continue;
 
-        if (data.res.length === 0) {
-          // Fresh Start: Delete all positions
-          await this.sqlClient`
-            DELETE FROM item_resolved_positions WHERE item_id = ${itemId}
-          `;
-        } else {
-          // Preserve Sequence: Sync to new array (bulk operations)
-          // Delete positions NOT in the new array
-          await this.sqlClient`
-            DELETE FROM item_resolved_positions
-            WHERE item_id = ${itemId}
-              AND position != ALL(${data.res}::int[])
-          `;
+          // Check if this schedule has position updates
+          const hasResolvedUpdate = schedule.res !== undefined;
+          const hasDeletedUpdate = schedule.del !== undefined;
 
-          // Bulk insert new positions (ON CONFLICT ignores existing)
-          await this.sqlClient`
-            INSERT INTO item_resolved_positions (item_id, position)
-            SELECT ${itemId}, unnest(${data.res}::int[])
-            ON CONFLICT (item_id, position) DO NOTHING
-          `;
-        }
-      }
+          if (hasResolvedUpdate || hasDeletedUpdate) {
+            console.log(
+              `[Item Update] Updating positions for schedule ${schedule.id}:`,
+              { res: schedule.res, del: schedule.del },
+            );
 
-      // Update deleted positions if provided (supports Fresh Start vs Preserve Sequence)
-      // Uses bulk operations for scalability (5M MAU)
-      if (data.del !== undefined) {
-        console.log(
-          `[Item Update] Updating deleted positions for item ${itemId}:`,
-          data.del,
-        );
-
-        if (data.del.length === 0) {
-          // Fresh Start: Delete all positions
-          // row-security-ignore: item_deleted_positions constrained by verified item_id
-          await this.sqlClient`
-            DELETE FROM item_deleted_positions WHERE item_id = ${itemId}
-          `;
-        } else {
-          // Preserve Sequence: Sync to new array (bulk operations)
-          // Delete positions NOT in the new array
-          // row-security-ignore: item_deleted_positions constrained by verified item_id
-          await this.sqlClient`
-            DELETE FROM item_deleted_positions
-            WHERE item_id = ${itemId}
-              AND position != ALL(${data.del}::int[])
-          `;
-
-          // Bulk insert new positions (ON CONFLICT ignores existing)
-          // row-security-ignore: INSERT with verified item_id
-          await this.sqlClient`
-            INSERT INTO item_deleted_positions (item_id, position)
-            SELECT ${itemId}, unnest(${data.del}::int[])
-            ON CONFLICT (item_id, position) DO NOTHING
-          `;
+            await this.syncSchedulePositions(
+              schedule.id,
+              schedule.res || [],
+              schedule.del || [],
+            );
+          }
         }
       }
 
@@ -561,31 +522,17 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Add a deleted position to an item
+   * Mark schedule position as resolved
    */
-  async addDeletedPosition(itemId: string, position: number) {
-    await this.addDeletedPositionQuery(itemId, position);
+  async markScheduleResolved(scheduleId: string, position: number) {
+    await this.addScheduleResolvedPosition(scheduleId, position);
   }
 
   /**
-   * Add a resolved position to an item
+   * Mark schedule position as deleted
    */
-  async addResolvedPosition(itemId: string, position: number) {
-    await this.addResolvedPositionQuery(itemId, position);
-  }
-
-  /**
-   * Mark item position as resolved
-   */
-  async markResolved(itemId: string, position: number) {
-    await this.addResolvedPosition(itemId, position);
-  }
-
-  /**
-   * Mark item position as deleted
-   */
-  async markDeleted(itemId: string, position: number) {
-    await this.addDeletedPosition(itemId, position);
+  async markScheduleDeleted(scheduleId: string, position: number) {
+    await this.addScheduleDeletedPosition(scheduleId, position);
   }
 
   /**
@@ -1019,41 +966,99 @@ export class ItemRepository extends BaseRepository<Item> {
     return result[0] || null;
   }
 
-  private async getDeletedPositions(itemId: string) {
-    // row-security-ignore: Private helper - item_id verified at route level
-    const result = await this.sqlClient`
-      SELECT position FROM item_deleted_positions
-      WHERE item_id = ${itemId}
-      ORDER BY position
-    `;
-    return result.map((r) => (r as { position: number }).position);
-  }
+  // =========================================================================
+  // Schedule-level position methods
+  // =========================================================================
 
-  private async getResolvedPositions(itemId: string) {
-    // row-security-ignore: Private helper - item_id verified at route level
-    const result = await this.sqlClient`
-      SELECT position FROM item_resolved_positions
-      WHERE item_id = ${itemId}
-      ORDER BY position
-    `;
-    return result.map((r) => (r as { position: number }).position);
-  }
-
-  private async addDeletedPositionQuery(itemId: string, position: number) {
-    // row-security-ignore: INSERT with verified item_id
+  /**
+   * Add a resolved position to a schedule
+   */
+  async addScheduleResolvedPosition(scheduleId: string, position: number) {
     await this.sqlClient`
-      INSERT INTO item_deleted_positions (item_id, position)
-      VALUES (${itemId}, ${position})
+      INSERT INTO schedule_resolved_positions (schedule_id, position)
+      VALUES (${scheduleId}, ${position})
       ON CONFLICT DO NOTHING
     `;
   }
 
-  private async addResolvedPositionQuery(itemId: string, position: number) {
+  /**
+   * Add a deleted position to a schedule
+   */
+  async addScheduleDeletedPosition(scheduleId: string, position: number) {
     await this.sqlClient`
-      INSERT INTO item_resolved_positions (item_id, position)
-      VALUES (${itemId}, ${position})
+      INSERT INTO schedule_deleted_positions (schedule_id, position)
+      VALUES (${scheduleId}, ${position})
       ON CONFLICT DO NOTHING
     `;
+  }
+
+  /**
+   * Remove a resolved position from a schedule (for undo)
+   */
+  async removeScheduleResolvedPosition(scheduleId: string, position: number) {
+    await this.sqlClient`
+      DELETE FROM schedule_resolved_positions
+      WHERE schedule_id = ${scheduleId} AND position = ${position}
+    `;
+  }
+
+  /**
+   * Remove a deleted position from a schedule (for undo)
+   */
+  async removeScheduleDeletedPosition(scheduleId: string, position: number) {
+    await this.sqlClient`
+      DELETE FROM schedule_deleted_positions
+      WHERE schedule_id = ${scheduleId} AND position = ${position}
+    `;
+  }
+
+  /**
+   * Sync schedule positions (bulk update for Fresh Start vs Preserve Sequence)
+   */
+  async syncSchedulePositions(
+    scheduleId: string,
+    resolved: number[],
+    deleted: number[],
+  ) {
+    // Sync resolved positions
+    if (resolved.length === 0) {
+      await this.sqlClient`
+        DELETE FROM schedule_resolved_positions WHERE schedule_id = ${scheduleId}
+      `;
+    } else {
+      // Delete positions NOT in the new array
+      await this.sqlClient`
+        DELETE FROM schedule_resolved_positions
+        WHERE schedule_id = ${scheduleId}
+          AND position != ALL(${resolved}::int[])
+      `;
+      // Bulk insert new positions
+      await this.sqlClient`
+        INSERT INTO schedule_resolved_positions (schedule_id, position)
+        SELECT ${scheduleId}, unnest(${resolved}::int[])
+        ON CONFLICT (schedule_id, position) DO NOTHING
+      `;
+    }
+
+    // Sync deleted positions
+    if (deleted.length === 0) {
+      await this.sqlClient`
+        DELETE FROM schedule_deleted_positions WHERE schedule_id = ${scheduleId}
+      `;
+    } else {
+      // Delete positions NOT in the new array
+      await this.sqlClient`
+        DELETE FROM schedule_deleted_positions
+        WHERE schedule_id = ${scheduleId}
+          AND position != ALL(${deleted}::int[])
+      `;
+      // Bulk insert new positions
+      await this.sqlClient`
+        INSERT INTO schedule_deleted_positions (schedule_id, position)
+        SELECT ${scheduleId}, unnest(${deleted}::int[])
+        ON CONFLICT (schedule_id, position) DO NOTHING
+      `;
+    }
   }
 
   private async findSchedulesByItemId(itemId: string) {
@@ -1068,10 +1073,10 @@ export class ItemRepository extends BaseRepository<Item> {
 
     if (schedules.length === 0) return schedules;
 
-    // Batch fetch all monthly dates and week days (3 queries total vs 1 + 2N)
+    // Batch fetch all schedule data (5 queries total vs 1 + 4N)
     const scheduleIds = schedules.map((s) => s.id);
 
-    const [allMonthlyDates, allWeekDays] = await Promise.all([
+    const [allMonthlyDates, allWeekDays, allResolvedPositions, allDeletedPositions] = await Promise.all([
       this.sqlClient<Array<{ schedule_id: string; day_of_month: number }>>`
         SELECT schedule_id, day_of_month FROM schedule_monthly_dates
         WHERE schedule_id = ANY(${scheduleIds}::uuid[])
@@ -1081,6 +1086,16 @@ export class ItemRepository extends BaseRepository<Item> {
         SELECT schedule_id, day_of_week FROM schedule_weekdays
         WHERE schedule_id = ANY(${scheduleIds}::uuid[])
         ORDER BY day_of_week
+      `,
+      this.sqlClient<Array<{ schedule_id: string; position: number }>>`
+        SELECT schedule_id, position FROM schedule_resolved_positions
+        WHERE schedule_id = ANY(${scheduleIds}::uuid[])
+        ORDER BY position
+      `,
+      this.sqlClient<Array<{ schedule_id: string; position: number }>>`
+        SELECT schedule_id, position FROM schedule_deleted_positions
+        WHERE schedule_id = ANY(${scheduleIds}::uuid[])
+        ORDER BY position
       `,
     ]);
 
@@ -1099,10 +1114,26 @@ export class ItemRepository extends BaseRepository<Item> {
       weekDaysBySchedule.set(wd.schedule_id, existing);
     }
 
-    // Attach dates to schedules
+    const resolvedBySchedule = new Map<string, number[]>();
+    for (const rp of allResolvedPositions) {
+      const existing = resolvedBySchedule.get(rp.schedule_id) || [];
+      existing.push(rp.position);
+      resolvedBySchedule.set(rp.schedule_id, existing);
+    }
+
+    const deletedBySchedule = new Map<string, number[]>();
+    for (const dp of allDeletedPositions) {
+      const existing = deletedBySchedule.get(dp.schedule_id) || [];
+      existing.push(dp.position);
+      deletedBySchedule.set(dp.schedule_id, existing);
+    }
+
+    // Attach all data to schedules
     for (const schedule of schedules) {
       schedule.monthly_dates = monthlyDatesBySchedule.get(schedule.id) || [];
       schedule.week_days = weekDaysBySchedule.get(schedule.id) || [];
+      schedule.res = resolvedBySchedule.get(schedule.id) || [];
+      schedule.del = deletedBySchedule.get(schedule.id) || [];
     }
 
     return schedules;
@@ -1164,17 +1195,21 @@ export class ItemRepository extends BaseRepository<Item> {
         WHERE s.item_id = ANY(${itemIds}::uuid[])
         ORDER BY sw.day_of_week`,
 
-      // Deleted positions for all items
+      // Schedule-level resolved positions
       this.sqlClient<
-        Array<{ item_id: string; position: number }>
-      >`SELECT item_id, position FROM item_deleted_positions
-        WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY position`,
+        Array<{ schedule_id: string; position: number }>
+      >`SELECT schedule_id, position FROM schedule_resolved_positions
+        WHERE schedule_id = ANY(
+          SELECT id FROM schedules WHERE item_id = ANY(${itemIds}::uuid[])
+        ) ORDER BY position`,
 
-      // Resolved positions for all items
+      // Schedule-level deleted positions
       this.sqlClient<
-        Array<{ item_id: string; position: number }>
-      >`SELECT item_id, position FROM item_resolved_positions
-        WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY position`,
+        Array<{ schedule_id: string; position: number }>
+      >`SELECT schedule_id, position FROM schedule_deleted_positions
+        WHERE schedule_id = ANY(
+          SELECT id FROM schedules WHERE item_id = ANY(${itemIds}::uuid[])
+        ) ORDER BY position`,
 
       // Transaction hashes for all items
       this.sqlClient<
@@ -1209,33 +1244,36 @@ export class ItemRepository extends BaseRepository<Item> {
       weekDaysBySchedule.set(wd.schedule_id, existing);
     }
 
-    // Attach monthly_dates and week_days to schedules
-    const schedulesWithDates = allSchedules.map((schedule) => ({
+    // Build lookup maps for schedule-level positions
+    const resolvedBySchedule = new Map<string, number[]>();
+    for (const rp of allResolvedPositions) {
+      const existing = resolvedBySchedule.get(rp.schedule_id) || [];
+      existing.push(rp.position);
+      resolvedBySchedule.set(rp.schedule_id, existing);
+    }
+
+    const deletedBySchedule = new Map<string, number[]>();
+    for (const dp of allDeletedPositions) {
+      const existing = deletedBySchedule.get(dp.schedule_id) || [];
+      existing.push(dp.position);
+      deletedBySchedule.set(dp.schedule_id, existing);
+    }
+
+    // Attach monthly_dates, week_days, and positions to schedules
+    const schedulesWithData = allSchedules.map((schedule) => ({
       ...schedule,
       monthly_dates: monthlyDatesBySchedule.get(schedule.id) || [],
       week_days: weekDaysBySchedule.get(schedule.id) || [],
+      res: resolvedBySchedule.get(schedule.id) || [],
+      del: deletedBySchedule.get(schedule.id) || [],
     }));
 
     const schedulesByItem = new Map<string, DbSchedule[]>();
-    for (const schedule of schedulesWithDates) {
+    for (const schedule of schedulesWithData) {
       const itemId = schedule.item_id;
       const existing = schedulesByItem.get(itemId) || [];
       existing.push(schedule as DbSchedule);
       schedulesByItem.set(itemId, existing);
-    }
-
-    const deletedByItem = new Map<string, number[]>();
-    for (const dp of allDeletedPositions) {
-      const existing = deletedByItem.get(dp.item_id) || [];
-      existing.push(dp.position);
-      deletedByItem.set(dp.item_id, existing);
-    }
-
-    const resolvedByItem = new Map<string, number[]>();
-    for (const rp of allResolvedPositions) {
-      const existing = resolvedByItem.get(rp.item_id) || [];
-      existing.push(rp.position);
-      resolvedByItem.set(rp.item_id, existing);
     }
 
     const hashesByItem = new Map<string, DbTransactionHash[]>();
@@ -1270,9 +1308,7 @@ export class ItemRepository extends BaseRepository<Item> {
       sort_order: item.sort_order,
       created_at: item.created_at,
       updated_at: item.updated_at,
-      schedules: schedulesByItem.get(item.id) || [],
-      deleted_positions: deletedByItem.get(item.id) || [],
-      resolved_positions: resolvedByItem.get(item.id) || [],
+      schedules: schedulesByItem.get(item.id) || [], // Schedules include res and del arrays
       transaction_hashes: hashesByItem.get(item.id) || [],
       category: item.category_id ? categoriesById.get(item.category_id) || null : null,
       account: item.account_id ? accountsById.get(item.account_id) || null : null,
@@ -1288,15 +1324,11 @@ export class ItemRepository extends BaseRepository<Item> {
 
     const [
       schedules,
-      deletedPositions,
-      resolvedPositions,
       transactionHashes,
       category,
       account,
     ] = await Promise.all([
-      this.findSchedulesByItemId(itemId),
-      this.getDeletedPositions(itemId),
-      this.getResolvedPositions(itemId),
+      this.findSchedulesByItemId(itemId), // Schedules now include res and del arrays
       this.findTransactionHashesByItemId(itemId),
       item.category_id
         ? this.sqlClient<
@@ -1328,9 +1360,7 @@ export class ItemRepository extends BaseRepository<Item> {
       sort_order: item.sort_order,
       created_at: item.created_at,
       updated_at: item.updated_at,
-      schedules: schedules as unknown as DbSchedule[],
-      deleted_positions: deletedPositions,
-      resolved_positions: resolvedPositions,
+      schedules: schedules as unknown as DbSchedule[], // Schedules include res and del arrays
       transaction_hashes: transactionHashes as unknown as DbTransactionHash[],
       category: category as unknown as DbCategory | null,
       account: account as unknown as DbAccount | null,
@@ -1355,7 +1385,7 @@ export class ItemRepository extends BaseRepository<Item> {
       );
     }
 
-    // Transform schedules
+    // Transform schedules (now includes schedule-level positions)
     const schedules = item.schedules.map((schedule) => ({
       id: schedule.id,
       amt: schedule.amount,
@@ -1374,6 +1404,9 @@ export class ItemRepository extends BaseRepository<Item> {
         ? this.normalizeDateToNoonUTC(schedule.end_date)
         : undefined,
       dys: schedule.week_days || [],
+      // Schedule-level positions (from schedule_resolved_positions and schedule_deleted_positions tables)
+      res: schedule.res || [],
+      del: schedule.del || [],
     }));
 
     // Transform transaction hashes to frontend format
@@ -1422,8 +1455,7 @@ export class ItemRepository extends BaseRepository<Item> {
       sort: Number(item.sort_order),
       bnk: item.bank_description,
       trk: item.track_actuals,
-      del: item.deleted_positions || [],
-      res: item.resolved_positions || [],
+      // NOTE: del and res are now on each schedule in sch[], not on item
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,
       upd: item.updated_at.toISOString(),
@@ -1505,6 +1537,7 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Bulk create items for restore operations
    * Does not emit SSE events - caller handles event publishing
+   * Note: Positions (res/del) are stored per-schedule in the schedules JSON
    */
   async bulkCreate(
     budgetId: string,
@@ -1512,10 +1545,9 @@ export class ItemRepository extends BaseRepository<Item> {
       accountId: string | null;
       categoryId: string | null;
       name: string;
-      schedules: string; // JSON string
+      schedules: string; // JSON string with schedule-level res/del arrays
       trackingMode: boolean;
       sortOrder: number;
-      resolvedPositions: number[];
     }>,
   ): Promise<void> {
     if (items.length === 0) return;
@@ -1526,13 +1558,12 @@ export class ItemRepository extends BaseRepository<Item> {
     const schedules = items.map((i) => i.schedules);
     const trackingModes = items.map((i) => i.trackingMode);
     const sortOrders = items.map((i) => i.sortOrder);
-    const resolvedPositions = items.map((i) => i.resolvedPositions);
 
     // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
     await this.sqlClient`
       INSERT INTO items (
         budget_id, account_id, category_id, name, schedules,
-        tracking_mode, sort_order, resolved_positions
+        tracking_mode, sort_order
       )
       SELECT
         ${budgetId}::uuid,
@@ -1541,8 +1572,7 @@ export class ItemRepository extends BaseRepository<Item> {
         unnest(${names}::text[]),
         unnest(${schedules}::jsonb[]),
         unnest(${trackingModes}::boolean[]),
-        unnest(${sortOrders}::int[]),
-        unnest(${resolvedPositions}::int[][])
+        unnest(${sortOrders}::int[])
     `;
   }
 

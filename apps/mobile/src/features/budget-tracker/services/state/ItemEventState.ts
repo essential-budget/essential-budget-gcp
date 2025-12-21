@@ -133,8 +133,21 @@ export class ItemEventState {
     // Subscribe to changes
     this.subscriptions.push(
       this.deps.changes$.subscribe({
-        next: async () => {
-          if (this.deps.isLoadingBudget()) return;
+        next: async (changes) => {
+          console.log('[ItemEventState] changes$ emitted:', changes?.length ?? 0, 'changes');
+          if (changes?.length) {
+            console.log('[ItemEventState] changes$ data:', JSON.stringify(changes.slice(0, 5).map(c => ({
+              schId: c.schId,
+              itemId: c.itemId,
+              pos: c.pos,
+              payOn: c.payOn,
+              sort: c.sort,
+            })), null, 2));
+          }
+          if (this.deps.isLoadingBudget()) {
+            console.log('[ItemEventState] Skipping recalculate - budget is loading');
+            return;
+          }
           await this.recalculateItemEvents(this.deps.getHeaderType());
         },
         error: (error) => {
@@ -307,6 +320,8 @@ export class ItemEventState {
             return;
           }
 
+          console.log('[ItemEventState] Calling calculateItemEvents with', (changes ?? []).length, 'changes');
+
           const events = calculateItemEvents({
             items,
             accounts,
@@ -317,6 +332,8 @@ export class ItemEventState {
             },
             forecastYears,
           });
+
+          console.log('[ItemEventState] calculateItemEvents returned', events.length, 'events');
 
           // Final check: Only emit events if budget hasn't changed
           if (this.deps.getBudgetId() !== selectedBudgetId) {

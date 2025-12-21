@@ -163,7 +163,7 @@ export class ApiClient {
       this.recordRequestSuccess();
 
       const data = await response.json();
-      return this.stateManager.convertDatesToObjects(data);
+      return data;
     } catch (error) {
       // If it's already a SanitizedApiError, re-throw it
       if (error instanceof SanitizedApiError) {

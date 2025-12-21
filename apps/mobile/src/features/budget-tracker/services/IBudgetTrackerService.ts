@@ -112,6 +112,8 @@ export interface IBudgetTrackerService {
   deleteItem(itemId: string): Promise<void>;
   reorderItems(itemId: string, newPosition: number): Promise<void>;
   getChangesCountForItem(itemId: string): number;
+  getChangesForSchedule(scheduleId: string): ItemEventChange[];
+  deleteChangesForSchedule(scheduleId: string): Promise<void>;
 
   // Schedule Operations
   addScheduleToItem(itemId: string, schedule: Schedule): Promise<void>;

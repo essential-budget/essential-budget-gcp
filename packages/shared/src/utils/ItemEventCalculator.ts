@@ -111,8 +111,16 @@ export const calculateItemEvents = ({
   settings,
   forecastYears = 5,
 }: CalculateItemEventsParams): GridItemEvent[] => {
-  // console.log('>>> changes')
-  // console.log(JSON.stringify(changes, null, 2))
+  console.log('[CALC] calculateItemEvents called with', changes?.length || 0, 'changes');
+  if (changes?.length) {
+    console.log('[CALC] Changes:', JSON.stringify(changes.map(c => ({
+      schId: c.schId,
+      itemId: c.itemId,
+      pos: c.pos,
+      payOn: c.payOn,
+      sort: c.sort,
+    })), null, 2));
+  }
 
   if (!items?.length) {
     return [];
@@ -133,20 +141,29 @@ export const calculateItemEvents = ({
       endOfForecast,
     );
 
-    // Create final item events with position numbers
-    let pos = 1;
+    // Track position per-schedule (schedule ID -> current position)
+    const schedulePositions = new Map<string, number>();
+
+    // Create final item events with schedule-local position numbers
     for (const info of itemEventInfos) {
-      const deleted = item.del?.includes(pos);
-      const resolved = item.res?.includes(pos);
+      const scheduleId = info.schedule.id;
+
+      // Get and increment the schedule-local position
+      const pos = (schedulePositions.get(scheduleId) || 0) + 1;
+      schedulePositions.set(scheduleId, pos);
+
+      // Check if this event is deleted or resolved (using schedule-level positions)
+      const deleted = info.schedule.del?.includes(pos);
+      const resolved = info.schedule.res?.includes(pos);
 
       if (!deleted && !resolved) {
+        // Find change by schedule ID and position (not item ID)
         const change = changes.find(
-          (c) => c.itemId === item.id && c.pos === pos,
+          (c) => c.schId === scheduleId && c.pos === pos,
         );
-        // if (change) {
-        //   console.log('>>> change')
-        //   console.log(JSON.stringify(change, null, 2))
-        // }
+        if (change) {
+          console.log('[CALC] Found change for schId:', scheduleId, 'pos:', pos, '-> payOn:', change.payOn, 'sort:', change.sort);
+        }
         const event = createEvent(
           item,
           info.schedule,
@@ -159,7 +176,6 @@ export const calculateItemEvents = ({
         event.change = change;
         itemEvents.push(event);
       }
-      pos++;
     }
   });
 
@@ -338,8 +354,9 @@ function createEvent(
 
   const event: ItemEvent = {
     header: false,
-    id: `${item.id}-${position}`,
+    id: `${item.id}-${schedule.id}-${position}`,
     index: 0,
+    schId: schedule.id,
     pos: position,
     nm: item.nm,
     displayName: `${item.nm} (${position})`,
@@ -393,11 +410,13 @@ function createEvent(
     }
     if (change.sts) event.sts = change.sts;
     if (change.payOn) {
-      event.payOn = change.payOn;
+      // Ensure payOn is a Date object (API returns string)
+      event.payOn = DateUtils.toDateAtNoon(change.payOn);
       event.adj = DateUtils.getDaysDifference(event.payOn, event.dueOn);
     }
     if (change.pdOn) {
-      event.pdOn = change.pdOn;
+      // Ensure pdOn is a Date object (API returns string)
+      event.pdOn = typeof change.pdOn === 'string' ? new Date(change.pdOn) : change.pdOn;
     }
 
     // Handle account changes
@@ -693,6 +712,19 @@ function getHeaderInfo(
   incomeDates?: Set<string>,
 ): HeaderInfo | null {
   const date = event.payOn;
+
+  // Defensive check for invalid dates
+  if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
+    console.error('[getHeaderInfo] Invalid payOn date for event:', {
+      eventId: event.id,
+      itemId: event.item?.id,
+      pos: event.pos,
+      payOn: event.payOn,
+      change: event.change ? { payOn: event.change.payOn, sort: event.change.sort } : null,
+    });
+    return null;
+  }
+
   const nm = DateUtils.getGroupHeaderTitle(date, headerType);
 
   switch (headerType) {

@@ -33,7 +33,9 @@ describe('Transaction Matching & History Undo', () => {
   let testAccountId: string;
   let testCategoryId: string;
   let trackingItemId: string;
+  let trackingScheduleId: string;
   let nonTrackingItemId: string;
+  let nonTrackingScheduleId: string;
 
   beforeAll(async () => {
     console.log('\n🚀 Setting up Transaction Matching & History Undo Tests\n');
@@ -41,8 +43,8 @@ describe('Transaction Matching & History Undo', () => {
     // Create test user
     testUserId = randomUUID();
     await sql`
-      INSERT INTO users (id, firebase_uid, email, display_name)
-      VALUES (${testUserId}, ${`firebase_${testUserId}`}, 'tx-test@example.com', 'TX Test User')
+      INSERT INTO users (id, firebase_uid, email)
+      VALUES (${testUserId}, ${`firebase_${testUserId}`}, 'tx-test@example.com')
     `;
 
     // Create test budget
@@ -84,9 +86,10 @@ describe('Transaction Matching & History Undo', () => {
     `;
 
     // Create schedules for tracking item
+    trackingScheduleId = randomUUID();
     await sql`
       INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
-      VALUES (${randomUUID()}, ${trackingItemId}, 10000, true, true, 1)
+      VALUES (${trackingScheduleId}, ${trackingItemId}, 10000, true, true, 1)
     `;
 
     // Create non-tracking item
@@ -100,21 +103,23 @@ describe('Transaction Matching & History Undo', () => {
     `;
 
     // Create schedules for non-tracking item
+    nonTrackingScheduleId = randomUUID();
     await sql`
       INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
-      VALUES (${randomUUID()}, ${nonTrackingItemId}, 1999, true, false, 1)
+      VALUES (${nonTrackingScheduleId}, ${nonTrackingItemId}, 1999, true, false, 1)
     `;
 
     // Create item_event_changes (simulating generated events)
+    // schedule_id is required for schedule-independent positions
     const today = new Date();
     const tomorrow = DateUtils.toDateAtNoon(new Date(today.getTime() + 86400000));
 
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, position, amount, name, pay_on_date)
+      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
       VALUES
-        (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, 1, 10000, 'Grocery Shopping', ${tomorrow}),
-        (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, 2, 10000, 'Grocery Shopping', ${DateUtils.toDateAtNoon(new Date(today.getTime() + 7 * 86400000))}),
-        (${randomUUID()}, ${testBudgetId}, ${nonTrackingItemId}, 1, 1999, 'Netflix Subscription', ${tomorrow})
+        (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, ${trackingScheduleId}, 1, 10000, 'Grocery Shopping', ${tomorrow}),
+        (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, ${trackingScheduleId}, 2, 10000, 'Grocery Shopping', ${DateUtils.toDateAtNoon(new Date(today.getTime() + 7 * 86400000))}),
+        (${randomUUID()}, ${testBudgetId}, ${nonTrackingItemId}, ${nonTrackingScheduleId}, 1, 1999, 'Netflix Subscription', ${tomorrow})
     `;
 
     console.log('✅ Test data created');
@@ -314,6 +319,7 @@ describe('Transaction Matching & History Undo', () => {
     beforeAll(async () => {
       // Create a fresh item and resolve it for undo testing
       const undoItemId = randomUUID();
+      const undoScheduleId = randomUUID();
       await sql`
         INSERT INTO items (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
         VALUES (
@@ -325,13 +331,14 @@ describe('Transaction Matching & History Undo', () => {
 
       await sql`
         INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
-        VALUES (${randomUUID()}, ${undoItemId}, 5000, true, true, 1)
+        VALUES (${undoScheduleId}, ${undoItemId}, 5000, true, true, 1)
       `;
 
       const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 3 * 86400000));
+      // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, position, amount, name, pay_on_date)
-        VALUES (${randomUUID()}, ${testBudgetId}, ${undoItemId}, 1, 5000, 'Undo Test Item', ${dueDate})
+        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        VALUES (${randomUUID()}, ${testBudgetId}, ${undoItemId}, ${undoScheduleId}, 1, 5000, 'Undo Test Item', ${dueDate})
       `;
 
       // Resolve it
@@ -373,8 +380,7 @@ describe('Transaction Matching & History Undo', () => {
       console.log('🧪 Scenario 3: Testing history undo (happy path)...');
 
       if (!historyIdForUndo) {
-        console.log('⚠️ Skipping - no history record found');
-        return;
+        throw new Error('Test setup failed: no history record created. Check that item_event_changes has schedule_id.');
       }
 
       // Get history record before undo
@@ -383,6 +389,11 @@ describe('Transaction Matching & History Undo', () => {
       `;
       expect(historyBefore.length).toBe(1);
       console.log(`>>> [HISTORY-UNDO] History before undo: status=${historyBefore[0].status}`);
+
+      // Verify schedule_id and schedule_hash are set (required for undo validation)
+      expect(historyBefore[0].schedule_id).toBeTruthy();
+      expect(historyBefore[0].schedule_hash).toBeTruthy();
+      console.log(`>>> [HISTORY-UNDO] schedule_id=${historyBefore[0].schedule_id}, schedule_hash=${historyBefore[0].schedule_hash?.substring(0, 16)}...`);
 
       // Perform undo
       const historyRepository = createHistoryRepository({});
@@ -475,26 +486,28 @@ describe('Transaction Matching & History Undo', () => {
 
   describe('Scenario 5: Undo Blocked - Item Modified', () => {
     let modifiedItemId: string;
+    let modifiedScheduleId: string;
     let historyIdForModifiedItem: string;
 
     beforeAll(async () => {
       // Create an item, resolve it, then modify the item's schedule
       modifiedItemId = randomUUID();
+      modifiedScheduleId = randomUUID();
       await sql`
         INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${modifiedItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'To Be Modified', true, 30)
       `;
 
-      const scheduleId = randomUUID();
       await sql`
         INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
-        VALUES (${scheduleId}, ${modifiedItemId}, 4000, true, true, 1)
+        VALUES (${modifiedScheduleId}, ${modifiedItemId}, 4000, true, true, 1)
       `;
 
       const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 6 * 86400000));
+      // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, position, amount, name, pay_on_date)
-        VALUES (${randomUUID()}, ${testBudgetId}, ${modifiedItemId}, 1, 4000, 'To Be Modified', ${dueDate})
+        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        VALUES (${randomUUID()}, ${testBudgetId}, ${modifiedItemId}, ${modifiedScheduleId}, 1, 4000, 'To Be Modified', ${dueDate})
       `;
 
       // Resolve
@@ -531,10 +544,10 @@ describe('Transaction Matching & History Undo', () => {
       historyIdForModifiedItem = historyResult[0]?.id;
 
       // Modify the item's schedule TIMING properties (not amount)
-      // The item_hash only includes timing properties like is_weekly, interval_every, etc.
+      // The schedule_hash only includes timing properties like is_weekly, interval_every, etc.
       // It intentionally excludes amounts to allow amount-only changes without blocking undo.
       await sql`
-        UPDATE schedules SET is_weekly = false, interval_every = 2 WHERE item_id = ${modifiedItemId}
+        UPDATE schedules SET is_weekly = false, interval_every = 2 WHERE id = ${modifiedScheduleId}
       `;
     });
 
@@ -564,7 +577,7 @@ describe('Transaction Matching & History Undo', () => {
       } catch (error) {
         // Expected behavior - undo throws when hash doesn't match
         console.log('>>> [HISTORY-UNDO] BLOCKED:', (error as Error).message);
-        expect((error as Error).message).toContain('schedule has been modified');
+        expect((error as Error).message).toContain('timing has been modified');
         console.log('✅ Undo correctly blocked for modified item (threw error)');
       }
 
@@ -589,6 +602,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // Create first item
       const firstItemId = randomUUID();
+      const firstScheduleId = randomUUID();
       await sql`
         INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${firstItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'First Item', true, 40)
@@ -596,15 +610,16 @@ describe('Transaction Matching & History Undo', () => {
 
       await sql`
         INSERT INTO schedules (id, item_id, amount, is_repeating)
-        VALUES (${randomUUID()}, ${firstItemId}, 6000, false)
+        VALUES (${firstScheduleId}, ${firstItemId}, 6000, false)
       `;
 
       const conflictHash = generateTransactionHash('2024-01-25', 'CONFLICT TX', -6000);
       const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 8 * 86400000));
 
+      // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, position, amount, name, pay_on_date)
-        VALUES (${randomUUID()}, ${testBudgetId}, ${firstItemId}, 1, 6000, 'First Item', ${dueDate})
+        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        VALUES (${randomUUID()}, ${testBudgetId}, ${firstItemId}, ${firstScheduleId}, 1, 6000, 'First Item', ${dueDate})
       `;
 
       // Resolve first item
@@ -647,6 +662,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // Create second item and re-match the SAME transaction hash
       const secondItemId = randomUUID();
+      const secondScheduleId = randomUUID();
       await sql`
         INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${secondItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Second Item', true, 41)
@@ -654,12 +670,13 @@ describe('Transaction Matching & History Undo', () => {
 
       await sql`
         INSERT INTO schedules (id, item_id, amount, is_repeating)
-        VALUES (${randomUUID()}, ${secondItemId}, 6000, false)
+        VALUES (${secondScheduleId}, ${secondItemId}, 6000, false)
       `;
 
+      // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, position, amount, name, pay_on_date)
-        VALUES (${randomUUID()}, ${testBudgetId}, ${secondItemId}, 1, 6000, 'Second Item', ${dueDate})
+        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        VALUES (${randomUUID()}, ${testBudgetId}, ${secondItemId}, ${secondScheduleId}, 1, 6000, 'Second Item', ${dueDate})
       `;
 
       // Clear the hash from transaction_hashes to simulate "freed up" state
@@ -730,6 +747,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // Create item
       const cleanItemId = randomUUID();
+      const cleanScheduleId = randomUUID();
       await sql`
         INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${cleanItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Clean Undo Item', true, 50)
@@ -737,15 +755,16 @@ describe('Transaction Matching & History Undo', () => {
 
       await sql`
         INSERT INTO schedules (id, item_id, amount, is_repeating)
-        VALUES (${randomUUID()}, ${cleanItemId}, 7000, false)
+        VALUES (${cleanScheduleId}, ${cleanItemId}, 7000, false)
       `;
 
       const cleanHash = generateTransactionHash('2024-01-27', 'CLEAN UNDO TX', -7000);
       const dueDate = DateUtils.toDateAtNoon(new Date(Date.now() + 10 * 86400000));
 
+      // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, position, amount, name, pay_on_date)
-        VALUES (${randomUUID()}, ${testBudgetId}, ${cleanItemId}, 1, 7000, 'Clean Undo Item', ${dueDate})
+        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        VALUES (${randomUUID()}, ${testBudgetId}, ${cleanItemId}, ${cleanScheduleId}, 1, 7000, 'Clean Undo Item', ${dueDate})
       `;
 
       // Resolve

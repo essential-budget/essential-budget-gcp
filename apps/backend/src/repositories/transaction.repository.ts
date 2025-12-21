@@ -44,6 +44,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
     budgetId: string,
     transactions: Array<{
       itemId: string;
+      scheduleId: string;
       position: number;
       amount: number;
       date: string;
@@ -54,6 +55,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
     if (transactions.length === 0) return;
 
     const itemIds = transactions.map((t) => t.itemId);
+    const scheduleIds = transactions.map((t) => t.scheduleId);
     const positions = transactions.map((t) => t.position);
     const amounts = transactions.map((t) => t.amount);
     const dates = transactions.map((t) => t.date);
@@ -62,11 +64,12 @@ export class TransactionRepository extends BaseRepository<unknown> {
 
     await this.sqlClient`
       INSERT INTO transactions (
-        budget_id, item_id, position, amount, date, description, source, hash
+        budget_id, item_id, schedule_id, position, amount, date, description, source, hash
       )
       SELECT
         ${budgetId},
         unnest(${itemIds}::uuid[]),
+        unnest(${scheduleIds}::uuid[]),
         unnest(${positions}::int[]),
         unnest(${amounts}::numeric[]),
         unnest(${dates}::date[]),

@@ -232,6 +232,7 @@ changesApp.put(
           id: changeId,
           budgetId,
           itemId: existingChange.itemId,
+          schId: existingChange.schId,
           pos: existingChange.pos,
           ...changeData,
         } as Parameters<typeof itemEventChangeRepository.upsert>[1],

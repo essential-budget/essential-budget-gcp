@@ -1,0 +1,88 @@
+import React from 'react';
+import { IonContent, IonText, IonButton } from '@ionic/react';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import { NumberUtils } from '@my-eb-app/shared';
+import type { ScheduleChangeAnalysis } from '@my-eb-app/shared';
+
+interface ScheduleDeleteConfirmDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  analysis: ScheduleChangeAnalysis;
+  scheduleIndex: number;
+}
+
+/**
+ * Dialog to warn users before deleting a schedule that has customizations.
+ * Shows the number of affected events and transactions that will be deleted.
+ */
+const ScheduleDeleteConfirmDialog: React.FC<ScheduleDeleteConfirmDialogProps> = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  analysis,
+  scheduleIndex,
+}) => {
+  const { currency } = useApp();
+
+  const formatCurrencyAmount = (amountInCents: number): string => {
+    return NumberUtils.formatCurrency(amountInCents, currency);
+  };
+
+  const eventCount = analysis.affectedChanges.length;
+  const hasTransactions = analysis.transactionCount > 0;
+
+  return (
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Delete Schedule"
+    >
+      <IonContent>
+        <div className="ion-padding">
+          <IonText>
+            <p style={{ marginBottom: '1rem' }}>
+              Are you sure you want to delete Schedule #{scheduleIndex + 1}?
+            </p>
+          </IonText>
+
+          <IonText color="danger">
+            <p>
+              <strong>This will permanently delete:</strong>
+            </p>
+            <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
+              <li>
+                {eventCount} event customization{eventCount !== 1 ? 's' : ''}
+              </li>
+              {hasTransactions && (
+                <li>
+                  {analysis.transactionCount} transaction{analysis.transactionCount !== 1 ? 's' : ''} totaling {formatCurrencyAmount(analysis.transactionTotal)}
+                </li>
+              )}
+            </ul>
+          </IonText>
+
+          <div className="modal-action-buttons" style={{ marginTop: '1.5rem' }}>
+            <IonButton
+              className="responsive-button"
+              fill="outline"
+              onClick={onClose}
+            >
+              Cancel
+            </IonButton>
+            <IonButton
+              className="responsive-button"
+              color="danger"
+              onClick={onConfirm}
+            >
+              Delete Schedule
+            </IonButton>
+          </div>
+        </div>
+      </IonContent>
+    </StandardModalLayout>
+  );
+};
+
+export default ScheduleDeleteConfirmDialog;

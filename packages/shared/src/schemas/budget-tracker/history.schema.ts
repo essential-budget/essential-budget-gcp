@@ -14,6 +14,7 @@ export const HistoryItemBaseSchema = z.object({
   // item
   bgtId: z.string().optional(),
   itmId: z.string(),
+  schId: z.string().optional(), // Schedule ID (optional for backward compatibility with existing records)
   pos: z.number(),
   due: z.date().or(z.string().transform(val => new Date(val))),
   // item's or change's data
@@ -31,7 +32,7 @@ export const HistoryItemBaseSchema = z.object({
   catTyp: z.string(),
   catNm: z.string(),
   // Entity hashes for undo validation (optional for backward compatibility)
-  itmHash: z.string().optional(), // Hash of item at resolution time
+  schHash: z.string().optional(), // Hash of schedule timing at resolution time (per-schedule, not item-wide)
   actHash: z.string().optional(), // Hash of account at resolution time
   catHash: z.string().optional(), // Hash of category at resolution time
   // Stored change record for undo restoration (optional)
@@ -77,7 +78,8 @@ export const HistoryQuerySchema = z.object({
 export const CreateHistoryEntrySchema = z.object({
   itemEvent: z.object({
     id: z.string(),
-    pos: z.number(),
+    schId: z.string(), // Schedule ID (required for schedule-level positions)
+    pos: z.number(),   // Schedule-local position
     dueOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
     amt: z.number().optional(),
     schedule: z.object({

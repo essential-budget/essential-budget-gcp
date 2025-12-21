@@ -19,8 +19,17 @@ import type { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 function sanitizeChangePayload(change: ItemEventChange): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     itemId: change.itemId,
+    schId: change.schId, // Required: schedule ID for schedule-level positions
     pos: typeof change.pos === 'number' ? change.pos : Number(change.pos),
   };
+
+  console.log('[sanitizeChangePayload] Input change:', {
+    itemId: change.itemId,
+    schId: change.schId,
+    pos: change.pos,
+    payOn: change.payOn,
+    sort: change.sort,
+  });
 
   if (change.nm !== undefined) payload.nm = change.nm;
   if (change.des !== undefined) payload.des = change.des;
@@ -123,22 +132,33 @@ export class ChangeApiService {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
+    // Changes are keyed by schId + pos (schedule-level positions)
     const existingIndex = currentChanges.findIndex(
-      (c) => c.itemId === change.itemId && c.pos === change.pos,
+      (c) => c.schId === change.schId && c.pos === change.pos,
     );
     const isUpdate = existingIndex >= 0;
 
+    console.log('[upsertChange] DEBUG:', {
+      schId: change.schId,
+      itemId: change.itemId,
+      pos: change.pos,
+      payOn: change.payOn,
+      sort: change.sort,
+      existingIndex,
+      isUpdate,
+    });
+
     return await this.enhancedMutationService.executeMutation(
       'change',
-      `budget:${this.stateManager.budgetId}:item:${change.itemId}:change:${change.pos}`,
+      `budget:${this.stateManager.budgetId}:sch:${change.schId}:change:${change.pos}`,
       {
         operation: isUpdate
           ? `update-change:${change.id}`
-          : `create-change:${change.itemId}:${change.pos}`,
+          : `create-change:${change.schId}:${change.pos}`,
 
         optimisticUpdate: () => {
           console.log(
-            `[OPTIMISTIC:${isUpdate ? 'update' : 'create'}-change] Updating change for item ${change.itemId} position ${change.pos}`,
+            `[OPTIMISTIC:${isUpdate ? 'update' : 'create'}-change] Updating change for schedule ${change.schId} position ${change.pos}`,
           );
           const updated = [...currentChanges];
           if (isUpdate) {
@@ -252,14 +272,22 @@ export class ChangeApiService {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
     if (changes.length === 0) return;
 
+    console.log('[bulkUpsertChanges] DEBUG:', changes.map(c => ({
+      schId: c.schId,
+      itemId: c.itemId,
+      pos: c.pos,
+      payOn: c.payOn,
+      sort: c.sort,
+    })));
+
     // Save current state for potential rollback
     const previousChanges = this.stateManager.currentChanges || [];
 
-    // Optimistic update
-    const changeMap = new Map(previousChanges.map((c) => [`${c.itemId}_${c.pos}`, c]));
+    // Optimistic update - key by schId + pos (schedule-level positions)
+    const changeMap = new Map(previousChanges.map((c) => [`${c.schId}_${c.pos}`, c]));
 
     changes.forEach((change) => {
-      changeMap.set(`${change.itemId}_${change.pos}`, change);
+      changeMap.set(`${change.schId}_${change.pos}`, change);
     });
 
     const updatedChanges = Array.from(changeMap.values());

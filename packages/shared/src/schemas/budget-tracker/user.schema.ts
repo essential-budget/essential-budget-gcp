@@ -7,7 +7,7 @@ import { z } from 'zod';
 /**
  * Username validation schema
  * - 3-30 characters
- * - Alphanumeric with underscores only
+ * - Alphanumeric with hyphens only
  * - Must start and end with alphanumeric
  */
 export const UsernameSchema = z
@@ -15,8 +15,8 @@ export const UsernameSchema = z
   .min(3, 'Username must be at least 3 characters')
   .max(30, 'Username must be at most 30 characters')
   .regex(
-    /^[a-zA-Z0-9]([a-zA-Z0-9_]{1,28}[a-zA-Z0-9])?$/,
-    'Username must be alphanumeric with underscores, and start/end with a letter or number',
+    /^[a-zA-Z0-9]([a-zA-Z0-9-]{1,28}[a-zA-Z0-9])?$/,
+    'Username must be alphanumeric with hyphens, and start/end with a letter or number',
   );
 
 /**

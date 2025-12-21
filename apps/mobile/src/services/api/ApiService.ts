@@ -191,8 +191,8 @@ export class ApiService {
     return this.itemService.deleteItem(id);
   }
 
-  async markItemResolved(itemId: string, position: number): Promise<void> {
-    return this.itemService.markItemResolved(itemId, position);
+  async markItemResolved(itemId: string, scheduleId: string, position: number): Promise<void> {
+    return this.itemService.markItemResolved(itemId, scheduleId, position);
   }
 
   async resolveItemEventAtomic(
@@ -202,8 +202,8 @@ export class ApiService {
     return this.itemService.resolveItemEventAtomic(itemEvent, status);
   }
 
-  async markItemDeleted(itemId: string, position: number): Promise<void> {
-    return this.itemService.markItemDeleted(itemId, position);
+  async markItemDeleted(itemId: string, scheduleId: string, position: number): Promise<void> {
+    return this.itemService.markItemDeleted(itemId, scheduleId, position);
   }
 
   async deleteItemEventAtomic(

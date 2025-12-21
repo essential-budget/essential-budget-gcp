@@ -17,6 +17,7 @@ let budgetId: string;
 let accountId: string;
 let categoryId: string;
 let itemId: string;
+let scheduleId: string; // Schedule ID for the first item
 let secondAccountId: string;
 let secondCategoryId: string;
 let secondItemId: string;
@@ -202,7 +203,10 @@ describe('Items & Bulk Operations Tests', () => {
       },
       expectedStatus: 201,
     });
-    itemId = (item1Response.data as { id: string }).id;
+    const item1Data = item1Response.data as { id: string; sch: Array<{ id: string }> };
+    itemId = item1Data.id;
+    scheduleId = item1Data.sch[0]?.id; // Capture the schedule ID
+    console.log(`  ✅ Captured schedule ID: ${scheduleId}`);
 
     const item2Response = await apiCall({
       method: 'POST',
@@ -416,13 +420,14 @@ describe('Items & Bulk Operations Tests', () => {
     it('should bulk update item events for drag-drop', async () => {
       console.log('📝 Testing: PUT /api/budgets/:budgetId/item-events/bulk-update');
 
-      // First create some changes
+      // First create some changes (schId is required for schedule-independent positions)
       const change1 = await apiCall({
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         token: testUser.token,
         body: {
           itemId: itemId,
+          schId: scheduleId,
           pos: 1,
           amt: 12000,
           actDt: new Date().toISOString(),
@@ -437,6 +442,7 @@ describe('Items & Bulk Operations Tests', () => {
         token: testUser.token,
         body: {
           itemId: itemId,
+          schId: scheduleId,
           pos: 2,
           amt: 13000,
           actDt: new Date().toISOString(),

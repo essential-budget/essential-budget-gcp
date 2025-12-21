@@ -3,16 +3,20 @@ import { IonContent, IonText, IonButton } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import CheckboxSelector from '@/core/components/CheckboxSelector';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { NumberUtils } from '@my-eb-app/shared';
 import type {
   Item,
   ItemEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
+import type { ScheduleChangeAnalysis } from '@my-eb-app/shared';
 
 interface ScheduleChangeDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onApply: (strategy: 'freshStart' | 'preserveSequence') => void;
   item: Item;
+  /** Optional pre-computed analysis for specific schedule changes */
+  scheduleAnalysis?: ScheduleChangeAnalysis;
 }
 
 interface AnalysisResult {
@@ -26,6 +30,9 @@ interface AnalysisResult {
   changedAttributes: {
     [key: string]: number;
   };
+  // New fields for schedule-specific analysis
+  transactionCount: number;
+  transactionTotal: number;
 }
 
 const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
@@ -33,23 +40,25 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
   onClose,
   onApply,
   item,
+  scheduleAnalysis,
 }) => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, currency } = useApp();
   const [preserveSequence, setPreserveSequence] = useState(false);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
 
   // Analyze current item state when dialog opens
   useEffect(() => {
     if (isOpen) {
-      const resolvedCount = item.res?.length || 0;
-      const deletedCount = item.del?.length || 0;
+      // Aggregate resolved/deleted positions from all schedules
+      const allResolvedPositions = item.sch?.flatMap(s => s.res || []) || [];
+      const allDeletedPositions = item.sch?.flatMap(s => s.del || []) || [];
+      const resolvedCount = allResolvedPositions.length;
+      const deletedCount = allDeletedPositions.length;
       const totalAffected = resolvedCount + deletedCount;
       const hasPaymentHistory = totalAffected > 0;
 
-      // Calculate next position (highest used position + 1)
-      const resolvedPositions = item.res || [];
-      const deletedPositions = item.del || [];
-      const allPositions = [...resolvedPositions, ...deletedPositions];
+      // Calculate next position (highest used position + 1 across all schedules)
+      const allPositions = [...allResolvedPositions, ...allDeletedPositions];
       const maxPosition =
         allPositions.length > 0 ? Math.max(...allPositions) : 0;
       const nextPosition = maxPosition + 1;
@@ -69,6 +78,9 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
           const changedAttributes: { [key: string]: number } = {};
 
           // Aggregate changed attributes
+          let transactionCount = 0;
+          let transactionTotal = 0;
+
           eventChanges.forEach((change: ItemEventChange) => {
             if (change.nm !== undefined)
               changedAttributes['name'] = (changedAttributes['name'] || 0) + 1;
@@ -90,6 +102,12 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
             if (change.act !== undefined)
               changedAttributes['account'] =
                 (changedAttributes['account'] || 0) + 1;
+
+            // Count transactions
+            if (change.txs && change.txs.length > 0) {
+              transactionCount += change.txs.length;
+              transactionTotal += change.txs.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+            }
           });
 
           setAnalysis({
@@ -101,6 +119,8 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
             hasEventChanges,
             eventChangesCount,
             changedAttributes,
+            transactionCount,
+            transactionTotal,
           });
 
           // Default checkbox to checked when dialog opens (if payment history exists)
@@ -112,13 +132,29 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
     }
   }, [isOpen, item, budgetTrackerService]);
 
+  // Use schedule-specific analysis if provided
+  const effectiveTransactionCount = scheduleAnalysis?.transactionCount ?? analysis?.transactionCount ?? 0;
+  const effectiveTransactionTotal = scheduleAnalysis?.transactionTotal ?? analysis?.transactionTotal ?? 0;
+  const effectiveEventChangesCount = scheduleAnalysis?.affectedChanges?.length ?? analysis?.eventChangesCount ?? 0;
+  const hasCustomizations = effectiveEventChangesCount > 0 || effectiveTransactionCount > 0;
+
   const handleApply = () => {
     onApply(preserveSequence ? 'preserveSequence' : 'freshStart');
   };
 
-  // Generate simple warning message
+  // Format currency amount
+  const formatCurrencyAmount = (amountInCents: number): string => {
+    return NumberUtils.formatCurrency(amountInCents, currency);
+  };
+
+  // Generate warning message based on what will be cleared
   const getWarningMessage = () => {
     if (!analysis) return '';
+
+    if (scheduleAnalysis?.requiresClearing && hasCustomizations) {
+      return 'This schedule change will clear your customizations';
+    }
+
     return 'Please confirm your schedule updates';
   };
 
@@ -129,13 +165,13 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
       !analysis.hasEventChanges ||
       Object.keys(analysis.changedAttributes).length === 0
     ) {
-      return `${analysis?.eventChangesCount || 0} custom event change${(analysis?.eventChangesCount || 0) > 1 ? 's' : ''}`;
+      return `${effectiveEventChangesCount} event customization${effectiveEventChangesCount !== 1 ? 's' : ''}`;
     }
 
     const attributeList = Object.entries(analysis.changedAttributes)
       .map(
         ([attribute, count]) =>
-          `${count} ${attribute} change${count > 1 ? 's' : ''}`,
+          `${count} ${attribute} change${count !== 1 ? 's' : ''}`,
       )
       .join(', ');
 
@@ -145,6 +181,23 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
   // Generate dynamic summary based on checkbox state
   const getSummary = () => {
     if (!analysis) return null;
+
+    // Show customizations that will be cleared
+    const customizationsSection = hasCustomizations && (
+      <div className="ion-margin-top">
+        <IonText color="danger">
+          <strong>Customizations to be cleared:</strong>
+        </IonText>
+        <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
+          <li>{formatChangedAttributes()}</li>
+          {effectiveTransactionCount > 0 && (
+            <li>
+              {effectiveTransactionCount} transaction{effectiveTransactionCount !== 1 ? 's' : ''} totaling {formatCurrencyAmount(effectiveTransactionTotal)}
+            </li>
+          )}
+        </ul>
+      </div>
+    );
 
     if (preserveSequence) {
       return (
@@ -164,16 +217,7 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
               <li>Payment sequence</li>
             </ul>
           </div>
-          {analysis.hasEventChanges && (
-            <div className="ion-margin-top">
-              <IonText color="danger">
-                <strong>Removes:</strong>
-              </IonText>
-              <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
-                <li>{formatChangedAttributes()}</li>
-              </ul>
-            </div>
-          )}
+          {customizationsSection}
         </div>
       );
     } else {
@@ -199,9 +243,9 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
             </IonText>
             <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
               <li>Payment numbering (resets to #1)</li>
-              {analysis.hasEventChanges && <li>{formatChangedAttributes()}</li>}
             </ul>
           </div>
+          {customizationsSection}
           {analysis.hasPaymentHistory && (
             <div className="ion-margin-top">
               <IonText color="medium">

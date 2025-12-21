@@ -124,17 +124,12 @@ async resolveItemEventAtomic(itemEvent: ItemEvent): Promise<{ success: boolean; 
       operation: `resolve-item-event-atomic:${itemEvent.item.id}:${itemEvent.pos}`,
 
       optimisticUpdate: () => {
-        // Update item (add position to resolved array)
-        const updatedItems = currentItems.map(i => {
-          if (i.id === itemEvent.item.id) {
-            const res = i.res || [];
-            if (!res.includes(itemEvent.pos)) {
-              return { ...i, res: [...res, itemEvent.pos] };
-            }
-          }
-          return i;
-        });
-        this.itemsSubject.next(updatedItems);
+        // Update item's schedule (add position to schedule's resolved array)
+        // Positions are stored per-schedule, not per-item
+        const updatedItems = this.updateSchedulePositions(
+          currentItems, itemEvent.item.id, itemEvent.schId, itemEvent.pos, 'res'
+        );
+        this.stateManager.setItems(updatedItems);
 
         // Update account balance
         const updatedAccounts = currentAccounts.map(a => {

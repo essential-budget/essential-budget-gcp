@@ -284,6 +284,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       selectedRow={selectedBudget}
       gridId="budgets"
       groupHeaderRenderer={BudgetGroupHeaderRenderer}
+      allowCrossHeaderDrag={false}
     />
   );
 };

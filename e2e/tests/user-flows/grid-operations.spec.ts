@@ -98,13 +98,21 @@ test.describe('Items - Rename', () => {
       .filter({ hasText: tempItemName })
       .first();
 
-    // Click row with animation wait
-    await clickGridRow(tempRow);
-
     // Wait for Edit button to become enabled (reliable signal that selection registered)
     // Note: Don't rely on ag-row-selected CSS class - it's unreliable in Playwright
     const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
-    await expect(editButton).toBeEnabled({ timeout: 5000 });
+
+    // Click row with retry - AG Grid selection can be flaky in test automation
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await clickGridRow(tempRow);
+      try {
+        await expect(editButton).toBeEnabled({ timeout: 2000 });
+        break; // Selection registered successfully
+      } catch {
+        if (attempt === 2) throw new Error('Failed to select row after 3 attempts');
+        // Retry click on next iteration
+      }
+    }
 
     // Use edit button
     await editButton.click();

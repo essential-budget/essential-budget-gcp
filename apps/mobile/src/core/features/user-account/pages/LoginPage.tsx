@@ -101,21 +101,27 @@ const LoginPage: React.FC = () => {
     checkGeoBlockingError();
   }, []);
 
-  // Fetch user's geolocation on mount
+  // Only fetch geolocation for new users (no existing attestation)
+  // Returning users with an attestationId have already been through the signup flow
   useEffect(() => {
-    const fetchGeolocation = async () => {
+    const checkGeolocationIfNeeded = async () => {
       try {
+        // Check for existing attestation first
+        const storedAttestationId = await StorageUtils.get('attestationId');
+        if (storedAttestationId) {
+          // Returning user - skip geolocation call
+          setAttestationId(storedAttestationId);
+          setUserCountry('US'); // Assume US for returning users (they already attested)
+          setGeolocationLoading(false);
+          return;
+        }
+
+        // New user - fetch geolocation to determine if we need to show the warning
         const response = await fetchWithAuth(buildApiUrl('/api/geolocation'), {
           skipAuth: true, // Public endpoint
         });
         const data = await response.json();
         setUserCountry(data.country);
-
-        // Check Capacitor Preferences for existing attestation ID
-        const storedAttestationId = await StorageUtils.get('attestationId');
-        if (storedAttestationId) {
-          setAttestationId(storedAttestationId);
-        }
       } catch (error) {
         console.error('Failed to fetch geolocation:', error);
         // Default to US if geolocation fails (fail-open approach)
@@ -125,7 +131,7 @@ const LoginPage: React.FC = () => {
       }
     };
 
-    fetchGeolocation();
+    checkGeolocationIfNeeded();
   }, []);
 
   const getErrorMessage = (error: AuthError): string => {

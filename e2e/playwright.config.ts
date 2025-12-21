@@ -20,10 +20,13 @@ const FRONTEND_PROTOCOL = isCI ? 'http' : 'https';
 // Project root directory (one level up from e2e/)
 const PROJECT_ROOT = resolve(__dirname, '..');
 
+// Get current username for database connection
+const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
+
 // Environment variables for backend instances
 // NOTE: Use 'test-project' to match backend firebase-admin.ts emulator config
 const BACKEND_ENV = {
-  DATABASE_URL: 'postgresql://localhost:5432/my_eb_app_e2e',
+  DATABASE_URL: `postgresql://${currentUser}@localhost:5432/my_eb_app_e2e`,
   FIREBASE_AUTH_EMULATOR_HOST: 'localhost:9099',
   USE_FIREBASE_EMULATOR: 'true',
   FIREBASE_PROJECT_ID: 'test-project',
@@ -31,6 +34,7 @@ const BACKEND_ENV = {
   REDIS_URL: 'redis://localhost:6379',
   NODE_ENV: 'test',
   FRONTEND_URL: 'http://localhost:5173',
+  ALLOWED_ORIGINS: 'http://localhost:4000,https://localhost:4000,http://localhost:5173,https://localhost:5173',
 };
 
 export default defineConfig({

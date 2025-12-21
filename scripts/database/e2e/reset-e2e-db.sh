@@ -97,6 +97,69 @@ create_database() {
     log_success "Database created"
 }
 
+# Set up database roles (same as local migrate script)
+setup_roles() {
+    log_info "Setting up database roles..."
+    "$PSQL" -h "$DATABASE_HOST" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 -q <<SQL
+-- Create db_owner if not exists
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'db_owner') THEN
+    CREATE ROLE db_owner NOLOGIN;
+  END IF;
+END \$\$;
+
+-- Create db_app if not exists
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'db_app') THEN
+    CREATE ROLE db_app NOLOGIN;
+  END IF;
+END \$\$;
+
+-- Ensure current user is member of db_owner
+GRANT db_owner TO "$DATABASE_USER";
+
+-- Grant db_app to current user so they inherit its permissions
+GRANT db_app TO "$DATABASE_USER";
+SQL
+    log_success "Database roles configured"
+}
+
+# Grant all permissions to current user and db_owner for E2E testing
+grant_permissions() {
+    log_info "Granting permissions to current user and db_owner..."
+    "$PSQL" -h "$DATABASE_HOST" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 -q <<SQL
+-- Grant all permissions on all tables to current user for E2E testing
+-- This includes regular tables AND materialized views
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "$DATABASE_USER";
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO "$DATABASE_USER";
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO "$DATABASE_USER";
+
+-- CRITICAL: Grant permissions to db_owner as well
+-- Views owned by db_owner (like v_users) need to access underlying tables
+-- Without this, queries through views fail with "permission denied"
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO db_owner;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO db_owner;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO db_owner;
+
+-- Also grant default privileges for any new objects
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "$DATABASE_USER";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "$DATABASE_USER";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO "$DATABASE_USER";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO db_owner;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO db_owner;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO db_owner;
+
+-- Grant schema usage
+GRANT USAGE ON SCHEMA public TO "$DATABASE_USER";
+GRANT CREATE ON SCHEMA public TO "$DATABASE_USER";
+GRANT USAGE ON SCHEMA public TO db_owner;
+GRANT CREATE ON SCHEMA public TO db_owner;
+SQL
+    log_success "Permissions granted"
+}
+
 # Run migrations
 run_migrations() {
     log_info "Running database migrations..."
@@ -171,8 +234,14 @@ main() {
     drop_database
     create_database
 
+    # Set up roles before running migrations
+    setup_roles
+
     # Run migrations
     run_migrations
+
+    # Grant all permissions to current user for E2E testing
+    grant_permissions
 
     echo ""
     log_success "E2E database ready: $DATABASE_NAME"

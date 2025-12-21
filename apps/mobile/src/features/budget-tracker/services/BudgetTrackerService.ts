@@ -54,7 +54,7 @@ import {
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
-import { DateUtils, getPaletteIndexForHistory } from '@my-eb-app/shared';
+import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
@@ -163,28 +163,43 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Generates a hash for an item to detect changes that would affect undo safety.
-   * Only hashes timing properties from the schedule array, excluding amounts.
+   * Generates a hash for a single schedule to detect timing changes that would affect undo safety.
+   * Only hashes timing properties, excluding amounts.
    * This allows undo even when amounts or other non-timing properties change.
    *
-   * @param item - The item to hash
-   * @returns Promise<string> - The item hash value
+   * @param schedule - The schedule to hash
+   * @returns Promise<string> - The schedule hash value
    */
-  private async generateItemHash(item: Item): Promise<string> {
-    // Extract only timing properties from each schedule, excluding amounts
-    const scheduleTimingProps =
-      item.sch?.map((schedule: Schedule) => {
-        const { amt: _, ...timingProps } = schedule;
-        return timingProps;
-      }) || [];
+  private async generateScheduleHash(schedule: Schedule): Promise<string> {
+    // Helper to normalize dates to noon UTC ISO string (matches backend format)
+    const toNoonUTC = (date: Date | string | undefined | null): Date | undefined | null => {
+      if (!date) return date as undefined | null;
+      const d = typeof date === 'string' ? new Date(date) : date;
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12, 0, 0, 0));
+    };
+
+    // Extract only timing properties - must match backend exactly
+    // Excludes: id (identifier), amt (amount), res/del (position arrays)
+    // IMPORTANT: Dates must be normalized to noon UTC to match backend format
+    const timingProps = {
+      rep: schedule.rep,
+      weekly: schedule.weekly,
+      evy: schedule.evy,
+      on: toNoonUTC(schedule.on),
+      beg: toNoonUTC(schedule.beg),
+      end: toNoonUTC(schedule.end),
+      hasEnd: schedule.hasEnd,
+      dts: schedule.dts,
+      dys: schedule.dys,
+    };
 
     // Hash only the timing-critical schedule properties
-    return await EntityHasher.hash(scheduleTimingProps);
+    return await EntityHasher.hash(timingProps);
   }
 
   /**
    * Validates if a history item can be safely undone.
-   * Checks entity existence and content integrity.
+   * Checks entity existence and content integrity using per-schedule hash validation.
    */
   async canUndoHistoryItem(historyItem: HistoryItem): Promise<{
     canUndo: boolean;
@@ -233,21 +248,43 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // For older history items without hashes, we cannot safely validate changes
-      if (!historyItem.itmHash) {
+      if (!historyItem.schHash) {
         return {
           canUndo: false,
           reason:
-            'This event history was created before undo support was introduced.',
+            'This event was created before undo support was introduced.',
         };
       }
 
-      // Check if entities have been modified since resolution using helper function
-      const currentItemHash = await this.generateItemHash(currentItem);
-
-      if (historyItem.itmHash !== currentItemHash) {
+      // For schedule-independent positions, we need the schedule ID to validate
+      if (!historyItem.schId) {
         return {
           canUndo: false,
-          reason: `The item's schedule has been modified since this event has been ${historyItem.sts === 'R' ? 'resolved' : 'deleted'}.`,
+          reason:
+            'This event was created before schedule-independent positions were introduced.',
+        };
+      }
+
+      // Find the specific schedule this history item belongs to
+      const currentSchedule = currentItem.sch?.find(s => s.id === historyItem.schId);
+      if (!currentSchedule) {
+        return {
+          canUndo: false,
+          reason: 'The schedule for this event has been deleted.',
+        };
+      }
+
+      // Check if schedule timing has been modified since resolution
+      const currentScheduleHash = await this.generateScheduleHash(currentSchedule);
+
+      console.log('[UNDO-VALIDATE] Stored schHash:', historyItem.schHash);
+      console.log('[UNDO-VALIDATE] Current schHash:', currentScheduleHash);
+      console.log('[UNDO-VALIDATE] Match:', historyItem.schHash === currentScheduleHash);
+
+      if (historyItem.schHash !== currentScheduleHash) {
+        return {
+          canUndo: false,
+          reason: `The schedule's timing has been modified since this event was ${historyItem.sts === 'R' ? 'resolved' : 'deleted'}.`,
         };
       }
 
@@ -1080,8 +1117,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * @returns Promise that resolves when the reordering is complete
    */
   async reorderItemEvent(eventId: string, toIndex: number): Promise<void> {
+    console.log('!!! BudgetTrackerService.reorderItemEvent called !!!', { eventId, toIndex, isReordering: this.isReordering });
+
     // Prevent concurrent reorder operations
     if (this.isReordering) {
+      console.log('!!! BLOCKED - isReordering is true !!!');
       return;
     }
 
@@ -1090,12 +1130,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Get the current events to pass to the repository
       const currentEvents = this.getCurrentItemEvents();
+      console.log('!!! Calling itemChangeRepository.reorderItemEvent with', currentEvents.length, 'events !!!');
       // Call the repository method to handle the reordering logic
       await this.itemChangeRepository.reorderItemEvent(
         eventId,
         toIndex,
         currentEvents,
       );
+      console.log('!!! itemChangeRepository.reorderItemEvent completed !!!');
 
       // No need to manually refresh events - changes to the repository
       // will trigger updates through the changes$ observable
@@ -1167,6 +1209,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   getChangesCountForItem(itemId: string): number {
     return this.itemChangeRepository.getChangeCount(itemId);
+  }
+
+  getChangesForSchedule(scheduleId: string): ItemEventChange[] {
+    return this.itemChangeRepository.getChangesForSchedule(scheduleId);
+  }
+
+  async deleteChangesForSchedule(scheduleId: string): Promise<void> {
+    await this.itemChangeRepository.deleteChangesForSchedule(scheduleId);
   }
 
   /**
@@ -1283,8 +1333,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         );
       }
 
-      // Check if already resolved
-      if (itemEvent.item.res && itemEvent.item.res.includes(position)) {
+      // Check if already resolved (positions are per-schedule)
+      const schedule = itemEvent.item.sch?.find((s: Schedule) => s.id === itemEvent.schId);
+      if (schedule?.res?.includes(position)) {
         // Already resolved, skip
         return;
       }
@@ -1401,9 +1452,26 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Get existing change from in-memory (synchronous, no overhead)
+      // Changes are keyed by schId + pos (schedule-level positions)
       const existingChange = this.itemChangeRepository
         .getCurrentChanges()
-        .find((c) => c.itemId === event.item.id && c.pos === event.pos);
+        .find((c) => c.schId === event.schId && c.pos === event.pos);
+
+      console.log('[saveItemEventChange] DEBUG:', {
+        eventItemId: event.item.id,
+        eventSchId: event.schId,
+        eventPos: event.pos,
+        eventPayOn: event.payOn,
+        eventSort: event.sort,
+        existingChange: existingChange ? {
+          id: existingChange.id,
+          schId: existingChange.schId,
+          pos: existingChange.pos,
+          payOn: existingChange.payOn,
+          sort: existingChange.sort,
+        } : null,
+        newEventChange: eventChange,
+      });
 
       // Build a new change object preserving existing fields and overlaying new changes
       // Support two patterns:
@@ -1416,6 +1484,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         id: existingChange?.id || '',
         budgetId: existingChange?.budgetId || event.item.bgt,
         itemId: existingChange?.itemId || event.item.id,
+        schId: existingChange?.schId || event.schId || '', // Schedule ID (required for schedule-level positions)
         pos: existingChange?.pos || event.pos,
         // Apply new changes (will override existing fields if present)
         ...eventChange,
@@ -1637,93 +1706,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         data: { itemId, scheduleIndex },
       });
     }
-  }
-
-  private async createHistoryItemFromEvent(
-    event: ItemEvent,
-    deleted: boolean = false,
-    transactionHash?: string,
-  ): Promise<HistoryItem> {
-    // Generate entity hashe for undo validation using helper function
-    const itmHash = await this.generateItemHash(event.item);
-
-    // Determine the actual amount based on whether tracking is enabled
-    let actualAmount: number;
-    if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
-      // For tracked items, use the total from transactions as the actual amount
-      // Use Math.abs() on each transaction to handle legacy negative amounts
-      actualAmount = event.change.txs.reduce(
-        (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
-        0,
-      );
-    } else {
-      // For non-tracked items, use the event amount (which may be user-modified)
-      actualAmount = event.amt;
-    }
-
-    // Get the original budgeted amount from the schedule
-    // This preserves the planned amount for historical comparison
-    const originalBudgetedAmount = event.schedule?.amt;
-
-    // Defensive checks for category and account
-    if (!event.item.category) {
-      throw new Error(`Item ${event.item.id} is missing category reference`);
-    }
-    if (!event.item.account) {
-      throw new Error(`Item ${event.item.id} is missing account reference`);
-    }
-
-    // Get palette index for color theming (stores index, not hex, so colors match current theme)
-    const categories = await firstValueFrom(this.categories$);
-    const categoryForPalette = {
-      id: event.item.category.id,
-      typ: event.item.category.typ,
-      sort: event.item.category.sort,
-      par: event.item.category.par,
-    };
-    const allCategoriesForPalette = (categories || []).map((c) => ({
-      id: c.id,
-      typ: c.typ,
-      sort: c.sort,
-      par: c.par,
-    }));
-    const { palIdx, catPar } = getPaletteIndexForHistory(
-      categoryForPalette,
-      allCategoriesForPalette,
-    );
-
-    return {
-      bgtId: event.item.bgt,
-      id: Date.now().toString(36) + Math.random().toString(36).substring(2),
-      // resolved or deleted date (may be different than pdOn)
-      dt: new Date(),
-      sts: deleted ? ItemEventStatus.Deleted : ItemEventStatus.Resolved,
-      itmId: event.item.id,
-      pos: event.pos,
-      due: event.dueOn,
-      nm: event.nm,
-      des: event.des || '', // replace empty string with undefined
-      amt: actualAmount, // Actual amount: transaction total for tracked items, event amount for non-tracked
-      bgtAmt: originalBudgetedAmount, // Store original budgeted amount for planned vs actual analysis
-      pd: event.pdOn ?? new Date(),
-      catId: event.item.category.id,
-      catTyp: event.item.category.typ,
-      catNm: event.item.category.nm,
-      actId: event.item.account.id,
-      actNm: event.item.account.nm,
-      // Palette index for dynamic color theming (null for income categories)
-      palIdx: palIdx ?? undefined,
-      // Parent category ID for subcategory color lightening (derive isIncome from catTyp)
-      catPar,
-      icn: event.item.category.icn,
-      // Item hash for undo resolve/delete validation
-      itmHash,
-      // Store change record for undo restoration if it exists
-      chg: event.change || undefined,
-      // Transaction hash if this resolution was from transaction matching
-      txHsh: transactionHash,
-      upd: new Date().toISOString(),
-    };
   }
 
   async selectHistoryItem(historyItemId: string): Promise<void> {

@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 // Mock AI provider is automatically used in test/CI environments
@@ -461,6 +461,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
         user: owner,
         body: { email: editor.email, permission: 'edit' },
       });
+
+      // Accept invites (required for shares to be active)
+      await acceptBudgetInvite(viewer, sharedBudgetId);
+      await acceptBudgetInvite(editor, sharedBudgetId);
     });
 
     afterAll(async () => {

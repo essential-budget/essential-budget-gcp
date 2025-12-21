@@ -19,7 +19,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     id: string;
     budgetId: string;
     itemId: string;
-    pos: number;
+    schId: string;  // Schedule ID (positions are per-schedule)
+    pos: number;    // Schedule-local position
     nm: string | null;
     des: string | null;
     cat: string | null;
@@ -41,6 +42,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       id: change.id,
       budgetId: change.budgetId,
       itemId: change.itemId,
+      schId: change.schId,  // Schedule ID (positions are per-schedule)
       pos: change.pos,
       ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
       ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
@@ -69,6 +71,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             c.id,
             c.budget_id as "budgetId",
             c.item_id as "itemId",
+            c.schedule_id as "schId",
             c.position as pos,
             c.name as nm,
             c.description as des,
@@ -83,13 +86,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             c.updated_at
           FROM item_event_changes c
           WHERE c.budget_id = ${budgetId}
-          ORDER BY c.item_id, c.position
+          ORDER BY c.schedule_id, c.position
         `
       : await this.sqlClient`
           SELECT
             c.id,
             c.budget_id as "budgetId",
             c.item_id as "itemId",
+            c.schedule_id as "schId",
             c.position as pos,
             c.name as nm,
             c.description as des,
@@ -105,10 +109,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           FROM item_event_changes c
           WHERE c.budget_id = ${budgetId}
             AND c.in_history = false
-          ORDER BY c.item_id, c.position
+          ORDER BY c.schedule_id, c.position
         `;
 
-    // Get transactions for all changes (join on item_id + position)
+    // Get transactions for all changes (join on schedule_id + position for schedule-level positions)
     const changeIds = changes.map((c) => c.id);
     const transactions =
       changeIds.length > 0
@@ -120,7 +124,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      INNER JOIN item_event_changes c ON t.item_id = c.item_id AND t.position = c.position
+      INNER JOIN item_event_changes c ON t.schedule_id = c.schedule_id AND t.position = c.position
       WHERE c.id = ANY(${changeIds})
         AND t.in_history = false
       ORDER BY t.date DESC
@@ -156,7 +160,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
-   * Get changes for a specific item
+   * Get changes for a specific item (across all its schedules)
    */
   async findByItemId(itemId: string, budgetId: string): Promise<ItemEventChange[]> {
     const changes = await this.sqlClient`
@@ -164,6 +168,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.id,
         c.budget_id as "budgetId",
         c.item_id as "itemId",
+        c.schedule_id as "schId",
         c.position as pos,
         c.name as nm,
         c.description as des,
@@ -179,7 +184,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       WHERE c.item_id = ${itemId}
         AND c.budget_id = ${budgetId}
         AND c.in_history = false
-      ORDER BY c.position
+      ORDER BY c.schedule_id, c.position
     `;
 
     return changes.map((change) =>
@@ -188,10 +193,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
-   * Get a change for a specific item position
+   * Get a change for a specific schedule position
+   * @param scheduleId - The schedule ID (positions are per-schedule)
+   * @param position - The schedule-local position
    */
-  async findByPosition(
-    itemId: string,
+  async findBySchedulePosition(
+    scheduleId: string,
     position: number,
     budgetId: string,
   ): Promise<ItemEventChange | null> {
@@ -200,6 +207,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.id,
         c.budget_id as "budgetId",
         c.item_id as "itemId",
+        c.schedule_id as "schId",
         c.position as pos,
         c.name as nm,
         c.description as des,
@@ -212,7 +220,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn",
         c.updated_at
       FROM item_event_changes c
-      WHERE c.item_id = ${itemId}
+      WHERE c.schedule_id = ${scheduleId}
         AND c.position = ${position}
         AND c.budget_id = ${budgetId}
         AND c.in_history = false
@@ -220,7 +228,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     if (!change) return null;
 
-    // Get transactions if any (join on item_id + position)
+    // Get transactions if any (join on schedule_id + position)
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -228,7 +236,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_id = ${change.itemId}
+      WHERE t.schedule_id = ${change.schId}
         AND t.position = ${change.pos}
         AND t.in_history = false
       ORDER BY t.date DESC
@@ -251,8 +259,169 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
-   * Find multiple changes by item ID and position pairs
+   * Get a change for a specific item position (DEPRECATED - use findBySchedulePosition)
+   * Kept for backwards compatibility during migration
+   */
+  async findByPosition(
+    itemId: string,
+    position: number,
+    budgetId: string,
+  ): Promise<ItemEventChange | null> {
+    const [change] = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.schedule_id as "schId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn",
+        c.updated_at
+      FROM item_event_changes c
+      WHERE c.item_id = ${itemId}
+        AND c.position = ${position}
+        AND c.budget_id = ${budgetId}
+        AND c.in_history = false
+    `;
+
+    if (!change) return null;
+
+    // Get transactions if any (join on schedule_id + position)
+    const transactions = await this.sqlClient`
+      SELECT
+        t.id,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      WHERE t.schedule_id = ${change.schId}
+        AND t.position = ${change.pos}
+        AND t.in_history = false
+      ORDER BY t.date DESC
+    `;
+
+    const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+
+    if (transactions.length > 0) {
+      result.txs = transactions.map((tx) => ({
+        id: tx.id,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date)!,
+        ...(tx.description !== null && tx.description !== undefined
+          ? { description: tx.description }
+          : {}),
+      }));
+    }
+
+    return result;
+  }
+
+  /**
+   * Find multiple changes by schedule ID and position pairs
    * Used for SSE events when tracking items have transactions added
+   */
+  async findBySchedulePositions(
+    budgetId: string,
+    schedulePositions: Array<{ scheduleId: string; position: number }>,
+  ): Promise<ItemEventChange[]> {
+    if (schedulePositions.length === 0) return [];
+
+    // Build arrays for the query
+    const scheduleIds = schedulePositions.map((sp) => sp.scheduleId);
+    const positions = schedulePositions.map((sp) => sp.position);
+
+    // Query all matching changes
+    const changes = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.schedule_id as "schId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn",
+        c.updated_at
+      FROM item_event_changes c
+      WHERE c.budget_id = ${budgetId}
+        AND c.in_history = false
+        AND EXISTS (
+          SELECT 1 FROM unnest(${scheduleIds}::uuid[], ${positions}::int[]) AS t(schedule_id, position)
+          WHERE t.schedule_id = c.schedule_id AND t.position = c.position
+        )
+    `;
+
+    if (changes.length === 0) return [];
+
+    // Get transactions for all changes (by schedule_id + position)
+    const changeScheduleIds = changes.map((c) => c.schId);
+    const changePositions = changes.map((c) => c.pos);
+
+    const transactions = await this.sqlClient`
+      SELECT
+        t.id,
+        t.schedule_id,
+        t.position,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      WHERE t.in_history = false
+        AND EXISTS (
+          SELECT 1 FROM unnest(${changeScheduleIds}::uuid[], ${changePositions}::int[]) AS t2(schedule_id, position)
+          WHERE t2.schedule_id = t.schedule_id AND t2.position = t.position
+        )
+      ORDER BY t.date DESC
+    `;
+
+    // Group transactions by schedule_id|position
+    type TransactionRow = (typeof transactions)[number];
+    const transactionsByKey = new Map<string, TransactionRow[]>();
+    for (const tx of transactions) {
+      const key = `${tx.schedule_id}|${tx.position}`;
+      if (!transactionsByKey.has(key)) {
+        transactionsByKey.set(key, []);
+      }
+      transactionsByKey.get(key)!.push(tx);
+    }
+
+    // Transform to frontend format
+    return changes.map((change) => {
+      const key = `${change.schId}|${change.pos}`;
+      const txs = transactionsByKey.get(key) || [];
+      const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
+
+      if (txs.length > 0) {
+        result.txs = txs.map((tx) => ({
+          id: tx.id,
+          amount: Number(tx.amount),
+          date: this.normalizeDateToNoonUTC(tx.date)!,
+          ...(tx.description !== null && tx.description !== undefined
+            ? { description: tx.description }
+            : {}),
+        }));
+      }
+
+      return result;
+    });
+  }
+
+  /**
+   * Find multiple changes by item ID and position pairs (DEPRECATED - use findBySchedulePositions)
+   * Kept for backwards compatibility during migration
    */
   async findByItemPositions(
     budgetId: string,
@@ -270,6 +439,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.id,
         c.budget_id as "budgetId",
         c.item_id as "itemId",
+        c.schedule_id as "schId",
         c.position as pos,
         c.name as nm,
         c.description as des,
@@ -292,14 +462,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     if (changes.length === 0) return [];
 
-    // Get transactions for all changes
-    const changeItemIds = changes.map((c) => c.itemId);
+    // Get transactions for all changes (by schedule_id + position)
+    const changeScheduleIds = changes.map((c) => c.schId);
     const changePositions = changes.map((c) => c.pos);
 
     const transactions = await this.sqlClient`
       SELECT
         t.id,
-        t.item_id,
+        t.schedule_id,
         t.position,
         t.amount,
         t.date,
@@ -307,17 +477,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       FROM transactions t
       WHERE t.in_history = false
         AND EXISTS (
-          SELECT 1 FROM unnest(${changeItemIds}::uuid[], ${changePositions}::int[]) AS t2(item_id, position)
-          WHERE t2.item_id = t.item_id AND t2.position = t.position
+          SELECT 1 FROM unnest(${changeScheduleIds}::uuid[], ${changePositions}::int[]) AS t2(schedule_id, position)
+          WHERE t2.schedule_id = t.schedule_id AND t2.position = t.position
         )
       ORDER BY t.date DESC
     `;
 
-    // Group transactions by item_id|position
+    // Group transactions by schedule_id|position
     type TransactionRow = (typeof transactions)[number];
     const transactionsByKey = new Map<string, TransactionRow[]>();
     for (const tx of transactions) {
-      const key = `${tx.item_id}|${tx.position}`;
+      const key = `${tx.schedule_id}|${tx.position}`;
       if (!transactionsByKey.has(key)) {
         transactionsByKey.set(key, []);
       }
@@ -326,7 +496,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Transform to frontend format
     return changes.map((change) => {
-      const key = `${change.itemId}|${change.pos}`;
+      const key = `${change.schId}|${change.pos}`;
       const txs = transactionsByKey.get(key) || [];
       const result = this.transformToFrontend(change as typeof this.AliasedChangeRow);
 
@@ -347,19 +517,25 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Create or update a change atomically using ON CONFLICT
+   * @param change - Must include schId (schedule ID) since positions are per-schedule
    */
   async upsert(
     userId: string,
     change: Omit<ItemEventChange, 'id'> & { id?: string },
     suppressEvent = false,
   ): Promise<ItemEventChange> {
+    if (!change.schId) {
+      throw new Error('schId (schedule ID) is required for upsert - positions are per-schedule');
+    }
+
     try {
       // Use atomic INSERT...ON CONFLICT to prevent race conditions
-      // Note: sort_order is only set when explicitly reordering items, not for status changes
+      // Unique constraint is now on (schedule_id, position, in_history, budget_id)
       const [result] = await this.sqlClient`
         INSERT INTO item_event_changes (
           budget_id,
           item_id,
+          schedule_id,
           position,
           name,
           description,
@@ -375,6 +551,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ) VALUES (
           ${change.budgetId},
           ${change.itemId},
+          ${change.schId},
           ${change.pos},
           ${change.nm ?? null},
           ${change.des ?? null},
@@ -388,7 +565,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ${change.pdOn ?? null},
           false
         )
-        ON CONFLICT (item_id, position, in_history, budget_id) DO UPDATE SET
+        ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
           name = EXCLUDED.name,
           description = EXCLUDED.description,
           category_id = EXCLUDED.category_id,
@@ -407,6 +584,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         id: result.id,
         budgetId: result.budget_id,
         itemId: result.item_id,
+        schId: result.schedule_id,
         pos: result.position,
         ...(result.name !== null && result.name !== undefined
           ? { nm: result.name }
@@ -439,12 +617,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         upd: result.updated_at.toISOString(),
       } as ItemEventChange;
 
-      // Fetch existing transactions to include in SSE event
+      // Fetch existing transactions to include in SSE event (by schedule_id + position)
       // This ensures SSE events contain complete data and don't cause txs to disappear
       const existingTransactions = await this.sqlClient`
         SELECT t.id, t.amount, t.date, t.description
         FROM transactions t
-        WHERE t.item_id = ${change.itemId}
+        WHERE t.schedule_id = ${change.schId}
           AND t.position = ${change.pos}
           AND t.in_history = false
         ORDER BY t.date DESC
@@ -499,6 +677,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.id,
         c.budget_id,
         c.item_id,
+        c.schedule_id,
         c.position,
         c.name,
         c.description,
@@ -516,7 +695,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     if (!change) return null;
 
-    // Get transactions if any (join on item_id + position)
+    // Get transactions if any (join on schedule_id + position)
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -524,7 +703,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_id = ${change.item_id}
+      WHERE t.schedule_id = ${change.schedule_id}
         AND t.position = ${change.position}
         AND t.in_history = false
       ORDER BY t.date DESC
@@ -534,6 +713,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       id: change.id,
       budgetId: change.budget_id,
       itemId: change.item_id,
+      schId: change.schedule_id,
       pos: change.position,
       ...(change.name !== null && change.name !== undefined
         ? { nm: change.name }
@@ -658,7 +838,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       description?: string;
     },
   ): Promise<void> {
-    // Get change to find item_id and position
+    // Get change to find schedule_id and position
     const change = await this.findById(changeId, budgetId);
     if (!change) throw new Error('Change not found');
 
@@ -666,6 +846,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       INSERT INTO transactions (
         budget_id,
         item_id,
+        schedule_id,
         position,
         amount,
         date,
@@ -674,6 +855,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ) VALUES (
         ${budgetId},
         ${change.itemId},
+        ${change.schId},
         ${change.pos},
         ${transaction.amount},
         ${transaction.date},
@@ -701,7 +883,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       hash?: string;
     }>,
   ): Promise<void> {
-    // Get change to find position
+    // Get change to find schedule_id and position
     const changeRecord = await this.findById(changeId, budgetId);
     if (!changeRecord) throw new Error('Change not found');
 
@@ -716,24 +898,25 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         existingTransactionHashes.map((h) => h.hash),
       );
 
-      // Clear existing active transactions for this change (by item_id + position)
+      // Clear existing active transactions for this change (by schedule_id + position)
       // Only delete active transactions, not archived ones (in_history = true)
       await tx`
         DELETE FROM transactions
-        WHERE item_id = ${changeRecord.itemId}
+        WHERE schedule_id = ${changeRecord.schId}
           AND position = ${changeRecord.pos}
           AND in_history = false
       `;
 
       // Insert new transactions into the normalized transactions table
       // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
-      // Include budget_id for partition routing (required after transactions table partitioning)
+      // Include budget_id and schedule_id for proper routing
       if (transactions.length > 0) {
         await tx`
           INSERT INTO transactions ${tx(
             transactions.map((t) => ({
               budget_id: budgetId,
               item_id: changeRecord.itemId,
+              schedule_id: changeRecord.schId,
               position: changeRecord.pos,
               amount: t.amount,
               date: t.date,
@@ -874,12 +1057,20 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Bulk upsert multiple changes in a single transaction
    * Only publishes a single bulk SSE event
+   * @param changes - Each change must include schId (schedule ID) since positions are per-schedule
    */
   async bulkUpsert(
     userId: string,
     changes: Array<Omit<ItemEventChange, 'id'> & { id?: string }>,
   ): Promise<ItemEventChange[]> {
     if (changes.length === 0) return [];
+
+    // Validate all changes have schId
+    for (const change of changes) {
+      if (!change.schId) {
+        throw new Error('schId (schedule ID) is required for bulkUpsert - positions are per-schedule');
+      }
+    }
 
     const budgetId = changes[0].budgetId;
     const results: ItemEventChange[] = [];
@@ -890,6 +1081,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           INSERT INTO item_event_changes (
             budget_id,
             item_id,
+            schedule_id,
             position,
             name,
             description,
@@ -905,6 +1097,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ) VALUES (
             ${change.budgetId},
             ${change.itemId},
+            ${change.schId},
             ${change.pos},
             ${change.nm ?? null},
             ${change.des ?? null},
@@ -918,7 +1111,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             ${change.pdOn ?? null},
             false
           )
-          ON CONFLICT (item_id, position, in_history, budget_id) DO UPDATE SET
+          ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
             name = EXCLUDED.name,
             description = EXCLUDED.description,
             category_id = EXCLUDED.category_id,
@@ -937,6 +1130,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           id: result.id,
           budgetId: result.budget_id,
           itemId: result.item_id,
+          schId: result.schedule_id,
           pos: result.position,
           ...(result.name !== null && result.name !== undefined
             ? { nm: result.name }
@@ -974,26 +1168,26 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       }
     });
 
-    // Fetch existing transactions for all changes to include in SSE event
+    // Fetch existing transactions for all changes to include in SSE event (by schedule_id + position)
     // This ensures SSE events contain complete data and don't cause txs to disappear
     if (results.length > 0) {
-      const itemIds = results.map((r) => r.itemId);
+      const scheduleIds = results.map((r) => r.schId);
       const positions = results.map((r) => r.pos);
 
       const allTransactions = await this.sqlClient`
-        SELECT t.id, t.item_id, t.position, t.amount, t.date, t.description
+        SELECT t.id, t.schedule_id, t.position, t.amount, t.date, t.description
         FROM transactions t
-        WHERE t.item_id = ANY(${itemIds})
+        WHERE t.schedule_id = ANY(${scheduleIds})
           AND t.position = ANY(${positions})
           AND t.in_history = false
         ORDER BY t.date DESC
       `;
 
-      // Group transactions by itemId+position
-      type TxRow = { id: string; item_id: string; position: number; amount: number; date: Date; description: string | null };
+      // Group transactions by scheduleId+position
+      type TxRow = { id: string; schedule_id: string; position: number; amount: number; date: Date; description: string | null };
       const txsByKey = new Map<string, TxRow[]>();
       for (const tx of allTransactions) {
-        const key = `${tx.item_id}|${tx.position}`;
+        const key = `${tx.schedule_id}|${tx.position}`;
         if (!txsByKey.has(key)) {
           txsByKey.set(key, []);
         }
@@ -1002,7 +1196,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Add transactions to each result
       for (const result of results) {
-        const key = `${result.itemId}|${result.pos}`;
+        const key = `${result.schId}|${result.pos}`;
         const txs = txsByKey.get(key);
         if (txs && txs.length > 0) {
           result.txs = txs.map((tx) => ({
@@ -1197,27 +1391,30 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
-   * Bulk create minimal change records (just budget_id, item_id, position, in_history)
+   * Bulk create minimal change records (just budget_id, item_id, schedule_id, position, in_history)
    * Used by AtomicOperations.bulkResolveTransactions for tracking items without existing changes
+   * @param changes - Each change must include scheduleId since positions are per-schedule
    */
   async bulkCreateMinimal(
     budgetId: string,
-    changes: Array<{ itemId: string; position: number }>,
+    changes: Array<{ itemId: string; scheduleId: string; position: number }>,
   ): Promise<void> {
     if (changes.length === 0) return;
 
     const itemIds = changes.map((c) => c.itemId);
+    const scheduleIds = changes.map((c) => c.scheduleId);
     const positions = changes.map((c) => c.position);
 
     // row-security-ignore: INSERT uses budgetId parameter for budget_id column
     await this.sqlClient`
-      INSERT INTO item_event_changes (budget_id, item_id, position, in_history)
+      INSERT INTO item_event_changes (budget_id, item_id, schedule_id, position, in_history)
       SELECT
         ${budgetId},
         unnest(${itemIds}::uuid[]),
+        unnest(${scheduleIds}::uuid[]),
         unnest(${positions}::int[]),
         false
-      ON CONFLICT (item_id, position, in_history, budget_id) DO NOTHING
+      ON CONFLICT (schedule_id, position, in_history, budget_id) DO NOTHING
     `;
   }
 

@@ -1,4 +1,6 @@
 // src/pages/PlannerPage.tsx
+console.log('!!! PLANNER PAGE LOADED - BUILD CHECK !!!');
+
 import React, {
   useState,
   useMemo,
@@ -540,11 +542,14 @@ const PlannerPage: React.FC = () => {
    * @param toIndex The index where the item was dropped
    */
   const handleReorder = (draggedData: OrderedEntityWithId, toIndex: number) => {
+    console.log('!!! GRID DRAG START !!!', { draggedDataId: draggedData.id, toIndex });
+
     // Don't allow reordering headers
     if ((draggedData as GridItemEvent).header) return;
 
     try {
       // Call the service method to handle the complex reordering logic
+      console.log('!!! Calling budgetTrackerService.reorderItemEvent !!!');
       budgetTrackerService.reorderItemEvent(draggedData.id, toIndex);
 
       // The UI will update automatically through the itemEvents$ subscription
@@ -759,6 +764,7 @@ const PlannerPage: React.FC = () => {
               <div className="grid-container">
                 {viewMode === 'grid' ? (
                   <>
+                    {console.log('!!! PlannerGrid props:', { canEdit, filteredCount, disableDragging: !canEdit || filteredCount > 0, hasOnReorder: !!(canEdit ? handleReorder : undefined) })}
                     <PlannerGrid
                       events={eventsToDisplay}
                       categories={categories}
@@ -1029,14 +1035,27 @@ const PlannerPage: React.FC = () => {
                             // Directly update the payOn date and sort value
                             // This is different from grid drag-drop which uses reorderItemEvent
                             // Calendar knows the exact date and sort, so we set them directly
-                            console.log('Calling saveItemEventChange with:', {
-                              eventId: draggedEvent.id,
+                            console.log('=== DRAG DROP START ===');
+                            console.log('[DRAG] draggedEvent FULL:', JSON.stringify({
+                              id: draggedEvent.id,
+                              schId: draggedEvent.schId,
                               itemId: draggedEvent.item.id,
-                              position: draggedEvent.pos,
+                              pos: draggedEvent.pos,
                               displayName: draggedEvent.displayName,
-                              oldPayOn: draggedEvent.payOn,
-                              oldSort: draggedEvent.sort,
-                              newPayOn: targetDate.toISOString(),
+                              payOn: draggedEvent.payOn,
+                              dueOn: draggedEvent.dueOn,
+                              sort: draggedEvent.sort,
+                              change: draggedEvent.change ? {
+                                id: draggedEvent.change.id,
+                                schId: draggedEvent.change.schId,
+                                itemId: draggedEvent.change.itemId,
+                                pos: draggedEvent.change.pos,
+                                payOn: draggedEvent.change.payOn,
+                                sort: draggedEvent.change.sort,
+                              } : null,
+                            }, null, 2));
+                            console.log('[DRAG] Target:', {
+                              targetDate: targetDate.toISOString(),
                               newSort,
                             });
 
@@ -1048,7 +1067,8 @@ const PlannerPage: React.FC = () => {
                               },
                             );
 
-                            console.log('saveItemEventChange completed');
+                            console.log('[DRAG] saveItemEventChange completed');
+                            console.log('=== DRAG DROP END ===');
                           }
                         : undefined
                     }

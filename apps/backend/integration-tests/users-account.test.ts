@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('User Account Management', () => {
@@ -201,7 +201,8 @@ describe('User Account Management', () => {
       });
     });
 
-    it('should update display name', async () => {
+    // Skip: display_name column was removed in migration 064
+    it.skip('should update display name', async () => {
       const newName = 'Updated Display Name';
 
       const response = await apiRequest<{ nm?: string }>({
@@ -445,6 +446,9 @@ describe('User Account Management', () => {
         user: testUser,
         body: { email: testUser2.email, permission: 'owner' },
       });
+
+      // testUser2 must accept the invite for the share to be active
+      await acceptBudgetInvite(testUser2, sharedBudgetId);
     });
 
     it('should return empty array when no sole-owned budgets', async () => {
@@ -647,6 +651,9 @@ describe('User Account Management', () => {
         user: testUser2,
         body: { email: deleteUser.email, permission: 'edit' },
       });
+
+      // deleteUser must accept the invite for the share to be active
+      await acceptBudgetInvite(deleteUser, budgetId);
 
       // Verify deleteUser can access the budget
       const accessResponse = await apiRequest({

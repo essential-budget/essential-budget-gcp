@@ -39,6 +39,29 @@ export class ItemApiService {
     return ItemApiService.instance;
   }
 
+  /**
+   * Helper to update a schedule's position array (res or del) for optimistic updates.
+   * Positions are stored per-schedule, not per-item.
+   */
+  private updateSchedulePositions(
+    items: Item[],
+    itemId: string,
+    scheduleId: string,
+    position: number,
+    positionType: 'res' | 'del',
+  ): Item[] {
+    return items.map((i) => {
+      if (i.id !== itemId) return i;
+      const updatedSchedules = i.sch?.map((s) => {
+        if (s.id !== scheduleId) return s;
+        const positions = s[positionType] || [];
+        if (positions.includes(position)) return s;
+        return { ...s, [positionType]: [...positions, position] };
+      });
+      return { ...i, sch: updatedSchedules };
+    });
+  }
+
   async loadItems(): Promise<void> {
     const budgetId = this.stateManager.budgetId;
     if (!budgetId) {
@@ -223,7 +246,7 @@ export class ItemApiService {
     );
   }
 
-  async markItemResolved(itemId: string, position: number): Promise<void> {
+  async markItemResolved(itemId: string, scheduleId: string, position: number): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -239,26 +262,14 @@ export class ItemApiService {
       'item',
       `budget:${this.stateManager.budgetId}:item:${itemId}`,
       {
-        operation: `mark-item-resolved:${itemId}:${position}`,
+        operation: `mark-item-resolved:${itemId}:${scheduleId}:${position}`,
 
         optimisticUpdate: () => {
-          const updated = currentItems.map((i) => {
-            if (i.id === itemId) {
-              const res = i.res || [];
-              if (!res.includes(position)) {
-                return { ...i, res: [...res, position] };
-              }
-            }
-            return i;
-          });
-
+          const updated = this.updateSchedulePositions(currentItems, itemId, scheduleId, position, 'res');
           this.stateManager.setItems(updated);
-
           if (currentSelectedItem?.id === itemId) {
-            const updatedItem = updated.find((i) => i.id === itemId);
-            this.stateManager.setSelectedItem(updatedItem || null);
+            this.stateManager.setSelectedItem(updated.find((i) => i.id === itemId) || null);
           }
-
           return undefined;
         },
 
@@ -266,7 +277,7 @@ export class ItemApiService {
           await this.apiClient.request(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/resolve`,
-            { position },
+            { scheduleId, position },
           );
         },
 
@@ -307,20 +318,13 @@ export class ItemApiService {
         operation: `resolve-item-event-atomic:${itemEvent.item.id}:${itemEvent.pos}:${status}`,
 
         optimisticUpdate: () => {
-          const updatedItems = currentItems.map((i) => {
-            if (i.id === itemEvent.item.id) {
-              const res = i.res || [];
-              if (!res.includes(itemEvent.pos)) {
-                return { ...i, res: [...res, itemEvent.pos] };
-              }
-            }
-            return i;
-          });
+          const updatedItems = this.updateSchedulePositions(
+            currentItems, itemEvent.item.id, itemEvent.schId, itemEvent.pos, 'res'
+          );
           this.stateManager.setItems(updatedItems);
 
           if (currentSelectedItem?.id === itemEvent.item.id) {
-            const updatedItem = updatedItems.find((i) => i.id === itemEvent.item.id);
-            this.stateManager.setSelectedItem(updatedItem || null);
+            this.stateManager.setSelectedItem(updatedItems.find((i) => i.id === itemEvent.item.id) || null);
           }
 
           if (accountId && status === 'R') {
@@ -377,7 +381,7 @@ export class ItemApiService {
     );
   }
 
-  async markItemDeleted(itemId: string, position: number): Promise<void> {
+  async markItemDeleted(itemId: string, scheduleId: string, position: number): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentItems = this.stateManager.currentItems ?? [];
@@ -393,26 +397,14 @@ export class ItemApiService {
       'item',
       `budget:${this.stateManager.budgetId}:item:${itemId}`,
       {
-        operation: `mark-item-deleted:${itemId}:${position}`,
+        operation: `mark-item-deleted:${itemId}:${scheduleId}:${position}`,
 
         optimisticUpdate: () => {
-          const updated = currentItems.map((i) => {
-            if (i.id === itemId) {
-              const del = i.del || [];
-              if (!del.includes(position)) {
-                return { ...i, del: [...del, position] };
-              }
-            }
-            return i;
-          });
-
+          const updated = this.updateSchedulePositions(currentItems, itemId, scheduleId, position, 'del');
           this.stateManager.setItems(updated);
-
           if (currentSelectedItem?.id === itemId) {
-            const updatedItem = updated.find((i) => i.id === itemId);
-            this.stateManager.setSelectedItem(updatedItem || null);
+            this.stateManager.setSelectedItem(updated.find((i) => i.id === itemId) || null);
           }
-
           return undefined;
         },
 
@@ -420,7 +412,7 @@ export class ItemApiService {
           await this.apiClient.request(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/delete-position`,
-            { position },
+            { scheduleId, position },
           );
         },
 
@@ -451,23 +443,13 @@ export class ItemApiService {
         operation: `delete-item-event-atomic:${itemEvent.item.id}:${itemEvent.pos}`,
 
         optimisticUpdate: () => {
-          const updated = currentItems.map((i) => {
-            if (i.id === itemEvent.item.id) {
-              const del = i.del || [];
-              if (!del.includes(itemEvent.pos)) {
-                return { ...i, del: [...del, itemEvent.pos] };
-              }
-            }
-            return i;
-          });
-
+          const updated = this.updateSchedulePositions(
+            currentItems, itemEvent.item.id, itemEvent.schId, itemEvent.pos, 'del'
+          );
           this.stateManager.setItems(updated);
-
           if (currentSelectedItem?.id === itemEvent.item.id) {
-            const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
-            this.stateManager.setSelectedItem(updatedItem || null);
+            this.stateManager.setSelectedItem(updated.find((i) => i.id === itemEvent.item.id) || null);
           }
-
           return undefined;
         },
 

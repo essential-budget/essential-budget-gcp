@@ -24,10 +24,21 @@ import type { TestUser } from './utils/test-auth';
 interface ItemEventChange {
   id: string;
   itemId: string;
+  schId: string; // Schedule ID - changes are per-schedule
   pos: number;
   amt?: number;
   inHistory?: boolean;
   txs?: unknown[];
+}
+
+interface Schedule {
+  id: string;
+  amt: number;
+}
+
+interface ItemResponse {
+  id: string;
+  sch: Schedule[];
 }
 
 describe('Item Event Changes Lifecycle', () => {
@@ -41,6 +52,7 @@ describe('Item Event Changes Lifecycle', () => {
   let accountId: string;
   let categoryId: string;
   let itemId: string;
+  let scheduleId: string; // Schedule ID for changes
 
   beforeAll(async () => {
     // Create test users
@@ -93,7 +105,7 @@ describe('Item Event Changes Lifecycle', () => {
     categoryId = categoryRes.data.id;
 
     // Create item with schedule (generates positions)
-    const itemRes = await apiRequest<{ id: string }>({
+    const itemRes = await apiRequest<ItemResponse>({
       method: 'POST',
       path: `/api/budgets/${budgetId}/items`,
       user: testUser,
@@ -113,6 +125,8 @@ describe('Item Event Changes Lifecycle', () => {
       },
     });
     itemId = itemRes.data.id;
+    // Get schedule ID from the created item (schedules have server-generated IDs)
+    scheduleId = itemRes.data.sch[0].id;
   });
 
   afterAll(async () => {
@@ -130,6 +144,7 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
         body: {
           itemId,
+          schId: scheduleId, // Required: schedule ID for matching
           pos: 20250101, // YYYYMMDD format
           amt: 5000,
         },
@@ -153,6 +168,7 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
         body: {
           itemId,
+          schId: scheduleId,
           pos: 20250115,
           amt: 5000,
         },
@@ -200,14 +216,14 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250101, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20250101, amt: 5000 },
       });
 
       await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250115, amt: 7500 },
+        body: { itemId, schId: scheduleId, pos: 20250115, amt: 7500 },
       });
 
       const response = await apiRequest<ItemEventChange[]>({
@@ -255,7 +271,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: position, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: position, amt: 5000 },
       });
 
       const response = await apiRequest<ItemEventChange>({
@@ -297,6 +313,7 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
         body: {
           itemId,
+          schId: scheduleId,
           pos: 20250301,
           amt: 10000,
         },
@@ -315,7 +332,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: position, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: position, amt: 5000 },
       });
 
       // Upsert with new amount
@@ -323,7 +340,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: position, amt: 7500 },
+        body: { itemId, schId: scheduleId, pos: position, amt: 7500 },
       });
 
       expect(response.status).toBe(201);
@@ -336,7 +353,7 @@ describe('Item Event Changes Lifecycle', () => {
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
         body: {
-          // Missing required itemId
+          // Missing required itemId and schId
           pos: 20250401,
           amt: 5000,
         },
@@ -358,7 +375,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser2,
-        body: { itemId, pos: 20250401, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20250401, amt: 5000 },
       });
 
       expect(response.status).toBe(403);
@@ -371,6 +388,7 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
         body: {
           itemId,
+          schId: scheduleId,
           pos: 20250415,
           amt: 5000,
           txs: [
@@ -404,7 +422,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250501, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20250501, amt: 5000 },
       });
       changeId = createRes.data.id;
     });
@@ -482,7 +500,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250601, amt: 10000 },
+        body: { itemId, schId: scheduleId, pos: 20250601, amt: 10000 },
       });
       changeId = createRes.data.id;
     });
@@ -544,7 +562,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250701, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20250701, amt: 5000 },
       });
       changeId = createRes.data.id;
     });
@@ -586,7 +604,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250801, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20250801, amt: 5000 },
       });
       changeId = createRes.data.id;
 
@@ -635,7 +653,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20250901, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20250901, amt: 5000 },
       });
       changeId = createRes.data.id;
     });
@@ -687,7 +705,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: position, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: position, amt: 5000 },
       });
     });
 
@@ -738,9 +756,9 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
         body: {
           changes: [
-            { itemId, pos: 20251101, amt: 5000 },
-            { itemId, pos: 20251115, amt: 7500 },
-            { itemId, pos: 20251201, amt: 10000 },
+            { itemId, schId: scheduleId, pos: 20251101, amt: 5000 },
+            { itemId, schId: scheduleId, pos: 20251115, amt: 7500 },
+            { itemId, schId: scheduleId, pos: 20251201, amt: 10000 },
           ],
         },
       });
@@ -755,8 +773,8 @@ describe('Item Event Changes Lifecycle', () => {
         user: testUser,
         body: {
           changes: [
-            { itemId, pos: 20251201, amt: 5000 },
-            { pos: 20251215, amt: 5000 }, // Missing itemId
+            { itemId, schId: scheduleId, pos: 20251201, amt: 5000 },
+            { pos: 20251215, amt: 5000 }, // Missing itemId and schId
           ],
         },
       });
@@ -791,11 +809,144 @@ describe('Item Event Changes Lifecycle', () => {
         path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
         user: testUser2,
         body: {
-          changes: [{ itemId, pos: 20251201, amt: 5000 }],
+          changes: [{ itemId, schId: scheduleId, pos: 20251201, amt: 5000 }],
         },
       });
 
       expect(response.status).toBe(403);
+    });
+  });
+
+  describe('Schedule-Independent Positions', () => {
+    let multiScheduleItemId: string;
+    let schedule1Id: string;
+    let schedule2Id: string;
+
+    beforeAll(async () => {
+      // Create an item with TWO schedules to test schedule-independent positions
+      const itemRes = await apiRequest<ItemResponse>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items`,
+        user: testUser,
+        body: {
+          nm: 'Multi-Schedule Item',
+          cat: categoryId,
+          act: accountId,
+          auto: false,
+          sort: 99,
+          sch: [
+            {
+              amt: 5000, // $50
+              rep: true,
+              weekly: false,
+              evy: 1,
+              dts: [1], // 1st of each month
+            },
+            {
+              amt: 10000, // $100
+              rep: true,
+              weekly: false,
+              evy: 1,
+              dts: [15], // 15th of each month
+            },
+          ],
+        },
+      });
+      multiScheduleItemId = itemRes.data.id;
+      schedule1Id = itemRes.data.sch[0].id;
+      schedule2Id = itemRes.data.sch[1].id;
+    });
+
+    it('should create changes for different schedules with same position number', async () => {
+      // Create change for schedule 1, position 1
+      const change1Res = await apiRequest<ItemEventChange>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: multiScheduleItemId,
+          schId: schedule1Id,
+          pos: 1, // Position 1 in schedule 1
+          amt: 6000,
+        },
+      });
+
+      expect(change1Res.status).toBe(201);
+      expect(change1Res.data.schId).toBe(schedule1Id);
+
+      // Create change for schedule 2, ALSO position 1 (independent positions)
+      const change2Res = await apiRequest<ItemEventChange>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: multiScheduleItemId,
+          schId: schedule2Id,
+          pos: 1, // Position 1 in schedule 2 (different from schedule 1's pos 1)
+          amt: 12000,
+        },
+      });
+
+      expect(change2Res.status).toBe(201);
+      expect(change2Res.data.schId).toBe(schedule2Id);
+
+      // Both changes should exist independently
+      expect(change1Res.data.id).not.toBe(change2Res.data.id);
+    });
+
+    it('should return changes with correct schId in response', async () => {
+      const response = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${multiScheduleItemId}/changes`,
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.length).toBeGreaterThanOrEqual(2);
+
+      // Find changes for each schedule
+      const schedule1Changes = response.data.filter(c => c.schId === schedule1Id);
+      const schedule2Changes = response.data.filter(c => c.schId === schedule2Id);
+
+      // Both schedules should have changes
+      expect(schedule1Changes.length).toBeGreaterThanOrEqual(1);
+      expect(schedule2Changes.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should update changes independently per schedule', async () => {
+      // Update schedule 1's change
+      const getRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${multiScheduleItemId}/changes`,
+        user: testUser,
+      });
+
+      const schedule1Change = getRes.data.find(c => c.schId === schedule1Id && c.pos === 1);
+      const schedule2Change = getRes.data.find(c => c.schId === schedule2Id && c.pos === 1);
+
+      expect(schedule1Change).toBeDefined();
+      expect(schedule2Change).toBeDefined();
+
+      // Update schedule 1 change
+      const updateRes = await apiRequest<ItemEventChange>({
+        method: 'PUT',
+        path: `/api/budgets/${budgetId}/changes/${schedule1Change!.id}`,
+        user: testUser,
+        body: { amt: 7777 },
+      });
+
+      expect(updateRes.status).toBe(200);
+      expect(updateRes.data.amt).toBe(7777);
+
+      // Verify schedule 2 change is unchanged
+      const verifyRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${multiScheduleItemId}/changes`,
+        user: testUser,
+      });
+
+      const schedule2ChangeAfter = verifyRes.data.find(c => c.schId === schedule2Id && c.pos === 1);
+      expect(schedule2ChangeAfter!.amt).toBe(12000); // Original amount
     });
   });
 
@@ -806,7 +957,7 @@ describe('Item Event Changes Lifecycle', () => {
         method: 'POST',
         path: `/api/budgets/${budgetId}/changes`,
         user: testUser,
-        body: { itemId, pos: 20260101, amt: 5000 },
+        body: { itemId, schId: scheduleId, pos: 20260101, amt: 5000 },
       });
 
       expect(createRes.status).toBe(201);
@@ -860,6 +1011,362 @@ describe('Item Event Changes Lifecycle', () => {
       console.log('  ✅ Step 5: Deleted change');
 
       console.log('  ✅ Full lifecycle completed successfully');
+    });
+  });
+
+  describe('Schedule Deletion Scenarios', () => {
+    /**
+     * Tests for the schedule deletion warning feature:
+     * When a schedule is deleted, all its customizations (changes) should be deletable.
+     * This tests the backend support for the schedule-specific change operations.
+     */
+    let deleteTestItemId: string;
+    let deleteSchedule1Id: string;
+    let deleteSchedule2Id: string;
+
+    beforeAll(async () => {
+      // Create an item with TWO schedules for deletion testing
+      const itemRes = await apiRequest<ItemResponse>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items`,
+        user: testUser,
+        body: {
+          nm: 'Schedule Deletion Test Item',
+          cat: categoryId,
+          act: accountId,
+          auto: false,
+          sort: 100,
+          sch: [
+            {
+              amt: 3000, // $30
+              rep: true,
+              weekly: false,
+              evy: 1,
+              dts: [5], // 5th of each month
+            },
+            {
+              amt: 4000, // $40
+              rep: true,
+              weekly: false,
+              evy: 1,
+              dts: [20], // 20th of each month
+            },
+          ],
+        },
+      });
+      deleteTestItemId = itemRes.data.id;
+      deleteSchedule1Id = itemRes.data.sch[0].id;
+      deleteSchedule2Id = itemRes.data.sch[1].id;
+
+      // Create changes for both schedules with various customizations
+      // Schedule 1: 3 changes with different attributes
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: deleteTestItemId,
+          schId: deleteSchedule1Id,
+          pos: 20270101,
+          amt: 3500,
+        },
+      });
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: deleteTestItemId,
+          schId: deleteSchedule1Id,
+          pos: 20270201,
+          amt: 3600,
+          nm: 'Custom Name',
+        },
+      });
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: deleteTestItemId,
+          schId: deleteSchedule1Id,
+          pos: 20270301,
+          amt: 3700,
+        },
+      });
+
+      // Schedule 2: 2 changes
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: deleteTestItemId,
+          schId: deleteSchedule2Id,
+          pos: 20270101,
+          amt: 4500,
+        },
+      });
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: deleteTestItemId,
+          schId: deleteSchedule2Id,
+          pos: 20270201,
+          amt: 4600,
+        },
+      });
+    });
+
+    it('should filter changes by schedule ID', async () => {
+      // Get all changes for the item
+      const response = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${deleteTestItemId}/changes`,
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.length).toBeGreaterThanOrEqual(5);
+
+      // Filter by schedule 1
+      const schedule1Changes = response.data.filter(c => c.schId === deleteSchedule1Id);
+      expect(schedule1Changes.length).toBe(3);
+
+      // Filter by schedule 2
+      const schedule2Changes = response.data.filter(c => c.schId === deleteSchedule2Id);
+      expect(schedule2Changes.length).toBe(2);
+
+      // Verify no overlap
+      const schedule1Ids = new Set(schedule1Changes.map(c => c.id));
+      const schedule2Ids = new Set(schedule2Changes.map(c => c.id));
+      for (const id of schedule2Ids) {
+        expect(schedule1Ids.has(id)).toBe(false);
+      }
+    });
+
+    it('should delete all changes for a specific schedule while preserving others', async () => {
+      // Get initial state
+      const beforeRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${deleteTestItemId}/changes`,
+        user: testUser,
+      });
+
+      const schedule1ChangesBefore = beforeRes.data.filter(c => c.schId === deleteSchedule1Id);
+      const schedule2ChangesBefore = beforeRes.data.filter(c => c.schId === deleteSchedule2Id);
+
+      expect(schedule1ChangesBefore.length).toBe(3);
+      expect(schedule2ChangesBefore.length).toBe(2);
+
+      // Delete all schedule 1 changes
+      for (const change of schedule1ChangesBefore) {
+        const deleteRes = await apiRequest<{ success: boolean }>({
+          method: 'DELETE',
+          path: `/api/budgets/${budgetId}/changes/${change.id}`,
+          user: testUser,
+        });
+        expect(deleteRes.status).toBe(200);
+        expect(deleteRes.data.success).toBe(true);
+      }
+
+      // Verify schedule 1 changes are gone
+      const afterRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${deleteTestItemId}/changes`,
+        user: testUser,
+      });
+
+      const schedule1ChangesAfter = afterRes.data.filter(c => c.schId === deleteSchedule1Id);
+      const schedule2ChangesAfter = afterRes.data.filter(c => c.schId === deleteSchedule2Id);
+
+      expect(schedule1ChangesAfter.length).toBe(0);
+      expect(schedule2ChangesAfter.length).toBe(2); // Schedule 2 unchanged
+
+      console.log('  ✅ Schedule deletion scenario: Changes for deleted schedule removed, others preserved');
+    });
+
+    it('should handle deleting schedule with transactions', async () => {
+      // Create a new change with transaction for this test
+      // Use txs in the POST body to create change with transactions
+      const createRes = await apiRequest<ItemEventChange>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: deleteTestItemId,
+          schId: deleteSchedule2Id,
+          pos: 20270401,
+          amt: 4800,
+          txs: [
+            {
+              id: `tx-schedule-delete-${Date.now()}`,
+              amount: 4800,
+              date: new Date('2027-04-20').toISOString(),
+              description: 'Payment for test',
+            },
+          ],
+        },
+      });
+
+      expect(createRes.status).toBe(201);
+      const changeId = createRes.data.id;
+
+      // Verify change was created with transactions
+      expect(createRes.data.txs).toBeDefined();
+      expect(createRes.data.txs?.length).toBe(1);
+
+      // Delete the change (should cascade delete transactions)
+      const deleteRes = await apiRequest<{ success: boolean }>({
+        method: 'DELETE',
+        path: `/api/budgets/${budgetId}/changes/${changeId}`,
+        user: testUser,
+      });
+
+      expect(deleteRes.status).toBe(200);
+      expect(deleteRes.data.success).toBe(true);
+
+      // Verify change is gone (use budget-level endpoint which includes txs)
+      const afterRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+      });
+
+      const deletedChange = afterRes.data.find(c => c.id === changeId);
+      expect(deletedChange).toBeUndefined();
+
+      console.log('  ✅ Schedule deletion with transactions: Change and transactions deleted together');
+    });
+  });
+
+  describe('Schedule Change Scenarios', () => {
+    /**
+     * Tests for schedule timing change scenarios:
+     * When schedule timing changes, customizations should be clearable.
+     */
+    let changeTestItemId: string;
+    let changeScheduleId: string;
+    let changeIds: string[] = [];
+
+    beforeAll(async () => {
+      // Create an item with one schedule for timing change testing
+      const itemRes = await apiRequest<ItemResponse>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items`,
+        user: testUser,
+        body: {
+          nm: 'Schedule Change Test Item',
+          cat: categoryId,
+          act: accountId,
+          auto: false,
+          sort: 101,
+          sch: [
+            {
+              amt: 2000,
+              rep: true,
+              weekly: true,
+              evy: 1,
+              dys: [1], // Every Monday
+            },
+          ],
+        },
+      });
+      changeTestItemId = itemRes.data.id;
+      changeScheduleId = itemRes.data.sch[0].id;
+
+      // Create multiple changes to simulate customized events
+      for (let i = 1; i <= 5; i++) {
+        const res = await apiRequest<ItemEventChange>({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/changes`,
+          user: testUser,
+          body: {
+            itemId: changeTestItemId,
+            schId: changeScheduleId,
+            pos: i, // Positions 1-5
+            amt: 2000 + (i * 100), // Varying amounts
+          },
+        });
+        expect(res.status).toBe(201);
+        changeIds.push(res.data.id);
+      }
+    });
+
+    it('should retrieve changes count for schedule before timing change', async () => {
+      const response = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${changeTestItemId}/changes`,
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      const scheduleChanges = response.data.filter(c => c.schId === changeScheduleId);
+      expect(scheduleChanges.length).toBe(5);
+    });
+
+    it('should clear all changes when schedule timing changes (simulated)', async () => {
+      // This simulates what happens when the frontend detects a timing change:
+      // 1. Get all changes for the schedule
+      // 2. Delete all of them before applying the timing change
+
+      // Step 1: Get changes for this schedule
+      const getRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${changeTestItemId}/changes`,
+        user: testUser,
+      });
+
+      const scheduleChanges = getRes.data.filter(c => c.schId === changeScheduleId);
+      expect(scheduleChanges.length).toBe(5);
+
+      // Step 2: Delete all changes for this schedule (simulating timing change clearing)
+      for (const change of scheduleChanges) {
+        const deleteRes = await apiRequest<{ success: boolean }>({
+          method: 'DELETE',
+          path: `/api/budgets/${budgetId}/changes/${change.id}`,
+          user: testUser,
+        });
+        expect(deleteRes.status).toBe(200);
+      }
+
+      // Step 3: Verify all cleared
+      const afterRes = await apiRequest<ItemEventChange[]>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${changeTestItemId}/changes`,
+        user: testUser,
+      });
+
+      const remainingChanges = afterRes.data.filter(c => c.schId === changeScheduleId);
+      expect(remainingChanges.length).toBe(0);
+
+      console.log('  ✅ Schedule timing change: All customizations cleared');
+    });
+
+    it('should allow recreating changes after schedule timing change', async () => {
+      // After clearing old changes, user should be able to create new ones
+      // (This simulates the schedule now having new position numbers)
+
+      const createRes = await apiRequest<ItemEventChange>({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/changes`,
+        user: testUser,
+        body: {
+          itemId: changeTestItemId,
+          schId: changeScheduleId,
+          pos: 1, // New position 1 after timing change
+          amt: 2500,
+        },
+      });
+
+      expect(createRes.status).toBe(201);
+      expect(createRes.data.schId).toBe(changeScheduleId);
+      expect(createRes.data.pos).toBe(1);
+      expect(createRes.data.amt).toBe(2500);
+
+      console.log('  ✅ New customizations can be created after timing change');
     });
   });
 

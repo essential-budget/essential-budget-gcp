@@ -479,7 +479,7 @@ EOF
     curl -N -s \
         -H "Authorization: Bearer $TOKEN_1" \
         -H "X-Correlation-Id: $CORRELATION_ID_1" \
-        "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-client-1.log" 2>&1 &
+        "http://localhost:$NGINX_PORT/api/sse/stream" > "$LOGS_DIR/sse-client-1.log" 2>&1 &
     local SSE_PID_1=$!
     print_trace "SSE Client 1 PID: $SSE_PID_1"
 
@@ -489,7 +489,7 @@ EOF
     curl -N -s \
         -H "Authorization: Bearer $TOKEN_2" \
         -H "X-Correlation-Id: $CORRELATION_ID_2" \
-        "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-client-2.log" 2>&1 &
+        "http://localhost:$NGINX_PORT/api/sse/stream" > "$LOGS_DIR/sse-client-2.log" 2>&1 &
     local SSE_PID_2=$!
     print_trace "SSE Client 2 PID: $SSE_PID_2"
 
@@ -622,7 +622,7 @@ EOF
     curl -N -s \
         -H "Authorization: Bearer $USER_A_TOKEN" \
         -H "X-Correlation-Id: $SSE_CORRELATION_A" \
-        "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-userA.log" 2>&1 &
+        "http://localhost:$NGINX_PORT/api/sse/stream" > "$LOGS_DIR/sse-userA.log" 2>&1 &
     local SSE_A=$!
     print_trace "User A SSE PID: $SSE_A"
 
@@ -630,7 +630,7 @@ EOF
     curl -N -s \
         -H "Authorization: Bearer $USER_B_TOKEN" \
         -H "X-Correlation-Id: $SSE_CORRELATION_B" \
-        "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-userB.log" 2>&1 &
+        "http://localhost:$NGINX_PORT/api/sse/stream" > "$LOGS_DIR/sse-userB.log" 2>&1 &
     local SSE_B=$!
     print_trace "User B SSE PID: $SSE_B"
 

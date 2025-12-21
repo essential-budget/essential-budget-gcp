@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { sql } from '../src/db/config';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Application-Level Data Filtering Tests', () => {
@@ -345,6 +345,9 @@ describe('Application-Level Data Filtering Tests', () => {
         body: { email: user2.email, permission: 'view' },
       });
 
+      // Accept the invite (required for share to be active)
+      await acceptBudgetInvite(user2, user1BudgetId);
+
       // User2 can view user1's budget
       const viewResponse = await apiRequest({
         method: 'GET',
@@ -383,6 +386,9 @@ describe('Application-Level Data Filtering Tests', () => {
         body: { email: user2.email, permission: 'edit' },
       });
 
+      // Accept the invite (required for share to be active)
+      await acceptBudgetInvite(user2, user1BudgetId);
+
       // User2 can modify user1's account
       const response = await apiRequest({
         method: 'PUT',
@@ -412,6 +418,9 @@ describe('Application-Level Data Filtering Tests', () => {
         user: user1,
         body: { email: user2.email, permission: 'view' },
       });
+
+      // Accept the invite (required for share to be active)
+      await acceptBudgetInvite(user2, user1BudgetId);
 
       // User2 can view
       let response = await apiRequest({

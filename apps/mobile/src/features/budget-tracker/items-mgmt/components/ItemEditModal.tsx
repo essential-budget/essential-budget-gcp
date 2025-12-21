@@ -28,8 +28,10 @@ import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleU
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
 import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleChangeDialog';
+import ScheduleDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleDeleteConfirmDialog';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
+import type { ScheduleChangeAnalysis } from '@my-eb-app/shared';
 import {
   SelectionModal,
   type SelectionOption,
@@ -117,6 +119,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
     useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  const [showScheduleDeleteConfirm, setShowScheduleDeleteConfirm] = useState(false);
+  const [pendingScheduleDeleteIndex, setPendingScheduleDeleteIndex] = useState<number | null>(null);
+  const [scheduleDeleteAnalysis, setScheduleDeleteAnalysis] = useState<ScheduleChangeAnalysis | null>(null);
 
   // Helper to check if category is top-level (handles both undefined and empty string)
   const isTopLevel = (c: Category) => !c.par || c.par === '';
@@ -350,32 +355,39 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     setTimeout(async () => {
       try {
+        // Delete customizations when schedule timing changes
+        if (formData.hasSignificantScheduleChange && item?.sch) {
+          // Delete customizations for all schedules that have IDs
+          // (schedules being created won't have IDs yet)
+          for (const schedule of item.sch) {
+            if (schedule.id) {
+              await budgetTrackerService.deleteChangesForSchedule(schedule.id);
+            }
+          }
+        }
+
         if (
           strategy === 'freshStart' &&
           formData.hasSignificantScheduleChange
         ) {
-          const itemToSave = { ...baseItem, res: [], del: [] };
+          // Reset positions on all schedules for fresh start
+          const itemToSave = {
+            ...baseItem,
+            sch: baseItem.sch.map(s => ({ ...s, res: [], del: [] })),
+          };
           await budgetTrackerService.saveItemWithScheduleReset(
             itemToSave,
             true,
           );
         } else if (strategy === 'preserveSequence') {
-          const itemToSave = {
-            ...baseItem,
-            res: formData.res || [],
-            del: formData.del || [],
-          };
+          // Schedules already have their res/del preserved from formData.sch
           await budgetTrackerService.saveItemWithScheduleReset(
-            itemToSave,
+            baseItem,
             true,
           );
         } else {
-          const itemToSave = {
-            ...baseItem,
-            res: formData.res || [],
-            del: formData.del || [],
-          };
-          await budgetTrackerService.saveItem(itemToSave, true);
+          // Normal save - schedules keep their res/del from formData.sch
+          await budgetTrackerService.saveItem(baseItem, true);
         }
       } catch (error) {
         console.error('Background save item failed:', error);
@@ -416,6 +428,62 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       console.error('Error preparing delete item:', error);
       setIsSaving(false);
     }
+  };
+
+  // Schedule deletion with customization warning
+  const handleScheduleDeleteClick = (index: number) => {
+    // Check if this schedule has customizations
+    // For existing schedules (with IDs), check against current changes
+    if (item?.sch?.[index]?.id) {
+      const scheduleId = item.sch[index].id;
+      const changes = budgetTrackerService.getChangesForSchedule(scheduleId);
+
+      if (changes.length > 0) {
+        // Has customizations - show warning
+        const transactionCount = changes.reduce((sum, c) => sum + (c.txs?.length || 0), 0);
+        const transactionTotal = changes.reduce((sum, c) => {
+          if (!c.txs) return sum;
+          return sum + c.txs.reduce((txSum, tx) => txSum + Math.abs(tx.amount), 0);
+        }, 0);
+
+        setScheduleDeleteAnalysis({
+          requiresClearing: true,
+          affectedChanges: changes,
+          transactionCount,
+          transactionTotal,
+          reason: 'Schedule has customizations that will be deleted',
+        });
+        setPendingScheduleDeleteIndex(index);
+        setShowScheduleDeleteConfirm(true);
+        return;
+      }
+    }
+
+    // No customizations - delete directly
+    handleDeleteSchedule(index);
+  };
+
+  const handleScheduleDeleteConfirmClose = () => {
+    setShowScheduleDeleteConfirm(false);
+    setPendingScheduleDeleteIndex(null);
+    setScheduleDeleteAnalysis(null);
+  };
+
+  const handleScheduleDeleteConfirm = async () => {
+    if (pendingScheduleDeleteIndex === null) return;
+
+    const schedule = item?.sch?.[pendingScheduleDeleteIndex];
+
+    // Delete customizations for this schedule first
+    if (schedule?.id) {
+      await budgetTrackerService.deleteChangesForSchedule(schedule.id);
+    }
+
+    // Then remove the schedule from the form
+    handleDeleteSchedule(pendingScheduleDeleteIndex);
+
+    // Close the dialog
+    handleScheduleDeleteConfirmClose();
   };
 
   const handleModalClose = () => {
@@ -836,7 +904,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     <IonButton
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeleteSchedule(index);
+                        handleScheduleDeleteClick(index);
                       }}
                       fill="clear"
                       color="danger"
@@ -917,6 +985,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           onClose={handleDeleteConfirmDialogClose}
           onConfirm={handleDeleteConfirm}
           item={item}
+        />
+      )}
+
+      {/* Schedule Delete Confirmation Dialog */}
+      {showScheduleDeleteConfirm && scheduleDeleteAnalysis && pendingScheduleDeleteIndex !== null && (
+        <ScheduleDeleteConfirmDialog
+          isOpen={showScheduleDeleteConfirm}
+          onClose={handleScheduleDeleteConfirmClose}
+          onConfirm={handleScheduleDeleteConfirm}
+          analysis={scheduleDeleteAnalysis}
+          scheduleIndex={pendingScheduleDeleteIndex}
         />
       )}
 

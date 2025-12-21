@@ -67,9 +67,13 @@ export const ScheduleBaseSchema = z.object({
   endDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
 });
 
-// Runtime schedule schema (includes ID)
+// Runtime schedule schema (includes ID and position arrays)
 export const ScheduleSchema = ScheduleBaseSchema.extend({
   id: z.string(),
+  // Schedule-level resolved positions (positions of events that have been resolved)
+  res: z.array(z.number()).optional(),
+  // Schedule-level deleted positions (positions of events that have been deleted)
+  del: z.array(z.number()).optional(),
 });
 
 // Schedule creation schema (for API)

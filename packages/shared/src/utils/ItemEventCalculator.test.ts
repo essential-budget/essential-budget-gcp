@@ -666,22 +666,22 @@ describe('ItemEventCalculator', () => {
   });
 
   describe('Deleted and Resolved Events', () => {
-    it('should exclude deleted events', () => {
+    it('should exclude deleted events (schedule-level positions)', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
 
-      // Monthly schedule starting Jan 1
+      // Monthly schedule starting Jan 1 with position 2 deleted at schedule level
       const schedule = createSchedule({
         amt: 10000,
         rep: true,
         weekly: false,
         dts: [15],
         beg: DateUtils.toDateAtNoon('2025-01-01'),
+        del: [2], // Delete position 2 (February occurrence) - NOW ON SCHEDULE
       });
 
       const item = createItem(account, category, [schedule], {
         nm: 'Monthly Bill',
-        del: [2], // Delete position 2 (February occurrence)
       });
 
       const result = calculateItemEvents({
@@ -705,22 +705,22 @@ describe('ItemEventCalculator', () => {
       expect(positions).toContain(3);
     });
 
-    it('should exclude resolved events', () => {
+    it('should exclude resolved events (schedule-level positions)', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
 
-      // Monthly schedule
+      // Monthly schedule with resolved positions at schedule level
       const schedule = createSchedule({
         amt: 10000,
         rep: true,
         weekly: false,
         dts: [15],
         beg: DateUtils.toDateAtNoon('2025-01-01'),
+        res: [1, 2], // Resolve positions 1 and 2 (Jan and Feb) - NOW ON SCHEDULE
       });
 
       const item = createItem(account, category, [schedule], {
         nm: 'Monthly Bill',
-        res: [1, 2], // Resolve positions 1 and 2 (Jan and Feb)
       });
 
       const result = calculateItemEvents({
@@ -746,12 +746,17 @@ describe('ItemEventCalculator', () => {
       const account = createAccount({ bal: 100000 }); // $1,000
       const category = createCategory({ typ: 'E' });
 
-      // Two one-time expenses
+      // Two one-time expenses - deleted positions now on schedule
       const item1 = createItem(
         account,
         category,
-        [createSchedule({ id: 'sch-1', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-10') })],
-        { id: 'item-1', nm: 'First', del: [1] }, // Deleted
+        [createSchedule({
+          id: 'sch-1',
+          amt: 20000,
+          on: DateUtils.toDateAtNoon('2025-01-10'),
+          del: [1], // Deleted at schedule level
+        })],
+        { id: 'item-1', nm: 'First' },
       );
 
       const item2 = createItem(
@@ -782,16 +787,18 @@ describe('ItemEventCalculator', () => {
   });
 
   describe('ItemEventChange Overrides', () => {
-    it('should apply amount override from change', () => {
+    it('should apply amount override from change (matched by schId)', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ amt: 5000 }); // Original: $50
+      const schedule = createSchedule({ id: 'sch-var', amt: 5000 }); // Original: $50
       const item = createItem(account, category, [schedule], { nm: 'Variable Bill' });
 
+      // Changes now match by schId (schedule ID), not itemId
       const change: ItemEventChange = {
         id: 'change-1',
         budgetId: 'budget-1',
         itemId: item.id,
+        schId: schedule.id, // Required: schedule ID for matching
         pos: 1,
         amt: 7500, // Override to $75
         upd: new Date().toISOString(),
@@ -820,13 +827,14 @@ describe('ItemEventCalculator', () => {
       const category = createCategory({ typ: 'E' });
       const originalDate = DateUtils.toDateAtNoon('2025-01-15');
       const newPayDate = DateUtils.toDateAtNoon('2025-01-20');
-      const schedule = createSchedule({ amt: 5000, on: originalDate });
+      const schedule = createSchedule({ id: 'sch-adj', amt: 5000, on: originalDate });
       const item = createItem(account, category, [schedule], { nm: 'Adjusted Bill' });
 
       const change: ItemEventChange = {
         id: 'change-1',
         budgetId: 'budget-1',
         itemId: item.id,
+        schId: schedule.id, // Required: schedule ID for matching
         pos: 1,
         payOn: newPayDate,
         upd: new Date().toISOString(),
@@ -854,7 +862,7 @@ describe('ItemEventCalculator', () => {
     it('should use transaction total when greater than budgeted for tracking items', () => {
       const account = createAccount({ bal: 100000 }); // $1,000
       const category = createCategory({ typ: 'E' });
-      const schedule = createSchedule({ amt: 5000 }); // Budgeted: $50
+      const schedule = createSchedule({ id: 'sch-trk', amt: 5000 }); // Budgeted: $50
       const item = createItem(account, category, [schedule], {
         nm: 'Groceries',
         trk: true, // Tracking enabled
@@ -864,6 +872,7 @@ describe('ItemEventCalculator', () => {
         id: 'change-1',
         budgetId: 'budget-1',
         itemId: item.id,
+        schId: schedule.id, // Required: schedule ID for matching
         pos: 1,
         txs: [
           { id: 'tx-1', amount: 3000, date: new Date() },
@@ -886,6 +895,38 @@ describe('ItemEventCalculator', () => {
       // Balance should use higher of budgeted ($50) or actual ($70)
       // $1000 - $70 = $930
       expect(getAccountBalance(events[0], account.id)).toBe(93000);
+    });
+
+    it('should NOT apply change when schId does not match', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-actual', amt: 5000 });
+      const item = createItem(account, category, [schedule], { nm: 'Test Item' });
+
+      // Change references a DIFFERENT schedule ID - should not apply
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: 'sch-different', // Wrong schedule ID
+        pos: 1,
+        amt: 9999,
+        upd: new Date().toISOString(),
+      };
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(1);
+
+      // Amount should be original (change not applied)
+      expect(events[0].amt).toBe(5000);
     });
   });
 
@@ -1104,6 +1145,260 @@ describe('ItemEventCalculator', () => {
           forecastYears: 1,
         }),
       ).toThrow(/Category.*not found/);
+    });
+  });
+
+  describe('Schedule-Independent Positions', () => {
+    it('should maintain independent position sequences for multiple schedules', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      // Two different schedules for the same item
+      const weeklySchedule = createSchedule({
+        id: 'weekly-sch',
+        amt: 5000,
+        rep: true,
+        weekly: true,
+        dys: [6], // Friday
+        beg: DateUtils.toDateAtNoon('2025-01-01'),
+        end: DateUtils.toDateAtNoon('2025-01-31'),
+      });
+
+      const monthlySchedule = createSchedule({
+        id: 'monthly-sch',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        dts: [15], // 15th of month
+        beg: DateUtils.toDateAtNoon('2025-01-01'),
+        end: DateUtils.toDateAtNoon('2025-03-31'),
+      });
+
+      const item = createItem(account, category, [weeklySchedule, monthlySchedule], {
+        nm: 'Multi-Schedule Item',
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+
+      // Get events by schedule
+      const weeklyEvents = events.filter((e) => e.schId === 'weekly-sch');
+      const monthlyEvents = events.filter((e) => e.schId === 'monthly-sch');
+
+      // Weekly should have positions 1, 2, 3, 4, 5 (5 Fridays in Jan)
+      expect(weeklyEvents.map((e) => e.pos)).toEqual([1, 2, 3, 4, 5]);
+
+      // Monthly should have positions 1, 2, 3 (Jan 15, Feb 15, Mar 15)
+      expect(monthlyEvents.map((e) => e.pos)).toEqual([1, 2, 3]);
+
+      // Positions are independent - both schedules have position 1, 2, 3
+      expect(weeklyEvents[0].pos).toBe(1);
+      expect(monthlyEvents[0].pos).toBe(1);
+    });
+
+    it('should not shift positions when other schedules positions are deleted', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      // Schedule A with position 1 deleted
+      const scheduleA = createSchedule({
+        id: 'sch-a',
+        amt: 5000,
+        rep: true,
+        weekly: false,
+        dts: [1],
+        beg: DateUtils.toDateAtNoon('2025-01-01'),
+        end: DateUtils.toDateAtNoon('2025-03-31'),
+        del: [1], // Delete position 1
+      });
+
+      // Schedule B - no deletions
+      const scheduleB = createSchedule({
+        id: 'sch-b',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        dts: [15],
+        beg: DateUtils.toDateAtNoon('2025-01-01'),
+        end: DateUtils.toDateAtNoon('2025-03-31'),
+      });
+
+      const item = createItem(account, category, [scheduleA, scheduleB], {
+        nm: 'Multi-Schedule Item',
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+
+      // Schedule A should have positions 2, 3 (position 1 deleted)
+      const scheduleAEvents = events.filter((e) => e.schId === 'sch-a');
+      expect(scheduleAEvents.map((e) => e.pos)).toEqual([2, 3]);
+
+      // Schedule B should have positions 1, 2, 3 (unaffected by Schedule A deletion)
+      const scheduleBEvents = events.filter((e) => e.schId === 'sch-b');
+      expect(scheduleBEvents.map((e) => e.pos)).toEqual([1, 2, 3]);
+    });
+
+    it('should match changes to correct schedule by schId', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      const scheduleA = createSchedule({
+        id: 'sch-a',
+        amt: 5000,
+        rep: true,
+        weekly: false,
+        dts: [1],
+        beg: DateUtils.toDateAtNoon('2025-01-01'),
+        end: DateUtils.toDateAtNoon('2025-02-28'),
+      });
+
+      const scheduleB = createSchedule({
+        id: 'sch-b',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        dts: [15],
+        beg: DateUtils.toDateAtNoon('2025-01-01'),
+        end: DateUtils.toDateAtNoon('2025-02-28'),
+      });
+
+      const item = createItem(account, category, [scheduleA, scheduleB], {
+        id: 'item-1',
+        nm: 'Multi-Schedule Item',
+      });
+
+      // Change for Schedule A position 1
+      const changeA: ItemEventChange = {
+        id: 'change-a',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: 'sch-a', // Targets Schedule A
+        pos: 1,
+        amt: 7500, // Override amount
+        upd: new Date().toISOString(),
+      };
+
+      // Change for Schedule B position 1
+      const changeB: ItemEventChange = {
+        id: 'change-b',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: 'sch-b', // Targets Schedule B
+        pos: 1,
+        amt: 15000, // Override amount
+        upd: new Date().toISOString(),
+      };
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [changeA, changeB],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+
+      // Find Schedule A position 1 event
+      const scheduleAPos1 = events.find((e) => e.schId === 'sch-a' && e.pos === 1);
+      expect(scheduleAPos1?.amt).toBe(7500);
+
+      // Find Schedule B position 1 event
+      const scheduleBPos1 = events.find((e) => e.schId === 'sch-b' && e.pos === 1);
+      expect(scheduleBPos1?.amt).toBe(15000);
+
+      // Other positions should have original amounts
+      const scheduleAPos2 = events.find((e) => e.schId === 'sch-a' && e.pos === 2);
+      expect(scheduleAPos2?.amt).toBe(5000);
+
+      const scheduleBPos2 = events.find((e) => e.schId === 'sch-b' && e.pos === 2);
+      expect(scheduleBPos2?.amt).toBe(10000);
+    });
+
+    it('should include schId in event metadata', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      const schedule = createSchedule({
+        id: 'unique-schedule-id',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        nm: 'Test Item',
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(1);
+
+      // Event should have schId property
+      expect(events[0].schId).toBe('unique-schedule-id');
+    });
+
+    it('should generate unique event IDs using schedule ID', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      const scheduleA = createSchedule({
+        id: 'sch-a',
+        amt: 5000,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const scheduleB = createSchedule({
+        id: 'sch-b',
+        amt: 10000,
+        on: DateUtils.toDateAtNoon('2025-01-20'),
+      });
+
+      const item = createItem(account, category, [scheduleA, scheduleB], {
+        id: 'item-1',
+        nm: 'Multi-Schedule Item',
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(2);
+
+      // Event IDs should include schedule ID for uniqueness
+      expect(events[0].id).toContain('sch-a');
+      expect(events[1].id).toContain('sch-b');
+
+      // Both events have position 1 but different IDs
+      expect(events[0].pos).toBe(1);
+      expect(events[1].pos).toBe(1);
+      expect(events[0].id).not.toBe(events[1].id);
     });
   });
 });

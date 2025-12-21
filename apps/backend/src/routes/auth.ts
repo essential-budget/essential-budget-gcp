@@ -75,6 +75,12 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
       return `${mb.toFixed(1)} MB`;
     };
 
+    // Log memory stats for monitoring (critical for debugging memory issues)
+    const rssMB = memoryUsage.rss / 1024 / 1024;
+    const heapUsedMB = memoryUsage.heapUsed / 1024 / 1024;
+    const heapTotalMB = memoryUsage.heapTotal / 1024 / 1024;
+    console.log(`[Memory] RSS: ${rssMB.toFixed(1)}MB, Heap: ${heapUsedMB.toFixed(1)}/${heapTotalMB.toFixed(1)}MB (${((heapUsedMB / heapTotalMB) * 100).toFixed(0)}%), Uptime: ${uptimeString}, Connections: ${globalStats.total}`);
+
     // Determine overall health status
     const isHealthy = databaseOk && redisOk;
 
@@ -102,7 +108,6 @@ app.get('/sys-check-7f3x9k', requireSysCheckKey, async (c) => {
     // Warning: High RSS (process memory > 400MB on 512MB instance)
     // Note: We don't alert on heapUsed/heapTotal because heapUsed can temporarily
     // exceed heapTotal during GC cycles, causing false positives. RSS is more reliable.
-    const rssMB = memoryUsage.rss / 1024 / 1024;
     if (rssMB > 400) {
       alerts.push({
         level: 'warning',

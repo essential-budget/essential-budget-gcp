@@ -93,7 +93,12 @@ test.describe('Settings - User Interface', () => {
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
-    // Check for Essential Budget branding (desktop only)
-    await expect(authedPage.locator('text=Essential Budget').first()).toBeVisible({ timeout: 10000 });
+    // Check for app branding in header - on budgets page, shows "Budgets" as the page title
+    // The "Essential Budget" text only appears when no specific feature/page is selected
+    const header = authedPage.locator('ion-toolbar').first();
+    await expect(header).toBeVisible({ timeout: 10000 });
+
+    // Verify the header shows "Budgets" for the budgets page
+    await expect(authedPage.locator('.app-title, ion-toolbar').filter({ hasText: 'Budgets' }).first()).toBeVisible({ timeout: 10000 });
   });
 });

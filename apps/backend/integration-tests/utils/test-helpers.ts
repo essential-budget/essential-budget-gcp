@@ -26,7 +26,7 @@ export async function setUsernameForTestUser(
   username?: string
 ): Promise<boolean> {
   // Generate a unique username if not provided
-  // Format: alphanumeric with hyphens, start/end with letter or number
+  // Format: alphanumeric with hyphens only, start/end with letter or number
   const timestamp = Date.now().toString(36);
   const finalUsername = username || `u${user.uid.slice(-6)}-${timestamp}`;
 
@@ -52,6 +52,53 @@ export async function setUsernameForTestUser(
   }
 
   return response.status === 200;
+}
+
+/**
+ * Accept a pending budget invite for a test user
+ *
+ * Must be called after the budget is shared with the user.
+ * Returns true if successful, false otherwise.
+ */
+export async function acceptBudgetInvite(
+  user: TestUser,
+  budgetId: string
+): Promise<boolean> {
+  // Get pending invites for this user
+  const invitesResponse = await apiRequest<{ invites: Array<{ inviteId: string; budgetId: string }> }>({
+    method: 'GET',
+    path: '/api/invites',
+    user,
+    testName: 'get-pending-invites',
+  });
+
+  if (invitesResponse.status !== 200) {
+    console.error(`Failed to get pending invites: ${invitesResponse.status}`);
+    return false;
+  }
+
+  // Find the invite for this budget
+  const invite = invitesResponse.data.invites?.find(inv => inv.budgetId === budgetId);
+  if (!invite) {
+    console.error(`No pending invite found for budget ${budgetId}`);
+    return false;
+  }
+
+  // Accept the invite
+  const acceptResponse = await apiRequest<{ success?: boolean; error?: string }>({
+    method: 'POST',
+    path: `/api/invites/${invite.inviteId}/respond`,
+    user,
+    body: { action: 'accept' },
+    testName: 'accept-invite',
+  });
+
+  if (acceptResponse.status !== 200) {
+    console.error(`Failed to accept invite: ${acceptResponse.status}`, acceptResponse.data);
+    return false;
+  }
+
+  return true;
 }
 
 import type {
@@ -536,4 +583,5 @@ export default {
   TestReporter,
   TEST_BASE_URL,
   setUsernameForTestUser,
+  acceptBudgetInvite,
 };

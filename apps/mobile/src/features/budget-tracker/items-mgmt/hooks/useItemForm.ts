@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import type { ScheduleBase } from '@my-eb-app/shared/schemas';
-import { DateUtils } from '@my-eb-app/shared';
+import { hasSignificantScheduleChange } from '@my-eb-app/shared';
 import { useFormState } from '@/core/hooks/useFormState';
 
 /** Form data structure for item editing */
@@ -18,8 +18,6 @@ export interface ItemFormData {
   bnk?: string;
   trk?: boolean;
   sch: ScheduleBase[];
-  res?: number[];
-  del?: number[];
   needsClearChanges?: boolean;
   hasSignificantScheduleChange?: boolean;
 }
@@ -61,8 +59,6 @@ const DEFAULT_ITEM_FORM: ItemFormData = {
       evy: 1,
     },
   ],
-  res: [],
-  del: [],
 };
 
 const DEFAULT_TOUCHED: ItemTouchedFields = {
@@ -157,8 +153,6 @@ export function useItemForm({
           bnk: item.bnk || '',
           trk: item.trk || false,
           sch: item.sch ? [...item.sch] : [],
-          res: item.res ? [...item.res] : [],
-          del: item.del ? [...item.del] : [],
         });
       } else {
         setIsEditing(false);
@@ -296,33 +290,6 @@ export function useItemForm({
     isTransferType,
   ]);
 
-  // Detect significant schedule changes that require user confirmation
-  const hasSignificantScheduleChange = useCallback(
-    (oldSchedule: ScheduleBase, newSchedule: ScheduleBase): boolean => {
-      if (oldSchedule.rep !== newSchedule.rep) return true;
-      if (oldSchedule.weekly !== newSchedule.weekly) return true;
-
-      if (oldSchedule.rep) {
-        if (oldSchedule.weekly) {
-          const oldDays = oldSchedule.dys?.join(',') || '';
-          const newDays = newSchedule.dys?.join(',') || '';
-          if (oldDays !== newDays) return true;
-        } else {
-          const oldDates = oldSchedule.dts?.join(',') || '';
-          const newDates = newSchedule.dts?.join(',') || '';
-          if (oldDates !== newDates) return true;
-        }
-        if (oldSchedule.evy !== newSchedule.evy) return true;
-      } else {
-        const areEqual = DateUtils.compare(oldSchedule.on, newSchedule.on) === 0;
-        if (!areEqual) return true;
-      }
-
-      return false;
-    },
-    [],
-  );
-
   const handleScheduleChange = useCallback(
     (index: number, schedule: ScheduleBase) => {
       const oldSchedule = formData.sch[index];
@@ -340,7 +307,7 @@ export function useItemForm({
         return newFormData;
       });
     },
-    [formData.sch, isEditing, hasSignificantScheduleChange, setFormData],
+    [formData.sch, isEditing, setFormData],
   );
 
   const handleScheduleValidationChange = useCallback(

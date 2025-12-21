@@ -56,6 +56,7 @@ interface SearchHistoryRow {
   paid_date: Date | string | null;
   budget_id: string;
   item_id: string;
+  schedule_id: string | null;
   position: number;
   account_id: string | null;
   account_name: string | null;
@@ -68,7 +69,7 @@ interface SearchHistoryRow {
   is_income: boolean | null;
   is_subcategory: boolean | null;
   // Hash fields
-  item_hash: string | null;
+  schedule_hash: string | null;
   account_hash: string | null;
   category_hash: string | null;
   transaction_hash: string | null;
@@ -91,6 +92,7 @@ interface HistoryRow {
   dt: Date | string;
   bgtId: string;
   itmId: string;
+  schId: string | null;
   pos: number;
   due: Date | string;
   nm: string;
@@ -110,7 +112,7 @@ interface HistoryRow {
   isInc: boolean | null;
   isSub: boolean | null;
   // Hash fields
-  itmHash: string | null;
+  schHash: string | null;
   actHash: string | null;
   catHash: string | null;
   txHsh: string | null;
@@ -228,6 +230,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.created_at as dt,
         h.budget_id as "bgtId",
         h.item_id as "itmId",
+        h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
         h.name as nm,
@@ -244,7 +247,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.palette_index as "palIdx",
         (h.category_type = 'I') as "isInc",
         (h.category_parent_id IS NOT NULL) as "isSub",
-        h.item_hash as "itmHash",
+        h.schedule_hash as "schHash",
         h.account_hash as "actHash",
         h.category_hash as "catHash",
         h.transaction_hash as "txHsh",
@@ -405,6 +408,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         dt: DateUtils.toDateAtNoon(h.created_at, timezone), // TIMESTAMPTZ - use timezone
         ...(h.budget_id && { bgtId: h.budget_id }),
         itmId: h.item_id,
+        ...(h.schedule_id && { schId: h.schedule_id }),
         pos: h.position,
         due: this.normalizeDateToNoonUTC(h.due_date)!, // DATE field - no timezone needed
         nm: h.name,
@@ -423,7 +427,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Palette color fields for themed icons
         ...(h.palette_index != null && { palIdx: h.palette_index }),
         ...(h.is_subcategory != null && { catPar: h.is_subcategory ? 'subcategory' : undefined }),
-        ...(h.item_hash && { itmHash: h.item_hash }),
+        ...(h.schedule_hash && { schHash: h.schedule_hash }),
         ...(h.account_hash && { actHash: h.account_hash }),
         ...(h.category_hash && { catHash: h.category_hash }),
         ...(h.transaction_hash && { txHsh: h.transaction_hash }),
@@ -516,6 +520,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         dt: DateUtils.toDateAtNoon(h.dt, timezone), // TIMESTAMPTZ - use timezone
         ...(h.bgtId && { bgtId: h.bgtId }),
         itmId: h.itmId,
+        ...(h.schId && { schId: h.schId }),
         pos: h.pos,
         due: this.normalizeDateToNoonUTC(h.due)!, // DATE field - no timezone needed
         nm: h.nm,
@@ -533,7 +538,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Palette color fields for themed icons
         ...(h.palIdx != null && { palIdx: h.palIdx }),
         ...(h.isSub != null && { catPar: h.isSub ? 'subcategory' : undefined }),
-        ...(h.itmHash && { itmHash: h.itmHash }),
+        ...(h.schHash && { schHash: h.schHash }),
         ...(h.actHash && { actHash: h.actHash }),
         ...(h.catHash && { catHash: h.catHash }),
         ...(h.txHsh && { txHsh: h.txHsh }),
@@ -549,36 +554,60 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   }
 
   /**
-   * Generates a hash for an item to detect changes that would affect undo safety.
-   * Only hashes timing properties from the schedule array, excluding amounts.
+   * Generates a hash for a single schedule to detect timing changes that would affect undo safety.
+   * Only hashes timing properties, excluding amounts.
    * This allows undo even when amounts or other non-timing properties change.
    */
-  private async generateItemHash(itemId: string): Promise<string> {
-    // Create item repository with the same transaction context
-    // This ensures the query runs within the same transaction and has proper correlation ID
-    const itemRepo = createItemRepository({
-      correlationId: this.correlationId,
-      firebaseUid: this.firebaseUid,
-      transactionClient: this.transactionClient,
-      eventQueue: this.eventQueue,
-    });
+  private async generateScheduleHash(scheduleId: string, budgetId: string): Promise<string> {
+    // Fetch schedule with its timing data (verify budget ownership via items table)
+    const [schedule] = await this.sqlClient`
+      SELECT
+        s.is_repeating, s.is_weekly, s.interval_every,
+        s.one_time_date, s.start_date, s.end_date, s.has_end
+      FROM schedules s
+      JOIN items i ON s.item_id = i.id
+      WHERE s.id = ${scheduleId} AND i.budget_id = ${budgetId}
+    `;
 
-    // Fetch the full item with schedules
-    const fullItem = await itemRepo.findById(itemId);
-    if (!fullItem) {
-      // If item not found, return empty hash (should not happen in practice)
+    if (!schedule) {
+      // If schedule not found, return empty hash (should not happen in practice)
       return '';
     }
 
-    // Extract only timing properties from each schedule, excluding amounts
-    const scheduleTimingProps =
-      fullItem.sch?.map((schedule) => {
-        const { amt: _amt, ...timingProps } = schedule;
-        return timingProps;
-      }) || [];
+    // Get monthly dates (join with items to verify budget ownership)
+    const monthlyDates = await this.sqlClient`
+      SELECT smd.day_of_month FROM schedule_monthly_dates smd
+      JOIN schedules s ON s.id = smd.schedule_id
+      JOIN items i ON s.item_id = i.id
+      WHERE smd.schedule_id = ${scheduleId} AND i.budget_id = ${budgetId}
+      ORDER BY smd.day_of_month
+    `;
 
-    // Hash only the timing-critical schedule properties
-    return await EntityHasher.hash(scheduleTimingProps);
+    // Get weekdays (join with items to verify budget ownership)
+    const weekdays = await this.sqlClient`
+      SELECT sw.day_of_week FROM schedule_weekdays sw
+      JOIN schedules s ON s.id = sw.schedule_id
+      JOIN items i ON s.item_id = i.id
+      WHERE sw.schedule_id = ${scheduleId} AND i.budget_id = ${budgetId}
+      ORDER BY sw.day_of_week
+    `;
+
+    // Build timing properties object (matching frontend Schedule format)
+    // IMPORTANT: Dates must be normalized to noon UTC to match frontend format
+    // The frontend receives dates as ISO strings at noon UTC from the API
+    const timingProps = {
+      rep: schedule.is_repeating,
+      weekly: schedule.is_weekly,
+      evy: schedule.interval_every,
+      on: this.normalizeDateToNoonUTC(schedule.one_time_date),
+      beg: this.normalizeDateToNoonUTC(schedule.start_date),
+      end: this.normalizeDateToNoonUTC(schedule.end_date),
+      hasEnd: schedule.has_end,
+      dts: (monthlyDates as unknown as Array<{ day_of_month: number }>).map((m) => m.day_of_month),
+      dys: (weekdays as unknown as Array<{ day_of_week: number }>).map((w) => w.day_of_week),
+    };
+
+    return await EntityHasher.hash(timingProps);
   }
 
   /**
@@ -589,7 +618,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     budgetId: string,
     itemEvent: {
       id: string;
-      pos: number;
+      schId: string; // Schedule ID (required for schedule-level positions)
+      pos: number;   // Schedule-local position
       dueOn?: Date;
       amt?: number;
       actualAmount?: number; // For tracked spending: actual amount spent (sum of transactions)
@@ -618,11 +648,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     status: ItemEventStatus.Resolved | ItemEventStatus.Deleted,
     options?: { skipSSE?: boolean },
   ): Promise<string> {
-    const { item, change } = itemEvent;
+    const { item, change, schId } = itemEvent;
 
     return await this.executeInTransaction(async (_tx) => {
-      // Generate item hash for undo validation
-      const itmHash = await this.generateItemHash(item.id);
+      // Generate schedule hash for undo validation
+      const scheduleHash = await this.generateScheduleHash(schId, budgetId);
 
       // Get budget currency for formatting
       // row-security-ignore: Read-only currency lookup - access verified at route level
@@ -760,6 +790,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         INSERT INTO history (
           budget_id,
           item_id,
+          schedule_id,
           position,
           status,
           due_date,
@@ -778,12 +809,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           icon_name,
           palette_index,
           category_parent_id,
-          item_hash,
+          schedule_hash,
           change_id,
           search_text
         ) VALUES (
           ${budgetId},
           ${item.id},
+          ${schId},
           ${itemEvent.pos},
           ${status},
           ${itemEvent.dueOn || null},
@@ -802,34 +834,34 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.icon_name || null},
           ${paletteIndex},
           ${category?.parent_id || null},
-          ${itmHash || null},
+          ${scheduleHash || null},
           ${changeId},
           ${searchText}
         )
         RETURNING id
       `;
 
-      // Update item's resolved/deleted positions
+      // Update schedule's resolved/deleted positions
       if (status === ItemEventStatus.Resolved) {
         await this.sqlClient`
-          INSERT INTO item_resolved_positions (item_id, position)
-          VALUES (${item.id}, ${itemEvent.pos})
-          ON CONFLICT (item_id, position) DO NOTHING
+          INSERT INTO schedule_resolved_positions (schedule_id, position)
+          VALUES (${schId}, ${itemEvent.pos})
+          ON CONFLICT (schedule_id, position) DO NOTHING
         `;
       } else if (status === ItemEventStatus.Deleted) {
-        // row-security-ignore: INSERT constrained by verified item_id from budget-scoped item query above
         await this.sqlClient`
-          INSERT INTO item_deleted_positions (item_id, position)
-          VALUES (${item.id}, ${itemEvent.pos})
-          ON CONFLICT (item_id, position) DO NOTHING
+          INSERT INTO schedule_deleted_positions (schedule_id, position)
+          VALUES (${schId}, ${itemEvent.pos})
+          ON CONFLICT (schedule_id, position) DO NOTHING
         `;
       }
 
       // Fetch active transactions BEFORE balance update so we can use transaction sum for tracked items
+      // Filter by schedule_id and position since positions are now per-schedule
       const transactions = await this.sqlClient`
-        SELECT id, item_id, position, amount, date, description, source
+        SELECT id, item_id, schedule_id, position, amount, date, description, source
         FROM transactions
-        WHERE item_id = ${item.id}
+        WHERE schedule_id = ${schId}
           AND position = ${itemEvent.pos}
           AND in_history = false
       `;
@@ -978,6 +1010,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.status as sts,
           h.created_at as dt,
           h.item_id as "itmId",
+          h.schedule_id as "schId",
           h.position as pos,
           h.due_date as due,
           h.name as nm,
@@ -990,7 +1023,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_id as "catId",
           h.category_type as "catTyp",
           h.category_name as "catNm",
-          h.item_hash as "itmHash",
+          h.schedule_hash as "schHash",
           h.palette_index as "palIdx",
           (h.category_type = 'I') as "isInc",
           (h.category_parent_id IS NOT NULL) as "isSub",
@@ -1005,6 +1038,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         sts: historyRecord.sts,
         dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
         itmId: historyRecord.itmId,
+        ...(historyRecord.schId && { schId: historyRecord.schId }),
         pos: historyRecord.pos,
         due: this.normalizeDateToNoonUTC(historyRecord.due)!,
         nm: historyRecord.nm,
@@ -1017,7 +1051,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catTyp: historyRecord.catTyp,
         catNm: historyRecord.catNm,
         // Item hash for undo validation
-        ...(historyRecord.itmHash && { itmHash: historyRecord.itmHash }),
+        ...(historyRecord.schHash && { schHash: historyRecord.schHash }),
         // Palette color fields for themed icons
         ...(historyRecord.palIdx != null && { palIdx: historyRecord.palIdx }),
         ...(historyRecord.isSub && { catPar: 'subcategory' }),
@@ -1185,7 +1219,23 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
-      // 3. Account must still exist (if referenced)
+      // 3. Schedule must still exist (schedule might have been deleted separately)
+      // Note: schedules table has item_id, not budget_id - must join through items for security
+      const [scheduleStillExists] = await this.sqlClient`
+        SELECT s.id FROM schedules s
+        JOIN items i ON s.item_id = i.id
+        WHERE s.id = ${history.schedule_id} AND i.budget_id = ${budgetId}
+      `;
+
+      if (!scheduleStillExists) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: Schedule ${history.schedule_id} was deleted - cannot undo`);
+        throw new Error(
+          'Cannot undo: The schedule for this event has been deleted. ' +
+            'This history entry is preserved for reference but cannot be undone.',
+        );
+      }
+
+      // 4. Account must still exist (if referenced)
       if (history.account_id) {
         const [accountExists] = await this.sqlClient`
           SELECT id FROM accounts WHERE id = ${history.account_id} AND budget_id = ${budgetId}
@@ -1196,7 +1246,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // 4. Category must still exist (if referenced)
+      // 5. Category must still exist (if referenced)
       if (history.category_id) {
         const [categoryExists] = await this.sqlClient`
           SELECT id FROM categories WHERE id = ${history.category_id} AND budget_id = ${budgetId}
@@ -1207,20 +1257,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // 5. Item hash must exist (legacy records without hash cannot be undone)
-      if (!history.item_hash) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: No item_hash - legacy record`);
+      // 6. Schedule hash must exist (legacy records without hash cannot be undone)
+      if (!history.schedule_hash) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: No schedule_hash - legacy record`);
         throw new Error(
           'Cannot undo: This event was created before undo support was introduced.',
         );
       }
 
-      // 6. Item hash must match (item schedule hasn't been modified)
-      const currentItemHash = await this.generateItemHash(history.item_id);
-      if (history.item_hash !== currentItemHash) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: Item hash mismatch - stored=${history.item_hash?.slice(0, 12)}..., current=${currentItemHash.slice(0, 12)}...`);
+      // 7. Schedule hash must match (schedule timing hasn't been modified)
+      const currentScheduleHash = await this.generateScheduleHash(history.schedule_id, budgetId);
+      if (history.schedule_hash !== currentScheduleHash) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: Schedule hash mismatch - stored=${history.schedule_hash?.slice(0, 12)}..., current=${currentScheduleHash.slice(0, 12)}...`);
         throw new Error(
-          `Cannot undo: The item's schedule has been modified since this event was ${history.status === ItemEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
+          `Cannot undo: The schedule's timing has been modified since this event was ${history.status === ItemEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
         );
       }
 
@@ -1236,12 +1286,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
-      // Remove from resolved/deleted positions
+      // Remove from resolved/deleted positions (schedule-level)
       if (history.status === ItemEventStatus.Resolved) {
-        console.log(`>>> [HISTORY-UNDO] Removing from resolved positions`);
+        console.log(`>>> [HISTORY-UNDO] Removing from schedule resolved positions`);
         await this.sqlClient`
-          DELETE FROM item_resolved_positions
-          WHERE item_id = ${history.item_id} AND position = ${history.position}
+          DELETE FROM schedule_resolved_positions
+          WHERE schedule_id = ${history.schedule_id} AND position = ${history.position}
         `;
 
         // Reverse the account balance change (if requested)
@@ -1369,10 +1419,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }
         }
       } else if (history.status === ItemEventStatus.Deleted) {
-        // row-security-ignore: DELETE constrained by verified item_id from budget-scoped history query
+        console.log(`>>> [HISTORY-UNDO] Removing from schedule deleted positions`);
         await this.sqlClient`
-          DELETE FROM item_deleted_positions
-          WHERE item_id = ${history.item_id} AND position = ${history.position}
+          DELETE FROM schedule_deleted_positions
+          WHERE schedule_id = ${history.schedule_id} AND position = ${history.position}
         `;
 
         // Note: Deleted events never affected the balance, so we don't reverse it

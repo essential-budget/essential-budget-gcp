@@ -129,7 +129,7 @@ app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 app.route('/api', bulkResolutionApp); // Routes are /api/budgets/bulk-resolve-transactions
 
 // Mount SSE for real-time updates
-app.route('/api/sse', sseApp); // Routes are /api/sse/events
+app.route('/api/sse', sseApp); // Routes are /api/sse/stream
 
 // Mount cron job routes (for Cloud Scheduler automated tasks)
 app.route('/cron', cronJobsApp); // Routes are /cron/*

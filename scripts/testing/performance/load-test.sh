@@ -84,7 +84,7 @@ test_sse_connections() {
 const EventSource = require('eventsource');
 
 const numConnections = process.argv[2] || 10;
-const url = process.argv[3] || 'http://localhost:8080/api/sse/events';
+const url = process.argv[3] || 'http://localhost:8080/api/sse/stream';
 
 const connections = [];
 
@@ -118,7 +118,7 @@ setTimeout(() => {
 }, 30000);
 EOF
 
-    node test-sse.js $CONCURRENT_USERS "$TARGET_URL/api/sse/events"
+    node test-sse.js $CONCURRENT_USERS "$TARGET_URL/api/sse/stream"
 }
 
 # Function to monitor backend health during load

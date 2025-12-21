@@ -218,3 +218,73 @@ test.describe('Items - Reorder', () => {
     // The actual reorder behavior depends on the grid configuration
   });
 });
+
+test.describe('Items - Schedule Management', () => {
+  test('should display schedule options in item edit modal', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
+
+    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
+    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(itemsGrid);
+
+    // Select Paycheck row (seeded item with repeating schedule)
+    const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }).first();
+    await paycheckRow.click();
+
+    // Open edit modal
+    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
+    await editButton.click();
+
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Schedules are in collapsible accordions - click to expand first schedule
+    const scheduleHeader = modal.locator('.schedule-header').first();
+    await scheduleHeader.scrollIntoViewIfNeeded();
+    await scheduleHeader.click();
+
+    // Wait for accordion animation and verify schedule tabs are visible
+    const scheduleSegment = modal.locator('ion-segment-button').filter({ hasText: /Recurring|One-Time/i }).first();
+    await expect(scheduleSegment).toBeVisible({ timeout: 3000 });
+
+    // Close modal
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+    await expect(modal).not.toBeVisible({ timeout: 5000 });
+  });
+
+  test('should switch between recurring and one-time schedule types', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
+
+    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
+    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(itemsGrid);
+
+    // Click add item button
+    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Find schedule type tabs
+    const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
+    const recurringTab = modal.locator('ion-segment-button').filter({ hasText: 'Recurring' });
+
+    // Verify both tabs exist
+    await expect(oneTimeTab).toBeVisible({ timeout: 3000 });
+    await expect(recurringTab).toBeVisible({ timeout: 3000 });
+
+    // Switch to One-Time
+    await oneTimeTab.scrollIntoViewIfNeeded();
+    await clickIonSegmentButton(oneTimeTab);
+    await expect(oneTimeTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+
+    // Switch back to Recurring
+    await clickIonSegmentButton(recurringTab);
+    await expect(recurringTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+
+    // Close modal
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+    await expect(modal).not.toBeVisible({ timeout: 5000 });
+  });
+});

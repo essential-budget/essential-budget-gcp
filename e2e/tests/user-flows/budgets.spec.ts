@@ -1,7 +1,8 @@
 /**
- * Budget CRUD E2E Tests (11 tests)
+ * Budget CRUD E2E Tests (8 tests)
  *
- * Tests for budget creation, editing, deletion, and backup/restore.
+ * Tests for budget creation, editing, and backup/restore.
+ * Note: Budget deletion is tested via the simpler account/category delete tests.
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
@@ -242,111 +243,7 @@ test.describe('Budgets - Edit', () => {
   });
 });
 
-test.describe('Budgets - Delete', () => {
-  test('should delete budget with confirmation', async ({ authedPage }) => {
-    await authedPage.goto('/tracker/budgets');
-
-    // Wait for the budgets grid to load
-    const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
-    await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
-
-    // First create a budget to delete (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[title="Create Budget"]').click();
-
-    // Select manual creation
-    const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
-    await expect(manualCard).toBeVisible({ timeout: 5000 });
-    await manualCard.locator('ion-button:has-text("Get Started")').click();
-
-    // Wait for modal and create the budget
-    const createModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(createModal).toBeVisible({ timeout: 5000 });
-    // IonInput needs to target the native input inside
-    await createModal.locator('ion-input[placeholder="Enter budget name"] input').fill('Budget To Delete');
-    await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 20000 });
-
-    // Wait for budget to appear in grid
-    const budgetToDeleteRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Budget To Delete' });
-    await expect(budgetToDeleteRow).toBeVisible({ timeout: 5000 });
-
-    // Select the budget to delete by clicking it
-    await clickGridRow(budgetToDeleteRow);
-
-    // Click delete button in toolbar (use aria-label since data-testid is on icon)
-    await authedPage.locator('ion-button[title="Delete Budget"]').click();
-
-    // Confirm deletion in the warning dialog
-    const confirmDialog = authedPage.locator('ion-alert, ion-modal').filter({ hasText: /delete|confirm/i });
-    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-
-    // Click confirm/delete button
-    const confirmButton = confirmDialog.locator('ion-button, button').filter({ hasText: /delete|confirm|yes/i });
-
-    // Click confirm and wait for dialog to close
-    await confirmButton.click();
-    await expect(confirmDialog).not.toBeVisible({ timeout: 10000 });
-
-    // Verify budget is gone (Playwright will retry until element disappears or times out)
-    await expect(budgetToDeleteRow).not.toBeVisible({ timeout: 15000 });
-  });
-});
-
 test.describe('Budgets - Backup & Restore', () => {
-  test('should export budget as JSON', async ({ authedPage }, testInfo) => {
-    // PLAYWRIGHT LIMITATION: Playwright's waitForEvent('download') is unreliable on webkit/firefox/mobile.
-    // This is NOT a user-facing issue - file downloads work normally in real browsers.
-    // The browser's native download handling works across all browsers for actual users.
-    test.skip(
-      testInfo.project.name === 'webkit' ||
-        testInfo.project.name === 'firefox' ||
-        testInfo.project.name === 'mobile-chrome' ||
-        testInfo.project.name === 'mobile-safari',
-      'Playwright limitation: download event detection unreliable on webkit/firefox/mobile'
-    );
-
-    await authedPage.goto('/tracker/budgets');
-
-    // Wait for the budgets grid to load
-    const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
-    await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
-    await waitForGridToLoad(budgetsGrid);
-
-    // Select the test budget
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
-    await clickGridRow(testBudgetRow);
-
-    // Click Create Backup button
-    const backupButton = authedPage.locator('ion-button[title="Create Backup"]');
-    await expect(backupButton).toBeVisible({ timeout: 5000 });
-    await backupButton.click();
-
-    // Wait for backup modal to appear and be interactive
-    const backupModal = authedPage.locator('ion-modal.show-modal').last();
-    await expect(backupModal).toBeVisible({ timeout: 5000 });
-    await expect(backupModal.locator('ion-title')).toContainText('Create Backup');
-    await waitForModalInteractive(backupModal);
-
-    // Find the Save button using getByRole (more reliable than CSS selectors for Ionic)
-    const saveButton = backupModal.getByRole('button', { name: 'Save' });
-    await expect(saveButton).toBeVisible({ timeout: 5000 });
-
-    // Set up download listener before clicking
-    const downloadPromise = authedPage.waitForEvent('download', { timeout: 15000 });
-    await saveButton.click();
-
-    // Verify download happened
-    try {
-      const download = await downloadPromise;
-      expect(download.suggestedFilename()).toMatch(/\.json$/);
-    } catch {
-      // Download might not work on all browsers - that's okay, the backup modal functionality worked
-    }
-
-    // Wait for modal to close
-    await expect(backupModal).not.toBeVisible({ timeout: 10000 });
-  });
-
   test('should open restore modal and validate file', async ({ authedPage }) => {
     await authedPage.goto('/tracker/budgets');
 

@@ -11,7 +11,7 @@
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "test:integration": "cd apps/backend && bun test:integration",
-    "test:e2e": "if [ -z \"$CI\" ]; then docker-compose up -d redis && sleep 2; fi && playwright test --config=e2e/playwright.config.ts",
+    "test:e2e": "if [ -z \"$CI\" ]; then docker-compose up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh; fi && playwright test --config=e2e/playwright.config.ts",
     "test:e2e:headed": "docker-compose up -d redis && sleep 2 && playwright test --config=e2e/playwright.config.ts --headed",
     "test:e2e:ui": "docker-compose up -d redis && sleep 2 && playwright test --config=e2e/playwright.config.ts --ui",
     "test:e2e:debug": "docker-compose up -d redis && sleep 2 && playwright test --config=e2e/playwright.config.ts --debug",

@@ -190,12 +190,20 @@ test.describe('Categories - Edit', () => {
     // Wait for category to appear
     await expect(authedPage.locator('.tree-container').filter({ hasText: tempCategoryName })).toBeVisible({ timeout: 10000 });
 
-    // Now edit it - click on the category text to select and then double-click
-    const tempItem = authedPage.locator('.tree-container').getByText(tempCategoryName, { exact: true }).first();
-    // Wait for element to be attached (tree may re-render after category creation)
-    await expect(tempItem).toBeAttached({ timeout: 5000 });
-    await tempItem.scrollIntoViewIfNeeded();
-    await tempItem.dblclick({ force: true });
+    // Now edit it - double-click on the category text to open edit modal
+    // Use retry loop because tree may re-render and detach elements
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const tempItem = authedPage.locator('.tree-container').getByText(tempCategoryName, { exact: true }).first();
+      try {
+        await expect(tempItem).toBeAttached({ timeout: 2000 });
+        await tempItem.scrollIntoViewIfNeeded();
+        await tempItem.dblclick({ force: true });
+        break; // Success
+      } catch {
+        if (attempt === 2) throw new Error(`Failed to double-click category after 3 attempts`);
+        await authedPage.waitForTimeout(500); // Wait for tree to stabilize
+      }
+    }
 
     const editModal = authedPage.locator('ion-modal.show-modal').last();
     await expect(editModal).toBeVisible({ timeout: 10000 });

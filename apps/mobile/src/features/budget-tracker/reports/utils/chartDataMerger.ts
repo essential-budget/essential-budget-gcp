@@ -190,6 +190,7 @@ export function mergeResolvedItemsIntoEvents(
       header: false,
       id: historyItem.id,
       index: 0, // Will be set by sorting/display logic
+      schId: historyItem.schId || '', // Schedule ID (may be empty for old records)
       pos: historyItem.pos,
       nm: historyItem.nm,
       displayName: historyItem.nm,

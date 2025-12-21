@@ -32,14 +32,6 @@ export const ItemBaseSchema = z.object({
   bnk: z.string().nullish(),
   // Optional: Track actual spending - allows AI to match transactions and track spending against budget
   trk: z.boolean().nullish(),
-  // The positions of every item event that has been deleted.
-  // Item events are calculated at runtime from schedules
-  // so there is no item event id representing a persisted object.
-  del: z.array(z.number()).optional(),
-  // The positions of every item event that has been resolved.
-  // Item events are calculated at runtime from schedules
-  // so there is no item event id representing a persisted object.
-  res: z.array(z.number()).optional(),
   // Transaction hashes for idempotent processing
   // Each hash represents a unique transaction that has been processed
   // Prevents duplicate processing when same file uploaded multiple times
@@ -61,7 +53,8 @@ export const ItemSchema = ItemBaseSchema.extend({
 
 // Item creation schema (for API)
 // Note: des, auto, sort are optional because the backend provides defaults
-export const CreateItemSchema = ItemBaseSchema.omit({ del: true, res: true, txHsh: true, sch: true, des: true, auto: true, sort: true }).extend({
+// Note: del and res arrays are now at schedule level, not item level
+export const CreateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true, des: true, auto: true, sort: true }).extend({
   des: descriptionSchema.optional(),
   auto: z.boolean().optional(),
   sort: sortOrderSchema.optional(),
@@ -69,10 +62,9 @@ export const CreateItemSchema = ItemBaseSchema.omit({ del: true, res: true, txHs
 });
 
 // Item update schema (for API)
-// Include sch, del, and res fields to allow schedule updates and position management
+// Include sch field to allow schedule updates (positions are now managed at schedule level)
 export const UpdateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true }).partial().extend({
-  sch: z.array(ScheduleBaseSchema).optional(), // Optional schedule updates
-  // del and res are kept from ItemBaseSchema (already optional) to support Fresh Start vs Preserve Sequence strategies
+  sch: z.array(ScheduleSchema).optional(), // Schedule updates include res/del position arrays
 });
 
 // Position update schemas

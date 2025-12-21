@@ -411,10 +411,10 @@ Now that your test environment is running, here's how to verify everything works
    Open multiple SSE connections to test Pub/Sub distribution:
 
    # Terminal 1:
-   curl -N http://localhost:$NGINX_PORT/api/sse/events
+   curl -N http://localhost:$NGINX_PORT/api/sse/stream
 
    # Terminal 2:
-   curl -N http://localhost:$NGINX_PORT/api/sse/events
+   curl -N http://localhost:$NGINX_PORT/api/sse/stream
 
    # Terminal 3: Trigger an event
    curl -X POST http://localhost:$NGINX_PORT/internal/test/publish-event \
@@ -717,7 +717,7 @@ for (let i = 0; i < numClients; i++) {
     const options = {
         hostname: 'localhost',
         port: port,
-        path: '/api/sse/events',
+        path: '/api/sse/stream',
         method: 'GET',
         headers: {
             'Accept': 'text/event-stream',
@@ -814,7 +814,7 @@ EOF
         echo "  Result: Event distribution across instances verified"
     else
         print_warning "Node.js not found - skipping automated SSE test"
-        print_info "To test SSE manually, run: curl -N http://localhost:$NGINX_PORT/api/sse/events"
+        print_info "To test SSE manually, run: curl -N http://localhost:$NGINX_PORT/api/sse/stream"
     fi
 
     echo ""

@@ -115,8 +115,9 @@ test.describe('History - Undo', () => {
 
     // Step 6: Find and click the Resolve button in the toolbar
     // The resolve button should be enabled when a row is selected
+    // Button title is dynamic: "Resolve item" when enabled
     const resolveButton = authedPage.locator(
-      'ion-button[title="Resolve"], ion-button:has-text("Resolve")'
+      'ion-button[title="Resolve item"], ion-button[title*="Resolve"]'
     ).first();
 
     const resolveVisible = await resolveButton.isVisible({ timeout: 3000 }).catch(() => false);
@@ -170,7 +171,7 @@ test.describe('History - Undo', () => {
     // Use isEnabled() directly instead of toBeEnabled() with retry timeout
     // This catches the bug where undo is disabled until page refresh
     const undoButton = authedPage.locator(
-      'ion-button[title="Undo"], ion-button:has-text("Undo")'
+      'ion-button[title="Undo Action"], ion-button[aria-label="Undo Action"]'
     ).first();
 
     await expect(undoButton).toBeVisible({ timeout: 5000 });

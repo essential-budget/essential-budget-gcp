@@ -1,7 +1,7 @@
 /* global fetch */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
@@ -206,6 +206,11 @@ describe('Comprehensive Auth & Security Tests', () => {
       });
 
       expect(shareResponse.status).toBe(201);
+
+      // Accept the invite (required for share to be active)
+      const accepted = await acceptBudgetInvite(sharedUser, budgetId);
+      expect(accepted).toBe(true);
+
       console.log('\x1b[32m✓ Budget shared with view permission\x1b[0m');
     });
 

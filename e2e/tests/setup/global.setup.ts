@@ -31,6 +31,9 @@ const FIREBASE_AUTH_EMULATOR_HOST =
   process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
 const IS_CI = !!process.env.CI;
 
+// Get current username for database connection (same as playwright.config.ts)
+const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
+
 /**
  * Wait for a service to be available via HTTP
  */
@@ -222,11 +225,18 @@ setup('setup infrastructure', async () => {
   }
 
   // 3. Reset E2E database
-  console.log('[3/6] Resetting E2E database...');
-  execSync('./scripts/database/e2e/reset-e2e-db.sh', {
-    cwd: PROJECT_ROOT,
-    stdio: 'inherit',
-  });
+  // In CI: Reset here in the setup test
+  // Locally: Already reset before Playwright started (in test:e2e script)
+  //          This ensures the backend connects to a properly configured database
+  if (IS_CI) {
+    console.log('[3/6] Resetting E2E database...');
+    execSync('./scripts/database/e2e/reset-e2e-db.sh', {
+      cwd: PROJECT_ROOT,
+      stdio: 'inherit',
+    });
+  } else {
+    console.log('[3/6] E2E database (already reset by test:e2e script)');
+  }
 
   // 4. Start Firebase Auth Emulator if not running
   // NOTE: Use 'test-project' to match backend firebase-admin.ts emulator config
@@ -274,7 +284,7 @@ setup('setup infrastructure', async () => {
   // 5. Seed test data with Firebase UIDs from emulator
   console.log('[5/6] Seeding test data...');
   execSync(
-    `DATABASE_URL=postgresql://localhost:5432/my_eb_app_e2e E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
+    `DATABASE_URL=postgresql://${currentUser}@localhost:5432/my_eb_app_e2e E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
     {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',

@@ -17,7 +17,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Comprehensive Access Control Tests', () => {
@@ -109,6 +109,10 @@ describe('Comprehensive Access Control Tests', () => {
       user: owner,
       body: { email: editor.email, permission: 'edit' }
     });
+
+    // Accept invites (required for shares to be active)
+    await acceptBudgetInvite(viewer, budgetId);
+    await acceptBudgetInvite(editor, budgetId);
 
     console.log('\x1b[32m✓ Test data created and shared\x1b[0m');
   });

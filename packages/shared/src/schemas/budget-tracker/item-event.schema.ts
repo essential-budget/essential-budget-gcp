@@ -22,7 +22,9 @@ export const ItemEventSchema = z.object({
   header: z.literal(false),
   id: z.string(),
   index: z.number(),
-  // The event instance of an item's repeating schedule
+  // The schedule that generated this event
+  schId: z.string(),
+  // The schedule-local position of this event instance
   pos: z.number(),
   nm: z.string(),
   displayName: z.string(),

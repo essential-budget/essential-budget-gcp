@@ -58,11 +58,10 @@ async function seedE2EData() {
     console.log('Creating test users...');
 
     const [testUser] = await sql`
-      INSERT INTO users (firebase_uid, email, display_name, provider, locale, attested_us_resident, signup_country)
+      INSERT INTO users (firebase_uid, email, provider, locale, attested_us_resident, signup_country)
       VALUES (
         ${TEST_USER.FIREBASE_UID},
         ${TEST_USER.EMAIL},
-        ${TEST_USER.DISPLAY_NAME},
         'password',
         'en-US',
         true,
@@ -70,17 +69,15 @@ async function seedE2EData() {
       )
       ON CONFLICT (firebase_uid) DO UPDATE SET
         email = EXCLUDED.email,
-        display_name = EXCLUDED.display_name,
         signup_country = EXCLUDED.signup_country
       RETURNING id
     `;
 
     const [stranger] = await sql`
-      INSERT INTO users (firebase_uid, email, display_name, provider, locale, attested_us_resident, signup_country)
+      INSERT INTO users (firebase_uid, email, provider, locale, attested_us_resident, signup_country)
       VALUES (
         ${STRANGER_USER.FIREBASE_UID},
         ${STRANGER_USER.EMAIL},
-        ${STRANGER_USER.DISPLAY_NAME},
         'password',
         'en-US',
         true,
@@ -88,7 +85,6 @@ async function seedE2EData() {
       )
       ON CONFLICT (firebase_uid) DO UPDATE SET
         email = EXCLUDED.email,
-        display_name = EXCLUDED.display_name,
         signup_country = EXCLUDED.signup_country
       RETURNING id
     `;
@@ -478,16 +474,32 @@ async function seedE2EData() {
     // === 8. CREATE SOME HISTORY FOR TESTING ===
     console.log('Creating history records...');
 
-    // Past resolved events
+    // Mark position 1 as resolved in schedule_resolved_positions (required for history)
+    await sql`
+      INSERT INTO schedule_resolved_positions (schedule_id, position)
+      VALUES (${paycheckSchedule.id}, 1)
+      ON CONFLICT DO NOTHING
+    `;
+
+    await sql`
+      INSERT INTO schedule_resolved_positions (schedule_id, position)
+      VALUES (${rentSchedule.id}, 1)
+      ON CONFLICT DO NOTHING
+    `;
+
+    // Past resolved events (now include schedule_id for schedule-independent positions)
+    // Note: schedule_hash is left NULL for seeded data - undo validation only happens
+    // for history records created through the app flow
     await sql`
       INSERT INTO history (
-        budget_id, item_id, position, status, due_date, name, description, amount, budgeted_amount,
+        budget_id, item_id, schedule_id, position, status, due_date, name, description, amount, budgeted_amount,
         account_id, account_name, category_id, category_type, category_name,
         icon_name, search_text
       )
       VALUES (
         ${TEST_BUDGET_ID}::uuid,
         ${paycheckItem.id},
+        ${paycheckSchedule.id},
         1,
         'R',
         '2025-09-15',
@@ -508,13 +520,14 @@ async function seedE2EData() {
 
     await sql`
       INSERT INTO history (
-        budget_id, item_id, position, status, due_date, name, description, amount, budgeted_amount,
+        budget_id, item_id, schedule_id, position, status, due_date, name, description, amount, budgeted_amount,
         account_id, account_name, category_id, category_type, category_name,
         icon_name, search_text
       )
       VALUES (
         ${TEST_BUDGET_ID}::uuid,
         ${rentItem.id},
+        ${rentSchedule.id},
         1,
         'R',
         '2025-09-01',

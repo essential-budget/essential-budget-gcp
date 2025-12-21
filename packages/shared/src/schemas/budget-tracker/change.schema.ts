@@ -29,9 +29,10 @@ const TransactionSchema = z.object({
 
 // Base change schema (for backups - no ID, no budgetId)
 export const ItemEventChangeBaseSchema = z.object({
-  // Changes are unique by id and pos
+  // Changes are unique by schedule_id and pos
   itemId: z.string(),
-  /** The event instance of an item's repeating schedule */
+  schId: z.string(), // Schedule ID - changes are per-schedule
+  /** The schedule-local position of this event instance */
   pos: z.number(),
   nm: z.string().optional(),
   des: z.string().optional(),
@@ -63,10 +64,10 @@ export const ItemEventChangeSchema = ItemEventChangeBaseSchema.extend({
 });
 
 // Change creation/update schema (for API)
-export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial().required({ itemId: true, pos: true });
+export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial().required({ itemId: true, schId: true, pos: true });
 
 // Change update schema (for API)
-export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial().omit({ itemId: true, pos: true });
+export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial().omit({ itemId: true, schId: true, pos: true });
 
 // Add transaction schema (for API)
 export const AddTransactionSchema = z.object({

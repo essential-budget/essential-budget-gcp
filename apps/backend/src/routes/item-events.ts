@@ -70,6 +70,7 @@ itemEventsApp.put(
             id: update.id,
             budgetId,
             itemId: existingChange.itemId,
+            schId: existingChange.schId,  // Required for schedule-independent positions
             pos: existingChange.pos,
             ...updateData,
           } as Parameters<typeof itemEventChangeRepository.upsert>[1]);

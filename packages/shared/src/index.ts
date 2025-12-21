@@ -126,6 +126,7 @@ export * from './utils/theme-css.utils';
 export * from './utils/ColorContrastUtils';
 export * from './utils/ColorValidationUtils';
 export * from './utils/palette-color.utils';
+export * from './utils/ScheduleChangeAnalyzer';
 
 // Theme backup (re-export from theme.schema.ts)
 export {
