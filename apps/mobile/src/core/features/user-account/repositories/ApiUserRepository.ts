@@ -56,16 +56,15 @@ export class ApiUserRepository implements UserRepository {
         // Not JSON, use raw text
       }
 
-      // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
+      // Handle ALL 401 errors by signing out (triggers redirect to login)
+      // A 401 means the session is invalid - user must re-authenticate
       if (response.status === 401) {
-        if (errorData?.code === 'AUTH_INVALID' || errorData?.code === 'AUTH_REQUIRED') {
-          console.log('[ApiUserRepository] Auth invalid, signing out user');
-          // Sign out - this will trigger AuthContext to set user to null
-          // which will cause PrivateRoute to redirect to login
-          await AuthService.logout();
-          // Don't throw - let the auth flow handle the redirect
-          throw new Error('Session expired');
-        }
+        console.log('[ApiUserRepository] Auth failed (401), signing out user');
+        // Sign out - this will trigger AuthContext to set user to null
+        // which will cause PrivateRoute to redirect to login
+        await AuthService.logout();
+        // Don't throw a detailed error - let the auth flow handle the redirect
+        throw new Error('Session expired');
       }
 
       // Handle 429 rate limiting (Cloud Armor returns HTML, not JSON)

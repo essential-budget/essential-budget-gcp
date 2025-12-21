@@ -26,6 +26,7 @@ import React, {
   useRef,
 } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
@@ -117,6 +118,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { user } = useAuth();
+  const { isUserSynced } = useApp();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
@@ -217,6 +219,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
   /**
    * Subscribe to SSE notifications when user logs in
+   * Wait for isUserSynced to ensure PostgreSQL user exists before making API calls
    */
   useEffect(() => {
     if (!user) {
@@ -224,6 +227,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       setNotifications([]);
       setUnreadCount(0);
       initialLoadDone.current = false;
+      return;
+    }
+
+    // Wait for PostgreSQL user to be created/verified before fetching notifications
+    // This prevents race conditions where notification fetch races with user creation
+    if (!isUserSynced) {
       return;
     }
 
@@ -260,7 +269,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unsubscribeAppUpdate();
       unsubscribeConnected();
     };
-  }, [user, refreshNotifications, handleNewNotification]);
+  }, [user, isUserSynced, refreshNotifications, handleNewNotification]);
 
   /**
    * Open the notification panel

@@ -1454,7 +1454,8 @@ export class ItemRepository extends BaseRepository<Item> {
       auto: item.auto_pay,
       sort: Number(item.sort_order),
       bnk: item.bank_description,
-      trk: item.track_actuals,
+      // Transfers cannot have transaction tracking - ignore trk if category is transfer
+      trk: item.category?.type === 'T' ? false : item.track_actuals,
       // NOTE: del and res are now on each schedule in sch[], not on item
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,

@@ -805,26 +805,28 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             </IonToggle>
           </IonItem>
 
-          <IonItem>
-            <IonToggle
-              checked={formData.trk || false}
-              onIonChange={(e) => {
-                setFormData((prev) => ({
-                  ...prev,
-                  trk: e.detail.checked,
-                }));
-              }}
-              disabled={isSaving || isReadOnly}
-              aria-label="Track actual spending"
-            >
-              <FieldLabel
-                label="Track actual spending"
-                required={false}
-                info="Add transactions manually or use AI to match from bank statements. Track spending to see when you've met or exceeded your budgeted amount."
-                infoTriggerId="track-spending-info"
-              />
-            </IonToggle>
-          </IonItem>
+          {!isTransferType && (
+            <IonItem>
+              <IonToggle
+                checked={formData.trk || false}
+                onIonChange={(e) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    trk: e.detail.checked,
+                  }));
+                }}
+                disabled={isSaving || isReadOnly}
+                aria-label="Transaction tracking"
+              >
+                <FieldLabel
+                  label="Transaction tracking"
+                  required={false}
+                  info="Add transactions manually or use AI to match from bank statements. Track actual amounts against your budget for expenses or variable income like tips and commissions."
+                  infoTriggerId="track-spending-info"
+                />
+              </IonToggle>
+            </IonItem>
+          )}
 
           <IonItem>
             <div style={{ width: '100%' }}>
@@ -1005,10 +1007,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         onClose={() => setShowCategorySelect(false)}
         onSelect={(id) => {
           const selectedCategory = categories.find((c) => c.id === id);
+          const isTransfer = selectedCategory?.typ === 'T';
           setFormData((prev) => ({
             ...prev,
             cat: id,
-            xfr: selectedCategory?.typ === 'T' ? prev.xfr : undefined,
+            xfr: isTransfer ? prev.xfr : undefined,
+            // Clear transaction tracking when switching to transfer (transfers don't support tracking)
+            trk: isTransfer ? false : prev.trk,
           }));
           markTouched('cat');
         }}

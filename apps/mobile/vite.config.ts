@@ -4,7 +4,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
-import removeConsole from 'vite-plugin-remove-console';
 import path from 'path';
 import fs from 'fs';
 
@@ -207,11 +206,13 @@ export default defineConfig(({ mode }) => {
             }
           : undefined,
     },
+    // Remove console.log in production (esbuild's built-in feature, very reliable)
+    esbuild:
+      mode === 'production'
+        ? { drop: ['debugger'], pure: ['console.log'] }
+        : undefined,
     plugins: [
       react(),
-      // Remove console statements in production builds (reduces bundle size and improves performance)
-      // TEMPORARILY DISABLED to debug production chart issues
-      // ...(mode === 'production' ? [removeConsole()] : []),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
       {
         name: 'version-file-generator',

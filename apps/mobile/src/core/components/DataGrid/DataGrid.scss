@@ -183,6 +183,16 @@
   }
 
   // =====================================
+  // Row Animation (for row removal)
+  // =====================================
+  // AG Grid fades out removed rows (opacity .2s) while new rows slide in,
+  // causing text overlap during the transition. Override to make opacity instant.
+  .ag-row {
+    // Remove opacity from transition so removed rows disappear instantly
+    transition: transform 0.4s, top 0.4s, height 0.4s !important;
+  }
+
+  // =====================================
   // Row Styles & States
   // =====================================
   .ag-row {

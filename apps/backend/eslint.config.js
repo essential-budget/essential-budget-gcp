@@ -16,6 +16,7 @@ export default [
         tsconfigRootDir: import.meta.dirname,
       },
       globals: {
+        Bun: 'readonly',
         process: 'readonly',
         console: 'readonly',
         Buffer: 'readonly',

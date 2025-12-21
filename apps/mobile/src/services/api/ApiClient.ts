@@ -131,13 +131,13 @@ export class ApiClient {
           // Keep as raw text if not valid JSON
         }
 
-        // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
-        if (response.status === 401 && typeof errorData === 'object' && errorData !== null) {
-          const authError = errorData as { code?: string };
-          if (authError.code === 'AUTH_INVALID' || authError.code === 'AUTH_REQUIRED') {
-            await AuthService.logout();
-            throw new Error('Session expired');
-          }
+        // Handle ALL 401 errors by signing out (triggers redirect to login)
+        // A 401 means the session is invalid - user must re-authenticate
+        if (response.status === 401) {
+          await AuthService.logout();
+          // Don't throw a SanitizedApiError - just rethrow a simple error
+          // The auth flow will handle the redirect to login
+          throw new Error('Session expired');
         }
 
         // Record failure before throwing

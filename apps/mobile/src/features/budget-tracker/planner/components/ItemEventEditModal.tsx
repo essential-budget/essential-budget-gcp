@@ -749,6 +749,16 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     return (Math.abs(total) / Math.abs(budgetAmount)) * 100;
   };
 
+  // Check if this is an income item (affects progress bar color logic)
+  const isIncomeItem = itemEvent?.item?.category?.typ === 'I';
+
+  // Thresholds differ by category type:
+  // - Income: yellow until goal met, green at 100%+ (goal reached)
+  // - Expense: green until limit, yellow at 100%, red when exceeded (over budget)
+  const progressThresholds = isIncomeItem
+    ? { success: 100, warning: 1 } // Income: green at 100%+, yellow below
+    : { danger: 100.0001, warning: 100, success: 1 }; // Expense: red over 100%
+
   // Handle keyboard events for transaction form
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1156,22 +1166,24 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </div>
             </IonItem>
 
-            {/* Transaction tracking section - only show if tracking is enabled */}
-            {itemEvent?.item.trk && (
+            {/* Transaction tracking section - only show if tracking is enabled and not a transfer */}
+            {itemEvent?.item.trk && itemEvent?.item.category?.typ !== 'T' && (
               <>
                 <IonItem>
                   <div style={{ width: '100%' }}>
                     <FieldLabel
-                      label="Tracked Spending"
+                      label="Transaction tracking"
                       required={false}
                       info={
                         <>
                           <h4>Transaction Tracking</h4>
                           <p>
-                            Add transactions manually to track actual spending
-                            against this budgeted item. Transactions accumulate
-                            until the total meets or exceeds the budgeted
-                            amount.
+                            Add transactions manually to track actual amounts
+                            against this budgeted item.
+                          </p>
+                          <p>
+                            Transactions accumulate until the total meets or
+                            exceeds the budgeted amount.
                           </p>
                           <p>
                             You can also use the AI transaction importer to
@@ -1185,7 +1197,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
                     {/* Progress bar */}
                     <div className="ion-padding-vertical">
-                      <ProgressBar value={calculateProgress()} height={6} />
+                      <ProgressBar
+                        value={calculateProgress()}
+                        height={6}
+                        thresholds={progressThresholds}
+                      />
                       <div
                         className="ion-padding-top"
                         style={{
@@ -1207,10 +1223,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                             {calculateTransactionTotal() !== itemEvent.amt && (
                               <span
                                 style={{
-                                  color:
-                                    Math.abs(calculateTransactionTotal()) > Math.abs(itemEvent.amt)
-                                      ? 'var(--ion-color-danger)'
-                                      : 'var(--ion-color-success)',
+                                  color: isIncomeItem
+                                    ? Math.abs(calculateTransactionTotal()) >=
+                                      Math.abs(itemEvent.amt)
+                                      ? 'var(--ion-color-success)' // Income: goal met = green
+                                      : 'var(--ion-color-warning)' // Income: under goal = yellow
+                                    : Math.abs(calculateTransactionTotal()) >
+                                        Math.abs(itemEvent.amt)
+                                      ? 'var(--ion-color-danger)' // Expense: over budget = red
+                                      : 'var(--ion-color-success)', // Expense: under budget = green
                                 }}
                               >
                                 {' '}
@@ -1221,7 +1242,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   ),
                                   currency,
                                 )}{' '}
-                                {Math.abs(calculateTransactionTotal()) > Math.abs(itemEvent.amt)
+                                {Math.abs(calculateTransactionTotal()) >
+                                Math.abs(itemEvent.amt)
                                   ? 'over'
                                   : 'under'}
                                 )
@@ -1231,11 +1253,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                         </IonText>
                         <IonText
                           color={
-                            calculateProgress() > 100
-                              ? 'danger'
-                              : calculateProgress() === 100
-                                ? 'warning'
+                            isIncomeItem
+                              ? calculateProgress() >= 100
+                                ? 'success'
                                 : 'medium'
+                              : calculateProgress() > 100
+                                ? 'danger'
+                                : calculateProgress() === 100
+                                  ? 'warning'
+                                  : 'medium'
                           }
                         >
                           <small>{Math.round(calculateProgress())}%</small>

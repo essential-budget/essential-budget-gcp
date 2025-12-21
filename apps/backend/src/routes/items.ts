@@ -197,6 +197,10 @@ itemsApp.post(
           if (validated.xfr === validated.act) {
             return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
           }
+          // Transfer items cannot have transaction tracking enabled
+          if (validated.trk) {
+            return c.json({ error: 'Transfer items cannot have transaction tracking enabled' }, 400);
+          }
         }
       }
 
@@ -260,6 +264,10 @@ itemsApp.put(
           if (validated.act && validated.xfr === validated.act) {
             return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
           }
+          // Transfer items cannot have transaction tracking enabled
+          if (validated.trk) {
+            return c.json({ error: 'Transfer items cannot have transaction tracking enabled' }, 400);
+          }
         }
       }
 
@@ -307,6 +315,10 @@ itemsApp.patch(
           // Transfer destination must be different from source account
           if (validated.act && validated.xfr === validated.act) {
             return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+          }
+          // Transfer items cannot have transaction tracking enabled
+          if (validated.trk) {
+            return c.json({ error: 'Transfer items cannot have transaction tracking enabled' }, 400);
           }
         }
       }

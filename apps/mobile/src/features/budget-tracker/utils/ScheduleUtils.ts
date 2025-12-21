@@ -89,6 +89,28 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
 };
 
 /**
+ * Ensures a date value is valid for formatting.
+ * Dates should already be normalized at the API layer (ApiStateManager),
+ * but this provides a defensive fallback.
+ */
+const ensureValidDate = (value: unknown): Date | null => {
+  if (!value) return null;
+
+  // Already a valid Date (expected case after normalization)
+  if (value instanceof Date) {
+    return isNaN(value.getTime()) ? null : value;
+  }
+
+  // Fallback: parse string/number if somehow not normalized
+  try {
+    const date = value instanceof Date ? value : new Date(value as string | number);
+    return isNaN(date.getTime()) ? null : DateUtils.toDateAtNoon(date);
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Formats a schedule into a human-readable summary string with currency and event estimates
  */
 export const formatScheduleSummary = (
@@ -102,7 +124,11 @@ export const formatScheduleSummary = (
 
   // One-time occurrence
   if (schedule.on) {
-    const date = DateUtils.formatDate(schedule.on);
+    const validDate = ensureValidDate(schedule.on);
+    if (!validDate) {
+      return `Schedule ${index + 1}: ${amount}`;
+    }
+    const date = DateUtils.formatDate(validDate);
     return `${amount} on ${date}`;
   }
 
@@ -111,12 +137,20 @@ export const formatScheduleSummary = (
     // Format date range
     let dateRange = '';
     if (schedule.beg) {
-      const startDate = DateUtils.formatDate(schedule.beg);
-      if (schedule.hasEnd && schedule.end) {
-        const endDate = DateUtils.formatDate(schedule.end);
-        dateRange = ` from ${startDate} to ${endDate}`;
-      } else {
-        dateRange = ` starting ${startDate}`;
+      const validBegDate = ensureValidDate(schedule.beg);
+      if (validBegDate) {
+        const startDate = DateUtils.formatDate(validBegDate);
+        if (schedule.hasEnd && schedule.end) {
+          const validEndDate = ensureValidDate(schedule.end);
+          if (validEndDate) {
+            const endDate = DateUtils.formatDate(validEndDate);
+            dateRange = ` from ${startDate} to ${endDate}`;
+          } else {
+            dateRange = ` starting ${startDate}`;
+          }
+        } else {
+          dateRange = ` starting ${startDate}`;
+        }
       }
     }
 

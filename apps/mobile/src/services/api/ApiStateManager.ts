@@ -27,7 +27,43 @@ import type {
   Item,
   ItemEventChange,
   HistoryItem,
+  Schedule,
 } from '@my-eb-app/shared/types/budget-tracker';
+import { DateUtils } from '@my-eb-app/shared';
+
+/**
+ * Normalizes schedule dates from API (ISO strings) to Date objects at noon.
+ * This ensures consistent date handling across the application.
+ */
+function normalizeScheduleDates(schedule: Schedule): Schedule {
+  const normalized = { ...schedule };
+
+  if (schedule.on) {
+    normalized.on = DateUtils.toDateAtNoon(schedule.on);
+  }
+  if (schedule.beg) {
+    normalized.beg = DateUtils.toDateAtNoon(schedule.beg);
+  }
+  if (schedule.end) {
+    normalized.end = DateUtils.toDateAtNoon(schedule.end);
+  }
+
+  return normalized;
+}
+
+/**
+ * Normalizes all schedule dates in an item.
+ */
+function normalizeItemDates(item: Item): Item {
+  if (!item.sch || item.sch.length === 0) {
+    return item;
+  }
+
+  return {
+    ...item,
+    sch: item.sch.map(normalizeScheduleDates),
+  };
+}
 
 /**
  * Interface for entity loading operations.
@@ -211,11 +247,13 @@ export class ApiStateManager {
   }
 
   setItems(items: Item[] | null): void {
-    this.itemsSubject.next(items);
+    const normalized = items ? items.map(normalizeItemDates) : null;
+    this.itemsSubject.next(normalized);
   }
 
   setSelectedItem(item: Item | null): void {
-    this.selectedItemSubject.next(item);
+    const normalized = item ? normalizeItemDates(item) : null;
+    this.selectedItemSubject.next(normalized);
   }
 
   setChanges(changes: ItemEventChange[] | null): void {

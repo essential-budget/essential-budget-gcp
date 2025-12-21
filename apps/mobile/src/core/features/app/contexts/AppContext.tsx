@@ -76,6 +76,8 @@ interface AppContextType {
   setBudgetCreationSuccess: (success: BudgetCreationSuccess | null) => void;
   settings: Settings | null;
   refreshSettings: () => Promise<void>;
+  /** True after PostgreSQL user record is created/verified. Wait for this before making authenticated API calls. */
+  isUserSynced: boolean;
 }
 
 const checkForMobile = () => {
@@ -117,6 +119,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [isUserSynced, setIsUserSynced] = useState(false);
   const { present: presentToast } = useAppToast();
   const { user } = useAuth();
 
@@ -182,7 +185,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     setSelectedBudget(undefined);
     setSubscriptionInfo(null);
     setSettings(null);
-    // Add any other user-specific state resets here as needed
+    setIsUserSynced(false);
   }, []);
 
   // Subscribe to budgets and selectedBudget changes
@@ -257,6 +260,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               console.log('!!! [SSE] User login complete, establishing SSE connection');
               await dataSyncSSE.connect();
             }
+
+            // Signal that PostgreSQL user is ready - other contexts can now make API calls
+            setIsUserSynced(true);
           }
         } catch (error) {
           console.error('Error setting user:', JSON.stringify(error, null, 2));
@@ -435,6 +441,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     setBudgetCreationSuccess,
     settings,
     refreshSettings,
+    isUserSynced,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

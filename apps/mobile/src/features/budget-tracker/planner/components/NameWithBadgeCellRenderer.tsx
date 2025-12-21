@@ -15,6 +15,9 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // Check if this item has tracking enabled
   const isTracked = itemEvent?.item?.trk === true;
 
+  // Check category type for color logic
+  const isIncome = itemEvent?.item?.category?.typ === 'I';
+
   // Check if tracked item has transactions
   const hasTransactions =
     isTracked && itemEvent?.change?.txs && itemEvent.change.txs.length > 0;
@@ -28,6 +31,13 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
     // Allow progress to exceed 100% to show overspending
     spendingProgress = itemEvent.amt !== 0 ? (txTotal / Math.abs(itemEvent.amt)) * 100 : 0;
   }
+
+  // Thresholds differ by category type:
+  // - Income: yellow until goal met, green at 100%+ (goal reached)
+  // - Expense: green until limit, yellow at 100%, red when exceeded (over budget)
+  const progressThresholds = isIncome
+    ? { success: 100, warning: 1 }  // Income: green at 100%+, yellow below
+    : { danger: 100.0001, warning: 100, success: 1 };  // Expense: red over 100%
 
   const nameElement = match ? (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -57,14 +67,14 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
             maxWidth="120px"
             style={{ flex: 1 }}
             allowOverflow={true}
+            thresholds={progressThresholds}
           />
           <span
             style={{
               fontSize: '0.75em',
-              color:
-                spendingProgress > 100
-                  ? 'var(--ion-color-danger)'
-                  : 'var(--ion-color-medium)',
+              color: isIncome
+                ? (spendingProgress >= 100 ? 'var(--ion-color-success)' : 'var(--ion-color-medium)')
+                : (spendingProgress > 100 ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'),
             }}
           >
             {Math.round(spendingProgress)}%
