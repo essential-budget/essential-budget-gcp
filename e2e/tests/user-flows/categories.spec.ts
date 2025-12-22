@@ -214,11 +214,18 @@ test.describe('Categories - Edit', () => {
     await nameInput.clear();
     await nameInput.fill(renamedCategoryName);
 
-    await clickSaveButton(editModal);
+    // Wait for PUT/PATCH API response when saving
+    await Promise.all([
+      authedPage.waitForResponse((resp) => resp.url().includes('/categor') && resp.status() === 200),
+      clickSaveButton(editModal),
+    ]);
     await expect(editModal).not.toBeVisible({ timeout: 20000 });
 
+    // Brief wait for React Query cache invalidation and re-render
+    await authedPage.waitForTimeout(500);
+
     // Verify name changed
-    await expect(authedPage.locator('.tree-container').filter({ hasText: renamedCategoryName })).toBeVisible();
+    await expect(authedPage.locator('.tree-container').filter({ hasText: renamedCategoryName })).toBeVisible({ timeout: 15000 });
   });
 });
 

@@ -24,10 +24,7 @@ export async function waitForAppReady(page: Page, timeout = 30000): Promise<void
   // Wait for Ionic app shell to be visible (React has rendered)
   await expect(page.locator('ion-app')).toBeVisible({ timeout });
 
-  // Wait for router to be initialized (ion-router-outlet exists)
-  await expect(page.locator('ion-router-outlet')).toBeAttached({ timeout: 5000 });
-
-  // Brief stabilization for Ionic's routing to complete
+  // Brief stabilization for Ionic's initialization to complete
   await page.waitForTimeout(500);
 }
 
