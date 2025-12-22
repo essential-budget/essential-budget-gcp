@@ -28,6 +28,8 @@ interface ScheduleFormProps {
   onValidationChange: (errors: ValidationErrors) => void;
   validateOnMount?: boolean;
   disabled?: boolean;
+  /** Whether the parent item has transaction tracking enabled */
+  isTracking?: boolean;
 }
 
 interface FormState {
@@ -97,6 +99,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   onValidationChange,
   validateOnMount = false,
   disabled = false,
+  isTracking = false,
 }) => {
   const { currency } = useApp();
   const [hasBeenValidated, setHasBeenValidated] = useState(false);
@@ -423,6 +426,18 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         if (!state.onDate) {
           errors.onDate = 'Date is required';
         }
+        // End date is required for one-time schedules with tracking
+        if (isTracking) {
+          if (!state.endDate) {
+            errors.endDate = 'End date is required for transaction tracking';
+          } else if (state.onDate) {
+            const onDate = DateUtils.toDateAtNoon(state.onDate);
+            const endDate = DateUtils.toDateAtNoon(state.endDate);
+            if (endDate < onDate) {
+              errors.endDate = 'End date must be on or after the start date';
+            }
+          }
+        }
       } else {
         // For recurring
         // Only validate start date if dates/days are selected
@@ -483,7 +498,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
       return errors;
     },
-    [currencyInputError, checkStartDateMatch, checkEndDateHasEvents],
+    [currencyInputError, checkStartDateMatch, checkEndDateHasEvents, isTracking],
   );
 
   // Update parent with current schedule data
@@ -505,6 +520,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       if (formState.onDate) {
         // Store as noon UTC to avoid timezone issues
         newSchedule.on = DateUtils.toDateAtNoon(formState.onDate);
+      }
+      // For one-time schedules with tracking, include end date for the period range
+      if (isTracking && formState.endDate) {
+        newSchedule.hasEnd = true;
+        newSchedule.end = DateUtils.toDateAtNoon(formState.endDate);
       }
     } else {
       newSchedule.weekly = formState.periodType === 'week';
@@ -531,7 +551,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     }
 
     onChange(newSchedule);
-  }, [formState, currency]);
+  }, [formState, currency, isTracking]);
 
   // Update validation errors
   useEffect(() => {
@@ -729,6 +749,56 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               </div>
             </div>
           </IonItem>
+
+          {/* End date for one-time schedules with tracking - defines the period range */}
+          {isTracking && formState.onDate && (
+            <IonItem lines="none" button={false} detail={false}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  width: '100%',
+                }}
+              >
+                <IonLabel style={{ minWidth: '120px' }}>
+                  End Date{!disabled && <> <IonText color="danger">*</IonText></>}
+                </IonLabel>
+                <div
+                  style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+                >
+                  {disabled ? (
+                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                      {formState.endDate
+                        ? DateUtils.formatDate(new Date(formState.endDate))
+                        : 'Not set'}
+                    </div>
+                  ) : (
+                    <>
+                      <DatePicker
+                        value={formState.endDate}
+                        onChange={(value) => {
+                          setFormState((prev) => ({ ...prev, endDate: value }));
+                        }}
+                        onFocus={() =>
+                          setTouched((prev) => ({ ...prev, endDate: true }))
+                        }
+                        placeholder="Select end date"
+                        clearable={false}
+                      />
+                      <IonNote color="medium" style={{ fontSize: '12px' }}>
+                        Transactions within this date range will be matched
+                      </IonNote>
+                      <FormError
+                        message={errors.endDate || ''}
+                        show={touched.endDate && !!errors.endDate}
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+            </IonItem>
+          )}
         </>
       )}
 

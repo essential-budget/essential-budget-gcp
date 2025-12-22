@@ -792,8 +792,17 @@ function calculatePeriodForTrackingEvent(
   const eventDate = DateUtils.toDateAtNoon(dueDate);
   const eventDateISO = DateUtils.toISO(eventDate).split('T')[0];
 
-  // For non-repeating schedules, the period is just the single day
+  // For non-repeating schedules, use the schedule's end date if set, otherwise the single day
   if (!schedule.rep) {
+    // If schedule has an explicit end date (for tracking), use it as the period end
+    if (schedule.hasEnd && schedule.end) {
+      const periodEndDate = DateUtils.toDateAtNoon(schedule.end);
+      return {
+        start: eventDateISO,
+        end: DateUtils.toISO(periodEndDate).split('T')[0],
+      };
+    }
+    // Fallback to single day period
     return {
       start: eventDateISO,
       end: eventDateISO,

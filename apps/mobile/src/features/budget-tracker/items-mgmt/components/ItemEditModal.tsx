@@ -932,6 +932,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   }
                   validateOnMount={hasAttemptedSave}
                   disabled={isReadOnly}
+                  isTracking={formData.trk || false}
                 />
               </div>
             </IonAccordion>
