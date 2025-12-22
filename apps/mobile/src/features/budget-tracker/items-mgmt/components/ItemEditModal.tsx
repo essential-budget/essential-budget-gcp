@@ -810,10 +810,28 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               <IonToggle
                 checked={formData.trk || false}
                 onIonChange={(e) => {
-                  setFormData((prev) => ({
-                    ...prev,
-                    trk: e.detail.checked,
-                  }));
+                  const isTracking = e.detail.checked;
+                  setFormData((prev) => {
+                    // When enabling tracking, trim recurring schedules to single day/date
+                    const updatedSchedules = isTracking
+                      ? prev.sch.map((schedule) => ({
+                          ...schedule,
+                          // Trim to first date only for recurring monthly schedules
+                          dts: schedule.dts && schedule.dts.length > 1
+                            ? [schedule.dts[0]]
+                            : schedule.dts,
+                          // Trim to first day only for recurring weekly schedules
+                          dys: schedule.dys && schedule.dys.length > 1
+                            ? [schedule.dys[0]]
+                            : schedule.dys,
+                        }))
+                      : prev.sch;
+                    return {
+                      ...prev,
+                      trk: isTracking,
+                      sch: updatedSchedules,
+                    };
+                  });
                 }}
                 disabled={isSaving || isReadOnly}
                 aria-label="Transaction tracking"

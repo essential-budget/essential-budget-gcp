@@ -1078,6 +1078,146 @@ describe('ItemEventCalculator', () => {
     });
   });
 
+  describe('Transaction Tracking Period Calculation', () => {
+    it('should use schedule end date for one-time tracking events', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      // One-time schedule with tracking and explicit end date
+      const schedule = createSchedule({
+        amt: 5000,
+        rep: false,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+        hasEnd: true,
+        end: DateUtils.toDateAtNoon('2025-01-31'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        nm: 'Tracked Expense',
+        trk: true, // Tracking enabled
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(1);
+
+      // Period should span from on date to end date
+      expect(events[0].periodStart).toBe('2025-01-15');
+      expect(events[0].periodEnd).toBe('2025-01-31');
+    });
+
+    it('should use single-day period for one-time tracking events without end date', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      // One-time schedule with tracking but no explicit end date
+      const schedule = createSchedule({
+        amt: 5000,
+        rep: false,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        nm: 'Tracked Expense',
+        trk: true, // Tracking enabled
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(1);
+
+      // Period should be single day (same start and end)
+      expect(events[0].periodStart).toBe('2025-01-15');
+      expect(events[0].periodEnd).toBe('2025-01-15');
+    });
+
+    it('should not set period for non-tracking one-time events', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      // One-time schedule without tracking
+      const schedule = createSchedule({
+        amt: 5000,
+        rep: false,
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+        hasEnd: true,
+        end: DateUtils.toDateAtNoon('2025-01-31'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        nm: 'Non-Tracked Expense',
+        trk: false, // Tracking disabled
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(1);
+
+      // Period should not be set for non-tracking events
+      expect(events[0].periodStart).toBeUndefined();
+      expect(events[0].periodEnd).toBeUndefined();
+    });
+
+    it('should calculate period correctly for recurring tracking events', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      // Monthly recurring schedule with tracking
+      const schedule = createSchedule({
+        amt: 5000,
+        rep: true,
+        weekly: false,
+        dts: [15], // 15th of each month
+        beg: DateUtils.toDateAtNoon('2025-01-15'),
+        end: DateUtils.toDateAtNoon('2025-03-31'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        nm: 'Monthly Tracked',
+        trk: true, // Tracking enabled
+      });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(3); // Jan 15, Feb 15, Mar 15
+
+      // Each event should have a period from its date to day before next occurrence
+      expect(events[0].periodStart).toBe('2025-01-15');
+      expect(events[0].periodEnd).toBe('2025-02-14'); // Day before Feb 15
+
+      expect(events[1].periodStart).toBe('2025-02-15');
+      expect(events[1].periodEnd).toBe('2025-03-14'); // Day before Mar 15
+    });
+  });
+
   describe('Empty and Edge Cases', () => {
     it('should return empty array for empty items', () => {
       const result = calculateItemEvents({

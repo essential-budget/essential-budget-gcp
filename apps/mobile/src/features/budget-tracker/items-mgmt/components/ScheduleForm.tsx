@@ -498,7 +498,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
       return errors;
     },
-    [currencyInputError, checkStartDateMatch, checkEndDateHasEvents, isTracking],
+    [
+      currencyInputError,
+      checkStartDateMatch,
+      checkEndDateHasEvents,
+      isTracking,
+    ],
   );
 
   // Update parent with current schedule data
@@ -651,6 +656,24 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         </IonSegmentButton>
       </IonSegment>
 
+      {/* Tracking period explanation */}
+      {isTracking && !disabled && (
+        <IonNote
+          color="medium"
+          style={{
+            display: 'block',
+            padding: '8px 16px 8px 0',
+            fontSize: '13px',
+          }}
+        >
+          {formState.frequencyType === 'once'
+            ? 'One event tracks transactions between the start and end dates.'
+            : formState.periodType === 'week'
+              ? `Each event tracks transactions for ${(formState.everyCount || 1) * 7} days.`
+              : `Each event tracks transactions until the day before the next occurrence.`}
+        </IonNote>
+      )}
+
       {/* One-time date picker */}
       {formState.frequencyType === 'once' && (
         <>
@@ -665,7 +688,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               }}
             >
               <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>
-                Amount{!disabled && <> <IonText color="danger">*</IonText></>}
+                Amount
+                {!disabled && (
+                  <>
+                    {' '}
+                    <IonText color="danger">*</IonText>
+                  </>
+                )}
               </IonLabel>
               <div
                 style={{
@@ -718,14 +747,21 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               }}
             >
               <IonLabel style={{ minWidth: '120px' }}>
-                On Date{!disabled && <> <IonText color="danger">*</IonText></>}
+                On Date
+                {!disabled && (
+                  <>
+                    {' '}
+                    <IonText color="danger">*</IonText>
+                  </>
+                )}
               </IonLabel>
               <div
                 style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
               >
                 {disabled ? (
                   <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                    {formState.onDate && DateUtils.formatDate(new Date(formState.onDate))}
+                    {formState.onDate &&
+                      DateUtils.formatDate(new Date(formState.onDate))}
                   </div>
                 ) : (
                   <>
@@ -762,10 +798,20 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 }}
               >
                 <IonLabel style={{ minWidth: '120px' }}>
-                  End Date{!disabled && <> <IonText color="danger">*</IonText></>}
+                  End Date
+                  {!disabled && (
+                    <>
+                      {' '}
+                      <IonText color="danger">*</IonText>
+                    </>
+                  )}
                 </IonLabel>
                 <div
-                  style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                  }}
                 >
                   {disabled ? (
                     <div style={{ padding: '10px 0', fontSize: '16px' }}>
@@ -783,12 +829,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                         onFocus={() =>
                           setTouched((prev) => ({ ...prev, endDate: true }))
                         }
-                        placeholder="Select end date"
+                        placeholder="End date"
                         clearable={false}
                       />
-                      <IonNote color="medium" style={{ fontSize: '12px' }}>
-                        Transactions within this date range will be matched
-                      </IonNote>
                       <FormError
                         message={errors.endDate || ''}
                         show={touched.endDate && !!errors.endDate}
@@ -816,7 +859,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               }}
             >
               <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>
-                Amount{!disabled && <> <IonText color="danger">*</IonText></>}
+                Amount
+                {!disabled && (
+                  <>
+                    {' '}
+                    <IonText color="danger">*</IonText>
+                  </>
+                )}
               </IonLabel>
               <div
                 style={{
@@ -871,7 +920,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               }}
             >
               <IonLabel style={{ minWidth: '120px' }}>
-                Frequency{!disabled && <> <IonText color="danger">*</IonText></>}
+                Frequency
+                {!disabled && (
+                  <>
+                    {' '}
+                    <IonText color="danger">*</IonText>
+                  </>
+                )}
               </IonLabel>
               <div
                 style={{
@@ -885,7 +940,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 {disabled ? (
                   <div style={{ padding: '10px 0', fontSize: '16px' }}>
                     {isCustomFrequency
-                      ? `Every ${formState.everyCount} ${formState.periodType === 'week' ? (formState.everyCount === 1 ? 'week' : 'weeks') : (formState.everyCount === 1 ? 'month' : 'months')}`
+                      ? `Every ${formState.everyCount} ${formState.periodType === 'week' ? (formState.everyCount === 1 ? 'week' : 'weeks') : formState.everyCount === 1 ? 'month' : 'months'}`
                       : FREQUENCY_OPTIONS.find(
                           (opt) =>
                             opt.periodType === formState.periodType &&
@@ -925,7 +980,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                       style={{ maxWidth: isCustomFrequency && '80px' }}
                     >
                       {FREQUENCY_OPTIONS.map((option) => (
-                        <IonSelectOption key={option.value} value={option.value}>
+                        <IonSelectOption
+                          key={option.value}
+                          value={option.value}
+                        >
                           {option.label}
                         </IonSelectOption>
                       ))}
@@ -987,14 +1045,25 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     marginTop: '11px',
                   }}
                 >
-                  On the dates{!disabled && <> <IonText color="danger">*</IonText></>}
+                  {isTracking ? 'On the date' : 'On the dates'}
+                  {!disabled && (
+                    <>
+                      {' '}
+                      <IonText color="danger">*</IonText>
+                    </>
+                  )}
                 </IonLabel>
                 <div style={{ flex: 1 }}>
                   {disabled ? (
                     <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                      {formState.selectedDates && formState.selectedDates.length > 0
+                      {formState.selectedDates &&
+                      formState.selectedDates.length > 0
                         ? formState.selectedDates
-                            .map((d) => MONTH_DAYS.find((md) => md.value === d)?.label || d)
+                            .map(
+                              (d) =>
+                                MONTH_DAYS.find((md) => md.value === d)
+                                  ?.label || d,
+                            )
                             .join(', ')
                         : 'None'}
                     </div>
@@ -1002,12 +1071,24 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     <>
                       <IonSelect
                         interface="alert"
-                        aria-label="Dates of the month selection"
-                        placeholder="Select the dates"
-                        multiple={true}
-                        value={formState.selectedDates}
+                        aria-label="Date of the month selection"
+                        placeholder={
+                          isTracking ? 'Select a date' : 'Select the dates'
+                        }
+                        multiple={!isTracking}
+                        value={
+                          isTracking
+                            ? formState.selectedDates?.[0]
+                            : formState.selectedDates
+                        }
                         onIonChange={(event) => {
-                          const selectedDates = event.detail.value ?? [];
+                          // When tracking, value is a single number; otherwise it's an array
+                          const rawValue = event.detail.value;
+                          const selectedDates = isTracking
+                            ? rawValue !== undefined && rawValue !== null
+                              ? [rawValue]
+                              : []
+                            : (rawValue ?? []);
                           setFormState((prev) => {
                             const newState = {
                               ...prev,
@@ -1026,7 +1107,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                             }
                             return newState;
                           });
-                          setTouched((prev) => ({ ...prev, selectedDates: true }));
+                          setTouched((prev) => ({
+                            ...prev,
+                            selectedDates: true,
+                          }));
                         }}
                       >
                         {MONTH_DAYS.map((date) => (
@@ -1066,14 +1150,25 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     marginTop: '11px',
                   }}
                 >
-                  On weekdays{!disabled && <> <IonText color="danger">*</IonText></>}
+                  {isTracking ? 'On weekday' : 'On weekdays'}
+                  {!disabled && (
+                    <>
+                      {' '}
+                      <IonText color="danger">*</IonText>
+                    </>
+                  )}
                 </IonLabel>
                 <div style={{ flex: 1 }}>
                   {disabled ? (
                     <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                      {formState.selectedDays && formState.selectedDays.length > 0
+                      {formState.selectedDays &&
+                      formState.selectedDays.length > 0
                         ? formState.selectedDays
-                            .map((d) => WEEK_DAYS.find((wd) => wd.value === d)?.label || d)
+                            .map(
+                              (d) =>
+                                WEEK_DAYS.find((wd) => wd.value === d)?.label ||
+                                d,
+                            )
                             .join(', ')
                         : 'None'}
                     </div>
@@ -1081,12 +1176,24 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     <>
                       <IonSelect
                         interface="alert"
-                        aria-label="Days of the week selection"
-                        placeholder="Select the days"
-                        multiple={true}
-                        value={formState.selectedDays}
+                        aria-label="Day of the week selection"
+                        placeholder={
+                          isTracking ? 'Select a day' : 'Select the days'
+                        }
+                        multiple={!isTracking}
+                        value={
+                          isTracking
+                            ? formState.selectedDays?.[0]
+                            : formState.selectedDays
+                        }
                         onIonChange={(event) => {
-                          const selectedDays = event.detail.value ?? [];
+                          // When tracking, value is a single number; otherwise it's an array
+                          const rawValue = event.detail.value;
+                          const selectedDays = isTracking
+                            ? rawValue !== undefined && rawValue !== null
+                              ? [rawValue]
+                              : []
+                            : (rawValue ?? []);
                           setFormState((prev) => {
                             const newState = {
                               ...prev,
@@ -1105,7 +1212,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                             }
                             return newState;
                           });
-                          setTouched((prev) => ({ ...prev, selectedDays: true }));
+                          setTouched((prev) => ({
+                            ...prev,
+                            selectedDays: true,
+                          }));
                         }}
                       >
                         {WEEK_DAYS.map((day) => (
@@ -1144,7 +1254,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 }}
               >
                 <IonLabel style={{ minWidth: '120px' }}>
-                  Start date{!disabled && <> <IonText color="danger">*</IonText></>}
+                  Start date
+                  {!disabled && (
+                    <>
+                      {' '}
+                      <IonText color="danger">*</IonText>
+                    </>
+                  )}
                 </IonLabel>
                 <div
                   style={{
@@ -1161,12 +1277,15 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     <div style={{ padding: '10px 0', fontSize: '16px' }}>
                       {formState.startDate
                         ? formState.periodType === 'week'
-                          ? new Date(formState.startDate).toLocaleDateString('en-US', {
-                              weekday: 'short',
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })
+                          ? new Date(formState.startDate).toLocaleDateString(
+                              'en-US',
+                              {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              },
+                            )
                           : DateUtils.formatDate(new Date(formState.startDate))
                         : 'None'}
                     </div>
@@ -1222,9 +1341,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: '120px' }}>
-                  End date
-                </IonLabel>
+                <IonLabel style={{ minWidth: '120px' }}>End date</IonLabel>
                 <div
                   style={{
                     display: 'flex',
@@ -1262,11 +1379,17 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                           placeholder="No end date"
                         />
 
-                        {formState.endDate && eventCount > 0 && !errors.endDate && (
-                          <IonNote color="medium" style={{ fontSize: '14px' }}>
-                            ({eventCount} {eventCount === 1 ? 'event' : 'events'})
-                          </IonNote>
-                        )}
+                        {formState.endDate &&
+                          eventCount > 0 &&
+                          !errors.endDate && (
+                            <IonNote
+                              color="medium"
+                              style={{ fontSize: '14px' }}
+                            >
+                              ({eventCount}{' '}
+                              {eventCount === 1 ? 'event' : 'events'})
+                            </IonNote>
+                          )}
                       </div>
 
                       <FormError
