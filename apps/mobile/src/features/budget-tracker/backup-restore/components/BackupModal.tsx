@@ -11,7 +11,6 @@ import {
   IonSpinner,
   IonButtons,
   IonButton,
-  IonContent,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -67,6 +66,13 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       loadData();
     }
   }, [isOpen, budgetId]);
+
+  // Auto-close modal if budget is deselected (e.g., access revoked via SSE)
+  useEffect(() => {
+    if (isOpen && !budgetId) {
+      onDismiss();
+    }
+  }, [isOpen, budgetId, onDismiss]);
 
   const loadData = async () => {
     if (!budgetId) return;
@@ -195,20 +201,19 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         onSave={handleBackup}
         saveDisabled={isLoading || selectedItemIds.size === 0}
       >
-        <IonContent>
-          {isLoading ? (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'center',
-                padding: '50px',
-              }}
-            >
-              <IonSpinner />
-            </div>
-          ) : (
-            <>
-              <IonList>
+        {isLoading ? (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              padding: '50px',
+            }}
+          >
+            <IonSpinner />
+          </div>
+        ) : (
+          <>
+            <IonList>
                 <IonItemDivider>
                   <IonLabel>Backup Options</IonLabel>
                 </IonItemDivider>
@@ -351,10 +356,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                     </div>
                   ),
                 )}
-              </IonList>
-            </>
-          )}
-        </IonContent>
+            </IonList>
+          </>
+        )}
       </StandardModalLayout>
     </>
   );

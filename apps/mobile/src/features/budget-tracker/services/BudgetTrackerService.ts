@@ -1947,8 +1947,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       ),
     );
 
-    if (currentBudgetId !== budgetId) {
-      await this.selectBudget(currentBudgetId || '');
+    // Only restore if there was a previous budget (avoid selectBudget('') which clears selection)
+    if (currentBudgetId && currentBudgetId !== budgetId) {
+      await this.selectBudget(currentBudgetId);
     }
 
     return accounts || [];
@@ -1967,8 +1968,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       ),
     );
 
-    if (currentBudgetId !== budgetId) {
-      await this.selectBudget(currentBudgetId || '');
+    // Only restore if there was a previous budget (avoid selectBudget('') which clears selection)
+    if (currentBudgetId && currentBudgetId !== budgetId) {
+      await this.selectBudget(currentBudgetId);
     }
 
     return categories || [];
@@ -1987,8 +1989,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       ),
     );
 
-    if (currentBudgetId !== budgetId) {
-      await this.selectBudget(currentBudgetId || '');
+    // Only restore if there was a previous budget (avoid selectBudget('') which clears selection)
+    if (currentBudgetId && currentBudgetId !== budgetId) {
+      await this.selectBudget(currentBudgetId);
     }
 
     return items || [];
