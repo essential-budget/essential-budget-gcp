@@ -348,13 +348,32 @@ setup('authenticate primary user', async ({ page, context }) => {
     appName: '[DEFAULT]',
   };
 
-  // Use addInitScript to set localStorage BEFORE the page loads
-  // This ensures Firebase picks up the auth state during initialization
+  // Use addInitScript to populate IndexedDB BEFORE the page loads
+  // Firebase SDK v9+ uses IndexedDB for auth persistence, not localStorage
   await context.addInitScript((authStateStr) => {
-    localStorage.setItem(
-      'firebase:authUser:fake-api-key-for-emulator:[DEFAULT]',
-      authStateStr
-    );
+    const authState = JSON.parse(authStateStr);
+    const apiKey = 'fake-api-key-for-emulator';
+
+    const request = indexedDB.open('firebaseLocalStorageDb', 1);
+
+    request.onupgradeneeded = (event) => {
+      const db = (event.target as IDBOpenDBRequest).result;
+      if (!db.objectStoreNames.contains('firebaseLocalStorage')) {
+        db.createObjectStore('firebaseLocalStorage');
+      }
+    };
+
+    request.onsuccess = (event) => {
+      const db = (event.target as IDBOpenDBRequest).result;
+      const transaction = db.transaction('firebaseLocalStorage', 'readwrite');
+      const store = transaction.objectStore('firebaseLocalStorage');
+
+      // Firebase stores auth state with key format: firebase:authUser:{apiKey}:{appName}
+      const authKey = 'firebase:authUser:' + apiKey + ':[DEFAULT]';
+      store.put({ fbaseKey: authKey, value: authState }, authKey);
+
+      transaction.oncomplete = () => db.close();
+    };
   }, JSON.stringify(authState));
 
   // Navigate to app

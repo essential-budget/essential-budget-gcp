@@ -307,21 +307,36 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept="application/json,.json"
+          accept="application/json,.json,application/zip,.zip"
           onChange={async (e) => {
             const file = e.target.files?.[0];
             if (file) {
-              if (
+              const MAX_FILE_SIZE = 20 * 1024; // 20KB
+              if (file.size > MAX_FILE_SIZE) {
+                present({
+                  message: 'File is too large. Maximum size is 20KB.',
+                  duration: 3000,
+                  color: 'warning',
+                });
+                if (fileInputRef.current) {
+                  fileInputRef.current.value = '';
+                }
+                return;
+              }
+              const isValidFile =
                 file.type === 'application/json' ||
-                file.name.endsWith('.json')
-              ) {
+                file.type === 'application/zip' ||
+                file.type === 'application/x-zip-compressed' ||
+                file.name.endsWith('.json') ||
+                file.name.endsWith('.zip');
+              if (isValidFile) {
                 await processFile(file);
               } else {
                 present({
-                  message: 'Please select a JSON theme backup file',
+                  message: 'Please select a JSON or ZIP theme backup file',
                   duration: 3000,
                   color: 'warning',
-                          });
+                });
                 if (fileInputRef.current) {
                   fileInputRef.current.value = '';
                 }

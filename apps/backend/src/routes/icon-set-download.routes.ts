@@ -342,10 +342,19 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
     const iconSetRepository = createIconSetRepository(options);
 
     // Get icon set details
-    const iconSet = await iconSetRepository.findByIdForUser(pgUser.id, iconSetId);
+    const iconSet = await iconSetRepository.findById(iconSetId);
     if (!iconSet) {
       return c.json({ error: 'Icon set not found' }, 404);
     }
+
+    // Check access: user must own the icon set OR it must be public
+    const isOwnIconSet = iconSet.creatorId === pgUser.id;
+    if (!isOwnIconSet && !iconSet.pub) {
+      return c.json({ error: 'Icon set not found' }, 404);
+    }
+
+    // Check if this is a community download (include license for all community downloads)
+    const isCommunityDownload = c.req.query('source') === 'community';
 
     // Get all icons with SVGs
     const icons = await iconSetRepository.findIconsBySetId(iconSetId);
@@ -376,8 +385,10 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
     };
     zip.file('manifest.json', JSON.stringify(manifest, null, 2));
 
-    // Add CC0 license file
-    zip.file('LICENSE.txt', CC0_LICENSE_TEXT);
+    // Add CC0 license file for community downloads
+    if (isCommunityDownload) {
+      zip.file('LICENSE.txt', CC0_LICENSE_TEXT);
+    }
 
     // Add icons folder with SVGs
     const iconsFolder = zip.folder('icons');

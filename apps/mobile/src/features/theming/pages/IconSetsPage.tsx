@@ -566,7 +566,11 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     if (!selectedIconSet) return;
     try {
       const downloadService = new IconSetDownloadService();
-      await downloadService.download(selectedIconSet.id);
+      // Pass source='community' for community downloads to include CC license
+      await downloadService.download(
+        selectedIconSet.id,
+        segment === 'community' ? { source: 'community' } : undefined
+      );
       presentToast({
         message: `Icon set "${selectedIconSet.nm}" downloaded`,
         duration: 2000,
@@ -580,7 +584,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         color: 'danger',
       });
     }
-  }, [selectedIconSet, presentToast]);
+  }, [selectedIconSet, segment, presentToast]);
 
   // Edit handler
   const handleEdit = useCallback(() => {
@@ -650,7 +654,11 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     try {
       const iconSetId = selectedIconSet.id;
       const downloadService = new IconSetDownloadService();
-      await downloadService.download(iconSetId);
+      // Pass source='community' for community downloads to include CC license
+      await downloadService.download(
+        iconSetId,
+        segment === 'community' ? { source: 'community' } : undefined
+      );
       // Optimistic update - increment count immediately (backend already incremented)
       if (segment === 'community') {
         setIconSets((prev) =>

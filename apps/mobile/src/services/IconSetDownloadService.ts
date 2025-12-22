@@ -8,13 +8,21 @@
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { buildApiUrl } from '@/config/api';
 
+export interface IconSetDownloadOptions {
+  /** Set to 'community' to include CC license in the download */
+  source?: 'community';
+}
+
 export class IconSetDownloadService {
   /**
    * Download icon set as ZIP via API
    * Triggers browser download of the ZIP file
+   * @param iconSetId - The icon set to download
+   * @param options - Options including source ('community' includes license)
    */
-  async download(iconSetId: string): Promise<void> {
-    const response = await fetchWithAuth(buildApiUrl(`/api/icon-sets/${iconSetId}/download`));
+  async download(iconSetId: string, options?: IconSetDownloadOptions): Promise<void> {
+    const queryParams = options?.source ? `?source=${options.source}` : '';
+    const response = await fetchWithAuth(buildApiUrl(`/api/icon-sets/${iconSetId}/download${queryParams}`));
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Download failed' }));

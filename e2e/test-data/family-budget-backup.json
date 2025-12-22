@@ -1,34 +1,27 @@
 {
-  "version": "2.0",
-  "exportedAt": "2025-01-15T12:00:00.000Z",
+  "backupDate": "2025-01-15T12:00:00.000Z",
+  "backupType": "complete",
   "budget": {
     "nm": "Family Budget 2025",
-    "cur": "USD",
-    "ai": false
+    "cur": "USD"
   },
   "accounts": [
     {
       "nm": "Joint Checking",
-      "desc": "Primary household account",
+      "des": "Primary household account",
       "bal": 850000,
-      "sort": 1,
-      "clr": "#3880ff",
       "icn": "card"
     },
     {
       "nm": "Emergency Fund",
-      "desc": "6-month expenses",
+      "des": "6-month expenses",
       "bal": 2500000,
-      "sort": 2,
-      "clr": "#2dd36f",
       "icn": "shield-checkmark"
     },
     {
       "nm": "Kids Savings",
-      "desc": "College fund",
+      "des": "College fund",
       "bal": 1500000,
-      "sort": 3,
-      "clr": "#ffc409",
       "icn": "school"
     }
   ],
@@ -36,175 +29,159 @@
     {
       "nm": "Household Income",
       "typ": "I",
-      "sort": 1,
-      "icn": "trending-up",
-      "clr": "#2dd36f",
-      "children": [
-        {
-          "nm": "Parent 1 Salary",
-          "sort": 1,
-          "icn": "briefcase",
-          "clr": "#3CB371"
-        },
-        {
-          "nm": "Parent 2 Salary",
-          "sort": 2,
-          "icn": "briefcase",
-          "clr": "#228B22"
-        }
-      ]
+      "icn": "trending-up"
+    },
+    {
+      "nm": "Parent 1 Salary",
+      "typ": "I",
+      "icn": "briefcase",
+      "par": "Household Income"
+    },
+    {
+      "nm": "Parent 2 Salary",
+      "typ": "I",
+      "icn": "briefcase",
+      "par": "Household Income"
     },
     {
       "nm": "Housing",
       "typ": "E",
-      "sort": 2,
-      "icn": "home",
-      "clr": "#eb445a",
-      "children": [
-        {
-          "nm": "Mortgage",
-          "sort": 1,
-          "icn": "business",
-          "clr": "#006994"
-        },
-        {
-          "nm": "Property Tax",
-          "sort": 2,
-          "icn": "document-text",
-          "clr": "#4169E1"
-        },
-        {
-          "nm": "Home Insurance",
-          "sort": 3,
-          "icn": "shield",
-          "clr": "#5F9EA0"
-        }
-      ]
+      "icn": "home"
+    },
+    {
+      "nm": "Mortgage",
+      "typ": "E",
+      "icn": "business",
+      "par": "Housing"
+    },
+    {
+      "nm": "Property Tax",
+      "typ": "E",
+      "icn": "document-text",
+      "par": "Housing"
+    },
+    {
+      "nm": "Home Insurance",
+      "typ": "E",
+      "icn": "shield",
+      "par": "Housing"
     },
     {
       "nm": "Kids",
       "typ": "E",
-      "sort": 3,
-      "icn": "people",
-      "clr": "#ff6b6b",
-      "children": [
-        {
-          "nm": "School Tuition",
-          "sort": 1,
-          "icn": "school",
-          "clr": "#9932CC"
-        },
-        {
-          "nm": "Activities",
-          "sort": 2,
-          "icn": "football",
-          "clr": "#FF6347"
-        },
-        {
-          "nm": "Childcare",
-          "sort": 3,
-          "icn": "happy",
-          "clr": "#FFB6C1"
-        }
-      ]
+      "icn": "people"
+    },
+    {
+      "nm": "School Tuition",
+      "typ": "E",
+      "icn": "school",
+      "par": "Kids"
+    },
+    {
+      "nm": "Activities",
+      "typ": "E",
+      "icn": "football",
+      "par": "Kids"
+    },
+    {
+      "nm": "Childcare",
+      "typ": "E",
+      "icn": "happy",
+      "par": "Kids"
     },
     {
       "nm": "Savings",
       "typ": "T",
-      "sort": 4,
-      "icn": "swap-horizontal",
-      "clr": "#3880ff",
-      "children": [
-        {
-          "nm": "Emergency Fund",
-          "sort": 1,
-          "icn": "arrow-forward",
-          "clr": "#5F9EA0"
-        },
-        {
-          "nm": "College Fund",
-          "sort": 2,
-          "icn": "arrow-forward",
-          "clr": "#DAA520"
-        }
-      ]
+      "icn": "swap-horizontal"
+    },
+    {
+      "nm": "Emergency Fund",
+      "typ": "T",
+      "icn": "arrow-forward",
+      "par": "Savings"
+    },
+    {
+      "nm": "College Fund",
+      "typ": "T",
+      "icn": "arrow-forward",
+      "par": "Savings"
     }
   ],
   "items": [
     {
       "nm": "Parent 1 Paycheck",
-      "desc": "Bi-weekly salary",
+      "des": "Bi-weekly salary",
       "act": "Joint Checking",
       "cat": "Parent 1 Salary",
-      "bank": "PAYROLL EMPLOYER 1",
+      "bnk": "PAYROLL EMPLOYER 1",
       "auto": true,
       "sch": [
         {
           "amt": 425000,
           "rep": true,
-          "wkly": true,
-          "every": 2,
-          "start": "2025-01-03",
-          "wkdays": [5]
+          "weekly": true,
+          "evy": 2,
+          "beg": "2025-01-03",
+          "dys": [5]
         }
       ]
     },
     {
       "nm": "Parent 2 Paycheck",
-      "desc": "Bi-weekly salary",
+      "des": "Bi-weekly salary",
       "act": "Joint Checking",
       "cat": "Parent 2 Salary",
-      "bank": "PAYROLL EMPLOYER 2",
+      "bnk": "PAYROLL EMPLOYER 2",
       "auto": true,
       "sch": [
         {
           "amt": 375000,
           "rep": true,
-          "wkly": true,
-          "every": 2,
-          "start": "2025-01-10",
-          "wkdays": [5]
+          "weekly": true,
+          "evy": 2,
+          "beg": "2025-01-10",
+          "dys": [5]
         }
       ]
     },
     {
       "nm": "Mortgage Payment",
-      "desc": "Monthly mortgage",
+      "des": "Monthly mortgage",
       "act": "Joint Checking",
       "cat": "Mortgage",
-      "bank": "MORTGAGE CO",
+      "bnk": "MORTGAGE CO",
       "auto": true,
       "sch": [
         {
-          "amt": -285000,
+          "amt": 285000,
           "rep": true,
-          "wkly": false,
-          "every": 1,
-          "start": "2025-01-01",
-          "mdays": [1]
+          "weekly": false,
+          "evy": 1,
+          "beg": "2025-01-01",
+          "dts": [1]
         }
       ]
     },
     {
       "nm": "School Tuition",
-      "desc": "Private school tuition",
+      "des": "Private school tuition",
       "act": "Joint Checking",
       "cat": "School Tuition",
       "auto": true,
       "sch": [
         {
-          "amt": -150000,
+          "amt": 150000,
           "rep": true,
-          "wkly": false,
-          "every": 1,
-          "start": "2025-01-05",
-          "mdays": [5]
+          "weekly": false,
+          "evy": 1,
+          "beg": "2025-01-05",
+          "dts": [5]
         }
       ]
     },
     {
       "nm": "Emergency Fund Transfer",
-      "desc": "Monthly savings",
+      "des": "Monthly savings",
       "act": "Joint Checking",
       "xfr": "Emergency Fund",
       "cat": "Emergency Fund",
@@ -213,16 +190,16 @@
         {
           "amt": 50000,
           "rep": true,
-          "wkly": false,
-          "every": 1,
-          "start": "2025-01-15",
-          "mdays": [15]
+          "weekly": false,
+          "evy": 1,
+          "beg": "2025-01-15",
+          "dts": [15]
         }
       ]
     },
     {
       "nm": "College Fund Transfer",
-      "desc": "Monthly college savings",
+      "des": "Monthly college savings",
       "act": "Joint Checking",
       "xfr": "Kids Savings",
       "cat": "College Fund",
@@ -231,13 +208,12 @@
         {
           "amt": 25000,
           "rep": true,
-          "wkly": false,
-          "every": 1,
-          "start": "2025-01-15",
-          "mdays": [15]
+          "weekly": false,
+          "evy": 1,
+          "beg": "2025-01-15",
+          "dts": [15]
         }
       ]
     }
-  ],
-  "history": []
+  ]
 }

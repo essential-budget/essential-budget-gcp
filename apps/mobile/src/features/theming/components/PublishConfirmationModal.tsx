@@ -7,7 +7,7 @@
  * - Moves from "My" tab to "Community" tab permanently
  *
  * Requires a username for attribution. If username is not set,
- * shows a message directing user to settings to create one first.
+ * shows a message with an "Edit Profile" button to create one.
  */
 
 import React, { useState } from 'react';
@@ -22,9 +22,9 @@ import {
 } from '@ionic/react';
 import { globeOutline, openOutline, alertCircleOutline, lockClosedOutline, personOutline, trashOutline } from 'ionicons/icons';
 import { Browser } from '@capacitor/browser';
-import { useHistory } from 'react-router';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { ROUTES } from '@/core/features/app/Routes';
+import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
+import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCurrentUserProfile';
 
 interface PublishConfirmationModalProps {
   isOpen: boolean;
@@ -46,11 +46,15 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
   resourceType,
   resourceName,
   onPublish,
-  username,
+  username: _usernameProp, // Unused - we use the hook for live updates
   isRevoked = false,
 }) => {
   const [isPublishing, setIsPublishing] = useState(false);
-  const history = useHistory();
+  const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
+  const { profile: userProfile, hasUsername, updateProfile: updateUserProfile } = useCurrentUserProfile();
+
+  // Use username from hook for live updates after profile edit
+  const username = userProfile?.username ?? null;
 
   const handlePublish = async () => {
     setIsPublishing(true);
@@ -66,9 +70,8 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
     await Browser.open({ url: CC0_LICENSE_URL });
   };
 
-  const handleGoToSettings = () => {
-    onDismiss();
-    history.push(ROUTES.USER_SETTINGS);
+  const handleEditProfile = () => {
+    setIsProfileEditOpen(true);
   };
 
   const capitalizedType = resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
@@ -114,17 +117,26 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
             </p>
 
             <p style={{ color: 'var(--ion-color-medium)', lineHeight: '1.5', marginTop: '12px' }}>
-              You can create a username in your settings. Usernames must be unique
+              Click the button below to create a username. Usernames must be unique
               and can include letters, numbers, and hyphens.
             </p>
 
             {/* Actions */}
             <div className="modal-action-buttons" style={{ marginTop: '24px' }}>
-              <IonButton color="primary" onClick={handleGoToSettings}>
+              <IonButton color="primary" onClick={handleEditProfile}>
                 <IonIcon icon={personOutline} slot="start" />
-                Go to Settings
+                Edit Profile
               </IonButton>
             </div>
+
+            {/* Profile Edit Modal */}
+            <ProfileEditModal
+              isOpen={isProfileEditOpen}
+              onClose={() => setIsProfileEditOpen(false)}
+              profile={userProfile}
+              onSave={updateUserProfile}
+              isFirstTimeSetup={!hasUsername}
+            />
           </div>
         </IonContent>
       </StandardModalLayout>

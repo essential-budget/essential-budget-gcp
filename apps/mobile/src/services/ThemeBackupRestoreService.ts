@@ -2,15 +2,16 @@
  * ThemeBackupRestoreService - Handles theme backup and restore operations
  *
  * Features:
- * - Export theme to JSON file
- * - Import theme from JSON file
+ * - Export theme to ZIP file (via backend - includes CC license)
+ * - Import theme from JSON or ZIP file
  * - Validate theme backup format
  */
 
-import { format } from 'date-fns';
+import JSZip from 'jszip';
 import { saveFile } from '../utils/fileSaver';
-import { DateUtils, validateThemeBackup } from '@my-eb-app/shared';
+import { validateThemeBackup } from '@my-eb-app/shared';
 import type { Theme, ThemeBackup, ThemeBase } from '@my-eb-app/shared/schemas/budget-tracker';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 export interface ThemeValidationResult {
   valid: boolean;
@@ -18,38 +19,60 @@ export interface ThemeValidationResult {
   errors?: string[];
 }
 
+export interface ThemeBackupOptions {
+  /** Set to 'community' to include CC license in the download */
+  source?: 'community';
+}
+
 export class ThemeBackupRestoreService {
   /**
-   * Create a backup file from a theme
+   * Create a backup file from a theme by downloading from backend.
+   * Returns a ZIP file containing the theme JSON and optionally CC license.
+   * @param theme - The theme to backup
+   * @param options - Options including source ('community' includes license)
    */
-  async createBackup(theme: Theme): Promise<void> {
-    const backupData: ThemeBackup = {
-      backupDate: DateUtils.toDateAtNoon(new Date()).toISOString(),
-      backupVersion: 1,
-      theme: {
-        nm: theme.nm,
-        desc: theme.desc,
-        stylePreset: theme.stylePreset,
-        data: theme.data,
-        ai: theme.ai,
-        pub: false, // Always set to false on export - user must re-publish
-        likeCnt: 0, // Reset like count on export
-        dlCnt: 0, // Reset download count on export
-        ver: theme.ver,
-      },
-    };
+  async createBackup(theme: Theme, options?: ThemeBackupOptions): Promise<void> {
+    // Download ZIP from backend
+    const queryParams = options?.source ? `?source=${options.source}` : '';
+    const response = await fetchWithAuth(`/api/themes/${theme.id}/download${queryParams}`, {
+      method: 'GET',
+    });
 
-    const json = JSON.stringify(backupData, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const fileName = this.generateBackupFileName(theme.nm);
+    if (!response.ok) {
+      throw new Error(`Failed to download theme: ${response.statusText}`);
+    }
 
-    await saveFile(blob, fileName, 'application/json');
+    // Get filename from Content-Disposition header or generate one
+    const contentDisposition = response.headers.get('Content-Disposition');
+    let fileName = this.generateZipFileName(theme.nm);
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename="?([^"]+)"?/);
+      if (match) {
+        fileName = match[1];
+      }
+    }
+
+    // Get the ZIP data as ArrayBuffer
+    const zipData = await response.arrayBuffer();
+
+    // Save the ZIP file
+    await saveFile(zipData, fileName, 'application/zip');
   }
 
   /**
-   * Parse a backup file and return the data
+   * Parse a backup file and return the data.
+   * Supports both JSON files (legacy) and ZIP files (new format with license).
    */
   async parseBackupFile(file: File): Promise<ThemeBackup> {
+    const isZip = file.name.toLowerCase().endsWith('.zip') ||
+      file.type === 'application/zip' ||
+      file.type === 'application/x-zip-compressed';
+
+    if (isZip) {
+      return this.extractJsonFromZip(file);
+    }
+
+    // Legacy JSON file support
     const text = await file.text();
     return JSON.parse(text);
   }
@@ -80,18 +103,43 @@ export class ThemeBackupRestoreService {
     try {
       const data = await this.parseBackupFile(file);
       return this.validateBackupData(data);
-    } catch (jsonError: unknown) {
-      const message = jsonError instanceof Error ? jsonError.message : 'Unknown error';
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
       return {
         valid: false,
-        errors: [`Invalid JSON format: ${message}`],
+        errors: [`Invalid file format: ${message}`],
       };
     }
   }
 
-  private generateBackupFileName(themeName: string): string {
-    const date = format(DateUtils.toDateAtNoon(new Date()), 'yyyy-MM-dd');
+  /**
+   * Extract the theme JSON from a ZIP file.
+   * Looks for a JSON file matching the theme backup pattern.
+   */
+  private async extractJsonFromZip(file: File): Promise<ThemeBackup> {
+    const arrayBuffer = await file.arrayBuffer();
+    const zip = await JSZip.loadAsync(arrayBuffer);
+
+    // Find the JSON file in the ZIP (should be *_theme_*.json)
+    let jsonFileName: string | null = null;
+    for (const fileName of Object.keys(zip.files)) {
+      if (fileName.toLowerCase().endsWith('.json') && !zip.files[fileName].dir) {
+        jsonFileName = fileName;
+        break;
+      }
+    }
+
+    if (!jsonFileName) {
+      throw new Error('No JSON file found in ZIP archive');
+    }
+
+    const jsonContent = await zip.files[jsonFileName].async('string');
+    return JSON.parse(jsonContent);
+  }
+
+  private generateZipFileName(themeName: string): string {
+    const date = new Date().toISOString().split('T')[0];
     const safeName = themeName.replace(/[^a-z0-9]/gi, '_');
-    return `${safeName}_theme_${date}.json`;
+    return `${safeName}_theme_${date}.zip`;
   }
 }

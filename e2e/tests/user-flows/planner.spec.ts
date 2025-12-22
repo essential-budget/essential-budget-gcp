@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { waitForAppReady } from '../../utils/test-helpers';
 
 test.describe('Planner - View', () => {
   test('should display planner page with grid', async ({ authedPage }) => {
@@ -133,15 +134,16 @@ test.describe('Planner - Item Events', () => {
   test('should display date range header', async ({ authedPage }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
 
+    // Wait for app to be fully loaded (critical for mobile-safari)
+    await waitForAppReady(authedPage);
+
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
-    // Look for date range navigation elements
-    // These could be in a toolbar or header
-    const dateNavigation = authedPage
-      .locator('[class*="date-range"], [class*="navigation"], ion-toolbar')
-      .first();
-    await expect(dateNavigation).toBeVisible({ timeout: 10000 });
+    // Look for the planner toolbar/header which contains date navigation
+    // The toolbar should be visible once the page is loaded
+    const toolbar = authedPage.locator('ion-toolbar').first();
+    await expect(toolbar).toBeVisible({ timeout: 10000 });
   });
 });
 
@@ -149,11 +151,18 @@ test.describe('Planner - Navigation', () => {
   test('should navigate to Setup tab', async ({ authedPage }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
 
+    // Wait for app to be fully loaded (critical for mobile-safari)
+    await waitForAppReady(authedPage);
+
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
+    // Wait for tab bar to be visible
+    const setupTab = authedPage.locator('ion-tab-button[tab="setup"]');
+    await expect(setupTab).toBeVisible({ timeout: 10000 });
+
     // Click Setup tab (use ion-tab-button for specificity)
-    await authedPage.locator('ion-tab-button[tab="setup"]').click();
+    await setupTab.click();
 
     // Should navigate to accounts page (default setup tab)
     await expect(authedPage).toHaveURL(/.*\/accounts/, { timeout: 5000 });
@@ -162,11 +171,18 @@ test.describe('Planner - Navigation', () => {
   test('should navigate to Reports tab', async ({ authedPage }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
 
+    // Wait for app to be fully loaded (critical for mobile-safari)
+    await waitForAppReady(authedPage);
+
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
+    // Wait for tab bar to be visible
+    const reportsTab = authedPage.locator('ion-tab-button[tab="reports"]');
+    await expect(reportsTab).toBeVisible({ timeout: 10000 });
+
     // Click Reports tab (use ion-tab-button for specificity)
-    await authedPage.locator('ion-tab-button[tab="reports"]').click();
+    await reportsTab.click();
 
     // Should navigate to reports page
     await expect(authedPage).toHaveURL(/.*\/reports/, { timeout: 5000 });

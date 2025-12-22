@@ -5,17 +5,21 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
+import { waitForAppReady } from '../../utils/test-helpers';
 
 test.describe('Settings - User Interface', () => {
   test('should display dark mode toggle in header', async ({ authedPage }) => {
     await authedPage.goto('/tracker/budgets');
 
+    // Wait for app to be fully loaded (critical for mobile-safari)
+    await waitForAppReady(authedPage);
+
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');
 
-    // Look for dark mode toggle button in header
-    const darkModeButton = authedPage.locator('ion-button[title="Switch to Dark Mode"], ion-button[title="Switch to Light Mode"]').or(
-      authedPage.locator('ion-button').filter({ hasText: /dark|light/i })
+    // Look for dark mode toggle button in header using aria-label (more reliable)
+    const darkModeButton = authedPage.locator(
+      'ion-button[aria-label="Switch to Dark Mode"], ion-button[aria-label="Switch to Light Mode"]'
     ).first();
 
     await expect(darkModeButton).toBeVisible({ timeout: 10000 });
@@ -51,6 +55,9 @@ test.describe('Settings - User Interface', () => {
 
   test('should have home button in header', async ({ authedPage }) => {
     await authedPage.goto('/tracker/budgets');
+
+    // Wait for app to be fully loaded (critical for mobile-safari)
+    await waitForAppReady(authedPage);
 
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');

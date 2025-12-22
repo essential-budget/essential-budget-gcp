@@ -466,7 +466,8 @@ const ProfilePage: React.FC = () => {
       const themeId = selectedTheme.id;
       const response = await themeApi.get(themeId);
       const backupService = new ThemeBackupRestoreService();
-      await backupService.createBackup(response.theme);
+      // Profile page shows community content, so include CC license
+      await backupService.createBackup(response.theme, { source: 'community' });
       // Optimistic update - increment count immediately
       setThemes((prev) =>
         prev.map((t) =>
@@ -502,7 +503,8 @@ const ProfilePage: React.FC = () => {
     try {
       const iconSetId = selectedIconSet.id;
       const downloadService = new IconSetDownloadService();
-      await downloadService.download(iconSetId);
+      // Profile page shows community content, so include CC license
+      await downloadService.download(iconSetId, { source: 'community' });
       // Optimistic update - increment count immediately (backend already incremented)
       setIconSets((prev) =>
         prev.map((s) =>

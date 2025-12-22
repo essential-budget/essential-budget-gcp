@@ -9,6 +9,29 @@
 import { expect, Locator, Page } from '@playwright/test';
 
 /**
+ * Wait for the app to be fully loaded and ready for interaction.
+ * This is critical for mobile-safari which has slower IndexedDB initialization.
+ *
+ * The app goes through these states:
+ * 1. Empty root div (waiting for React to render)
+ * 2. Theme initialization (returns null, may show browser loading)
+ * 3. IonApp renders with router
+ *
+ * This function waits for the IonApp to be visible, indicating React has
+ * fully hydrated and the app is ready.
+ */
+export async function waitForAppReady(page: Page, timeout = 30000): Promise<void> {
+  // Wait for Ionic app shell to be visible (React has rendered)
+  await expect(page.locator('ion-app')).toBeVisible({ timeout });
+
+  // Wait for router to be initialized (ion-router-outlet exists)
+  await expect(page.locator('ion-router-outlet')).toBeAttached({ timeout: 5000 });
+
+  // Brief stabilization for Ionic's routing to complete
+  await page.waitForTimeout(500);
+}
+
+/**
  * Click a Save button after waiting for it to be enabled.
  * Prevents flaky tests when form validation is async.
  *

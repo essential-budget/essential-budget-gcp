@@ -580,7 +580,11 @@ const IconsPage: React.FC = () => {
     if (!iconSetId || !iconSet) return;
     try {
       const downloadService = new IconSetDownloadService();
-      await downloadService.download(iconSetId);
+      // Include CC license for community icon sets (not user's own)
+      await downloadService.download(
+        iconSetId,
+        !isMine ? { source: 'community' } : undefined
+      );
       presentToast({
         message: `Icon set "${iconSet.nm}" downloaded`,
         duration: 2000,
@@ -594,7 +598,7 @@ const IconsPage: React.FC = () => {
         color: 'danger',
       });
     }
-  }, [iconSetId, iconSet, presentToast]);
+  }, [iconSetId, iconSet, isMine, presentToast]);
 
   // Loading state
   if (loading && !iconSet) {

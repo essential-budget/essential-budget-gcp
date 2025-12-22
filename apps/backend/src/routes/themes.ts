@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { createThemeRepository, createGoogleFontsRepository, createAIUsageRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
@@ -17,6 +18,7 @@ import { ensurePostgresUser } from '../utils/user-helpers';
 import { redisService } from '../services/redis';
 import { createThemeChangeEvent } from '../types/events';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
+import themeDownloadRoutes from './theme-download.routes';
 
 /**
  * Check if an error is a revocation error (item is revoked and cannot be modified)
@@ -75,6 +77,9 @@ const themeRoutes = new Hono<{ Variables: UserContext }>();
 
 // Apply auth middleware to all routes
 themeRoutes.use('*', authMiddleware);
+
+// Mount sub-routes
+themeRoutes.route('/', themeDownloadRoutes);
 
 // ============================================================================
 // THEME CRUD
@@ -243,7 +248,8 @@ themeRoutes.post('/:id/download', async (c) => {
 });
 
 // POST /api/themes - Create a new theme
-themeRoutes.post('/', jsonValidator(CreateThemeSchema), async (c) => {
+// Limit body size to 10KB to prevent abuse
+themeRoutes.post('/', bodyLimit({ maxSize: 10 * 1024 }), jsonValidator(CreateThemeSchema), async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 

@@ -11,6 +11,7 @@ import {
   clickGridRow,
   clickIonSelectAndWaitForDialog,
   waitForGridToLoad,
+  waitForAppReady,
 } from '../../utils/test-helpers';
 
 test.describe('Transfer Items - Category Creation', () => {
@@ -18,6 +19,9 @@ test.describe('Transfer Items - Category Creation', () => {
     authedPage,
   }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/categories`);
+
+    // Wait for app to be fully loaded (critical for mobile-safari)
+    await waitForAppReady(authedPage);
 
     // Wait for page to load
     await authedPage.waitForLoadState('domcontentloaded');

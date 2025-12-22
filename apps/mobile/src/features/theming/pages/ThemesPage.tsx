@@ -502,7 +502,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     try {
       const response = await themeApi.get(selectedTheme.id);
       const backupService = new ThemeBackupRestoreService();
-      await backupService.createBackup(response.theme);
+      // Pass source='community' for community downloads to include CC license
+      await backupService.createBackup(
+        response.theme,
+        segment === 'community' ? { source: 'community' } : undefined
+      );
       // Track download for community themes with optimistic update
       if (segment === 'community') {
         const themeId = selectedTheme.id;

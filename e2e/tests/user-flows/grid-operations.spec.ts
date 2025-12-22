@@ -19,6 +19,7 @@ import {
   waitForGridToLoad,
   selectFromSelectionModal,
   clickIonSelectAndWaitForDialog,
+  performDeleteAndWaitForRefetch,
 } from '../../utils/test-helpers';
 
 test.describe('Items - Rename', () => {
@@ -341,14 +342,23 @@ test.describe('Categories - Delete', () => {
       .filter({ hasText: 'Delete Category' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-    // Click "Confirm Delete" button
+    // Click "Confirm Delete" button and wait for DELETE API response
     const confirmButton = confirmDialog.getByRole('button', {
       name: /confirm delete/i,
     });
 
-    // Click confirm and wait for dialog to close
-    await confirmButton.click();
-    await expect(confirmDialog).not.toBeVisible({ timeout: 10000 });
+    // Use performDeleteAndWaitForRefetch to ensure DELETE completes before checking UI
+    await performDeleteAndWaitForRefetch(
+      authedPage,
+      async () => {
+        await confirmButton.click();
+      },
+      'categor', // Entity type prefix for matching API endpoint
+      15000
+    );
+
+    // Wait for dialog to close
+    await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
 
     // Verify category is gone (Playwright will retry until element disappears or times out)
     await expect(
