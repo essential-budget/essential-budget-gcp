@@ -10,7 +10,7 @@
  * - null booleans → false
  * - missing beg date → today's date
  * - missing rep → true (for recurring schedules)
- * - invalid icons → default icon
+ * - known icons → case-normalized; unknown icons pass through unchanged
  *
  * This allows using simple Zod schemas (no transforms) for JSON Schema generation
  * while still accepting quirky AI outputs.
@@ -142,7 +142,8 @@ function coerceToNumber(value: unknown): unknown {
 }
 
 /**
- * Validates and normalizes icon name, falling back to default if invalid.
+ * Normalizes icon name. For known icons, normalizes case.
+ * Unknown icons pass through unchanged (will show X fallback at render time).
  */
 function normalizeIcon(value: string): string {
   const trimmed = value.trim();
@@ -153,19 +154,15 @@ function normalizeIcon(value: string): string {
     return trimmed;
   }
 
-  // Check if it's a valid icon (case-insensitive)
+  // Check if it's a known icon (case-insensitive) and normalize case
   const lowerValue = trimmed.toLowerCase();
   const validIcon = iconEnumValues.find(
     (icon) => icon.toLowerCase() === lowerValue
   );
 
-  if (validIcon) {
-    return validIcon;
-  }
-
-  // Fallback to default for invalid icons
-  console.warn(`Invalid icon "${trimmed}" - using default "${DEFAULT_ICON}"`);
-  return DEFAULT_ICON;
+  // Return case-normalized icon if known, otherwise pass through unchanged
+  // Unknown icons will show X fallback at render time
+  return validIcon || trimmed;
 }
 
 /**

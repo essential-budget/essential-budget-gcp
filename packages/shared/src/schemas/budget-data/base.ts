@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod';
-import { iconEnumValues, currencyCodeSchema } from '../validation-helpers';
+import { currencyCodeSchema } from '../validation-helpers';
 import { normalizeAIResponse } from './normalize';
 
 // =============================================================================
@@ -111,11 +111,12 @@ export const baseBudgetSchema = z
  * Raw account schema - bank accounts
  * Standalone without imports from account.schema.ts to avoid transforms.
  * Note: clr (color) removed - colors are now computed dynamically from theme palette.
+ * Note: icn accepts any string - unknown icons will show X fallback at render time.
  */
 export const baseAccountSchema = z
   .object({
     nm: z.string().min(1).max(50),
-    icn: z.enum(iconEnumValues),
+    icn: z.string().max(100), // Accepts any icon name; unknown icons show X fallback
     des: z.string().max(1000).optional(),
     // Balance in cents - explicit bounds to avoid MAX_SAFE_INTEGER in JSON Schema
     bal: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).optional(),
@@ -126,12 +127,13 @@ export const baseAccountSchema = z
  * Raw category schema - income/expense/transfer categories
  * Standalone without imports from category.schema.ts to avoid transforms.
  * Note: clr (color) removed - colors are now computed dynamically from theme palette.
+ * Note: icn accepts any string - unknown icons will show X fallback at render time.
  */
 export const baseCategorySchema = z
   .object({
     nm: z.string().min(1).max(50),
     typ: z.enum(['I', 'E', 'T']),
-    icn: z.enum(iconEnumValues),
+    icn: z.string().max(100), // Accepts any icon name; unknown icons show X fallback
     des: z.string().max(1000).optional(),
     par: z.string().optional(),
   })

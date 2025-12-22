@@ -9,11 +9,10 @@
  * - whitespace in strings → trimmed
  * - null booleans → defaulted to false
  * - missing dates → defaulted to today
- * - invalid icons → fallback to default icon
+ * - unknown icons → pass through unchanged (show X fallback at render time)
  */
 
 import { z } from 'zod';
-import { iconEnumValues } from '../validation-helpers';
 import { normalizeAIResponse } from './normalize';
 import {
   baseWeeklyScheduleSchema as rawWeeklyScheduleSchema,
@@ -132,19 +131,15 @@ export const literalTrueWithDefault = z.preprocess(
 
 /**
  * Flexible icon schema.
- * - Valid icons pass through
- * - Invalid icons fall back to default (Wallet)
+ * - Valid/known icons pass through
+ * - Unknown icons also pass through (will show X fallback at render time)
+ * - Empty/null defaults to 'Wallet'
  */
 const DEFAULT_ICON = 'Wallet';
 export const flexibleIconSchema = z.preprocess((val) => {
   if (typeof val !== 'string' || val.trim() === '') return DEFAULT_ICON;
-  const trimmed = val.trim();
-  // Check if valid icon (case-sensitive)
-  if (iconEnumValues.includes(trimmed as (typeof iconEnumValues)[number])) {
-    return trimmed;
-  }
-  return DEFAULT_ICON;
-}, z.enum(iconEnumValues));
+  return val.trim();
+}, z.string().max(100));
 
 // =============================================================================
 // Flexible Entity Schemas (with AI quirk normalization)

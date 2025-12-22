@@ -89,8 +89,9 @@ function isValidCustomIconKey(key: string): boolean {
 }
 
 /**
- * Icon name validation - must match BudgetingIcons enum (case-insensitive)
- * or be a valid custom icon reference (format: "custom:icon-key")
+ * Icon name validation - accepts any string for flexibility with user icon sets.
+ * For known BudgetingIcons, normalizes case. Unknown icons pass through unchanged
+ * and will render with X fallback at display time.
  * Optional - transforms to correct case for built-in icons
  */
 export const iconNameOptionalSchema = z
@@ -99,27 +100,17 @@ export const iconNameOptionalSchema = z
     if (!val) return val;
     // Custom icon references pass through unchanged
     if (isCustomIconReference(val)) return val;
-    // Case-insensitive lookup and transform to correct case
+    // Case-insensitive lookup and transform to correct case for known icons
+    // Unknown icons pass through unchanged (will show X fallback at render time)
     const correctCase = iconNameMap.get(val.toLowerCase());
-    return correctCase || val; // Return original if not found (will fail refine)
-  })
-  .refine((val) => {
-    if (!val) return true;
-    // Custom icon references are valid if they have a valid key
-    if (isCustomIconReference(val)) {
-      const key = val.substring(7); // Remove "custom:" prefix
-      return isValidCustomIconKey(key);
-    }
-    // Built-in icons must be in the icon map
-    return iconNameMap.has(val.toLowerCase());
-  }, {
-    message: `Invalid icon name. Must be a valid BudgetingIcons name or custom icon reference (custom:icon-key)`,
+    return correctCase || val;
   })
   .optional();
 
 /**
- * Icon name validation - must match BudgetingIcons enum (case-insensitive)
- * or be a valid custom icon reference (format: "custom:icon-key")
+ * Icon name validation - accepts any string for flexibility with user icon sets.
+ * For known BudgetingIcons, normalizes case. Unknown icons pass through unchanged
+ * and will render with X fallback at display time.
  * Required - transforms to correct case for built-in icons
  */
 export const iconNameRequiredSchema = z
@@ -127,20 +118,10 @@ export const iconNameRequiredSchema = z
   .transform((val) => {
     // Custom icon references pass through unchanged
     if (isCustomIconReference(val)) return val;
-    // Case-insensitive lookup and transform to correct case
+    // Case-insensitive lookup and transform to correct case for known icons
+    // Unknown icons pass through unchanged (will show X fallback at render time)
     const correctCase = iconNameMap.get(val.toLowerCase());
-    return correctCase || val; // Return original if not found (will fail refine)
-  })
-  .refine((val) => {
-    // Custom icon references are valid if they have a valid key
-    if (isCustomIconReference(val)) {
-      const key = val.substring(7); // Remove "custom:" prefix
-      return isValidCustomIconKey(key);
-    }
-    // Built-in icons must be in the icon map
-    return iconNameMap.has(val.toLowerCase());
-  }, {
-    message: `Invalid icon name. Must be a valid BudgetingIcons name or custom icon reference (custom:icon-key)`,
+    return correctCase || val;
   });
 
 /**
