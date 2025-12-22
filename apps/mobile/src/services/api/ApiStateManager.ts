@@ -89,6 +89,29 @@ function normalizeChangeDates(change: ItemEventChange): ItemEventChange {
 }
 
 /**
+ * Normalizes dates in a HistoryItem from API (ISO strings) to Date objects.
+ * Uses abbreviated field names from the Zod schema: due, pd, dt
+ */
+function normalizeHistoryDates(history: HistoryItem): HistoryItem {
+  const normalized = { ...history };
+
+  // dt = event date
+  if (history.dt) {
+    normalized.dt = DateUtils.toDateAtNoon(history.dt);
+  }
+  // due = due date
+  if (history.due) {
+    normalized.due = DateUtils.toDateAtNoon(history.due);
+  }
+  // pd = paid date
+  if (history.pd) {
+    normalized.pd = DateUtils.toDateAtNoon(history.pd);
+  }
+
+  return normalized;
+}
+
+/**
  * Interface for entity loading operations.
  * ApiService implements this to allow SSE handlers to trigger data refresh.
  */
@@ -296,7 +319,8 @@ export class ApiStateManager {
   }
 
   setSelectedHistoryItem(historyItem: HistoryItem | null): void {
-    this.selectedHistoryItemSubject.next(historyItem);
+    const normalized = historyItem ? normalizeHistoryDates(historyItem) : null;
+    this.selectedHistoryItemSubject.next(normalized);
   }
 
   get historyRefreshCount(): number {
@@ -318,7 +342,8 @@ export class ApiStateManager {
   }
 
   emitHistoryItemsAdded(items: HistoryItem[]): void {
-    this.historyItemsAddedSubject.next(items);
+    const normalized = items.map(normalizeHistoryDates);
+    this.historyItemsAddedSubject.next(normalized);
   }
 
   emitAiQuotaRefresh(): void {
@@ -748,7 +773,9 @@ export class ApiStateManager {
     const items = this.itemsSubject.value;
     if (!items) return;
 
-    const data = event.data as Item | null;
+    // Normalize dates in incoming item data
+    const rawData = event.data as Item | null;
+    const data = rawData ? normalizeItemDates(rawData) : null;
 
     switch (event.operation) {
       case 'created':
@@ -799,7 +826,8 @@ export class ApiStateManager {
       return;
     }
 
-    const data = event.data as ItemEventChange;
+    // Normalize dates in incoming change data
+    const data = normalizeChangeDates(event.data as ItemEventChange);
 
     console.log('[SSE:item-event] Processing change data:', {
       schId: data.schId,
@@ -1036,7 +1064,8 @@ export class ApiStateManager {
       if (current) {
         const updated = current.map((item) => {
           const change = itemChanges.find((c) => c.entityId === item.id);
-          return change && change.data ? (change.data as Item) : item;
+          // Normalize dates in incoming item data
+          return change && change.data ? normalizeItemDates(change.data as Item) : item;
         });
         this.itemsSubject.next(updated);
       }
@@ -1050,7 +1079,8 @@ export class ApiStateManager {
 
         for (const change of itemEventChanges) {
           if (change.data) {
-            const changeData = change.data as ItemEventChange;
+            // Normalize dates in incoming change data
+            const changeData = normalizeChangeDates(change.data as ItemEventChange);
 
             console.log('[SSE:bulk] Processing item-event change:', {
               schId: changeData.schId,
@@ -1281,7 +1311,8 @@ export class ApiStateManager {
         // Update items from event data (for undo operations where items reappear)
         if (event.data.items && event.data.items.length > 0) {
           const items = this.itemsSubject.value || [];
-          const incomingItems = event.data.items as Item[];
+          // Normalize dates in incoming items
+          const incomingItems = (event.data.items as Item[]).map(normalizeItemDates);
 
           // Create a map of existing items for O(1) lookup
           const itemMap = new Map(items.map((i) => [i.id, i]));
@@ -1339,7 +1370,8 @@ export class ApiStateManager {
           // If new history items were added, emit them for incremental update
           // (HistoryPage will filter based on current status/search filters)
           if (event.data.history && event.data.history.length > 0) {
-            const incomingHistory = event.data.history as HistoryItem[];
+            // Normalize dates in incoming history items
+            const incomingHistory = (event.data.history as HistoryItem[]).map(normalizeHistoryDates);
             console.log(
               '[SSE] History items added/updated:',
               incomingHistory.length,
@@ -1374,7 +1406,8 @@ export class ApiStateManager {
           event.data.updatedChangeRecords.length > 0
         ) {
           const changes = this.changesSubject.value || [];
-          const incomingChanges = event.data.updatedChangeRecords as ItemEventChange[];
+          // Normalize dates in incoming change records
+          const incomingChanges = (event.data.updatedChangeRecords as ItemEventChange[]).map(normalizeChangeDates);
 
           // Create a map of existing changes for O(1) lookup
           const changeMap = new Map(

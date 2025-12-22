@@ -15,11 +15,11 @@ SERVICE="backend"
 REGION="us-central1"
 
 # Cloud Run Configuration (edit these values as needed)
-# Current: Tier 1 - Initial Launch (10k MAU)
-# See: docs/architecture/scaling-upgrade-plan.md for upgrade triggers
+# Current: Production settings (as of Dec 2025)
+# See: docs/core-platform/deployment/cloud-run-scaling.md for scaling guidance
 CLOUD_RUN_CPU="1"
-CLOUD_RUN_MEMORY="1Gi"
-CLOUD_RUN_MIN_INSTANCES="0"
+CLOUD_RUN_MEMORY="2Gi"
+CLOUD_RUN_MIN_INSTANCES="1"
 CLOUD_RUN_MAX_INSTANCES="10"
 CLOUD_RUN_CONCURRENCY="80"
 
