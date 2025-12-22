@@ -18,6 +18,8 @@ import {
   IonSpinner,
   IonSelect,
   IonSelectOption,
+  IonChip,
+  IonLabel,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -27,6 +29,7 @@ import {
   sparklesOutline,
   arrowForwardOutline,
   closeOutline,
+  addOutline,
 } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -40,7 +43,10 @@ import {
   GENERATION_STEP_ORDER,
 } from '../hooks/useIconGeneration';
 import type { IconRowData } from '../utils/icon-row-utils';
-import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
+import {
+  ICON_CATEGORY_NAMES,
+  type ImagenQuality,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import './AddIconDialog.scss';
 
@@ -161,6 +167,8 @@ interface IconEditDialogProps {
     desc: string;
     svg?: string;
     moderation?: IconModerationData;
+    category?: string;
+    tags?: string[];
   }) => Promise<void>;
   /** Called when quality preference changes, so parent can update batch operations */
   onQualityChange?: (quality: ImagenQuality) => void;
@@ -194,6 +202,9 @@ export function IconEditDialog({
   const [generatedModeration, setGeneratedModeration] = useState<
     IconModerationData | undefined
   >(undefined);
+  const [category, setCategory] = useState<string>('Uncategorized');
+  const [tags, setTags] = useState<string[]>([]);
+  const [newTag, setNewTag] = useState('');
   const [saving, setSaving] = useState(false);
   const [quality, setQuality] = useState<ImagenQuality>('standard');
   // Track if user confirmed discard to prevent infinite alert loop
@@ -227,12 +238,17 @@ export function IconEditDialog({
         setName(icon.nm);
         setDescription(icon.desc);
         setGeneratedSvg(icon.svg);
+        setCategory(icon.category || 'Uncategorized');
+        setTags(icon.tags || []);
       } else {
         setName('');
         setDescription('');
         setGeneratedSvg(null);
+        setCategory('Uncategorized');
+        setTags([]);
       }
       setGeneratedModeration(undefined);
+      setNewTag('');
 
       // Load quality preference
       StorageUtils.getImagenQuality().then(setQuality);
@@ -259,8 +275,13 @@ export function IconEditDialog({
   const isDirty = isEditing
     ? name !== originalIcon!.nm ||
       description !== originalIcon!.desc ||
-      generatedSvg !== originalIcon!.svg
-    : name !== '' || description !== '' || generatedSvg !== null;
+      generatedSvg !== originalIcon!.svg ||
+      category !== (originalIcon!.category || 'Uncategorized') ||
+      JSON.stringify(tags) !== JSON.stringify(originalIcon!.tags || [])
+    : name !== '' ||
+      description !== '' ||
+      generatedSvg !== null ||
+      tags.length > 0;
 
   // Confirm discard changes before closing
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
@@ -316,6 +337,11 @@ export function IconEditDialog({
     if (result) {
       setGeneratedSvg(result.svg);
       setGeneratedModeration(result.moderation);
+      // Update category and tags from AI suggestion
+      if (result.metadata) {
+        setCategory(result.metadata.category || 'Uncategorized');
+        setTags(result.metadata.tags || []);
+      }
     }
   }, [description, iconStyle, generateSingleIcon, hasCredits, presentToast]);
 
@@ -332,6 +358,8 @@ export function IconEditDialog({
         desc: description.trim(),
         svg: generatedSvg || undefined,
         moderation: generatedModeration,
+        category: category !== 'Uncategorized' ? category : undefined,
+        tags: tags.length > 0 ? tags : undefined,
       });
 
       didSaveRef.current = true;
@@ -348,9 +376,39 @@ export function IconEditDialog({
     description,
     generatedSvg,
     generatedModeration,
+    category,
+    tags,
     onSave,
     onClose,
   ]);
+
+  // Handle adding a new tag
+  const handleAddTag = useCallback(() => {
+    const trimmedTag = newTag.trim().toLowerCase();
+    if (trimmedTag && !tags.includes(trimmedTag) && tags.length < 20) {
+      setTags([...tags, trimmedTag]);
+      setNewTag('');
+    }
+  }, [newTag, tags]);
+
+  // Handle removing a tag
+  const handleRemoveTag = useCallback(
+    (tagToRemove: string) => {
+      setTags(tags.filter((t) => t !== tagToRemove));
+    },
+    [tags],
+  );
+
+  // Handle Enter key in tag input
+  const handleTagKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAddTag();
+      }
+    },
+    [handleAddTag],
+  );
 
   // Don't reset state here - let the initialization useEffect handle it when dialog reopens
   // This prevents the form from visibly clearing during the close animation
@@ -433,6 +491,82 @@ export function IconEditDialog({
             </div>
           </IonItem>
         )}
+
+        {/* Category - editable in edit mode */}
+        <IonItem>
+          <div style={{ width: '100%' }}>
+            <FieldLabel
+              label="Category"
+              info="Category helps organize icons in the picker. AI suggests a category when generating, but you can change it."
+              infoTriggerId="icon-category-info"
+            />
+            <IonSelect
+              value={category}
+              onIonChange={(e) => setCategory(e.detail.value)}
+              interface="popover"
+              disabled={readOnly}
+            >
+              <IonSelectOption value="Uncategorized">
+                Uncategorized
+              </IonSelectOption>
+              {ICON_CATEGORY_NAMES.map((cat) => (
+                <IonSelectOption key={cat} value={cat}>
+                  {cat}
+                </IonSelectOption>
+              ))}
+            </IonSelect>
+          </div>
+        </IonItem>
+
+        {/* Tags/Synonyms - editable */}
+        <IonItem>
+          <div style={{ width: '100%' }}>
+            <FieldLabel
+              label="Search Tags"
+              info="Tags help users find this icon when searching. AI suggests tags when generating, but you can add or remove them."
+              infoTriggerId="icon-tags-info"
+            />
+            {!readOnly && (
+              <div className="tag-input-row">
+                <IonInput
+                  value={newTag}
+                  onIonInput={(e) => setNewTag(e.detail.value || '')}
+                  onKeyDown={handleTagKeyDown}
+                  placeholder="Add a tag..."
+                  maxlength={30}
+                />
+                <IonButton
+                  fill="clear"
+                  onClick={handleAddTag}
+                  disabled={!newTag.trim() || tags.length >= 20}
+                >
+                  <IonIcon slot="icon-only" icon={addOutline} />
+                </IonButton>
+              </div>
+            )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              {tags.map((tag) => (
+                <IonChip key={tag} outline>
+                  <IonLabel>{tag}</IonLabel>
+                  {!readOnly && (
+                    <IonIcon
+                      icon={closeOutline}
+                      onClick={() => handleRemoveTag(tag)}
+                    />
+                  )}
+                </IonChip>
+              ))}
+              {tags.length === 0 && (
+                <span
+                  style={{ color: 'var(--ion-color-medium)', fontSize: '14px' }}
+                >
+                  No tags yet
+                </span>
+              )}
+            </div>
+            <div className="character-count">{tags.length}/20 tags</div>
+          </div>
+        </IonItem>
 
         {/* Read-only mode: just show the icon preview */}
         {readOnly ? (

@@ -62,6 +62,8 @@ export const getHistoryColumns = (
     headerName: 'Due',
     width: 120,
     align: 'right',
+    valueFormatter: (params: { value: Date }) =>
+      params.value ? DateUtils.formatDateCompact(params.value, dateFormat) : '',
   },
   {
     key: 'pd',
@@ -76,23 +78,8 @@ export const getHistoryColumns = (
     headerName: 'Action Date',
     maxWidth: 150,
     align: 'right',
-    valueFormatter: (params: { value: string | Date | number }) => {
-      if (!params.value) return '';
-
-      try {
-        const date =
-          params.value instanceof Date ? params.value : new Date(params.value);
-
-        // Check if date is valid
-        if (isNaN(date.getTime())) {
-          return '';
-        }
-
-        return DateUtils.formatDateCompact(date, dateFormat);
-      } catch {
-        return '';
-      }
-    },
+    valueFormatter: (params: { value: Date }) =>
+      params.value ? DateUtils.formatDateCompact(params.value, dateFormat) : '',
   },
 ];
 

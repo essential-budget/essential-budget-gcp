@@ -26,11 +26,18 @@ export interface IconRowData {
   txtModAt: string | null;
   /** Timestamp when image moderation passed */
   modAt: string | null;
+  /** Search tags/synonyms for the icon */
+  tags: string[] | null;
 }
 
 // Build a lookup map from icon name to category
 const iconCategoryMap = new Map<string, string>(
   BudgetIcons.map((icon) => [icon.icon, icon.category || 'Uncategorized']),
+);
+
+// Build a lookup map from icon name to synonyms (tags)
+const iconSynonymsMap = new Map<string, string[]>(
+  BudgetIcons.map((icon) => [icon.icon, icon.synonyms || []]),
 );
 
 /**
@@ -55,6 +62,7 @@ export function generateDefaultIconRows(): IconRowData[] {
       aiPmt: null,
       txtModAt: null,
       modAt: null,
+      tags: iconSynonymsMap.get(iconName) || null,
     };
   });
 }
@@ -67,6 +75,12 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
   return icons.map((icon) => {
     // keyToIconName handles both PascalCase (pass-through) and kebab-case (conversion)
     const lucideIconName = keyToIconName(icon.key);
+    // Use category from database if available, otherwise fall back to local map
+    const category =
+      icon.cat || iconCategoryMap.get(lucideIconName) || 'Uncategorized';
+    // Use tags from database if available, otherwise fall back to local synonyms
+    const tags =
+      icon.tags || iconSynonymsMap.get(lucideIconName) || null;
     return {
       id: `icon-${icon.key}`,
       key: icon.key,
@@ -75,10 +89,11 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
       desc: icon.desc,
       svg: icon.svg,
       sts: icon.sts,
-      category: iconCategoryMap.get(lucideIconName) || 'Uncategorized',
+      category,
       aiPmt: icon.aiPmt ?? null,
       txtModAt: icon.txtModAt ?? null,
       modAt: icon.modAt ?? null,
+      tags,
     };
   });
 }

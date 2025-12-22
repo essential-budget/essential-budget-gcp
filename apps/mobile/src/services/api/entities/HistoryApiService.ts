@@ -18,6 +18,19 @@ import type {
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 
 /**
+ * Transforms API response to properly typed HistoryItem with Date objects
+ * instead of ISO date strings for date fields (dt, due, pd)
+ */
+function transformHistoryItem(item: Record<string, unknown>): HistoryItem {
+  return {
+    ...item,
+    dt: item.dt ? new Date(item.dt as string) : new Date(),
+    due: item.due ? new Date(item.due as string) : new Date(),
+    pd: item.pd ? new Date(item.pd as string) : undefined,
+  } as HistoryItem;
+}
+
+/**
  * Service for history API operations
  */
 export class HistoryApiService {
@@ -40,10 +53,11 @@ export class HistoryApiService {
     if (!this.stateManager.budgetId) return [];
 
     try {
-      return await this.apiClient.request<HistoryItem[]>(
+      const items = await this.apiClient.request<Record<string, unknown>[]>(
         'GET',
         `/api/budgets/${this.stateManager.budgetId}/history/item/${itemId}`,
       );
+      return items.map(transformHistoryItem);
     } catch (error) {
       console.error('Failed to load history by item:', error);
       return [];
@@ -70,10 +84,11 @@ export class HistoryApiService {
       }
 
       const queryString = params.toString();
-      return await this.apiClient.request<HistoryItem[]>(
+      const items = await this.apiClient.request<Record<string, unknown>[]>(
         'GET',
         `/api/budgets/${this.stateManager.budgetId}/history${queryString ? `?${queryString}` : ''}`,
       );
+      return items.map(transformHistoryItem);
     } catch (error) {
       console.error('Failed to load history:', error);
       return [];
@@ -112,10 +127,11 @@ export class HistoryApiService {
         endDate: endDate.toISOString(),
       });
 
-      return await this.apiClient.request<HistoryItem[]>(
+      const items = await this.apiClient.request<Record<string, unknown>[]>(
         'GET',
         `/api/budgets/${this.stateManager.budgetId}/history/chart?${params.toString()}`,
       );
+      return items.map(transformHistoryItem);
     } catch (error) {
       console.error('Failed to load chart history:', error);
       return [];

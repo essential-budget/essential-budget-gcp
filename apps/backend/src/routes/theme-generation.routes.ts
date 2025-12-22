@@ -20,6 +20,7 @@ import {
   getFallbackIcon,
   type IconGenerationStep,
 } from '../services/icon-generation.service';
+import { suggestIconMetadata } from '../services/icon-metadata.service';
 import { TraceLogger } from '../utils/logger';
 import { LINE_THICKNESS_VALUES } from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../services/redis';
@@ -666,6 +667,26 @@ generationRoutes.post(
         logger.info('Icon generated for preview (not saved)');
       }
 
+      // Suggest category and tags based on icon name and description
+      // Use description as name hint when key is '_temp' (preview mode)
+      let suggestedMetadata: { category: string; tags: string[] } | null = null;
+      try {
+        const nameForMetadata = validated.key === '_temp'
+          ? validated.description.split(/[.,!?]/)[0].trim() // Use first sentence of description
+          : validated.key;
+        suggestedMetadata = await suggestIconMetadata(
+          nameForMetadata,
+          validated.description,
+        );
+        logger.debug('Icon metadata suggested', {
+          category: suggestedMetadata.category,
+          tagCount: suggestedMetadata.tags.length,
+        });
+      } catch (metadataError) {
+        logger.warn('Failed to suggest icon metadata', { error: metadataError });
+        // Non-fatal - continue without metadata
+      }
+
       logger.info('Returning icon generation response', {
         hasSvg: !!result.svg,
         hasPng: !!result.png,
@@ -687,6 +708,8 @@ generationRoutes.post(
           moderatedAt: result.moderatedAt?.toISOString(),
           moderatedAiPrompt: result.moderatedAiPrompt,
         },
+        // AI-suggested category and tags
+        metadata: suggestedMetadata,
       });
     } catch (error) {
       logger.error('Icon set icon generation error', error);

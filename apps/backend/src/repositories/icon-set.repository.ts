@@ -51,6 +51,8 @@ interface IconItemRow {
   created_at: Date;
   generated_at: Date | null;
   creator_user_id: string | null;
+  category: string | null;
+  tags: string[] | null;
 }
 
 /**
@@ -69,6 +71,8 @@ interface IconOverrideRow {
   is_addition: boolean;
   created_at: Date;
   updated_at: Date;
+  category: string | null;
+  tags: string[] | null;
 }
 
 /**
@@ -232,6 +236,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       genAt: row.generated_at?.toISOString(),
       crt: row.created_at.toISOString(),
       ...(creatorUsername && { creator: creatorUsername }),
+      ...(row.category && { cat: row.category }),
+      ...(row.tags && row.tags.length > 0 && { tags: row.tags }),
     };
   }
 
@@ -252,6 +258,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       isAdd: row.is_addition,
       crt: row.created_at.toISOString(),
       upd: row.updated_at.toISOString(),
+      ...(row.category && { cat: row.category }),
+      ...(row.tags && row.tags.length > 0 && { tags: row.tags }),
     };
   }
 
@@ -471,6 +479,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       creator_user_id: string | null;
       creator_username: string | null;
       created_at: Date | null;
+      category: string | null;
+      tags: string[] | null;
     }>>`
       SELECT * FROM fn_get_effective_icons(${userId}, ${iconSetId})
     `;
@@ -492,6 +502,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       modDesc: row.moderated_description ?? null,
       creator: row.creator_username ?? null,
       crt: row.created_at?.toISOString() ?? null,
+      cat: row.category ?? null,
+      tags: row.tags ?? null,
     }));
   }
 
@@ -552,6 +564,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       updateFields.status = 'generated';
       useServerTimestamp = true; // Will add generated_at = NOW() directly in SQL
     }
+    if (updates.cat !== undefined) updateFields.category = updates.cat;
+    if (updates.tags !== undefined) updateFields.tags = updates.tags;
 
     if (Object.keys(updateFields).length === 0 && !useServerTimestamp) {
       const [current] = await this.sqlClient<IconItemRow[]>`
@@ -565,7 +579,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const setClauses = fieldEntries
       .map(([key], idx) => `${key} = $${idx + 3}`)
       .join(', ');
-    const values = Object.values(updateFields) as (string | number | boolean | null)[];
+    const values = Object.values(updateFields) as (string | number | boolean | null | string[])[];
 
     // Add server timestamp if needed (not as a parameter, directly in SQL)
     const timestampClause = useServerTimestamp ? ', generated_at = NOW()' : '';
@@ -649,6 +663,10 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       moderatedAt?: Date;
       /** The moderated AI prompt (name + description concatenated) */
       moderatedAiPrompt?: string;
+      /** Icon category (e.g., "Banking & Finance") */
+      category?: string;
+      /** Search tags for the icon */
+      tags?: string[];
     },
   ): Promise<IconItem> {
     // Set generated_at timestamp if status is 'generated'
@@ -657,7 +675,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const [result] = await this.sqlClient<IconItemRow[]>`
       INSERT INTO icon_set_items (
         icon_set_id, key, name, description, svg, status, error_message, generated_at,
-        text_moderated_at, moderated_at, moderated_ai_prompt
+        text_moderated_at, moderated_at, moderated_ai_prompt, category, tags
       ) VALUES (
         ${iconSetId},
         ${data.key},
@@ -669,7 +687,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         ${generatedAt},
         ${data.textModeratedAt || null},
         ${data.moderatedAt || null},
-        ${data.moderatedAiPrompt || null}
+        ${data.moderatedAiPrompt || null},
+        ${data.category || null},
+        ${data.tags || null}
       )
       ON CONFLICT (icon_set_id, key)
       DO UPDATE SET
@@ -681,7 +701,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         generated_at = CASE WHEN EXCLUDED.status = 'generated' THEN EXCLUDED.generated_at ELSE icon_set_items.generated_at END,
         text_moderated_at = EXCLUDED.text_moderated_at,
         moderated_at = EXCLUDED.moderated_at,
-        moderated_ai_prompt = EXCLUDED.moderated_ai_prompt
+        moderated_ai_prompt = EXCLUDED.moderated_ai_prompt,
+        category = COALESCE(EXCLUDED.category, icon_set_items.category),
+        tags = COALESCE(EXCLUDED.tags, icon_set_items.tags)
       RETURNING *
     `;
 
@@ -744,17 +766,20 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       svg?: string | null;
       isHid?: boolean;
       isAdd?: boolean;
+      cat?: string | null;
+      tags?: string[] | null;
     },
   ): Promise<IconOverride> {
     const [result] = await this.sqlClient<IconOverrideRow[]>`
       INSERT INTO user_icon_overrides (
         user_id, icon_set_id, base_icon_id, key,
         name, description, svg,
-        is_hidden, is_addition
+        is_hidden, is_addition, category, tags
       ) VALUES (
         ${userId}, ${iconSetId}, ${data.baseId || null}, ${data.key},
         ${data.nm || null}, ${data.desc || null}, ${data.svg || null},
-        ${data.isHid ?? false}, ${data.isAdd ?? false}
+        ${data.isHid ?? false}, ${data.isAdd ?? false},
+        ${data.cat || null}, ${data.tags || null}
       )
       ON CONFLICT (user_id, icon_set_id, base_icon_id)
         WHERE base_icon_id IS NOT NULL
@@ -763,6 +788,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         description = COALESCE(EXCLUDED.description, user_icon_overrides.description),
         svg = COALESCE(EXCLUDED.svg, user_icon_overrides.svg),
         is_hidden = EXCLUDED.is_hidden,
+        category = COALESCE(EXCLUDED.category, user_icon_overrides.category),
+        tags = COALESCE(EXCLUDED.tags, user_icon_overrides.tags),
         updated_at = NOW()
       RETURNING *
     `;

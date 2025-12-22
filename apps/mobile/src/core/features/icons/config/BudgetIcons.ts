@@ -1,3 +1,11 @@
+import {
+  ICON_CATEGORIES,
+  ICON_CATEGORY_NAMES,
+} from '@my-eb-app/shared/schemas/budget-tracker';
+
+// Re-export for backward compatibility
+export { ICON_CATEGORIES, ICON_CATEGORY_NAMES };
+
 export interface BudgetIcon {
   name: string;
   icon: string;
@@ -6,27 +14,6 @@ export interface BudgetIcon {
   synonyms?: string[];
   systemOnly?: boolean;
 }
-
-export const ICON_CATEGORIES = {
-  BANKING_AND_FINANCE: 'Banking & Finance',
-  BUSINESS_AND_WORK: 'Business & Work',
-  HOUSING: 'Housing',
-  TRANSPORTATION: 'Transportation',
-  UTILITIES: 'Utilities',
-  FOOD: 'Food',
-  HEALTHCARE: 'Healthcare',
-  PERSONAL: 'Personal',
-  EDUCATION: 'Education',
-  ENTERTAINMENT: 'Entertainment',
-  TRAVEL: 'Travel',
-  FAMILY_AND_PETS: 'Family & Pets',
-  SPECIAL: 'Special',
-  SUBSCRIPTIONS: 'Subscriptions',
-  TRACKING: 'Tracking',
-} as const;
-
-/** List of all icon category names for use in icon picker and AI suggestions */
-export const ICON_CATEGORY_NAMES = Object.values(ICON_CATEGORIES);
 
 // Keep internal reference for BudgetIcons array
 const CATEGORIES = ICON_CATEGORIES;

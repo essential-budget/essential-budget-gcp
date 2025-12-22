@@ -73,10 +73,17 @@ interface IconModerationData {
   moderatedAiPrompt?: string;
 }
 
+/** AI-suggested metadata for icons */
+interface IconMetadata {
+  category: string;
+  tags: string[];
+}
+
 interface GeneratedIcon {
   svg: string;
   png?: string;
   moderation?: IconModerationData;
+  metadata?: IconMetadata | null;
 }
 
 /** Error result when generation fails */
@@ -277,6 +284,7 @@ export function useIconGeneration(
           return {
             svg: result.svg,
             moderation: result.moderation,
+            metadata: result.metadata,
           };
         }
 

@@ -7,6 +7,37 @@ import { nameSchema, descriptionSchema } from '../validation-helpers';
  */
 
 // =====================================================
+// Icon Categories (shared between frontend and backend)
+// =====================================================
+
+/**
+ * Standard icon categories for budgeting icons
+ * Used by AI to suggest categories and for icon picker grouping
+ */
+export const ICON_CATEGORIES = {
+  BANKING_AND_FINANCE: 'Banking & Finance',
+  BUSINESS_AND_WORK: 'Business & Work',
+  HOUSING: 'Housing',
+  TRANSPORTATION: 'Transportation',
+  UTILITIES: 'Utilities',
+  FOOD: 'Food',
+  HEALTHCARE: 'Healthcare',
+  PERSONAL: 'Personal',
+  EDUCATION: 'Education',
+  ENTERTAINMENT: 'Entertainment',
+  TRAVEL: 'Travel',
+  FAMILY_AND_PETS: 'Family & Pets',
+  SPECIAL: 'Special',
+  SUBSCRIPTIONS: 'Subscriptions',
+  TRACKING: 'Tracking',
+} as const;
+
+/** List of all icon category names for use in prompts and validation */
+export const ICON_CATEGORY_NAMES = Object.values(ICON_CATEGORIES);
+
+export type IconCategory = (typeof ICON_CATEGORIES)[keyof typeof ICON_CATEGORIES];
+
+// =====================================================
 // Imagen Model Quality
 // =====================================================
 
@@ -55,6 +86,10 @@ export const IconItemBaseSchema = z.object({
   sts: IconStatusSchema.default('pending'),
   err: z.string().nullable().optional(),
   genAt: z.string().nullable().optional(),
+  /** Icon category (e.g., "Banking & Finance", "Food") */
+  cat: z.string().max(50).nullable().optional(),
+  /** Search tags/synonyms for the icon */
+  tags: z.array(z.string().max(50)).max(20).nullable().optional(),
 });
 
 export type IconItemBase = z.infer<typeof IconItemBaseSchema>;
@@ -96,6 +131,10 @@ export const EffectiveIconSchema = z.object({
   creator: z.string().nullable().optional(),
   /** Timestamp when icon was created */
   crt: z.string().nullable().optional(),
+  /** Icon category (e.g., "Banking & Finance", "Food") */
+  cat: z.string().nullable().optional(),
+  /** Search tags/synonyms for the icon */
+  tags: z.array(z.string()).nullable().optional(),
 });
 
 export type EffectiveIcon = z.infer<typeof EffectiveIconSchema>;
@@ -191,6 +230,10 @@ export const IconOverrideSchema = z.object({
   isAdd: z.boolean().default(false),
   crt: z.string(),
   upd: z.string(),
+  /** Icon category (e.g., "Banking & Finance", "Food") */
+  cat: z.string().nullable().optional(),
+  /** Search tags/synonyms for the icon */
+  tags: z.array(z.string()).nullable().optional(),
 });
 
 export type IconOverride = z.infer<typeof IconOverrideSchema>;
@@ -235,6 +278,8 @@ export const UpdateIconSchema = z.object({
   nm: z.string().min(1).max(50).optional(),
   desc: z.string().min(3).max(300).optional(),
   svg: z.string().min(1).max(32768).optional(), // Max 32KB for AI-generated SVGs
+  cat: z.string().max(50).nullable().optional(), // Icon category
+  tags: z.array(z.string().max(30)).max(20).nullable().optional(), // Search tags
 });
 
 export type UpdateIcon = z.infer<typeof UpdateIconSchema>;
@@ -256,6 +301,8 @@ export const SaveAIGeneratedIconSchema = z.object({
   textModeratedAt: z.string().optional(), // ISO timestamp when text was moderated
   moderatedAt: z.string().optional(), // ISO timestamp when image was moderated
   moderatedAiPrompt: z.string().max(1000).optional(), // The moderated AI prompt (name + description)
+  category: z.string().max(50).optional(), // AI-suggested or user-selected category
+  tags: z.array(z.string().max(30)).max(20).optional(), // AI-suggested or user-edited tags
 });
 
 export type SaveAIGeneratedIcon = z.infer<typeof SaveAIGeneratedIconSchema>;
@@ -272,6 +319,8 @@ export const CreateIconOverrideSchema = z.object({
   svg: z.string().max(10240).optional(),
   isHid: z.boolean().optional(),
   isAdd: z.boolean().optional(),
+  cat: z.string().max(50).optional().nullable(),
+  tags: z.array(z.string().max(30)).max(20).optional().nullable(),
 });
 
 export type CreateIconOverride = z.infer<typeof CreateIconOverrideSchema>;
@@ -281,6 +330,8 @@ export const UpdateIconOverrideSchema = z.object({
   desc: z.string().max(300).optional().nullable(),
   svg: z.string().max(10240).optional().nullable(),
   isHid: z.boolean().optional(),
+  cat: z.string().max(50).optional().nullable(),
+  tags: z.array(z.string().max(30)).max(20).optional().nullable(),
 });
 
 export type UpdateIconOverride = z.infer<typeof UpdateIconOverrideSchema>;

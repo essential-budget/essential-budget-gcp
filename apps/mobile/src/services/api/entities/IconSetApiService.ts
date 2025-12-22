@@ -54,6 +54,12 @@ interface IconModerationData {
   moderatedAiPrompt?: string;
 }
 
+/** AI-suggested metadata for icons */
+interface IconMetadata {
+  category: string;
+  tags: string[];
+}
+
 /** Which step in the generation pipeline failed */
 type IconGenerationStep = 'text-moderation' | 'image-generation' | 'image-moderation' | 'svg-conversion';
 
@@ -70,6 +76,8 @@ interface IconGenerationResponse {
   moderationDetails?: string;
   /** Moderation data for saving preview icons with real keys */
   moderation?: IconModerationData;
+  /** AI-suggested metadata (category and tags) */
+  metadata?: IconMetadata | null;
 }
 
 export interface IconSetUsageResponse {
@@ -317,6 +325,8 @@ export class IconSetApiService {
       nm: string;
       desc: string;
       moderation: IconModerationData;
+      category?: string;
+      tags?: string[];
     },
   ): Promise<{ icon: IconItem }> {
     return this.apiClient.request<{ icon: IconItem }>(
@@ -327,6 +337,8 @@ export class IconSetApiService {
         nm: data.nm,
         desc: data.desc,
         ...data.moderation,
+        category: data.category,
+        tags: data.tags,
       },
     );
   }
