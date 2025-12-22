@@ -364,11 +364,13 @@ describe('AI-Flexible Helpers', () => {
       expect(flexibleIconSchema.parse('House')).toBe('House');
     });
 
-    it('should fallback to default for invalid icon', () => {
-      // AI often uses icons that don't exist in our set
-      expect(flexibleIconSchema.parse('ArrowRight')).toBe('Wallet');
-      expect(flexibleIconSchema.parse('ArrowLeftRight')).toBe('Wallet');
-      expect(flexibleIconSchema.parse('InvalidIcon')).toBe('Wallet');
+    it('should pass through unknown icons unchanged (X fallback at render time)', () => {
+      // Unknown icons pass through - they'll show X fallback at render time
+      // This allows user-defined icon sets to work with backup/restore
+      expect(flexibleIconSchema.parse('ArrowRight')).toBe('ArrowRight');
+      expect(flexibleIconSchema.parse('ArrowLeftRight')).toBe('ArrowLeftRight');
+      expect(flexibleIconSchema.parse('InvalidIcon')).toBe('InvalidIcon');
+      expect(flexibleIconSchema.parse('Pizza')).toBe('Pizza');
     });
 
     it('should handle empty string with fallback', () => {
