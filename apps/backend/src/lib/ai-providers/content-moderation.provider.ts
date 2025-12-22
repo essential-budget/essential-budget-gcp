@@ -501,11 +501,14 @@ export class ContentModerationProvider {
     } catch (error) {
       console.error('[ContentModeration] Text moderation failed:', error);
 
-      // In test environment, fail open to allow tests to proceed
+      // In test/development environment, fail open to allow development to proceed
       // In production, fail closed to prevent publishing unmoderated content
-      const isTestEnv = process.env.NODE_ENV === 'test' || process.env.USE_FIREBASE_EMULATOR === 'true';
-      if (isTestEnv) {
-        console.warn('[ContentModeration] Test environment - failing open');
+      const isDevOrTestEnv =
+        process.env.NODE_ENV === 'test' ||
+        process.env.NODE_ENV === 'development' ||
+        process.env.USE_FIREBASE_EMULATOR === 'true';
+      if (isDevOrTestEnv) {
+        console.warn('[ContentModeration] Dev/test environment - failing open');
         return { approved: true };
       }
 

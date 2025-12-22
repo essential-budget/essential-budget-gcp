@@ -152,13 +152,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       }
 
       // Single owner (last owner) - get budget stats and show warning
-      const accounts = await budgetTrackerService.getAccounts(
-        selectedBudget.id,
-      );
-      const categories = await budgetTrackerService.getCategories(
-        selectedBudget.id,
-      );
-      const items = await budgetTrackerService.getItems(selectedBudget.id);
+      const [accounts, categories, items] = await Promise.all([
+        budgetTrackerService.getAccounts(selectedBudget.id),
+        budgetTrackerService.getCategories(selectedBudget.id),
+        budgetTrackerService.getItems(selectedBudget.id),
+      ]);
 
       setBudgetStats({
         accountCount: accounts?.length || 0,

@@ -134,21 +134,13 @@ export class ItemEventState {
     this.subscriptions.push(
       this.deps.changes$.subscribe({
         next: async (changes) => {
-          console.log('[ItemEventState] changes$ emitted:', changes?.length ?? 0, 'changes');
-          if (changes?.length) {
-            console.log('[ItemEventState] changes$ data:', JSON.stringify(changes.slice(0, 5).map(c => ({
-              schId: c.schId,
-              itemId: c.itemId,
-              pos: c.pos,
-              payOn: c.payOn,
-              sort: c.sort,
-            })), null, 2));
+          if (this.deps.isLoadingBudget()) return;
+
+          // Only recalculate if changes is non-null (data has loaded)
+          // Matches pattern used for accounts, categories, items
+          if (changes) {
+            await this.recalculateItemEvents(this.deps.getHeaderType());
           }
-          if (this.deps.isLoadingBudget()) {
-            console.log('[ItemEventState] Skipping recalculate - budget is loading');
-            return;
-          }
-          await this.recalculateItemEvents(this.deps.getHeaderType());
         },
         error: (error) => {
           console.error('Error with changes subscription:', error);

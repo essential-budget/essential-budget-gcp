@@ -266,9 +266,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         return;
       }
 
-      const accounts = await budgetTrackerService.getAccounts(budget.id);
-      const categories = await budgetTrackerService.getCategories(budget.id);
-      const items = await budgetTrackerService.getItems(budget.id);
+      const [accounts, categories, items] = await Promise.all([
+        budgetTrackerService.getAccounts(budget.id),
+        budgetTrackerService.getCategories(budget.id),
+        budgetTrackerService.getItems(budget.id),
+      ]);
 
       setBudgetStats({
         accountCount: accounts?.length || 0,

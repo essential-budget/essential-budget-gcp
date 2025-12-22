@@ -1934,66 +1934,39 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return budget || null;
   }
 
+  /**
+   * Fetch accounts for a specific budget directly from API.
+   * Does NOT switch the currently selected budget.
+   */
   async getAccounts(budgetId: string): Promise<Account[]> {
-    const currentBudgetId = this.budgetId;
-    if (currentBudgetId !== budgetId) {
-      await this.selectBudget(budgetId);
-    }
-
-    const accounts = await firstValueFrom(
-      this.accounts$.pipe(
-        filter((accounts) => accounts !== null),
-        take(1),
-      ),
+    const response = await ApiService.getInstance().request<{ accounts: Account[] }>(
+      'GET',
+      `/api/budgets/${budgetId}/accounts`,
     );
-
-    // Only restore if there was a previous budget (avoid selectBudget('') which clears selection)
-    if (currentBudgetId && currentBudgetId !== budgetId) {
-      await this.selectBudget(currentBudgetId);
-    }
-
-    return accounts || [];
+    return response.accounts;
   }
 
+  /**
+   * Fetch categories for a specific budget directly from API.
+   * Does NOT switch the currently selected budget.
+   */
   async getCategories(budgetId: string): Promise<Category[]> {
-    const currentBudgetId = this.budgetId;
-    if (currentBudgetId !== budgetId) {
-      await this.selectBudget(budgetId);
-    }
-
-    const categories = await firstValueFrom(
-      this.categories$.pipe(
-        filter((categories) => categories !== null),
-        take(1),
-      ),
+    const response = await ApiService.getInstance().request<{ categories: Category[] }>(
+      'GET',
+      `/api/budgets/${budgetId}/categories`,
     );
-
-    // Only restore if there was a previous budget (avoid selectBudget('') which clears selection)
-    if (currentBudgetId && currentBudgetId !== budgetId) {
-      await this.selectBudget(currentBudgetId);
-    }
-
-    return categories || [];
+    return response.categories;
   }
 
+  /**
+   * Fetch items for a specific budget directly from API.
+   * Does NOT switch the currently selected budget.
+   */
   async getItems(budgetId: string): Promise<Item[]> {
-    const currentBudgetId = this.budgetId;
-    if (currentBudgetId !== budgetId) {
-      await this.selectBudget(budgetId);
-    }
-
-    const items = await firstValueFrom(
-      this.items$.pipe(
-        filter((items) => items !== null),
-        take(1),
-      ),
+    const response = await ApiService.getInstance().request<{ items: Item[] }>(
+      'GET',
+      `/api/budgets/${budgetId}/items`,
     );
-
-    // Only restore if there was a previous budget (avoid selectBudget('') which clears selection)
-    if (currentBudgetId && currentBudgetId !== budgetId) {
-      await this.selectBudget(currentBudgetId);
-    }
-
-    return items || [];
+    return response.items;
   }
 }

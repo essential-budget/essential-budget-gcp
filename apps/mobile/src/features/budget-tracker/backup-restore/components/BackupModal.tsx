@@ -79,11 +79,11 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
     setIsLoading(true);
     try {
-      // Call sequentially to avoid race condition when getItems/getCategories
-      // temporarily switch budgets in BudgetTrackerService
-      const itemsData = await budgetTrackerService.getItems(budgetId);
-      const categoriesData = await budgetTrackerService.getCategories(budgetId);
-      const budgetsData = await budgetTrackerService.getBudgets();
+      const [itemsData, categoriesData, budgetsData] = await Promise.all([
+        budgetTrackerService.getItems(budgetId),
+        budgetTrackerService.getCategories(budgetId),
+        budgetTrackerService.getBudgets(),
+      ]);
 
       setItems(itemsData);
       setCategories(categoriesData);
