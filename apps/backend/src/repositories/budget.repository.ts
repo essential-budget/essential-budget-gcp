@@ -920,8 +920,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ON CONFLICT (budget_id, shared_with_email)
       DO UPDATE SET
         permission = EXCLUDED.permission,
-        shared_with_user_id = COALESCE(EXCLUDED.shared_with_user_id, budget_access.shared_with_user_id)
-        -- NOTE: accepted_at is NOT updated here - user must explicitly accept via notification panel
+        shared_with_user_id = COALESCE(EXCLUDED.shared_with_user_id, budget_access.shared_with_user_id),
+        -- Reset rejected_at and accepted_at when re-inviting - user must accept the new invitation
+        rejected_at = NULL,
+        accepted_at = NULL
       RETURNING *
     `;
 

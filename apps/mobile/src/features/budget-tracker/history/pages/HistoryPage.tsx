@@ -76,6 +76,7 @@ const HistoryPage: React.FC = () => {
   const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
   const gridApiRef = useRef<GridApi | null>(null);
   const searchQueryRef = useRef(searchQuery);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
   // Keep ref in sync with state
   useEffect(() => {
@@ -301,22 +302,6 @@ const HistoryPage: React.FC = () => {
     return () => addedSubscription.unsubscribe();
   }, [budgetTrackerService, selectedStatuses]);
 
-  const toggleColumn = async (key: string) => {
-    setVisibleColumns((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        if (next.size > 1) next.delete(key);
-      } else {
-        next.add(key);
-      }
-      Preferences.set({
-        key: 'history-visible-columns',
-        value: JSON.stringify(Array.from(next)),
-      });
-      return next;
-    });
-  };
-
   const handleViewItem = useCallback((item: HistoryItem) => {
     setSelectedHistoryItem(item);
     setIsViewModalOpen(true);
@@ -482,6 +467,7 @@ const HistoryPage: React.FC = () => {
             onViewItem={handleViewItem}
             onUndoItem={handleUndoItem}
             canUndo={canUndo}
+            onOpenGridSettings={openGridSettings ?? undefined}
           />
 
           {/* Grid container - mounted only when data exists to ensure correct transition */}
@@ -496,6 +482,7 @@ const HistoryPage: React.FC = () => {
                 onRowDoubleClick={handleRowDoubleClick}
                 onLoadMore={loadMoreItems}
                 hasMoreItems={hasMoreItems}
+                onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
               />
             </div>
           )}
@@ -550,33 +537,6 @@ const HistoryPage: React.FC = () => {
           )}
         </div>
       </IonContent>
-
-      {/* Column Selection Popover */}
-      <IonPopover
-        trigger="history-column-select"
-        dismissOnSelect={false}
-        side="bottom"
-        alignment="end"
-        size="auto"
-      >
-        <IonContent>
-          <IonList>
-            {allColumns.map((column) => (
-              <IonItem
-                key={column.key}
-                button
-                detail={false}
-                onClick={() => toggleColumn(column.key)}
-              >
-                <IonLabel>{column.headerName || ''}</IonLabel>
-                {visibleColumns.has(column.key) && (
-                  <IonIcon slot="end" icon={checkmark} />
-                )}
-              </IonItem>
-            ))}
-          </IonList>
-        </IonContent>
-      </IonPopover>
 
       {/* Status Filter Popover */}
       <IonPopover

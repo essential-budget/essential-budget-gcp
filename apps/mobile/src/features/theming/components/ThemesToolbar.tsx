@@ -14,7 +14,7 @@ import {
   IonButton,
   IonIcon,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, cloudUploadOutline, eyeOutline, globeOutline, star, starOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, cloudUploadOutline, eyeOutline, globeOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
 
@@ -39,6 +39,8 @@ interface ThemesToolbarProps {
   onView?: () => void;
   /** Toggle bookmark filter (show only bookmarked items) */
   onToggleBookmarkFilter?: () => void;
+  /** Open grid settings dialog */
+  onOpenGridSettings?: () => void;
 }
 
 const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
@@ -57,12 +59,20 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onRevoke,
   onView,
   onToggleBookmarkFilter,
+  onOpenGridSettings,
 }) => {
   const isPublished = selectedTheme?.pub ?? false;
   const isRevoked = selectedTheme?.revoked ?? false;
   return (
     <IonToolbar>
       <IonButtons slot="start">
+        <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+          <IonIcon
+            slot="icon-only"
+            icon={reorderFourSharp}
+            style={{ transform: 'rotate(90deg)' }}
+          />
+        </IonButton>
         <IonButton
           onClick={onBackup}
           disabled={!selectedTheme}

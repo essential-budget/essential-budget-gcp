@@ -13,6 +13,7 @@ interface IconSetsGridProps {
   onOpenIconSet: (iconSet: IconSetListItem) => void;
   onToggleBookmark: (iconSet: IconSetListItem) => void;
   onToggleLike?: (iconSet: IconSetListItem) => void;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const IconSetsGrid: React.FC<IconSetsGridProps> = ({
@@ -24,6 +25,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
   onOpenIconSet,
   onToggleBookmark,
   onToggleLike,
+  onSettingsReady,
 }) => {
   // Only enable column sorting for "my" segment (client-side)
   // Community uses dropdown for server-side sorting
@@ -161,6 +163,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       onRowDoubleClick={(row) => onRowDoubleClick(row as IconSetListItem)}
       disableDragging
       gridId={`icon-sets-grid-${segment}`}
+      onSettingsReady={onSettingsReady}
     />
   );
 };

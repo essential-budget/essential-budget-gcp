@@ -128,6 +128,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   // null = checking, true = consented, false = not consented
   const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
+  // Grid settings state
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+
   // Fetch themes based on segment
   const fetchThemes = useCallback(async (searchQuery?: string) => {
     setLoading(true);
@@ -906,6 +909,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
             setLoading(true);
             setShowBookmarkedOnly(!showBookmarkedOnly);
           }}
+          onOpenGridSettings={openGridSettings ?? undefined}
         />
 
         {/* Method Selector (shown when + is clicked) */}
@@ -1021,6 +1025,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
               onOpenTheme={handleRowDoubleClick}
               onToggleBookmark={handleToggleBookmark}
               onToggleLike={handleToggleLike}
+              onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
             />
           </div>
         )}

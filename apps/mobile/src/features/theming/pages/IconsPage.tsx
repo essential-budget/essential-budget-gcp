@@ -78,6 +78,9 @@ const IconsPage: React.FC = () => {
   const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
   const { user } = useAuth();
 
+  // Grid settings state
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+
   // Load saved quality preference on mount
   useEffect(() => {
     StorageUtils.getImagenQuality().then(setImagenQuality);
@@ -656,6 +659,7 @@ const IconsPage: React.FC = () => {
             onDeselectAll={handleDeselectAll}
             onDownload={handleDownload}
             totalCount={iconRows.length}
+            onOpenGridSettings={openGridSettings ?? undefined}
           />
 
           {/* Grid or Empty State */}
@@ -683,6 +687,7 @@ const IconsPage: React.FC = () => {
                 onRowDoubleClick={handleRowDoubleClick}
                 onToggleSelect={handleToggleSelect}
                 onGenerateIcon={handleGenerateIcon}
+                onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
               />
             </div>
           )}

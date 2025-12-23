@@ -12,6 +12,7 @@ interface IconsGridProps {
   onRowDoubleClick: (icon: IconRowData) => void;
   onToggleSelect: (key: string, checked: boolean) => void;
   onGenerateIcon: (icon: IconRowData) => void;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const IconsGrid: React.FC<IconsGridProps> = ({
@@ -24,6 +25,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   onRowDoubleClick,
   onToggleSelect,
   onGenerateIcon,
+  onSettingsReady,
 }) => {
   // Use refs for dynamic values to keep column definitions stable
   // This prevents AG Grid from recreating columns on every state change
@@ -194,6 +196,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
       disableDragging
       gridId="icons"
       refreshTrigger={refreshTrigger}
+      onSettingsReady={onSettingsReady}
     />
   );
 };

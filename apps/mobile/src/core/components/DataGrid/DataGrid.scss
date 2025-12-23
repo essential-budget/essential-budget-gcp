@@ -619,6 +619,38 @@
   }
 
   // =====================================
+  // Pinned Columns (Mobile Actions Column)
+  // =====================================
+  .ag-pinned-right-header,
+  .ag-pinned-right-cols-container {
+    // Visual separator between scrollable and pinned area
+    box-shadow: -2px 0 4px rgba(0, 0, 0, 0.1);
+
+    .ag-header-cell,
+    .ag-cell {
+      // Match header/cell background for pinned columns
+      background-color: var(--eb-theme-surface, var(--ion-item-background, var(--ion-background-color)));
+    }
+  }
+
+  // Ensure pinned cells in selected/hover rows maintain row background
+  .ag-row.ag-row-selected .ag-pinned-right-cols-container .ag-cell {
+    background-color: var(--eb-theme-grid-row-selected, #ffd966) !important;
+  }
+
+  .ag-row:hover:not(.ag-row-dragging):not(.ag-row-selected) .ag-pinned-right-cols-container .ag-cell {
+    background-color: var(--eb-theme-grid-row-hover, #fff3cd) !important;
+  }
+
+  // Dark theme adjustments for pinned column shadow
+  &.dark-theme {
+    .ag-pinned-right-header,
+    .ag-pinned-right-cols-container {
+      box-shadow: -2px 0 6px rgba(0, 0, 0, 0.3);
+    }
+  }
+
+  // =====================================
   // Drag and Drop
   // =====================================
   .ag-dnd-ghost {

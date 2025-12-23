@@ -100,6 +100,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // null = checking, true = consented, false = not consented
   const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
+  // Grid settings state
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+
   // Fetch icon sets based on segment
   const fetchIconSets = useCallback(async (searchQuery?: string) => {
     setLoading(true);
@@ -860,6 +863,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             setLoading(true);
             setShowBookmarkedOnly(!showBookmarkedOnly);
           }}
+          onOpenGridSettings={openGridSettings ?? undefined}
         />
 
         {/* Grid or Empty State */}
@@ -952,6 +956,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               onOpenIconSet={handleOpenIconSet}
               onToggleBookmark={handleToggleBookmark}
               onToggleLike={handleToggleLike}
+              onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
             />
           </div>
         )}

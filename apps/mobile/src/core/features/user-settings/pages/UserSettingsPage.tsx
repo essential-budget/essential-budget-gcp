@@ -259,9 +259,9 @@ export const UserSettingsPage: React.FC = () => {
       setSavingColumnWidths(true);
       setRememberColumnWidths(value);
 
-      // When disabling, clear saved widths from storage (preserves column order)
+      // When disabling, clear all saved column states from storage
       if (!value) {
-        await columnStateService.clearAllColumnWidths();
+        await columnStateService.clearAllColumnStates();
       }
 
       if (user) {

@@ -13,6 +13,7 @@ interface PublicBudgetsGridProps {
   onNavigate?: (budget: ProfileBudgetItem) => void;
   /** Hide like/bookmark buttons (e.g., on own profile) */
   hideActions?: boolean;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
@@ -24,6 +25,7 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
   onToggleLike,
   onNavigate,
   hideActions = false,
+  onSettingsReady,
 }) => {
   const columns: DataGridColumn[] = useMemo(() => {
     const cols: DataGridColumn[] = [
@@ -89,6 +91,7 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
       disableDragging
       gridId="public-budgets-grid-profile"
       serverSorted
+      onSettingsReady={onSettingsReady}
     />
   );
 };

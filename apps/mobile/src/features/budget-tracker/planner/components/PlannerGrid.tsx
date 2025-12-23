@@ -147,7 +147,12 @@ export const getColumns = (
     return baseColumns;
   }
 
-  const totalColumns = firstEvent.totals.map((total, index) => {
+  // Create a map from account ID to index for field access
+  const accountIdToIndex = new Map(
+    firstEvent.totals.map((t, i) => [t.id, i])
+  );
+
+  const totalColumns = firstEvent.totals.map((total) => {
     // Find the account's current balance from accounts list
     const account = accounts.find((a) => a.id === total.id);
     const currentBalance = account?.bal ?? 0;
@@ -155,9 +160,11 @@ export const getColumns = (
       currentBalance,
       currency,
     );
+    const index = accountIdToIndex.get(total.id) ?? 0;
 
     return {
-      key: `tot_${index}_${total.nm.replace(/\s+/g, '_')}`,
+      // Use account ID for stable column key (not array index which changes with order)
+      key: `tot_${total.id}`,
       field: `totals.${index}.bal`,
       headerName: `${total.nm}\n${formattedBalance}`,
       maxWidth: 175,
@@ -298,6 +305,7 @@ interface PlannerGridProps {
   columns: DataGridColumn[];
   disableDragging: boolean;
   scrollToSelection?: boolean;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const PlannerGrid: React.FC<PlannerGridProps> = ({
@@ -311,6 +319,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   columns,
   disableDragging = false,
   scrollToSelection = false,
+  onSettingsReady,
 }) => {
   const { currency } = useApp();
   const { palette, backgroundColor } = useTheme();
@@ -404,6 +413,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         disableDragging={disableDragging}
         gridId="planner"
         scrollToSelection={scrollToSelection}
+        onSettingsReady={onSettingsReady}
       />
       <IonPopover
         isOpen={!!popoverData.headerData}

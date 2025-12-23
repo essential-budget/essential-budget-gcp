@@ -14,6 +14,7 @@ interface ItemsGridProps {
   onSelect?: (item: Item) => void;
   onEdit?: (item: Item) => void;
   className?: string;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const ItemsGrid: React.FC<ItemsGridProps> = ({
@@ -24,6 +25,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
   disableDragging,
   onSelect,
   onEdit,
+  onSettingsReady,
 }) => {
   const { palette, backgroundColor } = useTheme();
 
@@ -128,6 +130,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       onRowDoubleClick={(row) => onEdit?.(row as Item)}
       selectedRow={selectedItem}
       gridId="items"
+      onSettingsReady={onSettingsReady}
     />
   );
 };

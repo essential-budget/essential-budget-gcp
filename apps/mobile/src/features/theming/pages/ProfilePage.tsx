@@ -32,6 +32,7 @@ import {
   colorPaletteOutline,
   walletOutline,
   cloudDownloadOutline,
+  reorderFourSharp,
   star,
   starOutline,
 } from 'ionicons/icons';
@@ -127,6 +128,9 @@ const ProfilePage: React.FC = () => {
   // null = not checked yet, true = has consent, false = needs consent
   const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
   const { user } = useAuth();
+
+  // Grid settings state (single state since only one grid is visible at a time)
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
   // Check if this is the user's own profile (from API response)
   const isOwnProfile = profileInfo?.isOwnProfile ?? false;
@@ -633,6 +637,13 @@ const ProfilePage: React.FC = () => {
     return (
       <IonToolbar>
         <IonButtons slot="start">
+          <IonButton onClick={openGridSettings ?? undefined} title="Grid Settings" aria-label="Grid Settings">
+            <IonIcon
+              slot="icon-only"
+              icon={reorderFourSharp}
+              style={{ transform: 'rotate(90deg)' }}
+            />
+          </IonButton>
           {showDownload && (
             <IonButton
               onClick={downloadHandler}
@@ -710,6 +721,7 @@ const ProfilePage: React.FC = () => {
             );
           }}
           hideActions={isOwnProfile}
+          onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
         />
       );
     }
@@ -746,6 +758,7 @@ const ProfilePage: React.FC = () => {
           onOpenIconSet={handleOpenIconSet}
           onToggleBookmark={handleToggleIconSetBookmark}
           onToggleLike={handleToggleIconSetLike}
+          onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
         />
       );
     }
@@ -781,6 +794,7 @@ const ProfilePage: React.FC = () => {
         onOpenTheme={() => {}} // Themes don't have a detail page
         onToggleBookmark={handleToggleThemeBookmark}
         onToggleLike={handleToggleThemeLike}
+        onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
       />
     );
   };

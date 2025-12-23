@@ -6,6 +6,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
+import { reorderFourSharp } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -21,6 +22,7 @@ interface ItemsToolbarProps {
   accounts?: Account[];
   categories?: Category[];
   items?: Item[];
+  onOpenGridSettings?: () => void;
 }
 
 const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
@@ -28,6 +30,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   accounts = [],
   categories = [],
   items = [],
+  onOpenGridSettings,
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
@@ -98,6 +101,15 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   return (
     <>
       <IonToolbar data-testid="items-toolbar">
+        <IonButtons slot="start">
+          <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+            <IonIcon
+              slot="icon-only"
+              icon={reorderFourSharp}
+              style={{ transform: 'rotate(90deg)' }}
+            />
+          </IonButton>
+        </IonButtons>
         <IonButtons slot="end">
           <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Item" aria-label="Add Item">
             <IonIcon className="lucide-icon" data-testid="add-item" slot="icon-only" src="/assets/icons/plus.svg" />

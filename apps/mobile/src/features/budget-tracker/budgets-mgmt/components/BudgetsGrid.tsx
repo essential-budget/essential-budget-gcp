@@ -168,6 +168,7 @@ interface BudgetsGridProps {
   themeNames?: Map<string, string>;
   /** Map of icon set ID to icon set name for display */
   iconSetNames?: Map<string, string>;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const BudgetsGrid: React.FC<BudgetsGridProps> = ({
@@ -179,6 +180,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   onRowDoubleClick,
   themeNames,
   iconSetNames,
+  onSettingsReady,
 }) => {
   const { fontSize } = useFontSize();
 
@@ -285,6 +287,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       gridId="budgets"
       groupHeaderRenderer={BudgetGroupHeaderRenderer}
       allowCrossHeaderDrag={false}
+      onSettingsReady={onSettingsReady}
     />
   );
 };

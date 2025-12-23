@@ -33,6 +33,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
   // Subscribe to all required data using combineLatest to ensure sync
   useEffect(() => {
@@ -141,6 +142,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
                 accounts={accounts}
                 categories={categories}
                 items={items}
+                onOpenGridSettings={openGridSettings ?? undefined}
               />
               <EmptyListMessage
                 listName="Results"
@@ -155,6 +157,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
                 accounts={accounts}
                 categories={categories}
                 items={items}
+                onOpenGridSettings={openGridSettings ?? undefined}
               />
               <EmptyListMessage
                 listName="Items"
@@ -168,6 +171,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
               selectedItem={selectedItem ?? undefined}
               accounts={accounts}
               categories={categories}
+              onOpenGridSettings={openGridSettings ?? undefined}
             />
             <ItemsGrid
               items={itemsToDisplay}
@@ -177,6 +181,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
               disableDragging={!canEdit}
               onSelect={handleSelect}
               onEdit={handleEdit}
+              onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
             />
           </>
         )}

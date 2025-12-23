@@ -64,6 +64,9 @@ const BudgetsPage: React.FC = () => {
     createBudget,
   } = useAIBudgetCreation();
 
+  // Grid settings
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+
   // Load themes for grid display
   const { themes } = useThemeList({ segment: 'my' });
 
@@ -227,6 +230,7 @@ const BudgetsPage: React.FC = () => {
           onModalOpened={() => setShouldOpenModal(false)}
           onMethodSelected={handleMethodSelection}
           onShowMethodSelector={() => setShowMethodSelectorOnPage(true)}
+          onOpenGridSettings={openGridSettings ?? undefined}
         />
 
         {showMethodSelectorOnPage ? (
@@ -292,6 +296,7 @@ const BudgetsPage: React.FC = () => {
                 onRowDoubleClick={handleRowDoubleClick}
                 themeNames={themeNames}
                 iconSetNames={iconSetNames}
+                onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
               />
             </div>
           </>

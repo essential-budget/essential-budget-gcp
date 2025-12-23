@@ -27,7 +27,8 @@ import {
   ensureIconContrast,
   getDefaultIconColor,
 } from '@my-eb-app/shared';
-import { columnStateService } from '@/core/services/ColumnStateService';
+import { columnStateService, GridSizingMode } from '@/core/services/ColumnStateService';
+import { GridSettingsDialog, ColumnVisibility } from './GridSettingsDialog';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';
 import './DataGrid.scss';
@@ -170,6 +171,8 @@ export interface DataGridProps {
   onSortChanged?: (event: SortChangedEvent) => void;
   /** When false, prevents dragging rows across header row boundaries (default: true) */
   allowCrossHeaderDrag?: boolean;
+  /** Called when settings dialog opener is ready. Parent can use this to add a settings button. */
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
@@ -289,14 +292,17 @@ export const DataGrid: React.FC<DataGridProps> = ({
   serverSorted = false,
   onSortChanged,
   allowCrossHeaderDrag = true,
+  onSettingsReady,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
   const { dateFormat } = useDateFormatContext();
-  const { settings } = useApp();
-  const rememberColumnWidths = settings?.rmbColW ?? false;
+  const { isMobile } = useApp();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
+  const [sizingMode, setSizingMode] = useState<GridSizingMode>('flex');
+  const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibility[]>([]);
   const [isDraggingState, setIsDraggingState] = useState(false);
   const isDragging = useRef(false);
   const draggedData = useRef<OrderedEntityWithId | null>(null);
@@ -320,6 +326,144 @@ export const DataGrid: React.FC<DataGridProps> = ({
     },
     [dateFormat],
   );
+
+  const MIN_COLUMN_WIDTH = 60;
+
+  // Update column visibility state from grid API
+  const updateColumnVisibilityState = useCallback((api: GridApi) => {
+    const colState = api.getColumnState();
+    // Filter out icon/drag columns - these should always be visible and first
+    const hiddenColIds = ['icon', 'icn', 'drag-handle'];
+    const visibility: ColumnVisibility[] = colState
+      .filter(col => !hiddenColIds.includes(col.colId ?? ''))
+      .map(col => {
+        // Get header name from grid's column definition (handles dynamic columns)
+        const gridCol = api.getColumn(col.colId ?? '');
+        const headerName = gridCol?.getColDef()?.headerName;
+        // For account balance columns with two-line headers, extract just the account name
+        const displayName = headerName?.includes('\n')
+          ? headerName.split('\n')[0]
+          : headerName || col.colId || '';
+        return {
+          colId: col.colId ?? '',
+          headerName: displayName,
+          visible: !col.hide,
+        };
+      });
+    setColumnVisibility(visibility);
+  }, []);
+
+  // Auto-size all columns to fit content
+  const handleAutoSizeColumns = useCallback((api: GridApi) => {
+    api.autoSizeAllColumns();
+
+    // Enforce minimum widths
+    const colState = api.getColumnState();
+    const adjustedState = colState.map(col => ({
+      ...col,
+      width: col.width ? Math.max(col.width, MIN_COLUMN_WIDTH) : col.width,
+    }));
+    api.applyColumnState({ state: adjustedState });
+  }, []);
+
+  // Handle sizing mode change from dialog
+  const handleSizingModeChange = useCallback((mode: GridSizingMode) => {
+    if (!gridApi) return;
+
+    setSizingMode(mode);
+
+    if (mode === 'autoSize') {
+      handleAutoSizeColumns(gridApi);
+      columnStateService.setAutoSizedOnce(gridId, true);
+    } else {
+      gridApi.sizeColumnsToFit();
+    }
+
+    columnStateService.setSizingMode(gridId, mode, gridApi);
+  }, [gridApi, gridId, handleAutoSizeColumns]);
+
+  // Handle re-auto-size button click
+  const handleReAutoSize = useCallback(() => {
+    if (!gridApi) return;
+    handleAutoSizeColumns(gridApi);
+    columnStateService.saveColumnState(gridId, gridApi);
+  }, [gridApi, gridId, handleAutoSizeColumns]);
+
+  // Handle reset to defaults
+  const handleResetToDefaults = useCallback(async () => {
+    if (!gridApi) return;
+
+    await columnStateService.clearColumnState(gridId);
+    gridApi.resetColumnState();
+
+    const defaultMode = isMobile ? 'autoSize' : 'flex';
+    setSizingMode(defaultMode);
+
+    if (defaultMode === 'autoSize') {
+      handleAutoSizeColumns(gridApi);
+      columnStateService.setAutoSizedOnce(gridId, true);
+    } else {
+      gridApi.sizeColumnsToFit();
+    }
+
+    columnStateService.setSizingMode(gridId, defaultMode, gridApi);
+    updateColumnVisibilityState(gridApi);
+  }, [gridApi, gridId, isMobile, handleAutoSizeColumns, updateColumnVisibilityState]);
+
+  // Handle column visibility change
+  const handleColumnVisibilityChange = useCallback((colId: string, visible: boolean) => {
+    if (!gridApi) return;
+    gridApi.setColumnsVisible([colId], visible);
+    updateColumnVisibilityState(gridApi);
+  }, [gridApi, updateColumnVisibilityState]);
+
+  // Handle column reorder from settings dialog
+  const handleColumnReorder = useCallback((fromIndex: number, toIndex: number) => {
+    if (!gridApi) return;
+
+    // Compute new order from current state
+    const newOrder = [...columnVisibility];
+    const [moved] = newOrder.splice(fromIndex, 1);
+    newOrder.splice(toIndex, 0, moved);
+
+    // Update React state first
+    setColumnVisibility(newOrder);
+
+    // Then apply to grid (outside setState to avoid side effects during render)
+    const fullState = gridApi.getColumnState();
+    // Find icon column (could be 'icon' or 'icn' depending on grid)
+    const iconCol = fullState.find(c => c.colId === 'icon' || c.colId === 'icn');
+
+    // Create ordered state based on new visibility order
+    const newState = newOrder.map(col => {
+      const existing = fullState.find(c => c.colId === col.colId);
+      return existing || { colId: col.colId };
+    });
+
+    // Apply with icon column first if it exists (icon always stays first)
+    const finalState = iconCol ? [iconCol, ...newState] : newState;
+    gridApi.applyColumnState({ state: finalState, applyOrder: true });
+
+    // Save after applying
+    columnStateService.saveColumnState(gridId, gridApi);
+  }, [gridApi, gridId, columnVisibility]);
+
+  // Handle first data rendered - auto-size on mobile first load
+  const handleFirstDataRendered = useCallback(() => {
+    if (!gridApi) return;
+
+    const shouldAutoSize =
+      sizingMode === 'autoSize' &&
+      !columnStateService.getAutoSizedOnce(gridId);
+
+    if (shouldAutoSize) {
+      setTimeout(() => {
+        handleAutoSizeColumns(gridApi);
+        columnStateService.setAutoSizedOnce(gridId, true);
+        columnStateService.saveColumnState(gridId, gridApi);
+      }, 100);
+    }
+  }, [gridApi, gridId, sizingMode, handleAutoSizeColumns]);
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -433,12 +577,16 @@ export const DataGrid: React.FC<DataGridProps> = ({
         valueFormatter: col.valueFormatter || fieldFormatter,
         // Pass through maxWidth if explicitly specified (allows flex columns with max constraint)
         ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
-        // When rememberColumnWidths is false (default), columns without explicit width get flex:1
+        // When sizingMode is 'flex', columns without explicit width get flex:1
         // Columns with explicit width get locked via minWidth/maxWidth (e.g., Icon, Actions columns)
-        // When rememberColumnWidths is true, use the column's defined flex or none
+        // When sizingMode is 'autoSize', use the column's defined flex or none (widths are remembered)
         ...(col.width
           ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) } // Lock width unless maxWidth explicitly set
-          : { flex: rememberColumnWidths ? col.flex : 1 }),
+          : { flex: sizingMode === 'autoSize' ? col.flex : 1 }),
+        // Pin actions column on mobile
+        ...(isMobile && (key.toLowerCase().includes('action') || col.headerName?.toLowerCase() === 'actions')
+          ? { pinned: 'right' as const }
+          : {}),
         // Sorting configuration
         // When serverSorted is true, columns are still clickable but no client-side sorting
         ...(sort && !serverSorted && { sort }),
@@ -545,7 +693,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, rememberColumnWidths]);
+  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, isMobile]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {
@@ -753,6 +901,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       components: {
         buttonCellRenderer: ButtonCellRenderer,
       },
+      onFirstDataRendered: handleFirstDataRendered,
     }),
     [
       disableDragging,
@@ -767,6 +916,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       rows,
       groupHeaderRenderer,
       allowCrossHeaderDrag,
+      handleFirstDataRendered,
     ],
   );
 
@@ -814,33 +964,37 @@ export const DataGrid: React.FC<DataGridProps> = ({
     const loadColumnState = async () => {
       try {
         // Register column definitions so the service knows which columns have flex
-        columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
+        columnStateService.registerColumnDefs(gridId, columnDefs);
 
-        const restored = await columnStateService.restoreColumnState(
-          gridId,
-          params.api,
-        );
+        const { restored, sizingMode: savedMode } =
+          await columnStateService.restoreColumnState(gridId, params.api);
 
-        if (!restored) {
-          // No saved state, size columns to fit on first load
-          // Use setTimeout to ensure grid is fully rendered with valid dimensions
-          setTimeout(() => {
-            try {
-              // Only size columns if grid container has valid dimensions
-              const gridElement = document.querySelector(
-                '.ag-root-wrapper',
-              ) as HTMLElement;
-              if (gridElement && gridElement.offsetWidth > 0) {
-                params.api.sizeColumnsToFit();
+        if (restored) {
+          setSizingMode(savedMode);
+        } else {
+          // No saved state - use device-appropriate default
+          const defaultMode = isMobile ? 'autoSize' : 'flex';
+          setSizingMode(defaultMode);
+          columnStateService.setSizingMode(gridId, defaultMode, params.api);
+
+          if (defaultMode === 'flex') {
+            // Size columns to fit on first load
+            setTimeout(() => {
+              try {
+                const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
+                if (gridElement && gridElement.offsetWidth > 0) {
+                  params.api.sizeColumnsToFit();
+                }
+              } catch {
+                console.debug(`[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`);
               }
-            } catch {
-              // Silently fail if grid not ready yet
-              console.debug(
-                `[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`,
-              );
-            }
-          }, 0);
+            }, 0);
+          }
+          // If autoSize mode, auto-sizing happens in onFirstDataRendered
         }
+
+        // Update column visibility state for settings dialog
+        updateColumnVisibilityState(params.api);
 
         // Setup auto-save for column state changes
         const cleanup = columnStateService.setupAutoSave(gridId, params.api);
@@ -852,30 +1006,19 @@ export const DataGrid: React.FC<DataGridProps> = ({
           existingCleanup?.();
         };
       } catch (error) {
-        console.error(
-          `[DataGrid ${gridId}] Error loading column state:`,
-          error,
-        );
+        console.error(`[DataGrid ${gridId}] Error loading column state:`, error);
         // Even if column state fails, size columns to fit
-        // Use setTimeout to ensure grid is fully rendered with valid dimensions
         setTimeout(() => {
           try {
-            // Only size columns if grid container has valid dimensions
-            const gridElement = document.querySelector(
-              '.ag-root-wrapper',
-            ) as HTMLElement;
+            const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
             if (gridElement && gridElement.offsetWidth > 0) {
               params.api.sizeColumnsToFit();
             }
           } catch (sizeError) {
-            console.error(
-              `[DataGrid ${gridId}] Error sizing columns:`,
-              sizeError,
-            );
+            console.error(`[DataGrid ${gridId}] Error sizing columns:`, sizeError);
           }
         }, 0);
       } finally {
-        // Always set grid as ready, even if column state fails
         console.log(`[DataGrid ${gridId}] Setting grid ready`);
         setIsGridReady(true);
       }
@@ -920,43 +1063,17 @@ export const DataGrid: React.FC<DataGridProps> = ({
         gridApi.setGridOption('columnDefs', columnDefs);
 
         // Re-register column definitions to update flex column tracking
-        columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
+        columnStateService.registerColumnDefs(gridId, columnDefs);
 
-        // Restore state after column structure changes
+        // Restore state after column structure changes, then update visibility
         setTimeout(() => {
-          columnStateService.restoreColumnState(gridId, gridApi);
+          columnStateService.restoreColumnState(gridId, gridApi).then(() => {
+            updateColumnVisibilityState(gridApi);
+          });
         }, 0);
       }
     }
-  }, [columnDefs, gridApi, isGridReady, gridId]);
-
-  // Handle rememberColumnWidths setting changes
-  const prevRememberColumnWidths = useRef<boolean>(rememberColumnWidths);
-  useEffect(() => {
-    if (gridApi && isGridReady && columnDefs) {
-      // Only run when the setting actually changed
-      if (prevRememberColumnWidths.current !== rememberColumnWidths) {
-        prevRememberColumnWidths.current = rememberColumnWidths;
-
-        // Update column definitions with new flex behavior
-        gridApi.setGridOption('columnDefs', columnDefs);
-
-        // Re-register with the new setting
-        columnStateService.registerColumnDefs(gridId, columnDefs, rememberColumnWidths);
-
-        if (rememberColumnWidths) {
-          // When turning ON, try to restore saved state
-          setTimeout(() => {
-            columnStateService.restoreColumnState(gridId, gridApi);
-          }, 0);
-        } else {
-          // When turning OFF, reset column state to force flex sizing
-          // This clears any saved widths and makes columns auto-fill the space
-          gridApi.resetColumnState();
-        }
-      }
-    }
-  }, [rememberColumnWidths, gridApi, isGridReady, gridId, columnDefs]);
+  }, [columnDefs, gridApi, isGridReady, gridId, updateColumnVisibilityState]);
 
   // Window resize handler - removed as it was overriding saved column widths
   // Users can manually resize columns if needed after window resize
@@ -969,6 +1086,16 @@ export const DataGrid: React.FC<DataGridProps> = ({
       }
     };
   }, []);
+
+  // Notify parent when settings dialog opener is ready
+  // Use ref to track if we've already notified to prevent infinite loop
+  const settingsReadyNotified = useRef(false);
+  useEffect(() => {
+    if (onSettingsReady && isGridReady && !settingsReadyNotified.current) {
+      settingsReadyNotified.current = true;
+      onSettingsReady(() => setIsSettingsDialogOpen(true));
+    }
+  }, [onSettingsReady, isGridReady]);
 
   // Refresh grid when font size changes to recalculate row heights and column widths
   useEffect(() => {
@@ -1017,22 +1144,35 @@ export const DataGrid: React.FC<DataGridProps> = ({
   };
 
   return (
-    <div
-      className={`custom-grid-theme ${isDark ? 'dark-theme' : 'light-theme'} ${isDraggingState ? 'is-dragging' : ''} ${className}`}
-      style={gridStyle}
-      data-testid={dataTestId}
-    >
-      <AgGridReact
-        rowData={rows}
-        columnDefs={columnDefs}
-        defaultColDef={defaultColDef}
-        gridOptions={gridOptions}
-        onGridReady={handleGridReady}
-        context={{
-          groupHeaderRenderer,
-          disableDragging,
-        }}
+    <>
+      <div
+        className={`custom-grid-theme ${isDark ? 'dark-theme' : 'light-theme'} ${isDraggingState ? 'is-dragging' : ''} ${className}`}
+        style={gridStyle}
+        data-testid={dataTestId}
+      >
+        <AgGridReact
+          rowData={rows}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          gridOptions={gridOptions}
+          onGridReady={handleGridReady}
+          context={{
+            groupHeaderRenderer,
+            disableDragging,
+          }}
+        />
+      </div>
+      <GridSettingsDialog
+        isOpen={isSettingsDialogOpen}
+        onClose={() => setIsSettingsDialogOpen(false)}
+        sizingMode={sizingMode}
+        onSizingModeChange={handleSizingModeChange}
+        onReAutoSize={handleReAutoSize}
+        onResetToDefaults={handleResetToDefaults}
+        columns={columnVisibility}
+        onColumnVisibilityChange={handleColumnVisibilityChange}
+        onColumnReorder={handleColumnReorder}
       />
-    </div>
+    </>
   );
 };

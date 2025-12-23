@@ -6,6 +6,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
+import { reorderFourSharp } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
@@ -15,6 +16,7 @@ import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 interface AccountsToolbarProps {
   accounts?: Account[];
   selectedAccount?: Account;
+  onOpenGridSettings?: () => void;
 }
 
 export interface AccountsToolbarRef {
@@ -22,7 +24,7 @@ export interface AccountsToolbarRef {
 }
 
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
-  ({ selectedAccount = undefined }, ref) => {
+  ({ selectedAccount = undefined, onOpenGridSettings }, ref) => {
     const { budgetTrackerService } = useApp();
     const { canEdit } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
@@ -113,6 +115,15 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     return (
       <>
         <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
+          <IonButtons slot="start">
+            <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+              <IonIcon
+                slot="icon-only"
+                icon={reorderFourSharp}
+                style={{ transform: 'rotate(90deg)' }}
+              />
+            </IonButton>
+          </IonButtons>
           <IonButtons slot="end">
             <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Account" aria-label="Add Account">
               <IonIcon className="lucide-icon" data-testid="add-account" slot="icon-only" src="/assets/icons/plus.svg" />

@@ -59,6 +59,7 @@ interface PlannerToolbarProps {
   maxEventsPerDay?: number | null;
   onMaxEventsPerDayChange?: (value: number | null) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
+  onOpenGridSettings?: () => void;
 }
 
 export interface PlannerToolbarRef {
@@ -84,6 +85,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       maxEventsPerDay = 5,
       onMaxEventsPerDayChange,
       onImportTransactions,
+      onOpenGridSettings,
     },
     ref,
   ) => {
@@ -300,11 +302,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   <IonIcon slot="icon-only" icon={reorderFourSharp} />
                 </IonButton>
 
-                {/* Select Columns */}
+                {/* Grid Settings */}
                 <IonButton
-                  id="column-select"
-                  title="Select Columns"
-                  aria-label="Select Columns"
+                  onClick={onOpenGridSettings}
+                  title="Grid Settings"
+                  aria-label="Grid Settings"
                 >
                   <IonIcon
                     slot="icon-only"

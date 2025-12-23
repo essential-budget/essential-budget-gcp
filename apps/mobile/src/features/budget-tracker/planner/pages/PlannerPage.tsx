@@ -175,6 +175,7 @@ const PlannerPage: React.FC = () => {
     useState<LoadingStage>('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
   const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
   // Use ref to track current viewMode for subscriptions
   const viewModeRef = useRef(viewMode);
@@ -191,7 +192,6 @@ const PlannerPage: React.FC = () => {
     return firstEvent?.totals?.map((t) => t.nm).join(',') || '';
   }, [itemEvents]);
 
-  const [menuColumns, setMenuColumns] = useState<DataGridColumn[]>([]);
 
   // Important: Only call setSelectedHeaderType in subscription
   // to stay in sync with the BudgetTrackerService state
@@ -507,21 +507,6 @@ const PlannerPage: React.FC = () => {
     loadColumnOrder();
   }, [allColumns, visibleColumns]);
 
-  const toggleColumn = async (key: string) => {
-    setVisibleColumns((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        if (next.size > 1) {
-          next.delete(key);
-        }
-      } else {
-        next.add(key);
-      }
-      StorageUtils.saveVisibleColumns(Array.from(next));
-      return next;
-    });
-  };
-
   const selectHeaderType = async (headerType: PlannerHeaderType) => {
     await budgetTrackerService.setHeaderType(headerType);
   };
@@ -760,6 +745,7 @@ const PlannerPage: React.FC = () => {
                     ? handleImportTransactions
                     : undefined
                 }
+                onOpenGridSettings={openGridSettings ?? undefined}
               />
               <div className="grid-container">
                 {viewMode === 'grid' ? (
@@ -774,6 +760,7 @@ const PlannerPage: React.FC = () => {
                       onRowDoubleClick={handleRowDoubleClick}
                       disableDragging={!canEdit || filteredCount > 0}
                       scrollToSelection={shouldScrollToSelection}
+                      onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
                     />
                     {/* Grid-specific popovers - render only when in grid mode */}
                     <IonPopover
@@ -794,44 +781,6 @@ const PlannerPage: React.FC = () => {
                             >
                               <IonLabel>{option.label}</IonLabel>
                               {selectedHeaderType === option.type && (
-                                <IonIcon slot="end" icon={checkmark} />
-                              )}
-                            </IonItem>
-                          ))}
-                        </IonList>
-                      </IonContent>
-                    </IonPopover>
-                    <IonPopover
-                      trigger="column-select"
-                      dismissOnSelect={false}
-                      side="bottom"
-                      alignment="end"
-                      size="auto"
-                      onWillPresent={async () => {
-                        // Update column order when popover opens
-                        const columnOrder =
-                          await columnStateService.getColumnOrder('planner');
-                        const orderedColumns = buildOrderedColumns(
-                          columnOrder,
-                          allColumns,
-                        );
-                        setMenuColumns(orderedColumns);
-                      }}
-                    >
-                      <IonContent>
-                        <IonList>
-                          {(menuColumns.length > 0
-                            ? menuColumns
-                            : allColumns
-                          ).map((column) => (
-                            <IonItem
-                              key={column.key}
-                              button
-                              detail={false}
-                              onClick={() => toggleColumn(column.key)}
-                            >
-                              <IonLabel>{column.headerName || ''}</IonLabel>
-                              {visibleColumns.has(column.key) && (
                                 <IonIcon slot="end" icon={checkmark} />
                               )}
                             </IonItem>

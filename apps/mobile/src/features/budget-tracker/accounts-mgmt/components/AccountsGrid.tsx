@@ -15,6 +15,7 @@ interface AccountsGridProps {
   onSelect?: (account: Account) => void;
   onRowDoubleClick?: (account: Account) => void;
   className?: string;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const AccountsGrid: React.FC<AccountsGridProps> = ({
@@ -24,6 +25,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
   disableDragging,
   onSelect,
   onRowDoubleClick,
+  onSettingsReady,
 }) => {
   const { currency } = useApp();
   const { palette, backgroundColor } = useTheme();
@@ -68,6 +70,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       onRowDoubleClick={(row) => onRowDoubleClick?.(row as Account)}
       selectedRow={selectedAccount}
       gridId="accounts"
+      onSettingsReady={onSettingsReady}
     />
   );
 };

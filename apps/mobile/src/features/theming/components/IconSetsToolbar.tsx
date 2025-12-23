@@ -5,7 +5,7 @@ import {
   IonButton,
   IonIcon,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, globeOutline, star, starOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, globeOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
 
@@ -26,6 +26,8 @@ interface IconSetsToolbarProps {
   onRevoke: () => void;
   /** Toggle bookmark filter (show only bookmarked items) */
   onToggleBookmarkFilter?: () => void;
+  /** Open grid settings dialog */
+  onOpenGridSettings?: () => void;
 }
 
 const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
@@ -42,6 +44,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onDownload,
   onRevoke,
   onToggleBookmarkFilter,
+  onOpenGridSettings,
 }) => {
   const isPublished = selectedIconSet?.pub ?? false;
   const isRevoked = selectedIconSet?.revoked ?? false;
@@ -49,6 +52,13 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   return (
     <IonToolbar>
       <IonButtons slot="start">
+        <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+          <IonIcon
+            slot="icon-only"
+            icon={reorderFourSharp}
+            style={{ transform: 'rotate(90deg)' }}
+          />
+        </IonButton>
         <IonButton
           onClick={onDownload}
           disabled={!selectedIconSet}

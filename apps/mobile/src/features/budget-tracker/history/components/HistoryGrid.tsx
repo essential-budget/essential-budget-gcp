@@ -92,6 +92,7 @@ interface HistoryItemsGridProps {
   onRowDoubleClick?: (item: HistoryItem) => void;
   onLoadMore?: () => void;
   hasMoreItems?: boolean;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
@@ -103,6 +104,7 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
   onRowDoubleClick,
   onLoadMore,
   hasMoreItems = false,
+  onSettingsReady,
 }) => {
   const { currency } = useApp();
   const { dateFormat } = useDateFormatContext();
@@ -170,6 +172,7 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
       onRowClick={(row) => onRowSelect?.(row as HistoryItem)}
       onRowDoubleClick={(row) => onRowDoubleClick?.(row as HistoryItem)}
       gridId="history"
+      onSettingsReady={onSettingsReady}
     />
   );
 };

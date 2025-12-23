@@ -1,17 +1,42 @@
-import { GridApi } from 'ag-grid-community';
+import { GridApi, ColumnState } from 'ag-grid-community';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+
+export type GridSizingMode = 'flex' | 'autoSize';
+
+interface GridStateV2 {
+  version: 2;
+  sizingMode: GridSizingMode;
+  autoSizedOnce: boolean;
+  columns: ColumnState[];
+}
+
+function isLegacyState(state: unknown): state is ColumnState[] {
+  return Array.isArray(state);
+}
+
+function migrateToV2(legacyState: ColumnState[]): GridStateV2 {
+  return {
+    version: 2,
+    sizingMode: 'flex',
+    autoSizedOnce: false,
+    columns: legacyState,
+  };
+}
+
+export interface RestoreResult {
+  restored: boolean;
+  sizingMode: GridSizingMode;
+  autoSizedOnce: boolean;
+}
 
 export class ColumnStateService {
   private static instance: ColumnStateService;
   private pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
-  // Track complete column list including hidden columns
-  private completeColumnState = new Map<string, any[]>();
-  // Track all column IDs from initial load
+  private completeColumnState = new Map<string, ColumnState[]>();
   private allColumnIds = new Map<string, string[]>();
-  // Track flex column IDs (columns with flex: 1 that should not save/restore width)
   private flexColumnIds = new Map<string, Set<string>>();
-  // Track whether each grid should remember column widths
-  private rememberColumnWidths = new Map<string, boolean>();
+  private sizingModes = new Map<string, GridSizingMode>();
+  private autoSizedOnceFlags = new Map<string, boolean>();
 
   private constructor() {}
 
@@ -22,13 +47,7 @@ export class ColumnStateService {
     return ColumnStateService.instance;
   }
 
-  /**
-   * Registers column definitions to identify flex columns and remember width setting
-   */
-  registerColumnDefs(gridId: string, columnDefs: any[], rememberWidths: boolean = false): void {
-    // Store the rememberColumnWidths setting for this grid
-    this.rememberColumnWidths.set(gridId, rememberWidths);
-
+  registerColumnDefs(gridId: string, columnDefs: { flex?: number | null; colId?: string }[]): void {
     const flexCols = new Set<string>();
     columnDefs.forEach(col => {
       if (col.flex === 1 && col.colId) {
@@ -38,81 +57,77 @@ export class ColumnStateService {
     this.flexColumnIds.set(gridId, flexCols);
   }
 
-  /**
-   * Saves the current column state to storage
-   * Always saves column ORDER, only saves column WIDTHS when rememberColumnWidths is enabled
-   * Debounced to avoid excessive saves during rapid changes
-   */
+  getSizingMode(gridId: string): GridSizingMode {
+    return this.sizingModes.get(gridId) ?? 'flex';
+  }
+
+  getAutoSizedOnce(gridId: string): boolean {
+    return this.autoSizedOnceFlags.get(gridId) ?? false;
+  }
+
+  setAutoSizedOnce(gridId: string, value: boolean): void {
+    this.autoSizedOnceFlags.set(gridId, value);
+  }
+
+  async setSizingMode(gridId: string, mode: GridSizingMode, gridApi: GridApi): Promise<void> {
+    this.sizingModes.set(gridId, mode);
+
+    if (mode === 'flex') {
+      this.autoSizedOnceFlags.set(gridId, false);
+    }
+
+    await this.saveColumnState(gridId, gridApi);
+  }
+
   async saveColumnState(gridId: string, gridApi: GridApi): Promise<void> {
-    // Clear any pending save for this grid
     const pending = this.pendingSaves.get(gridId);
     if (pending) {
       clearTimeout(pending);
     }
 
-    // Debounce the save operation
     const timeoutId = setTimeout(async () => {
       try {
-        // Check if grid is still valid (may have been destroyed during debounce)
         if (gridApi.isDestroyed()) {
           this.pendingSaves.delete(gridId);
           return;
         }
 
-        // Get the current visible column state
         const visibleState = gridApi.getColumnState();
-
-        // Guard against undefined return (can happen during grid teardown)
         if (!visibleState) {
           this.pendingSaves.delete(gridId);
           return;
         }
 
-        // Check if we should remember column widths for this grid
-        const shouldRememberWidths = this.rememberColumnWidths.get(gridId) ?? false;
-
-        // Get flex column IDs for this grid
+        const sizingMode = this.sizingModes.get(gridId) ?? 'flex';
+        const shouldRememberWidths = sizingMode === 'autoSize';
         const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
 
-        // Process column state based on rememberWidths setting
         const stateToSave = visibleState.map(col => {
           if (!shouldRememberWidths) {
-            // Strip ALL widths when not remembering - only preserve order
             const { width: _width, ...restOfCol } = col;
             return restOfCol;
-          } else if (flexCols.has(col.colId)) {
-            // Only strip width from flex columns when remembering widths
+          } else if (flexCols.has(col.colId!)) {
             const { width: _width, ...restOfCol } = col;
             return { ...restOfCol, flex: 1 };
           }
           return col;
         });
-        
-        // Get the previously saved complete state
-        const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
 
-        // Build a set of current visible column IDs
+        const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
         const visibleIds = new Set(stateToSave.map(col => col.colId));
-        
-        // Build the new complete state preserving current visible order
-        const newCompleteState: any[] = [];
+        const newCompleteState: ColumnState[] = [];
         const processedIds = new Set<string>();
 
-        // First, add all visible columns in their current order (respecting user reordering)
         for (const col of stateToSave) {
           newCompleteState.push(col);
-          processedIds.add(col.colId);
+          processedIds.add(col.colId!);
         }
-        
-        // Then, add hidden columns in their relative positions from the previous state
+
         for (const prevCol of previousComplete) {
-          if (!visibleIds.has(prevCol.colId) && !processedIds.has(prevCol.colId)) {
-            // This column is hidden, preserve it with hide flag
-            // Find the best position to insert it based on surrounding columns
+          if (!visibleIds.has(prevCol.colId) && !processedIds.has(prevCol.colId!)) {
             let insertIndex = newCompleteState.length;
             const prevIndex = previousComplete.indexOf(prevCol);
-            
-            // Look for the nearest visible column that comes after this hidden column
+
             for (let i = prevIndex + 1; i < previousComplete.length; i++) {
               const nextCol = previousComplete[i];
               const nextIndex = newCompleteState.findIndex(c => c.colId === nextCol.colId);
@@ -121,8 +136,7 @@ export class ColumnStateService {
                 break;
               }
             }
-            
-            // If we didn't find one after, look for one before
+
             if (insertIndex === newCompleteState.length) {
               for (let i = prevIndex - 1; i >= 0; i--) {
                 const beforeCol = previousComplete[i];
@@ -133,92 +147,88 @@ export class ColumnStateService {
                 }
               }
             }
-            
+
             newCompleteState.splice(insertIndex, 0, { ...prevCol, hide: true });
-            processedIds.add(prevCol.colId);
+            processedIds.add(prevCol.colId!);
           }
         }
-        
-        // Update our known column IDs with the new order
-        const allColumnIds = newCompleteState.map(col => col.colId);
+
+        const allColumnIds = newCompleteState.map(col => col.colId!);
         this.allColumnIds.set(gridId, allColumnIds);
-        
-        // Store the complete state
         this.completeColumnState.set(gridId, newCompleteState);
 
-        // Save to Capacitor Preferences as a single item
+        const stateV2: GridStateV2 = {
+          version: 2,
+          sizingMode,
+          autoSizedOnce: this.autoSizedOnceFlags.get(gridId) ?? false,
+          columns: newCompleteState,
+        };
+
         const key = `grid-state-${gridId}`;
-        await StorageUtils.set(key, JSON.stringify(newCompleteState));
+        await StorageUtils.set(key, JSON.stringify(stateV2));
 
         this.pendingSaves.delete(gridId);
       } catch (error) {
         console.error(`Failed to save column state for grid ${gridId}:`, error);
       }
-    }, 300); // 300ms debounce
+    }, 300);
 
     this.pendingSaves.set(gridId, timeoutId);
   }
 
-  /**
-   * Restores column state from storage
-   * Always restores column ORDER, only restores column WIDTHS when rememberColumnWidths is enabled
-   */
-  async restoreColumnState(gridId: string, gridApi: GridApi): Promise<boolean> {
+  async restoreColumnState(gridId: string, gridApi: GridApi): Promise<RestoreResult> {
     try {
       const key = `grid-state-${gridId}`;
       const savedState = await StorageUtils.get(key);
 
       if (!savedState) {
-        return false; // No saved state
+        return { restored: false, sizingMode: 'flex', autoSizedOnce: false };
       }
 
-      const state = JSON.parse(savedState);
+      let parsed = JSON.parse(savedState);
 
-      // Store the complete state for future use
-      this.completeColumnState.set(gridId, state);
+      if (isLegacyState(parsed)) {
+        parsed = migrateToV2(parsed);
+        await StorageUtils.set(key, JSON.stringify(parsed));
+      }
 
-      // Initialize known column IDs from saved state
-      const columnIds = state.map((c: any) => c.colId);
+      const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
+
+      this.completeColumnState.set(gridId, columns);
+      this.sizingModes.set(gridId, sizingMode);
+      this.autoSizedOnceFlags.set(gridId, autoSizedOnce);
+
+      const columnIds = columns.map((c: ColumnState) => c.colId!);
       this.allColumnIds.set(gridId, columnIds);
 
-      // Check if we should remember column widths for this grid
-      const shouldRememberWidths = this.rememberColumnWidths.get(gridId) ?? false;
-
-      // Get flex column IDs for this grid
+      const shouldRememberWidths = sizingMode === 'autoSize';
       const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
 
-      // Process state based on rememberWidths setting
-      const stateToApply = state.map((col: any) => {
+      const stateToApply = columns.map((col: ColumnState) => {
         const { hide: _hide, ...restOfCol } = col;
 
         if (!shouldRememberWidths) {
-          // Strip ALL widths when not remembering - only restore order
           const { width: _width, ...withoutWidth } = restOfCol;
           return withoutWidth;
-        } else if (flexCols.has(col.colId)) {
-          // Only strip width for flex columns when remembering widths
+        } else if (flexCols.has(col.colId!)) {
           const { width: _width, ...withoutWidth } = restOfCol;
           return { ...withoutWidth, flex: 1 };
         }
         return restOfCol;
       });
 
-      // Apply the saved state (always apply order, widths depend on setting)
       gridApi.applyColumnState({
         state: stateToApply,
         applyOrder: true,
       });
 
-      return true; // State was restored
+      return { restored: true, sizingMode, autoSizedOnce };
     } catch (error) {
       console.error(`Failed to restore column state for grid ${gridId}:`, error);
-      return false;
+      return { restored: false, sizingMode: 'flex', autoSizedOnce: false };
     }
   }
 
-  /**
-   * Sets up event listeners for automatic column state saving
-   */
   setupAutoSave(gridId: string, gridApi: GridApi): () => void {
     const handleColumnChange = () => {
       this.saveColumnState(gridId, gridApi);
@@ -228,16 +238,13 @@ export class ColumnStateService {
     gridApi.addEventListener('columnResized', handleColumnChange);
     gridApi.addEventListener('columnVisible', handleColumnChange);
 
-    // Return cleanup function
     return () => {
-      // Check if grid is destroyed before removing listeners
       if (!gridApi.isDestroyed()) {
         gridApi.removeEventListener('columnMoved', handleColumnChange);
         gridApi.removeEventListener('columnResized', handleColumnChange);
         gridApi.removeEventListener('columnVisible', handleColumnChange);
       }
 
-      // Clear any pending saves
       const pending = this.pendingSaves.get(gridId);
       if (pending) {
         clearTimeout(pending);
@@ -246,33 +253,31 @@ export class ColumnStateService {
     };
   }
 
-  /**
-   * Clears saved column state for a grid
-   */
   async clearColumnState(gridId: string): Promise<void> {
     try {
       const key = `grid-state-${gridId}`;
       await StorageUtils.remove(key);
+
+      this.completeColumnState.delete(gridId);
+      this.allColumnIds.delete(gridId);
+      this.sizingModes.delete(gridId);
+      this.autoSizedOnceFlags.delete(gridId);
     } catch (error) {
       console.error(`Failed to clear column state for grid ${gridId}:`, error);
     }
   }
 
-  /**
-   * Clears all saved column states for all grids
-   */
   async clearAllColumnStates(): Promise<void> {
     try {
-      // Get all keys from storage and filter for grid state keys
       const allKeys = await StorageUtils.keys();
       const gridStateKeys = allKeys.filter(key => key.startsWith('grid-state-'));
 
-      // Clear each grid state
       await Promise.all(gridStateKeys.map(key => StorageUtils.remove(key)));
 
-      // Clear in-memory state
       this.completeColumnState.clear();
       this.allColumnIds.clear();
+      this.sizingModes.clear();
+      this.autoSizedOnceFlags.clear();
 
       console.log(`Cleared ${gridStateKeys.length} saved grid column states`);
     } catch (error) {
@@ -280,66 +285,22 @@ export class ColumnStateService {
     }
   }
 
-  /**
-   * Clears all saved column WIDTHS from storage while preserving column ORDER.
-   * Used when user disables the "Remember Column Widths" setting.
-   * This allows immediate effect without page refresh.
-   */
-  async clearAllColumnWidths(): Promise<void> {
-    try {
-      // Get all keys from storage and filter for grid state keys
-      const allKeys = await StorageUtils.keys();
-      const gridStateKeys = allKeys.filter(key => key.startsWith('grid-state-'));
-
-      // Process each grid state - strip widths but keep order
-      await Promise.all(gridStateKeys.map(async (key) => {
-        const savedState = await StorageUtils.get(key);
-        if (savedState) {
-          const state = JSON.parse(savedState);
-          // Strip width from all columns, keep everything else (order, hide, pinned, etc.)
-          const stateWithoutWidths = state.map((col: any) => {
-            const { width: _width, ...restOfCol } = col;
-            return restOfCol;
-          });
-          await StorageUtils.set(key, JSON.stringify(stateWithoutWidths));
-        }
-      }));
-
-      // Update in-memory state as well
-      for (const [gridId, state] of this.completeColumnState.entries()) {
-        const stateWithoutWidths = state.map((col: any) => {
-          const { width: _width, ...restOfCol } = col;
-          return restOfCol;
-        });
-        this.completeColumnState.set(gridId, stateWithoutWidths);
-      }
-
-      console.log(`Cleared column widths from ${gridStateKeys.length} saved grid states`);
-    } catch (error) {
-      console.error('Failed to clear column widths:', error);
-    }
-  }
-
-  /**
-   * Gets the column order for a grid
-   */
   async getColumnOrder(gridId: string): Promise<string[]> {
-    // First try to get from our in-memory complete state (most up-to-date)
     const completeState = this.completeColumnState.get(gridId);
     if (completeState && completeState.length > 0) {
       return completeState
-        .map((col: any) => col.colId)
+        .map((col: ColumnState) => col.colId!)
         .filter((id: string) => id !== 'drag-handle');
     }
-    
-    // Fall back to saved state in Capacitor Preferences
+
     try {
       const key = `grid-state-${gridId}`;
       const savedState = await StorageUtils.get(key);
       if (savedState) {
-        const state = JSON.parse(savedState);
-        return state
-          .map((col: any) => col.colId)
+        const parsed = JSON.parse(savedState);
+        const columns = isLegacyState(parsed) ? parsed : (parsed as GridStateV2).columns;
+        return columns
+          .map((col: ColumnState) => col.colId!)
           .filter((id: string) => id !== 'drag-handle');
       }
     } catch (error) {

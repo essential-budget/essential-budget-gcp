@@ -12,6 +12,7 @@ interface ThemesGridProps {
   onOpenTheme: (theme: ThemeListItem) => void;
   onToggleBookmark: (theme: ThemeListItem) => void;
   onToggleLike?: (theme: ThemeListItem) => void;
+  onSettingsReady?: (openSettings: () => void) => void;
 }
 
 const ThemesGrid: React.FC<ThemesGridProps> = ({
@@ -23,6 +24,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
   onOpenTheme,
   onToggleBookmark,
   onToggleLike,
+  onSettingsReady,
 }) => {
   // Only enable column sorting for "my" segment (client-side)
   // Community uses dropdown for server-side sorting
@@ -138,6 +140,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       onRowDoubleClick={(row) => onRowDoubleClick(row as ThemeListItem)}
       disableDragging
       gridId={`themes-grid-${segment}`}
+      onSettingsReady={onSettingsReady}
     />
   );
 };

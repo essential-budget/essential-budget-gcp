@@ -16,6 +16,7 @@ import {
   cloudDownloadOutline,
   add,
   close,
+  reorderFourSharp,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -38,6 +39,7 @@ interface BudgetsToolbarProps {
   onModalOpened?: () => void;
   onMethodSelected?: (method: BudgetCreationMethod) => void;
   onShowMethodSelector?: () => void;
+  onOpenGridSettings?: () => void;
 }
 
 const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
@@ -46,6 +48,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onModalOpened,
   onMethodSelected,
   onShowMethodSelector,
+  onOpenGridSettings,
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit, canDelete } = useBudgetPermission();
@@ -259,6 +262,17 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             aria-label="Restore from Backup"
           >
             <IonIcon slot="icon-only" icon={cloudUploadOutline} />
+          </IonButton>
+          <IonButton
+            onClick={onOpenGridSettings}
+            title="Grid Settings"
+            aria-label="Grid Settings"
+          >
+            <IonIcon
+              slot="icon-only"
+              icon={reorderFourSharp}
+              style={{ transform: 'rotate(90deg)' }}
+            />
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">

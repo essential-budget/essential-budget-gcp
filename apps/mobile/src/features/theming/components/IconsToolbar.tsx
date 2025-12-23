@@ -9,7 +9,7 @@ import {
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, eyeOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, eyeOutline, reorderFourSharp } from 'ionicons/icons';
 import type { IconRowData } from '../utils/icon-row-utils';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -30,6 +30,8 @@ interface IconsToolbarProps {
   onDeselectAll: () => void;
   onDownload: () => void;
   totalCount: number;
+  /** Open grid settings dialog */
+  onOpenGridSettings?: () => void;
 }
 
 const IconsToolbar: React.FC<IconsToolbarProps> = ({
@@ -48,12 +50,20 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   onDeselectAll,
   onDownload,
   totalCount,
+  onOpenGridSettings,
 }) => {
   // For read-only icon sets (public/revoked/not owned), show minimal toolbar
   if (readOnly) {
     return (
       <IonToolbar>
         <IonButtons slot="start">
+          <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+            <IonIcon
+              slot="icon-only"
+              icon={reorderFourSharp}
+              style={{ transform: 'rotate(90deg)' }}
+            />
+          </IonButton>
           {loading && <IonSpinner name="crescent" />}
           <IonButton
             onClick={onDownload}
@@ -78,6 +88,13 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   return (
     <IonToolbar>
       <IonButtons slot="start">
+        <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+          <IonIcon
+            slot="icon-only"
+            icon={reorderFourSharp}
+            style={{ transform: 'rotate(90deg)' }}
+          />
+        </IonButton>
         {loading && <IonSpinner name="crescent" />}
         {totalCount > 0 && (
           <IonCheckbox

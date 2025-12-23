@@ -25,6 +25,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
   const { canEdit } = useBudgetPermission();
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
   // Subscribe to accounts data
   useEffect(() => {
@@ -101,6 +102,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
             <AccountsToolbar
               ref={toolbarRef}
               selectedAccount={selectedAccount ?? undefined}
+              onOpenGridSettings={openGridSettings ?? undefined}
             />
             <EmptyListMessage
               listName="Results"
@@ -113,6 +115,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
             <AccountsToolbar
               ref={toolbarRef}
               selectedAccount={selectedAccount ?? undefined}
+              onOpenGridSettings={openGridSettings ?? undefined}
             />
             <EmptyListMessage
               listName="Accounts"
@@ -125,6 +128,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
           <AccountsToolbar
             ref={toolbarRef}
             selectedAccount={selectedAccount ?? undefined}
+            onOpenGridSettings={openGridSettings ?? undefined}
           />
           <div className="grid-container">
             <AccountsGrid
@@ -134,6 +138,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
               disableDragging={!canEdit}
               onSelect={handleSelected}
               onRowDoubleClick={handleRowDoubleClick}
+              onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
             />
           </div>
         </>

@@ -13,6 +13,7 @@ interface HistoryToolbarProps {
   onViewItem?: (item: HistoryItem) => void;
   onUndoItem?: (item: HistoryItem) => void;
   canUndo?: boolean;
+  onOpenGridSettings?: () => void;
 }
 
 export interface HistoryToolbarRef {
@@ -20,7 +21,7 @@ export interface HistoryToolbarRef {
 }
 
 const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
-  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false }, ref) => {
+  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings }, ref) => {
     const handleView = () => {
       if (selectedHistoryItem && onViewItem) {
         onViewItem(selectedHistoryItem);
@@ -33,8 +34,8 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
     return (
       <IonToolbar>
         <IonButtons slot="start">
-          {/* Select Columns */}
-          <IonButton id="history-column-select" title="Select Columns" aria-label="Select Columns">
+          {/* Grid Settings */}
+          <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
             <IonIcon
               slot="icon-only"
               icon={reorderFourSharp}
