@@ -65,6 +65,35 @@
     }
   }
 
+  .bulk-invite-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    background: var(--ion-background-color-step-50);
+    border-bottom: 1px solid var(--ion-border-color);
+
+    ion-button {
+      --padding-start: 16px;
+      --padding-end: 16px;
+      --border-radius: 6px;
+      margin: 0;
+      font-size: 0.85rem;
+      font-weight: 600;
+      height: 36px;
+    }
+  }
+
+  .bulk-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: var(--ion-background-color-step-50);
+    border-bottom: 1px solid var(--ion-border-color);
+  }
+
   .notification-list {
     padding: 0;
 

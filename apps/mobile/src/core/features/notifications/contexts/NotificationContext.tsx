@@ -94,6 +94,17 @@ interface NotificationContextType {
   ) => Promise<void>;
 
   /**
+   * Bulk respond to multiple budget invites (accept all or decline all)
+   *
+   * @param action - 'accept' or 'decline'
+   * @param invites - Array of { notificationId, inviteId }
+   */
+  bulkRespondToInvites: (
+    action: InviteAction,
+    invites: Array<{ notificationId: string; inviteId: string }>
+  ) => Promise<{ succeeded: number; failed: number }>;
+
+  /**
    * Refresh notifications from the server
    */
   refreshNotifications: () => Promise<void>;
@@ -202,8 +213,22 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     setNotifications((prev) => {
-      // Add to beginning of list, maintain max 100
-      const updated = [notification, ...prev];
+      let updated = [notification, ...prev];
+
+      // When access is revoked, also mark any pending budget_invite for the same budget as actioned
+      // This prevents stale invite notifications with Accept/Decline buttons that no longer work
+      if (notification.type === 'access_revoked' && notification.data?.budgetId) {
+        const budgetId = notification.data.budgetId as string;
+        updated = updated.map((n) =>
+          n.type === 'budget_invite' &&
+          n.data?.budgetId === budgetId &&
+          !n.actionedAt
+            ? { ...n, actionedAt: new Date().toISOString() }
+            : n
+        );
+      }
+
+      // Maintain max 100
       if (updated.length > 100) {
         updated.pop();
       }
@@ -367,6 +392,52 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   /**
+   * Bulk respond to multiple budget invites
+   */
+  const bulkRespondToInvites = useCallback(
+    async (
+      action: InviteAction,
+      invites: Array<{ notificationId: string; inviteId: string }>
+    ): Promise<{ succeeded: number; failed: number }> => {
+      try {
+        const result = await notificationApi.bulkRespondToInvites(
+          action,
+          invites.map((i) => ({ inviteId: i.inviteId, notificationId: i.notificationId }))
+        );
+
+        // Update notifications as actioned locally for succeeded ones
+        const notificationIds = invites.map((i) => i.notificationId);
+        setNotifications((prev) =>
+          prev.map((n) =>
+            notificationIds.includes(n.id)
+              ? {
+                  ...n,
+                  readAt: n.readAt ?? new Date().toISOString(),
+                  actionedAt: new Date().toISOString(),
+                }
+              : n
+          )
+        );
+
+        // Update unread count
+        const unreadCount = invites.filter((i) => {
+          const notification = notifications.find((n) => n.id === i.notificationId);
+          return notification && !notification.readAt;
+        }).length;
+        if (unreadCount > 0) {
+          setUnreadCount((prev) => Math.max(0, prev - unreadCount));
+        }
+
+        return { succeeded: result.succeeded, failed: result.failed };
+      } catch (error) {
+        console.error('[NotificationContext] Failed to bulk respond to invites:', error);
+        throw error;
+      }
+    },
+    [notifications]
+  );
+
+  /**
    * Clear badge animation
    */
   const clearBadgeAnimation = useCallback(() => {
@@ -391,6 +462,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     markAsRead,
     markAllAsRead,
     respondToInvite,
+    bulkRespondToInvites,
     refreshNotifications,
     clearBadgeAnimation,
     triggerBadgeAnimation,

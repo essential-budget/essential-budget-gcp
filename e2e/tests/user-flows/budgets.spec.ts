@@ -12,6 +12,7 @@ import {
   clickGridRow,
   waitForModalInteractive,
   waitForGridToLoad,
+  clickPinnedRightButton,
 } from '../../utils/test-helpers';
 
 test.describe('Budgets - View & Navigation', () => {
@@ -36,9 +37,8 @@ test.describe('Budgets - View & Navigation', () => {
     const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
 
-    // Find the test budget row and click the open button (arrow icon in the last column)
-    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' });
-    await testBudgetRow.locator('ion-button').click();
+    // Click the open button in the pinned right Actions column for "Test Budget"
+    await clickPinnedRightButton(budgetsGrid, 'Test Budget');
 
     // Should navigate to the accounts page (Setup tab default)
     // URL format: /tracker/budget/{id}/setup/accounts

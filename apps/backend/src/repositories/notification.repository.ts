@@ -183,6 +183,40 @@ export class NotificationRepository extends BaseRepository<Notification> {
 
     return this.toApiFormat(row);
   }
+
+  /**
+   * Check if a user has a pending (not actioned) budget invite notification for a specific budget
+   * Used to prevent duplicate invite notifications
+   */
+  async hasPendingBudgetInvite(userId: string, budgetId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(
+        SELECT 1 FROM notifications
+        WHERE user_id = ${userId}
+          AND type = 'budget_invite'
+          AND data->>'budgetId' = ${budgetId}
+          AND actioned_at IS NULL
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
+   * Mark pending budget invite notifications as actioned when a share is revoked.
+   * This prevents stale notifications from blocking future invites.
+   */
+  async markBudgetInviteAsActioned(userId: string, budgetId: string): Promise<void> {
+    const result = await this.sqlClient`
+      UPDATE notifications
+      SET actioned_at = NOW()
+      WHERE user_id = ${userId}
+        AND type = 'budget_invite'
+        AND data->>'budgetId' = ${budgetId}
+        AND actioned_at IS NULL
+      RETURNING id
+    `;
+    console.log(`[Notification] markBudgetInviteAsActioned: userId=${userId}, budgetId=${budgetId}, updated=${result.length} rows`);
+  }
 }
 
 /**

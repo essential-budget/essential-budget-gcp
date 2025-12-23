@@ -24,9 +24,12 @@ import {
   mailOpenOutline,
   checkmarkDoneOutline,
   expandOutline,
+  checkmarkCircleOutline,
+  closeCircleOutline,
 } from 'ionicons/icons';
 import { useRef } from 'react';
 import { useNotifications } from '../contexts/NotificationContext';
+import { useBulkInviteActions } from '../hooks/useBulkInviteActions';
 import { ROUTES } from '@/core/features/app/Routes';
 import NotificationItem from './NotificationItem';
 import './NotificationPanel.scss';
@@ -49,6 +52,13 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
     markAllAsRead,
     respondToInvite,
   } = useNotifications();
+
+  const {
+    pendingInvites,
+    isBulkLoading,
+    handleAcceptAll,
+    handleDeclineAll,
+  } = useBulkInviteActions();
 
   const ionRouter = useIonRouter();
   // eslint-disable-next-line no-undef
@@ -132,6 +142,36 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
           <div className="notification-empty">
             <IonIcon icon={mailOpenOutline} />
             <p>No notifications yet</p>
+          </div>
+        )}
+
+        {/* Bulk invite actions */}
+        {pendingInvites.length >= 2 && !isBulkLoading && (
+          <div className="bulk-invite-actions">
+            <IonButton
+              fill="solid"
+              size="small"
+              color="success"
+              onClick={handleAcceptAll}
+            >
+              <IonIcon slot="start" icon={checkmarkCircleOutline} />
+              Accept All ({pendingInvites.length})
+            </IonButton>
+            <IonButton
+              fill="outline"
+              size="small"
+              color="medium"
+              onClick={handleDeclineAll}
+            >
+              <IonIcon slot="start" icon={closeCircleOutline} />
+              Decline All
+            </IonButton>
+          </div>
+        )}
+
+        {isBulkLoading && (
+          <div className="bulk-loading">
+            <IonSpinner name="dots" />
           </div>
         )}
 

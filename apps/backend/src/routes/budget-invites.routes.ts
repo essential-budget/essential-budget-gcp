@@ -4,7 +4,10 @@ import { authMiddleware } from '../middleware/auth';
 import { createBudgetRepository } from '../repositories';
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { createBlockedUserRepository } from '../repositories/blocked-user.repository';
-import { RespondToInviteRequestSchema } from '@my-eb-app/shared/schemas';
+import {
+  RespondToInviteRequestSchema,
+  BulkRespondToInvitesRequestSchema,
+} from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
@@ -97,21 +100,26 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
         message: 'Invite accepted successfully',
       });
     } else {
-      // Decline the invite
-      await budgetRepo.declineInvite(inviteId, pgUser.id);
-
-      // Mark the notification as actioned if notificationId was provided
-      if (body.notificationId) {
-        await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
-      }
-
       // Block the inviter if requested
+      // IMPORTANT: When blocking, we do NOT decline the invite - it remains "pending"
+      // from the inviter's perspective. This is a privacy measure so the inviter
+      // doesn't know they were blocked.
       if (body.blockUser && invite.inviterUserId) {
         await blockedUserRepo.block(
           pgUser.id,
           invite.inviterUserId,
           'declined_invite'
         );
+        // Only mark notification as actioned - don't decline the invite
+        if (body.notificationId) {
+          await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+        }
+      } else {
+        // Normal decline (no blocking) - actually reject the invite
+        await budgetRepo.declineInvite(inviteId, pgUser.id);
+        if (body.notificationId) {
+          await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+        }
       }
 
       return c.json({
@@ -127,6 +135,74 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
     return c.json(
       {
         error: 'Failed to respond to invite',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500
+    );
+  }
+});
+
+/**
+ * POST /api/invites/bulk-respond
+ * Accept or decline multiple budget invites at once
+ */
+budgetInviteRoutes.post('/bulk-respond', async (c) => {
+  const user = c.get('user');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const body = await validateRequestBody(c, BulkRespondToInvitesRequestSchema);
+    if (!body) return;
+
+    const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
+    const budgetRepo = createBudgetRepository(options);
+    const notificationRepo = createNotificationRepository(options);
+
+    const results = {
+      succeeded: 0,
+      failed: 0,
+      errors: [] as string[],
+    };
+
+    for (const item of body.invites) {
+      try {
+        // Get the invite to verify ownership
+        const invite = await budgetRepo.getInviteById(item.inviteId, pgUser.id);
+
+        if (!invite) {
+          results.failed++;
+          results.errors.push(`Invite ${item.inviteId} not found`);
+          continue;
+        }
+
+        if (body.action === 'accept') {
+          await budgetRepo.acceptInvite(item.inviteId, pgUser.id);
+        } else {
+          await budgetRepo.declineInvite(item.inviteId, pgUser.id);
+        }
+
+        // Mark the notification as actioned if notificationId was provided
+        if (item.notificationId) {
+          await notificationRepo.markAsActioned(pgUser.id, item.notificationId);
+        }
+
+        results.succeeded++;
+      } catch {
+        results.failed++;
+        results.errors.push(`Failed to ${body.action} invite ${item.inviteId}`);
+      }
+    }
+
+    return c.json({
+      success: true,
+      action: body.action,
+      ...results,
+    });
+  } catch (error) {
+    console.error('Error bulk responding to invites:', error);
+    return c.json(
+      {
+        error: 'Failed to bulk respond to invites',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       500

@@ -17,6 +17,7 @@ export const NotificationTypeSchema = z.enum([
   'access_changed',
   'access_revoked',
   'budget_deleted',
+  'user_left', // User voluntarily left a shared budget
   'theme_published',
   'icon_set_published',
   'system',
@@ -73,6 +74,15 @@ export const BudgetDeletedDataSchema = z.object({
 });
 
 export type BudgetDeletedData = z.infer<typeof BudgetDeletedDataSchema>;
+
+export const UserLeftDataSchema = z.object({
+  budgetId: z.string().uuid(),
+  budgetName: z.string(),
+  leftByUserId: z.string().uuid(),
+  leftByUsername: z.string(),
+});
+
+export type UserLeftData = z.infer<typeof UserLeftDataSchema>;
 
 export const ThemePublishedDataSchema = z.object({
   themeId: z.string().uuid(),

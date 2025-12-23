@@ -8,6 +8,7 @@ interface GridStateV2 {
   sizingMode: GridSizingMode;
   autoSizedOnce: boolean;
   columns: ColumnState[];
+  freezeActionsColumn?: boolean; // Added in v2.1 - defaults to false
 }
 
 function isLegacyState(state: unknown): state is ColumnState[] {
@@ -27,6 +28,7 @@ export interface RestoreResult {
   restored: boolean;
   sizingMode: GridSizingMode;
   autoSizedOnce: boolean;
+  freezeActionsColumn: boolean;
 }
 
 export class ColumnStateService {
@@ -37,6 +39,7 @@ export class ColumnStateService {
   private flexColumnIds = new Map<string, Set<string>>();
   private sizingModes = new Map<string, GridSizingMode>();
   private autoSizedOnceFlags = new Map<string, boolean>();
+  private freezeActionsFlags = new Map<string, boolean>();
 
   private constructor() {}
 
@@ -67,6 +70,15 @@ export class ColumnStateService {
 
   setAutoSizedOnce(gridId: string, value: boolean): void {
     this.autoSizedOnceFlags.set(gridId, value);
+  }
+
+  getFreezeActionsColumn(gridId: string): boolean {
+    return this.freezeActionsFlags.get(gridId) ?? false;
+  }
+
+  async setFreezeActionsColumn(gridId: string, value: boolean, gridApi: GridApi): Promise<void> {
+    this.freezeActionsFlags.set(gridId, value);
+    await this.saveColumnState(gridId, gridApi);
   }
 
   async setSizingMode(gridId: string, mode: GridSizingMode, gridApi: GridApi): Promise<void> {
@@ -162,6 +174,7 @@ export class ColumnStateService {
           sizingMode,
           autoSizedOnce: this.autoSizedOnceFlags.get(gridId) ?? false,
           columns: newCompleteState,
+          freezeActionsColumn: this.freezeActionsFlags.get(gridId) ?? false,
         };
 
         const key = `grid-state-${gridId}`;
@@ -182,7 +195,7 @@ export class ColumnStateService {
       const savedState = await StorageUtils.get(key);
 
       if (!savedState) {
-        return { restored: false, sizingMode: 'flex', autoSizedOnce: false };
+        return { restored: false, sizingMode: 'flex', autoSizedOnce: false, freezeActionsColumn: false };
       }
 
       let parsed = JSON.parse(savedState);
@@ -192,11 +205,12 @@ export class ColumnStateService {
         await StorageUtils.set(key, JSON.stringify(parsed));
       }
 
-      const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
+      const { sizingMode, autoSizedOnce, columns, freezeActionsColumn } = parsed as GridStateV2;
 
       this.completeColumnState.set(gridId, columns);
       this.sizingModes.set(gridId, sizingMode);
       this.autoSizedOnceFlags.set(gridId, autoSizedOnce);
+      this.freezeActionsFlags.set(gridId, freezeActionsColumn ?? false);
 
       const columnIds = columns.map((c: ColumnState) => c.colId!);
       this.allColumnIds.set(gridId, columnIds);
@@ -222,10 +236,10 @@ export class ColumnStateService {
         applyOrder: true,
       });
 
-      return { restored: true, sizingMode, autoSizedOnce };
+      return { restored: true, sizingMode, autoSizedOnce, freezeActionsColumn: freezeActionsColumn ?? false };
     } catch (error) {
       console.error(`Failed to restore column state for grid ${gridId}:`, error);
-      return { restored: false, sizingMode: 'flex', autoSizedOnce: false };
+      return { restored: false, sizingMode: 'flex', autoSizedOnce: false, freezeActionsColumn: false };
     }
   }
 
@@ -262,6 +276,7 @@ export class ColumnStateService {
       this.allColumnIds.delete(gridId);
       this.sizingModes.delete(gridId);
       this.autoSizedOnceFlags.delete(gridId);
+      this.freezeActionsFlags.delete(gridId);
     } catch (error) {
       console.error(`Failed to clear column state for grid ${gridId}:`, error);
     }
@@ -278,6 +293,7 @@ export class ColumnStateService {
       this.allColumnIds.clear();
       this.sizingModes.clear();
       this.autoSizedOnceFlags.clear();
+      this.freezeActionsFlags.clear();
 
       console.log(`Cleared ${gridStateKeys.length} saved grid column states`);
     } catch (error) {

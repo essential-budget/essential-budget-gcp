@@ -18,8 +18,11 @@ import {
 import {
   mailOpenOutline,
   checkmarkDoneOutline,
+  checkmarkCircleOutline,
+  closeCircleOutline,
 } from 'ionicons/icons';
 import { useNotifications } from '../contexts/NotificationContext';
+import { useBulkInviteActions } from '../hooks/useBulkInviteActions';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import NotificationItem from '../components/NotificationItem';
 import './NotificationsPage.scss';
@@ -33,6 +36,13 @@ const NotificationsPage: React.FC = () => {
     markAllAsRead,
     respondToInvite,
   } = useNotifications();
+
+  const {
+    pendingInvites,
+    isBulkLoading,
+    handleAcceptAll,
+    handleDeclineAll,
+  } = useBulkInviteActions();
 
   const handleMarkAsRead = (notificationId: string) => {
     markAsRead([notificationId]);
@@ -91,6 +101,36 @@ const NotificationsPage: React.FC = () => {
             <IonIcon icon={mailOpenOutline} />
             <h3>No notifications</h3>
             <p>You're all caught up! New notifications will appear here.</p>
+          </div>
+        )}
+
+        {/* Bulk invite actions */}
+        {pendingInvites.length >= 2 && !isBulkLoading && (
+          <div className="bulk-invite-actions">
+            <IonButton
+              fill="solid"
+              size="small"
+              color="success"
+              onClick={handleAcceptAll}
+            >
+              <IonIcon slot="start" icon={checkmarkCircleOutline} />
+              Accept All ({pendingInvites.length})
+            </IonButton>
+            <IonButton
+              fill="outline"
+              size="small"
+              color="medium"
+              onClick={handleDeclineAll}
+            >
+              <IonIcon slot="start" icon={closeCircleOutline} />
+              Decline All
+            </IonButton>
+          </div>
+        )}
+
+        {isBulkLoading && (
+          <div className="bulk-loading">
+            <IonSpinner name="dots" />
           </div>
         )}
 

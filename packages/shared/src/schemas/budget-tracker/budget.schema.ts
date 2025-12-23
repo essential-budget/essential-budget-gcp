@@ -34,6 +34,9 @@ export const BudgetBaseSchema = z.object({
   isShr: z.boolean().optional(),
   // Whether this budget is public (unlimited subscribers via opt-in)
   isPub: z.boolean().optional(),
+  // Premium restricted - true when budget is shared but no owner has premium
+  // Budget becomes read-only for all users until an owner upgrades
+  premRst: z.boolean().optional(),
   // Theme ID (optional - reference to user_themes table, null = use default)
   thmId: z.string().uuid().nullable().optional(),
   // Theme name (denormalized for display without extra API call)

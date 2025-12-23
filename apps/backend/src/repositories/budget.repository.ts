@@ -38,6 +38,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           icon_set_id: string | null;
           icon_set_name: string | null;
           updated_at: Date;
+          has_premium_owner: boolean;
         }
       >
     >`
@@ -102,7 +103,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           0
         ) as share_count,
         t.name as theme_name,
-        ics.name as icon_set_name
+        ics.name as icon_set_name,
+        fn_budget_has_premium_owner(bl.id) as has_premium_owner
       FROM budget_list bl
       LEFT JOIN user_budget_sort ubs ON ubs.budget_id = bl.id AND ubs.user_id = ${userId}
       LEFT JOIN user_themes t ON t.id = bl.theme_id
@@ -124,6 +126,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shrVis: b.share_details_visible_to_all || false,
       ...(b.is_shared && { isShr: true }),
       ...(b.is_public && { isPub: true }),
+      // Premium restricted: shared budget with no premium owner
+      ...(b.share_count > 0 && !b.has_premium_owner && { premRst: true }),
       ...(b.theme_id && { thmId: b.theme_id }),
       ...(b.theme_name && { thmNm: b.theme_name }),
       ...(b.icon_set_id && { icnSetId: b.icon_set_id }),
@@ -196,6 +200,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         updated_at: Date;
         share_count?: number;
         user_permission?: string;
+        has_premium_owner?: boolean;
       }>
     >`
       SELECT
@@ -231,7 +236,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
             AND ba.shared_with_user_id = ${forUserId}::uuid
             AND ba.accepted_at IS NOT NULL
           LIMIT 1
-        ) as user_permission`
+        ) as user_permission,
+        fn_budget_has_premium_owner(b.id) as has_premium_owner`
             // row-security-ignore: Empty SQL fragment for conditional column - main query has no access check because it's a generic lookup
             : this.sqlClient``
         }
@@ -263,6 +269,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shrVis: budget.share_details_visible_to_all || false,
       ...(budget.is_shared && { isShr: true }),
       ...(budget.is_public && { isPub: true }),
+      // Premium restricted: shared budget with no premium owner
+      ...(forUserId &&
+        budget.share_count !== undefined &&
+        budget.share_count > 0 &&
+        budget.has_premium_owner === false && { premRst: true }),
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.theme_name && { thmNm: budget.theme_name }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
@@ -1756,6 +1767,61 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Get pending invites from a specific inviter
+   * Used when unblocking a user to send notifications for their pending invites
+   */
+  async getPendingInvitesFromUser(userId: string, inviterUserId: string): Promise<Array<{
+    inviteId: string;
+    budgetId: string;
+    budgetName: string;
+    inviterUserId: string;
+    inviterUsername: string;
+    inviterEmail: string;
+    permission: 'view' | 'edit' | 'owner';
+    createdAt: string;
+  }>> {
+    const rows = await this.sqlClient<Array<{
+      invite_id: string;
+      budget_id: string;
+      budget_name: string;
+      inviter_user_id: string;
+      inviter_username: string | null;
+      inviter_email: string;
+      permission: 'view' | 'edit' | 'owner';
+      created_at: Date;
+    }>>`
+      SELECT
+        ba.id as invite_id,
+        ba.budget_id,
+        b.name as budget_name,
+        ba.shared_by_user_id as inviter_user_id,
+        inviter.username as inviter_username,
+        inviter.email as inviter_email,
+        ba.permission,
+        ba.created_at
+      FROM budget_access ba
+      JOIN budgets b ON b.id = ba.budget_id
+      JOIN users inviter ON inviter.id = ba.shared_by_user_id
+      WHERE ba.shared_with_user_id = ${userId}
+        AND ba.shared_by_user_id = ${inviterUserId}
+        AND ba.accepted_at IS NULL
+        AND ba.rejected_at IS NULL
+      ORDER BY ba.created_at DESC
+    `;
+
+    return rows.map(row => ({
+      inviteId: row.invite_id,
+      budgetId: row.budget_id,
+      budgetName: row.budget_name,
+      inviterUserId: row.inviter_user_id,
+      inviterUsername: row.inviter_username || 'Unknown',
+      inviterEmail: row.inviter_email,
+      permission: row.permission,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  /**
    * Get a specific invite by ID
    * Only returns if the invite belongs to the specified user
    */
@@ -1867,6 +1933,36 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     return budgetId;
+  }
+
+  // ============================================================================
+  // PREMIUM STATUS METHODS
+  // ============================================================================
+
+  /**
+   * Check if any owner of the budget has an active premium subscription
+   * Used to determine if shared budgets should be in read-only mode
+   */
+  async hasPremiumOwner(budgetId: string): Promise<boolean> {
+    const [result] = await this.sqlClient<[{ has_premium: boolean }]>`
+      SELECT fn_budget_has_premium_owner(${budgetId}::uuid) as has_premium
+    `;
+    return result?.has_premium ?? false;
+  }
+
+  /**
+   * Get PostgreSQL user IDs of all accepted owners for a budget
+   * Used for sending notifications when users leave
+   */
+  async getOwnerIds(budgetId: string): Promise<string[]> {
+    const owners = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
+      SELECT shared_with_user_id
+      FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND permission = 'owner'
+        AND accepted_at IS NOT NULL
+    `;
+    return owners.map((o) => o.shared_with_user_id);
   }
 
   /**

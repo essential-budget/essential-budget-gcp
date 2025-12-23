@@ -384,6 +384,20 @@
     margin-top: 24px;
   }
 
+  .leave-budget-section {
+    margin-top: 24px;
+
+    ion-button {
+      margin: 0 0 8px 0;
+    }
+
+    .leave-budget-note {
+      display: block;
+      text-align: center;
+      font-size: 13px;
+    }
+  }
+
   // ============================================================================
   // RESPONSIVE ADJUSTMENTS
   // ============================================================================

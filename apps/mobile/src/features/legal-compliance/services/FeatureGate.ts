@@ -23,14 +23,6 @@ export enum FreeFeature {
   BASIC_REPORTS = 'basic_reports'
 }
 
-interface UserSubscription {
-  isPremium: boolean;
-  subscriptionStatus: 'active' | 'cancelled' | 'expired' | 'trial' | null;
-  trialEndsAt?: number;
-  subscriptionEndsAt?: number;
-  features?: string[];
-}
-
 interface FeatureLimits {
   [key: string]: number;
 }
@@ -60,12 +52,9 @@ class FeatureGateService {
     [FreeFeature.MANUAL_TRANSACTIONS]: 100
   };
 
-  // Cache user subscription status for performance
-  private subscriptionCache = new Map<string, { data: UserSubscription; timestamp: number }>();
-  private readonly CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-
   /**
    * Check if a user can access a specific feature
+   * Uses subscriptionService.isPremium() as single source of truth
    */
   async canAccess(userId: string, feature: string): Promise<boolean> {
     // Free features are always available
@@ -73,23 +62,8 @@ class FeatureGateService {
       return true;
     }
 
-    // Check user's subscription status
-    const subscription = await this.getUserSubscription(userId);
-    
-    // Check if user has active premium subscription
-    if (subscription.isPremium && subscription.subscriptionStatus === 'active') {
-      return true;
-    }
-
-    // Check if user is in trial period
-    if (subscription.subscriptionStatus === 'trial' && subscription.trialEndsAt) {
-      if (subscription.trialEndsAt > Date.now()) {
-        return true;
-      }
-    }
-
-    // Check if specific feature is enabled for the user
-    if (subscription.features && subscription.features.includes(feature)) {
+    // Use subscriptionService as single source of truth for premium status
+    if (subscriptionService.isPremium()) {
       return true;
     }
 
@@ -112,10 +86,10 @@ class FeatureGateService {
    */
   async enforceLimit(userId: string, feature: string): Promise<{ allowed: boolean; message?: string }> {
     const limit = this.getLimitForFeature(feature);
-    
+
     // Check rate limit
     const canProceed = await rateLimiter.canAttempt(userId, feature, limit);
-    
+
     if (!canProceed) {
       // Log rate limit exceeded
       await auditLogger.log({
@@ -143,14 +117,14 @@ class FeatureGateService {
   /**
    * Check if user can access a feature and enforce limits
    */
-  async checkAccessWithLimits(userId: string, feature: string): Promise<{ 
-    allowed: boolean; 
+  async checkAccessWithLimits(userId: string, feature: string): Promise<{
+    allowed: boolean;
     message?: string;
     isPremiumFeature?: boolean;
   }> {
     // First check if user can access the feature
     const canAccess = await this.canAccess(userId, feature);
-    
+
     if (!canAccess) {
       return {
         allowed: false,
@@ -161,50 +135,6 @@ class FeatureGateService {
 
     // Then enforce rate limits
     return await this.enforceLimit(userId, feature);
-  }
-
-  /**
-   * Get user's subscription status
-   */
-  private async getUserSubscription(userId: string): Promise<UserSubscription> {
-    // Check cache first
-    const cached = this.subscriptionCache.get(userId);
-    if (cached && Date.now() - cached.timestamp < this.CACHE_DURATION) {
-      return cached.data;
-    }
-
-    try {
-      const status = subscriptionService.getCurrentStatus();
-
-      if (!status) {
-        return {
-          isPremium: false,
-          subscriptionStatus: null
-        };
-      }
-
-      const subscription: UserSubscription = {
-        isPremium: status.tier === 'premium',
-        subscriptionStatus: status.status as 'active' | 'cancelled' | 'expired' | 'trial' | null,
-        trialEndsAt: undefined, // Not provided by new API
-        subscriptionEndsAt: status.currentPeriodEnd?.getTime(),
-        features: [] // Premium users get all features
-      };
-
-      // Update cache
-      this.subscriptionCache.set(userId, {
-        data: subscription,
-        timestamp: Date.now()
-      });
-
-      return subscription;
-    } catch (error) {
-      console.error('Error getting user subscription:', error);
-      return {
-        isPremium: false,
-        subscriptionStatus: null
-      };
-    }
   }
 
   /**
@@ -237,20 +167,6 @@ class FeatureGateService {
     };
 
     return displayNames[feature] || feature.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-  }
-
-  /**
-   * Clear subscription cache for a user
-   */
-  clearUserCache(userId: string): void {
-    this.subscriptionCache.delete(userId);
-  }
-
-  /**
-   * Clear all subscription cache
-   */
-  clearAllCache(): void {
-    this.subscriptionCache.clear();
   }
 
   /**

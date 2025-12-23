@@ -4,7 +4,6 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
-  SubscriptionPlatform,
   SubscriptionError,
   PurchaseInfo,
   SubscriptionManagerDelegate,
@@ -43,9 +42,7 @@ export const useSubscription = (): UseSubscriptionResult => {
 
   const hasActiveSubscription =
     subscriptionInfo?.status === SubscriptionStatus.Active;
-  const canAccessPremiumFeatures =
-    hasActiveSubscription ||
-    subscriptionInfo?.platform === SubscriptionPlatform.Web;
+  const canAccessPremiumFeatures = hasActiveSubscription;
 
   const delegate: SubscriptionManagerDelegate = useMemo(
     () => ({

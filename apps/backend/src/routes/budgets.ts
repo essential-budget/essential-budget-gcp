@@ -8,6 +8,7 @@ import {
   CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
+import { createSubscriptionService } from '../lib/services/subscription.service';
 
 // Inline schemas for budget operations
 const UpdateUserBudgetSortSchema = z.object({
@@ -147,6 +148,19 @@ budgetRoutes.put(
     try {
       const validated = c.req.valid('json');
 
+      // Premium check - enabling sharing requires premium subscription
+      if (validated.isShr === true) {
+        const subscriptionService = createSubscriptionService(options);
+        const subscription = await subscriptionService.getUserSubscription(pgUserId);
+        if (subscription.tier !== 'premium') {
+          return c.json({
+            error: 'Premium subscription required',
+            details: 'Budget sharing requires a premium subscription',
+            code: 'PREMIUM_REQUIRED',
+          }, 403);
+        }
+      }
+
       const budgetRepository = createBudgetRepository(options);
       const budget = await budgetRepository.update(
         pgUserId,
@@ -196,6 +210,19 @@ budgetRoutes.patch(
 
     try {
       const validated = c.req.valid('json');
+
+      // Premium check - enabling sharing requires premium subscription
+      if (validated.isShr === true) {
+        const subscriptionService = createSubscriptionService(options);
+        const subscription = await subscriptionService.getUserSubscription(pgUserId);
+        if (subscription.tier !== 'premium') {
+          return c.json({
+            error: 'Premium subscription required',
+            details: 'Budget sharing requires a premium subscription',
+            code: 'PREMIUM_REQUIRED',
+          }, 403);
+        }
+      }
 
       const budgetRepository = createBudgetRepository(options);
       const budget = await budgetRepository.update(

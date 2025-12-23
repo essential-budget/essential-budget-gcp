@@ -19,6 +19,7 @@ import {
   copyOutline,
   timeOutline,
   bulbOutline,
+  exitOutline,
 } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type {
@@ -46,6 +47,7 @@ interface BudgetSharingSectionProps {
   hasUsername: boolean;
   currentUserId: string | undefined;
   onOpenProfileEdit: () => void;
+  onLeaveBudget?: () => void;
 }
 
 export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
@@ -54,6 +56,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   hasUsername,
   currentUserId,
   onOpenProfileEdit,
+  onLeaveBudget,
 }) => {
   const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
@@ -521,7 +524,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       }
 
       // Update budget with new sharing setting
-      const updatedBudget = { ...budget, isShr: enabled } as Budget;
+      // When disabling, also reset shrCnt to 0 since all non-owner shares are revoked
+      const updatedBudget = {
+        ...budget,
+        isShr: enabled,
+        ...(enabled ? {} : { shrCnt: 0 }),
+      } as Budget;
       await budgetTrackerService.saveBudget(updatedBudget);
 
       // If enabling sharing, load the shares list
@@ -563,8 +571,11 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     }
 
     // When disabling, check if there are other users
+    // Guard against currentUserId being undefined - if undefined, don't count any as "other"
     const otherOwners = shares.filter(
-      (s) => s.permission === 'owner' && s.shared_with_user_id !== currentUserId
+      (s) => s.permission === 'owner' &&
+             currentUserId !== undefined &&
+             s.shared_with_user_id !== currentUserId
     );
     const nonOwnerUsers = shares.filter((s) => s.permission !== 'owner');
     const hasOtherOwners = otherOwners.length > 0;
@@ -580,7 +591,17 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           '• Remove non-owner users (editors/viewers) individually\n' +
           '• Other owners must remove themselves\n' +
           '• Or you can remove yourself from the budget',
-        buttons: [{ text: 'OK', role: 'cancel' }],
+        buttons: [{
+          text: 'OK',
+          role: 'cancel',
+          handler: () => {
+            // Force toggle to re-render with original state
+            setTimeout(() => {
+              setIsShared(true);
+              setToggleKey((k) => k + 1);
+            }, 0);
+          },
+        }],
       });
       return;
     }
@@ -599,6 +620,13 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           {
             text: 'Cancel',
             role: 'cancel',
+            handler: () => {
+              // Force toggle to re-render with original state
+              setTimeout(() => {
+                setIsShared(true);
+                setToggleKey((k) => k + 1);
+              }, 0);
+            },
           },
           {
             text: 'Disable Sharing',
@@ -723,6 +751,44 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     }
   };
 
+  const handleLeaveBudget = () => {
+    if (!budget?.id) return;
+
+    presentAlert({
+      header: 'Leave Budget',
+      message: `Are you sure you want to leave "${budget.nm}"? You will need to be re-invited to rejoin.`,
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: 'Leave',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              await budgetTrackerService.leaveBudget(budget.id);
+              presentToast({
+                message: 'You have left the budget',
+                duration: 2000,
+                color: 'success',
+              });
+              // Close the modal after leaving
+              onLeaveBudget?.();
+            } catch (err: any) {
+              console.error('Failed to leave budget:', err);
+              presentToast({
+                message: err?.message || 'Failed to leave budget',
+                duration: 3000,
+                color: 'danger',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   return (
     <div className="budget-sharing-modal">
       <div className="sharing-container">
@@ -808,6 +874,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   />
                 </div>
                 <IonToggle
+                  key={toggleKey}
                   checked={isShared}
                   onIonChange={(e) => handleToggleSharing(e.detail.checked)}
                 />
@@ -1136,6 +1203,24 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Leave Budget Section - Non-owners only */}
+        {!isOwner && (
+          <div className="leave-budget-section">
+            <IonButton
+              fill="outline"
+              color="warning"
+              expand="block"
+              onClick={handleLeaveBudget}
+            >
+              <IonIcon slot="start" icon={exitOutline} />
+              Leave Budget
+            </IonButton>
+            <IonNote color="medium" className="leave-budget-note">
+              You will need to be re-invited to rejoin this budget.
+            </IonNote>
           </div>
         )}
       </div>

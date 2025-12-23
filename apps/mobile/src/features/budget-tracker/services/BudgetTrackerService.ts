@@ -574,6 +574,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  async leaveBudget(budgetId: string): Promise<void> {
+    try {
+      await this.budgetRepository.leaveBudget(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'leaveBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      throw error;
+    }
+  }
+
   async shareBudget(
     budgetId: string,
     email: string,

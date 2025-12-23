@@ -112,6 +112,7 @@ export class BudgetApiService {
         },
 
         optimisticUpdate: () => {
+          // Include all updates (including computed fields) for local state
           const optimisticBudget = { ...currentBudget, ...updates };
           const updatedBudgets = currentBudgets.map((b) =>
             b.id === id ? optimisticBudget : b,
@@ -126,6 +127,7 @@ export class BudgetApiService {
         },
 
         apiCall: async () => {
+          // Only send API-valid fields to the server
           await this.apiClient.request('PUT', `/api/budgets/${id}`, updates);
         },
 

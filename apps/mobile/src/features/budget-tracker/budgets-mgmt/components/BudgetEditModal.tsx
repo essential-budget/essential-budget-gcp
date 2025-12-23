@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useNavigation } from '@/core/hooks/useNavigation';
+import { ROUTES } from '@/core/features/app/Routes';
 import {
   IonContent,
   IonList,
@@ -53,6 +55,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
+  const { navigate } = useNavigation();
 
   // Derive permission from the budget prop, not the global state
   // This ensures correct behavior when editing a budget that isn't currently selected
@@ -490,9 +493,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             </>
           )}
         </IonList>
+        {/* Sharing Section - Premium upgrade prompt for non-premium owners */}
 
-        {/* Sharing Section - only for existing budgets */}
-        {!isAddMode && !canAccessPremiumFeatures && (
+        {!isAddMode && isOwner && !canAccessPremiumFeatures && (
           <div className="budget-sharing-modal">
             <div className="sharing-container">
               <IonNote
@@ -503,24 +506,39 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                   padding: '16px 0',
                 }}
               >
-                To enable budget sharing, upgrade to the premium subscription.
+                To enable budget sharing,{' '}
+                <a
+                  onClick={() => {
+                    onClose();
+                    navigate(ROUTES.USER_BILLING);
+                  }}
+                  style={{
+                    color: 'var(--ion-color-primary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  upgrade to premium
+                </a>
+                .
               </IonNote>
             </div>
           </div>
         )}
-
-        {!isAddMode && canAccessPremiumFeatures && isOwner && budget && (
-          <BudgetSharingSection
-            budget={budget}
-            isOwner={isOwner}
-            hasUsername={hasUsername}
-            currentUserId={currentUserId}
-            onOpenProfileEdit={() => setIsProfileEditOpen(true)}
-          />
-        )}
-
-        {/* Delete Button */}
-        {!isAddMode && !isReadOnly && (
+        {/* Sharing Section for owners, Leave Section for non-owners on shared budgets */}
+        {!isAddMode &&
+          budget &&
+          (isOwner ? canAccessPremiumFeatures : isShared) && (
+            <BudgetSharingSection
+              budget={budget}
+              isOwner={isOwner}
+              hasUsername={hasUsername}
+              currentUserId={currentUserId}
+              onOpenProfileEdit={() => setIsProfileEditOpen(true)}
+              onLeaveBudget={handleClose}
+            />
+          )}
+        {/* Delete Button - only for owners */}
+        {!isAddMode && isOwner && (
           <div className="modal-delete-button-container">
             <IonButton
               fill="clear"

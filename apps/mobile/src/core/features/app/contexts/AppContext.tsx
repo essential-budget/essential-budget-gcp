@@ -25,7 +25,6 @@ import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
-  SubscriptionPlatform,
   SubscriptionManagerDelegate,
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
@@ -149,9 +148,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   // Computed subscription values
   const hasActiveSubscription =
     subscriptionInfo?.status === SubscriptionStatus.Active;
-  const canAccessPremiumFeatures =
-    hasActiveSubscription ||
-    subscriptionInfo?.platform === SubscriptionPlatform.Web;
+  const canAccessPremiumFeatures = hasActiveSubscription;
 
   // Subscription delegate for handling subscription events
   const subscriptionDelegate: SubscriptionManagerDelegate = {

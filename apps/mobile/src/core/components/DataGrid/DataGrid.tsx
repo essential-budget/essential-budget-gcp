@@ -304,6 +304,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
   const [columnVisibility, setColumnVisibility] = useState<ColumnVisibility[]>([]);
   const [isDraggingState, setIsDraggingState] = useState(false);
+  const [freezeActionsColumn, setFreezeActionsColumn] = useState(false);
+
+  // Detect if there's an Actions column in the grid
+  const hasActionsColumn = useMemo(() => {
+    return columns.some(col =>
+      col.key.toLowerCase().includes('action') ||
+      col.headerName?.toLowerCase() === 'actions'
+    );
+  }, [columns]);
   const isDragging = useRef(false);
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
@@ -398,6 +407,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
     const defaultMode = isMobile ? 'autoSize' : 'flex';
     setSizingMode(defaultMode);
+    setFreezeActionsColumn(false); // Reset freeze to default (off)
 
     if (defaultMode === 'autoSize') {
       handleAutoSizeColumns(gridApi);
@@ -416,6 +426,24 @@ export const DataGrid: React.FC<DataGridProps> = ({
     gridApi.setColumnsVisible([colId], visible);
     updateColumnVisibilityState(gridApi);
   }, [gridApi, updateColumnVisibilityState]);
+
+  // Handle freeze actions column toggle
+  const handleFreezeActionsColumnChange = useCallback((freeze: boolean) => {
+    if (!gridApi) return;
+    setFreezeActionsColumn(freeze);
+
+    // Find the actions column and update its pinned state
+    const actionsColId = columns.find(col =>
+      col.key.toLowerCase().includes('action') ||
+      col.headerName?.toLowerCase() === 'actions'
+    )?.key;
+
+    if (actionsColId) {
+      gridApi.setColumnsPinned([actionsColId], freeze ? 'right' : null);
+    }
+
+    columnStateService.setFreezeActionsColumn(gridId, freeze, gridApi);
+  }, [gridApi, gridId, columns]);
 
   // Handle column reorder from settings dialog
   const handleColumnReorder = useCallback((fromIndex: number, toIndex: number) => {
@@ -583,8 +611,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
         ...(col.width
           ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) } // Lock width unless maxWidth explicitly set
           : { flex: sizingMode === 'autoSize' ? col.flex : 1 }),
-        // Pin actions column on mobile
-        ...(isMobile && (key.toLowerCase().includes('action') || col.headerName?.toLowerCase() === 'actions')
+        // Pin actions column when freeze setting is enabled
+        ...(freezeActionsColumn && (key.toLowerCase().includes('action') || col.headerName?.toLowerCase() === 'actions')
           ? { pinned: 'right' as const }
           : {}),
         // Sorting configuration
@@ -693,7 +721,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, isMobile]);
+  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, freezeActionsColumn]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {
@@ -966,11 +994,12 @@ export const DataGrid: React.FC<DataGridProps> = ({
         // Register column definitions so the service knows which columns have flex
         columnStateService.registerColumnDefs(gridId, columnDefs);
 
-        const { restored, sizingMode: savedMode } =
+        const { restored, sizingMode: savedMode, freezeActionsColumn: savedFreezeActions } =
           await columnStateService.restoreColumnState(gridId, params.api);
 
         if (restored) {
           setSizingMode(savedMode);
+          setFreezeActionsColumn(savedFreezeActions);
         } else {
           // No saved state - use device-appropriate default
           const defaultMode = isMobile ? 'autoSize' : 'flex';
@@ -1172,6 +1201,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
         columns={columnVisibility}
         onColumnVisibilityChange={handleColumnVisibilityChange}
         onColumnReorder={handleColumnReorder}
+        hasActionsColumn={hasActionsColumn}
+        freezeActionsColumn={freezeActionsColumn}
+        onFreezeActionsColumnChange={handleFreezeActionsColumnChange}
       />
     </>
   );

@@ -16,9 +16,9 @@ import {
   IonSelectOption,
   IonRange,
   IonButton,
-  IonBadge,
   IonSpinner,
   IonToggle,
+  IonAlert,
 } from '@ionic/react';
 import {
   settings,
@@ -27,7 +27,6 @@ import {
   accessibility,
   gridOutline,
   banOutline,
-  trashOutline,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -72,6 +71,7 @@ export const UserSettingsPage: React.FC = () => {
   const [settingsLoaded, setSettingsLoaded] = React.useState(false);
   const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(null);
   const [showUnblockToast, setShowUnblockToast] = React.useState(false);
+  const [userToUnblock, setUserToUnblock] = React.useState<{ id: string; name: string } | null>(null);
 
   const fontSizeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -281,30 +281,24 @@ export const UserSettingsPage: React.FC = () => {
     }
   };
 
-  const handleUnblock = async (blockedUserId: string) => {
+  const confirmUnblock = (blockedUserId: string, name: string) => {
+    setUserToUnblock({ id: blockedUserId, name });
+  };
+
+  const handleUnblock = async () => {
+    if (!userToUnblock) return;
+
     try {
-      setUnblockingUserId(blockedUserId);
-      await notificationApi.unblockUser(blockedUserId);
-      setBlockedUsers((prev) => prev.filter((u) => u.blockedUserId !== blockedUserId));
+      setUnblockingUserId(userToUnblock.id);
+      await notificationApi.unblockUser(userToUnblock.id);
+      setBlockedUsers((prev) => prev.filter((u) => u.blockedUserId !== userToUnblock.id));
       setShowUnblockToast(true);
     } catch (error) {
       console.error('Failed to unblock user:', error);
       setShowErrorToast(true);
     } finally {
       setUnblockingUserId(null);
-    }
-  };
-
-  const getReasonLabel = (reason: string | null): string => {
-    switch (reason) {
-      case 'declined_invite':
-        return 'Declined invite';
-      case 'flagged_budget':
-        return 'Flagged budget';
-      case 'manual':
-        return 'Manual';
-      default:
-        return '';
+      setUserToUnblock(null);
     }
   };
 
@@ -612,35 +606,13 @@ export const UserSettingsPage: React.FC = () => {
                   <IonIcon icon={banOutline} />
                   <span>Privacy & Blocking</span>
                   {blockedUsers.length > 0 && (
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 500,
-                        backgroundColor: 'var(--ion-text-color)',
-                        color: 'var(--ion-background-color)',
-                        padding: blockedUsers.length < 10 ? '0.125rem 0.375rem' : '0.125rem 0.4rem',
-                        borderRadius: '0.75rem',
-                        minWidth: blockedUsers.length < 10 ? '1.25rem' : undefined,
-                        height: '1.25rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginLeft: '0.5rem',
-                      }}
-                    >
-                      {blockedUsers.length}
-                    </span>
+                    <span className="count-badge">{blockedUsers.length}</span>
                   )}
                 </div>
               </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
+              <p className="section-description">
                 Users you've blocked cannot send you budget invites
               </p>
               {loadingBlocked ? (
@@ -648,32 +620,17 @@ export const UserSettingsPage: React.FC = () => {
                   <IonSpinner name="crescent" />
                 </div>
               ) : blockedUsers.length === 0 ? (
-                <p
-                  style={{
-                    color: 'var(--ion-color-medium)',
-                    fontStyle: 'italic',
-                  }}
-                >
-                  You haven't blocked anyone
-                </p>
+                <p className="empty-state">You haven't blocked anyone</p>
               ) : (
-                <IonList lines="full">
+                <IonList lines="full" className="blocked-users-list">
                   {blockedUsers.map((blockedUser) => (
                     <IonItem key={blockedUser.id}>
-                      <IonLabel>
+                      <IonLabel className="blocked-user-info">
                         <h2>
                           {blockedUser.blockedUsername || blockedUser.blockedEmail}
                         </h2>
                         {blockedUser.blockedUsername && (
                           <p>{blockedUser.blockedEmail}</p>
-                        )}
-                        {blockedUser.reason && (
-                          <IonBadge
-                            color="medium"
-                            style={{ marginTop: '4px' }}
-                          >
-                            {getReasonLabel(blockedUser.reason)}
-                          </IonBadge>
                         )}
                       </IonLabel>
                       <IonButton
@@ -681,16 +638,17 @@ export const UserSettingsPage: React.FC = () => {
                         fill="outline"
                         color="danger"
                         size="small"
-                        onClick={() => handleUnblock(blockedUser.blockedUserId)}
+                        className="unblock-button"
+                        onClick={() => confirmUnblock(
+                          blockedUser.blockedUserId,
+                          blockedUser.blockedUsername || blockedUser.blockedEmail
+                        )}
                         disabled={unblockingUserId === blockedUser.blockedUserId}
                       >
                         {unblockingUserId === blockedUser.blockedUserId ? (
                           <IonSpinner name="crescent" />
                         ) : (
-                          <>
-                            <IonIcon icon={trashOutline} slot="start" />
-                            Unblock
-                          </>
+                          'Unblock'
                         )}
                       </IonButton>
                     </IonItem>
@@ -740,6 +698,25 @@ export const UserSettingsPage: React.FC = () => {
         duration={2000}
         color="success"
         position="top"
+      />
+
+      {/* Unblock Confirmation Alert */}
+      <IonAlert
+        isOpen={!!userToUnblock}
+        onDidDismiss={() => setUserToUnblock(null)}
+        header="Unblock User"
+        message={`Are you sure you want to unblock ${userToUnblock?.name}? They will be able to send you budget invites again.`}
+        buttons={[
+          {
+            text: 'Cancel',
+            role: 'cancel',
+          },
+          {
+            text: 'Unblock',
+            role: 'destructive',
+            handler: handleUnblock,
+          },
+        ]}
       />
 
       {/* Unblock Toast */}

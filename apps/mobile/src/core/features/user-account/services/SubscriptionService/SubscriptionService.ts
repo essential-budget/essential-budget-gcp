@@ -351,19 +351,15 @@ export class SubscriptionService {
 
   static async getSubscriptionStatus(): Promise<SubscriptionInfo> {
     const service = SubscriptionService.getInstance();
-
-    if (!PlatformService.isNative()) {
-      return {
-        status: SubscriptionStatus.Active,
-        platform: SubscriptionPlatform.Web,
-        lastVerified: new Date(),
-      };
-    }
+    const isNative = PlatformService.isNative();
+    const defaultPlatform = isNative
+      ? SubscriptionPlatform.GooglePlay
+      : SubscriptionPlatform.Web;
 
     if (!service.userId) {
       return {
         status: SubscriptionStatus.None,
-        platform: SubscriptionPlatform.GooglePlay,
+        platform: defaultPlatform,
         lastVerified: new Date(),
       };
     }
@@ -374,7 +370,7 @@ export class SubscriptionService {
       if (!user) {
         return {
           status: SubscriptionStatus.None,
-          platform: SubscriptionPlatform.Web,
+          platform: defaultPlatform,
           lastVerified: new Date(),
         };
       }
@@ -387,10 +383,10 @@ export class SubscriptionService {
 
         const subscriptionInfo: SubscriptionInfo = {
           status:
-            data.subscriptionStatus === 'active'
+            data.isPremium === true
               ? SubscriptionStatus.Active
               : SubscriptionStatus.None,
-          platform: SubscriptionPlatform.Web, // Platform will be set correctly by backend
+          platform: defaultPlatform,
           productId: data.subscriptionId,
           lastVerified: new Date(),
         };
@@ -408,14 +404,14 @@ export class SubscriptionService {
 
       return {
         status: SubscriptionStatus.None,
-        platform: SubscriptionPlatform.GooglePlay,
+        platform: defaultPlatform,
         lastVerified: new Date(),
       };
     } catch (error) {
       console.error('Failed to get subscription status:', error);
       return {
         status: SubscriptionStatus.None,
-        platform: SubscriptionPlatform.GooglePlay,
+        platform: defaultPlatform,
         lastVerified: new Date(),
       };
     }

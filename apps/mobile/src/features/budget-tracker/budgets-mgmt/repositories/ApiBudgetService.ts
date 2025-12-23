@@ -80,6 +80,8 @@ export class ApiBudgetService implements BudgetService {
     // Theme and Icon Set - nullable (null means "default")
     if (budget.thmId !== undefined) updates.thmId = budget.thmId;
     if (budget.icnSetId !== undefined) updates.icnSetId = budget.icnSetId;
+    // Computed field - for local optimistic updates only (not sent to API)
+    if (budget.shrCnt !== undefined) updates.shrCnt = budget.shrCnt;
 
     return updates;
   }
@@ -442,6 +444,18 @@ export class ApiBudgetService implements BudgetService {
       `/api/budgets/${budgetId}/owner-count`
     );
     return response.ownerCount;
+  }
+
+  /**
+   * Leave a shared budget (for editors/viewers only)
+   * Removes the current user's access to the budget and notifies owners
+   * @param budgetId Budget ID to leave
+   */
+  async leaveBudget(budgetId: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string }>(
+      'POST',
+      `/api/budgets/${budgetId}/leave`
+    );
   }
 
   // ============= CLEANUP =============

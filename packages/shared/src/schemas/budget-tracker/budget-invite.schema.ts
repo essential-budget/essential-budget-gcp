@@ -84,3 +84,34 @@ export const InviteErrorResponseSchema = z.object({
 });
 
 export type InviteErrorResponse = z.infer<typeof InviteErrorResponseSchema>;
+
+// ============================================================================
+// BULK RESPOND SCHEMAS
+// ============================================================================
+
+/**
+ * Schema for bulk responding to multiple invites
+ * POST /api/invites/bulk-respond
+ */
+export const BulkRespondToInvitesRequestSchema = z.object({
+  action: InviteActionSchema,
+  invites: z.array(z.object({
+    inviteId: z.string().uuid(),
+    notificationId: z.string().uuid().optional(),
+  })).min(1).max(50),
+});
+
+export type BulkRespondToInvitesRequest = z.infer<typeof BulkRespondToInvitesRequestSchema>;
+
+/**
+ * Schema for bulk respond response
+ */
+export const BulkRespondToInvitesResponseSchema = z.object({
+  success: z.literal(true),
+  action: InviteActionSchema,
+  succeeded: z.number().int().min(0),
+  failed: z.number().int().min(0),
+  errors: z.array(z.string()),
+});
+
+export type BulkRespondToInvitesResponse = z.infer<typeof BulkRespondToInvitesResponseSchema>;

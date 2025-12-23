@@ -312,6 +312,37 @@ export async function selectFromSelectionModal(
 }
 
 /**
+ * Click a button in an AG-Grid pinned right column for a specific row.
+ * AG-Grid renders pinned columns in a separate container from the main data,
+ * so we need to match rows by their row-id attribute.
+ *
+ * @param grid - The AG-Grid container locator
+ * @param rowText - Text to identify the target row (e.g., 'Test Budget')
+ * @param buttonSelector - Selector for the button within the pinned row (default: 'ion-button')
+ */
+export async function clickPinnedRightButton(
+  grid: Locator,
+  rowText: string,
+  buttonSelector = 'ion-button'
+): Promise<void> {
+  // Find the row in the center columns containing the text
+  const dataRow = grid.locator('.ag-row').filter({ hasText: rowText });
+  await expect(dataRow).toBeVisible({ timeout: 5000 });
+
+  // Get the row-id attribute
+  const rowId = await dataRow.getAttribute('row-id');
+  if (!rowId) {
+    throw new Error(`Could not find row-id for row containing "${rowText}"`);
+  }
+
+  // Find the corresponding button in the pinned right container
+  const button = grid.locator(
+    `.ag-pinned-right-cols-container .ag-row[row-id="${rowId}"] ${buttonSelector}`
+  );
+  await button.click();
+}
+
+/**
  * Perform a save action and wait for the API response.
  * More deterministic than just waiting for modal to close.
  * Tries multiple click methods for cross-browser compatibility.

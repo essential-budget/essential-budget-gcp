@@ -195,4 +195,11 @@ export interface BudgetService extends Repository<Budget> {
    * @returns Count of accepted owners
    */
   getOwnerCount(budgetId: string): Promise<number>;
+
+  /**
+   * Leave a shared budget (for editors/viewers only)
+   * Removes the current user's access to the budget and notifies owners
+   * @param budgetId Budget ID to leave
+   */
+  leaveBudget(budgetId: string): Promise<void>;
 }

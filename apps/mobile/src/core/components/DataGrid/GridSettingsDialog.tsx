@@ -10,6 +10,7 @@ import {
   IonIcon,
   IonReorderGroup,
   IonReorder,
+  IonToggle,
   ItemReorderEventDetail,
 } from '@ionic/react';
 import { swapHorizontalOutline, refreshOutline } from 'ionicons/icons';
@@ -33,6 +34,12 @@ interface GridSettingsDialogProps {
   columns: ColumnVisibility[];
   onColumnVisibilityChange: (colId: string, visible: boolean) => void;
   onColumnReorder: (fromIndex: number, toIndex: number) => void;
+  /** Whether this grid has an Actions column (show freeze toggle if true) */
+  hasActionsColumn?: boolean;
+  /** Whether the Actions column is frozen/pinned */
+  freezeActionsColumn?: boolean;
+  /** Called when freeze Actions column toggle changes */
+  onFreezeActionsColumnChange?: (freeze: boolean) => void;
 }
 
 export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
@@ -45,6 +52,9 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
   columns,
   onColumnVisibilityChange,
   onColumnReorder,
+  hasActionsColumn,
+  freezeActionsColumn,
+  onFreezeActionsColumnChange,
 }) => {
   // Track when dragging to prevent click from toggling checkbox
   const isDragging = useRef(false);
@@ -99,6 +109,17 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
           <IonIcon slot="start" icon={swapHorizontalOutline} />
           <IonLabel>Auto-Size Columns</IonLabel>
         </IonItem>
+
+        {hasActionsColumn && (
+          <IonItem lines="full">
+            <IonLabel>Freeze Actions Column</IonLabel>
+            <IonToggle
+              slot="end"
+              checked={freezeActionsColumn ?? false}
+              onIonChange={(e) => onFreezeActionsColumnChange?.(e.detail.checked)}
+            />
+          </IonItem>
+        )}
 
         <IonListHeader>
           <IonLabel>Visible Columns</IonLabel>

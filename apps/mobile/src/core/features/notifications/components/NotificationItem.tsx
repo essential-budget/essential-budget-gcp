@@ -27,6 +27,7 @@ import {
   timeOutline,
   banOutline,
   refreshOutline,
+  exitOutline,
 } from 'ionicons/icons';
 import { useState } from 'react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
@@ -47,6 +48,7 @@ export function getNotificationIcon(type: NotificationType, isRead: boolean): st
   if (type === 'access_changed') return shieldOutline;
   if (type === 'access_revoked') return personRemoveOutline;
   if (type === 'budget_deleted') return trashOutline;
+  if (type === 'user_left') return exitOutline;
   if (type === 'theme_published') return colorPaletteOutline;
   if (type === 'icon_set_published') return brushOutline;
   if (type === 'system') return megaphoneOutline;
@@ -71,6 +73,8 @@ export function getNotificationTitle(notification: Notification): string {
       return `Access Removed`;
     case 'budget_deleted':
       return `Budget Deleted`;
+    case 'user_left':
+      return `User Left Budget`;
     case 'theme_published':
       return `New Theme Available`;
     case 'icon_set_published':
@@ -121,6 +125,11 @@ export function getNotificationDescription(notification: Notification): string {
       const budget = (data.budgetName as string) || unknownBudget;
       const deleter = (data.deletedByUsername as string) || unknownUser;
       return `"${budget}" was deleted by ${deleter}`;
+    }
+    case 'user_left': {
+      const budget = (data.budgetName as string) || unknownBudget;
+      const leftBy = (data.leftByUsername as string) || unknownUser;
+      return `${leftBy} left "${budget}"`;
     }
     case 'theme_published': {
       const theme = (data.themeName as string) || 'a theme';

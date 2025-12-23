@@ -16,6 +16,7 @@ import type {
   MarkNotificationsReadResponse,
   PendingInvite,
   RespondToInviteResponse,
+  BulkRespondToInvitesResponse,
   InviteAction,
   BlockedUser,
   BlockReason,
@@ -128,6 +129,23 @@ export class NotificationApiService {
       'POST',
       `/api/invites/${inviteId}/respond`,
       { action, blockUser, notificationId }
+    );
+  }
+
+  /**
+   * Bulk respond to multiple budget invites (accept all or decline all)
+   *
+   * @param action - 'accept' or 'decline'
+   * @param invites - Array of { inviteId, notificationId? }
+   */
+  async bulkRespondToInvites(
+    action: InviteAction,
+    invites: Array<{ inviteId: string; notificationId?: string }>
+  ): Promise<BulkRespondToInvitesResponse> {
+    return this.client.request<BulkRespondToInvitesResponse>(
+      'POST',
+      '/api/invites/bulk-respond',
+      { action, invites }
     );
   }
 

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import admin from 'firebase-admin';
 import { createBudgetRepository, createUserRepository } from '../repositories';
@@ -13,6 +14,7 @@ import { requireBudgetAccess } from '../utils/access-control';
 import { requireAuth } from '../middleware/auth';
 import { validateBudgetIdParam, validateRequestBody } from '../utils/validation-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import { createSubscriptionService } from '../lib/services/subscription.service';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -37,11 +39,36 @@ const SHARE_RATE_LIMITS = {
   WINDOW_MINUTES: 60,
 };
 
+/**
+ * Check if user has premium subscription
+ * Returns 403 response if not premium, null if premium
+ */
+async function requirePremiumForSharing(c: Context, pgUserId: string): Promise<Response | null> {
+  const options = getRepositoryOptions(c);
+  const subscriptionService = createSubscriptionService(options);
+  const subscription = await subscriptionService.getUserSubscription(pgUserId);
+  const isPremium = subscription.tier === 'premium';
+
+  if (!isPremium) {
+    return c.json({
+      error: 'Premium subscription required',
+      details: 'Budget sharing requires a premium subscription',
+      code: 'PREMIUM_REQUIRED',
+    }, 403);
+  }
+
+  return null;
+}
+
 // POST /api/budgets/:id/share - Share a budget with another user
 budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) => {
   const user = c.get('user');
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
+
+  // Premium check - sharing requires premium subscription
+  const premiumError = await requirePremiumForSharing(c, pgUserId);
+  if (premiumError) return premiumError;
 
   const options = getRepositoryOptions(c);
 
@@ -74,8 +101,10 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
     // First check PostgreSQL (faster, works in dev mode), then fall back to Firebase Auth
     let sharedWithUserId: string | null = null;
     let sharedWithFirebaseUid: string | null = null;
+    let isBlockedByRecipient = false;
 
     const userRepository = createUserRepository(options);
+    const blockedUserRepo = createBlockedUserRepository(options);
 
     // Try to find user in PostgreSQL first (works in dev mode without Firebase)
     const existingPgUser = await userRepository.findByEmail(body.email);
@@ -87,17 +116,10 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       console.log(`User ${body.email} found in PostgreSQL, firebase_uid: ${sharedWithFirebaseUid}`);
 
       // Check if target user has blocked the current user
-      const blockedUserRepo = createBlockedUserRepository(options);
-      const isBlocked = await blockedUserRepo.isBlocked(pgUserId, existingPgUser.id);
-      if (isBlocked) {
-        // Silently fail - don't reveal that user is blocked
-        // Return success but don't actually share
-        console.log(`Share blocked: User ${existingPgUser.id} has blocked ${pgUserId}`);
-        return c.json({
-          success: true,
-          share: null,
-          message: 'Invitation sent'
-        }, 201);
+      // We still create the share (for privacy), but skip the notification
+      isBlockedByRecipient = await blockedUserRepo.isBlocked(pgUserId, existingPgUser.id);
+      if (isBlockedByRecipient) {
+        console.log(`[Share] User ${existingPgUser.id} has blocked ${pgUserId} - will create share but skip notification`);
       }
     } else {
       // User not in PostgreSQL - try Firebase Auth (for users who haven't logged in yet but exist in Firebase)
@@ -113,17 +135,9 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
           console.log(`User ${body.email} found in Firebase, created PostgreSQL record`);
 
           // Check if target user has blocked the current user
-          const blockedUserRepo = createBlockedUserRepository(options);
-          const isBlocked = await blockedUserRepo.isBlocked(pgUserId, sharedPgUser.id);
-          if (isBlocked) {
-            // Silently fail - don't reveal that user is blocked
-            // Return success but don't actually share
-            console.log(`Share blocked: User ${sharedPgUser.id} has blocked ${pgUserId}`);
-            return c.json({
-              success: true,
-              share: null,
-              message: 'Invitation sent'
-            }, 201);
+          isBlockedByRecipient = await blockedUserRepo.isBlocked(pgUserId, sharedPgUser.id);
+          if (isBlockedByRecipient) {
+            console.log(`[Share] User ${sharedPgUser.id} has blocked ${pgUserId} - will create share but skip notification`);
           }
         }
       } catch {
@@ -150,40 +164,54 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       willCreateNotification: !!(sharedWithUserId && share?.id),
     });
 
-    if (sharedWithUserId && share?.id) {
+    // Create notification only if:
+    // 1. User exists (sharedWithUserId)
+    // 2. Share was created (share?.id)
+    // 3. User has NOT blocked the inviter (privacy: blocked users don't see notifications)
+    if (sharedWithUserId && share?.id && !isBlockedByRecipient) {
       const notificationRepo = createNotificationRepository(options);
-      // userRepository already created above
-      const [budget, inviterUsername] = await Promise.all([
-        budgetRepository.findById(budgetId, pgUserId),
-        userRepository.getUsername(pgUserId),
-      ]);
 
-      console.log('[Share] Creating notification:', {
-        recipientPgUserId: sharedWithUserId,
-        recipientFirebaseUid: sharedWithFirebaseUid,
-        budgetName: budget?.nm,
-        inviterUsername,
-      });
+      // Check for existing pending notification to prevent duplicates
+      const hasPending = await notificationRepo.hasPendingBudgetInvite(sharedWithUserId, budgetId);
 
-      // Pass Firebase UID for SSE real-time notification delivery
-      const notification = await notificationRepo.create(
-        sharedWithUserId,
-        'budget_invite',
-        {
-          inviteId: share.id, // budget_access record ID for responding to invite
-          budgetId,
-          budgetName: budget?.nm || 'Unknown Budget',
-          inviterUserId: pgUserId,
-          inviterUsername: inviterUsername || user.email || 'Someone',
-          permission: body.permission,
-        },
-        sharedWithFirebaseUid ?? undefined
-      );
+      if (hasPending) {
+        console.log('[Share] Skipping notification - pending invite already exists for this budget');
+      } else {
+        // userRepository already created above
+        const [budget, inviterUsername] = await Promise.all([
+          budgetRepository.findById(budgetId, pgUserId),
+          userRepository.getUsername(pgUserId),
+        ]);
 
-      console.log('[Share] Notification created:', {
-        notificationId: notification.id,
-        type: notification.type,
-      });
+        console.log('[Share] Creating notification:', {
+          recipientPgUserId: sharedWithUserId,
+          recipientFirebaseUid: sharedWithFirebaseUid,
+          budgetName: budget?.nm,
+          inviterUsername,
+        });
+
+        // Pass Firebase UID for SSE real-time notification delivery
+        const notification = await notificationRepo.create(
+          sharedWithUserId,
+          'budget_invite',
+          {
+            inviteId: share.id, // budget_access record ID for responding to invite
+            budgetId,
+            budgetName: budget?.nm || 'Unknown Budget',
+            inviterUserId: pgUserId,
+            inviterUsername: inviterUsername || user.email || 'Someone',
+            permission: body.permission,
+          },
+          sharedWithFirebaseUid ?? undefined
+        );
+
+        console.log('[Share] Notification created:', {
+          notificationId: notification.id,
+          type: notification.type,
+        });
+      }
+    } else if (isBlockedByRecipient) {
+      console.log('[Share] Skipping notification - recipient has blocked inviter (privacy)');
     } else {
       console.log('[Share] Skipping notification - user not found or share failed');
     }
@@ -265,6 +293,10 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
   const pgUserId = c.get('pgUserId');
   // Note: This parameter may be Firebase UID or PostgreSQL UUID depending on frontend
   const shareUserIdentifier = c.req.param('shareUserId');
+
+  // Premium check - sharing requires premium subscription
+  const premiumError = await requirePremiumForSharing(c, pgUserId);
+  if (premiumError) return premiumError;
 
   const options = getRepositoryOptions(c);
 
@@ -366,6 +398,10 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner
   const pgUserId = c.get('pgUserId');
   const shareUserIdentifier = c.req.param('shareUserId');
 
+  // Premium check - sharing requires premium subscription
+  const premiumError = await requirePremiumForSharing(c, pgUserId);
+  if (premiumError) return premiumError;
+
   const options = getRepositoryOptions(c);
 
   try {
@@ -389,6 +425,10 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner
       if (!deleted) {
         return c.json({ error: 'Share not found' }, 404);
       }
+
+      // Clean up any pending invite notifications (prevents blocking future re-invites)
+      console.log(`[Revoke] Marking budget_invite notification as actioned for user ${sharedPgUser.id}, budget ${budgetId}`);
+      await notificationRepository.markBudgetInviteAsActioned(sharedPgUser.id, budgetId);
 
       // Send notification to the removed user (if not self-removal)
       if (sharedPgUser.id !== pgUserId && budget && currentUser) {
@@ -481,6 +521,10 @@ budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
 
+  // Premium check - public budgets require premium subscription
+  const premiumError = await requirePremiumForSharing(c, pgUserId);
+  if (premiumError) return premiumError;
+
   const options = getRepositoryOptions(c);
 
   try {
@@ -521,6 +565,10 @@ budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async
 budgetSharingRoutes.post('/:id/make-private', requireBudgetAccess('owner'), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
+
+  // Premium check - public budgets require premium subscription
+  const premiumError = await requirePremiumForSharing(c, pgUserId);
+  if (premiumError) return premiumError;
 
   const options = getRepositoryOptions(c);
 
@@ -692,6 +740,68 @@ budgetSharingRoutes.get('/:id/has-added', requireAuth, async (c) => {
     console.error('Error checking if user has added public budget:', error);
     return c.json({
       error: 'Failed to check status',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// POST /api/budgets/:id/leave - Leave a shared budget (for editors/viewers)
+// Owners should use the sharing UI to remove themselves instead
+budgetSharingRoutes.post('/:id/leave', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const userRepository = createUserRepository(options);
+    const notificationRepository = createNotificationRepository(options);
+
+    // Check if user is owner - owners cannot leave, they must remove themselves via sharing UI
+    const permission = await budgetRepository.getUserPermission(pgUserId, budgetId);
+    if (permission === 'owner') {
+      return c.json({
+        error: 'Owners cannot leave',
+        details: 'As an owner, use the sharing settings to remove yourself or transfer ownership first.'
+      }, 400);
+    }
+
+    // Get budget name and user info for notification (before leaving)
+    const [budget, leavingUser] = await Promise.all([
+      budgetRepository.findById(budgetId, pgUserId),
+      userRepository.findById(pgUserId),
+    ]);
+
+    // Revoke own access (self-removal)
+    await budgetRepository.revokeShare(budgetId, pgUserId);
+
+    // Notify all owners that the user left
+    const ownerIds = await budgetRepository.getOwnerIds(budgetId);
+    for (const ownerId of ownerIds) {
+      const ownerFirebaseUid = await userRepository.getFirebaseUid(ownerId);
+      if (ownerFirebaseUid) {
+        await notificationRepository.create(
+          ownerId,
+          'user_left',
+          {
+            budgetId,
+            budgetName: budget?.nm || 'Unknown Budget',
+            leftByUserId: pgUserId,
+            leftByUsername: leavingUser?.un || leavingUser?.eml || 'Unknown',
+          },
+          ownerFirebaseUid
+        );
+      }
+    }
+
+    return c.json({
+      success: true,
+      message: 'Successfully left the budget'
+    });
+  } catch (error) {
+    console.error('Error leaving budget:', error);
+    return c.json({
+      error: 'Failed to leave budget',
       details: error instanceof Error ? error.message : 'Unknown error'
     }, 500);
   }
