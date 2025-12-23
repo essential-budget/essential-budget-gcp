@@ -335,6 +335,7 @@ start_backend_instances() {
         export NODE_ENV=test
         export ENABLE_TRACING=true  # Enable correlation ID tracing
         export TEST_AI_MOCK="$AI_MOCK"
+        export DEV_BYPASS_SUBSCRIPTION=true  # Allow premium features in tests
 
         cd "$BACKEND_ROOT"
         # Use tee to show output in terminal AND log to file
@@ -728,6 +729,7 @@ run_integration_tests() {
     export NODE_ENV=test
     export REDIS_HOST="localhost"
     export REDIS_PORT=$REDIS_PORT
+    export DEV_BYPASS_SUBSCRIPTION=true  # Allow premium features in tests
 
     # Show which test files will run
     echo "  Test files to execute:"
