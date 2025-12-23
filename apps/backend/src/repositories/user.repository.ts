@@ -52,6 +52,20 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
+   * Find user by email address
+   * Returns user with firebase_uid for SSE routing
+   */
+  async findByEmail(email: string): Promise<{ id: string; firebase_uid: string; email: string } | null> {
+    const [user] = await this.sqlClient<Array<{ id: string; firebase_uid: string; email: string }>>`
+      SELECT id, firebase_uid, email
+      FROM users
+      WHERE LOWER(email) = LOWER(${email})
+    `;
+
+    return user || null;
+  }
+
+  /**
    * Create new user with preferences and geo-blocking enforcement
    */
   async create(

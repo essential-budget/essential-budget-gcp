@@ -317,6 +317,55 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     // Skip if permission hasn't changed
     if (share.permission === newPermission) return;
 
+    // Check if owner is demoting themselves
+    const isDemotingSelf =
+      share.permission === 'owner' &&
+      share.shared_with_user_id === currentUserId &&
+      newPermission !== 'owner';
+
+    if (isDemotingSelf) {
+      // Check if there are other owners
+      const otherOwners = shares.filter(
+        (s) => s.permission === 'owner' && s.shared_with_user_id !== currentUserId
+      );
+
+      if (otherOwners.length === 0) {
+        // No other owners - don't allow demotion
+        presentAlert({
+          header: 'Cannot Change Permission',
+          message:
+            'You are the only owner of this budget. You must promote another user to owner before you can change your own permission level.',
+          buttons: [{ text: 'OK', role: 'cancel' }],
+        });
+        return;
+      }
+
+      // There are other owners - show confirmation
+      const permissionLabel = newPermission === 'view' ? 'Viewer' : 'Editor';
+      presentAlert({
+        header: 'Change Your Permission?',
+        message:
+          `You are about to change your permission from Owner to ${permissionLabel}.\n\n` +
+          'You will no longer be able to:\n' +
+          '• Manage sharing settings\n' +
+          '• Delete this budget\n' +
+          '• Make it public or private\n\n' +
+          'Another owner would need to restore your owner access.',
+        buttons: [
+          {
+            text: 'Cancel',
+            role: 'cancel',
+          },
+          {
+            text: `Change to ${permissionLabel}`,
+            role: 'destructive',
+            handler: () => executeUpdatePermission(share, newPermission),
+          },
+        ],
+      });
+      return;
+    }
+
     // Show confirmation dialog when promoting to Owner
     if (newPermission === 'owner') {
       presentAlert({
@@ -448,13 +497,29 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     }
   };
 
-  const handleToggleSharing = async (enabled: boolean) => {
+  // Execute the actual sharing toggle after confirmation
+  const executeToggleSharing = async (enabled: boolean) => {
     if (!budget?.id) return;
 
     // Optimistically update UI
     setIsShared(enabled);
 
     try {
+      // When disabling sharing, revoke all non-owner shares first
+      if (!enabled) {
+        const nonOwnerShares = shares.filter((s) => s.permission !== 'owner');
+
+        // Revoke each non-owner share
+        for (const share of nonOwnerShares) {
+          if (share.shared_with_user_id) {
+            await budgetTrackerService.revokeShare(budget.id, share.shared_with_user_id);
+          } else {
+            // Pending invite without user_id - use email
+            await budgetTrackerService.revokeShare(budget.id, share.shared_with_email);
+          }
+        }
+      }
+
       // Update budget with new sharing setting
       const updatedBudget = { ...budget, isShr: enabled } as Budget;
       await budgetTrackerService.saveBudget(updatedBudget);
@@ -462,6 +527,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       // If enabling sharing, load the shares list
       if (enabled && isOwner) {
         loadShares();
+      } else if (!enabled) {
+        // Clear shares list after disabling (only owner remains)
+        setShares(shares.filter((s) => s.permission === 'owner'));
       }
 
       presentToast({
@@ -474,6 +542,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     } catch (err: any) {
       // Revert on error
       setIsShared(!enabled);
+      // Reload shares to get correct state
+      await loadShares(false);
       console.error('Failed to update sharing setting:', err);
       presentToast({
         message: err?.message || 'Failed to update sharing setting',
@@ -481,6 +551,67 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         color: 'danger',
       });
     }
+  };
+
+  const handleToggleSharing = async (enabled: boolean) => {
+    if (!budget?.id) return;
+
+    // When enabling, no confirmation needed
+    if (enabled) {
+      await executeToggleSharing(enabled);
+      return;
+    }
+
+    // When disabling, check if there are other users
+    const otherOwners = shares.filter(
+      (s) => s.permission === 'owner' && s.shared_with_user_id !== currentUserId
+    );
+    const nonOwnerUsers = shares.filter((s) => s.permission !== 'owner');
+    const hasOtherOwners = otherOwners.length > 0;
+    const hasOtherUsers = nonOwnerUsers.length > 0 || hasOtherOwners;
+
+    // If there are other owners, don't allow disabling sharing
+    if (hasOtherOwners) {
+      presentAlert({
+        header: 'Cannot Disable Sharing',
+        message:
+          'This budget has other owners. You cannot disable sharing while other owners have access.\n\n' +
+          'To make this budget private, you can:\n' +
+          '• Remove non-owner users (editors/viewers) individually\n' +
+          '• Other owners must remove themselves\n' +
+          '• Or you can remove yourself from the budget',
+        buttons: [{ text: 'OK', role: 'cancel' }],
+      });
+      return;
+    }
+
+    // If there are other users (editors/viewers only), show confirmation
+    if (hasOtherUsers) {
+      const userCount = nonOwnerUsers.length;
+      const userWord = userCount === 1 ? 'user' : 'users';
+
+      presentAlert({
+        header: 'Disable Sharing?',
+        message:
+          `This will immediately revoke access for ${userCount} ${userWord} currently sharing this budget.\n\n` +
+          'If you enable sharing again later, you will need to re-invite them.',
+        buttons: [
+          {
+            text: 'Cancel',
+            role: 'cancel',
+          },
+          {
+            text: 'Disable Sharing',
+            role: 'destructive',
+            handler: () => executeToggleSharing(false),
+          },
+        ],
+      });
+      return;
+    }
+
+    // No other users, proceed directly
+    await executeToggleSharing(enabled);
   };
 
   const handleMakeBudgetPublic = async () => {
@@ -669,7 +800,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             <div className="sharing-toggle-container">
               <div className={`toggle-row sharing-toggle-row ${isShared ? 'has-content-below' : ''}`}>
                 <div className="toggle-label">
-                  <span>Invite users with permissions</span>
+                  <span>Enable sharing</span>
                   <InfoPopover
                     content="Share this budget with specific people. Each user can be assigned View Only, Edit, or Owner permissions."
                     triggerId="invite-users-info"

@@ -1,7 +1,9 @@
 /**
  * UGCConsentContent - Shared content for UGC consent UI
  *
- * Used by both UGCConsentModal and UGCConsentInline to avoid duplication.
+ * Used by UGCConsentInline to display community content disclaimer.
+ * Shows on pages with user-generated content: Public Budgets, Community Themes,
+ * Community Icon Sets, and User Profiles.
  */
 
 import React, { useState, useCallback } from 'react';

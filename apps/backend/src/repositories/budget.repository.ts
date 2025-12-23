@@ -557,6 +557,27 @@ export class BudgetRepository extends BaseRepository<Budget> {
         if (!isOwner) {
           throw new Error('Only budget owners can enable or disable sharing');
         }
+
+        // When disabling sharing, check if there are other owners
+        if (updates.isShr === false) {
+          const [otherOwnerCheck] = await this.sqlClient<Array<{ has_other_owners: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM budget_access
+              WHERE budget_id = ${budgetId}::uuid
+                AND permission = 'owner'
+                AND accepted_at IS NOT NULL
+                AND shared_with_user_id != ${userId}::uuid
+            ) as has_other_owners
+          `;
+
+          if (otherOwnerCheck?.has_other_owners) {
+            throw new Error(
+              'Cannot disable sharing while other owners have access. ' +
+              'Other owners must remove themselves first, or you can remove non-owner users individually.'
+            );
+          }
+        }
+
         // row-security-ignore: Owner access verified via checkAccess() above
         await this.sqlClient`
           UPDATE budgets b
@@ -985,6 +1006,27 @@ export class BudgetRepository extends BaseRepository<Budget> {
       const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
       if (!isOwner) {
         throw new Error('Only budget owners can update share permissions');
+      }
+    }
+
+    // Check if this is an owner demoting themselves
+    if (permission !== 'owner' && requestingUserId === sharedWithUserId) {
+      // Get current permission of the user being modified
+      const [currentShare] = await this.sqlClient<Array<{ permission: string }>>`
+        SELECT permission FROM budget_access
+        WHERE budget_id = ${budgetId}::uuid
+          AND shared_with_user_id = ${sharedWithUserId}::uuid
+          AND accepted_at IS NOT NULL
+      `;
+
+      if (currentShare?.permission === 'owner') {
+        // Check if there are other owners
+        const ownerCount = await this.getOwnerCount(budgetId);
+        if (ownerCount <= 1) {
+          throw new Error(
+            'Cannot demote yourself: you are the only owner. Promote another user to owner first.'
+          );
+        }
       }
     }
 

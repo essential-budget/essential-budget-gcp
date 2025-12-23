@@ -25,7 +25,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { FlagBudgetDialog } from '@/core/features/notifications/components/FlagBudgetDialog';
-import { UGCConsentModal } from '@/core/components/UGCConsentModal/UGCConsentModal';
+import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
 import { BudgetIdParamSchema, PublicBudgetDetails } from '@my-eb-app/shared/schemas';
@@ -64,7 +64,8 @@ const PublicBudgetView: React.FC = () => {
   const [adding, setAdding] = useState(false);
   const [hasAlreadyAdded, setHasAlreadyAdded] = useState(false);
   const [showFlagDialog, setShowFlagDialog] = useState(false);
-  const [showUGCConsent, setShowUGCConsent] = useState(false);
+  // UGC consent state: null = checking, true = consented, false = not consented
+  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
   useEffect(() => {
     // Validate budget ID before making API call
@@ -100,18 +101,14 @@ const PublicBudgetView: React.FC = () => {
 
       setBudget(budgetData);
 
-      // If user is authenticated, check UGC consent and if they've already added it
-      if (user) {
-        const [hasAdded, hasConsent] = await Promise.all([
-          budgetTrackerService.hasAddedPublicBudget(validation.data.budgetId),
-          ugcConsentApi.checkConsent(),
-        ]);
-        setHasAlreadyAdded(hasAdded);
+      // Check UGC consent (required for viewing public budgets)
+      const hasConsent = await ugcConsentApi.checkConsent();
+      setHasUGCConsent(hasConsent);
 
-        // Show UGC consent modal if not yet accepted
-        if (!hasConsent) {
-          setShowUGCConsent(true);
-        }
+      // If user is authenticated, check if they've already added this budget
+      if (user) {
+        const hasAdded = await budgetTrackerService.hasAddedPublicBudget(validation.data.budgetId);
+        setHasAlreadyAdded(hasAdded);
       }
     } catch (err) {
       console.error('Error loading public budget:', err);
@@ -122,7 +119,7 @@ const PublicBudgetView: React.FC = () => {
   };
 
   const handleUGCConsentAccepted = () => {
-    setShowUGCConsent(false);
+    setHasUGCConsent(true);
   };
 
   const handleAddBudget = async () => {
@@ -230,6 +227,32 @@ const PublicBudgetView: React.FC = () => {
               Go to My Budgets
             </IonButton>
           </div>
+        </IonContent>
+      </IonPage>
+    );
+  }
+
+  // Show UGC consent inline if not yet accepted
+  if (hasUGCConsent === null) {
+    return (
+      <IonPage>
+        <AppHeader />
+        <IonContent className="public-budget-view">
+          <div className="public-budget-loading">
+            <IonSpinner />
+            <p>Loading...</p>
+          </div>
+        </IonContent>
+      </IonPage>
+    );
+  }
+
+  if (hasUGCConsent === false) {
+    return (
+      <IonPage>
+        <AppHeader />
+        <IonContent className="public-budget-view">
+          <UGCConsentInline onAccept={handleUGCConsentAccepted} />
         </IonContent>
       </IonPage>
     );
@@ -385,14 +408,6 @@ const PublicBudgetView: React.FC = () => {
               // Optionally navigate away after flagging
               history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
             }}
-          />
-        )}
-
-        {/* UGC Consent Modal - shown once per user for Google Play compliance */}
-        {showUGCConsent && (
-          <UGCConsentModal
-            isOpen={showUGCConsent}
-            onAccept={handleUGCConsentAccepted}
           />
         )}
       </IonContent>

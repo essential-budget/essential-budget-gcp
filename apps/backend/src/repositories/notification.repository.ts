@@ -131,10 +131,24 @@ export class NotificationRepository extends BaseRepository<Notification> {
 
     // Publish SSE event if Firebase UID is provided
     if (firebaseUid) {
+      console.log('[NotificationRepository] Publishing SSE event:', {
+        firebaseUid,
+        notificationId: notification.id,
+        type: notification.type,
+      });
+
       const event = createNotificationChangeEvent(firebaseUid, notification);
+      console.log('[NotificationRepository] Event created:', {
+        eventType: event.eventType,
+        operation: event.operation,
+        userId: event.userId,
+      });
+
       redisService.publish('data-changes', event).catch((error) => {
         console.error('[NotificationRepository] Failed to publish SSE event:', error);
       });
+    } else {
+      console.log('[NotificationRepository] No firebaseUid provided, skipping SSE event');
     }
 
     return notification;

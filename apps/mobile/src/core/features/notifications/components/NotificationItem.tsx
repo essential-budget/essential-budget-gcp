@@ -28,7 +28,7 @@ import {
   banOutline,
   refreshOutline,
 } from 'ionicons/icons';
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import type {
   Notification,
@@ -37,8 +37,6 @@ import type {
   AppUpdateData,
 } from '@my-eb-app/shared/schemas';
 import { applyUpdate } from '@/core/utils/VersionUtils';
-import { UGCConsentModal } from '@/core/components/UGCConsentModal/UGCConsentModal';
-import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 
 /**
  * Get icon for notification type
@@ -176,49 +174,19 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   onMarkAsRead,
 }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [showUGCConsent, setShowUGCConsent] = useState(false);
-  const [pendingAccept, setPendingAccept] = useState(false);
   const isRead = !!notification.readAt;
   const isActioned = !!notification.actionedAt;
   const isBudgetInvite = notification.type === 'budget_invite';
   const isAppUpdate = notification.type === 'app_update';
   const data = notification.data as BudgetInviteData;
 
-  // Handle UGC consent accepted - proceed with invite acceptance
-  const handleUGCConsentAccepted = useCallback(async () => {
-    setShowUGCConsent(false);
-    if (pendingAccept && data.inviteId) {
-      setIsLoading(true);
-      try {
-        await onRespond(notification.id, data.inviteId, 'accept');
-      } finally {
-        setIsLoading(false);
-        setPendingAccept(false);
-      }
-    }
-  }, [pendingAccept, data.inviteId, notification.id, onRespond]);
-
-  // Handle UGC consent dismissed - cancel pending accept
-  const handleUGCConsentDismissed = useCallback(() => {
-    setShowUGCConsent(false);
-    setPendingAccept(false);
-  }, []);
-
   const handleAccept = async () => {
     if (!data.inviteId) return;
 
-    // Check UGC consent before accepting (shared budgets are UGC)
+    // Shared budgets are NOT UGC - they're direct person-to-person sharing,
+    // not publicly accessible community content. No UGC consent needed.
     setIsLoading(true);
     try {
-      const hasConsent = await ugcConsentApi.checkConsent();
-      if (!hasConsent) {
-        // Show UGC consent modal, set pending accept flag
-        setPendingAccept(true);
-        setShowUGCConsent(true);
-        setIsLoading(false);
-        return;
-      }
-      // User has consent, proceed with accept
       await onRespond(notification.id, data.inviteId, 'accept');
     } finally {
       setIsLoading(false);
@@ -362,15 +330,6 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
           </div>
         )}
       </IonLabel>
-
-      {/* UGC Consent Modal - shown once per user for Google Play compliance */}
-      {showUGCConsent && (
-        <UGCConsentModal
-          isOpen={showUGCConsent}
-          onAccept={handleUGCConsentAccepted}
-          onDismiss={handleUGCConsentDismissed}
-        />
-      )}
     </IonItem>
   );
 };

@@ -70,39 +70,67 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       }, 429);
     }
 
-    // Check if the user we're sharing with exists in Firebase Auth
-    // If they exist, ensure they have a PostgreSQL user record
+    // Check if the user we're sharing with exists
+    // First check PostgreSQL (faster, works in dev mode), then fall back to Firebase Auth
     let sharedWithUserId: string | null = null;
     let sharedWithFirebaseUid: string | null = null;
-    try {
-      // Try to get the Firebase user by email
-      const firebaseUser = await admin.auth().getUserByEmail(body.email);
-      if (firebaseUser) {
-        // Store Firebase UID for SSE notification routing
-        sharedWithFirebaseUid = firebaseUser.uid;
 
-        // Ensure PostgreSQL user exists for this Firebase user
-        const sharedPgUser = await ensurePostgresUser(firebaseUser.uid, firebaseUser.email || body.email, options);
-        sharedWithUserId = sharedPgUser.id;
+    const userRepository = createUserRepository(options);
 
-        // Check if target user has blocked the current user
-        const blockedUserRepo = createBlockedUserRepository(options);
-        const isBlocked = await blockedUserRepo.isBlocked(pgUserId, sharedPgUser.id);
-        if (isBlocked) {
-          // Silently fail - don't reveal that user is blocked
-          // Return success but don't actually share
-          console.log(`Share blocked: User ${sharedPgUser.id} has blocked ${pgUserId}`);
-          return c.json({
-            success: true,
-            share: null,
-            message: 'Invitation sent'
-          }, 201);
-        }
+    // Try to find user in PostgreSQL first (works in dev mode without Firebase)
+    const existingPgUser = await userRepository.findByEmail(body.email);
+
+    if (existingPgUser) {
+      // User exists in our database
+      sharedWithUserId = existingPgUser.id;
+      sharedWithFirebaseUid = existingPgUser.firebase_uid;
+      console.log(`User ${body.email} found in PostgreSQL, firebase_uid: ${sharedWithFirebaseUid}`);
+
+      // Check if target user has blocked the current user
+      const blockedUserRepo = createBlockedUserRepository(options);
+      const isBlocked = await blockedUserRepo.isBlocked(pgUserId, existingPgUser.id);
+      if (isBlocked) {
+        // Silently fail - don't reveal that user is blocked
+        // Return success but don't actually share
+        console.log(`Share blocked: User ${existingPgUser.id} has blocked ${pgUserId}`);
+        return c.json({
+          success: true,
+          share: null,
+          message: 'Invitation sent'
+        }, 201);
       }
-    } catch {
-      // User doesn't exist in Firebase yet, that's okay
-      // They'll be invited and can accept later
-      console.log(`User ${body.email} not found in Firebase, will create invitation`);
+    } else {
+      // User not in PostgreSQL - try Firebase Auth (for users who haven't logged in yet but exist in Firebase)
+      try {
+        const firebaseUser = await admin.auth().getUserByEmail(body.email);
+        if (firebaseUser) {
+          // Store Firebase UID for SSE notification routing
+          sharedWithFirebaseUid = firebaseUser.uid;
+
+          // Ensure PostgreSQL user exists for this Firebase user
+          const sharedPgUser = await ensurePostgresUser(firebaseUser.uid, firebaseUser.email || body.email, options);
+          sharedWithUserId = sharedPgUser.id;
+          console.log(`User ${body.email} found in Firebase, created PostgreSQL record`);
+
+          // Check if target user has blocked the current user
+          const blockedUserRepo = createBlockedUserRepository(options);
+          const isBlocked = await blockedUserRepo.isBlocked(pgUserId, sharedPgUser.id);
+          if (isBlocked) {
+            // Silently fail - don't reveal that user is blocked
+            // Return success but don't actually share
+            console.log(`Share blocked: User ${sharedPgUser.id} has blocked ${pgUserId}`);
+            return c.json({
+              success: true,
+              share: null,
+              message: 'Invitation sent'
+            }, 201);
+          }
+        }
+      } catch {
+        // User doesn't exist in Firebase yet, that's okay
+        // They'll be invited and can accept later
+        console.log(`User ${body.email} not found in Firebase or PostgreSQL, will create invitation`);
+      }
     }
 
     // budgetRepository already created above for rate limiting
@@ -115,16 +143,30 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
     );
 
     // Create notification for the recipient if they exist
+    console.log('[Share] Notification check:', {
+      sharedWithUserId,
+      shareId: share?.id,
+      sharedWithFirebaseUid,
+      willCreateNotification: !!(sharedWithUserId && share?.id),
+    });
+
     if (sharedWithUserId && share?.id) {
       const notificationRepo = createNotificationRepository(options);
-      const userRepository = createUserRepository(options);
+      // userRepository already created above
       const [budget, inviterUsername] = await Promise.all([
         budgetRepository.findById(budgetId, pgUserId),
         userRepository.getUsername(pgUserId),
       ]);
 
+      console.log('[Share] Creating notification:', {
+        recipientPgUserId: sharedWithUserId,
+        recipientFirebaseUid: sharedWithFirebaseUid,
+        budgetName: budget?.nm,
+        inviterUsername,
+      });
+
       // Pass Firebase UID for SSE real-time notification delivery
-      await notificationRepo.create(
+      const notification = await notificationRepo.create(
         sharedWithUserId,
         'budget_invite',
         {
@@ -137,6 +179,13 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
         },
         sharedWithFirebaseUid ?? undefined
       );
+
+      console.log('[Share] Notification created:', {
+        notificationId: notification.id,
+        type: notification.type,
+      });
+    } else {
+      console.log('[Share] Skipping notification - user not found or share failed');
     }
 
     return c.json({
@@ -284,15 +333,24 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
   } catch (error) {
     console.error('Error updating share permission:', error);
 
-    // Handle specific PostgreSQL error for owner modification
-    if (error instanceof Error && (
-      error.message.includes('Cannot modify another owner') ||
-      error.message.includes('Owners can only modify their own')
-    )) {
-      return c.json({
-        error: 'Cannot modify owner permission',
-        details: 'Owner permissions cannot be changed by other owners. Owners can only modify their own access.'
-      }, 403);
+    // Handle specific error cases
+    if (error instanceof Error) {
+      // Owner trying to modify another owner
+      if (error.message.includes('Cannot modify another owner') ||
+          error.message.includes('Owners can only modify their own')) {
+        return c.json({
+          error: 'Cannot modify owner permission',
+          details: 'Owner permissions cannot be changed by other owners. Owners can only modify their own access.'
+        }, 403);
+      }
+
+      // Last owner trying to demote themselves
+      if (error.message.includes('Cannot demote yourself')) {
+        return c.json({
+          error: 'Cannot demote yourself',
+          details: error.message
+        }, 400);
+      }
     }
 
     return c.json({

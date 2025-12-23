@@ -33,6 +33,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   const shareCount = data.shrCnt || 0;
   const permission = data.perm;
   const isPublic = (data as any).isPub || false;
+  const isShared = (data as any).isShr || false;
   const { budgetTrackerService } = useApp();
 
   const [popoverState, setPopoverState] = useState<{
@@ -51,8 +52,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   // Treat undefined permission as 'owner' (newly created budgets may not have perm set yet)
   const effectivePermission = permission || 'owner';
 
-  // Private budget (owner who hasn't shared and budget is not public)
-  const isPrivate = effectivePermission === 'owner' && shareCount === 0 && !isPublic;
+  // Private budget: sharing is disabled, OR owner who hasn't shared anyone yet (and not public)
+  const isPrivate = (!isShared && !isPublic) || (effectivePermission === 'owner' && shareCount === 0 && !isPublic);
 
   // Map permission to display label
   const permissionLabels = {
