@@ -18,7 +18,7 @@ import type { TestUser } from './utils/test-auth';
 
 const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
 
-describe('SSE Realtime (/api/events)', () => {
+describe('SSE Realtime (/api/sse/stream)', () => {
 
   let testUser: TestUser;
 
@@ -37,7 +37,7 @@ describe('SSE Realtime (/api/events)', () => {
   describe('SSE Connection', () => {
     it('should require authentication for SSE', async () => {
       try {
-        const response = await fetch(`${BASE_URL}/api/events`, {
+        const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
             'Accept': 'text/event-stream',
             'X-Correlation-Id': `sse-no-auth-${Date.now()}`,
@@ -56,7 +56,7 @@ describe('SSE Realtime (/api/events)', () => {
       const timeout = setTimeout(() => controller.abort(), 5000);
 
       try {
-        const response = await fetch(`${BASE_URL}/api/events`, {
+        const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
             'Accept': 'text/event-stream',
             'Authorization': `Bearer ${testUser.token}`,
@@ -67,12 +67,8 @@ describe('SSE Realtime (/api/events)', () => {
 
         clearTimeout(timeout);
 
-        // Connection should be accepted (200 or 401 if token expired, 404 if endpoint path different)
-        expect([200, 401, 404]).toContain(response.status);
-
-        if (response.status === 404) {
-          console.log('SSE connection not established:', response.status);
-        }
+        // Connection should be accepted (200 or 401 if token expired)
+        expect([200, 401]).toContain(response.status);
 
         if (response.status === 200) {
           expect(response.headers.get('content-type')).toContain('text/event-stream');
@@ -91,7 +87,7 @@ describe('SSE Realtime (/api/events)', () => {
       const timeout = setTimeout(() => controller.abort(), 10000); // 10 second timeout
 
       try {
-        const response = await fetch(`${BASE_URL}/api/events`, {
+        const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
             'Accept': 'text/event-stream',
             'Authorization': `Bearer ${testUser.token}`,
@@ -103,8 +99,7 @@ describe('SSE Realtime (/api/events)', () => {
         clearTimeout(timeout);
 
         if (response.status !== 200) {
-          console.log('SSE connection not established:', response.status);
-          return;
+          throw new Error(`SSE connection failed with status ${response.status}`);
         }
 
         const reader = response.body?.getReader();
@@ -190,7 +185,7 @@ describe('SSE Realtime (/api/events)', () => {
       const controller = new AbortController();
 
       try {
-        const response = await fetch(`${BASE_URL}/api/events`, {
+        const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
             'Accept': 'text/event-stream',
             'Authorization': `Bearer ${testUser.token}`,
@@ -210,7 +205,7 @@ describe('SSE Realtime (/api/events)', () => {
           const reconnectController = new AbortController();
           const reconnectTimeout = setTimeout(() => reconnectController.abort(), 2000);
 
-          const reconnectResponse = await fetch(`${BASE_URL}/api/events`, {
+          const reconnectResponse = await fetch(`${BASE_URL}/api/sse/stream`, {
             headers: {
               'Accept': 'text/event-stream',
               'Authorization': `Bearer ${testUser.token}`,
@@ -241,7 +236,7 @@ describe('SSE Realtime (/api/events)', () => {
       const timeout = setTimeout(() => controller.abort(), 3000);
 
       try {
-        const response = await fetch(`${BASE_URL}/api/events`, {
+        const response = await fetch(`${BASE_URL}/api/sse/stream`, {
           headers: {
             'Accept': 'text/event-stream',
             'Authorization': `Bearer ${testUser.token}`,

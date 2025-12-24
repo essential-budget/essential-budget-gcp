@@ -727,7 +727,7 @@ run_integration_tests() {
         # Single file - use direct path
         print_test_header "$TEST_FILE"
         bun test "$TEST_PATTERN" --timeout 60000 2>&1 | tee -a "$TEST_OUTPUT_FILE"
-        TEST_EXIT_CODE=$?
+        TEST_EXIT_CODE=${PIPESTATUS[0]}  # Get bun test's exit code, not tee's
         print_test_result "$TEST_FILE" $TEST_EXIT_CODE
     else
         # Multiple files - run each with a clear header
@@ -736,7 +736,7 @@ run_integration_tests() {
                 local filename=$(basename "$test_file")
                 print_test_header "$filename"
                 bun test "$test_file" --timeout 60000 2>&1 | tee -a "$TEST_OUTPUT_FILE"
-                local file_exit=$?
+                local file_exit=${PIPESTATUS[0]}  # Get bun test's exit code, not tee's
                 print_test_result "$filename" $file_exit
                 if [ $file_exit -ne 0 ]; then
                     TEST_EXIT_CODE=1

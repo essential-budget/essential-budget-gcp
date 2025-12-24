@@ -51,7 +51,10 @@ describe('SSE Event Verification', () => {
     const sharedConnected = await sharedSSE.connect();
 
     if (!ownerConnected || !sharedConnected) {
-      console.log('SSE connection failed, some tests may be skipped');
+      throw new Error(
+        `SSE connection required for tests. Owner: ${ownerConnected}, Shared: ${sharedConnected}. ` +
+          'Ensure the backend server is running with SSE routes mounted.'
+      );
     }
 
     // Wait for connections to stabilize
@@ -86,14 +89,11 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.eventType).toBe('budget');
-        expect(event.operation).toBe('created');
-        expect(event.entityId).toBe(budgetId);
-        expect(event.data).toBeDefined();
-      } else {
-        console.log('Budget created event not received (SSE may not be connected)');
-      }
+      expect(event).toBeDefined();
+      expect(event!.eventType).toBe('budget');
+      expect(event!.operation).toBe('created');
+      expect(event!.entityId).toBe(budgetId);
+      expect(event!.data).toBeDefined();
     });
 
     it('should emit budget:updated event', async () => {
@@ -116,10 +116,9 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.eventType).toBe('budget');
-        expect(event.operation).toBe('updated');
-      }
+      expect(event).toBeDefined();
+      expect(event!.eventType).toBe('budget');
+      expect(event!.operation).toBe('updated');
     });
   });
 
@@ -147,11 +146,10 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.eventType).toBe('account');
-        expect(event.operation).toBe('created');
-        expect(event.budgetId).toBe(budgetId);
-      }
+      expect(event).toBeDefined();
+      expect(event!.eventType).toBe('account');
+      expect(event!.operation).toBe('created');
+      expect(event!.budgetId).toBe(budgetId);
     });
 
     it('should emit account:updated event', async () => {
@@ -174,9 +172,8 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.operation).toBe('updated');
-      }
+      expect(event).toBeDefined();
+      expect(event!.operation).toBe('updated');
     });
   });
 
@@ -204,10 +201,9 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.eventType).toBe('category');
-        expect(event.operation).toBe('created');
-      }
+      expect(event).toBeDefined();
+      expect(event!.eventType).toBe('category');
+      expect(event!.operation).toBe('created');
     });
 
     it('should emit category:updated event', async () => {
@@ -230,9 +226,8 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.operation).toBe('updated');
-      }
+      expect(event).toBeDefined();
+      expect(event!.operation).toBe('updated');
     });
   });
 
@@ -292,27 +287,24 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.eventType).toBe('item');
-        expect(event.operation).toBe('created');
+      expect(event).toBeDefined();
+      expect(event!.eventType).toBe('item');
+      expect(event!.operation).toBe('created');
 
-        // Verify complete objects are included (critical for frontend)
-        const itemData = event.data as Record<string, unknown>;
+      // Verify complete objects are included (critical for frontend)
+      const itemData = event!.data as Record<string, unknown>;
 
-        // Category should be a complete object, not just an ID
-        if (itemData.category) {
-          expect(typeof itemData.category).toBe('object');
-          expect((itemData.category as Record<string, unknown>).id).toBe(categoryId);
-          expect((itemData.category as Record<string, unknown>).nm).toBeDefined();
-        }
+      // Category should be a complete object, not just an ID
+      expect(itemData.category).toBeDefined();
+      expect(typeof itemData.category).toBe('object');
+      expect((itemData.category as Record<string, unknown>).id).toBe(categoryId);
+      expect((itemData.category as Record<string, unknown>).nm).toBeDefined();
 
-        // Account should be a complete object, not just an ID
-        if (itemData.account) {
-          expect(typeof itemData.account).toBe('object');
-          expect((itemData.account as Record<string, unknown>).id).toBe(accountId);
-          expect((itemData.account as Record<string, unknown>).nm).toBeDefined();
-        }
-      }
+      // Account should be a complete object, not just an ID
+      expect(itemData.account).toBeDefined();
+      expect(typeof itemData.account).toBe('object');
+      expect((itemData.account as Record<string, unknown>).id).toBe(accountId);
+      expect((itemData.account as Record<string, unknown>).nm).toBeDefined();
     });
 
     it('should emit item:updated event with complete objects', async () => {
@@ -335,15 +327,13 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.operation).toBe('updated');
+      expect(event).toBeDefined();
+      expect(event!.operation).toBe('updated');
 
-        // Verify complete objects are still included after update
-        const itemData = event.data as Record<string, unknown>;
-        if (itemData.category) {
-          expect(typeof itemData.category).toBe('object');
-        }
-      }
+      // Verify complete objects are still included after update
+      const itemData = event!.data as Record<string, unknown>;
+      expect(itemData.category).toBeDefined();
+      expect(typeof itemData.category).toBe('object');
     });
 
     it('should emit item:deleted event', async () => {
@@ -365,9 +355,8 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.operation).toBe('deleted');
-      }
+      expect(event).toBeDefined();
+      expect(event!.operation).toBe('deleted');
     });
   });
 
@@ -431,16 +420,11 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (ownerEvent) {
-        expect(ownerEvent.entityId).toBe(sharedAccountId);
-      }
+      expect(ownerEvent).toBeDefined();
+      expect(ownerEvent!.entityId).toBe(sharedAccountId);
 
-      if (sharedEvent) {
-        expect(sharedEvent.entityId).toBe(sharedAccountId);
-        console.log('Shared user received account event');
-      } else {
-        console.log('Shared user did not receive event (SSE routing may need verification)');
-      }
+      expect(sharedEvent).toBeDefined();
+      expect(sharedEvent!.entityId).toBe(sharedAccountId);
     });
 
     it('should route item events to all budget members', async () => {
@@ -487,11 +471,11 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (ownerEvent && sharedEvent) {
-        expect(ownerEvent.entityId).toBe(itemId);
-        expect(sharedEvent.entityId).toBe(itemId);
-        console.log('Both users received item event');
-      }
+      expect(ownerEvent).toBeDefined();
+      expect(ownerEvent!.entityId).toBe(itemId);
+
+      expect(sharedEvent).toBeDefined();
+      expect(sharedEvent!.entityId).toBe(itemId);
     });
 
     it('should route events when shared user makes changes', async () => {
@@ -517,10 +501,8 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (ownerEvent) {
-        expect(ownerEvent.entityId).toBe(sharedAccountId);
-        console.log('Owner received update from shared user');
-      }
+      expect(ownerEvent).toBeDefined();
+      expect(ownerEvent!.entityId).toBe(sharedAccountId);
     });
   });
 
@@ -534,9 +516,8 @@ describe('SSE Event Verification', () => {
       const connected = await inviteeSSE.connect();
 
       if (!connected) {
-        console.log('Invitee SSE not connected, skipping');
         await cleanupTestUsers([invitee]);
-        return;
+        throw new Error('Invitee SSE connection required for notification test');
       }
 
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -563,11 +544,9 @@ describe('SSE Event Verification', () => {
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.eventType).toBe('notification');
-        expect(event.operation).toBe('created');
-        console.log('Invitee received notification event');
-      }
+      expect(event).toBeDefined();
+      expect(event!.eventType).toBe('notification');
+      expect(event!.operation).toBe('created');
 
       inviteeSSE.disconnect();
       await cleanupTestUsers([invitee]);
@@ -588,16 +567,15 @@ describe('SSE Event Verification', () => {
       });
 
       const event = await ownerSSE.waitForEvent('budget', 'updated', {
-        budgetId,
+        entityId: budgetId,
         timeout: 3000,
       });
 
-      if (event) {
-        expect(event.timestamp).toBeDefined();
-        // Timestamp should be ISO 8601 format
-        const date = new Date(event.timestamp);
-        expect(date.getTime()).toBeGreaterThan(0);
-      }
+      expect(event).toBeDefined();
+      expect(event!.timestamp).toBeDefined();
+      // Timestamp should be ISO 8601 format
+      const date = new Date(event!.timestamp);
+      expect(date.getTime()).toBeGreaterThan(0);
     });
 
     it('should include correlationId when provided', async () => {
@@ -616,13 +594,12 @@ describe('SSE Event Verification', () => {
       });
 
       const event = await ownerSSE.waitForEvent('budget', 'updated', {
-        budgetId,
+        entityId: budgetId,
         timeout: 3000,
       });
 
-      if (event && event.correlationId) {
-        expect(event.correlationId).toBe(correlationId);
-      }
+      expect(event).toBeDefined();
+      expect(event!.correlationId).toBe(correlationId);
     });
   });
 });

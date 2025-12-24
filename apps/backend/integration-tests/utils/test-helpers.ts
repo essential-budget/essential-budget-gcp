@@ -694,7 +694,7 @@ export class SSEEventListener {
    */
   async connect(): Promise<boolean> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/events`, {
+      const response = await fetch(`${this.baseUrl}/api/sse/stream`, {
         headers: {
           Accept: 'text/event-stream',
           Authorization: `Bearer ${this.user.token}`,
