@@ -485,6 +485,79 @@ export const db = {
       sqlClient = null;
     }
   },
+
+  /**
+   * Create a notification directly in the database
+   * Used for testing notification cleanup scenarios
+   */
+  async createNotification(
+    firebaseUid: string,
+    type: string,
+    data: Record<string, unknown>
+  ): Promise<string> {
+    const sql = getTestDatabaseConnection();
+    // Use sql.json() for proper JSON handling instead of JSON.stringify()
+    const results = await sql<{ id: string }[]>`
+      INSERT INTO notifications (user_id, type, data)
+      SELECT id, ${type}, ${sql.json(data as never)}
+      FROM users
+      WHERE firebase_uid = ${firebaseUid}
+      RETURNING id
+    `;
+    if (results.length === 0) {
+      throw new Error(`Cannot create notification: user with firebase_uid ${firebaseUid} not found in database`);
+    }
+    return results[0].id;
+  },
+
+  /**
+   * Get a notification by ID
+   */
+  async getNotification(notificationId: string): Promise<{
+    id: string;
+    type: string;
+    data: Record<string, unknown>;
+    actioned_at: Date | null;
+    read_at: Date | null;
+  } | null> {
+    const sql = getTestDatabaseConnection();
+    const [result] = await sql<[{
+      id: string;
+      type: string;
+      data: Record<string, unknown>;
+      actioned_at: Date | null;
+      read_at: Date | null;
+    } | undefined]>`
+      SELECT id, type, data, actioned_at, read_at
+      FROM notifications
+      WHERE id = ${notificationId}::uuid
+    `;
+    return result || null;
+  },
+
+  /**
+   * Delete a budget_access record directly
+   * Used for testing stale notification scenarios
+   */
+  async deleteBudgetAccess(budgetAccessId: string): Promise<boolean> {
+    const sql = getTestDatabaseConnection();
+    const result = await sql`
+      DELETE FROM budget_access
+      WHERE id = ${budgetAccessId}::uuid
+    `;
+    return result.count > 0;
+  },
+
+  /**
+   * Get PostgreSQL user ID from Firebase UID
+   */
+  async getPostgresUserId(firebaseUid: string): Promise<string | null> {
+    const sql = getTestDatabaseConnection();
+    const [result] = await sql<[{ id: string } | undefined]>`
+      SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
+    `;
+    return result?.id || null;
+  },
 };
 
 /**

@@ -281,6 +281,164 @@ describe('Notification Management (/api/notifications)', () => {
     });
   });
 
+  describe('Stale Budget Invite Notification Cleanup', () => {
+    it('should automatically clean up stale budget_invite notifications when fetching', async () => {
+      // 1. Create a budget and share with user2 to get a valid invite
+      const budgetRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: user1,
+        body: { nm: 'Stale Notification Test Budget', cur: 'USD' },
+        testName: 'create-stale-test-budget',
+      });
+      const staleTestBudgetId = budgetRes.data.id;
+
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${staleTestBudgetId}/share`,
+        user: user1,
+        body: {
+          email: user2.email,
+          permission: 'view',
+        },
+        testName: 'share-for-stale-test',
+      });
+
+      // Get the invite ID from notifications
+      const notifRes = await apiRequest<{
+        notifications: Array<{ id: string; type: string; data: { inviteId: string; budgetId: string } }>;
+      }>({
+        method: 'GET',
+        path: '/api/notifications',
+        user: user2,
+        testName: 'get-notifications-for-stale-test',
+      });
+
+      const inviteNotification = notifRes.data.notifications.find(
+        n => n.type === 'budget_invite' && n.data.budgetId === staleTestBudgetId
+      );
+      expect(inviteNotification).toBeDefined();
+      const staleTestInviteId = inviteNotification!.data.inviteId;
+
+      // 2. Delete the budget_access record directly (simulates revoke without cleanup)
+      await db.deleteBudgetAccess(staleTestInviteId);
+
+      // 3. Fetch notifications again - stale notification should be auto-cleaned
+      const afterCleanupRes = await apiRequest<{
+        notifications: Array<{ id: string; type: string; actionedAt: string | null; data: { budgetId: string } }>;
+      }>({
+        method: 'GET',
+        path: '/api/notifications',
+        user: user2,
+        testName: 'get-notifications-after-cleanup',
+      });
+
+      // The stale notification should now be actioned
+      const cleanedNotification = afterCleanupRes.data.notifications.find(
+        n => n.id === inviteNotification!.id
+      );
+      expect(cleanedNotification).toBeDefined();
+      expect(cleanedNotification!.actionedAt).not.toBeNull();
+    });
+
+    it('should mark stale notification as actioned when bulk-responding even if invite not found', async () => {
+      // 1. Create a stale notification directly in the database
+      // Use a fake inviteId that doesn't exist (must be valid UUID format: version 4, variant 1)
+      const fakeInviteId = '00000000-0000-4000-a000-000000000001';
+      const fakeBudgetId = '00000000-0000-4000-a000-000000000002';
+
+      const staleNotificationId = await db.createNotification(
+        user2.uid,
+        'budget_invite',
+        {
+          inviteId: fakeInviteId,
+          budgetId: fakeBudgetId,
+          budgetName: 'Fake Budget',
+          inviterUserId: '00000000-0000-4000-a000-000000000003',
+          inviterUsername: 'fakeuser',
+          permission: 'view',
+        }
+      );
+
+      // 2. Try to accept the invite via bulk-respond
+      const bulkRes = await apiRequest<{
+        success: boolean;
+        succeeded: number;
+        failed: number;
+        errors: string[];
+        error?: string;
+      }>({
+        method: 'POST',
+        path: '/api/invites/bulk-respond',
+        user: user2,
+        body: {
+          action: 'accept',
+          invites: [
+            { inviteId: fakeInviteId, notificationId: staleNotificationId },
+          ],
+        },
+        testName: 'bulk-accept-stale-invite',
+      });
+
+      // The invite should fail (not found), but succeed overall
+      if (bulkRes.status !== 200) {
+        console.error('Bulk respond failed:', bulkRes.status, bulkRes.data);
+      }
+      expect(bulkRes.status).toBe(200);
+      expect(bulkRes.data.failed).toBe(1);
+      expect(bulkRes.data.errors.length).toBe(1);
+      expect(bulkRes.data.errors[0]).toContain('not found');
+
+      // 3. Verify the notification was still marked as actioned
+      const notification = await db.getNotification(staleNotificationId);
+      expect(notification).not.toBeNull();
+      expect(notification!.actioned_at).not.toBeNull();
+    });
+
+    it('should mark stale notification as actioned when single-responding even if invite not found', async () => {
+      // 1. Create a stale notification directly in the database
+      // Use valid UUID format: version 4, variant 1
+      const fakeInviteId = '00000000-0000-4000-a000-000000000004';
+      const fakeBudgetId = '00000000-0000-4000-a000-000000000005';
+
+      const staleNotificationId = await db.createNotification(
+        user2.uid,
+        'budget_invite',
+        {
+          inviteId: fakeInviteId,
+          budgetId: fakeBudgetId,
+          budgetName: 'Another Fake Budget',
+          inviterUserId: '00000000-0000-4000-a000-000000000006',
+          inviterUsername: 'anotherfakeuser',
+          permission: 'edit',
+        }
+      );
+
+      // 2. Try to accept the single invite
+      const singleRes = await apiRequest<{
+        error?: string;
+      }>({
+        method: 'POST',
+        path: `/api/invites/${fakeInviteId}/respond`,
+        user: user2,
+        body: {
+          action: 'accept',
+          notificationId: staleNotificationId,
+        },
+        testName: 'single-accept-stale-invite',
+      });
+
+      // The invite should return 404 (not found)
+      expect(singleRes.status).toBe(404);
+      expect(singleRes.data.error).toContain('not found');
+
+      // 3. Verify the notification was still marked as actioned
+      const notification = await db.getNotification(staleNotificationId);
+      expect(notification).not.toBeNull();
+      expect(notification!.actioned_at).not.toBeNull();
+    });
+  });
+
   describe('Notification Isolation', () => {
     it('should not show other users notifications', async () => {
       // Get user1's notifications

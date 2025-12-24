@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { authMiddleware } from '../middleware/auth';
 import { createBudgetRepository } from '../repositories';
@@ -79,6 +80,11 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
     const invite = await budgetRepo.getInviteById(inviteId, pgUser.id);
 
     if (!invite) {
+      // Invite not found (already responded or budget_access record deleted)
+      // Still mark the notification as actioned to clear stale notifications
+      if (body.notificationId) {
+        await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+      }
       return c.json(
         { error: 'Invite not found or already responded to' },
         404
@@ -161,6 +167,10 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
       });
     }
   } catch (error) {
+    // Re-throw HTTPException so Hono's error handler can return the proper response
+    if (error instanceof HTTPException) {
+      throw error;
+    }
     console.error('Error responding to invite:', error);
     return c.json(
       {
@@ -201,6 +211,11 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
         const invite = await budgetRepo.getInviteById(item.inviteId, pgUser.id);
 
         if (!invite) {
+          // Invite not found (already responded or budget_access record deleted)
+          // Still mark the notification as actioned to clear stale notifications
+          if (item.notificationId) {
+            await notificationRepo.markAsActioned(pgUser.id, item.notificationId);
+          }
           results.failed++;
           results.errors.push(`Invite ${item.inviteId} not found`);
           continue;
@@ -244,6 +259,10 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
       ...results,
     });
   } catch (error) {
+    // Re-throw HTTPException so Hono's error handler can return the proper response
+    if (error instanceof HTTPException) {
+      throw error;
+    }
     console.error('Error bulk responding to invites:', error);
     return c.json(
       {

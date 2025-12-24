@@ -217,6 +217,52 @@ export class NotificationRepository extends BaseRepository<Notification> {
     `;
     console.log(`[Notification] markBudgetInviteAsActioned: userId=${userId}, budgetId=${budgetId}, updated=${result.length} rows`);
   }
+
+  /**
+   * Clean up stale budget_invite notifications where the invite no longer exists.
+   * This handles legacy data and edge cases where cleanup didn't happen.
+   *
+   * A budget_invite notification is stale if:
+   * - actioned_at IS NULL (not yet responded)
+   * - The corresponding budget_access record (by inviteId) either:
+   *   - Doesn't exist (was deleted when access was revoked)
+   *   - Has accepted_at or rejected_at set (already responded)
+   */
+  async cleanupStaleBudgetInvites(userId: string): Promise<number> {
+    // Use a CTE to safely extract and validate inviteIds before casting
+    const result = await this.sqlClient`
+      WITH pending_invites AS (
+        SELECT n.id, n.data->>'inviteId' as invite_id
+        FROM notifications n
+        WHERE n.user_id = ${userId}
+          AND n.type = 'budget_invite'
+          AND n.actioned_at IS NULL
+          AND n.data->>'inviteId' IS NOT NULL
+      ),
+      stale_invites AS (
+        SELECT pi.id
+        FROM pending_invites pi
+        WHERE NOT EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.id::text = pi.invite_id
+            AND ba.shared_with_user_id = ${userId}
+            AND ba.accepted_at IS NULL
+            AND ba.rejected_at IS NULL
+        )
+      )
+      UPDATE notifications n
+      SET actioned_at = NOW(), read_at = COALESCE(read_at, NOW())
+      FROM stale_invites si
+      WHERE n.id = si.id
+      RETURNING n.id
+    `;
+
+    if (result.length > 0) {
+      console.log(`[Notification] cleanupStaleBudgetInvites: userId=${userId}, cleaned=${result.length} stale notifications`);
+    }
+
+    return result.length;
+  }
 }
 
 /**

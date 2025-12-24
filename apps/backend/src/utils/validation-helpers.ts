@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import type { ZodError, ZodSchema } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import { BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
@@ -39,18 +40,21 @@ export function jsonValidator<T extends ZodSchema>(schema: T) {
 /**
  * Validate budget ID from URL parameter
  * @param c Hono context
- * @returns Validated budget ID or null if invalid (response already sent)
+ * @returns Validated budget ID
+ * @throws HTTPException with 400 status if validation fails
  */
 export function validateBudgetIdParam(c: Context): string | null {
   const budgetId = c.req.param('id');
   const validation = BudgetIdParamSchema.safeParse({ budgetId });
 
   if (!validation.success) {
-    c.json({
-      error: 'Invalid budget ID',
-      details: formatZodErrors(validation.error)
-    }, 400);
-    return null;
+    throw new HTTPException(400, {
+      message: 'Invalid budget ID',
+      res: c.json({
+        error: 'Invalid budget ID',
+        details: formatZodErrors(validation.error)
+      }, 400)
+    });
   }
 
   return validation.data.budgetId;
@@ -60,7 +64,19 @@ export function validateBudgetIdParam(c: Context): string | null {
  * Generic validation helper for request body
  * @param c Hono context
  * @param schema Zod schema to validate against
- * @returns Validated data or null if invalid (response already sent)
+ * @returns Validated data
+ * @throws HTTPException with 400 status if validation fails
+ *
+ * Usage:
+ * ```typescript
+ * const body = await validateRequestBody(c, MySchema);
+ * if (!body) return; // Type guard - body is now T, not T | null
+ * ```
+ *
+ * When validation fails, an HTTPException is thrown with the appropriate
+ * error response. This ensures Hono properly finalizes the response context.
+ * The `if (!body) return;` pattern is kept for backwards compatibility
+ * but never actually executes since failures throw.
  */
 export async function validateRequestBody<T>(
   c: Context,
@@ -71,20 +87,28 @@ export async function validateRequestBody<T>(
     const validation = schema.safeParse(bodyData);
 
     if (!validation.success) {
-      c.json({
-        error: 'Invalid request data',
-        details: formatZodErrors(validation.error)
-      }, 400);
-      return null;
+      throw new HTTPException(400, {
+        message: 'Invalid request data',
+        res: c.json({
+          error: 'Invalid request data',
+          details: formatZodErrors(validation.error)
+        }, 400)
+      });
     }
 
     return validation.data;
-  } catch {
-    // Catch JSON parsing errors
-    c.json({
-      error: 'Invalid JSON',
-      details: 'Request body must be valid JSON'
-    }, 400);
-    return null;
+  } catch (err) {
+    // Re-throw HTTPException (from validation failure above)
+    if (err instanceof HTTPException) {
+      throw err;
+    }
+    // Handle JSON parsing errors
+    throw new HTTPException(400, {
+      message: 'Invalid JSON',
+      res: c.json({
+        error: 'Invalid JSON',
+        details: 'Request body must be valid JSON'
+      }, 400)
+    });
   }
 }

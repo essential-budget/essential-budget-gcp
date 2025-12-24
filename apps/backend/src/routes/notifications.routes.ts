@@ -47,6 +47,10 @@ notificationRoutes.get('/', async (c) => {
     const notificationRepo = createNotificationRepository(options);
     const appUpdateRepo = createAppUpdateRepository(options);
 
+    // Clean up stale budget_invite notifications where the invite no longer exists
+    // This handles legacy data and edge cases where cleanup didn't happen
+    await notificationRepo.cleanupStaleBudgetInvites(pgUser.id);
+
     // Fetch user notifications
     const result = await notificationRepo.findByUserId(pgUser.id);
 
