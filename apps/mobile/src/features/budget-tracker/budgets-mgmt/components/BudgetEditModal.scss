@@ -224,7 +224,7 @@
       border-radius: 8px 8px 0 0;
       border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
       border-bottom: none;
-      margin-top: 12px;
+      margin-top: 4px;
 
       .loading-container,
       .empty-state {
@@ -308,7 +308,6 @@
   .shares-header-row {
     display: flex;
     align-items: center;
-    padding: 12px 0 8px 0;
     gap: 8px;
   }
 
@@ -351,7 +350,6 @@
   }
 
   .public-link-row {
-    margin-top: 12px;
     border-radius: 8px;
     border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
   }

@@ -583,8 +583,38 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             },
           ],
         });
+      } else if (accessLevel === 'public') {
+        // Coming from public - show confirmation about losing public access
+        presentAlert({
+          header: 'Make Budget Private?',
+          message:
+            'This budget will no longer be publicly accessible.\n\n' +
+            '• The public link will stop working\n' +
+            '• Anyone who saved this budget from the public link will lose access',
+          buttons: [
+            {
+              text: 'Cancel',
+              role: 'cancel',
+              handler: () => setSelectKey((k) => k + 1),
+            },
+            {
+              text: 'Make Private',
+              handler: async () => {
+                setLocalAccessLevel('private');
+                try {
+                  await budgetTrackerService.makeBudgetPrivate(budget.id);
+                  presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
+                } catch (err: any) {
+                  setLocalAccessLevel(accessLevel);
+                  setSelectKey((k) => k + 1);
+                  presentToast({ message: err?.message || 'Failed to make private', duration: 3000, color: 'danger' });
+                }
+              },
+            },
+          ],
+        });
       } else {
-        // No shares to revoke, just update
+        // Coming from shared with no non-owner shares - just update
         // Optimistic update
         setLocalAccessLevel('private');
         try {
@@ -605,7 +635,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       // If coming from public, show confirmation about losing public access
       if (accessLevel === 'public') {
         presentAlert({
-          header: 'Make Budget Private?',
+          header: 'Switch to Shared Access?',
           message:
             'This budget will no longer be publicly accessible.\n\n' +
             '• The public link will stop working\n' +
@@ -618,7 +648,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               handler: () => setSelectKey((k) => k + 1),
             },
             {
-              text: 'Make Private',
+              text: 'Switch to Shared',
               handler: async () => {
                 setLocalAccessLevel('shared');
                 try {
@@ -626,7 +656,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   if (isOwner) {
                     loadShares();
                   }
-                  presentToast({ message: 'Budget is now private. You can add users to share with.', duration: 2000, color: 'success' });
+                  presentToast({ message: 'Budget is now shared. You can add users to share with.', duration: 2000, color: 'success' });
                 } catch (err: any) {
                   setLocalAccessLevel(accessLevel);
                   setSelectKey((k) => k + 1);
