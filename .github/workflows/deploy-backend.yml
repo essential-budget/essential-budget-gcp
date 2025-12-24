@@ -147,14 +147,6 @@ jobs:
             echo "No SARIF file found"
           fi
 
-      - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
-        if: always()  # Upload results even if Trivy scan fails
-        continue-on-error: true  # Don't fail build if GitHub Advanced Security not enabled
-        with:
-          sarif_file: 'trivy-results.sarif'
-          category: 'container-scan'
-
       - name: Push Docker image
         run: |
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}
