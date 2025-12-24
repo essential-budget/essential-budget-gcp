@@ -114,23 +114,18 @@ describe('Full Stack Integration Tests', () => {
   let itemId: string;
 
   beforeAll(async () => {
-    console.log('\n🚀 Setting up Full Stack Integration Tests\n');
 
     // Create test users in Firebase emulator
-    console.log('Creating test users in Firebase emulator...');
     user1 = await createEmulatorUser(`test1-${Date.now()}@example.com`, 'password123');
     user2 = await createEmulatorUser(`test2-${Date.now()}@example.com`, 'password456');
 
-    console.log(`✅ User 1 created: ${user1.email} (UID: ${user1.uid})`);
-    console.log(`✅ User 2 created: ${user2.email} (UID: ${user2.uid})\n`);
   });
 
   describe('Health Check', () => {
     it('should respond to health check', async () => {
       const apiKey = process.env.SYS_CHECK_API_KEY;
       if (!apiKey) {
-        console.log('⚠️ SYS_CHECK_API_KEY not set, skipping health check test');
-        return;
+        return; // Skip if not configured (expected in local dev)
       }
 
       const response = await apiRequest({
@@ -190,7 +185,6 @@ describe('Full Stack Integration Tests', () => {
       expect(response.data.nm).toBe('Test Budget');
 
       budgetId = response.data.id;
-      console.log(`✅ Created budget: ${budgetId}`);
     });
 
     it('should retrieve the budget', async () => {
@@ -295,7 +289,6 @@ describe('Full Stack Integration Tests', () => {
       expect(response.data).toHaveProperty('id');
       expect(response.data.nm).toBe('Checking');
       accountId = response.data.id;
-      console.log(`✅ Created account: ${accountId}`);
     });
 
     it('should update account balance', async () => {
@@ -345,7 +338,6 @@ describe('Full Stack Integration Tests', () => {
       expect(response.data).toHaveProperty('id');
       expect(response.data.nm).toBe('Groceries');
       categoryId = response.data.id;
-      console.log(`✅ Created category: ${categoryId}`);
     });
 
     it('should list budget categories', async () => {
@@ -382,7 +374,6 @@ describe('Full Stack Integration Tests', () => {
       expect(response.data).toHaveProperty('id');
       expect(response.data.nm).toBe('Weekly Groceries');
       itemId = response.data.id;
-      console.log(`✅ Created item: ${itemId}`);
     });
 
     it('should list budget items', async () => {
@@ -570,7 +561,6 @@ describe('Full Stack Integration Tests', () => {
       `;
       expect(Number(itemCheck.count)).toBe(0);
 
-      console.log('✅ User deletion cascaded correctly to all related data');
     });
 
     it('should handle budget deletion cascade', async () => {
@@ -625,6 +615,5 @@ describe('Full Stack Integration Tests', () => {
 
   afterAll(async () => {
     // Clean up any test data if needed
-    console.log('\n✅ All tests use real Firebase emulator tokens and test database!');
   });
 });

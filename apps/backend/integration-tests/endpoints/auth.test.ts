@@ -12,7 +12,6 @@ import type { Budget } from '@my-eb-app/shared';
 const reporter = new TestReporter();
 
 export async function testAuthEndpoints(): Promise<void> {
-  console.log('\n🔐 Testing Authentication Endpoints...\n');
 
   let testUsers: TestUser[] = [];
 
@@ -68,10 +67,8 @@ async function testHealthCheck(): Promise<void> {
     assert.contains(response.data, { status: 'ok' });
 
     done();
-    console.log('  ✅ Health check works without auth');
   } catch (error: any) {
     reporter.recordFailure('Health check without auth', error);
-    console.log('  ❌ Health check failed:', error.message);
     throw error;
   }
 }
@@ -87,10 +84,8 @@ async function testNoAuth(): Promise<void> {
     assert.unauthorized(response.status, response.data);
 
     done();
-    console.log('  ✅ Protected endpoints reject requests without token');
   } catch (error: any) {
     reporter.recordFailure('Protected endpoint without token', error);
-    console.log('  ❌ No auth test failed:', error.message);
     throw error;
   }
 }
@@ -109,10 +104,8 @@ async function testInvalidToken(): Promise<void> {
     assert.unauthorized(response.status, response.data);
 
     done();
-    console.log('  ✅ Invalid tokens are rejected');
   } catch (error: any) {
     reporter.recordFailure('Invalid token rejection', error);
-    console.log('  ❌ Invalid token test failed:', error.message);
     throw error;
   }
 }
@@ -133,10 +126,8 @@ async function testValidAuth(user: TestUser): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Valid tokens are accepted');
   } catch (error: any) {
     reporter.recordFailure('Valid token authentication', error);
-    console.log('  ❌ Valid auth test failed:', error.message);
     throw error;
   }
 }
@@ -158,10 +149,8 @@ async function testExpiredToken(): Promise<void> {
     assert.unauthorized(response.status, response.data as Record<string, unknown>);
 
     done();
-    console.log('  ✅ Expired tokens are rejected');
   } catch (error: any) {
     reporter.recordFailure('Expired token handling', error);
-    console.log('  ❌ Expired token test failed:', error.message);
     throw error;
   }
 }
@@ -224,10 +213,8 @@ async function testMultipleUsers(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Multiple users are isolated correctly');
   } catch (error: any) {
     reporter.recordFailure('Multiple concurrent users', error);
-    console.log('  ❌ Multiple users test failed:', error.message);
     throw error;
   } finally {
     await cleanupTestUsers(users);
@@ -260,10 +247,8 @@ async function testCustomClaims(): Promise<void> {
     await cleanupTestUsers([premiumUser]);
 
     done();
-    console.log('  ✅ Custom claims are preserved in tokens');
   } catch (error: any) {
     reporter.recordFailure('Custom claims verification', error);
-    console.log('  ❌ Custom claims test failed:', error.message);
     throw error;
   }
 }
@@ -288,7 +273,7 @@ async function testAuthRateLimiting(user: TestUser): Promise<void> {
     const responses = await Promise.all(requests);
 
     // Check if any were rate limited (status 429)
-    const rateLimited = responses.filter(r => r.status === 429);
+    const _rateLimited = responses.filter(r => r.status === 429);
 
     // For now, we'll just verify all requests complete
     // Real rate limiting would show 429 responses
@@ -299,10 +284,8 @@ async function testAuthRateLimiting(user: TestUser): Promise<void> {
     }
 
     done();
-    console.log(`  ✅ Handled ${requestCount} rapid requests (${successful.length} successful, ${rateLimited.length} rate limited)`);
   } catch (error: any) {
     reporter.recordFailure('Auth rate limiting', error);
-    console.log('  ❌ Rate limiting test failed:', error.message);
     throw error;
   }
 }

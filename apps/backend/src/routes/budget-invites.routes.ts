@@ -4,6 +4,7 @@ import { authMiddleware } from '../middleware/auth';
 import { createBudgetRepository } from '../repositories';
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { createBlockedUserRepository } from '../repositories/blocked-user.repository';
+import { createBudgetAccessAuditRepository } from '../repositories/budget-access-audit.repository';
 import {
   RespondToInviteRequestSchema,
   BulkRespondToInvitesRequestSchema,
@@ -88,6 +89,20 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
       // Accept the invite
       await budgetRepo.acceptInvite(inviteId, pgUser.id);
 
+      // Log audit event for accepting invite
+      const auditRepo = createBudgetAccessAuditRepository(options);
+      await auditRepo.logEvent({
+        budgetId: invite.budgetId,
+        affectedUserId: pgUser.id,
+        actorUserId: pgUser.id,
+        eventType: 'accepted',
+        permissionLevel: invite.permission,
+        details: {
+          inviteId,
+          inviterUserId: invite.inviterUserId,
+        },
+      });
+
       // Mark the notification as actioned if notificationId was provided
       if (body.notificationId) {
         await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
@@ -117,6 +132,21 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
       } else {
         // Normal decline (no blocking) - actually reject the invite
         await budgetRepo.declineInvite(inviteId, pgUser.id);
+
+        // Log audit event for declining invite
+        const auditRepo = createBudgetAccessAuditRepository(options);
+        await auditRepo.logEvent({
+          budgetId: invite.budgetId,
+          affectedUserId: pgUser.id,
+          actorUserId: pgUser.id,
+          eventType: 'declined',
+          permissionLevel: invite.permission,
+          details: {
+            inviteId,
+            inviterUserId: invite.inviterUserId,
+          },
+        });
+
         if (body.notificationId) {
           await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
         }
@@ -157,6 +187,7 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
     const pgUser = await ensurePostgresUser(user.uid, user.email!, options);
     const budgetRepo = createBudgetRepository(options);
     const notificationRepo = createNotificationRepository(options);
+    const auditRepo = createBudgetAccessAuditRepository(options);
 
     const results = {
       succeeded: 0,
@@ -180,6 +211,20 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
         } else {
           await budgetRepo.declineInvite(item.inviteId, pgUser.id);
         }
+
+        // Log audit event
+        await auditRepo.logEvent({
+          budgetId: invite.budgetId,
+          affectedUserId: pgUser.id,
+          actorUserId: pgUser.id,
+          eventType: body.action === 'accept' ? 'accepted' : 'declined',
+          permissionLevel: invite.permission,
+          details: {
+            inviteId: item.inviteId,
+            inviterUserId: invite.inviterUserId,
+            bulk: true,
+          },
+        });
 
         // Mark the notification as actioned if notificationId was provided
         if (item.notificationId) {

@@ -1,5 +1,5 @@
 import { BaseRepository } from './base.repository';
-import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails } from '@my-eb-app/shared';
+import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails, AccessType } from '@my-eb-app/shared';
 import {
   createBudgetChangeEvent,
   createCompositeChangeEvent,
@@ -31,6 +31,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           share_count: number;
           user_permission: string;
           share_details_visible_to_all: boolean;
+          access_type: number;
           is_shared: boolean;
           is_public: boolean;
           theme_id: string | null;
@@ -39,6 +40,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           icon_set_name: string | null;
           updated_at: Date;
           has_premium_owner: boolean;
+          plaid_data_present: boolean;
         }
       >
     >`
@@ -51,8 +53,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
+          b.access_type,
           b.is_shared,
           b.is_public,
+          b.plaid_data_present,
           b.theme_id,
           b.icon_set_id,
           b.updated_at,
@@ -72,8 +76,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
+          b.access_type,
           b.is_shared,
           b.is_public,
+          b.plaid_data_present,
           b.theme_id,
           b.icon_set_id,
           b.updated_at,
@@ -124,10 +130,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.share_count > 0 && { shrCnt: b.share_count }),
       perm: b.user_permission as 'owner' | 'edit' | 'view',
       shrVis: b.share_details_visible_to_all || false,
+      // Access type: 1 = Private, 2 = Shared, 3 = Public
+      acc: b.access_type as AccessType,
+      // @deprecated - use acc instead. Kept for backward compatibility.
       ...(b.is_shared && { isShr: true }),
       ...(b.is_public && { isPub: true }),
       // Premium restricted: shared budget with no premium owner
       ...(b.share_count > 0 && !b.has_premium_owner && { premRst: true }),
+      // Plaid data present: budget contains Plaid-imported data (cannot be made public)
+      ...(b.plaid_data_present && { plaid: true }),
       ...(b.theme_id && { thmId: b.theme_id }),
       ...(b.theme_name && { thmNm: b.theme_name }),
       ...(b.icon_set_id && { icnSetId: b.icon_set_id }),
@@ -191,8 +202,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_ai_generated: boolean | null;
         is_integrated_ai: boolean | null;
         share_details_visible_to_all: boolean | null;
+        access_type: number;
         is_shared: boolean | null;
         is_public: boolean | null;
+        plaid_data_present: boolean | null;
         theme_id: string | null;
         theme_name: string | null;
         icon_set_id: string | null;
@@ -210,8 +223,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.is_ai_generated,
         b.is_integrated_ai,
         b.share_details_visible_to_all,
+        b.access_type,
         b.is_shared,
         b.is_public,
+        b.plaid_data_present,
         b.theme_id,
         t.name as theme_name,
         b.icon_set_id,
@@ -267,6 +282,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
           perm: budget.user_permission as 'owner' | 'edit' | 'view',
         }),
       shrVis: budget.share_details_visible_to_all || false,
+      // Access type: 1 = Private, 2 = Shared, 3 = Public
+      acc: budget.access_type as AccessType,
+      // @deprecated - use acc instead. Kept for backward compatibility.
       ...(budget.is_shared && { isShr: true }),
       ...(budget.is_public && { isPub: true }),
       // Premium restricted: shared budget with no premium owner
@@ -274,6 +292,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         budget.share_count !== undefined &&
         budget.share_count > 0 &&
         budget.has_premium_owner === false && { premRst: true }),
+      // Plaid data present: budget contains Plaid-imported data (cannot be made public)
+      ...(budget.plaid_data_present && { plaid: true }),
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.theme_name && { thmNm: budget.theme_name }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
@@ -788,6 +808,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Get Firebase UIDs of users who have subscribed to a public budget
+   * CRITICAL: Returns Firebase UIDs for SSE routing
+   * Used to notify subscribers when budget becomes private/shared
+   */
+  async getPublicBudgetSubscriberFirebaseUids(budgetId: string): Promise<string[]> {
+    const subscribers = await this.sqlClient<Array<{ firebase_uid: string }>>`
+      SELECT u.firebase_uid
+      FROM public_budget_users pbu
+      INNER JOIN users u ON u.id = pbu.user_id
+      WHERE pbu.budget_id = ${budgetId}::uuid
+    `;
+
+    return subscribers.map((s) => s.firebase_uid);
+  }
+
+  /**
    * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with budget access
    * Used to send personalized SSE events with user-specific share counts
    */
@@ -892,6 +928,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Share a budget with a user (with proper user ID handling)
    * Enforces maximum of 5 shares per budget
+   * Legal requirement: Public budgets cannot have direct shares
    */
   async shareBudgetWithUser(
     budgetId: string,
@@ -900,6 +937,18 @@ export class BudgetRepository extends BaseRepository<Budget> {
     sharedWithUserId: string | null,
     permission: 'view' | 'edit' | 'owner' = 'view',
   ) {
+    // Legal requirement: Public budgets cannot have direct shares (except owners)
+    const [budgetStatus] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
+    `;
+
+    if (budgetStatus?.is_public) {
+      throw new Error(
+        'Cannot share a public budget. Public budgets are accessible to anyone with the link (read-only). ' +
+        'To share with specific users, first make the budget private.'
+      );
+    }
+
     // Check if this is an update to an existing share
     const [existingShare] = await this.sqlClient`
       SELECT id FROM budget_access
@@ -1229,37 +1278,25 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Make a budget public
    * Public budgets are accessible to anyone with the link (read-only access)
-   * Direct shares (owner/edit/view) are preserved and work alongside public access
-   * This allows public read-only access while maintaining a team of editors
+   * Legal requirement: All non-owner shares are revoked when making public
+   * Budgets with Plaid data cannot be made public
    */
-  async makeBudgetPublic(userId: string, budgetId: string): Promise<void> {
+  async makeBudgetPublic(userId: string, budgetId: string): Promise<{ deletedShareCount: number }> {
+    // Get shared users BEFORE making public (so we can notify them)
+    const sharedUsersBefore = await this.getSharedUserIds(budgetId);
+
     return this.executeInTransaction(async () => {
-      // Verify user is an owner (via budget_access)
-      const isOwner = await this.checkAccess(userId, budgetId, 'owner');
-      if (!isOwner) {
-        throw new Error('Only budget owners can make it public');
-      }
-
-      // Check if already public
-      const [existing] = await this.sqlClient<Array<{ is_public: boolean }>>`
-        SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
+      // Use database function which enforces all legal compliance rules:
+      // - Verifies user is owner
+      // - Checks budget is not already public
+      // - Checks budget has no Plaid data
+      // - Deletes all non-owner shares
+      // - Sets is_public = true and is_shared = false
+      const [result] = await this.sqlClient<Array<{ deleted_share_count: number }>>`
+        SELECT * FROM fn_make_budget_public(${userId}::uuid, ${budgetId}::uuid)
       `;
 
-      if (existing?.is_public) {
-        throw new Error('Budget is already public');
-      }
-
-      // Set budget to public and record who made it public
-      // row-security-ignore: Access verified via checkAccess(userId, budgetId, 'owner') on line 990
-      await this.sqlClient`
-        UPDATE budgets
-        SET
-          is_public = true,
-          made_public_by_user_id = ${userId}::uuid,
-          made_public_at = NOW(),
-          updated_at = NOW()
-        WHERE id = ${budgetId}::uuid
-      `;
+      const deletedShareCount = result?.deleted_share_count || 0;
 
       // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
@@ -1268,41 +1305,56 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
+      // Get remaining shared users (owners only after making public)
+      const sharedUsersAfter = await this.getSharedUserIds(budgetId);
+
+      // Send 'updated' event to remaining users (owners)
       await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+
+      // Send 'deleted' event to users whose access was revoked
+      // (they were in sharedUsersBefore but not in sharedUsersAfter)
+      const revokedUsers = sharedUsersBefore.filter(
+        (uid) => !sharedUsersAfter.includes(uid)
+      );
+
+      for (const revokedFirebaseUid of revokedUsers) {
+        const budget = await this.findById(budgetId);
+        if (budget) {
+          await this.publishEvent(
+            createBudgetChangeEvent(
+              'deleted',
+              revokedFirebaseUid,
+              budgetId,
+              budget,
+              [revokedFirebaseUid],
+              this.correlationId,
+            ),
+          );
+        }
+      }
+
+      return { deletedShareCount };
     });
   }
 
   /**
-   * Make a budget private (remove public status)
+   * Make a budget private (remove public/shared status)
    * Budget returns to owner-only access
+   * When transitioning from public, notifies subscribers that budget was removed
    */
   async makeBudgetPrivate(userId: string, budgetId: string): Promise<void> {
+    // Get public budget subscribers BEFORE the change (so we can notify them)
+    // These users will lose access when the budget becomes private
+    const subscriberFirebaseUids = await this.getPublicBudgetSubscriberFirebaseUids(budgetId);
+
     return this.executeInTransaction(async () => {
-      // Verify user is an owner (via budget_access)
-      const isOwner = await this.checkAccess(userId, budgetId, 'owner');
-      if (!isOwner) {
-        throw new Error('Only budget owners can make it private');
-      }
-
-      // Check if already private
-      const [existing] = await this.sqlClient<Array<{ is_public: boolean }>>`
-        SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
-      `;
-
-      if (!existing?.is_public) {
-        throw new Error('Budget is already private');
-      }
-
-      // Set budget to private and clear public authorship info
-      // row-security-ignore: Access verified via checkAccess(userId, budgetId, 'owner') on line 1031
+      // Use database function which enforces all rules:
+      // - Verifies user is owner
+      // - Sets access_type = 1 (Private)
+      // - Removes public_budget_users records if transitioning from public
+      // - Syncs is_public and is_shared flags via trigger
       await this.sqlClient`
-        UPDATE budgets
-        SET
-          is_public = false,
-          made_public_by_user_id = NULL,
-          made_public_at = NULL,
-          updated_at = NOW()
-        WHERE id = ${budgetId}::uuid
+        SELECT * FROM fn_make_budget_private(${userId}::uuid, ${budgetId}::uuid)
       `;
 
       // Publish personalized SSE events to all users with access
@@ -1313,6 +1365,67 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+
+      // Send 'deleted' event to public budget subscribers who lost access
+      // They need to remove this budget from their list
+      for (const subscriberFirebaseUid of subscriberFirebaseUids) {
+        await this.publishEvent(
+          createBudgetChangeEvent(
+            'deleted',
+            subscriberFirebaseUid,
+            budgetId,
+            { id: budgetId } as Budget, // Minimal budget info for deletion
+            [subscriberFirebaseUid],
+            this.correlationId,
+          ),
+        );
+      }
+    });
+  }
+
+  /**
+   * Make a budget shared (enable direct user sharing)
+   * Only owners can change access level
+   * When transitioning from public, notifies subscribers that budget was removed
+   */
+  async makeBudgetShared(userId: string, budgetId: string): Promise<void> {
+    // Get public budget subscribers BEFORE the change (so we can notify them)
+    // These users will lose access when the budget becomes shared (invite-only)
+    const subscriberFirebaseUids = await this.getPublicBudgetSubscriberFirebaseUids(budgetId);
+
+    return this.executeInTransaction(async () => {
+      // Use database function which enforces all rules:
+      // - Verifies user is owner
+      // - Sets access_type = 2 (Shared)
+      // - Removes public_budget_users records if transitioning from public
+      // - Syncs is_public and is_shared flags via trigger
+      await this.sqlClient`
+        SELECT * FROM fn_make_budget_shared(${userId}::uuid, ${budgetId}::uuid)
+      `;
+
+      // Publish personalized SSE events to all users with access
+      if (!this.firebaseUid) {
+        throw new Error(
+          '[MAKE SHARED] Missing firebaseUid! Cannot route SSE events.',
+        );
+      }
+
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+
+      // Send 'deleted' event to public budget subscribers who lost access
+      // They need to remove this budget from their list
+      for (const subscriberFirebaseUid of subscriberFirebaseUids) {
+        await this.publishEvent(
+          createBudgetChangeEvent(
+            'deleted',
+            subscriberFirebaseUid,
+            budgetId,
+            { id: budgetId } as Budget, // Minimal budget info for deletion
+            [subscriberFirebaseUid],
+            this.correlationId,
+          ),
+        );
+      }
     });
   }
 

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import admin from 'firebase-admin';
 import { authMiddleware } from '../middleware/auth';
 import { getCorrelationId } from '../middleware/correlationId';
 import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
@@ -57,6 +58,17 @@ usersApp.post('/login', async (c) => {
       },
       401,
     );
+  }
+
+  // In emulator mode, custom tokens don't include email in the JWT payload
+  // Look up the user's email from Firebase Auth if missing
+  if (!fbUser.email) {
+    try {
+      const firebaseUser = await admin.auth().getUser(fbUser.uid);
+      fbUser = { ...fbUser, email: firebaseUser.email };
+    } catch {
+      // User might not have an email (e.g., anonymous auth)
+    }
   }
 
   const options = getRepositoryOptions(c);

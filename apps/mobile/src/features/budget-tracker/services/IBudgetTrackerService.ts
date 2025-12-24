@@ -71,6 +71,7 @@ export interface IBudgetTrackerService {
   revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
   makeBudgetPublic(budgetId: string): Promise<void>;
   makeBudgetPrivate(budgetId: string): Promise<void>;
+  makeBudgetShared(budgetId: string): Promise<void>;
 
   // Public Budget Operations
   getPublicBudget(budgetId: string): Promise<PublicBudgetDetails | null>;

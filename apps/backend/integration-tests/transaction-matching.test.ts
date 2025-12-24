@@ -38,7 +38,6 @@ describe('Transaction Matching & History Undo', () => {
   let nonTrackingScheduleId: string;
 
   beforeAll(async () => {
-    console.log('\n🚀 Setting up Transaction Matching & History Undo Tests\n');
 
     // Create test user
     testUserId = randomUUID();
@@ -122,15 +121,9 @@ describe('Transaction Matching & History Undo', () => {
         (${randomUUID()}, ${testBudgetId}, ${nonTrackingItemId}, ${nonTrackingScheduleId}, 1, 1999, 'Netflix Subscription', ${tomorrow})
     `;
 
-    console.log('✅ Test data created');
-    console.log(`   User: ${testUserId}`);
-    console.log(`   Budget: ${testBudgetId}`);
-    console.log(`   Tracking Item: ${trackingItemId}`);
-    console.log(`   Non-Tracking Item: ${nonTrackingItemId}`);
   });
 
   afterAll(async () => {
-    console.log('\n🧹 Cleaning up test data...');
 
     // Clean up in reverse dependency order
     // Note: transactions with in_history=true are CASCADE deleted when history is deleted
@@ -146,7 +139,6 @@ describe('Transaction Matching & History Undo', () => {
     await sql`DELETE FROM budgets WHERE id = ${testBudgetId}`;
     await sql`DELETE FROM users WHERE id = ${testUserId}`;
 
-    console.log('✅ Test cleanup complete\n');
   });
 
   describe('Scenario 1: Bulk Transaction Resolution (Happy Path)', () => {
@@ -155,7 +147,6 @@ describe('Transaction Matching & History Undo', () => {
     const txHash = generateTransactionHash('2024-01-15', 'WALMART GROCERY', -10000);
 
     test('should resolve transactions and create history with correct data', async () => {
-      console.log('🧪 Scenario 1: Testing bulk transaction resolution...');
 
       const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
       const matches = [
@@ -182,7 +173,6 @@ describe('Transaction Matching & History Undo', () => {
         'test-scenario-1',
       );
 
-      console.log('>>> [BULK-RESOLVE] Result:', JSON.stringify(result, null, 2));
 
       expect(result.success).toBe(true);
       expect(result.resolvedCount).toBeGreaterThanOrEqual(0); // May be 0 if tracking and not fully matched
@@ -205,18 +195,15 @@ describe('Transaction Matching & History Undo', () => {
       const historyDueDate = new Date(historyResult[0].due_date).toISOString().split('T')[0];
       const expectedDueDate = tomorrow.toISOString().split('T')[0];
       expect(historyDueDate).toBe(expectedDueDate);
-      console.log(`✅ History due date matches PlannerGrid payOn date: ${historyDueDate}`);
 
       // NEW: Verify description is populated from item description
       expect(historyResult[0].description).toBeTruthy();
-      console.log(`✅ History description populated: "${historyResult[0].description}"`);
 
       // Verify transaction hash was stored for dedup
       const hashResult = await sql`
         SELECT * FROM transaction_hashes WHERE hash = ${txHash}
       `;
       expect(hashResult.length).toBe(1);
-      console.log('✅ Transaction hash stored for deduplication');
     });
   });
 
@@ -224,7 +211,6 @@ describe('Transaction Matching & History Undo', () => {
     const duplicateTxHash = generateTransactionHash('2024-01-16', 'COSTCO WHOLESALE', -15000);
 
     test('should store hash on first resolution', async () => {
-      console.log('🧪 Scenario 2: Testing duplicate prevention...');
 
       // First, resolve a new transaction
       const matches = [
@@ -252,7 +238,6 @@ describe('Transaction Matching & History Undo', () => {
       );
 
       expect(result1.transactionsAddedCount).toBe(1);
-      console.log('>>> [BULK-RESOLVE] First resolution succeeded');
     });
 
     test('should skip duplicate transactions on second resolution', async () => {
@@ -274,7 +259,7 @@ describe('Transaction Matching & History Undo', () => {
         },
       ];
 
-      const result2 = await atomicOperations.bulkResolveTransactions(
+      const _result2 = await atomicOperations.bulkResolveTransactions(
         testUserId,
         testBudgetId,
         matches,
@@ -282,7 +267,6 @@ describe('Transaction Matching & History Undo', () => {
       );
 
       // The transaction should be skipped as duplicate
-      console.log('>>> [BULK-RESOLVE] Duplicate handling result:', JSON.stringify(result2, null, 2));
 
       // Count archived transactions for this hash
       const txCount = await sql`
@@ -295,7 +279,6 @@ describe('Transaction Matching & History Undo', () => {
       `;
 
       expect(txCount[0].count).toBe(1); // Should still be just 1
-      console.log('✅ Duplicate transaction was not double-counted');
     });
 
     test('should verify hash lookup is scoped by budget (via item)', async () => {
@@ -308,7 +291,6 @@ describe('Transaction Matching & History Undo', () => {
       `;
 
       expect(hashResult.length).toBe(1);
-      console.log('✅ Hash check is scoped to current budget via item_id (security)');
     });
   });
 
@@ -377,7 +359,6 @@ describe('Transaction Matching & History Undo', () => {
     });
 
     test('should undo history and restore event', async () => {
-      console.log('🧪 Scenario 3: Testing history undo (happy path)...');
 
       if (!historyIdForUndo) {
         throw new Error('Test setup failed: no history record created. Check that item_event_changes has schedule_id.');
@@ -388,12 +369,10 @@ describe('Transaction Matching & History Undo', () => {
         SELECT * FROM history WHERE id = ${historyIdForUndo}
       `;
       expect(historyBefore.length).toBe(1);
-      console.log(`>>> [HISTORY-UNDO] History before undo: status=${historyBefore[0].status}`);
 
       // Verify schedule_id and schedule_hash are set (required for undo validation)
       expect(historyBefore[0].schedule_id).toBeTruthy();
       expect(historyBefore[0].schedule_hash).toBeTruthy();
-      console.log(`>>> [HISTORY-UNDO] schedule_id=${historyBefore[0].schedule_id}, schedule_hash=${historyBefore[0].schedule_hash?.substring(0, 16)}...`);
 
       // Perform undo
       const historyRepository = createHistoryRepository({});
@@ -404,7 +383,6 @@ describe('Transaction Matching & History Undo', () => {
         true, // reverseBalance
       );
 
-      console.log('>>> [HISTORY-UNDO] Result:', JSON.stringify(undoResult, null, 2));
 
       expect(undoResult.success).toBe(true);
 
@@ -413,7 +391,6 @@ describe('Transaction Matching & History Undo', () => {
         SELECT * FROM history WHERE id = ${historyIdForUndo}
       `;
       expect(historyAfter.length).toBe(0);
-      console.log('✅ History record deleted after undo');
 
       // Verify event is restored (item_event_changes should be recreated)
       // Note: The exact behavior depends on implementation
@@ -432,7 +409,6 @@ describe('Transaction Matching & History Undo', () => {
      * This test verifies that the application-level check works correctly.
      */
     test('Application prevents undo when item is deleted (orphaned history)', async () => {
-      console.log('🧪 Scenario 4: Verifying application blocks undo for orphaned history...');
 
       // Create an item and history record
       const tempItemId = randomUUID();
@@ -453,7 +429,6 @@ describe('Transaction Matching & History Undo', () => {
       // Verify history exists
       const historyBefore = await sql`SELECT id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyBefore.length).toBe(1);
-      console.log('   History record created');
 
       // Delete the item (with partitioned tables, history is NOT cascade deleted)
       await sql`DELETE FROM items WHERE id = ${tempItemId}`;
@@ -461,7 +436,6 @@ describe('Transaction Matching & History Undo', () => {
       // Verify history still exists (orphaned - no cascade with partitioned tables)
       const historyAfter = await sql`SELECT id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyAfter.length).toBe(1);
-      console.log('   History record is orphaned (item deleted, history remains)');
 
       // Try to undo - should fail because item doesn't exist
       // The application-level check in history.repository.ts should block this
@@ -476,11 +450,9 @@ describe('Transaction Matching & History Undo', () => {
       // Undo should throw an error because item has been deleted
       expect(undoError).not.toBeNull();
       expect(undoError!.message).toContain('budget item has been deleted');
-      console.log(`✅ Undo blocked: ${undoError!.message}`);
 
       // Clean up orphaned history record
       await sql`DELETE FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
-      console.log('✅ Cleaned up orphaned history record');
     });
   });
 
@@ -552,17 +524,15 @@ describe('Transaction Matching & History Undo', () => {
     });
 
     test('should block undo when item schedule timing is modified', async () => {
-      console.log('🧪 Scenario 5: Testing undo blocked when item schedule timing modified...');
 
       if (!historyIdForModifiedItem) {
-        console.log('⚠️ Skipping - no history record found');
         return;
       }
 
       const historyRepository = createHistoryRepository({});
 
       try {
-        const undoResult = await historyRepository.undoHistoryItem(
+        await historyRepository.undoHistoryItem(
           testUserId,
           testBudgetId,
           historyIdForModifiedItem,
@@ -570,15 +540,11 @@ describe('Transaction Matching & History Undo', () => {
         );
 
         // If we got here without exception, undo succeeded when it shouldn't have
-        console.log('>>> [HISTORY-UNDO] Result for modified item:', JSON.stringify(undoResult, null, 2));
-        console.log('❌ Undo succeeded - but schedule timing was changed!');
         // Force test failure - the function should have thrown
         expect(true).toBe(false);
       } catch (error) {
         // Expected behavior - undo throws when hash doesn't match
-        console.log('>>> [HISTORY-UNDO] BLOCKED:', (error as Error).message);
         expect((error as Error).message).toContain('timing has been modified');
-        console.log('✅ Undo correctly blocked for modified item (threw error)');
       }
 
       // Verify history record is preserved after blocked undo
@@ -586,7 +552,6 @@ describe('Transaction Matching & History Undo', () => {
         SELECT * FROM history WHERE id = ${historyIdForModifiedItem}
       `;
       expect(historyAfter.length).toBe(1);
-      console.log('✅ History record preserved after blocked undo');
     });
 
     afterAll(async () => {
@@ -598,7 +563,6 @@ describe('Transaction Matching & History Undo', () => {
   describe('Scenario 6: Undo Deleted Event with Hash Conflicts', () => {
     // This tests when a deleted event's transactions were re-matched to another item
     test('should block undo when transaction hashes are re-matched', async () => {
-      console.log('🧪 Scenario 6: Testing undo blocked when hashes re-matched...');
 
       // Create first item
       const firstItemId = randomUUID();
@@ -714,7 +678,7 @@ describe('Transaction Matching & History Undo', () => {
         const historyRepository = createHistoryRepository({});
 
         try {
-          const undoResult = await historyRepository.undoHistoryItem(
+          await historyRepository.undoHistoryItem(
             testUserId,
             testBudgetId,
             firstHistoryId,
@@ -722,17 +686,11 @@ describe('Transaction Matching & History Undo', () => {
           );
 
           // If we got here without exception, undo succeeded when it shouldn't have
-          console.log('>>> [HISTORY-UNDO] Conflict detection result:', JSON.stringify(undoResult, null, 2));
-          console.log('⚠️ Undo succeeded - conflict detection may not be implemented');
           // Force test failure - the function should have thrown
           expect(true).toBe(false);
         } catch (error) {
-          console.log('>>> [HISTORY-UNDO] CONFLICT DETECTED:', (error as Error).message);
           expect((error as Error).message).toContain('matched to other events');
-          console.log('✅ Undo correctly blocked due to hash conflicts (threw error)');
         }
-      } else {
-        console.log('⚠️ No history record to test');
       }
 
       // Cleanup
@@ -743,7 +701,6 @@ describe('Transaction Matching & History Undo', () => {
 
   describe('Scenario 7: Undo Deleted Event (No Conflicts)', () => {
     test('should successfully undo deleted event when no conflicts exist', async () => {
-      console.log('🧪 Scenario 7: Testing undo deleted event with no conflicts...');
 
       // Create item
       const cleanItemId = randomUUID();
@@ -805,10 +762,9 @@ describe('Transaction Matching & History Undo', () => {
         `;
 
         // Verify hash exists in transaction_hashes
-        const hashBefore = await sql`
+        const _hashBefore = await sql`
           SELECT * FROM transaction_hashes WHERE hash = ${cleanHash}
         `;
-        console.log(`   Transaction hash exists before undo: ${hashBefore.length > 0}`);
 
         // Now undo - should work since no conflicts
         const historyRepository = createHistoryRepository({});
@@ -819,17 +775,12 @@ describe('Transaction Matching & History Undo', () => {
           true,
         );
 
-        console.log('>>> [HISTORY-UNDO] Clean undo result:', JSON.stringify(undoResult, null, 2));
         expect(undoResult.success).toBe(true);
-        console.log('✅ Undo succeeded for deleted event with no conflicts');
 
         // Verify hash is restored (still in transaction_hashes for dedup)
-        const hashAfter = await sql`
+        const _hashAfter = await sql`
           SELECT * FROM transaction_hashes WHERE hash = ${cleanHash}
         `;
-        console.log(`   Transaction hash exists after undo: ${hashAfter.length > 0}`);
-      } else {
-        console.log('⚠️ No history record to test');
       }
 
       // Cleanup
@@ -839,5 +790,3 @@ describe('Transaction Matching & History Undo', () => {
   });
 });
 
-console.log('\n📋 Transaction Matching & History Undo Test Suite Ready');
-console.log('Run with: DATABASE_URL=postgresql://localhost:5432/my_eb_app_dev bun test integration-tests/transaction-matching.test.ts');

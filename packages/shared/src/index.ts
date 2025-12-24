@@ -3,9 +3,6 @@ export * from './types';
 export * from './types/budget-tracker';
 export * from './types/permissions';
 
-// Schemas (export schemas but rename conflicting types)
-export * from './schemas/receipt-scanner/receipt.schema';
-export * from './schemas/receipt-scanner/ocr.schema';
 // Don't re-export all schemas to avoid conflicts - import them directly when needed
 // Users should import from '@my-eb-app/shared/schemas' for schema types
 
@@ -104,6 +101,12 @@ export {
   PublicBudgetDetailsSchema,
   type PublicBudgetDetails,
 } from './schemas/budget-tracker/budget-sharing.schema';
+
+// Budget access type constants
+export {
+  ACCESS_TYPE,
+  type AccessType,
+} from './schemas/budget-tracker/budget.schema';
 
 // Constants
 export * from './constants';

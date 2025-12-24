@@ -5,6 +5,7 @@ import admin from 'firebase-admin';
 import { createBudgetRepository, createUserRepository } from '../repositories';
 import { createBlockedUserRepository } from '../repositories/blocked-user.repository';
 import { createNotificationRepository } from '../repositories/notification.repository';
+import { createBudgetAccessAuditRepository } from '../repositories/budget-access-audit.repository';
 import {
   ShareBudgetRequestSchema,
   UpdateSharePermissionRequestSchema,
@@ -60,6 +61,27 @@ async function requirePremiumForSharing(c: Context, pgUserId: string): Promise<R
   return null;
 }
 
+/**
+ * Check if budget is private (not public)
+ * Public budgets cannot have direct shares - returns 403 if public
+ * Legal requirement: public budgets are accessible to anyone with the link (read-only)
+ */
+async function requirePrivateBudgetForSharing(c: Context, budgetId: string): Promise<Response | null> {
+  const options = getRepositoryOptions(c);
+  const budgetRepository = createBudgetRepository(options);
+  const budget = await budgetRepository.findById(budgetId);
+
+  if (budget?.isPub) {
+    return c.json({
+      error: 'Cannot modify shares on public budget',
+      details: 'Public budgets cannot have direct shares. Make the budget private first to share with specific users.',
+      code: 'PUBLIC_BUDGET_NO_SHARING',
+    }, 403);
+  }
+
+  return null;
+}
+
 // POST /api/budgets/:id/share - Share a budget with another user
 budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) => {
   const user = c.get('user');
@@ -69,6 +91,10 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
   // Premium check - sharing requires premium subscription
   const premiumError = await requirePremiumForSharing(c, pgUserId);
   if (premiumError) return premiumError;
+
+  // Legal requirement: public budgets cannot have direct shares
+  const publicError = await requirePrivateBudgetForSharing(c, budgetId);
+  if (publicError) return publicError;
 
   const options = getRepositoryOptions(c);
 
@@ -155,6 +181,22 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
       sharedWithUserId,
       body.permission
     );
+
+    // Log audit event for the invitation
+    if (share?.id && sharedWithUserId) {
+      const auditRepo = createBudgetAccessAuditRepository(options);
+      await auditRepo.logEvent({
+        budgetId,
+        affectedUserId: sharedWithUserId,
+        actorUserId: pgUserId,
+        eventType: 'invited',
+        permissionLevel: body.permission,
+        details: {
+          email: body.email,
+          shareId: share.id,
+        },
+      });
+    }
 
     // Create notification for the recipient if they exist
     console.log('[Share] Notification check:', {
@@ -298,6 +340,10 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
   const premiumError = await requirePremiumForSharing(c, pgUserId);
   if (premiumError) return premiumError;
 
+  // Legal requirement: public budgets cannot have direct shares
+  const publicError = await requirePrivateBudgetForSharing(c, budgetId);
+  if (publicError) return publicError;
+
   const options = getRepositoryOptions(c);
 
   try {
@@ -333,6 +379,23 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
     if (!updated) {
       return c.json({ error: 'Share not found' }, 404);
     }
+
+    // Log audit event for permission change
+    const auditRepo = createBudgetAccessAuditRepository(options);
+    const isPromotion = body.permission === 'owner' && oldPermission !== 'owner';
+    const isDemotion = oldPermission === 'owner' && body.permission !== 'owner';
+
+    await auditRepo.logEvent({
+      budgetId,
+      affectedUserId: sharedPgUser.id,
+      actorUserId: pgUserId,
+      eventType: isPromotion ? 'owner_promoted' : isDemotion ? 'owner_demoted' : 'permission_changed',
+      permissionLevel: body.permission,
+      previousPermissionLevel: oldPermission || undefined,
+      details: {
+        shareUserIdentifier,
+      },
+    });
 
     // Send notification to the user whose permission changed (if not self)
     if (sharedPgUser.id !== pgUserId) {
@@ -425,6 +488,19 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner
       if (!deleted) {
         return c.json({ error: 'Share not found' }, 404);
       }
+
+      // Log audit event for removal
+      const auditRepo = createBudgetAccessAuditRepository(options);
+      await auditRepo.logEvent({
+        budgetId,
+        affectedUserId: sharedPgUser.id,
+        actorUserId: pgUserId,
+        eventType: 'removed',
+        details: {
+          shareUserIdentifier,
+          budgetName: budget?.nm,
+        },
+      });
 
       // Clean up any pending invite notifications (prevents blocking future re-invites)
       console.log(`[Revoke] Marking budget_invite notification as actioned for user ${sharedPgUser.id}, budget ${budgetId}`);
@@ -529,11 +605,12 @@ budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async
 
   try {
     const budgetRepository = createBudgetRepository(options);
-    await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
+    const result = await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
 
     return c.json({
       success: true,
-      message: 'Budget is now public'
+      message: 'Budget is now public',
+      deletedShareCount: result.deletedShareCount,
     });
   } catch (error) {
     console.error('Error making budget public:', error);
@@ -546,11 +623,18 @@ budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async
           details: error.message
         }, 400);
       }
-      if (error.message.includes('Only the budget owner')) {
+      if (error.message.includes('Only the budget owner') || error.message.includes('Only budget owners')) {
         return c.json({
           error: 'Only the budget owner can make it public',
           details: error.message
         }, 403);
+      }
+      // Legal compliance: Plaid data restriction
+      if (error.message.includes('Plaid') || error.message.includes('plaid')) {
+        return c.json({
+          error: error.message,
+          code: 'PLAID_DATA_RESTRICTION'
+        }, 400);
       }
     }
 
@@ -566,7 +650,7 @@ budgetSharingRoutes.post('/:id/make-private', requireBudgetAccess('owner'), asyn
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
 
-  // Premium check - public budgets require premium subscription
+  // Premium check - access level changes require premium subscription
   const premiumError = await requirePremiumForSharing(c, pgUserId);
   if (premiumError) return premiumError;
 
@@ -585,15 +669,9 @@ budgetSharingRoutes.post('/:id/make-private', requireBudgetAccess('owner'), asyn
 
     // Handle specific error cases
     if (error instanceof Error) {
-      if (error.message.includes('already private')) {
+      if (error.message.includes('Only budget owners')) {
         return c.json({
-          error: 'Budget is already private',
-          details: error.message
-        }, 400);
-      }
-      if (error.message.includes('Only the budget owner')) {
-        return c.json({
-          error: 'Only the budget owner can make it private',
+          error: 'Only the budget owner can change access level',
           details: error.message
         }, 403);
       }
@@ -601,6 +679,45 @@ budgetSharingRoutes.post('/:id/make-private', requireBudgetAccess('owner'), asyn
 
     return c.json({
       error: 'Failed to make budget private',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// POST /api/budgets/:id/make-shared - Make a budget shared (enable direct user sharing)
+budgetSharingRoutes.post('/:id/make-shared', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
+
+  // Premium check - sharing requires premium subscription
+  const premiumError = await requirePremiumForSharing(c, pgUserId);
+  if (premiumError) return premiumError;
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    await budgetRepository.makeBudgetShared(pgUserId, budgetId);
+
+    return c.json({
+      success: true,
+      message: 'Budget sharing is now enabled'
+    });
+  } catch (error) {
+    console.error('Error enabling budget sharing:', error);
+
+    // Handle specific error cases
+    if (error instanceof Error) {
+      if (error.message.includes('Only budget owners')) {
+        return c.json({
+          error: 'Only the budget owner can change access level',
+          details: error.message
+        }, 403);
+      }
+    }
+
+    return c.json({
+      error: 'Failed to enable budget sharing',
       details: error instanceof Error ? error.message : 'Unknown error'
     }, 500);
   }
@@ -651,6 +768,16 @@ budgetSharingRoutes.post('/:id/add-public', requireAuth, async (c) => {
   try {
     const budgetRepository = createBudgetRepository(options);
     const result = await budgetRepository.addPublicBudget(pgUserId, budgetId);
+
+    // Log audit event for adding public budget
+    const auditRepo = createBudgetAccessAuditRepository(options);
+    await auditRepo.logEvent({
+      budgetId,
+      affectedUserId: pgUserId,
+      actorUserId: pgUserId,
+      eventType: 'public_added',
+      permissionLevel: 'view',
+    });
 
     return c.json({
       success: true,
@@ -708,6 +835,15 @@ budgetSharingRoutes.delete('/:id/remove-public', requireAuth, async (c) => {
         details: 'You have not added this public budget to your list'
       }, 404);
     }
+
+    // Log audit event for removing public budget
+    const auditRepo = createBudgetAccessAuditRepository(options);
+    await auditRepo.logEvent({
+      budgetId,
+      affectedUserId: pgUserId,
+      actorUserId: pgUserId,
+      eventType: 'public_removed',
+    });
 
     return c.json({
       success: true,
@@ -774,6 +910,20 @@ budgetSharingRoutes.post('/:id/leave', requireBudgetAccess(), async (c) => {
 
     // Revoke own access (self-removal)
     await budgetRepository.revokeShare(budgetId, pgUserId);
+
+    // Log audit event for leaving
+    const auditRepo = createBudgetAccessAuditRepository(options);
+    await auditRepo.logEvent({
+      budgetId,
+      affectedUserId: pgUserId,
+      actorUserId: pgUserId,
+      eventType: 'left',
+      previousPermissionLevel: permission || undefined,
+      details: {
+        budgetName: budget?.nm,
+        username: leavingUser?.un || leavingUser?.eml,
+      },
+    });
 
     // Notify all owners that the user left
     const ownerIds = await budgetRepository.getOwnerIds(budgetId);

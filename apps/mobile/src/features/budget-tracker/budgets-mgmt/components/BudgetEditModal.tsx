@@ -22,6 +22,7 @@ import {
 } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -133,8 +134,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   });
 
   // Sharing visibility state (for modal title)
-  const isShared = (budget as any)?.isShr || false;
-  const isPublic = (budget as any)?.isPub || false;
+  // Use new acc field with fallback to deprecated flags
+  const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || (budget as any)?.isPub || false;
+  const isShared = budget?.acc === ACCESS_TYPE.SHARED || (budget as any)?.isShr || false;
 
   // Store original theme when modal opens, reset picker state
   const hasStoredOriginalTheme = useRef(false);

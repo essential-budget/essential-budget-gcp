@@ -20,27 +20,27 @@ if (!admin.apps.length) {
     process.env.FIREBASE_AUTH_EMULATOR_HOST = 'localhost:9099';
 
     admin.initializeApp({
-      projectId: 'test-project', // Can be any string for emulator
+      projectId: 'your-firebase-app', // Must match emulator project ID
     });
 
-    console.log(`🧪 Using Firebase Auth Emulator at ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`);
+    // Using Firebase Auth Emulator
   } else {
     // Fall back to real Firebase if no emulator
     const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
     if (!serviceAccountKey) {
       // For emulator mode, we don't need service account
-      console.log('⚠️  No service account key found, using emulator mode');
+      // No service account key found, using emulator mode
       process.env.FIREBASE_AUTH_EMULATOR_HOST = 'localhost:9099';
 
       admin.initializeApp({
-        projectId: 'test-project',
+        projectId: 'your-firebase-app', // Must match emulator project ID
       });
     } else {
       admin.initializeApp({
         credential: admin.credential.cert(JSON.parse(serviceAccountKey)),
         projectId: process.env.FIREBASE_PROJECT_ID,
       });
-      console.log('☁️  Using real Firebase Auth (not emulator)');
+      // Using real Firebase Auth (not emulator)
     }
   }
 }
@@ -65,9 +65,6 @@ export async function createTestUser(options: {
   const email = options.email || `test-${uid}@example.com`;
   const displayName = options.displayName || `Test User ${uid.slice(0, 8)}`;
 
-  if (USE_EMULATOR) {
-    console.log(`  📝 Creating test user in emulator: ${email}`);
-  }
 
   try {
     // Create or update the user in Firebase Auth
@@ -115,10 +112,6 @@ export async function createTestUser(options: {
     // Exchange custom token for ID token
     const idToken = await getIdToken(customToken);
 
-    if (USE_EMULATOR) {
-      console.log(`  ✅ Created test user in emulator: ${email}`);
-    }
-
     return {
       uid,
       email,
@@ -156,8 +149,15 @@ export async function createTestUsers(count: number = 3): Promise<TestUser[]> {
 /**
  * Clean up test users after tests
  */
-export async function cleanupTestUsers(users: TestUser[]): Promise<void> {
-  const deletePromises = users.map(user =>
+export async function cleanupTestUsers(users: (TestUser | undefined | null)[]): Promise<void> {
+  // Filter out undefined/null users that may result from failed beforeAll
+  const validUsers = users.filter((user): user is TestUser => user != null && user.uid != null);
+
+  if (validUsers.length === 0) {
+    return;
+  }
+
+  const deletePromises = validUsers.map(user =>
     admin.auth().deleteUser(user.uid).catch(err => {
       console.warn(`Failed to delete test user ${user.uid}:`, err.message);
     })
@@ -334,7 +334,7 @@ export async function clearEmulatorUsers(): Promise<void> {
   }
 
   const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
-  const projectId = admin.app().options.projectId || 'test-project';
+  const projectId = admin.app().options.projectId || 'your-firebase-app';
 
   try {
     // Call emulator REST API to clear all users
@@ -345,9 +345,7 @@ export async function clearEmulatorUsers(): Promise<void> {
       }
     );
 
-    if (response.ok) {
-      console.log('🧹 Cleared all users from Firebase Auth Emulator');
-    } else {
+    if (!response.ok) {
       console.warn('Failed to clear emulator users:', response.statusText);
     }
   } catch (error) {

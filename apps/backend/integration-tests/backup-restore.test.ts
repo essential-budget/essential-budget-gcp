@@ -53,9 +53,6 @@ interface BudgetBackupData {
 }
 
 describe('Backup & Restore', () => {
-  console.log('\n========================================');
-  console.log('Backup & Restore Tests');
-  console.log('========================================\n');
 
   let testUser: TestUser;
   let testUser2: TestUser;
@@ -66,7 +63,6 @@ describe('Backup & Restore', () => {
 
   // Helper to create a full test budget with all entities
   async function createTestBudget(): Promise<void> {
-    console.log('\x1b[34mCreating test budget with entities...\x1b[0m');
 
     // Create budget
     const budgetRes = await apiRequest<{ id: string }>({
@@ -146,14 +142,11 @@ describe('Backup & Restore', () => {
       },
     });
 
-    console.log('\x1b[32m✓ Created test budget with entities\x1b[0m');
   }
 
   beforeAll(async () => {
-    console.log('\x1b[34mCreating test users...\x1b[0m');
     testUser = await createTestUser({ displayName: 'Backup Test User' });
     testUser2 = await createTestUser({ displayName: 'Backup Test User 2' });
-    console.log('\x1b[32m✓ Created test users\x1b[0m');
 
     // Login users
     await apiRequest({
@@ -171,9 +164,7 @@ describe('Backup & Restore', () => {
   });
 
   afterAll(async () => {
-    console.log('\x1b[34mCleaning up test users...\x1b[0m');
     await cleanupTestUsers([testUser, testUser2]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
   });
 
   describe('GET /api/backup/budget/:budgetId', () => {
@@ -611,7 +602,4 @@ describe('Backup & Restore', () => {
     });
   });
 
-  console.log('\n========================================');
-  console.log('Backup & Restore Tests Complete');
-  console.log('========================================\n');
 });

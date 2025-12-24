@@ -151,16 +151,25 @@ export interface BudgetService extends Repository<Budget> {
   getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'>;
 
   /**
-   * Make a budget public (preserves all direct shares)
+   * Make a budget public (access_type = 3)
+   * Revokes all non-owner shares (legal requirement)
    * @param budgetId Budget ID
    */
   makeBudgetPublic(budgetId: string): Promise<void>;
 
   /**
-   * Make a budget private (remove public status)
+   * Make a budget private (access_type = 1)
+   * Only owner can access
    * @param budgetId Budget ID
    */
   makeBudgetPrivate(budgetId: string): Promise<void>;
+
+  /**
+   * Make a budget shared (access_type = 2)
+   * Enable direct user sharing
+   * @param budgetId Budget ID
+   */
+  makeBudgetShared(budgetId: string): Promise<void>;
 
   /**
    * Get public budget details (no authentication required)

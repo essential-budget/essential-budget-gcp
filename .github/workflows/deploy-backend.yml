@@ -174,8 +174,9 @@ jobs:
             --port 8080 \
             --cpu 1 \
             --memory 512Mi \
-            --min-instances 0 \
+            --min-instances 1 \
             --max-instances 3 \
+            --no-cpu-throttling \
             --concurrency 80 \
             --timeout 3600 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \

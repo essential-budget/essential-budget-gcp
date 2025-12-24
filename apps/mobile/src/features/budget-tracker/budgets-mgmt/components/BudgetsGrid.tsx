@@ -8,6 +8,7 @@ import {
 } from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { EntityWithId } from '@/core/types';
 import { useFontSize } from '@/core/hooks/useFontSize';
 
@@ -28,8 +29,23 @@ function isGroupHeader(row: BudgetGridRow): row is BudgetGroupHeader {
 
 /**
  * Categorizes a budget into Personal, Shared, or Public
+ * Uses the new `acc` field, with fallback to deprecated `isPub`/`isShr` flags
  */
 function getBudgetGroup(budget: Budget): BudgetGroup {
+  // Prefer new acc field
+  if (budget.acc !== undefined) {
+    switch (budget.acc) {
+      case ACCESS_TYPE.PUBLIC:
+        return 'public';
+      case ACCESS_TYPE.SHARED:
+        return 'shared';
+      case ACCESS_TYPE.PRIVATE:
+      default:
+        return 'personal';
+    }
+  }
+
+  // Fallback to deprecated flags for backward compatibility
   const isPublic = (budget as any).isPub || false;
   const isShared = (budget as any).isShr || false;
 

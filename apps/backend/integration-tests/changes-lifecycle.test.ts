@@ -42,9 +42,6 @@ interface ItemResponse {
 }
 
 describe('Item Event Changes Lifecycle', () => {
-  console.log('\n========================================');
-  console.log('Item Event Changes Lifecycle Tests');
-  console.log('========================================\n');
 
   let testUser: TestUser;
   let testUser2: TestUser;
@@ -56,10 +53,8 @@ describe('Item Event Changes Lifecycle', () => {
 
   beforeAll(async () => {
     // Create test users
-    console.log('\x1b[34mCreating test users...\x1b[0m');
     testUser = await createTestUser({ displayName: 'Changes Test User' });
     testUser2 = await createTestUser({ displayName: 'Changes Test User 2' });
-    console.log('\x1b[32m✓ Created test users\x1b[0m');
 
     // Set username (required before sharing budgets)
     await setUsernameForTestUser(testUser);
@@ -130,9 +125,7 @@ describe('Item Event Changes Lifecycle', () => {
   });
 
   afterAll(async () => {
-    console.log('\x1b[34mCleaning up test users...\x1b[0m');
     await cleanupTestUsers([testUser, testUser2]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
   });
 
   describe('GET /api/budgets/:budgetId/changes', () => {
@@ -963,7 +956,6 @@ describe('Item Event Changes Lifecycle', () => {
       expect(createRes.status).toBe(201);
       const changeId = createRes.data.id;
       expect(createRes.data.amt).toBe(5000);
-      console.log('  ✅ Step 1: Created change');
 
       // 2. Update
       const updateRes = await apiRequest<{ amt: number }>({
@@ -975,7 +967,6 @@ describe('Item Event Changes Lifecycle', () => {
 
       expect(updateRes.status).toBe(200);
       expect(updateRes.data.amt).toBe(7500);
-      console.log('  ✅ Step 2: Updated change');
 
       // 3. Mark as history
       const markRes = await apiRequest<{ success: boolean }>({
@@ -986,7 +977,6 @@ describe('Item Event Changes Lifecycle', () => {
 
       expect(markRes.status).toBe(200);
       expect(markRes.data.success).toBe(true);
-      console.log('  ✅ Step 3: Marked as history');
 
       // 4. Restore
       const restoreRes = await apiRequest<{ success: boolean }>({
@@ -997,7 +987,6 @@ describe('Item Event Changes Lifecycle', () => {
 
       expect(restoreRes.status).toBe(200);
       expect(restoreRes.data.success).toBe(true);
-      console.log('  ✅ Step 4: Restored from history');
 
       // 5. Delete
       const deleteRes = await apiRequest<{ success: boolean }>({
@@ -1008,9 +997,7 @@ describe('Item Event Changes Lifecycle', () => {
 
       expect(deleteRes.status).toBe(200);
       expect(deleteRes.data.success).toBe(true);
-      console.log('  ✅ Step 5: Deleted change');
 
-      console.log('  ✅ Full lifecycle completed successfully');
     });
   });
 
@@ -1185,7 +1172,6 @@ describe('Item Event Changes Lifecycle', () => {
       expect(schedule1ChangesAfter.length).toBe(0);
       expect(schedule2ChangesAfter.length).toBe(2); // Schedule 2 unchanged
 
-      console.log('  ✅ Schedule deletion scenario: Changes for deleted schedule removed, others preserved');
     });
 
     it('should handle deleting schedule with transactions', async () => {
@@ -1238,7 +1224,6 @@ describe('Item Event Changes Lifecycle', () => {
       const deletedChange = afterRes.data.find(c => c.id === changeId);
       expect(deletedChange).toBeUndefined();
 
-      console.log('  ✅ Schedule deletion with transactions: Change and transactions deleted together');
     });
   });
 
@@ -1342,7 +1327,6 @@ describe('Item Event Changes Lifecycle', () => {
       const remainingChanges = afterRes.data.filter(c => c.schId === changeScheduleId);
       expect(remainingChanges.length).toBe(0);
 
-      console.log('  ✅ Schedule timing change: All customizations cleared');
     });
 
     it('should allow recreating changes after schedule timing change', async () => {
@@ -1366,11 +1350,7 @@ describe('Item Event Changes Lifecycle', () => {
       expect(createRes.data.pos).toBe(1);
       expect(createRes.data.amt).toBe(2500);
 
-      console.log('  ✅ New customizations can be created after timing change');
     });
   });
 
-  console.log('\n========================================');
-  console.log('Item Event Changes Lifecycle Tests Complete');
-  console.log('========================================\n');
 });

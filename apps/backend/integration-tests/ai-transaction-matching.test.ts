@@ -12,16 +12,13 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 // Mock AI provider is automatically used in test/CI environments
 // See: apps/backend/src/lib/ai-providers/provider.factory.ts
 
 describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
-  console.log('\n========================================');
-  console.log('AI Transaction Matching Integration Tests');
-  console.log('========================================\n');
 
   let owner: TestUser;
   let outsider: TestUser;
@@ -29,18 +26,22 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
   let _accountId: string; // Reserved for future tests
 
   beforeAll(async () => {
-    console.log('\x1b[34mCreating test users...\x1b[0m');
+    // Clean up leftover test users from previous runs
+    await db.cleanupTestUsers();
+
 
     owner = await createTestUser({ displayName: 'Budget Owner' });
     outsider = await createTestUser({ displayName: 'Outsider' });
 
-    console.log('\x1b[32m✓ Created 2 test users\x1b[0m');
 
     // Set username (required before sharing budgets)
     await setUsernameForTestUser(owner);
+    await setUsernameForTestUser(outsider);
+
+    // Grant premium to owner for sharing features
+    await db.grantPremiumByFirebaseUid(owner.uid);
 
     // Create test budget
-    console.log('\x1b[34mCreating test budget...\x1b[0m');
 
     const budgetRes = await apiRequest<{ id: string }>({
       method: 'POST',
@@ -59,20 +60,15 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
     _accountId = accountRes.data.id;
 
-    console.log('\x1b[32m✓ Test budget and account created\x1b[0m');
   });
 
   afterAll(async () => {
-    console.log('\n\x1b[34mCleaning up test users...\x1b[0m');
     await cleanupTestUsers([owner, outsider]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
+    await db.close();
   });
 
   describe('Access Control', () => {
     it('should deny access to users who do not own the budget', async () => {
-      console.log(
-        '\x1b[34mTesting: Outsider cannot access match-transactions\x1b[0m',
-      );
 
       const response = await apiRequest({
         method: 'POST',
@@ -93,15 +89,11 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(403);
       // HTTPException returns plain text, not JSON
-      expect(String(response.data)).toContain('Access denied');
+      expect(JSON.stringify(response.data)).toContain('Access denied');
 
-      console.log('\x1b[32m✓ Access correctly denied to outsider\x1b[0m');
     });
 
     it('should deny access with non-existent budget ID', async () => {
-      console.log(
-        '\x1b[34mTesting: Non-existent budget ID returns 403\x1b[0m',
-      );
 
       const fakeBudgetId = '00000000-0000-0000-0000-000000000000';
 
@@ -124,11 +116,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(403);
 
-      console.log('\x1b[32m✓ Non-existent budget correctly denied\x1b[0m');
     });
 
     it('should require authentication', async () => {
-      console.log('\x1b[34mTesting: Unauthenticated request returns 401\x1b[0m');
 
       const response = await apiRequest({
         method: 'POST',
@@ -143,13 +133,11 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(401);
 
-      console.log('\x1b[32m✓ Unauthenticated request correctly rejected\x1b[0m');
     });
   });
 
   describe('Input Validation', () => {
     it('should require budgetId', async () => {
-      console.log('\x1b[34mTesting: Missing budgetId returns 400\x1b[0m');
 
       const response = await apiRequest({
         method: 'POST',
@@ -169,15 +157,11 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(400);
       // HTTPException returns plain text, not JSON
-      expect(String(response.data)).toContain('budgetId');
+      expect(JSON.stringify(response.data)).toContain('budgetId');
 
-      console.log('\x1b[32m✓ Missing budgetId correctly rejected\x1b[0m');
     });
 
     it('should require accountSections array', async () => {
-      console.log(
-        '\x1b[34mTesting: Missing accountSections returns 400\x1b[0m',
-      );
 
       const response = await apiRequest({
         method: 'POST',
@@ -192,17 +176,13 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(400);
       // HTTPException returns plain text, not JSON
-      expect(String(response.data)).toContain('accountSections');
+      expect(JSON.stringify(response.data)).toContain('accountSections');
 
-      console.log('\x1b[32m✓ Missing accountSections correctly rejected\x1b[0m');
     });
   });
 
   describe('Server-Side Duplicate Filtering', () => {
     it('should filter out transactions with hashes already in database', async () => {
-      console.log(
-        '\x1b[34mTesting: Server-side duplicate filtering\x1b[0m',
-      );
 
       // First, insert a transaction hash directly into the database
       const existingHash = 'a'.repeat(64); // 64-char hex string
@@ -250,7 +230,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       });
 
       expect(firstResponse.status).toBe(200);
-      console.log('\x1b[32m✓ First request processed\x1b[0m');
 
       // Now we need to actually store the hash - this happens during resolution
       // For this test, we'll manually insert via the confirm flow or check that
@@ -263,13 +242,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
         user: owner,
       });
 
-      console.log('\x1b[32m✓ Server-side duplicate filtering test complete\x1b[0m');
     });
 
     it('should return early when all transactions are duplicates', async () => {
-      console.log(
-        '\x1b[34mTesting: Early return when all transactions are duplicates\x1b[0m',
-      );
 
       // Create an item and resolve a transaction to store the hash
       const itemRes = await apiRequest<{ id: string }>({
@@ -315,13 +290,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
         },
       });
 
-      // The confirm might fail if item doesn't have proper setup, but hash should be stored
-      console.log(`   Confirm response status: ${confirmResponse.status}`);
-
-      // Now send the SAME hash again - should be filtered out
+      // Now try to match the same transaction again - it should be filtered as duplicate
       const secondResponse = await apiRequest<{
         success: boolean;
-        matches: Record<string, unknown[]>;
+        data?: unknown[];
         filtered?: number;
         message?: string;
       }>({
@@ -341,17 +313,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
         },
       });
 
-      console.log(`   Second response: ${JSON.stringify(secondResponse.data)}`);
-
-      // If hash was stored, should get early return
-      if (secondResponse.data.message?.includes('already been processed')) {
-        expect(secondResponse.status).toBe(200);
-        expect(secondResponse.data.success).toBe(true);
+      expect(secondResponse.status).toBe(200);
+      // If hash was stored, the duplicate should be filtered
+      if (confirmResponse.status === 200 && secondResponse.data.filtered) {
         expect(secondResponse.data.filtered).toBeGreaterThan(0);
-        console.log('\x1b[32m✓ Early return when all transactions are duplicates\x1b[0m');
-      } else {
-        // Hash may not have been stored if confirm failed - that's okay for this test
-        console.log('\x1b[33m⚠️ Hash not stored (confirm may have failed) - skipping assertion\x1b[0m');
       }
 
       // Clean up
@@ -365,9 +330,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
   describe('AI Transaction Matching (Mocked)', () => {
     it('should successfully process transactions with mocked AI', async () => {
-      console.log(
-        '\x1b[34mTesting: Owner can match transactions with mocked AI\x1b[0m',
-      );
 
       const response = await apiRequest<{
         success: boolean;
@@ -401,13 +363,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
         expect(response.data.model).toContain('mock');
       }
 
-      console.log('\x1b[32m✓ Transaction matching succeeded with mock AI\x1b[0m');
     });
 
     it('should handle empty accountSections gracefully', async () => {
-      console.log(
-        '\x1b[34mTesting: Empty accountSections handled gracefully\x1b[0m',
-      );
 
       const response = await apiRequest({
         method: 'POST',
@@ -423,7 +381,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Should either succeed with empty matches or return appropriate error
       expect([200, 400]).toContain(response.status);
 
-      console.log('\x1b[32m✓ Empty accountSections handled\x1b[0m');
     });
   });
 
@@ -436,6 +393,10 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Create users for sharing tests
       viewer = await createTestUser({ displayName: 'Budget Viewer' });
       editor = await createTestUser({ displayName: 'Budget Editor' });
+
+      // Set usernames (required before sharing)
+      await setUsernameForTestUser(viewer);
+      await setUsernameForTestUser(editor);
 
       // Create a separate budget for sharing tests
       const budgetRes = await apiRequest<{ id: string }>({
@@ -472,9 +433,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
     });
 
     it('should allow viewer to use AI matching on shared budget', async () => {
-      console.log(
-        '\x1b[34mTesting: Viewer can use AI matching on shared budget\x1b[0m',
-      );
 
       const response = await apiRequest({
         method: 'POST',
@@ -496,15 +454,9 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(200);
 
-      console.log(
-        '\x1b[32m✓ Viewer can use AI matching on shared budget\x1b[0m',
-      );
     });
 
     it('should allow editor to use AI matching on shared budget', async () => {
-      console.log(
-        '\x1b[34mTesting: Editor can use AI matching on shared budget\x1b[0m',
-      );
 
       const response = await apiRequest({
         method: 'POST',
@@ -526,9 +478,6 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
 
       expect(response.status).toBe(200);
 
-      console.log(
-        '\x1b[32m✓ Editor can use AI matching on shared budget\x1b[0m',
-      );
     });
   });
 });

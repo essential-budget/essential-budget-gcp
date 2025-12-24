@@ -30,13 +30,18 @@ export const BudgetBaseSchema = z.object({
   perm: z.enum(['owner', 'edit', 'view']).optional(),
   // Whether full sharing details are visible to all shared users (default: false)
   shrVis: z.boolean().optional(),
-  // Whether sharing is enabled for this budget (controls if sharing UI is shown)
+  // Access type: 1 = Private, 2 = Shared, 3 = Public
+  acc: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  // @deprecated - use acc instead. Kept for backward compatibility.
   isShr: z.boolean().optional(),
-  // Whether this budget is public (unlimited subscribers via opt-in)
+  // @deprecated - use acc instead. Kept for backward compatibility.
   isPub: z.boolean().optional(),
   // Premium restricted - true when budget is shared but no owner has premium
   // Budget becomes read-only for all users until an owner upgrades
   premRst: z.boolean().optional(),
+  // Plaid data present - true when budget contains Plaid-imported data
+  // Budgets with Plaid data cannot be made public due to legal restrictions
+  plaid: z.boolean().optional(),
   // Theme ID (optional - reference to user_themes table, null = use default)
   thmId: z.string().uuid().nullable().optional(),
   // Theme name (denormalized for display without extra API call)
@@ -67,19 +72,27 @@ export const CreateBudgetSchema = z.object({
 // Budget update schema (for API)
 // Note: sort order is managed separately via PATCH /api/budgets/:id/my-sort
 // Note: Currency is restricted to USD for legal compliance until restrictions are lifted
-// Note: isPub is NOT included - use dedicated /make-public and /make-private endpoints
+// Note: Access level changes should use dedicated endpoints for proper confirmation handling
 export const UpdateBudgetSchema = BudgetBaseSchema.pick({
   ddt: true,
   ai: true,
   int: true,
   shrVis: true,
-  isShr: true,
   thmId: true,
   icnSetId: true,
 }).extend({
   nm: z.string().min(1).optional(),
   cur: z.literal('USD').optional(),
 });
+
+// Access type constants for use in code
+export const ACCESS_TYPE = {
+  PRIVATE: 1,
+  SHARED: 2,
+  PUBLIC: 3,
+} as const;
+
+export type AccessType = (typeof ACCESS_TYPE)[keyof typeof ACCESS_TYPE];
 
 // Type exports
 export type BudgetBase = z.infer<typeof BudgetBaseSchema>;

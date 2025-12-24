@@ -20,7 +20,6 @@ import type { Budget } from '@my-eb-app/shared';
 const reporter = new TestReporter();
 
 export async function testBudgetEndpoints(): Promise<void> {
-  console.log('\n💰 Testing Budget Endpoints...\n');
 
   // const testUsers: TestUser[] = [];
 
@@ -97,10 +96,8 @@ async function testCreateBudget(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Budget creation works');
   } catch (error) {
     reporter.recordFailure('Create budget', error as Error);
-    console.log('  ❌ Budget creation failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -151,10 +148,8 @@ async function testGetBudgets(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Get all budgets works');
   } catch (error) {
     reporter.recordFailure('Get all budgets', error as Error);
-    console.log('  ❌ Get budgets failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -197,10 +192,8 @@ async function testGetSingleBudget(): Promise<void> {
     assert.notFound(notFoundResponse.status, notFoundResponse.data);
 
     done();
-    console.log('  ✅ Get single budget works');
   } catch (error) {
     reporter.recordFailure('Get single budget', error as Error);
-    console.log('  ❌ Get single budget failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -248,10 +241,8 @@ async function testUpdateBudget(): Promise<void> {
     assert.contains(getResponse.data, { nm: 'Updated Name' });
 
     done();
-    console.log('  ✅ Budget update works');
   } catch (error) {
     reporter.recordFailure('Update budget', error as Error);
-    console.log('  ❌ Budget update failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -327,12 +318,10 @@ async function testBudgetSharing(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Budget isolation verified');
 
     await cleanupTestUsers([owner, recipient]);
   } catch (error) {
     reporter.recordFailure('Budget sharing', error as Error);
-    console.log('  ❌ Budget sharing test failed:', (error as Error).message);
     throw error;
   }
 }
@@ -387,7 +376,6 @@ async function testBudgetPermissions(): Promise<void> {
     assert.status(ownerDeleteResponse.status, 200);
 
     done();
-    console.log('  ✅ Budget permissions work correctly');
 
     await cleanupTestUsers(Object.values(users));
   } catch (error) {
@@ -445,10 +433,8 @@ async function testConcurrentOperations(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Concurrent operations handled correctly');
   } catch (error) {
     reporter.recordFailure('Concurrent operations', error as Error);
-    console.log('  ❌ Concurrent operations failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -531,10 +517,8 @@ async function testBudgetValidation(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Input validation works correctly');
   } catch (error) {
     reporter.recordFailure('Budget validation', error as Error);
-    console.log('  ❌ Budget validation failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -601,10 +585,8 @@ async function testBudgetOrdering(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Budget ordering verified');
   } catch (error) {
     reporter.recordFailure('Budget ordering', error as Error);
-    console.log('  ❌ Budget ordering failed:', (error as Error).message);
     throw error;
   } finally {
     await cleanupTestUsers([user]);

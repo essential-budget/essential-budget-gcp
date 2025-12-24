@@ -1,4 +1,4 @@
-/* global fetch, Headers, RequestInit */
+/* global fetch, Headers, RequestInit, AbortController, TextDecoder */
 /**
  * Integration Test Helpers
  *
@@ -376,15 +376,32 @@ export const testData = {
 
 /**
  * Database test utilities
+ *
+ * Uses the test database connection to set up test conditions
+ * that cannot be achieved via API (e.g., setting plaid_data_present)
  */
+import postgres from 'postgres';
+
+// Lazy-initialize database connection
+let sqlClient: ReturnType<typeof postgres> | null = null;
+
+function getTestDatabaseConnection(): ReturnType<typeof postgres> {
+  if (!sqlClient) {
+    // Use same database as backend (defaults to dev database, not test)
+    const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
+    sqlClient = postgres(databaseUrl);
+  }
+  return sqlClient;
+}
+
 export const db = {
   /**
    * Clear all test data from database (for test users only)
    */
-  async clearTestData(testUserIds: string[]): Promise<void> {
+  async clearTestData(_testUserIds: string[]): Promise<void> {
     // This would connect directly to test database and clean up
     // For now, we'll rely on the test database being recreated
-    console.log(`Would clear data for test users: ${testUserIds.join(', ')}`);
+    // Data cleanup for test users would happen here
   },
 
   /**
@@ -397,7 +414,76 @@ export const db = {
   }>): Promise<void> {
     // This would query the test database directly
     // For now, we'll rely on API responses
-    console.log('Database state verification not yet implemented');
+    // Database state verification not yet implemented
+  },
+
+  /**
+   * Set plaid_data_present flag on a budget
+   * Used for testing legal compliance that Plaid budgets cannot be made public
+   */
+  async setPlaidDataPresent(budgetId: string, value: boolean): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      UPDATE budgets
+      SET plaid_data_present = ${value}
+      WHERE id = ${budgetId}::uuid
+    `;
+  },
+
+  /**
+   * Grant premium subscription to a user by Firebase UID
+   * Used for testing premium-only features like budget sharing and public budgets
+   */
+  async grantPremiumByFirebaseUid(firebaseUid: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    // Get user ID from Firebase UID, then upsert subscription
+    await sql`
+      INSERT INTO subscriptions (user_id, tier, status)
+      SELECT id, 'premium', 'active'
+      FROM users
+      WHERE firebase_uid = ${firebaseUid}
+      ON CONFLICT (user_id) DO UPDATE SET
+        tier = 'premium',
+        status = 'active'
+    `;
+  },
+
+  /**
+   * Revoke premium subscription from a user by Firebase UID
+   */
+  async revokePremiumByFirebaseUid(firebaseUid: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      DELETE FROM subscriptions
+      WHERE user_id IN (
+        SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
+      )
+    `;
+  },
+
+  /**
+   * Clean up test users from PostgreSQL before test run
+   * Prevents duplicate user issues from previous test runs
+   */
+  async cleanupTestUsers(): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      DELETE FROM users
+      WHERE email LIKE 'test-%@%'
+         OR email = ''
+         OR firebase_uid LIKE 'test-%'
+    `;
+    // Test users cleaned up silently
+  },
+
+  /**
+   * Close database connection (call in afterAll)
+   */
+  async close(): Promise<void> {
+    if (sqlClient) {
+      await sqlClient.end();
+      sqlClient = null;
+    }
   },
 };
 
@@ -573,6 +659,199 @@ export class TestReporter {
   }
 }
 
+/**
+ * SSE Event Listener for testing real-time events
+ *
+ * Connects to the SSE endpoint and collects events for verification.
+ */
+export interface SSEEvent {
+  eventType: string;
+  operation: string;
+  entityId?: string;
+  budgetId?: string;
+  data: unknown;
+  timestamp: string;
+  correlationId?: string;
+}
+
+export class SSEEventListener {
+  private controller: AbortController;
+  private events: SSEEvent[] = [];
+  private connected = false;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private reader: any = null;
+  private buffer = '';
+
+  constructor(
+    private user: TestUser,
+    private baseUrl = TEST_BASE_URL
+  ) {
+    this.controller = new AbortController();
+  }
+
+  /**
+   * Connect to SSE endpoint and start collecting events
+   */
+  async connect(): Promise<boolean> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/events`, {
+        headers: {
+          Accept: 'text/event-stream',
+          Authorization: `Bearer ${this.user.token}`,
+          'X-Correlation-Id': `sse-test-${Date.now()}`,
+        },
+        signal: this.controller.signal,
+      });
+
+      if (response.status !== 200) {
+        console.log(`SSE connection failed: ${response.status}`);
+        return false;
+      }
+
+      this.connected = true;
+      this.reader = response.body?.getReader() || null;
+
+      // Start reading in background
+      this.readLoop();
+
+      return true;
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') {
+        console.log('SSE connect error:', error);
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Background loop to read and parse SSE events
+   */
+  private async readLoop(): Promise<void> {
+    if (!this.reader) return;
+
+    const decoder = new TextDecoder();
+
+    try {
+      while (this.connected) {
+        const { done, value } = await this.reader.read();
+        if (done) break;
+
+        this.buffer += decoder.decode(value, { stream: true });
+        this.parseBuffer();
+      }
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') {
+        // Connection closed
+      }
+    }
+  }
+
+  /**
+   * Parse SSE format from buffer
+   */
+  private parseBuffer(): void {
+    const lines = this.buffer.split('\n');
+    let currentEvent: Partial<{ event: string; data: string }> = {};
+
+    for (let i = 0; i < lines.length - 1; i++) {
+      const line = lines[i];
+
+      if (line.startsWith('event:')) {
+        currentEvent.event = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        currentEvent.data = line.slice(5).trim();
+      } else if (line === '' && currentEvent.data) {
+        // End of event
+        try {
+          const parsed = JSON.parse(currentEvent.data);
+          if (parsed.eventType && parsed.eventType !== 'heartbeat') {
+            this.events.push(parsed as SSEEvent);
+          }
+        } catch {
+          // Not JSON, skip
+        }
+        currentEvent = {};
+      }
+    }
+
+    // Keep incomplete last line in buffer
+    this.buffer = lines[lines.length - 1];
+  }
+
+  /**
+   * Wait for a specific event type and operation
+   */
+  async waitForEvent(
+    eventType: string,
+    operation: string,
+    options: {
+      timeout?: number;
+      entityId?: string;
+      budgetId?: string;
+    } = {}
+  ): Promise<SSEEvent | null> {
+    const timeout = options.timeout || 5000;
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < timeout) {
+      const event = this.events.find(
+        (e) =>
+          e.eventType === eventType &&
+          e.operation === operation &&
+          (!options.entityId || e.entityId === options.entityId) &&
+          (!options.budgetId || e.budgetId === options.budgetId)
+      );
+
+      if (event) {
+        return event;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    return null;
+  }
+
+  /**
+   * Get all collected events
+   */
+  getEvents(): SSEEvent[] {
+    return [...this.events];
+  }
+
+  /**
+   * Get events of a specific type
+   */
+  getEventsByType(eventType: string): SSEEvent[] {
+    return this.events.filter((e) => e.eventType === eventType);
+  }
+
+  /**
+   * Clear collected events
+   */
+  clearEvents(): void {
+    this.events = [];
+  }
+
+  /**
+   * Disconnect from SSE
+   */
+  disconnect(): void {
+    this.connected = false;
+    this.controller.abort();
+    if (this.reader) {
+      this.reader.cancel().catch(() => {});
+    }
+  }
+}
+
+/**
+ * Create an SSE listener for a test user
+ */
+export function createSSEListener(user: TestUser): SSEEventListener {
+  return new SSEEventListener(user);
+}
+
 export default {
   apiRequest,
   assert,
@@ -584,4 +863,6 @@ export default {
   TEST_BASE_URL,
   setUsernameForTestUser,
   acceptBudgetInvite,
+  createSSEListener,
+  SSEEventListener,
 };

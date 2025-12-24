@@ -44,8 +44,8 @@ export function createMockIdToken(uid: string, email: string): string {
   };
 
   const payload = {
-    iss: `https://securetoken.google.com/test-project`,
-    aud: 'test-project',
+    iss: `https://securetoken.google.com/your-firebase-app`,
+    aud: 'your-firebase-app',
     auth_time: Math.floor(Date.now() / 1000),
     user_id: uid,
     sub: uid,

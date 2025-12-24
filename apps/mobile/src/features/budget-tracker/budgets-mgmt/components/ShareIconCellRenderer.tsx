@@ -14,7 +14,7 @@ import {
   globeOutline,
 } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
-import { BudgetShareResponse } from '@my-eb-app/shared/schemas';
+import { BudgetShareResponse, ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ScalableBadge } from '@/core/components/ScalableBadge';
 import './ShareIconCellRenderer.scss';
@@ -32,8 +32,9 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
 }) => {
   const shareCount = data.shrCnt || 0;
   const permission = data.perm;
-  const isPublic = (data as any).isPub || false;
-  const isShared = (data as any).isShr || false;
+  // Use new acc field with fallback to deprecated flags
+  const isPublic = data.acc === ACCESS_TYPE.PUBLIC || (data as any).isPub || false;
+  const isShared = data.acc === ACCESS_TYPE.SHARED || (data as any).isShr || false;
   const { budgetTrackerService } = useApp();
 
   const [popoverState, setPopoverState] = useState<{

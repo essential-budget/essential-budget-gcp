@@ -17,14 +17,10 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Comprehensive Access Control Tests', () => {
-  console.log('\n========================================');
-  console.log('Access Control Integration Tests');
-  console.log('========================================\n');
-
   let owner: TestUser;
   let viewer: TestUser;
   let editor: TestUser;
@@ -35,22 +31,19 @@ describe('Comprehensive Access Control Tests', () => {
   let accountId: string;
 
   beforeAll(async () => {
-    console.log('\x1b[34mCreating test users...\x1b[0m');
+    await db.cleanupTestUsers();
 
     owner = await createTestUser({ displayName: 'Budget Owner' });
     viewer = await createTestUser({ displayName: 'Budget Viewer' });
     editor = await createTestUser({ displayName: 'Budget Editor' });
     outsider = await createTestUser({ displayName: 'Outsider' });
 
-    console.log('\x1b[32m✓ Created 4 test users\x1b[0m');
-
-    // Set usernames (required before sharing budgets)
-    console.log('\x1b[34mSetting usernames for test users...\x1b[0m');
     await setUsernameForTestUser(owner);
-    console.log('\x1b[32m✓ Usernames set\x1b[0m');
+    await setUsernameForTestUser(viewer);
+    await setUsernameForTestUser(editor);
+    await setUsernameForTestUser(outsider);
 
-    // Create test data
-    console.log('\x1b[34mCreating test budget and data...\x1b[0m');
+    await db.grantPremiumByFirebaseUid(owner.uid);
 
     // Create budget
     const budgetRes = await apiRequest<{ id: string }>({
@@ -110,327 +103,229 @@ describe('Comprehensive Access Control Tests', () => {
       body: { email: editor.email, permission: 'edit' }
     });
 
-    // Accept invites (required for shares to be active)
     await acceptBudgetInvite(viewer, budgetId);
     await acceptBudgetInvite(editor, budgetId);
-
-    console.log('\x1b[32m✓ Test data created and shared\x1b[0m');
   });
 
   afterAll(async () => {
-    console.log('\n\x1b[34mCleaning up test users...\x1b[0m');
     await cleanupTestUsers([owner, viewer, editor, outsider]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
+    await db.close();
   });
 
   describe('Budget Access Control (budgets.ts)', () => {
     it('should allow owner to view their budget', async () => {
-      console.log('\x1b[34mTesting: Owner can view budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
         user: owner
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Owner can view budget\x1b[0m');
     });
 
     it('should allow viewer to view shared budget', async () => {
-      console.log('\x1b[34mTesting: Viewer can view shared budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
         user: viewer
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Viewer can view shared budget\x1b[0m');
     });
 
     it('should allow editor to view shared budget', async () => {
-      console.log('\x1b[34mTesting: Editor can view shared budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
         user: editor
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Editor can view shared budget\x1b[0m');
     });
 
     it('should prevent outsider from viewing budget', async () => {
-      console.log('\x1b[34mTesting: Outsider cannot view budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`,
         user: outsider
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Outsider blocked from viewing budget\x1b[0m');
     });
 
     it('should allow owner to modify budget', async () => {
-      console.log('\x1b[34mTesting: Owner can modify budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: owner,
         body: { nm: 'Modified Budget Name' }
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Owner can modify budget\x1b[0m');
     });
 
     it('should allow editor to modify budget', async () => {
-      console.log('\x1b[34mTesting: Editor can modify budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: editor,
         body: { nm: 'Editor Modified Budget' }
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Editor can modify budget\x1b[0m');
     });
 
     it('should prevent viewer from modifying budget', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot modify budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: viewer,
         body: { nm: 'Viewer Attempt' }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from modifying budget\x1b[0m');
     });
 
     it('should prevent outsider from modifying budget', async () => {
-      console.log('\x1b[34mTesting: Outsider cannot modify budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: outsider,
         body: { nm: 'Outsider Attempt' }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Outsider blocked from modifying budget\x1b[0m');
     });
 
     it('should prevent viewer from deleting budget', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot delete budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}`,
         user: viewer
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from deleting budget\x1b[0m');
     });
 
     it('should prevent editor from deleting budget', async () => {
-      console.log('\x1b[34mTesting: Editor cannot delete budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}`,
         user: editor
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Editor blocked from deleting budget (requires owner)\x1b[0m');
     });
   });
 
   describe('Budget Sharing Access Control (budgets-sharing.routes.ts)', () => {
     it('should allow owner to view shares', async () => {
-      console.log('\x1b[34mTesting: Owner can view shares\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
         user: owner
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Owner can view shares\x1b[0m');
     });
 
     it('should deny editor from viewing shares by default', async () => {
-      console.log('\x1b[34mTesting: Editor cannot view shares (visibility disabled)\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
         user: editor
       });
-
-      // Non-owners can only see shares if budget has shareDetailsVisibleToAll enabled
-      // By default, this is disabled so non-owners get 403
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Editor blocked from viewing shares (visibility disabled by default)\x1b[0m');
     });
 
     it('should deny viewer from viewing shares by default', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot view shares (visibility disabled)\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/shares`,
         user: viewer
       });
-
-      // Non-owners can only see shares if budget has shareDetailsVisibleToAll enabled
-      // By default, this is disabled so non-owners get 403
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from viewing shares (visibility disabled by default)\x1b[0m');
     });
 
     it('should prevent editor from sharing budget', async () => {
-      console.log('\x1b[34mTesting: Editor cannot share budget\x1b[0m');
-
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/share`,
         user: editor,
         body: { email: 'newuser@example.com', permission: 'view' }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Editor blocked from sharing budget (requires owner)\x1b[0m');
     });
 
     it('should prevent editor from updating share permissions', async () => {
-      console.log('\x1b[34mTesting: Editor cannot update share permissions\x1b[0m');
-
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}/share/${viewer.uid}`,
         user: editor,
         body: { permission: 'edit' }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Editor blocked from updating permissions (requires owner)\x1b[0m');
     });
 
     it('should prevent editor from revoking shares', async () => {
-      console.log('\x1b[34mTesting: Editor cannot revoke shares\x1b[0m');
-
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/share/${viewer.uid}`,
         user: editor
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Editor blocked from revoking shares (requires owner)\x1b[0m');
     });
   });
 
   describe('Categories Access Control (categories.ts)', () => {
     it('should allow viewer to view categories', async () => {
-      console.log('\x1b[34mTesting: Viewer can view categories\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/categories`,
         user: viewer
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Viewer can view categories\x1b[0m');
     });
 
     it('should allow editor to create category', async () => {
-      console.log('\x1b[34mTesting: Editor can create category\x1b[0m');
-
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/categories`,
         user: editor,
         body: { nm: 'Editor Category', bgt: budgetId, typ: 'E', sort: 1 }
       });
-
       expect(response.status).toBe(201);
-      console.log('\x1b[32m✓ Editor can create category\x1b[0m');
     });
 
     it('should prevent viewer from creating category', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot create category\x1b[0m');
-
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/categories`,
         user: viewer,
         body: { nm: 'Viewer Category', bgt: budgetId, typ: 'E', sort: 2 }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from creating category (requires edit)\x1b[0m');
     });
 
     it('should prevent outsider from viewing categories', async () => {
-      console.log('\x1b[34mTesting: Outsider cannot view categories\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/categories`,
         user: outsider
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Outsider blocked from viewing categories\x1b[0m');
     });
 
     it('should prevent viewer from deleting category', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot delete category\x1b[0m');
-
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/categories/${categoryId}`,
         user: viewer
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from deleting category (requires edit)\x1b[0m');
     });
   });
 
   describe('Items Access Control (items.ts)', () => {
     it('should allow viewer to view items', async () => {
-      console.log('\x1b[34mTesting: Viewer can view items\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items`,
         user: viewer
       });
-
       expect(response.status).toBe(200);
-      console.log('\x1b[32m✓ Viewer can view items\x1b[0m');
     });
 
     it('should allow editor to create item', async () => {
-      console.log('\x1b[34mTesting: Editor can create item\x1b[0m');
-
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/items`,
@@ -445,14 +340,10 @@ describe('Comprehensive Access Control Tests', () => {
           sch: []
         }
       });
-
       expect(response.status).toBe(201);
-      console.log('\x1b[32m✓ Editor can create item\x1b[0m');
     });
 
     it('should prevent viewer from creating item', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot create item\x1b[0m');
-
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/items`,
@@ -466,56 +357,40 @@ describe('Comprehensive Access Control Tests', () => {
           sort: 2
         }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from creating item (requires edit)\x1b[0m');
     });
 
     it('should prevent outsider from viewing items', async () => {
-      console.log('\x1b[34mTesting: Outsider cannot view items\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}/items`,
         user: outsider
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Outsider blocked from viewing items\x1b[0m');
     });
 
     it('should prevent viewer from modifying item', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot modify item\x1b[0m');
-
       const response = await apiRequest({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/items/${itemId}`,
         user: viewer,
         body: { nm: 'Viewer Modified Item' }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from modifying item (requires edit)\x1b[0m');
     });
 
     it('should prevent viewer from deleting item', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot delete item\x1b[0m');
-
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${budgetId}/items/${itemId}`,
         user: viewer
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from deleting item (requires edit)\x1b[0m');
     });
   });
 
   describe('Item Events Access Control (item-events.ts)', () => {
     it('should prevent viewer from bulk updating item events', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot bulk update item events\x1b[0m');
-
       const response = await apiRequest({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/item-events/bulk-update`,
@@ -524,14 +399,10 @@ describe('Comprehensive Access Control Tests', () => {
           updates: [{ id: 'test-id', sort: 1 }]
         }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from bulk updating (requires edit)\x1b[0m');
     });
 
     it('should prevent viewer from reordering item events', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot reorder item events\x1b[0m');
-
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/item-events/reorder`,
@@ -542,14 +413,10 @@ describe('Comprehensive Access Control Tests', () => {
           currentEvents: []
         }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from reordering (requires edit)\x1b[0m');
     });
 
     it('should prevent outsider from accessing item events', async () => {
-      console.log('\x1b[34mTesting: Outsider cannot access item events\x1b[0m');
-
       const response = await apiRequest({
         method: 'PUT',
         path: `/api/budgets/${budgetId}/item-events/bulk-update`,
@@ -558,29 +425,21 @@ describe('Comprehensive Access Control Tests', () => {
           updates: [{ id: 'test-id', sort: 1 }]
         }
       });
-
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Outsider blocked from item events\x1b[0m');
     });
   });
 
   describe('Invalid Budget ID Handling', () => {
     it('should reject invalid UUID format', async () => {
-      console.log('\x1b[34mTesting: Invalid UUID format rejected\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: '/api/budgets/not-a-uuid',
         user: owner
       });
-
       expect(response.status).toBe(400);
-      console.log('\x1b[32m✓ Invalid UUID format rejected\x1b[0m');
     });
 
     it('should reject SQL injection attempts', async () => {
-      console.log('\x1b[34mTesting: SQL injection attempts blocked\x1b[0m');
-
       const sqlInjectionAttempts = [
         "' OR '1'='1",
         "'; DROP TABLE budgets; --",
@@ -593,25 +452,18 @@ describe('Comprehensive Access Control Tests', () => {
           path: `/api/budgets/${encodeURIComponent(attempt)}`,
           user: owner
         });
-
         expect(response.status).toBe(400);
       }
-
-      console.log('\x1b[32m✓ SQL injection attempts blocked\x1b[0m');
     });
   });
 
   describe('Missing Authentication', () => {
     it('should reject requests without auth token', async () => {
-      console.log('\x1b[34mTesting: No auth token rejected\x1b[0m');
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${budgetId}`
       });
-
       expect(response.status).toBe(401);
-      console.log('\x1b[32m✓ Request without auth token rejected\x1b[0m');
     });
   });
 });

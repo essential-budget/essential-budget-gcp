@@ -17,9 +17,9 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
-import { setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
+import { setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
 
-const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
+const BASE_URL = process.env.API_URL || (process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456');
 
 // Helper to generate correlation ID for each test
 function generateTestCorrelationId(testName?: string): string {
@@ -81,8 +81,10 @@ describe('Real API Integration Tests', () => {
   // let itemId: string; // Currently unused
 
   beforeAll(async () => {
-    console.log('\n🚀 Starting REAL API Integration Tests\n');
-    console.log('📝 Creating test users with Firebase Auth...');
+    // Clean up any leftover test users from previous runs
+    // This prevents duplicate user issues (same email, different firebase_uid)
+    await db.cleanupTestUsers();
+
 
     // Create test users with real Firebase Auth tokens
     testUser1 = await createTestUser({
@@ -95,27 +97,29 @@ describe('Real API Integration Tests', () => {
       displayName: 'Test User 2'
     });
 
-    console.log(`✅ Test user 1: ${testUser1.email}`);
-    console.log(`✅ Test user 2: ${testUser2.email}`);
 
     // Set usernames for test users (required before sharing budgets)
-    console.log('📝 Setting usernames for test users...');
+    // This also creates the users in PostgreSQL via the login call
     await setUsernameForTestUser(testUser1);
     await setUsernameForTestUser(testUser2);
-    console.log('✅ Usernames set\n');
+
+    // Grant premium to test users (required for sharing and public budget features)
+    // IMPORTANT: Must be done AFTER setUsernameForTestUser which creates PostgreSQL users
+    await db.grantPremiumByFirebaseUid(testUser1.uid);
+    await db.grantPremiumByFirebaseUid(testUser2.uid);
   });
 
   afterAll(async () => {
+    // Close database connection used for test setup
+    await db.close();
     // Clean up test users
     if (testUser1 && testUser2) {
       await cleanupTestUsers([testUser1, testUser2]);
     }
-    console.log('\n✅ Tests complete');
   });
 
   describe('Authentication Tests', () => {
     it('should reject requests without authentication', async () => {
-      console.log('🔒 Testing: Unauthenticated request rejection');
 
       const response = await apiCall({
         method: 'GET',
@@ -124,11 +128,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBe('Authentication required');
-      console.log('  ✅ Unauthenticated request properly rejected');
     });
 
     it('should reject invalid tokens', async () => {
-      console.log('🔒 Testing: Invalid token rejection');
 
       const response = await apiCall({
         method: 'GET',
@@ -138,11 +140,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBe('Invalid authentication');
-      console.log('  ✅ Invalid token properly rejected');
     });
 
     it('should accept valid Firebase emulator tokens', async () => {
-      console.log('🔒 Testing: Valid token acceptance');
 
       const response = await apiCall({
         method: 'GET',
@@ -153,13 +153,11 @@ describe('Real API Integration Tests', () => {
 
       expect(response.data).toHaveProperty('budgets');
       expect(Array.isArray(response.data.budgets)).toBe(true);
-      console.log('  ✅ Valid token accepted');
     });
   });
 
   describe('Budget CRUD Operations', () => {
     it('should create a budget through API', async () => {
-      console.log('📊 Testing: Budget creation via POST /api/budgets');
 
       const response = await apiCall({
         method: 'POST',
@@ -177,11 +175,9 @@ describe('Real API Integration Tests', () => {
       // Note: 'usr' field removed - ownership is now tracked in budget_access table
 
       budgetId = response.data.id;
-      console.log(`  ✅ Budget created with ID: ${budgetId}`);
     });
 
     it('should retrieve budget through API', async () => {
-      console.log('📊 Testing: Budget retrieval via GET /api/budgets/:id');
 
       const response = await apiCall({
         method: 'GET',
@@ -192,11 +188,9 @@ describe('Real API Integration Tests', () => {
 
       expect(response.data).toHaveProperty('id', budgetId);
       expect(response.data).toHaveProperty('nm', 'Test Budget');
-      console.log('  ✅ Budget retrieved successfully');
     });
 
     it('should update budget through API', async () => {
-      console.log('📊 Testing: Budget update via PATCH /api/budgets/:id');
 
       const response = await apiCall({
         method: 'PATCH',
@@ -209,11 +203,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data).toHaveProperty('nm', 'Updated Budget Name');
-      console.log('  ✅ Budget updated successfully');
     });
 
     it('should list user budgets through API', async () => {
-      console.log('📊 Testing: Budget listing via GET /api/budgets');
 
       const response = await apiCall({
         method: 'GET',
@@ -225,13 +217,11 @@ describe('Real API Integration Tests', () => {
       expect(response.data.budgets).toBeArray();
       expect(response.data.budgets.length).toBeGreaterThan(0);
       expect(response.data.budgets[0]).toHaveProperty('id', budgetId);
-      console.log(`  ✅ Listed ${response.data.budgets.length} budget(s)`);
     });
   });
 
   describe('Zod Validation Tests', () => {
     it('should reject invalid budget creation data', async () => {
-      console.log('🛡️ Testing: Zod validation for invalid budget data');
 
       const response = await apiCall({
         method: 'POST',
@@ -245,11 +235,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBe('Invalid input');
-      console.log('  ✅ Invalid data properly rejected by Zod');
     });
 
     it('should reject invalid data types', async () => {
-      console.log('🛡️ Testing: Zod validation for wrong data types');
 
       const response = await apiCall({
         method: 'POST',
@@ -263,13 +251,11 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBeDefined();
-      console.log('  ✅ Wrong data types properly rejected');
     });
   });
 
   describe('User Isolation Tests', () => {
     it('should prevent user2 from accessing user1 budget', async () => {
-      console.log('🔐 Testing: User isolation - unauthorized access');
 
       const response = await apiCall({
         method: 'GET',
@@ -279,11 +265,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBe('Forbidden - Requires view permission');
-      console.log('  ✅ User2 cannot access User1\'s budget');
     });
 
     it('should prevent user2 from updating user1 budget', async () => {
-      console.log('🔐 Testing: User isolation - unauthorized update');
 
       const response = await apiCall({
         method: 'PATCH',
@@ -294,11 +278,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBeDefined();
-      console.log('  ✅ User2 cannot update User1\'s budget');
     });
 
     it('should show different budgets for different users', async () => {
-      console.log('🔐 Testing: User isolation - separate data');
 
       // Create budget for user2
       await apiCall({
@@ -332,13 +314,11 @@ describe('Real API Integration Tests', () => {
       const overlap = user1Ids.filter((id: string) => user2Ids.includes(id));
       expect(overlap.length).toBe(0);
 
-      console.log('  ✅ Users have completely separate budgets');
     });
   });
 
   describe('Account Operations', () => {
     it('should create account through API', async () => {
-      console.log('💳 Testing: Account creation via POST /api/budgets/:id/accounts');
 
       const response = await apiCall({
         method: 'POST',
@@ -357,11 +337,9 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('bal', 100000);
 
       accountId = response.data.id;
-      console.log(`  ✅ Account created with balance: $1000`);
     });
 
     it('should update account balance through API', async () => {
-      console.log('💳 Testing: Account update via PUT');
 
       const response = await apiCall({
         method: 'PUT',
@@ -374,13 +352,11 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data).toHaveProperty('bal', 150000);
-      console.log('  ✅ Account balance updated to $1500');
     });
   });
 
   describe('Category Operations', () => {
     it('should create category through API', async () => {
-      console.log('🏷️ Testing: Category creation via POST');
 
       const response = await apiCall({
         method: 'POST',
@@ -403,13 +379,11 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('typ', 'E'); // Backend returns 'typ' not 'tp'
 
       categoryId = response.data.id;
-      console.log('  ✅ Category created');
     });
   });
 
   describe('Item Operations', () => {
     it('should create item with schedule through API', async () => {
-      console.log('📅 Testing: Item creation with schedule via POST');
 
       // First create a category if we don't have one
       if (!categoryId) {
@@ -451,11 +425,9 @@ describe('Real API Integration Tests', () => {
       expect(response.data.sch[0]).toHaveProperty('amt', 15000);
 
       // itemId = response.data.id; // Store if needed later
-      console.log('  ✅ Item created with weekly schedule');
     });
 
     it('should list items through API', async () => {
-      console.log('📅 Testing: Item listing via GET');
 
       const response = await apiCall({
         method: 'GET',
@@ -467,13 +439,11 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('items');
       expect(response.data.items).toBeArray();
       expect(response.data.items.length).toBeGreaterThan(0);
-      console.log(`  ✅ Listed ${response.data.items.length} item(s)`);
     });
   });
 
   describe('Error Handling Tests', () => {
     it('should return 404 for non-existent budget', async () => {
-      console.log('❌ Testing: 403/404 error for non-existent resource');
 
       const response = await apiCall({
         method: 'GET',
@@ -483,11 +453,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBeDefined();
-      console.log('  ✅ Proper error for non-existent resource');
     });
 
     it('should return 400 for invalid UUID format', async () => {
-      console.log('🔍 Testing: Invalid UUID format handling');
 
       const response = await apiCall({
         method: 'GET',
@@ -497,11 +465,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toBe('Invalid budget ID format');
-      console.log('  ✅ Proper error for invalid UUID');
     });
 
     it('should handle malformed JSON', async () => {
-      console.log('❌ Testing: Malformed JSON handling');
 
       const response = await fetch(`${BASE_URL}/api/budgets`, {
         method: 'POST',
@@ -514,13 +480,11 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.status).toBe(400);
-      console.log('  ✅ Malformed JSON properly rejected');
     });
   });
 
   describe('SQL Injection Tests', () => {
     it('should safely handle SQL injection attempts', async () => {
-      console.log('🛡️ Testing: SQL injection prevention');
 
       const maliciousName = "'; DROP TABLE budgets; --";
 
@@ -546,7 +510,6 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(listResponse.data.budgets).toBeArray();
-      console.log('  ✅ SQL injection attempt safely handled');
     });
   });
 
@@ -583,7 +546,6 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should make a budget public', async () => {
-      console.log('📢 Testing: Making budget public');
 
       const response = await apiCall({
         method: 'POST',
@@ -594,11 +556,9 @@ describe('Real API Integration Tests', () => {
 
       expect(response.data).toHaveProperty('success', true);
       expect(response.data.message).toContain('public');
-      console.log('  ✅ Budget made public successfully');
     });
 
     it('should reject duplicate make public request', async () => {
-      console.log('📢 Testing: Duplicate make public rejection');
 
       const response = await apiCall({
         method: 'POST',
@@ -608,11 +568,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toContain('already public');
-      console.log('  ✅ Duplicate make public properly rejected');
     });
 
     it('should make a public budget private', async () => {
-      console.log('🔒 Testing: Making public budget private');
 
       const response = await apiCall({
         method: 'POST',
@@ -623,25 +581,68 @@ describe('Real API Integration Tests', () => {
 
       expect(response.data).toHaveProperty('success', true);
       expect(response.data.message).toContain('private');
-      console.log('  ✅ Budget made private successfully');
+
+      // Verify access_type is set correctly (acc = 1 for private)
+      const budgetResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${publicBudgetId}`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+      expect(budgetResponse.data.acc).toBe(1); // 1 = Private
     });
 
-    it('should reject duplicate make private request', async () => {
-      console.log('🔒 Testing: Duplicate make private rejection');
-
+    it('should be idempotent for make private request', async () => {
+      // Calling make-private on already private budget should succeed (idempotent)
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${publicBudgetId}/make-private`,
         token: testUser1.token,
-        expectedStatus: 400,
+        expectedStatus: 200,
       });
 
-      expect(response.data.error).toContain('already private');
-      console.log('  ✅ Duplicate make private properly rejected');
+      expect(response.data).toHaveProperty('success', true);
     });
 
-    it('should preserve shares when making budget public', async () => {
-      console.log('📢 Testing: Share preservation when making public');
+    it('should make a budget shared', async () => {
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicBudgetId}/make-shared`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('success', true);
+      expect(response.data.message).toContain('enabled');
+
+      // Verify access_type is set correctly (acc = 2 for shared)
+      const budgetResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${publicBudgetId}`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+      expect(budgetResponse.data.acc).toBe(2); // 2 = Shared
+    });
+
+    it('should return budget to private from shared', async () => {
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicBudgetId}/make-private`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('success', true);
+    });
+
+    // =========================================================================
+    // LEGAL COMPLIANCE TESTS (2025-12-23)
+    // Public budgets cannot have direct shares (except owners).
+    // Making a budget public REVOKES all non-owner shares.
+    // =========================================================================
+
+    it('should revoke non-owner shares when making budget public (legal compliance)', async () => {
 
       // Share budget with user2 as editor
       await apiCall({
@@ -667,15 +668,25 @@ describe('Real API Integration Tests', () => {
       });
 
       const shareCountBefore = beforeShares.data.length;
-      expect(shareCountBefore).toBeGreaterThan(0);
+      expect(shareCountBefore).toBeGreaterThanOrEqual(2); // At least owner + editor
 
-      // Make budget public
-      await apiCall({
+      // Count non-owner shares
+      const nonOwnerSharesBefore = beforeShares.data.filter(
+        (s: { permission: string }) => s.permission !== 'owner'
+      ).length;
+      expect(nonOwnerSharesBefore).toBeGreaterThan(0);
+
+      // Make budget public - this should REVOKE all non-owner shares
+      const makePublicResponse = await apiCall({
         method: 'POST',
         path: `/api/budgets/${sharedBudgetId}/make-public`,
         token: testUser1.token,
         expectedStatus: 200,
       });
+
+      // Verify response includes deleted share count
+      expect(makePublicResponse.data).toHaveProperty('deletedShareCount');
+      expect(makePublicResponse.data.deletedShareCount).toBeGreaterThanOrEqual(nonOwnerSharesBefore);
 
       // Get share count after making public
       const afterShares = await apiCall({
@@ -685,52 +696,42 @@ describe('Real API Integration Tests', () => {
         expectedStatus: 200,
       });
 
-      const shareCountAfter = afterShares.data.length;
-      expect(shareCountAfter).toBe(shareCountBefore);
+      // Only owners should remain
+      const nonOwnerSharesAfter = afterShares.data.filter(
+        (s: { permission: string }) => s.permission !== 'owner'
+      ).length;
+      expect(nonOwnerSharesAfter).toBe(0);
 
-      console.log(`  ✅ Shares preserved: ${shareCountBefore} before, ${shareCountAfter} after`);
     });
 
-    it('should allow editor to retain edit access after making public', async () => {
-      console.log('✏️ Testing: Editor retains access when budget is public');
+    it('should revoke editor access when making budget public (legal compliance)', async () => {
 
-      // Verify user2 can still edit (has edit permission)
+      // User2 was an editor but their access was revoked when budget was made public
+      // They should no longer be able to edit the budget
       const response = await apiCall({
         method: 'PATCH',
         path: `/api/budgets/${sharedBudgetId}`,
         token: testUser2.token,
         body: {
-          nm: 'Edited While Public',
+          nm: 'Attempted Edit While Public',
         },
-        expectedStatus: 200,
+        expectedStatus: 403, // Access denied - share was revoked
       });
 
-      expect(response.data).toHaveProperty('nm', 'Edited While Public');
-      console.log('  ✅ Editor can still edit public budget');
+      expect(response.data.error).toBeDefined();
     });
 
-    it('should preserve shares when making public budget private', async () => {
-      console.log('🔒 Testing: Share preservation when making private');
+    it('should not restore revoked shares when making public budget private', async () => {
 
-      // Ensure budget is public first (idempotent - accept 200 or 400 if already public)
-      const makePublicResponse = await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/make-public`,
-        token: testUser1.token,
-        // Don't specify expectedStatus - we accept 200 (success) or 400 (already public)
-      });
-      // Verify it's either success or already public
-      expect([200, 400]).toContain(makePublicResponse.status);
-
-      // Get share count before making private
-      const beforeShares = await apiCall({
+      // Get share count while public (should be only owner)
+      const whilePublicShares = await apiCall({
         method: 'GET',
         path: `/api/budgets/${sharedBudgetId}/shares`,
         token: testUser1.token,
         expectedStatus: 200,
       });
 
-      const shareCountBefore = beforeShares.data.length;
+      const shareCountWhilePublic = whilePublicShares.data.length;
 
       // Make budget private
       await apiCall({
@@ -741,21 +742,19 @@ describe('Real API Integration Tests', () => {
       });
 
       // Get share count after making private
-      const afterShares = await apiCall({
+      const afterPrivateShares = await apiCall({
         method: 'GET',
         path: `/api/budgets/${sharedBudgetId}/shares`,
         token: testUser1.token,
         expectedStatus: 200,
       });
 
-      const shareCountAfter = afterShares.data.length;
-      expect(shareCountAfter).toBe(shareCountBefore);
+      // Shares should remain the same (no restoration of revoked shares)
+      expect(afterPrivateShares.data.length).toBe(shareCountWhilePublic);
 
-      console.log(`  ✅ Shares preserved: ${shareCountBefore} before, ${shareCountAfter} after`);
     });
 
     it('should prevent non-owner from making budget public', async () => {
-      console.log('🔒 Testing: Non-owner cannot make budget public');
 
       // User2 has edit permission but is not an owner
       const response = await apiCall({
@@ -766,11 +765,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toContain('owner');
-      console.log('  ✅ Non-owner properly blocked from making budget public');
     });
 
     it('should prevent non-owner from making budget private', async () => {
-      console.log('🔒 Testing: Non-owner cannot make budget private');
 
       // First make the budget public as owner
       await apiCall({
@@ -789,11 +786,9 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data.error).toContain('owner');
-      console.log('  ✅ Non-owner properly blocked from making budget private');
     });
 
     it('should allow budget with multiple owners to be made public', async () => {
-      console.log('👥 Testing: Multiple owners can make budget public');
 
       // Create a new budget
       const newBudgetResponse = await apiCall({
@@ -833,7 +828,204 @@ describe('Real API Integration Tests', () => {
       });
 
       expect(response.data).toHaveProperty('success', true);
-      console.log('  ✅ Budget with multiple owners can be made public');
+    });
+
+    // =========================================================================
+    // SHARING BLOCKED ON PUBLIC BUDGETS (Legal Compliance)
+    // =========================================================================
+
+    it('should reject sharing a public budget (legal compliance)', async () => {
+
+      // Create a new budget and make it public
+      const newBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Public No Share Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+
+      const publicNoShareBudgetId = newBudgetResponse.data.id;
+
+      // Make it public
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicNoShareBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      // Try to share with user2 - should fail
+      const shareResponse = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicNoShareBudgetId}/share`,
+        token: testUser1.token,
+        body: {
+          email: testUser2.email,
+          permission: 'edit',
+        },
+        expectedStatus: 403, // Forbidden - public budgets cannot have direct shares
+      });
+
+      expect(shareResponse.data.error).toContain('public');
+      expect(shareResponse.data.code).toBe('PUBLIC_BUDGET_NO_SHARING');
+
+    });
+
+    it('should reject updating permission on a public budget (legal compliance)', async () => {
+
+      // Create a budget, share it, then make it public (shares will be revoked)
+      const newBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Public Permission Test Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+
+      const permTestBudgetId = newBudgetResponse.data.id;
+
+      // Share with user2 as owner first (owners are preserved)
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${permTestBudgetId}/share`,
+        token: testUser1.token,
+        body: {
+          email: testUser2.email,
+          permission: 'owner',
+        },
+        expectedStatus: 201,
+      });
+
+      // Accept the invite
+      await acceptBudgetInvite(testUser2, permTestBudgetId);
+
+      // Make it public
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${permTestBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      // Get user2's firebase UID to use in the update permission endpoint
+      // First get the shares to find user2's record
+      const sharesResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${permTestBudgetId}/shares`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      const user2Share = sharesResponse.data.find(
+        (s: { email: string }) => s.email === testUser2.email
+      );
+
+      if (user2Share) {
+        // Try to update permission - should fail
+        const updateResponse = await apiCall({
+          method: 'PATCH',
+          path: `/api/budgets/${permTestBudgetId}/share/${user2Share.usrId}`,
+          token: testUser1.token,
+          body: {
+            permission: 'edit', // Try to demote owner to editor
+          },
+          expectedStatus: 403, // Forbidden - public budgets cannot have permission updates
+        });
+
+        expect(updateResponse.data.error).toContain('public');
+        expect(updateResponse.data.code).toBe('PUBLIC_BUDGET_NO_SHARING');
+      }
+
+    });
+
+    // =========================================================================
+    // PLAID DATA RESTRICTION (Legal Compliance)
+    // Budgets with Plaid-imported data cannot be made public
+    // =========================================================================
+
+    it('should reject making a budget with Plaid data public (legal compliance)', async () => {
+
+      // Create a new budget
+      const newBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Plaid Test Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+
+      const plaidBudgetId = newBudgetResponse.data.id;
+
+      // Set plaid_data_present = true via direct database access
+      // (This simulates what happens when Plaid data is imported)
+      await db.setPlaidDataPresent(plaidBudgetId, true);
+
+      // Try to make budget public - should fail due to Plaid data restriction
+      const makePublicResponse = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${plaidBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 400, // Bad request - Plaid data restriction
+      });
+
+      expect(makePublicResponse.data.error).toContain('Plaid');
+
+      // Clean up: reset the flag so the budget can be deleted normally
+      await db.setPlaidDataPresent(plaidBudgetId, false);
+    });
+
+    it('should include plaid flag in budget response when plaid_data_present is true', async () => {
+
+      // Create a new budget
+      const newBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Plaid Flag Test Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+
+      const plaidFlagBudgetId = newBudgetResponse.data.id;
+
+      // Initially should not have plaid flag
+      let budgetResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${plaidFlagBudgetId}`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(budgetResponse.data.plaid).toBeUndefined();
+
+      // Set plaid_data_present = true
+      await db.setPlaidDataPresent(plaidFlagBudgetId, true);
+
+      // Now should have plaid flag
+      budgetResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${plaidFlagBudgetId}`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(budgetResponse.data.plaid).toBe(true);
+
+
+      // Clean up
+      await db.setPlaidDataPresent(plaidFlagBudgetId, false);
     });
   });
 
@@ -899,7 +1091,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.error).toBeDefined();
-        console.log('  ✅ Restore requires edit permission');
       });
 
       it('should return 403/404 for non-existent budget', async () => {
@@ -911,7 +1102,6 @@ describe('Real API Integration Tests', () => {
 
         // API returns 403 to not leak budget existence
         expect([403, 404]).toContain(response.status);
-        console.log('  ✅ Non-existent budget returns 403/404');
       });
     });
 
@@ -976,7 +1166,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect([403, 404]).toContain(getRes.status);
-        console.log('  ✅ Cascade delete removes budget and all children');
       });
 
       it('should require owner permission', async () => {
@@ -1001,7 +1190,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.error).toContain('owner');
-        console.log('  ✅ Cascade delete requires owner permission');
       });
     });
 
@@ -1028,7 +1216,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.message).toBeDefined();
-        console.log('  ✅ Budget reorder request accepted');
       });
 
       it('should validate input parameters', async () => {
@@ -1043,7 +1230,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.error).toBeDefined();
-        console.log('  ✅ Reorder validates input parameters');
       });
 
       it('should only affect user-owned/shared budgets', async () => {
@@ -1068,7 +1254,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.error).toBeDefined();
-        console.log('  ✅ Cannot reorder budgets user does not have access to');
       });
     });
 
@@ -1091,7 +1276,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.ownerCount).toBe(1);
-        console.log('  ✅ Owner count is 1 for sole owner');
       });
 
       it('should return count of accepted owners', async () => {
@@ -1124,7 +1308,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.ownerCount).toBe(2);
-        console.log('  ✅ Owner count includes accepted owners');
       });
 
       it('should not count viewers/editors as owners', async () => {
@@ -1157,13 +1340,9 @@ describe('Real API Integration Tests', () => {
 
         // Should still be 1 (only testUser1 is owner)
         expect(response.data.ownerCount).toBe(1);
-        console.log('  ✅ Editors are not counted as owners');
       });
     });
   });
 
   // Summary
-  console.log('\n' + '='.repeat(50));
-  console.log('🎯 Testing complete request → auth → validation → DB → response cycle');
-  console.log('='.repeat(50) + '\n');
 });

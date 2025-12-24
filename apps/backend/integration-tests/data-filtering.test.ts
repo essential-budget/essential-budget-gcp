@@ -12,13 +12,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { sql } from '../src/db/config';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Application-Level Data Filtering Tests', () => {
-  console.log('\n========================================');
-  console.log('Data Filtering Integration Tests');
-  console.log('========================================\n');
 
   let user1: TestUser;
   let user2: TestUser;
@@ -34,14 +31,20 @@ describe('Application-Level Data Filtering Tests', () => {
   let user2ItemId: string;
 
   beforeAll(async () => {
-    console.log('\x1b[34mCreating test users and data...\x1b[0m');
+    // Clean up leftover test users from previous runs
+    await db.cleanupTestUsers();
+
 
     // Create two users with completely isolated data
     user1 = await createTestUser({ displayName: 'Data Filter User 1' });
     user2 = await createTestUser({ displayName: 'Data Filter User 2' });
 
-    // Set username (required before sharing budgets)
+    // Set usernames for both users (required before sharing budgets)
     await setUsernameForTestUser(user1);
+    await setUsernameForTestUser(user2);
+
+    // Grant premium to user1 for sharing features
+    await db.grantPremiumByFirebaseUid(user1.uid);
 
     // Create budgets for both users
     const user1BudgetRes = await apiRequest<{ id: string }>({
@@ -133,18 +136,15 @@ describe('Application-Level Data Filtering Tests', () => {
     });
     user2ItemId = user2ItemRes.data.id;
 
-    console.log('\x1b[32m✓ Test data created\x1b[0m');
   });
 
   afterAll(async () => {
-    console.log('\n\x1b[34mCleaning up test users...\x1b[0m');
     await cleanupTestUsers([user1, user2]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
+    await db.close();
   });
 
   describe('User Data Isolation', () => {
     it('should only return user-owned budgets from database', async () => {
-      console.log('\x1b[34mTesting: Budgets table filtering\x1b[0m');
 
       // Query budgets table via budget_access join for user1
       const user1Budgets = await sql`
@@ -170,11 +170,9 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Budgets.some((b) => b.id === user2BudgetId)).toBe(true);
       expect(user2Budgets.some((b) => b.id === user1BudgetId)).toBe(false);
 
-      console.log('\x1b[32m✓ Budgets properly isolated by budget_access\x1b[0m');
     });
 
     it('should only return user-owned accounts from database', async () => {
-      console.log('\x1b[34mTesting: Accounts table filtering\x1b[0m');
 
       // Query accounts via budget_access join
       const user1Accounts = await sql`
@@ -199,11 +197,9 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Accounts.some((a) => a.id === user2AccountId)).toBe(true);
       expect(user2Accounts.some((a) => a.id === user1AccountId)).toBe(false);
 
-      console.log('\x1b[32m✓ Accounts properly isolated by budget_id\x1b[0m');
     });
 
     it('should only return user-owned categories from database', async () => {
-      console.log('\x1b[34mTesting: Categories table filtering\x1b[0m');
 
       // Query categories via budget_access join
       const user1Categories = await sql`
@@ -232,11 +228,9 @@ describe('Application-Level Data Filtering Tests', () => {
         false,
       );
 
-      console.log('\x1b[32m✓ Categories properly isolated by budget_id\x1b[0m');
     });
 
     it('should only return user-owned items from database', async () => {
-      console.log('\x1b[34mTesting: Items table filtering\x1b[0m');
 
       // Query items via budget_access join
       const user1Items = await sql`
@@ -261,16 +255,11 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Items.some((i) => i.id === user2ItemId)).toBe(true);
       expect(user2Items.some((i) => i.id === user1ItemId)).toBe(false);
 
-      console.log('\x1b[32m✓ Items properly isolated by budget_id\x1b[0m');
     });
   });
 
   describe('Cross-User Data Access Prevention', () => {
     it('should prevent user1 from accessing user2 budget via API', async () => {
-      console.log(
-        '\x1b[34mTesting: Cross-user budget access prevention\x1b[0m',
-      );
-
       const response = await apiRequest({
         method: 'GET',
         path: `/api/budgets/${user2BudgetId}`,
@@ -278,15 +267,9 @@ describe('Application-Level Data Filtering Tests', () => {
       });
 
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Cross-user budget access blocked\x1b[0m');
     });
 
     it('should prevent user1 from accessing user2 accounts via API', async () => {
-      console.log(
-        '\x1b[34mTesting: Cross-user account access prevention\x1b[0m',
-      );
-
-      // Try to update user2's account as user1 by using user2's budget ID
       const response = await apiRequest({
         method: 'PUT',
         path: `/api/budgets/${user2BudgetId}/accounts/${user2AccountId}`,
@@ -296,15 +279,9 @@ describe('Application-Level Data Filtering Tests', () => {
 
       // Should be blocked at budget level (403) not account level (404)
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Cross-user account access blocked\x1b[0m');
     });
 
     it('should prevent user1 from accessing user2 categories via API', async () => {
-      console.log(
-        '\x1b[34mTesting: Cross-user category access prevention\x1b[0m',
-      );
-
-      // Try to delete user2's category as user1
       const response = await apiRequest({
         method: 'DELETE',
         path: `/api/budgets/${user2BudgetId}/categories/${user2CategoryId}`,
@@ -312,15 +289,9 @@ describe('Application-Level Data Filtering Tests', () => {
       });
 
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Cross-user category access blocked\x1b[0m');
     });
 
     it('should prevent user1 from accessing user2 items via API', async () => {
-      console.log(
-        '\x1b[34mTesting: Cross-user item access prevention\x1b[0m',
-      );
-
-      // Try to update user2's item as user1
       const response = await apiRequest({
         method: 'PUT',
         path: `/api/budgets/${user2BudgetId}/items/${user2ItemId}`,
@@ -329,13 +300,11 @@ describe('Application-Level Data Filtering Tests', () => {
       });
 
       expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Cross-user item access blocked\x1b[0m');
     });
   });
 
   describe('Budget Sharing Access Control', () => {
     it('should allow shared user to view data but not modify', async () => {
-      console.log('\x1b[34mTesting: Shared budget view-only access\x1b[0m');
 
       // User1 shares budget with user2 (view permission)
       await apiRequest({
@@ -372,11 +341,9 @@ describe('Application-Level Data Filtering Tests', () => {
         user: user1,
       });
 
-      console.log('\x1b[32m✓ Shared budget properly restricts permissions\x1b[0m');
     });
 
     it('should allow editor to modify shared budget data', async () => {
-      console.log('\x1b[34mTesting: Shared budget edit access\x1b[0m');
 
       // User1 shares budget with user2 (edit permission)
       await apiRequest({
@@ -405,11 +372,9 @@ describe('Application-Level Data Filtering Tests', () => {
         user: user1,
       });
 
-      console.log('\x1b[32m✓ Editor can modify shared budget data\x1b[0m');
     });
 
     it('should revoke access after share is removed', async () => {
-      console.log('\x1b[34mTesting: Access revocation after share removal\x1b[0m');
 
       // User1 shares budget with user2
       await apiRequest({
@@ -445,13 +410,11 @@ describe('Application-Level Data Filtering Tests', () => {
       });
       expect(response.status).toBe(403);
 
-      console.log('\x1b[32m✓ Access properly revoked after share removal\x1b[0m');
     });
   });
 
   describe('User Settings Isolation', () => {
     it('should isolate user settings by user_id', async () => {
-      console.log('\x1b[34mTesting: User settings isolation\x1b[0m');
 
       // Create user settings for both users
       await sql`
@@ -485,7 +448,6 @@ describe('Application-Level Data Filtering Tests', () => {
       expect(user2Settings[0].timezone).toBe('America/Los_Angeles');
       expect(user2Settings[0].ai_enabled).toBe(false);
 
-      console.log('\x1b[32m✓ User settings properly isolated\x1b[0m');
     });
   });
 });

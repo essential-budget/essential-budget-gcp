@@ -155,6 +155,7 @@ itemsApp.put(
 
 // GET /api/budgets/:budgetId/items/:id - Get a specific item (MUST come after specific routes)
 itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
   const itemId = c.req.param('id');
 
   try {
@@ -162,6 +163,10 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
     const itemRepository = createItemRepository(options);
     const item = await itemRepository.findById(itemId);
     if (!item) {
+      return c.json({ error: 'Item not found' }, 404);
+    }
+    // Security: Verify item belongs to the budget in the URL
+    if (item.bgt !== budgetId) {
       return c.json({ error: 'Item not found' }, 404);
     }
     return c.json(item);
@@ -244,12 +249,21 @@ itemsApp.put(
   requireBudgetAccess('edit'),
   jsonValidator(UpdateItemSchema),
   async (c) => {
+    const budgetId = c.get('budgetId');
     const itemId = c.req.param('id');
     const pgUserId = c.get('pgUserId');
     const validated = c.req.valid('json');
     const options = getRepositoryOptions(c);
 
     try {
+      const itemRepository = createItemRepository(options);
+
+      // Security: Verify item belongs to the budget in the URL before updating
+      const existingItem = await itemRepository.findById(itemId);
+      if (!existingItem || existingItem.bgt !== budgetId) {
+        return c.json({ error: 'Item not found' }, 404);
+      }
+
       // Validate transfer items if category is being updated
       if (validated.cat) {
         const categoryRepository = createCategoryRepository(options);
@@ -276,7 +290,6 @@ itemsApp.put(
         return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
       }
 
-      const itemRepository = createItemRepository(options);
       const item = await itemRepository.update(pgUserId, itemId, validated);
       if (!item) {
         return c.json({ error: 'Item not found' }, 404);
@@ -296,12 +309,21 @@ itemsApp.patch(
   requireBudgetAccess('edit'),
   jsonValidator(UpdateItemSchema),
   async (c) => {
+    const budgetId = c.get('budgetId');
     const itemId = c.req.param('id');
     const pgUserId = c.get('pgUserId');
     const validated = c.req.valid('json');
     const options = getRepositoryOptions(c);
 
     try {
+      const itemRepository = createItemRepository(options);
+
+      // Security: Verify item belongs to the budget in the URL before updating
+      const existingItem = await itemRepository.findById(itemId);
+      if (!existingItem || existingItem.bgt !== budgetId) {
+        return c.json({ error: 'Item not found' }, 404);
+      }
+
       // Validate transfer items if category is being updated
       if (validated.cat) {
         const categoryRepository = createCategoryRepository(options);
@@ -328,7 +350,6 @@ itemsApp.patch(
         return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
       }
 
-      const itemRepository = createItemRepository(options);
       const item = await itemRepository.update(pgUserId, itemId, validated);
       if (!item) {
         return c.json({ error: 'Item not found' }, 404);
@@ -510,6 +531,13 @@ itemsApp.delete('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), asy
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
+
+    // Security: Verify item belongs to the budget in the URL before deleting
+    const item = await itemRepository.findById(itemId);
+    if (!item || item.bgt !== budgetId) {
+      return c.json({ error: 'Item not found' }, 404);
+    }
+
     await itemRepository.delete(pgUserId, budgetId, itemId);
     return c.json({ success: true });
   } catch (error) {

@@ -24,7 +24,6 @@ function getErrorMessage(error: unknown): string {
 }
 
 export async function testItemEndpoints(): Promise<void> {
-  console.log('\n📝 Testing Item Endpoints...\n');
 
   const user = await createTestUser();
 
@@ -173,10 +172,8 @@ async function testCreateItem(user: TestUser, setup: TestSetup): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Item creation with schedule works');
   } catch (error: unknown) {
     reporter.recordFailure('Create item', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Item creation failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -221,10 +218,8 @@ async function testGetItems(user: TestUser, setup: TestSetup): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Get items works');
   } catch (error: unknown) {
     reporter.recordFailure('Get items', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Get items failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -265,10 +260,8 @@ async function testUpdateItem(user: TestUser, setup: TestSetup): Promise<void> {
     assert.contains(updateResponse.data, { nm: 'Updated Item' });
 
     done();
-    console.log('  ✅ Item update works');
   } catch (error: unknown) {
     reporter.recordFailure('Update item', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Item update failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -311,10 +304,8 @@ async function testDeleteItem(user: TestUser, setup: TestSetup): Promise<void> {
     assert.notFound(getResponse.status, getResponse.data as Record<string, unknown>);
 
     done();
-    console.log('  ✅ Item deletion works');
   } catch (error: unknown) {
     reporter.recordFailure('Delete item', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Item deletion failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -364,10 +355,8 @@ async function testMultipleSchedules(user: TestUser, setup: TestSetup): Promise<
     }
 
     done();
-    console.log('  ✅ Multiple schedules work');
   } catch (error: unknown) {
     reporter.recordFailure('Multiple schedules', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Multiple schedules failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -417,10 +406,8 @@ async function testItemPositions(user: TestUser, setup: TestSetup): Promise<void
     }
 
     done();
-    console.log('  ✅ Item position tracking verified');
   } catch (error: unknown) {
     reporter.recordFailure('Item positions', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Item positions failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -468,10 +455,8 @@ async function testTransactionHashes(user: TestUser, setup: TestSetup): Promise<
     }
 
     done();
-    console.log('  ✅ Transaction hash handling verified');
   } catch (error: unknown) {
     reporter.recordFailure('Transaction hashes', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Transaction hashes failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -520,10 +505,8 @@ async function testBulkOperations(user: TestUser, setup: TestSetup): Promise<voi
     }
 
     done();
-    console.log('  ✅ Bulk operations tested');
   } catch (error: unknown) {
     reporter.recordFailure('Bulk operations', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Bulk operations failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -575,10 +558,8 @@ async function testDateRangeQueries(user: TestUser, setup: TestSetup): Promise<v
     assert.status(response.status, 200);
 
     done();
-    console.log('  ✅ Date range queries work');
   } catch (error: unknown) {
     reporter.recordFailure('Date range queries', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Date range queries failed:', getErrorMessage(error));
     throw error;
   }
 }
@@ -632,12 +613,10 @@ async function testItemIsolation(): Promise<void> {
     }
 
     done();
-    console.log('  ✅ Item isolation between users verified');
 
     await cleanupTestUsers([user1, user2]);
   } catch (error: unknown) {
     reporter.recordFailure('Item isolation', error instanceof Error ? error : new Error(getErrorMessage(error)));
-    console.log('  ❌ Item isolation failed:', getErrorMessage(error));
     throw error;
   }
 }

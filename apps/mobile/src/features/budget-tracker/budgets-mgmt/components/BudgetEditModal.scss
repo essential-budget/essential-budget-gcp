@@ -216,17 +216,15 @@
   }
 
   .current-shares-section {
-    .section-title {
-      padding-bottom: 8px;
-    }
-
     .shares-scroll-container {
       max-height: 200px;
       overflow-y: auto;
       overflow-x: hidden;
       background: var(--ion-background-color);
-      border-radius: 8px;
+      border-radius: 8px 8px 0 0;
       border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
+      border-bottom: none;
+      margin-top: 12px;
 
       .loading-container,
       .empty-state {
@@ -285,63 +283,77 @@
   }
 
   .share-visibility-row {
-    margin-top: 16px;
-    border-radius: 8px;
+    margin-top: 0;
+    border-radius: 0 0 8px 8px;
     border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
   }
 
-  .sharing-toggle-container {
-    border-radius: 8px;
-    border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-    overflow: hidden;
-
-    .sharing-toggle-row {
-      // Border only when there's content below
-      &.has-content-below {
-        border-bottom: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-      }
-    }
-
-    .shares-scroll-container {
-      border: none;
-      border-radius: 0;
-    }
-
-    .limit-reached-notice {
-      margin: 0;
-      border-radius: 0;
-      border: none;
-      border-bottom: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-    }
-
-    .share-visibility-row {
-      margin-top: 0;
-      border-radius: 0;
-      border: none;
-      border-top: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-    }
+  .limit-reached-notice {
+    margin-top: 12px;
   }
 
-  .public-access-rows {
+  // ============================================================================
+  // ACCESS LEVEL SELECTOR (new design)
+  // ============================================================================
+
+  .access-level-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0;
+    background: var(--ion-background-color);
+    gap: 8px;
+  }
+
+  .shares-header-row {
+    display: flex;
+    align-items: center;
+    padding: 12px 0 8px 0;
+    gap: 8px;
+  }
+
+  .access-level-label-with-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .access-level-label {
+    font-weight: 500;
+    color: var(--ion-color-dark);
+  }
+
+  .access-level-select {
+    min-width: 120px;
+    max-width: 140px;
+  }
+
+  .private-access-note,
+  .username-required-notice {
+    display: block;
+    padding: 12px 0;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .plaid-warning {
+    display: block;
+    padding: 12px 0;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .moderation-info {
+    display: block;
+    padding: 12px 0;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .public-link-row {
+    margin-top: 12px;
     border-radius: 8px;
     border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-    overflow: hidden;
-
-    .toggle-row {
-      border-bottom: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-
-      &:last-child {
-        border-bottom: none;
-      }
-    }
-
-    .moderation-info {
-      display: block;
-      padding: 8px 16px 12px;
-      font-size: 13px;
-      line-height: 1.4;
-      border-bottom: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-    }
   }
 
   .public-toggle-row,

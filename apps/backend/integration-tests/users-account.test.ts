@@ -14,32 +14,32 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, acceptBudgetInvite } from './utils/test-helpers';
+import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('User Account Management', () => {
-  console.log('\n========================================');
-  console.log('User Account Management Tests');
-  console.log('========================================\n');
 
   let testUser: TestUser;
   let testUser2: TestUser;
 
   beforeAll(async () => {
-    console.log('\x1b[34mCreating test users...\x1b[0m');
+    // Clean up leftover test users from previous runs
+    await db.cleanupTestUsers();
+
     testUser = await createTestUser({ displayName: 'Account Test User' });
     testUser2 = await createTestUser({ displayName: 'Second Test User' });
-    console.log('\x1b[32m✓ Created test users\x1b[0m');
 
     // Set username (required before sharing budgets)
     await setUsernameForTestUser(testUser);
     await setUsernameForTestUser(testUser2);
+
+    // Grant premium to testUser for sharing features
+    await db.grantPremiumByFirebaseUid(testUser.uid);
   });
 
   afterAll(async () => {
-    console.log('\x1b[34mCleaning up test users...\x1b[0m');
     await cleanupTestUsers([testUser, testUser2]);
-    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
+    await db.close();
   });
 
   describe('POST /api/users/login', () => {
@@ -199,21 +199,6 @@ describe('User Account Management', () => {
         user: testUser,
         headers: { 'X-Client-Region': 'US' },
       });
-    });
-
-    // Skip: display_name column was removed in migration 064
-    it.skip('should update display name', async () => {
-      const newName = 'Updated Display Name';
-
-      const response = await apiRequest<{ nm?: string }>({
-        method: 'PUT',
-        path: '/api/users/profile',
-        user: testUser,
-        body: { nm: newName },
-      });
-
-      expect(response.status).toBe(200);
-      expect(response.data.nm).toBe(newName);
     });
 
     it('should update locale', async () => {
@@ -767,7 +752,4 @@ describe('User Account Management', () => {
     });
   });
 
-  console.log('\n========================================');
-  console.log('User Account Management Tests Complete');
-  console.log('========================================\n');
 });

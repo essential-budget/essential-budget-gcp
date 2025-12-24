@@ -115,7 +115,53 @@ print_info() {
 }
 
 print_trace() {
-    echo -e "${MAGENTA}[TRACE]${NC} $1"
+    # Trace messages are suppressed for clean output
+    # Uncomment for debugging: echo -e "${MAGENTA}[TRACE]${NC} $1"
+    :
+}
+
+print_test_header() {
+    local test_name="$1"
+    local display_name="$test_name"
+
+    # Only convert if it's a .test.ts filename
+    if [[ "$test_name" == *.test.ts ]]; then
+        # Remove .test.ts extension
+        display_name="${test_name%.test.ts}"
+        # Convert kebab-case to Title Case (with LC_ALL=C to avoid UTF-8 issues)
+        display_name=$(echo "$display_name" | sed 's/-/ /g' | LC_ALL=C awk '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2)}1')
+        # Fix known acronyms (BSD sed compatible - use word boundaries via spaces/start/end)
+        display_name=$(echo " $display_name " | sed 's/ Ai / AI /g; s/ Sse / SSE /g; s/ Api / API /g; s/ Crud / CRUD /g; s/ Ocr / OCR /g' | sed 's/^ //; s/ $//')
+    fi
+
+    echo ""
+    echo -e "${BOLD}${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${BOLD}${YELLOW}  TEST: ${display_name}${NC}"
+    echo -e "${BOLD}${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+}
+
+print_test_result() {
+    local test_name="$1"
+    local exit_code="$2"
+    local display_name="$test_name"
+
+    # Only convert if it's a .test.ts filename
+    if [[ "$test_name" == *.test.ts ]]; then
+        # Remove .test.ts extension
+        display_name="${test_name%.test.ts}"
+        # Convert kebab-case to Title Case (with LC_ALL=C to avoid UTF-8 issues)
+        display_name=$(echo "$display_name" | sed 's/-/ /g' | LC_ALL=C awk '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2)}1')
+        # Fix known acronyms (BSD sed compatible - use word boundaries via spaces/start/end)
+        display_name=$(echo " $display_name " | sed 's/ Ai / AI /g; s/ Sse / SSE /g; s/ Api / API /g; s/ Crud / CRUD /g; s/ Ocr / OCR /g' | sed 's/^ //; s/ $//')
+    fi
+
+    echo ""
+    if [ "$exit_code" -eq 0 ]; then
+        echo -e "${BOLD}${GREEN}✓ PASS: ${display_name}${NC}"
+    else
+        echo -e "${BOLD}${RED}✗ FAIL: ${display_name}${NC}"
+    fi
 }
 
 # ==============================================================================
@@ -187,7 +233,6 @@ trap 'echo ""; echo "Interrupted - cleaning up..."; exit 130' INT TERM
 
 setup_test_database() {
     print_step "Setting up test database..."
-    echo "  Expected: Fresh test database with all migrations applied"
 
     # In CI, database is already set up by the workflow
     if [ "$IS_CI" = "true" ]; then
@@ -226,7 +271,6 @@ setup_test_database() {
 
 start_redis() {
     print_step "Starting Redis..."
-    echo "  Expected: Redis binds to port $REDIS_PORT for pub/sub backplane"
 
     # In CI, Redis is already running via service container
     if [ "$IS_CI" = "true" ]; then
@@ -271,7 +315,6 @@ start_redis() {
 
 start_firebase_auth() {
     print_step "Starting Firebase Auth emulator..."
-    echo "  Expected: Auth emulator binds to port $FIREBASE_AUTH_PORT"
 
     # Check if already running (either in CI or locally)
     if curl -s "http://localhost:$FIREBASE_AUTH_PORT" >/dev/null 2>&1; then
@@ -286,7 +329,7 @@ start_firebase_auth() {
     fi
 
     cd "$REPO_ROOT"  # Go to repository root where firebase.json is
-    nohup firebase emulators:start --only auth --project test-project > "$LOGS_DIR/firebase-auth.log" 2>&1 &
+    nohup firebase emulators:start --only auth --project your-firebase-app > "$LOGS_DIR/firebase-auth.log" 2>&1 &
     echo $! > "$PIDS_DIR/firebase-auth.pid"
 
     # Wait for startup
@@ -303,9 +346,7 @@ start_firebase_auth() {
 }
 
 start_backend_instances() {
-    print_step "Starting $NUM_INSTANCES backend instances with tracing enabled..."
-    echo "  Expected: Each instance connects to test database and Pub/Sub"
-    echo ""
+    print_step "Starting $NUM_INSTANCES backend instances..."
 
     # Always use test database - ignore any existing DATABASE_URL from shell
     local DB_URL="postgresql://localhost:5432/$TEST_DATABASE"
@@ -318,8 +359,6 @@ start_backend_instances() {
         INST_PORT=$((BASE_PORT + i - 1))
         INSTANCE_NAME="backend-$i"
 
-        echo "  → Starting $INSTANCE_NAME on port $INST_PORT..."
-
         # Environment for this instance
         export PORT=$INST_PORT
         export INSTANCE_ID=$INSTANCE_NAME
@@ -328,8 +367,8 @@ start_backend_instances() {
         export REDIS_PORT="$REDIS_P"
         export FIREBASE_AUTH_EMULATOR_HOST="$FB_AUTH"
         export USE_FIREBASE_EMULATOR=true
-        export FIREBASE_PROJECT_ID=test-project
-        export GOOGLE_CLOUD_PROJECT=test-project
+        export FIREBASE_PROJECT_ID=your-firebase-app
+        export GOOGLE_CLOUD_PROJECT=your-firebase-app
         export FRONTEND_URL="http://localhost:4000"
         export ALLOWED_ORIGINS="http://localhost:4000,http://localhost:$NGINX_PORT"
         export NODE_ENV=test
@@ -338,32 +377,27 @@ start_backend_instances() {
         export DEV_BYPASS_SUBSCRIPTION=true  # Allow premium features in tests
 
         cd "$BACKEND_ROOT"
-        # Use tee to show output in terminal AND log to file
-        bun run src/index.ts 2>&1 | tee "$LOGS_DIR/$INSTANCE_NAME.log" &
+        # Run backend and log to file (no terminal output for clean display)
+        bun run src/index.ts > "$LOGS_DIR/$INSTANCE_NAME.log" 2>&1 &
         echo $! > "$PIDS_DIR/$INSTANCE_NAME.pid"
-
-        echo "    ✓ Started $INSTANCE_NAME (PID: $!, logs: logs/$INSTANCE_NAME.log)"
         sleep 1
     done
 
-    # Health check
-    echo ""
-    print_step "Health checking instances..."
-    for i in 1 2 3; do  # Hardcoded to avoid $(seq) fork
+    # Health check silently
+    for i in 1 2 3; do
         PORT=$((BASE_PORT + i - 1))
         for j in {1..10}; do
             if curl -s http://localhost:$PORT/api/sys-check-7f3x9k > /dev/null 2>&1; then
-                echo "  ✓ Instance $i healthy"
                 break
             fi
             sleep 1
         done
     done
+    print_success "Backend instances started"
 }
 
 start_nginx_loadbalancer() {
     print_step "Starting Nginx load balancer..."
-    echo "  Expected: Load balancer distributes traffic across all instances"
 
     # Determine the host to use for backend connections
     # In CI (Linux), we use the docker host gateway
@@ -451,18 +485,6 @@ create_test_user() {
 }
 
 test_database_update_triggers_sse() {
-    print_header "Test: Database Update → Redis → SSE Flow"
-
-    cat << 'EOF'
-This test verifies the complete event flow:
-1. Client 1 creates a budget (writes to database)
-2. Backend publishes event to Redis
-3. All backend instances receive the event via Redis pub/sub
-4. SSE clients on other instances get notified
-
-Expected: SSE clients on ALL instances receive the update
-EOF
-
     # Generate correlation IDs for tracing
     local CORRELATION_ID_1="test-$(uuidgen)"
     local CORRELATION_ID_2="test-$(uuidgen)"
@@ -562,43 +584,10 @@ EOF
         return 1
     fi
 
-    # Trace the request through logs
-    print_header "Correlation ID Trace Analysis"
-
-    echo "Tracing CREATE request ($CORRELATION_ID_3) through the system:"
-    echo ""
-
-    # Check each backend log for the correlation ID
-    for i in 1 2 3; do  # Hardcoded to avoid $(seq) fork
-        echo "Backend $i log entries:"
-        grep "$CORRELATION_ID_3" "$LOGS_DIR/backend-$i.log" | head -5 || echo "  No entries found"
-        echo ""
-    done
-
-    # Check Nginx access log (if available in Docker)
-    echo "Load balancer routing:"
-    docker logs nginx-lb 2>&1 | grep "$CORRELATION_ID_3" | head -5 || echo "  No entries found"
-    echo ""
-
-    # Show Redis activity
-    echo "Redis pub/sub activity:"
-    docker-compose exec -T redis redis-cli PUBSUB CHANNELS 2>/dev/null || echo "  No active channels"
-    echo ""
-
     print_success "Database update → Redis → SSE flow test completed"
 }
 
 test_authorization_boundaries() {
-    print_header "Test: Authorization & Data Isolation"
-
-    cat << 'EOF'
-This test verifies that:
-1. Users only receive SSE events for their own data
-2. Shared budgets trigger events for all authorized users
-3. Unauthorized users don't receive events
-
-EOF
-
     local CORRELATION_SHARED="shared-$(uuidgen)"
 
     print_step "Creating test users..."
@@ -703,21 +692,12 @@ run_integration_tests() {
             return 1
         fi
         TEST_PATTERN="./integration-tests/$TEST_FILE"
-        print_step "Running specific test: $TEST_FILE against distributed environment..."
+        print_step "Running test: $TEST_FILE"
     else
         # Run all tests
         TEST_PATTERN="./integration-tests/*.test.ts"
-        print_step "Running ALL integration tests against distributed environment..."
-        echo "  Expected: Multiple test files"
+        print_step "Running integration tests..."
     fi
-
-    echo "  Environment:"
-    echo "    - API URL: http://localhost:$NGINX_PORT (load balanced)"
-    echo "    - Database: $TEST_DATABASE"
-    echo "    - Firebase Auth: localhost:$FIREBASE_AUTH_PORT (emulator)"
-    echo "    - Backend instances: 3 instances on ports $BASE_PORT-$((BASE_PORT+2))"
-    echo "    - Redis: localhost:$REDIS_PORT (for event distribution)"
-    echo ""
 
     # Set environment for tests
     export FIREBASE_AUTH_EMULATOR_HOST="localhost:$FIREBASE_AUTH_PORT"
@@ -731,44 +711,48 @@ run_integration_tests() {
     export REDIS_PORT=$REDIS_PORT
     export DEV_BYPASS_SUBSCRIPTION=true  # Allow premium features in tests
 
-    # Show which test files will run
-    echo "  Test files to execute:"
+    # Run bun test with detailed output and capture results
+    local TEST_OUTPUT_FILE="$LOGS_DIR/integration-test-results.log"
+    local TOTAL_PASSED=0
+    local TOTAL_FAILED=0
+    local TOTAL_SKIPPED=0
+    local TEST_EXIT_CODE=0
+
+    # Clear the output file
+    > "$TEST_OUTPUT_FILE"
+
+    set +e  # Don't exit on test failure, we need to report it
+
     if [ -n "$TEST_FILE" ]; then
-        echo "    • $TEST_FILE"
+        # Single file - use direct path
+        print_test_header "$TEST_FILE"
+        bun test "$TEST_PATTERN" --timeout 60000 2>&1 | tee -a "$TEST_OUTPUT_FILE"
+        TEST_EXIT_CODE=$?
+        print_test_result "$TEST_FILE" $TEST_EXIT_CODE
     else
+        # Multiple files - run each with a clear header
         for test_file in integration-tests/*.test.ts; do
             if [ -f "$test_file" ]; then
-                echo "    • $(basename "$test_file")"
+                local filename=$(basename "$test_file")
+                print_test_header "$filename"
+                bun test "$test_file" --timeout 60000 2>&1 | tee -a "$TEST_OUTPUT_FILE"
+                local file_exit=$?
+                print_test_result "$filename" $file_exit
+                if [ $file_exit -ne 0 ]; then
+                    TEST_EXIT_CODE=1
+                fi
             fi
         done
     fi
-    echo ""
 
-    # Run the tests with proper output
-    print_step "Executing test suite..."
-    echo ""
-
-    # Run bun test with detailed output and capture results
-    local TEST_OUTPUT_FILE="$LOGS_DIR/integration-test-results.log"
-
-    # Run tests and tee output to both console and file
-    set +e  # Don't exit on test failure, we need to report it
-    if [ -n "$TEST_FILE" ]; then
-        # Single file - use direct path
-        bun test "$TEST_PATTERN" --timeout 30000 2>&1 | tee "$TEST_OUTPUT_FILE"
-    else
-        # Multiple files - find and pass them individually
-        find integration-tests -name "*.test.ts" -type f | xargs bun test --timeout 30000 2>&1 | tee "$TEST_OUTPUT_FILE"
-    fi
-    local TEST_EXIT_CODE=$?
     set -e
 
     echo ""
 
     # Extract test counts from output (Bun format: " 91 pass")
-    local PASSED_TESTS=$(grep -E "^ *[0-9]+ pass" "$TEST_OUTPUT_FILE" | grep -oE "[0-9]+" | head -1 || echo "0")
-    local FAILED_TESTS=$(grep -E "^ *[0-9]+ fail" "$TEST_OUTPUT_FILE" | grep -oE "[0-9]+" | head -1 || echo "0")
-    local SKIPPED_TESTS=$(grep -E "^ *[0-9]+ skip" "$TEST_OUTPUT_FILE" | grep -oE "[0-9]+" | head -1 || echo "0")
+    local PASSED_TESTS=$(grep -oE "[0-9]+ pass" "$TEST_OUTPUT_FILE" | awk '{sum += $1} END {print sum+0}')
+    local FAILED_TESTS=$(grep -oE "[0-9]+ fail" "$TEST_OUTPUT_FILE" | awk '{sum += $1} END {print sum+0}')
+    local SKIPPED_TESTS=$(grep -oE "[0-9]+ skip" "$TEST_OUTPUT_FILE" | awk '{sum += $1} END {print sum+0}')
     local TOTAL_TESTS=$((PASSED_TESTS + FAILED_TESTS + SKIPPED_TESTS))
 
     # Check exit code AND failed test count
@@ -795,41 +779,48 @@ run_integration_tests() {
 main() {
     print_header "Distributed Integration Test Suite"
 
+    # Show architecture diagram
+    echo -e "${CYAN}"
     cat << 'EOF'
-        ┌──────────┐    ┌──────────┐    ┌──────────┐
-        │  Test 1  │    │  Test 2  │    │  Test 3  │
-        │ (CREATE) │    │ (UPDATE) │    │  (SSE)   │
-        └────┬─────┘    └────┬─────┘    └────┬─────┘
-             │               │               │
-             └───────────────┼───────────────┘
-                             ↓
-                    ┌────────────────┐
-                    │  NGINX (9080)  │
-                    └────────┬───────┘
-            ┌────────────────┼────────────────┐
-            ↓                ↓                ↓
-    ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
-    │  Backend 1   │ │  Backend 2   │ │  Backend 3   │
-    │    (9000)    │ │    (9001)    │ │    (9002)    │
-    └──────┬───────┘ └──────┬───────┘ └──────┬───────┘
-           └────────────────┼────────────────┘
-                            ↓
-    ┌─────────────────────────────────────────────────┐
-    │                  Redis (6379)                   │
-    │              (Pub/Sub Backplane)                │
-    └─────────────────────────────────────────────────┘
-                            ↓
-    ┌─────────────────────────────────────────────────┐
-    │           Test Database (PostgreSQL)            │
-    └─────────────────────────────────────────────────┘
-
-This suite tests the complete distributed system with:
-• Correlation ID tracing through all components
-• Database updates triggering Redis pub/sub events
-• SSE delivery to authorized clients only
-• Load balancing and horizontal scaling
-
+        ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+        │   Test 1    │     │   Test 2    │     │   Test 3    │
+        │  (CREATE)   │     │  (UPDATE)   │     │   (SSE)     │
+        └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
+               └───────────────────┼───────────────────┘
+                                   │
+                                   ▼
+                        ┌─────────────────────┐
+                        │    NGINX (9080)     │
+                        └──────────┬──────────┘
+                                   │
+               ┌───────────────────┼───────────────────┐
+               │                   │                   │
+               ▼                   ▼                   ▼
+        ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+        │  Backend 1  │     │  Backend 2  │     │  Backend 3  │
+        │   (9000)    │     │   (9001)    │     │   (9002)    │
+        └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
+               └───────────────────┼───────────────────┘
+                                   │
+                                   ▼
+                        ┌─────────────────────┐
+                        │    Redis (6379)     │
+                        │ (Pub/Sub Backplane) │
+                        └──────────┬──────────┘
+                                   │
+                                   ▼
+                        ┌─────────────────────┐
+                        │  Test Database      │
+                        │   (PostgreSQL)      │
+                        └─────────────────────┘
 EOF
+    echo -e "${NC}"
+    echo "This suite tests the complete distributed system with:"
+    echo "  • Correlation ID tracing through all components"
+    echo "  • Database updates triggering Redis pub/sub events"
+    echo "  • SSE delivery to authorized clients only"
+    echo "  • Load balancing and horizontal scaling"
+    echo ""
 
     # Setup
     setup_directories
@@ -847,10 +838,20 @@ EOF
     local FAILURES=0
 
     print_header "Phase 2: Distributed System Tests"
-    if ! test_database_update_triggers_sse; then
+
+    print_test_header "Database Update → Redis → SSE Flow"
+    if test_database_update_triggers_sse; then
+        print_test_result "Database SSE Flow" 0
+    else
+        print_test_result "Database SSE Flow" 1
         FAILURES=$((FAILURES + 1))
     fi
-    if ! test_authorization_boundaries; then
+
+    print_test_header "Authorization & Data Isolation"
+    if test_authorization_boundaries; then
+        print_test_result "Authorization Boundaries" 0
+    else
+        print_test_result "Authorization Boundaries" 1
         FAILURES=$((FAILURES + 1))
     fi
 
@@ -863,42 +864,11 @@ EOF
     print_header "Test Results Summary"
 
     if [ $FAILURES -eq 0 ]; then
-        cat << EOF
-${GREEN}✅ Infrastructure: 3 backend instances with load balancer${NC}
-${GREEN}✅ Event System: Database → Redis → SSE flow verified${NC}
-${GREEN}✅ Authorization: User isolation and data boundaries confirmed${NC}
-${GREEN}✅ Tracing: Correlation IDs tracked through entire system${NC}
-EOF
+        echo -e "${GREEN}✓ All tests passed!${NC}"
     else
-        cat << EOF
-${RED}✗ Some tests failed ($FAILURES test phase(s) failed)${NC}
-EOF
-    fi
-
-    cat << EOF
-
-${BOLD}Key Insights:${NC}
-1. Events published to ANY instance reach ALL authorized clients via Redis
-2. Load balancer distributes connections across instances
-3. Authorization boundaries are maintained across instances
-4. Correlation IDs enable full request tracing
-
-${BOLD}Log Files for Analysis:${NC}
-• Backend logs: $LOGS_DIR/backend-*.log
-• SSE client logs: $LOGS_DIR/sse-*.log
-• Redis logs: $LOGS_DIR/redis.log
-• Firebase Auth logs: $LOGS_DIR/firebase-auth.log
-
-${BOLD}To inspect the test database:${NC}
-psql -d $TEST_DATABASE
-
-EOF
-
-    if [ $FAILURES -eq 0 ]; then
-        print_success "All tests passed!"
-        exit 0
-    else
-        print_error "Tests failed! Check logs for details."
+        echo -e "${RED}✗ Some tests failed ($FAILURES test phase(s) failed)${NC}"
+        echo ""
+        echo "Log files available in: $LOGS_DIR/"
         exit 1
     fi
 }

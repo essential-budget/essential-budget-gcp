@@ -24,13 +24,13 @@ const PROJECT_ROOT = resolve(__dirname, '..');
 const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
 
 // Environment variables for backend instances
-// NOTE: Use 'test-project' to match backend firebase-admin.ts emulator config
+// NOTE: Use 'your-firebase-app' to match Firebase Auth Emulator project ID
 const BACKEND_ENV = {
   DATABASE_URL: `postgresql://${currentUser}@localhost:5432/my_eb_app_e2e`,
   FIREBASE_AUTH_EMULATOR_HOST: 'localhost:9099',
   USE_FIREBASE_EMULATOR: 'true',
-  FIREBASE_PROJECT_ID: 'test-project',
-  GOOGLE_CLOUD_PROJECT: 'test-project',
+  FIREBASE_PROJECT_ID: 'your-firebase-app',
+  GOOGLE_CLOUD_PROJECT: 'your-firebase-app',
   REDIS_URL: 'redis://localhost:6379',
   NODE_ENV: 'test',
   FRONTEND_URL: 'http://localhost:5173',

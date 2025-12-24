@@ -239,17 +239,17 @@ setup('setup infrastructure', async () => {
   }
 
   // 4. Start Firebase Auth Emulator if not running
-  // NOTE: Use 'test-project' to match backend firebase-admin.ts emulator config
+  // NOTE: Use 'your-firebase-app' to match backend firebase-admin.ts config
   console.log('[4/6] Checking Firebase Auth Emulator...');
   const emulatorPort = parseInt(FIREBASE_AUTH_EMULATOR_HOST.split(':')[1]) || 9099;
   if (isPortInUse(emulatorPort)) {
     console.log('  ✓ Firebase Auth Emulator already running');
   } else {
     console.log('  Starting Firebase Auth Emulator...');
-    // Start in background with 'test-project' to match backend
+    // Start in background with 'your-firebase-app' to match backend
     const emulator = spawn(
       'firebase',
-      ['emulators:start', '--only', 'auth', '--project', 'test-project'],
+      ['emulators:start', '--only', 'auth', '--project', 'your-firebase-app'],
       {
         cwd: PROJECT_ROOT,
         detached: true,

@@ -12,8 +12,8 @@ if (!getApps().length) {
     // Test environment: Use Firebase Auth Emulator
     process.env.FIREBASE_AUTH_EMULATOR_HOST =
       process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
-    // Use same project ID as frontend to ensure user lookups work correctly
-    const projectId = process.env.FIREBASE_PROJECT_ID || 'test-project';
+    // Use same project ID as emulator to ensure user lookups work correctly
+    const projectId = process.env.FIREBASE_PROJECT_ID || 'your-firebase-app';
     initializeApp({
       projectId,
     });

@@ -379,6 +379,17 @@ export class ApiBudgetService implements BudgetService {
   }
 
   /**
+   * Make a budget shared (enable direct user sharing)
+   * @param budgetId Budget ID
+   */
+  async makeBudgetShared(budgetId: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string }>(
+      'POST',
+      `/api/budgets/${budgetId}/make-shared`
+    );
+  }
+
+  /**
    * Get public budget details (no authentication required)
    * @param budgetId Budget ID
    * @returns Public budget details (with owner info) or null if not found or not public

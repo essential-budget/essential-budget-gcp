@@ -212,7 +212,7 @@ main() {
     echo "NODE_ENV=test" >> "$TEST_ENV_FILE"
     echo "USE_FIREBASE_EMULATOR=true" >> "$TEST_ENV_FILE"
     echo "FIREBASE_AUTH_EMULATOR_HOST=localhost:$EMULATOR_PORT" >> "$TEST_ENV_FILE"
-    echo "FIREBASE_PROJECT_ID=test-project" >> "$TEST_ENV_FILE"
+    echo "FIREBASE_PROJECT_ID=your-firebase-app" >> "$TEST_ENV_FILE"
 
     # Add other required env vars if not present
     grep -q "ALLOWED_ORIGINS=" "$TEST_ENV_FILE" || echo "ALLOWED_ORIGINS=http://localhost:4000" >> "$TEST_ENV_FILE"
