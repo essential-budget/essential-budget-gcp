@@ -527,14 +527,36 @@ export class ContentModerationProvider {
 let contentModerationProvider: ContentModerationProvider | null = null;
 
 /**
- * Get the content moderation provider singleton
+ * Detect if running in a test environment
+ */
+function isTestEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === 'test' ||
+    process.env.CI === 'true' ||
+    process.env.TEST_MODERATION_MOCK === 'true'
+  );
+}
+
+/**
+ * Get the content moderation provider
  *
- * The provider uses Google Cloud APIs with the following guarantees:
+ * In test environments, returns a mock provider that uses trigger words
+ * to simulate approval/rejection scenarios.
+ *
+ * In production, uses Google Cloud APIs with the following guarantees:
  * - Customer data is NOT used for training AI models
  * - Text moderation is processed in the United States only
  * - Data is processed in memory without persistent storage
  */
 export function getContentModerationProvider(): ContentModerationProvider {
+  // Use mock provider in test environments
+  if (isTestEnvironment()) {
+    // Dynamically import to avoid loading mock in production
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { getMockContentModerationProvider } = require('./content-moderation.mock');
+    return getMockContentModerationProvider();
+  }
+
   if (!contentModerationProvider) {
     contentModerationProvider = new ContentModerationProvider();
   }

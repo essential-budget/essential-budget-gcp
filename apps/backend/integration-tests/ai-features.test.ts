@@ -241,77 +241,213 @@ describe('AI Features Integration Tests', () => {
   });
 
   describe('Content Moderation (Mock)', () => {
-    it('should moderate theme publish content', async () => {
-      // Create a theme with valid schema
+    // Helper to create a valid theme data structure
+    const createThemeData = () => ({
+      light: {
+        colors: {
+          primary: '#007bff', primaryContrast: '#ffffff', primaryShade: '#0056b3', primaryTint: '#4dabf7',
+          secondary: '#6c757d', secondaryContrast: '#ffffff',
+          tertiary: '#17a2b8', tertiaryContrast: '#ffffff',
+          success: '#28a745', successContrast: '#ffffff',
+          warning: '#ffc107', warningContrast: '#000000',
+          danger: '#dc3545', dangerContrast: '#ffffff',
+          info: '#17a2b8', infoContrast: '#ffffff',
+          background: '#ffffff', backgroundAlt: '#f8f9fa',
+          surface: '#ffffff', surfaceAlt: '#f1f3f5',
+          text: '#212529', textSecondary: '#6c757d', textMuted: '#adb5bd', textInverse: '#ffffff',
+          border: '#dee2e6', borderLight: '#e9ecef', borderFocus: '#80bdff',
+        },
+        typography: { heading: 'system-ui', body: 'system-ui' },
+        grid: { rowAlt: '#f8f9fa', colAlt: '#f1f3f5' },
+      },
+      dark: {
+        colors: {
+          primary: '#4dabf7', primaryContrast: '#000000', primaryShade: '#339af0', primaryTint: '#74c0fc',
+          secondary: '#868e96', secondaryContrast: '#ffffff',
+          tertiary: '#22b8cf', tertiaryContrast: '#000000',
+          success: '#51cf66', successContrast: '#000000',
+          warning: '#fcc419', warningContrast: '#000000',
+          danger: '#ff6b6b', dangerContrast: '#000000',
+          info: '#22b8cf', infoContrast: '#000000',
+          background: '#1a1a2e', backgroundAlt: '#16213e',
+          surface: '#0f3460', surfaceAlt: '#1a1a2e',
+          text: '#e9ecef', textSecondary: '#adb5bd', textMuted: '#6c757d', textInverse: '#212529',
+          border: '#495057', borderLight: '#343a40', borderFocus: '#4dabf7',
+        },
+        typography: { heading: 'system-ui', body: 'system-ui' },
+        grid: { rowAlt: '#16213e', colAlt: '#0f3460' },
+      },
+    });
+
+    it('should approve safe theme content for publishing', async () => {
+      // Create a theme with safe content
       const createRes = await apiRequest<{ theme: { id: string } }>({
         method: 'POST',
         path: '/api/themes',
         user: aiUser,
         body: {
-          nm: 'Moderation Test Theme',
-          desc: 'A safe description',
-          data: {
-            light: {
-              colors: {
-                primary: '#007bff', primaryContrast: '#ffffff', primaryShade: '#0056b3', primaryTint: '#4dabf7',
-                secondary: '#6c757d', secondaryContrast: '#ffffff',
-                tertiary: '#17a2b8', tertiaryContrast: '#ffffff',
-                success: '#28a745', successContrast: '#ffffff',
-                warning: '#ffc107', warningContrast: '#000000',
-                danger: '#dc3545', dangerContrast: '#ffffff',
-                info: '#17a2b8', infoContrast: '#ffffff',
-                background: '#ffffff', backgroundAlt: '#f8f9fa',
-                surface: '#ffffff', surfaceAlt: '#f1f3f5',
-                text: '#212529', textSecondary: '#6c757d', textMuted: '#adb5bd', textInverse: '#ffffff',
-                border: '#dee2e6', borderLight: '#e9ecef', borderFocus: '#80bdff',
-              },
-              typography: { heading: 'system-ui', body: 'system-ui' },
-              grid: { rowAlt: '#f8f9fa', colAlt: '#f1f3f5' },
-            },
-            dark: {
-              colors: {
-                primary: '#4dabf7', primaryContrast: '#000000', primaryShade: '#339af0', primaryTint: '#74c0fc',
-                secondary: '#868e96', secondaryContrast: '#ffffff',
-                tertiary: '#22b8cf', tertiaryContrast: '#000000',
-                success: '#51cf66', successContrast: '#000000',
-                warning: '#fcc419', warningContrast: '#000000',
-                danger: '#ff6b6b', dangerContrast: '#000000',
-                info: '#22b8cf', infoContrast: '#000000',
-                background: '#1a1a2e', backgroundAlt: '#16213e',
-                surface: '#0f3460', surfaceAlt: '#1a1a2e',
-                text: '#e9ecef', textSecondary: '#adb5bd', textMuted: '#6c757d', textInverse: '#212529',
-                border: '#495057', borderLight: '#343a40', borderFocus: '#4dabf7',
-              },
-              typography: { heading: 'system-ui', body: 'system-ui' },
-              grid: { rowAlt: '#16213e', colAlt: '#0f3460' },
-            },
-          },
+          nm: 'Safe Theme',
+          desc: 'A perfectly safe description',
+          data: createThemeData(),
         },
       });
 
       if (createRes.status !== 201) {
-        console.log('Skipping - could not create theme');
+        console.log('Skipping - could not create theme:', createRes.data);
         return;
       }
 
       const themeId = createRes.data.theme.id;
 
-      // Publish (triggers moderation)
+      // Publish (triggers moderation) - safe content should be approved
       const publishRes = await apiRequest({
         method: 'PATCH',
         path: `/api/themes/${themeId}`,
         user: aiUser,
         body: { pub: true },
-        testName: 'ai-moderation-publish',
+        testName: 'moderation-approve-safe',
       });
 
-      // Should succeed in test environment (mock moderation auto-approves)
-      expect([200, 400, 429]).toContain(publishRes.status);
+      // Should succeed - safe content approved by mock moderation
+      expect([200, 429]).toContain(publishRes.status);
+    });
 
-      if (publishRes.status === 400) {
-        // If rejected, check for moderation message
-        expect(JSON.stringify(publishRes.data)).toMatch(/moderation|content/i);
+    it('should reject theme with toxic content in name', async () => {
+      // Create a theme with MOCK_TOXIC trigger in name
+      const createRes = await apiRequest<{ theme: { id: string } }>({
+        method: 'POST',
+        path: '/api/themes',
+        user: aiUser,
+        body: {
+          nm: 'MOCK_TOXIC Theme',
+          desc: 'Normal description',
+          data: createThemeData(),
+        },
+      });
+
+      if (createRes.status !== 201) {
+        console.log('Skipping - could not create theme:', createRes.data);
+        return;
       }
+
+      const themeId = createRes.data.theme.id;
+
+      // Publish should be rejected by moderation
+      const publishRes = await apiRequest({
+        method: 'PATCH',
+        path: `/api/themes/${themeId}`,
+        user: aiUser,
+        body: { pub: true },
+        testName: 'moderation-reject-toxic',
+      });
+
+      // Should be rejected (400) due to toxic content
+      expect(publishRes.status).toBe(400);
+      expect(JSON.stringify(publishRes.data)).toMatch(/toxic|moderation|flagged/i);
+    });
+
+    it('should reject theme with sexual content in description', async () => {
+      // Create a theme with MOCK_SEXUAL trigger in description
+      const createRes = await apiRequest<{ theme: { id: string } }>({
+        method: 'POST',
+        path: '/api/themes',
+        user: aiUser,
+        body: {
+          nm: 'Normal Theme Name',
+          desc: 'This description contains MOCK_SEXUAL content',
+          data: createThemeData(),
+        },
+      });
+
+      if (createRes.status !== 201) {
+        console.log('Skipping - could not create theme:', createRes.data);
+        return;
+      }
+
+      const themeId = createRes.data.theme.id;
+
+      // Publish should be rejected by moderation
+      const publishRes = await apiRequest({
+        method: 'PATCH',
+        path: `/api/themes/${themeId}`,
+        user: aiUser,
+        body: { pub: true },
+        testName: 'moderation-reject-sexual',
+      });
+
+      // Should be rejected (400) due to sexual content
+      expect(publishRes.status).toBe(400);
+      expect(JSON.stringify(publishRes.data)).toMatch(/sexual|moderation|flagged/i);
+    });
+
+    it('should reject theme with violent content', async () => {
+      // Create a theme with MOCK_VIOLENCE trigger
+      const createRes = await apiRequest<{ theme: { id: string } }>({
+        method: 'POST',
+        path: '/api/themes',
+        user: aiUser,
+        body: {
+          nm: 'MOCK_VIOLENCE Theme',
+          desc: 'Normal description',
+          data: createThemeData(),
+        },
+      });
+
+      if (createRes.status !== 201) {
+        console.log('Skipping - could not create theme:', createRes.data);
+        return;
+      }
+
+      const themeId = createRes.data.theme.id;
+
+      // Publish should be rejected by moderation
+      const publishRes = await apiRequest({
+        method: 'PATCH',
+        path: `/api/themes/${themeId}`,
+        user: aiUser,
+        body: { pub: true },
+        testName: 'moderation-reject-violence',
+      });
+
+      // Should be rejected (400) due to violent content
+      expect(publishRes.status).toBe(400);
+      expect(JSON.stringify(publishRes.data)).toMatch(/violen|moderation|flagged/i);
+    });
+
+    it('should provide user-friendly rejection message', async () => {
+      // Create a theme with profanity trigger
+      const createRes = await apiRequest<{ theme: { id: string } }>({
+        method: 'POST',
+        path: '/api/themes',
+        user: aiUser,
+        body: {
+          nm: 'MOCK_PROFANITY Theme',
+          desc: 'Normal description',
+          data: createThemeData(),
+        },
+      });
+
+      if (createRes.status !== 201) {
+        console.log('Skipping - could not create theme:', createRes.data);
+        return;
+      }
+
+      const themeId = createRes.data.theme.id;
+
+      // Publish should be rejected with helpful message
+      const publishRes = await apiRequest<{ error?: string; message?: string }>({
+        method: 'PATCH',
+        path: `/api/themes/${themeId}`,
+        user: aiUser,
+        body: { pub: true },
+        testName: 'moderation-reject-message',
+      });
+
+      expect(publishRes.status).toBe(400);
+
+      // Should have user-friendly error message
+      const responseText = JSON.stringify(publishRes.data);
+      expect(responseText).toMatch(/inappropriate|flagged|try different/i);
     });
   });
 });

@@ -782,44 +782,50 @@ main() {
     # Show architecture diagram
     echo -e "${CYAN}"
     cat << 'EOF'
-        ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-        │   Test 1    │     │   Test 2    │     │   Test 3    │
-        │  (CREATE)   │     │  (UPDATE)   │     │   (SSE)     │
-        └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
-               └───────────────────┼───────────────────┘
-                                   │
-                                   ▼
-                        ┌─────────────────────┐
-                        │    NGINX (9080)     │
-                        └──────────┬──────────┘
-                                   │
-               ┌───────────────────┼───────────────────┐
-               │                   │                   │
-               ▼                   ▼                   ▼
-        ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-        │  Backend 1  │     │  Backend 2  │     │  Backend 3  │
-        │   (9000)    │     │   (9001)    │     │   (9002)    │
-        └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
-               └───────────────────┼───────────────────┘
-                                   │
-                                   ▼
-                        ┌─────────────────────┐
-                        │    Redis (6379)     │
-                        │ (Pub/Sub Backplane) │
-                        └──────────┬──────────┘
-                                   │
-                                   ▼
-                        ┌─────────────────────┐
-                        │  Test Database      │
-                        │   (PostgreSQL)      │
-                        └─────────────────────┘
+      ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+      │  Client 1   │     │  Client 2   │     │  Client 3   │
+      └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
+             │       HTTP req and/or SSE conn        │
+             ▼                   ▼                   ▼
+             └───────────────────┼───────────────────┘
+                                 ▼
+                   ┌────────────────────────────┐
+                   │        NGINX (9080)        │
+                   │ (LB + Cloud Armor in prod) │
+                   └─────────────┬──────────────┘
+             ┌───────────────────┼───────────────────┐
+             ▼                   ▼                   ▼
+      ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+      │  Backend 1  │     │  Backend 2  │     │  Backend 3  │
+      │   (9000)    │     │   (9001)    │     │   (9002)    │
+      └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
+      ┌──────┴───────────────────┴───────────────────┴──────┐
+      |         ┌──────────┐           ┌┄┄┄┄┄┄┄┄┄┄┄┄┐       │
+      |    R    │ FB Auth  │           ┊  Vertex AI ┊   M   │
+      |    E    └──────────┘           └┄┄┄┄┄┄┄┄┄┄┄┄┘   O   │
+      |    A    ┌──────────┐           ┌┄┄┄┄┄┄┄┄┄┄┄┄┐   C   │
+      |    L    │ Postgres │           ┊ Vision API ┊   K   │
+      |         └──────────┘           └┄┄┄┄┄┄┄┄┄┄┄┄┘   E   │
+      |         ┌──────────┐           ┌┄┄┄┄┄┄┄┄┄┄┄┄┐   D   │
+      |         │  Redis   │─────┐     ┊   NL API   ┊       │
+      |         └──────────┘     │     └┄┄┄┄┄┄┄┄┄┄┄┄┘       │
+      └──────────────────────────┼──────────────────────────┘
+                             broadcast
+                ┌────────────────┼────────────────┐
+                ▼                ▼                ▼
+            Backend 1        Backend 2        Backend 3
+                ▼                ▼                ▼
+            SSE push         SSE push         SSE push
+            to clients       to clients       to clients
 EOF
     echo -e "${NC}"
     echo "This suite tests the complete distributed system with:"
     echo "  • Correlation ID tracing through all components"
-    echo "  • Database updates triggering Redis pub/sub events"
-    echo "  • SSE delivery to authorized clients only"
-    echo "  • Load balancing and horizontal scaling"
+    echo "  • Backend writes to PostgreSQL, then publishes event to Redis"
+    echo "  • Redis broadcasts events to all backend instances"
+    echo "  • Each backend delivers SSE to its connected clients"
+    echo "  • Load balancing distributes requests across instances"
+    echo "  • AI and moderation APIs are mocked (no external calls)"
     echo ""
 
     # Setup
