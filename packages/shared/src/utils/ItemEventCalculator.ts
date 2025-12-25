@@ -111,15 +111,26 @@ export const calculateItemEvents = ({
   settings,
   forecastYears = 5,
 }: CalculateItemEventsParams): GridItemEvent[] => {
-  console.log('[CALC] calculateItemEvents called with', changes?.length || 0, 'changes');
+  console.log(
+    '[CALC] calculateItemEvents called with',
+    changes?.length || 0,
+    'changes',
+  );
   if (changes?.length) {
-    console.log('[CALC] Changes:', JSON.stringify(changes.map(c => ({
-      schId: c.schId,
-      itemId: c.itemId,
-      pos: c.pos,
-      payOn: c.payOn,
-      sort: c.sort,
-    })), null, 2));
+    console.log(
+      '[CALC] Changes:',
+      JSON.stringify(
+        changes.map((c) => ({
+          schId: c.schId,
+          itemId: c.itemId,
+          pos: c.pos,
+          payOn: c.payOn,
+          sort: c.sort,
+        })),
+        null,
+        2,
+      ),
+    );
   }
 
   if (!items?.length) {
@@ -162,7 +173,16 @@ export const calculateItemEvents = ({
           (c) => c.schId === scheduleId && c.pos === pos,
         );
         if (change) {
-          console.log('[CALC] Found change for schId:', scheduleId, 'pos:', pos, '-> payOn:', change.payOn, 'sort:', change.sort);
+          console.log(
+            '[CALC] Found change for schId:',
+            scheduleId,
+            'pos:',
+            pos,
+            '-> payOn:',
+            change.payOn,
+            'sort:',
+            change.sort,
+          );
         }
         const event = createEvent(
           item,
@@ -416,7 +436,8 @@ function createEvent(
     }
     if (change.pdOn) {
       // Ensure pdOn is a Date object (API returns string)
-      event.pdOn = typeof change.pdOn === 'string' ? new Date(change.pdOn) : change.pdOn;
+      event.pdOn =
+        typeof change.pdOn === 'string' ? new Date(change.pdOn) : change.pdOn;
     }
 
     // Handle account changes
@@ -720,7 +741,9 @@ function getHeaderInfo(
       itemId: event.item?.id,
       pos: event.pos,
       payOn: event.payOn,
-      change: event.change ? { payOn: event.change.payOn, sort: event.change.sort } : null,
+      change: event.change
+        ? { payOn: event.change.payOn, sort: event.change.sort }
+        : null,
     });
     return null;
   }
