@@ -11,6 +11,7 @@
 
 // Constants
 export const INCOME_CATEGORY = 'I';
+export const TRANSFER_CATEGORY = 'T';
 export const EXPENSE_CATEGORY = 'E';
 
 // Time Constants

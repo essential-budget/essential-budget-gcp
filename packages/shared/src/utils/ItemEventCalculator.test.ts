@@ -623,6 +623,50 @@ describe('ItemEventCalculator', () => {
       expect(events[1].item.category.typ).toBe('E');
     });
 
+    it('should sort income then transfers then expenses on the same date', () => {
+      const account = createAccount();
+      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
+      const transferCategory = createCategory({ id: 'cat-trans', typ: 'T', nm: 'Transfer', sort: 2 });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 3 });
+      const sameDate = DateUtils.toDateAtNoon('2025-01-15');
+
+      const items = [
+        createItem(
+          account,
+          expenseCategory,
+          [createSchedule({ id: 'sch-1', amt: 5000, on: sameDate })],
+          { id: 'item-1', nm: 'Expense', sort: 1 },
+        ),
+        createItem(
+          account,
+          transferCategory,
+          [createSchedule({ id: 'sch-2', amt: 5000, on: sameDate })],
+          { id: 'item-2', nm: 'Transfer', sort: 2 },
+        ),
+        createItem(
+          account,
+          incomeCategory,
+          [createSchedule({ id: 'sch-3', amt: 5000, on: sameDate })],
+          { id: 'item-3', nm: 'Income', sort: 3 },
+        ),
+      ];
+
+      const result = calculateItemEvents({
+        items,
+        changes: [],
+        accounts: [account],
+        categories: [incomeCategory, transferCategory, expenseCategory],
+        forecastYears: 1,
+      });
+
+      const events = getEvents(result);
+      expect(events).toHaveLength(3);
+
+      expect(events[0].nm).toBe('Income');
+      expect(events[1].nm).toBe('Transfer');
+      expect(events[2].nm).toBe('Expense');
+    });
+
     it('should calculate balance correctly with income processed before expense on same date', () => {
       const account = createAccount({ bal: 50000 }); // $500
       const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });

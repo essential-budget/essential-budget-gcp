@@ -71,6 +71,7 @@ import {
   DAYS_IN_WEEK,
   ItemEventStatus,
   formatItemEventStatus,
+  TRANSFER_CATEGORY,
 } from '../types/budget-tracker';
 import { DateUtils, TimeUnit } from '../utils/DateUtils';
 
@@ -146,58 +147,66 @@ export const calculateItemEvents = ({
   const endOfForecast = DateUtils.toDateAtNoon(`${targetYear}-12-31`);
 
   // Process each item
-  items.forEach((item) => {
-    const itemEventInfos: ItemEventInfo[] = generateEventInfos(
-      item,
-      endOfForecast,
-    );
+  // Use a shallow copy to avoid mutating the original array order
+  [...items]
+    .sort((a, b) => a.nm.localeCompare(b.nm))
+    .forEach((item, sort) => {
+      // Note: We used to mutate item.sort here (item.sort = sort), but that
+      // modified the shared state objects, breaking the custom sort order in other views.
+      // Instead, we now pass the alphabetical sort index to createEvent directly.
 
-    // Track position per-schedule (schedule ID -> current position)
-    const schedulePositions = new Map<string, number>();
+      const itemEventInfos: ItemEventInfo[] = generateEventInfos(
+        item,
+        endOfForecast,
+      );
 
-    // Create final item events with schedule-local position numbers
-    for (const info of itemEventInfos) {
-      const scheduleId = info.schedule.id;
+      // Track position per-schedule (schedule ID -> current position)
+      const schedulePositions = new Map<string, number>();
 
-      // Get and increment the schedule-local position
-      const pos = (schedulePositions.get(scheduleId) || 0) + 1;
-      schedulePositions.set(scheduleId, pos);
+      // Create final item events with schedule-local position numbers
+      for (const info of itemEventInfos) {
+        const scheduleId = info.schedule.id;
 
-      // Check if this event is deleted or resolved (using schedule-level positions)
-      const deleted = info.schedule.del?.includes(pos);
-      const resolved = info.schedule.res?.includes(pos);
+        // Get and increment the schedule-local position
+        const pos = (schedulePositions.get(scheduleId) || 0) + 1;
+        schedulePositions.set(scheduleId, pos);
 
-      if (!deleted && !resolved) {
-        // Find change by schedule ID and position (not item ID)
-        const change = changes.find(
-          (c) => c.schId === scheduleId && c.pos === pos,
-        );
-        if (change) {
-          console.log(
-            '[CALC] Found change for schId:',
-            scheduleId,
-            'pos:',
-            pos,
-            '-> payOn:',
-            change.payOn,
-            'sort:',
-            change.sort,
+        // Check if this event is deleted or resolved (using schedule-level positions)
+        const deleted = info.schedule.del?.includes(pos);
+        const resolved = info.schedule.res?.includes(pos);
+
+        if (!deleted && !resolved) {
+          // Find change by schedule ID and position (not item ID)
+          const change = changes.find(
+            (c) => c.schId === scheduleId && c.pos === pos,
           );
+          if (change) {
+            console.log(
+              '[CALC] Found change for schId:',
+              scheduleId,
+              'pos:',
+              pos,
+              '-> payOn:',
+              change.payOn,
+              'sort:',
+              change.sort,
+            );
+          }
+          const event = createEvent(
+            item,
+            info.schedule,
+            info.dueOn,
+            pos,
+            sort,
+            change,
+            accounts,
+            categories,
+          );
+          event.change = change;
+          itemEvents.push(event);
         }
-        const event = createEvent(
-          item,
-          info.schedule,
-          info.dueOn,
-          pos,
-          change,
-          accounts,
-          categories,
-        );
-        event.change = change;
-        itemEvents.push(event);
       }
-    }
-  });
+    });
 
   // console.log('>>> before sort')
   // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, typ: ${e.item.category.typ}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort}, catSort: ${e.item.category.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
@@ -330,6 +339,7 @@ function createEvent(
   schedule: Schedule,
   dueDate: Date,
   position: number,
+  computedSort: number,
   change?: ItemEventChange,
   accounts?: Account[],
   categories?: Category[],
@@ -381,7 +391,7 @@ function createEvent(
     nm: item.nm,
     displayName: `${item.nm} (${position})`,
     des: item.des,
-    sort: item.sort,
+    sort: computedSort,
     amt: schedule.amt, // Already in cents
     sts: ItemEventStatus.Scheduled,
     adj: 0,
@@ -692,11 +702,20 @@ function sortItemEvents(events: ItemEvent[]): ItemEvent[] {
       return dateComparison;
     }
 
-    // For events on same date, income should ALWAYS come before expenses
+    // Sort by type: Income (0), Transfer (1), Expense/Other (2)
+    const getPriority = (type: string) => {
+      if (type === INCOME_CATEGORY) return 0;
+      if (type === TRANSFER_CATEGORY) return 1;
+      return 2;
+    };
+
     const aType = a.item.category.typ || '';
     const bType = b.item.category.typ || '';
-    if (aType === INCOME_CATEGORY && bType !== INCOME_CATEGORY) return -1;
-    if (bType === INCOME_CATEGORY && aType !== INCOME_CATEGORY) return 1;
+    const typeComparison = getPriority(aType) - getPriority(bType);
+
+    if (typeComparison !== 0) {
+      return typeComparison;
+    }
 
     // Use item sort, which is overriden by item event change sort
     const itemSortComparison = (a.sort ?? 0) - (b.sort ?? 0);
