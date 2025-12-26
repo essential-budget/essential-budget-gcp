@@ -99,7 +99,7 @@ export class AccountApiService {
       throw new Error('Account not found');
     }
 
-    await this.enhancedMutationService.executeMutation(
+    await this.enhancedMutationService.executeMutation<Account>(
       'account',
       `budget:${this.stateManager.budgetId}:account:${id}`,
       {
@@ -115,12 +115,13 @@ export class AccountApiService {
         },
 
         optimisticUpdate: () => {
-          const optimisticAccount = { ...currentAccount, ...updates };
           const updatedAccounts = currentAccounts.map((a) =>
-            a.id === id ? optimisticAccount : a,
+            a.id === id ? { ...a, ...updates } : a,
           );
+
           this.stateManager.setAccounts(updatedAccounts);
 
+          const optimisticAccount = updatedAccounts.find((a) => a.id === id)!;
           if (currentSelectedAccount?.id === id) {
             this.stateManager.setSelectedAccount(optimisticAccount);
           }
@@ -129,7 +130,7 @@ export class AccountApiService {
         },
 
         apiCall: async () => {
-          await this.apiClient.request(
+          return this.apiClient.request<Account>(
             'PUT',
             `/api/budgets/${this.stateManager.budgetId}/accounts/${id}`,
             updates,
@@ -145,6 +146,10 @@ export class AccountApiService {
         },
       },
     );
+
+    // Don't update state with server response - let SSE handle it
+    // SSE events contain properly masked data for public budgets
+    // Updating from API response would overwrite masked names with real names
   }
 
   async deleteAccount(id: string, replacementAccountId?: string): Promise<void> {

@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
-import { createAccountRepository } from '../repositories';
+import { createAccountRepository, createBudgetRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
+import { maskAccountNames } from '../utils/data-transformers';
 import {
   CreateAccountSchema,
-  UpdateAccountSchema
+  UpdateAccountSchema,
+  ACCESS_TYPE,
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -18,11 +20,22 @@ accountsApp.use('*', authMiddleware);
 // GET /api/budgets/:budgetId/accounts - Get all accounts for a budget
 accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId')!; // Set by middleware
+  const pgUserId = c.get('pgUserId')!;
   const options = getRepositoryOptions(c);
 
   try {
     const accountRepository = createAccountRepository(options);
     const accounts = await accountRepository.findByBudgetId(budgetId);
+
+    // Check if budget is public - mask account names for ALL users (legal requirement)
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
+    if (isPublic) {
+      return c.json({ accounts: maskAccountNames(accounts) });
+    }
+
     return c.json({ accounts });
   } catch (error) {
     console.error('Error fetching accounts:', error);
@@ -71,18 +84,30 @@ accountsApp.put(
   requireBudgetAccess('edit'),
   jsonValidator(UpdateAccountSchema),
   async (c) => {
+    const budgetId = c.get('budgetId')!;
     const accountId = c.req.param('id');
     const pgUserId = c.get('pgUserId')!;
     const options = getRepositoryOptions(c);
     const validated = c.req.valid('json');
 
     try {
+      // Check if budget is public - name changes are not allowed (legal requirement)
+      const budgetRepository = createBudgetRepository(options);
+      const budget = await budgetRepository.findById(budgetId, pgUserId);
+      const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
+      // Strip name from updates on public budgets to protect real account names
+      const updates = isPublic ? { ...validated, nm: undefined } : validated;
+
       const accountRepository = createAccountRepository(options);
-      const account = await accountRepository.update(pgUserId, accountId, validated);
+
+      const account = await accountRepository.update(pgUserId, accountId, updates);
       if (!account) {
         return c.json({ error: 'Account not found' }, 404);
       }
 
+      // Always return real (unmasked) account data from mutations
+      // Frontend will reload accounts to get consistent masked view for public budgets
       return c.json(account);
     } catch (error) {
       console.error('Error updating account:', error);

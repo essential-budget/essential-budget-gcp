@@ -75,7 +75,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
-        maxWidth: 90,
+        // maxWidth: 90,
         sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
       });
@@ -106,7 +106,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       key: 'ai',
       field: 'ai',
       headerName: 'AI',
-      maxWidth: 60,
+      // maxWidth: 60,
       sortable: enableColumnSorting,
       cellRenderer: 'AICellRenderer',
     });
@@ -129,7 +129,13 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
     }
 
     return baseColumns;
-  }, [segment, enableColumnSorting, onOpenTheme, onToggleBookmark, onToggleLike]);
+  }, [
+    segment,
+    enableColumnSorting,
+    onOpenTheme,
+    onToggleBookmark,
+    onToggleLike,
+  ]);
 
   return (
     <DataGrid

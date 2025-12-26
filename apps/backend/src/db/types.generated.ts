@@ -74,6 +74,8 @@ export interface Accounts {
   sort_order: number;
   created_at: Date;
   updated_at: Date;
+  /** Account type: 1=checking, 2=savings. Used by API layer to generate masked names for public budgets. */
+  type: number;
 }
 export interface AccountsInput {
   id?: string;
@@ -85,10 +87,12 @@ export interface AccountsInput {
   sort_order?: number;
   created_at?: Date;
   updated_at?: Date;
+  /** Account type: 1=checking, 2=savings. Used by API layer to generate masked names for public budgets. */
+  type?: number;
 }
 const accounts = {
   tableName: 'accounts',
-  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at'],
+  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type'],
   requiredForInsert: ['budget_id', 'name'],
   primaryKey: 'id',
   foreignKeys: { budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets }, },
@@ -11670,6 +11674,7 @@ export interface VAccounts {
   bal: number | null;
   icn: string | null;
   sort: number | null;
+  typ: string | null;
 }
 export interface VAccountsInput {
   id?: string | null;
@@ -11679,10 +11684,11 @@ export interface VAccountsInput {
   bal?: number | null;
   icn?: string | null;
   sort?: number | null;
+  typ?: string | null;
 }
 const v_accounts = {
   tableName: 'v_accounts',
-  columns: ['id', 'bgt', 'nm', 'des', 'bal', 'icn', 'sort'],
+  columns: ['id', 'bgt', 'nm', 'des', 'bal', 'icn', 'sort', 'typ'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

@@ -5,6 +5,7 @@
  * - ItemEventState: Item event calculation and selection
  * - BudgetPermissionState: Budget permission loading and checking
  * - HeaderTypeState: Planner header type persistence
+ * - ForecastMonthsState: Planner forecast months persistence
  */
 
 export { ItemEventState } from './ItemEventState';
@@ -17,3 +18,9 @@ export type {
 } from './BudgetPermissionState';
 
 export { HeaderTypeState } from './HeaderTypeState';
+
+export {
+  ForecastMonthsState,
+  DEFAULT_FORECAST_MONTHS,
+  FORECAST_OPTIONS,
+} from './ForecastMonthsState';

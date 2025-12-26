@@ -224,6 +224,7 @@ export function mergeResolvedItemsIntoEvents(
         bgt: '',
         des: '',
         sort: 999,
+        typ: 'checking',
         upd: new Date().toISOString(),
       };
     }

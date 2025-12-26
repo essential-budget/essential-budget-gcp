@@ -40,6 +40,7 @@ export interface IBudgetTrackerService {
   readonly itemChanges$: Observable<ItemEventChange[] | null>;
   readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   readonly headerType$: Observable<PlannerHeaderType>;
+  readonly forecastMonths$: Observable<number>;
 
   // User Operations
   setUser(fbUser: FirebaseUser): Promise<void>;
@@ -147,7 +148,7 @@ export interface IBudgetTrackerService {
 
   recalculateItemEvents(
     headerType?: PlannerHeaderType,
-    forecastYears?: number,
+    forecastMonths?: number,
   ): Promise<void>;
   getCurrentItemEvents(): GridItemEvent[];
 
@@ -155,6 +156,7 @@ export interface IBudgetTrackerService {
 
   // Planner Operations
   setHeaderType(headerType: PlannerHeaderType): Promise<void>;
+  setForecastMonths(months: number): Promise<void>;
   reorderItemEvent(eventId: string, toIndex: number): void;
 
   // History Operations

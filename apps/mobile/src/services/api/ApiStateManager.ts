@@ -156,7 +156,8 @@ export class ApiStateManager {
   // Signal for when AI quota should be refreshed (after icon generation)
   private aiQuotaRefreshSubject = new Subject<void>();
   // Signal for icon generation progress (SSE events during AI icon generation)
-  private iconGenerationProgressSubject = new Subject<IconGenerationProgressEvent>();
+  private iconGenerationProgressSubject =
+    new Subject<IconGenerationProgressEvent>();
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -178,8 +179,7 @@ export class ApiStateManager {
     this.historyItemsRemovedSubject.asObservable();
   public readonly historyItemsAdded$ =
     this.historyItemsAddedSubject.asObservable();
-  public readonly aiQuotaRefresh$ =
-    this.aiQuotaRefreshSubject.asObservable();
+  public readonly aiQuotaRefresh$ = this.aiQuotaRefreshSubject.asObservable();
   public readonly iconGenerationProgress$ =
     this.iconGenerationProgressSubject.asObservable();
 
@@ -303,16 +303,6 @@ export class ApiStateManager {
   }
 
   setChanges(changes: ItemEventChange[] | null): void {
-    console.log('[ApiStateManager] setChanges called with', changes?.length ?? 0, 'changes');
-    if (changes?.length) {
-      console.log('[ApiStateManager] setChanges data:', JSON.stringify(changes.slice(0, 5).map(c => ({
-        schId: c.schId,
-        itemId: c.itemId,
-        pos: c.pos,
-        payOn: c.payOn,
-        sort: c.sort,
-      })), null, 2));
-    }
     // Normalize dates in changes (payOn, pdOn, and transaction dates)
     const normalized = changes ? changes.map(normalizeChangeDates) : null;
     this.changesSubject.next(normalized);
@@ -414,7 +404,10 @@ export class ApiStateManager {
     dataSyncSSE.subscribe('bulk', this.handleBulkUpdate.bind(this));
     dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
     dataSyncSSE.subscribe('ai-quota', this.handleAiQuotaUpdate.bind(this));
-    dataSyncSSE.subscribe('icon-generation-progress', this.handleIconGenerationProgress.bind(this));
+    dataSyncSSE.subscribe(
+      'icon-generation-progress',
+      this.handleIconGenerationProgress.bind(this),
+    );
     console.log(
       '[SSE] SSE listeners setup complete, isConnected:',
       dataSyncSSE.isConnected(),
@@ -426,7 +419,9 @@ export class ApiStateManager {
   /**
    * Handle SSE reconnection - refetch current budget data
    */
-  private async handleReconnection(data: { connectionId: string }): Promise<void> {
+  private async handleReconnection(data: {
+    connectionId: string;
+  }): Promise<void> {
     console.log('[SSE] Connection (re)established:', data.connectionId);
 
     // Get the currently selected budget
@@ -620,9 +615,7 @@ export class ApiStateManager {
       case 'updated':
         if (data) {
           this.accountsSubject.next(
-            accounts.map((a) =>
-              a.id === data.id ? data : a,
-            ),
+            accounts.map((a) => (a.id === data.id ? data : a)),
           );
           if (this.selectedAccountSubject.value?.id === data.id) {
             this.selectedAccountSubject.next(data);
@@ -665,9 +658,7 @@ export class ApiStateManager {
         if (data) {
           // Check if this might be replacing a temp ID from an optimistic update
           const hasTempId = categories.some((c) => c.id.startsWith('temp-'));
-          const alreadyExists = categories.find(
-            (c) => c.id === data.id,
-          );
+          const alreadyExists = categories.find((c) => c.id === data.id);
 
           if (hasTempId && !alreadyExists) {
             console.log(
@@ -843,10 +834,7 @@ export class ApiStateManager {
       case 'created':
         // Add if not already present
         if (
-          !changes.find(
-            (c) =>
-              c.schId === data.schId && c.pos === data.pos,
-          )
+          !changes.find((c) => c.schId === data.schId && c.pos === data.pos)
         ) {
           this.changesSubject.next([...changes, data]);
         }
@@ -855,8 +843,7 @@ export class ApiStateManager {
       case 'updated': {
         // Update if exists, add if doesn't (upsert behavior)
         const existingIndex = changes.findIndex(
-          (c) =>
-            c.schId === data.schId && c.pos === data.pos,
+          (c) => c.schId === data.schId && c.pos === data.pos,
         );
 
         console.log('[SSE:item-event] existingIndex:', existingIndex);
@@ -886,9 +873,7 @@ export class ApiStateManager {
           // So we can safely replace the entire object
           this.changesSubject.next(
             changes.map((c) =>
-              c.schId === data.schId && c.pos === data.pos
-                ? data
-                : c,
+              c.schId === data.schId && c.pos === data.pos ? data : c,
             ),
           );
         } else {
@@ -1065,7 +1050,9 @@ export class ApiStateManager {
         const updated = current.map((item) => {
           const change = itemChanges.find((c) => c.entityId === item.id);
           // Normalize dates in incoming item data
-          return change && change.data ? normalizeItemDates(change.data as Item) : item;
+          return change && change.data
+            ? normalizeItemDates(change.data as Item)
+            : item;
         });
         this.itemsSubject.next(updated);
       }
@@ -1080,7 +1067,9 @@ export class ApiStateManager {
         for (const change of itemEventChanges) {
           if (change.data) {
             // Normalize dates in incoming change data
-            const changeData = normalizeChangeDates(change.data as ItemEventChange);
+            const changeData = normalizeChangeDates(
+              change.data as ItemEventChange,
+            );
 
             console.log('[SSE:bulk] Processing item-event change:', {
               schId: changeData.schId,
@@ -1092,9 +1081,7 @@ export class ApiStateManager {
 
             // Upsert: update if exists, add if new (keyed by schId + pos)
             const index = updated.findIndex(
-              (c) =>
-                c.schId === changeData.schId &&
-                c.pos === changeData.pos,
+              (c) => c.schId === changeData.schId && c.pos === changeData.pos,
             );
 
             console.log('[SSE:bulk] Found existing change at index:', index);
@@ -1111,7 +1098,11 @@ export class ApiStateManager {
               entityId: change.entityId,
             });
             updated = updated.filter(
-              (c) => !(c.itemId === change.itemId && c.pos === Number(change.entityId)),
+              (c) =>
+                !(
+                  c.itemId === change.itemId &&
+                  c.pos === Number(change.entityId)
+                ),
             );
           }
         }
@@ -1312,7 +1303,9 @@ export class ApiStateManager {
         if (event.data.items && event.data.items.length > 0) {
           const items = this.itemsSubject.value || [];
           // Normalize dates in incoming items
-          const incomingItems = (event.data.items as Item[]).map(normalizeItemDates);
+          const incomingItems = (event.data.items as Item[]).map(
+            normalizeItemDates,
+          );
 
           // Create a map of existing items for O(1) lookup
           const itemMap = new Map(items.map((i) => [i.id, i]));
@@ -1371,7 +1364,9 @@ export class ApiStateManager {
           // (HistoryPage will filter based on current status/search filters)
           if (event.data.history && event.data.history.length > 0) {
             // Normalize dates in incoming history items
-            const incomingHistory = (event.data.history as HistoryItem[]).map(normalizeHistoryDates);
+            const incomingHistory = (event.data.history as HistoryItem[]).map(
+              normalizeHistoryDates,
+            );
             console.log(
               '[SSE] History items added/updated:',
               incomingHistory.length,
@@ -1407,7 +1402,9 @@ export class ApiStateManager {
         ) {
           const changes = this.changesSubject.value || [];
           // Normalize dates in incoming change records
-          const incomingChanges = (event.data.updatedChangeRecords as ItemEventChange[]).map(normalizeChangeDates);
+          const incomingChanges = (
+            event.data.updatedChangeRecords as ItemEventChange[]
+          ).map(normalizeChangeDates);
 
           // Create a map of existing changes for O(1) lookup
           const changeMap = new Map(
@@ -1503,7 +1500,9 @@ export class ApiStateManager {
    * Handle icon generation progress events from SSE
    * Emits progress updates during AI icon generation
    */
-  private handleIconGenerationProgress(event: IconGenerationProgressEvent): void {
+  private handleIconGenerationProgress(
+    event: IconGenerationProgressEvent,
+  ): void {
     console.log('[SSE] Icon generation progress received:', {
       iconSetId: event.iconSetId,
       iconKey: event.iconKey,

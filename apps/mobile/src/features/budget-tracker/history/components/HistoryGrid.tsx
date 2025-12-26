@@ -24,7 +24,7 @@ export const getHistoryColumns = (
     key: 'sts',
     field: 'sts',
     headerName: 'Action',
-    maxWidth: 150,
+    // maxWidth: 150,
     valueFormatter: (params: { value: string | null | undefined }) => {
       const status = params.value;
       if (!status) return 'Unknown';
@@ -51,7 +51,7 @@ export const getHistoryColumns = (
     key: 'amt',
     field: 'amt',
     headerName: 'Amount',
-    maxWidth: 175,
+    // maxWidth: 175,
     align: 'right',
     valueFormatter: (params: { value: number }) =>
       NumberUtils.formatCurrency(params.value ?? 0, currency),
@@ -69,14 +69,14 @@ export const getHistoryColumns = (
     key: 'pd',
     field: 'pd',
     headerName: 'Paid',
-    maxWidth: 120,
+    // maxWidth: 120,
     align: 'center',
   },
   {
     key: 'dt',
     field: 'dt',
     headerName: 'Action Date',
-    maxWidth: 150,
+    // maxWidth: 150,
     align: 'right',
     valueFormatter: (params: { value: Date }) =>
       params.value ? DateUtils.formatDateCompact(params.value, dateFormat) : '',

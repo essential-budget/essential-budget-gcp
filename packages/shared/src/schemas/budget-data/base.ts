@@ -120,6 +120,8 @@ export const baseAccountSchema = z
     des: z.string().max(1000).optional(),
     // Balance in cents - explicit bounds to avoid MAX_SAFE_INTEGER in JSON Schema
     bal: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).optional(),
+    // Account type: checking or savings
+    typ: z.enum(['checking', 'savings']).optional().default('checking'),
   })
   .strip();
 

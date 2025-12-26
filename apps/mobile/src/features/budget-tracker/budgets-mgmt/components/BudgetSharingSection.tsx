@@ -571,6 +571,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                     }
                   }
                   await budgetTrackerService.makeBudgetPrivate(budget.id);
+                  await budgetTrackerService.reloadSelectedBudget();
+                  await budgetTrackerService.reloadAccounts();
                   setShares(shares.filter((s) => s.permission === 'owner'));
                   presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
                 } catch (err: any) {
@@ -588,9 +590,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         presentAlert({
           header: 'Make Budget Private?',
           message:
-            'This budget will no longer be publicly accessible.\n\n' +
-            '• The public link will stop working\n' +
-            '• Anyone who saved this budget from the public link will lose access',
+            'This budget will no longer be publicly accessible. The public link will stop working and anyone who saved this budget from the public link will lose access.',
           buttons: [
             {
               text: 'Cancel',
@@ -603,6 +603,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 setLocalAccessLevel('private');
                 try {
                   await budgetTrackerService.makeBudgetPrivate(budget.id);
+                  await budgetTrackerService.reloadSelectedBudget();
+                  await budgetTrackerService.reloadAccounts();
                   presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
                 } catch (err: any) {
                   setLocalAccessLevel(accessLevel);
@@ -619,6 +621,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         setLocalAccessLevel('private');
         try {
           await budgetTrackerService.makeBudgetPrivate(budget.id);
+          await budgetTrackerService.reloadSelectedBudget();
+          await budgetTrackerService.reloadAccounts();
           presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
         } catch (err: any) {
           // Revert on error
@@ -637,10 +641,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         presentAlert({
           header: 'Switch to Shared Access?',
           message:
-            'This budget will no longer be publicly accessible.\n\n' +
-            '• The public link will stop working\n' +
-            '• Anyone who saved this budget from the public link will lose access\n\n' +
-            'You can then invite specific users to share with.',
+            'This budget will no longer be publicly accessible. The public link will stop working and anyone who saved this budget from the public link will lose access. You can then invite specific users to share with.',
           buttons: [
             {
               text: 'Cancel',
@@ -653,6 +654,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 setLocalAccessLevel('shared');
                 try {
                   await budgetTrackerService.makeBudgetShared(budget.id);
+                  await budgetTrackerService.reloadSelectedBudget();
+                  await budgetTrackerService.reloadAccounts();
                   if (isOwner) {
                     loadShares();
                   }
@@ -673,6 +676,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       setLocalAccessLevel('shared');
       try {
         await budgetTrackerService.makeBudgetShared(budget.id);
+        await budgetTrackerService.reloadSelectedBudget();
+        await budgetTrackerService.reloadAccounts();
         if (isOwner) {
           loadShares();
         }
@@ -715,17 +720,16 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       let message: string;
       let confirmText: string;
 
+      // Privacy protections explanation (always shown)
+      const privacyInfo =
+        'To protect your privacy, account names will be shown as generic types (e.g., "Checking", "Savings") and bank merchant names on items will be hidden from viewers.';
+
       if (shareCount > 0) {
         const userWord = shareCount === 1 ? 'user' : 'users';
-        message =
-          `Making this budget public will REVOKE access for ${shareCount} ${userWord} currently sharing this budget.\n\n` +
-          'Public budgets cannot have direct shares - they are accessible to anyone with the link (read-only).\n\n' +
-          'Are you sure you want to continue?';
+        message = `Making this budget public will REVOKE access for ${shareCount} ${userWord} currently sharing this budget. Public budgets cannot have direct shares - they are accessible to anyone with the link (read-only). ${privacyInfo}`;
         confirmText = 'Revoke Access & Make Public';
       } else {
-        message =
-          'This budget will become publicly visible to anyone with the link (read-only).\n\n' +
-          'Are you sure you want to continue?';
+        message = `This budget will become publicly visible to anyone with the link (read-only). ${privacyInfo}`;
         confirmText = 'Make Public';
       }
 
@@ -743,6 +747,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               try {
                 // Backend handles revoking non-owner shares when making public
                 await budgetTrackerService.makeBudgetPublic(budget.id);
+                await budgetTrackerService.reloadSelectedBudget();
+                await budgetTrackerService.reloadAccounts();
                 await loadShares(false);
                 if (shareCount > 0) {
                   presentToast({

@@ -182,6 +182,10 @@ budgetRoutes.put(
         if (error.message.includes('Only budget owners can enable or disable sharing')) {
           return c.json({ error: error.message }, 403);
         }
+        // Only owners can change share visibility settings
+        if (error.message.includes('Only budget owners can change share visibility settings')) {
+          return c.json({ error: error.message }, 403);
+        }
       }
       return c.json({ error: 'Failed to update budget' }, 500);
     }
@@ -235,6 +239,10 @@ budgetRoutes.patch(
         }
         // Only owners can toggle sharing
         if (error.message.includes('Only budget owners can enable or disable sharing')) {
+          return c.json({ error: error.message }, 403);
+        }
+        // Only owners can change share visibility settings
+        if (error.message.includes('Only budget owners can change share visibility settings')) {
           return c.json({ error: error.message }, 403);
         }
       }

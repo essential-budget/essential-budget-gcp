@@ -20,7 +20,7 @@ export const DAYS_IN_WEEK = 7;
 // Import and re-export types from schemas
 export type { User } from '../schemas/budget-tracker/user.schema';
 export type { Budget } from '../schemas/budget-tracker/budget.schema';
-export type { Account } from '../schemas/budget-tracker/account.schema';
+export type { Account, AccountType } from '../schemas/budget-tracker/account.schema';
 export type { Category } from '../schemas/budget-tracker/category.schema';
 export type { Schedule } from '../schemas/budget-tracker/schedule.schema';
 export type { ItemEventChange } from '../schemas/budget-tracker/change.schema';

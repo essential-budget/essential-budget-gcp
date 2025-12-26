@@ -93,7 +93,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [incomeCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -135,7 +135,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [incomeCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -163,7 +163,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -205,7 +205,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -231,7 +231,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -269,7 +269,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [sourceAccount, destAccount],
         categories: [transferCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -327,7 +327,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [checking, savings, investment],
         categories: [transferCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -365,7 +365,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [sourceAccount], // Only source account provided
         categories: [transferCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -415,7 +415,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [incomeCategory, expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -485,7 +485,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [checking, creditCard],
         categories: [incomeCategory, expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -523,7 +523,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account1, account2, account3],
         categories: [expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -572,7 +572,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -609,7 +609,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [incomeCategory, expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -656,7 +656,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [incomeCategory, transferCategory, expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -693,7 +693,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [incomeCategory, expenseCategory],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -733,7 +733,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1, // One year
+        forecastMonths: 12, // One year
       });
 
       const events = getEvents(result);
@@ -772,7 +772,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -815,7 +815,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -853,7 +853,7 @@ describe('ItemEventCalculator', () => {
         changes: [change],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -889,7 +889,7 @@ describe('ItemEventCalculator', () => {
         changes: [change],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -930,7 +930,7 @@ describe('ItemEventCalculator', () => {
         changes: [change],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -963,7 +963,7 @@ describe('ItemEventCalculator', () => {
         changes: [change],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -994,7 +994,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1031,7 +1031,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1066,7 +1066,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1102,7 +1102,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1146,7 +1146,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1178,7 +1178,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1212,7 +1212,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1247,7 +1247,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1269,7 +1269,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [],
         categories: [],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       expect(result).toEqual([]);
@@ -1286,7 +1286,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1309,7 +1309,7 @@ describe('ItemEventCalculator', () => {
           changes: [],
           accounts: [], // Empty accounts - account won't be found
           categories: [category],
-          forecastYears: 1,
+          forecastMonths: 12,
         }),
       ).toThrow(/Account.*not found/);
     });
@@ -1326,7 +1326,7 @@ describe('ItemEventCalculator', () => {
           changes: [],
           accounts: [account],
           categories: [], // Empty categories - category won't be found
-          forecastYears: 1,
+          forecastMonths: 12,
         }),
       ).toThrow(/Category.*not found/);
     });
@@ -1367,7 +1367,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1423,7 +1423,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1493,7 +1493,7 @@ describe('ItemEventCalculator', () => {
         changes: [changeA, changeB],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1533,7 +1533,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);
@@ -1569,7 +1569,7 @@ describe('ItemEventCalculator', () => {
         changes: [],
         accounts: [account],
         categories: [category],
-        forecastYears: 1,
+        forecastMonths: 12,
       });
 
       const events = getEvents(result);

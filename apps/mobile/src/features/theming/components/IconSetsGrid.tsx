@@ -91,7 +91,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
-        maxWidth: 90,
+        // maxWidth: 90,
         sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
       });
@@ -152,7 +152,13 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
     }
 
     return baseColumns;
-  }, [segment, enableColumnSorting, onOpenIconSet, onToggleBookmark, onToggleLike]);
+  }, [
+    segment,
+    enableColumnSorting,
+    onOpenIconSet,
+    onToggleBookmark,
+    onToggleLike,
+  ]);
 
   return (
     <DataGrid

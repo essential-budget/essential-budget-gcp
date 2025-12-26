@@ -502,17 +502,28 @@ export class BudgetRepository extends BaseRepository<Budget> {
       `;
 
       // Handle share_details_visible_to_all update (owner-only setting)
+      // Only check ownership and update if the value is actually changing
+      // This allows non-owners to send updates that include the current shrVis value
       if (updates.shrVis !== undefined) {
-        const isOwner = await this.checkAccess(userId, budgetId, 'owner');
-        if (!isOwner) {
-          throw new Error('Only budget owners can change share visibility settings');
-        }
-        // row-security-ignore: Owner access verified via checkAccess() above
-        await this.sqlClient`
-          UPDATE budgets b
-          SET share_details_visible_to_all = ${updates.shrVis}::boolean, updated_at = NOW()
-          WHERE b.id = ${budgetId}::uuid
+        const [currentShrVis] = await this.sqlClient<
+          Array<{ share_details_visible_to_all: boolean }>
+        >`
+          SELECT share_details_visible_to_all FROM budgets WHERE id = ${budgetId}::uuid
         `;
+        const isShrVisChanging = updates.shrVis !== currentShrVis?.share_details_visible_to_all;
+
+        if (isShrVisChanging) {
+          const isOwner = await this.checkAccess(userId, budgetId, 'owner');
+          if (!isOwner) {
+            throw new Error('Only budget owners can change share visibility settings');
+          }
+          // row-security-ignore: Owner access verified via checkAccess() above
+          await this.sqlClient`
+            UPDATE budgets b
+            SET share_details_visible_to_all = ${updates.shrVis}::boolean, updated_at = NOW()
+            WHERE b.id = ${budgetId}::uuid
+          `;
+        }
       }
 
       // Handle theme_id and icon_set_id updates separately (not in fn_update_budget yet)

@@ -14,6 +14,10 @@ import {
  * account sort order. See palette-color.utils.ts for details.
  */
 
+// Account type enum - used to generate generic names when budget is made public
+export const AccountTypeSchema = z.enum(['checking', 'savings']);
+export type AccountType = z.infer<typeof AccountTypeSchema>;
+
 // Base account schema (for backups - no ID, no bgt)
 export const AccountBaseSchema = z.object({
   // Name
@@ -29,6 +33,9 @@ export const AccountBaseSchema = z.object({
   // The sort order in the AccountsGrid.
   // For a new account, this is the highest sort order + 1.
   sort: sortOrderSchema,
+  // Account type: checking or savings
+  // Used to generate generic names when budget is made public
+  typ: AccountTypeSchema.default('checking'),
 });
 
 // Runtime account schema (includes ID, bgt, and timestamp)
@@ -42,10 +49,13 @@ export const AccountSchema = AccountBaseSchema.extend({
 });
 
 // Account creation schema (for API)
+// Note: typ defaults to 'checking' if not provided
 export const CreateAccountSchema = AccountBaseSchema.partial().required({
   nm: true,
   bal: true,
   sort: true,
+}).extend({
+  typ: AccountTypeSchema.default('checking'),
 });
 
 // Account update schema (for API)

@@ -37,7 +37,7 @@ export const getColumns = (
       key: 'typ',
       field: 'item.category.typ',
       headerName: 'Type',
-      maxWidth: 150,
+      // maxWidth: 150,
       valueFormatter: (params: { value: string }) =>
         params.value === 'I'
           ? 'Income'
@@ -65,7 +65,7 @@ export const getColumns = (
       key: 'sts',
       field: 'stsFormatted',
       headerName: 'Paid',
-      maxWidth: 120,
+      // maxWidth: 120,
       align: 'center',
       cellRenderer: 'StatusCellRenderer',
     },
@@ -73,7 +73,7 @@ export const getColumns = (
       key: 'due',
       field: 'dueOn',
       headerName: 'Due',
-      maxWidth: 150,
+      // maxWidth: 150,
       align: 'left',
       cellRenderer: 'DueDateCellRenderer',
     },
@@ -97,7 +97,7 @@ export const getColumns = (
       key: 'auto',
       field: 'item.auto',
       headerName: 'Auto Pay',
-      maxWidth: 120,
+      // maxWidth: 120,
       align: 'center',
       cellRenderer: 'PlannerAutoPayCellRenderer',
     },
@@ -130,7 +130,7 @@ export const getColumns = (
       key: 'amt',
       field: 'amt',
       headerName: 'Amount',
-      maxWidth: 175,
+      // maxWidth: 175,
       align: 'right',
       cellRenderer: 'AmountCellRenderer',
       valueFormatter: (params: { value: number }) =>
@@ -148,9 +148,7 @@ export const getColumns = (
   }
 
   // Create a map from account ID to index for field access
-  const accountIdToIndex = new Map(
-    firstEvent.totals.map((t, i) => [t.id, i])
-  );
+  const accountIdToIndex = new Map(firstEvent.totals.map((t, i) => [t.id, i]));
 
   const totalColumns = firstEvent.totals.map((total) => {
     // Find the account's current balance from accounts list
@@ -167,7 +165,7 @@ export const getColumns = (
       key: `tot_${total.id}`,
       field: `totals.${index}.bal`,
       headerName: `${total.nm}\n${formattedBalance}`,
-      maxWidth: 175,
+      // maxWidth: 175,
       headerClass: 'account-balance-header',
       headerComponent: 'AccountBalanceHeader',
       headerComponentParams: {

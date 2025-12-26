@@ -3,6 +3,51 @@
  * Handles conversion between frontend abbreviated formats and backend snake_case formats
  */
 
+import type { Account } from '@my-eb-app/shared/types/budget-tracker';
+
+/**
+ * Mask account names for public budgets
+ * Returns accounts with generic type-based names (e.g., "Checking", "Savings 1")
+ * Also strips description for privacy
+ */
+export function maskAccountNames(accounts: Account[]): Account[] {
+  const typeNames: Record<string, string> = {
+    checking: 'Checking',
+    savings: 'Savings',
+  };
+
+  // Count accounts per type
+  const typeCounts = accounts.reduce(
+    (acc, a) => {
+      const typ = a.typ || 'checking';
+      acc[typ] = (acc[typ] || 0) + 1;
+      return acc;
+    },
+    {} as Record<string, number>,
+  );
+
+  // Track counter per type as we iterate
+  const typeCounters: Record<string, number> = {};
+
+  // Sort by sort order, then mask names
+  return [...accounts]
+    .sort((a, b) => a.sort - b.sort)
+    .map((account) => {
+      const typ = account.typ || 'checking';
+      const typeName = typeNames[typ] || 'Account';
+      const totalOfType = typeCounts[typ] || 1;
+
+      typeCounters[typ] = (typeCounters[typ] || 0) + 1;
+      const counter = typeCounters[typ];
+
+      const maskedName = totalOfType === 1 ? typeName : `${typeName} ${counter}`;
+
+      // Also strip description for privacy
+      const { des: _des, ...rest } = account;
+      return { ...rest, nm: maskedName };
+    });
+}
+
 /**
  * Transform schedule array between frontend and backend formats
  * Frontend uses abbreviated format, backend uses full format
@@ -193,6 +238,7 @@ export function validateTransformedData(
 }
 
 export default {
+  maskAccountNames,
   transformSchedule,
   transformTransactionHashes,
   transformItemData,

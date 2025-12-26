@@ -37,10 +37,11 @@ import {
   EXPENSE_CATEGORY,
   formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import type {
-  BudgetShareResponse,
-  PermissionLevel,
-  PublicBudgetDetails,
+import {
+  ACCESS_TYPE,
+  type BudgetShareResponse,
+  type PermissionLevel,
+  type PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import { UserRepository } from '@/core/features/user-account/repositories/UserRepository';
 import { BudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/BudgetService';
@@ -61,6 +62,7 @@ import { EntityHasher } from '@my-eb-app/shared';
 import { ItemEventState } from './state/ItemEventState';
 import { BudgetPermissionState } from './state/BudgetPermissionState';
 import { HeaderTypeState } from './state/HeaderTypeState';
+import { ForecastMonthsState } from './state/ForecastMonthsState';
 
 export class BudgetTrackerService implements IBudgetTrackerService {
   private static instance: BudgetTrackerService;
@@ -72,9 +74,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private itemEventState!: ItemEventState;
   private budgetPermissionState!: BudgetPermissionState;
   private headerTypeState!: HeaderTypeState;
+  private forecastMonthsState!: ForecastMonthsState;
 
-  // Public observable for header type
+  // Public observables for header type and forecast months
   public readonly headerType$!: Observable<PlannerHeaderType>;
+  public readonly forecastMonths$!: Observable<number>;
 
   // Guard to prevent concurrent reorder operations
   private isReordering = false;
@@ -119,6 +123,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.headerTypeState = new HeaderTypeState();
     this.headerType$ = this.headerTypeState.headerType$;
 
+    // Initialize ForecastMonthsState (loads from storage automatically)
+    this.forecastMonthsState = new ForecastMonthsState();
+    this.forecastMonths$ = this.forecastMonthsState.forecastMonths$;
+
     // Initialize BudgetPermissionState with dependencies
     this.budgetPermissionState = new BudgetPermissionState({
       selectedBudget$: this.budgetRepository.selectedBudget$,
@@ -152,6 +160,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       changes$: this.itemChangeRepository.changes$,
       getBudgetId: () => this.budgetId,
       getHeaderType: () => this.headerTypeState.getCurrentHeaderType(),
+      getForecastMonths: () => this.forecastMonthsState.getCurrentForecastMonths(),
       isLoadingBudget: () => this.isLoadingBudget,
     });
     this.itemEvents$ = this.itemEventState.itemEvents$;
@@ -352,7 +361,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public async setHeaderType(headerType: PlannerHeaderType): Promise<void> {
     const changed = await this.headerTypeState.setHeaderType(headerType);
     if (changed) {
-      await this.recalculateItemEvents(headerType);
+      await this.recalculateItemEvents(
+        headerType,
+        this.forecastMonthsState.getCurrentForecastMonths(),
+      );
+    }
+  }
+
+  public async setForecastMonths(months: number): Promise<void> {
+    const changed = await this.forecastMonthsState.setForecastMonths(months);
+    if (changed) {
+      await this.recalculateItemEvents(
+        this.headerTypeState.getCurrentHeaderType(),
+        months,
+      );
     }
   }
 
@@ -450,6 +472,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // After all data is loaded, recalculate events
     await this.itemEventState.recalculateItemEvents(
       this.headerTypeState.getCurrentHeaderType(),
+      this.forecastMonthsState.getCurrentForecastMonths(),
     );
 
     // move into promise.all above when implemented and returns a promise
@@ -557,6 +580,43 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'loadBudgets',
+        entity: 'Budget',
+      });
+    }
+  }
+
+  /**
+   * Reload accounts from the server
+   * Use this after budget access level changes to get correctly masked/unmasked names
+   */
+  async reloadAccounts(): Promise<void> {
+    try {
+      await this.accountRepository.loadAccounts();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'reloadAccounts',
+        entity: 'Account',
+      });
+    }
+  }
+
+  /**
+   * Reload the selected budget from the server
+   * Use this after access level changes so the frontend has the updated access type
+   */
+  async reloadSelectedBudget(): Promise<void> {
+    try {
+      const currentBudgetId = this.budgetId;
+      if (!currentBudgetId) return;
+
+      // Load fresh budgets from API
+      await this.budgetRepository.loadBudgets();
+
+      // Re-select the budget to update selectedBudget$ with fresh data
+      await this.budgetRepository.selectBudget(currentBudgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'reloadSelectedBudget',
         entity: 'Budget',
       });
     }
@@ -785,9 +845,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('No budget selected.');
       }
 
+      // Get current account to detect type changes
+      const existingAccounts = await this.getAccounts(account.bgt);
+      const currentAccount = account.id
+        ? existingAccounts.find((a) => a.id === account.id)
+        : null;
+
       // Check for duplicate name when updating
       if (account.id) {
-        const existingAccounts = await this.getAccounts(account.bgt);
         const duplicateAccount = existingAccounts.find(
           (a) =>
             a.nm.toLowerCase() === account.nm.toLowerCase() &&
@@ -801,6 +866,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       await this.accountRepository.saveAccount(account, select);
+
+      // On public budgets, type changes affect masked names of OTHER accounts
+      // (e.g., "Savings" becomes "Savings 1" when a second savings account appears)
+      // Reload all accounts to get consistent masked names
+      const selectedBudget = this.budgetRepository.getSelectedBudget();
+      const isPublicBudget =
+        selectedBudget?.acc === ACCESS_TYPE.PUBLIC || selectedBudget?.isPub;
+      const typeChanged = currentAccount && currentAccount.typ !== account.typ;
+
+      if (isPublicBudget && typeChanged) {
+        await this.reloadAccounts();
+      }
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveAccount',
@@ -1858,9 +1935,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   public recalculateItemEvents(
     headerType: PlannerHeaderType = PlannerHeaderType.PayPeriod,
-    forecastYears: number = 5,
+    forecastMonths: number = 6,
   ): Promise<void> {
-    return this.itemEventState.recalculateItemEvents(headerType, forecastYears);
+    return this.itemEventState.recalculateItemEvents(headerType, forecastMonths);
   }
 
   getCurrentItemEvents(): GridItemEvent[] {

@@ -5,9 +5,13 @@ import {
   IonInput,
   IonButton,
   IonIcon,
+  IonSelect,
+  IonSelectOption,
+  IonNote,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { Account } from '@my-eb-app/shared/types/budget-tracker';
+import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconPicker from '@/core/components/IconPicker';
 import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
@@ -44,6 +48,9 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const { present: presentToast } = useAppToast();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
+
+  // Check if budget is public - account names cannot be edited on public budgets
+  const isPublicBudget = selectedBudget?.acc === ACCESS_TYPE.PUBLIC || selectedBudget?.isPub;
   const { palette } = useTheme();
 
   // Subscribe to accounts for duplicate checking and sort calculation
@@ -122,6 +129,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
         sort: isEditing
           ? account!.sort
           : Math.max(...accounts.map((a) => a.sort), 99) + 1,
+        typ: formData.typ,
         upd: new Date().toISOString(),
       };
 
@@ -188,7 +196,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       <IonList inset={true}>
         <IonItem>
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Account Name" required={!isReadOnly} />
+            <FieldLabel label="Account Name" required={!isReadOnly && !isPublicBudget} />
             <IonInput
               ref={nameInputRef}
               className="no-underline"
@@ -203,11 +211,16 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 `${inputLength} / ${maxLength}`
               }
               disabled={isSaving}
-              readonly={isReadOnly}
+              readonly={isReadOnly || isPublicBudget}
               required={true}
               autocorrect="off"
               autocapitalize="off"
             />
+            {isPublicBudget && !isReadOnly && (
+              <IonNote color="medium" style={{ fontSize: '0.85em', marginTop: '4px', display: 'block' }}>
+                Account names are fixed for public budgets
+              </IonNote>
+            )}
             <FormError
               message={
                 !formData.nm.trim()
@@ -248,6 +261,32 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 currency={currency}
                 touched={touched.bal}
               />
+            )}
+          </div>
+        </IonItem>
+
+        <IonItem>
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Account Type" required={!isReadOnly} />
+            {isReadOnly ? (
+              <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                {formData.typ === 'savings' ? 'Savings' : 'Checking'}
+              </div>
+            ) : (
+              <IonSelect
+                value={formData.typ}
+                onIonChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    typ: e.detail.value as AccountType,
+                  }))
+                }
+                interface="popover"
+                disabled={isSaving}
+              >
+                <IonSelectOption value="checking">Checking</IonSelectOption>
+                <IonSelectOption value="savings">Savings</IonSelectOption>
+              </IonSelect>
             )}
           </div>
         </IonItem>

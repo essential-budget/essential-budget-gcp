@@ -60,7 +60,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       key: 'auto',
       field: 'auto',
       headerName: 'Auto Pay',
-      maxWidth: 120,
+      // maxWidth: 120,
       align: 'center',
       cellRenderer: 'AutoPayCellRenderer',
     },

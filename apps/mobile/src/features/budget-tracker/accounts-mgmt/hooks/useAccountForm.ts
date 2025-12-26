@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import type { Account } from '@my-eb-app/shared/types/budget-tracker';
+import type { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useFormState } from '@/core/hooks/useFormState';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
@@ -13,6 +13,7 @@ export interface AccountFormData {
   bal: string;
   icn: BudgetingIcons | string;
   sort: number;
+  typ: AccountType;
 }
 
 /** Touched fields for account form validation */
@@ -29,6 +30,7 @@ const DEFAULT_ACCOUNT_FORM: AccountFormData = {
   bal: '',
   icn: BudgetingIcons.Landmark,
   sort: 0,
+  typ: 'checking',
 };
 
 const DEFAULT_TOUCHED: AccountTouchedFields = {
@@ -96,6 +98,7 @@ export function useAccountForm({
           bal,
           icn: (account.icn as BudgetingIcons) || BudgetingIcons.Landmark,
           sort: account.sort,
+          typ: account.typ || 'checking',
         });
       } else {
         resetForm(DEFAULT_ACCOUNT_FORM);

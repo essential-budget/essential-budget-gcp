@@ -27,6 +27,7 @@ import {
   ellipsisVertical,
   eyeOutline,
 } from 'ionicons/icons';
+import { FORECAST_OPTIONS } from '@/features/budget-tracker/services/state';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import {
@@ -58,6 +59,8 @@ interface PlannerToolbarProps {
   calendarTitle?: string;
   maxEventsPerDay?: number | null;
   onMaxEventsPerDayChange?: (value: number | null) => void;
+  forecastMonths?: number;
+  onForecastMonthsChange?: (months: number) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
   onOpenGridSettings?: () => void;
 }
@@ -84,6 +87,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       calendarTitle,
       maxEventsPerDay = 5,
       onMaxEventsPerDayChange,
+      forecastMonths = 6,
+      onForecastMonthsChange,
       onImportTransactions,
       onOpenGridSettings,
     },
@@ -233,6 +238,41 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 />
               )}
             </IonButton>
+
+            {/* Select Forecast Period */}
+            <IonButton
+              id="forecast-period-btn"
+              fill="clear"
+              size="small"
+              style={{ textTransform: 'none', width: 55 }}
+            >
+              <span style={{ fontSize: isMobile ? '0.75rem' : '0.875rem' }}>
+                {FORECAST_OPTIONS.find((o) => o.months === forecastMonths)
+                  ?.label || '6 Months'}
+              </span>
+            </IonButton>
+            <IonPopover
+              trigger="forecast-period-btn"
+              dismissOnSelect={true}
+              side="bottom"
+              alignment="start"
+            >
+              <IonList lines="none">
+                {FORECAST_OPTIONS.map((option) => (
+                  <IonItem
+                    key={option.months}
+                    button
+                    onClick={() => onForecastMonthsChange?.(option.months)}
+                    detail={false}
+                  >
+                    <IonLabel>{option.label}</IonLabel>
+                    {forecastMonths === option.months && (
+                      <IonIcon slot="end" icon={checkmark} color="primary" />
+                    )}
+                  </IonItem>
+                ))}
+              </IonList>
+            </IonPopover>
 
             {/* Calendar View Selection - Only visible in calendar view */}
             {viewMode === 'calendar' && (

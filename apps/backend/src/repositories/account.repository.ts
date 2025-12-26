@@ -1,9 +1,23 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { Account } from '@my-eb-app/shared/types/budget-tracker';
+import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import { createAccountEvent } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { ItemRepository } from './item.repository';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
+import { maskAccountNames } from '../utils/data-transformers';
+
+// Account type mapping: Database uses integers (1=checking, 2=savings)
+// Frontend uses strings ('checking', 'savings')
+const ACCOUNT_TYPE_TO_INT: Record<AccountType, number> = {
+  checking: 1,
+  savings: 2,
+};
+
+const ACCOUNT_TYPE_FROM_INT: Record<number, AccountType> = {
+  1: 'checking',
+  2: 'savings',
+};
 
 /**
  * AccountRepository - Backend repository for account operations
@@ -26,6 +40,7 @@ export class AccountRepository extends BaseRepository<Account> {
     balance: number | string;
     icon_name: string | null;
     sort_order: number;
+    type: number;
     updated_at: Date;
   }): Account {
     return {
@@ -36,6 +51,7 @@ export class AccountRepository extends BaseRepository<Account> {
       bal: Number(row.balance),
       ...(row.icon_name && { icn: row.icon_name }),
       sort: Number(row.sort_order),
+      typ: ACCOUNT_TYPE_FROM_INT[row.type] || 'checking',
       upd: row.updated_at.toISOString(),
     };
   }
@@ -54,6 +70,7 @@ export class AccountRepository extends BaseRepository<Account> {
         balance,
         icon_name,
         sort_order,
+        type,
         updated_at
       FROM accounts
       WHERE budget_id = ${budgetId}
@@ -76,6 +93,7 @@ export class AccountRepository extends BaseRepository<Account> {
         balance,
         icon_name,
         sort_order,
+        type,
         updated_at
       FROM accounts
       WHERE id = ${accountId}
@@ -91,6 +109,8 @@ export class AccountRepository extends BaseRepository<Account> {
    */
   async create(userId: string, account: Omit<Account, 'id' | 'upd'>): Promise<Account> {
     return this.executeInTransaction(async () => {
+      const typeInt = ACCOUNT_TYPE_TO_INT[account.typ || 'checking'] || 1;
+
       const [created] = await this.sqlClient<Array<{
         id: string;
         budget_id: string;
@@ -99,6 +119,7 @@ export class AccountRepository extends BaseRepository<Account> {
         balance: string;
         icon_name: string | null;
         sort_order: number;
+        type: number;
         updated_at: Date;
       }>>`
         INSERT INTO accounts (
@@ -107,14 +128,16 @@ export class AccountRepository extends BaseRepository<Account> {
           description,
           balance,
           icon_name,
-          sort_order
+          sort_order,
+          type
         ) VALUES (
           ${account.bgt},
           ${account.nm},
           ${account.des || null},
           ${account.bal},
           ${account.icn || null},
-          ${account.sort}
+          ${account.sort},
+          ${typeInt}
         )
         RETURNING *
       `;
@@ -138,7 +161,11 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Update an account
    */
-  async update(userId: string, accountId: string, updates: Partial<Omit<Account, 'id' | 'bgt' | 'upd'>>): Promise<Account | null> {
+  async update(
+    userId: string,
+    accountId: string,
+    updates: Partial<Omit<Account, 'id' | 'bgt' | 'upd'>>,
+  ): Promise<Account | null> {
     const updateFields: Record<string, unknown> = {};
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
@@ -147,6 +174,7 @@ export class AccountRepository extends BaseRepository<Account> {
     // Note: clr removed - colors are now computed dynamically from theme palette
     if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
+    if (updates.typ !== undefined) updateFields.type = ACCOUNT_TYPE_TO_INT[updates.typ] || 1;
 
     if (Object.keys(updateFields).length === 0) {
       return this.findById(accountId);
@@ -161,6 +189,7 @@ export class AccountRepository extends BaseRepository<Account> {
         balance: string;
         icon_name: string | null;
         sort_order: number;
+        type: number;
         updated_at: Date;
       }>>`
         UPDATE accounts
@@ -179,12 +208,29 @@ export class AccountRepository extends BaseRepository<Account> {
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(updated.budget_id);
 
+      // Check if budget is public - if so, mask account name in SSE event (legal requirement)
+      const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+        SELECT access_type FROM budgets WHERE id = ${updated.budget_id}
+      `;
+      const isPublic = budget?.access_type === ACCESS_TYPE.PUBLIC;
+
+      let sseEventData = result;
+      if (isPublic) {
+        // Load all accounts to compute masked names correctly
+        const allAccounts = await this.findByBudgetId(updated.budget_id);
+        const maskedAccounts = maskAccountNames(allAccounts);
+        const maskedAccount = maskedAccounts.find(a => a.id === accountId);
+        if (maskedAccount) {
+          sseEventData = maskedAccount;
+        }
+      }
+
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(`[ACCOUNT UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
       }
-      await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, result, this.correlationId, sharedUsers));
+      await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, sseEventData, this.correlationId, sharedUsers));
 
       return result;
     });

@@ -44,6 +44,7 @@ export interface ItemEventStateDependencies {
   changes$: Observable<ItemEventChange[] | null>;
   getBudgetId: () => string | null;
   getHeaderType: () => PlannerHeaderType;
+  getForecastMonths: () => number;
   isLoadingBudget: () => boolean;
 }
 
@@ -52,10 +53,12 @@ export interface ItemEventStateDependencies {
  */
 export class ItemEventState {
   private readonly itemEventsSubject = new BehaviorSubject<GridItemEvent[]>([]);
-  private readonly selectedItemEventSubject = new BehaviorSubject<ItemEvent | null>(null);
+  private readonly selectedItemEventSubject =
+    new BehaviorSubject<ItemEvent | null>(null);
 
   public readonly itemEvents$ = this.itemEventsSubject.asObservable();
-  public readonly selectedItemEvent$ = this.selectedItemEventSubject.asObservable();
+  public readonly selectedItemEvent$ =
+    this.selectedItemEventSubject.asObservable();
 
   private subscriptions: Subscription[] = [];
   private currentCalculation?: Subscription;
@@ -80,7 +83,10 @@ export class ItemEventState {
             if (accounts.length === 0) {
               this.itemEventsSubject.next([]);
             } else {
-              await this.recalculateItemEvents(this.deps.getHeaderType());
+              await this.recalculateItemEvents(
+                this.deps.getHeaderType(),
+                this.deps.getForecastMonths(),
+              );
             }
           }
         },
@@ -100,7 +106,10 @@ export class ItemEventState {
             if (categories.length === 0) {
               this.itemEventsSubject.next([]);
             } else {
-              await this.recalculateItemEvents(this.deps.getHeaderType());
+              await this.recalculateItemEvents(
+                this.deps.getHeaderType(),
+                this.deps.getForecastMonths(),
+              );
             }
           }
         },
@@ -120,7 +129,10 @@ export class ItemEventState {
             if (items.length === 0) {
               this.itemEventsSubject.next([]);
             } else {
-              await this.recalculateItemEvents(this.deps.getHeaderType());
+              await this.recalculateItemEvents(
+                this.deps.getHeaderType(),
+                this.deps.getForecastMonths(),
+              );
             }
           }
         },
@@ -139,7 +151,10 @@ export class ItemEventState {
           // Only recalculate if changes is non-null (data has loaded)
           // Matches pattern used for accounts, categories, items
           if (changes) {
-            await this.recalculateItemEvents(this.deps.getHeaderType());
+            await this.recalculateItemEvents(
+              this.deps.getHeaderType(),
+              this.deps.getForecastMonths(),
+            );
           }
         },
         error: (error) => {
@@ -200,7 +215,7 @@ export class ItemEventState {
    */
   public recalculateItemEvents(
     headerType: PlannerHeaderType = PlannerHeaderTypeEnum.PayPeriod,
-    forecastYears: number = 5,
+    forecastMonths: number = 6,
   ): Promise<void> {
     // Cancel any existing calculation in progress
     this.cancelCurrentCalculation();
@@ -217,7 +232,7 @@ export class ItemEventState {
               return;
             }
 
-            this.processItemEvents(headerType, forecastYears, resolve, reject);
+            this.processItemEvents(headerType, forecastMonths, resolve, reject);
           },
           error: (error) => {
             console.error('Error checking selected budget:', error);
@@ -231,7 +246,7 @@ export class ItemEventState {
 
   private processItemEvents(
     headerType: PlannerHeaderType,
-    forecastYears: number,
+    forecastMonths: number,
     resolve: () => void,
     reject: (error: unknown) => void,
   ): void {
@@ -247,9 +262,7 @@ export class ItemEventState {
       filter((categories) => categories !== null),
     );
 
-    const items$ = this.deps.items$.pipe(
-      filter((items) => items !== null),
-    );
+    const items$ = this.deps.items$.pipe(filter((items) => items !== null));
 
     const changes$ = this.deps.changes$.pipe(
       filter((changes) => changes !== null),
@@ -312,8 +325,6 @@ export class ItemEventState {
             return;
           }
 
-          console.log('[ItemEventState] Calling calculateItemEvents with', (changes ?? []).length, 'changes');
-
           const events = calculateItemEvents({
             items,
             accounts,
@@ -322,10 +333,8 @@ export class ItemEventState {
             settings: {
               plnHd: headerType,
             },
-            forecastYears,
+            forecastMonths,
           });
-
-          console.log('[ItemEventState] calculateItemEvents returned', events.length, 'events');
 
           // Final check: Only emit events if budget hasn't changed
           if (this.deps.getBudgetId() !== selectedBudgetId) {

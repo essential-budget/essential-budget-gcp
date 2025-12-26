@@ -214,6 +214,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         des: a.description || '',
         bal: a.balance,
         icn: a.icon_name || '',
+        typ: (a.type === 2 ? 'savings' : 'checking') as 'checking' | 'savings',
       })),
       categories: categories.map((c) => {
         // Convert parent ID to parent name for backup compatibility
@@ -377,6 +378,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           bal: accountData.bal || 0,
           icn: accountData.icn || '',
           sort: 100 + i,
+          typ: accountData.typ || 'checking',
         });
 
         if (account && account.id) {
@@ -452,6 +454,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             bal: 0,
             icn: 'wallet-outline',
             sort: 100 + Object.keys(accountIdMap).length,
+            typ: 'checking',
           });
 
           if (account && account.id) {

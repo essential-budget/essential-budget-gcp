@@ -54,7 +54,7 @@
  *   accounts: userAccounts,
  *   categories: itemCategories,
  *   settings: { plnHd: PlannerHeaderType.Month },
- *   forecastYears: 1
+ *   forecastMonths: 6
  * });
  * ```
  */
@@ -92,7 +92,7 @@ interface CalculateItemEventsParams {
   settings?: {
     plnHd?: number; // PlannerHeaderType
   };
-  forecastYears?: number;
+  forecastMonths?: number;
 }
 
 interface HeaderInfo {
@@ -110,41 +110,17 @@ export const calculateItemEvents = ({
   accounts,
   categories,
   settings,
-  forecastYears = 5,
+  forecastMonths = 6,
 }: CalculateItemEventsParams): GridItemEvent[] => {
-  console.log(
-    '[CALC] calculateItemEvents called with',
-    changes?.length || 0,
-    'changes',
-  );
-  if (changes?.length) {
-    console.log(
-      '[CALC] Changes:',
-      JSON.stringify(
-        changes.map((c) => ({
-          schId: c.schId,
-          itemId: c.itemId,
-          pos: c.pos,
-          payOn: c.payOn,
-          sort: c.sort,
-        })),
-        null,
-        2,
-      ),
-    );
-  }
-
   if (!items?.length) {
     return [];
   }
 
   let itemEvents: ItemEvent[] = [];
 
-  // Calculate end of forecast period - through December 31st of the last year
+  // Calculate end of forecast period by adding months to today
   const today = DateUtils.toDateAtNoon(new Date());
-  const targetYear = today.getFullYear() + forecastYears;
-  // Create Dec 31st at noon UTC to avoid timezone issues
-  const endOfForecast = DateUtils.toDateAtNoon(`${targetYear}-12-31`);
+  const endOfForecast = DateUtils.addTime(today, forecastMonths, TimeUnit.Month);
 
   // Process each item
   // Use a shallow copy to avoid mutating the original array order
@@ -180,18 +156,6 @@ export const calculateItemEvents = ({
           const change = changes.find(
             (c) => c.schId === scheduleId && c.pos === pos,
           );
-          if (change) {
-            console.log(
-              '[CALC] Found change for schId:',
-              scheduleId,
-              'pos:',
-              pos,
-              '-> payOn:',
-              change.payOn,
-              'sort:',
-              change.sort,
-            );
-          }
           const event = createEvent(
             item,
             info.schedule,
@@ -208,14 +172,8 @@ export const calculateItemEvents = ({
       }
     });
 
-  // console.log('>>> before sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, typ: ${e.item.category.typ}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort}, catSort: ${e.item.category.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
-
   // Sort all events
   itemEvents = sortItemEvents(itemEvents);
-
-  // console.log('>>> after sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, typ: ${e.item.category.typ}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort}, catSort: ${e.item.category.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
   const totals = accounts.map((act) => ({
@@ -414,18 +372,6 @@ function createEvent(
 
   // Apply any existing changes
   if (change) {
-    // console.log('Applying change to event:', JSON.stringify({
-    //   eventId: event.id,
-    //   before: {
-    //     sort: event.sort,
-    //     payOn: event.payOn
-    //   },
-    //   change: {
-    //     sort: change.sort,
-    //     payOn: change.payOn
-    //   }
-    // }, null, 2));
-
     if (change.nm) {
       event.nm = change.nm;
       event.displayName = `${change.nm} (${position})`;

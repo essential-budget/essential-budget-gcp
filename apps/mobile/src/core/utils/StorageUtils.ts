@@ -5,6 +5,7 @@ import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
+const PLANNER_FORECAST_MONTHS_KEY = 'planner-forecast-months';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
 const IMAGEN_QUALITY_KEY = 'imagen-quality';
@@ -113,6 +114,34 @@ export const StorageUtils = {
     } catch (error) {
       console.error('Error retrieving header type preference:', error);
       return null;
+    }
+  },
+
+  /**
+   * Saves forecast months preference
+   */
+  saveForecastMonths: async (months: number): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: PLANNER_FORECAST_MONTHS_KEY,
+        value: months.toString(),
+      });
+    } catch (error) {
+      console.error('Error saving forecast months preference:', error);
+    }
+  },
+
+  /**
+   * Retrieves forecast months preference
+   * Returns 6 (months) if no preference is stored
+   */
+  getForecastMonths: async (): Promise<number> => {
+    try {
+      const { value } = await Preferences.get({ key: PLANNER_FORECAST_MONTHS_KEY });
+      return value ? parseInt(value, 10) : 6;
+    } catch (error) {
+      console.error('Error retrieving forecast months preference:', error);
+      return 6;
     }
   },
 

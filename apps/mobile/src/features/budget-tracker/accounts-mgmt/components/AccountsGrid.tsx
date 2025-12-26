@@ -41,7 +41,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       field: 'bal',
       headerName: 'Balance',
       align: 'right',
-      maxWidth: 175,
+      // maxWidth: 175,
       valueFormatter: (params: { value: number }) =>
         NumberUtils.formatCurrency(params.value ?? 0, currency),
     },

@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
-import { createItemRepository, createHistoryRepository, createCategoryRepository } from '../repositories';
+import { createItemRepository, createHistoryRepository, createCategoryRepository, createBudgetRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus } from '@my-eb-app/shared';
+import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus, ACCESS_TYPE } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import type { Item } from '@my-eb-app/shared/types/budget-tracker';
 
 // Inline schemas for bulk operations
 const ReorderItemsSchema = z.object({
@@ -31,14 +32,36 @@ const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string;
 // Apply auth middleware to all routes
 itemsApp.use('*', authMiddleware);
 
+/**
+ * Strip bank name field from items for public budgets
+ * The bnk field contains bank statement matching info which may reveal bank details
+ * This applies to ALL users (including owners) when a budget is public
+ */
+function stripBankFields(items: (Item | null)[]): Item[] {
+  return items
+    .filter((item): item is Item => item !== null)
+    .map(({ bnk: _bnk, ...rest }) => rest as Item);
+}
+
 // GET /api/budgets/:budgetId/items - Get all items for a budget
 itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByBudgetId(budgetId);
+
+    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
+    if (isPublic) {
+      return c.json({ items: stripBankFields(items) });
+    }
+
     return c.json({ items });
   } catch (error) {
     console.error('Error fetching items:', error);
@@ -49,12 +72,23 @@ itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
 // GET /api/budgets/:budgetId/items/by-account/:accountId - Get items by account
 itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const accountId = c.req.param('accountId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByAccountId(budgetId, accountId);
+
+    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
+    if (isPublic) {
+      return c.json(stripBankFields(items));
+    }
+
     return c.json(items);
   } catch (error) {
     console.error('Error fetching items by account:', error);
@@ -65,12 +99,23 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAcce
 // GET /api/budgets/:budgetId/items/by-category/:categoryId - Get items by category
 itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const categoryId = c.req.param('categoryId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByCategoryId(budgetId, categoryId);
+
+    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
+    if (isPublic) {
+      return c.json(stripBankFields(items));
+    }
+
     return c.json(items);
   } catch (error) {
     console.error('Error fetching items by category:', error);
@@ -156,6 +201,7 @@ itemsApp.put(
 // GET /api/budgets/:budgetId/items/:id - Get a specific item (MUST come after specific routes)
 itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const itemId = c.req.param('id');
 
   try {
@@ -169,6 +215,17 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
     if (item.bgt !== budgetId) {
       return c.json({ error: 'Item not found' }, 404);
     }
+
+    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
+    if (isPublic) {
+      const { bnk: _bnk, ...rest } = item;
+      return c.json(rest);
+    }
+
     return c.json(item);
   } catch (error) {
     console.error('Error fetching item:', error);

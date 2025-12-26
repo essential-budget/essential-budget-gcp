@@ -260,8 +260,6 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               <div className="share-details-subtitle">
                 This budget is publicly accessible to anyone with the link
                 (read-only).
-                {effectivePermission === 'owner' &&
-                  ' Direct shares below retain their individual permissions.'}
               </div>
               {sharedByText && effectivePermission !== 'owner' && (
                 <div className="share-details-shared-by">{sharedByText}</div>
