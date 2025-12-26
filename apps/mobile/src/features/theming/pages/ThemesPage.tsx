@@ -319,9 +319,12 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
   // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback((newSegment: ThemeSegment) => {
+    // Clear selection when switching tabs - theme from other tab shouldn't remain selected
+    setSelectedTheme(null);
+    clearCustomTheme();
     const newPath = newSegment === 'community' ? ROUTES.THEMES_COMMUNITY : ROUTES.THEMES;
     navigate(newPath);
-  }, [navigate]);
+  }, [navigate, clearCustomTheme]);
 
   // Configure AppHeader with search and feature name
   useEffect(() => {

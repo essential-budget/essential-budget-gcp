@@ -303,6 +303,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Handle segment change - navigate to new URL (useEffect will sync segment from route)
   const handleSegmentChange = useCallback(
     (newSegment: IconSetSegment) => {
+      // Clear selection when switching tabs - icon set from other tab shouldn't remain selected
+      setSelectedIconSet(null);
       const newPath =
         newSegment === 'community'
           ? ROUTES.ICON_SETS_COMMUNITY
