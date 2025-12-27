@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { arrowForward } from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
@@ -11,9 +10,6 @@ interface IconSetsGridProps {
   segment: 'my' | 'community';
   onRowClick: (iconSet: IconSetListItem | null) => void;
   onRowDoubleClick: (iconSet: IconSetListItem) => void;
-  onOpenIconSet: (iconSet: IconSetListItem) => void;
-  onToggleBookmark: (iconSet: IconSetListItem) => void;
-  onToggleLike?: (iconSet: IconSetListItem) => void;
   onSettingsReady?: (openSettings: () => void) => void;
 }
 
@@ -23,9 +19,6 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
   segment,
   onRowClick,
   onRowDoubleClick,
-  onOpenIconSet,
-  onToggleBookmark,
-  onToggleLike,
   onSettingsReady,
 }) => {
   const { dateFormat } = useDateFormatContext();
@@ -118,29 +111,11 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
       );
     }
 
-    // Add actions column at the end (always last) - just the arrow button for both segments
-    // Like and bookmark actions moved to toolbar for community segment
-    baseColumns.push({
-      key: 'open-button',
-      headerName: 'Actions',
-      align: 'center',
-      cellRenderer: 'ButtonCellRenderer',
-      cellRendererParams: {
-        icon: arrowForward,
-        ariaLabel: 'Open Icon Set',
-        onClick: (row: Record<string, unknown>) =>
-          onOpenIconSet(row as IconSetListItem),
-      },
-    });
-
     return baseColumns;
   }, [
     segment,
     enableColumnSorting,
     dateFormat,
-    onOpenIconSet,
-    onToggleBookmark,
-    onToggleLike,
   ]);
 
   return (

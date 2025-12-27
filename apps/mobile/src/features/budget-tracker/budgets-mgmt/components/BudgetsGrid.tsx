@@ -4,13 +4,11 @@ import {
   lockClosedOutline,
   peopleOutline,
   globeOutline,
-  arrowForward,
 } from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { EntityWithId } from '@/core/types';
-import { useFontSize } from '@/core/hooks/useFontSize';
 
 type BudgetGroup = 'personal' | 'shared' | 'public';
 
@@ -177,7 +175,6 @@ interface BudgetsGridProps {
   selectedBudget?: Budget;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   onSelect?: (budget: Budget | null) => void;
-  onOpen?: (data: any) => void;
   onRowDoubleClick?: (budget: Budget) => void;
   className?: string;
   /** Map of theme ID to theme name for display */
@@ -192,13 +189,11 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   selectedBudget,
   onReorder,
   onSelect,
-  onOpen,
   onRowDoubleClick,
   themeNames,
   iconSetNames,
   onSettingsReady,
 }) => {
-  const { fontSize } = useFontSize();
 
   // Group budgets with headers for Personal, Shared, Public sections
   const groupedRows = useMemo(
@@ -231,7 +226,6 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
     [onReorder, groupedRows],
   );
 
-  // Calculate scaled column widths based on font size
   const columns: DataGridColumn[] = useMemo(
     () => [
       {
@@ -266,19 +260,8 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         headerName: 'Sharing',
         cellRenderer: 'ShareIconCellRenderer',
       },
-      {
-        key: 'open-button',
-        headerName: 'Actions',
-        align: 'center',
-        cellRenderer: 'ButtonCellRenderer',
-        cellRendererParams: {
-          icon: arrowForward,
-          ariaLabel: 'Open Budget',
-          onClick: onOpen,
-        },
-      },
     ],
-    [fontSize, onOpen, themeNames, iconSetNames],
+    [themeNames, iconSetNames],
   );
 
   const handleRowClick = (row: Record<string, any> | null) => {

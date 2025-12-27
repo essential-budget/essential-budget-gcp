@@ -17,6 +17,7 @@ import {
   add,
   close,
   reorderFourSharp,
+  openOutline,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -40,6 +41,7 @@ interface BudgetsToolbarProps {
   onMethodSelected?: (method: BudgetCreationMethod) => void;
   onShowMethodSelector?: () => void;
   onOpenGridSettings?: () => void;
+  onOpen?: (budget: Budget) => void;
 }
 
 const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
@@ -49,6 +51,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onMethodSelected,
   onShowMethodSelector,
   onOpenGridSettings,
+  onOpen,
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit, canDelete } = useBudgetPermission();
@@ -276,6 +279,14 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">
+          <IonButton
+            onClick={() => selectedBudget && onOpen?.(selectedBudget)}
+            disabled={!selectedBudget}
+            title="Open Budget"
+            aria-label="Open Budget"
+          >
+            <IonIcon slot="icon-only" icon={openOutline} />
+          </IonButton>
           <IonButton
             onClick={handleAdd}
             title="Create Budget"

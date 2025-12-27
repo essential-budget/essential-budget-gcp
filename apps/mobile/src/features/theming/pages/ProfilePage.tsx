@@ -35,6 +35,10 @@ import {
   reorderFourSharp,
   star,
   starOutline,
+  heart,
+  heartOutline,
+  openOutline,
+  eyeOutline,
 } from 'ionicons/icons';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -53,7 +57,10 @@ import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import IconSetsGrid from '../components/IconSetsGrid';
 import ThemesGrid from '../components/ThemesGrid';
 import PublicBudgetsGrid from '../components/PublicBudgetsGrid';
-import CommunitySortSelect, { CommunitySortOption } from '../components/CommunitySortSelect';
+import { ThemeEditModal } from '../components/ThemeEditModal';
+import CommunitySortSelect, {
+  CommunitySortOption,
+} from '../components/CommunitySortSelect';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
@@ -118,11 +125,13 @@ const ProfilePage: React.FC = () => {
     null,
   );
   const [profileInfo, setProfileInfo] = useState<ProfileInfo | null>(null);
-  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<CommunitySortOption>('popular');
 
   // Edit modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+  // Theme view modal state
+  const [viewingThemeId, setViewingThemeId] = useState<string | null>(null);
 
   // UGC consent state (for viewing other users' profiles)
   // null = not checked yet, true = has consent, false = needs consent
@@ -130,7 +139,9 @@ const ProfilePage: React.FC = () => {
   const { user } = useAuth();
 
   // Grid settings state (single state since only one grid is visible at a time)
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
 
   // Check if this is the user's own profile (from API response)
   const isOwnProfile = profileInfo?.isOwnProfile ?? false;
@@ -536,68 +547,79 @@ const ProfilePage: React.FC = () => {
   }, [selectedIconSet, presentToast]);
 
   // Handle theme row click with preview
-  const handleThemeRowClick = useCallback(async (theme: ProfileTheme | null) => {
-    setSelectedTheme(theme);
+  const handleThemeRowClick = useCallback(
+    async (theme: ProfileTheme | null) => {
+      setSelectedTheme(theme);
 
-    // Apply theme preview when selecting, clear when deselecting
-    if (theme) {
-      try {
-        const response = await themeApi.get(theme.id);
-        applyCustomTheme(theme.id, response.theme.data);
-      } catch (err) {
-        console.error('Error loading theme preview:', err);
-        // Don't show toast - just silently fail the preview
+      // Apply theme preview when selecting, clear when deselecting
+      if (theme) {
+        try {
+          const response = await themeApi.get(theme.id);
+          applyCustomTheme(theme.id, response.theme.data);
+        } catch (err) {
+          console.error('Error loading theme preview:', err);
+          // Don't show toast - just silently fail the preview
+        }
+      } else {
+        clearCustomTheme();
       }
-    } else {
-      clearCustomTheme();
-    }
-  }, [themeApi, applyCustomTheme, clearCustomTheme]);
+    },
+    [themeApi, applyCustomTheme, clearCustomTheme],
+  );
 
   // Sort helper for community items
   // Uses crt (themes/icon sets) or madePublicAt (budgets) for date sorting
-  const sortItems = useCallback(<T extends { likeCnt?: number; dlCnt?: number; crt?: string; madePublicAt?: string | null }>(
-    items: T[],
-    sort: CommunitySortOption,
-  ): T[] => {
-    return [...items].sort((a, b) => {
-      switch (sort) {
-        case 'popular':
-          return ((b.dlCnt ?? 0) + (b.likeCnt ?? 0)) - ((a.dlCnt ?? 0) + (a.likeCnt ?? 0));
-        case 'downloads':
-          return (b.dlCnt ?? 0) - (a.dlCnt ?? 0);
-        case 'likes':
-          return (b.likeCnt ?? 0) - (a.likeCnt ?? 0);
-        case 'recent':
-        default: {
-          const dateA = a.crt ?? a.madePublicAt ?? '';
-          const dateB = b.crt ?? b.madePublicAt ?? '';
-          return new Date(dateB).getTime() - new Date(dateA).getTime();
+  const sortItems = useCallback(
+    <
+      T extends {
+        likeCnt?: number;
+        dlCnt?: number;
+        crt?: string;
+        madePublicAt?: string | null;
+      },
+    >(
+      items: T[],
+      sort: CommunitySortOption,
+    ): T[] => {
+      return [...items].sort((a, b) => {
+        switch (sort) {
+          case 'popular':
+            return (
+              (b.dlCnt ?? 0) +
+              (b.likeCnt ?? 0) -
+              ((a.dlCnt ?? 0) + (a.likeCnt ?? 0))
+            );
+          case 'downloads':
+            return (b.dlCnt ?? 0) - (a.dlCnt ?? 0);
+          case 'likes':
+            return (b.likeCnt ?? 0) - (a.likeCnt ?? 0);
+          case 'recent':
+          default: {
+            const dateA = a.crt ?? a.madePublicAt ?? '';
+            const dateB = b.crt ?? b.madePublicAt ?? '';
+            return new Date(dateB).getTime() - new Date(dateA).getTime();
+          }
         }
-      }
-    });
-  }, []);
+      });
+    },
+    [],
+  );
 
-  // Filter and sort items
-  const filteredIconSets = useMemo(() => {
-    const items = showBookmarkedOnly
-      ? iconSets.filter((item) => item.isBookmarked)
-      : iconSets;
-    return sortItems(items, sortBy);
-  }, [iconSets, showBookmarkedOnly, sortBy, sortItems]);
+  // Sort items
+  const filteredIconSets = useMemo(
+    () => sortItems(iconSets, sortBy),
+    [iconSets, sortBy, sortItems],
+  );
 
-  const filteredThemes = useMemo(() => {
-    const items = showBookmarkedOnly
-      ? themes.filter((item) => item.isBookmarked)
-      : themes;
-    return sortItems(items, sortBy);
-  }, [themes, showBookmarkedOnly, sortBy, sortItems]);
+  const filteredThemes = useMemo(
+    () => sortItems(themes, sortBy),
+    [themes, sortBy, sortItems],
+  );
 
-  const filteredBudgets = useMemo(() => {
-    const items = showBookmarkedOnly
-      ? budgets.filter((item) => item.isBookmarked)
-      : budgets;
-    return sortItems(items, sortBy);
-  }, [budgets, showBookmarkedOnly, sortBy, sortItems]);
+  const filteredBudgets = useMemo(
+    () => sortItems(budgets, sortBy),
+    [budgets, sortBy, sortItems],
+  );
 
   // Check if all tabs are hidden (show "user not found")
   const allTabsHidden = useMemo(() => {
@@ -634,10 +656,34 @@ const ProfilePage: React.FC = () => {
     // Budgets don't have a download feature (yet)
     const showDownload = segment !== 'budgets';
 
+    // Get like/bookmark state for selected icon set
+    const isIconSetLiked = selectedIconSet?.isLiked ?? false;
+    const isIconSetBookmarked = selectedIconSet?.isBookmarked ?? false;
+
+    // Get like/bookmark state for selected theme
+    const isThemeLiked = selectedTheme?.isLiked ?? false;
+    const isThemeBookmarked = selectedTheme?.isBookmarked ?? false;
+
     return (
       <IonToolbar>
         <IonButtons slot="start">
-          <IonButton onClick={openGridSettings ?? undefined} title="Grid Settings" aria-label="Grid Settings">
+          {segment === 'themes' && (
+            <IonButton
+              onClick={() =>
+                selectedTheme && setViewingThemeId(selectedTheme.id)
+              }
+              disabled={!selectedTheme}
+              title="View Theme"
+              aria-label="View Theme"
+            >
+              <IonIcon slot="icon-only" icon={eyeOutline} />
+            </IonButton>
+          )}
+          <IonButton
+            onClick={openGridSettings ?? undefined}
+            title="Grid Settings"
+            aria-label="Grid Settings"
+          >
             <IonIcon
               slot="icon-only"
               icon={reorderFourSharp}
@@ -658,20 +704,106 @@ const ProfilePage: React.FC = () => {
               <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
             </IonButton>
           )}
-          <IonButton
-            onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
-            color={showBookmarkedOnly ? 'warning' : undefined}
-            title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={showBookmarkedOnly ? star : starOutline}
-            />
-          </IonButton>
-          <CommunitySortSelect
-            value={sortBy}
-            onChange={setSortBy}
-          />
+          <CommunitySortSelect value={sortBy} onChange={setSortBy} />
+        </IonButtons>
+        <IonButtons slot="end">
+          {segment === 'iconSets' && (
+            <>
+              <IonButton
+                onClick={() =>
+                  selectedIconSet && handleOpenIconSet(selectedIconSet)
+                }
+                disabled={!selectedIconSet}
+                title="Open Icon Set"
+                aria-label="Open Icon Set"
+              >
+                <IonIcon slot="icon-only" icon={openOutline} />
+              </IonButton>
+              <IonButton
+                onClick={() =>
+                  selectedIconSet && handleToggleIconSetLike(selectedIconSet)
+                }
+                disabled={!selectedIconSet}
+                color={isIconSetLiked ? 'danger' : undefined}
+                title={isIconSetLiked ? 'Unlike' : 'Like'}
+                aria-label={isIconSetLiked ? 'Unlike' : 'Like'}
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={isIconSetLiked ? heart : heartOutline}
+                />
+              </IonButton>
+              <IonButton
+                onClick={() =>
+                  selectedIconSet &&
+                  handleToggleIconSetBookmark(selectedIconSet)
+                }
+                disabled={!selectedIconSet}
+                color={isIconSetBookmarked ? 'warning' : undefined}
+                title={isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
+                aria-label={
+                  isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark'
+                }
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={isIconSetBookmarked ? star : starOutline}
+                />
+              </IonButton>
+            </>
+          )}
+          {segment === 'themes' && (
+            <>
+              <IonButton
+                onClick={() =>
+                  selectedTheme && handleToggleThemeLike(selectedTheme)
+                }
+                disabled={!selectedTheme}
+                color={isThemeLiked ? 'danger' : undefined}
+                title={isThemeLiked ? 'Unlike' : 'Like'}
+                aria-label={isThemeLiked ? 'Unlike' : 'Like'}
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={isThemeLiked ? heart : heartOutline}
+                />
+              </IonButton>
+              <IonButton
+                onClick={() =>
+                  selectedTheme && handleToggleThemeBookmark(selectedTheme)
+                }
+                disabled={!selectedTheme}
+                color={isThemeBookmarked ? 'warning' : undefined}
+                title={isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
+                aria-label={
+                  isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark'
+                }
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={isThemeBookmarked ? star : starOutline}
+                />
+              </IonButton>
+            </>
+          )}
+          {segment === 'budgets' && (
+            <IonButton
+              onClick={() =>
+                selectedBudget &&
+                navigate(
+                  ROUTES.BUDGET_TRACKER_PLANNER.replace(
+                    ':budgetId',
+                    selectedBudget.id,
+                  ),
+                )
+              }
+              disabled={!selectedBudget}
+              title="Open Budget"
+              aria-label="Open Budget"
+            >
+              <IonIcon slot="icon-only" icon={openOutline} />
+            </IonButton>
+          )}
         </IonButtons>
       </IonToolbar>
     );
@@ -686,16 +818,6 @@ const ProfilePage: React.FC = () => {
           <EmptyListMessage
             listName="Budgets"
             description={`@${username} hasn't published any public budgets yet. When they do, you'll find them here!`}
-            showToolbarTip={false}
-          />
-        );
-      }
-
-      if (filteredBudgets.length === 0 && showBookmarkedOnly) {
-        return (
-          <EmptyListMessage
-            listName="Results"
-            description={`0 of ${budgets.length} budgets are bookmarked.`}
             showToolbarTip={false}
           />
         );
@@ -738,16 +860,6 @@ const ProfilePage: React.FC = () => {
         );
       }
 
-      if (filteredIconSets.length === 0 && showBookmarkedOnly) {
-        return (
-          <EmptyListMessage
-            listName="Results"
-            description={`0 of ${iconSets.length} icon sets are bookmarked.`}
-            showToolbarTip={false}
-          />
-        );
-      }
-
       return (
         <IconSetsGrid
           iconSets={filteredIconSets}
@@ -755,9 +867,6 @@ const ProfilePage: React.FC = () => {
           segment="community"
           onRowClick={(iconSet) => setSelectedIconSet(iconSet)}
           onRowDoubleClick={handleOpenIconSet}
-          onOpenIconSet={handleOpenIconSet}
-          onToggleBookmark={handleToggleIconSetBookmark}
-          onToggleLike={handleToggleIconSetLike}
           onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
         />
       );
@@ -774,24 +883,14 @@ const ProfilePage: React.FC = () => {
       );
     }
 
-    if (filteredThemes.length === 0 && showBookmarkedOnly) {
-      return (
-        <EmptyListMessage
-          listName="Results"
-          description={`0 of ${themes.length} themes are bookmarked.`}
-          showToolbarTip={false}
-        />
-      );
-    }
-
     return (
       <ThemesGrid
         themes={filteredThemes}
         selectedTheme={selectedTheme}
         segment="community"
         onRowClick={handleThemeRowClick}
-        onRowDoubleClick={() => {}} // Themes don't have a detail page
-        onOpenTheme={() => {}} // Themes don't have a detail page
+        onRowDoubleClick={(theme) => setViewingThemeId(theme.id)}
+        onOpenTheme={(theme) => setViewingThemeId(theme.id)}
         onToggleBookmark={handleToggleThemeBookmark}
         onToggleLike={handleToggleThemeLike}
         onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
@@ -915,7 +1014,11 @@ const ProfilePage: React.FC = () => {
               <IonTabButton
                 tab="budgets"
                 selected={segment === 'budgets'}
-                onClick={() => navigate(ROUTES.PROFILE_BUDGETS.replace(':username', username))}
+                onClick={() =>
+                  navigate(
+                    ROUTES.PROFILE_BUDGETS.replace(':username', username),
+                  )
+                }
               >
                 <IonIcon icon={walletOutline} />
                 <IonLabel>Budgets</IonLabel>
@@ -925,7 +1028,9 @@ const ProfilePage: React.FC = () => {
               <IonTabButton
                 tab="themes"
                 selected={segment === 'themes'}
-                onClick={() => navigate(ROUTES.PROFILE_THEMES.replace(':username', username))}
+                onClick={() =>
+                  navigate(ROUTES.PROFILE_THEMES.replace(':username', username))
+                }
               >
                 <IonIcon icon={colorPaletteOutline} />
                 <IonLabel>Themes</IonLabel>
@@ -935,7 +1040,11 @@ const ProfilePage: React.FC = () => {
               <IonTabButton
                 tab="iconSets"
                 selected={segment === 'iconSets'}
-                onClick={() => navigate(ROUTES.PROFILE_ICON_SETS.replace(':username', username))}
+                onClick={() =>
+                  navigate(
+                    ROUTES.PROFILE_ICON_SETS.replace(':username', username),
+                  )
+                }
               >
                 <IonIcon icon={imagesOutline} />
                 <IonLabel>Icon Sets</IonLabel>
@@ -952,6 +1061,17 @@ const ProfilePage: React.FC = () => {
           onClose={handleEditModalClose}
           profile={currentUserProfile.profile}
           onSave={handleProfileSave}
+        />
+      )}
+
+      {/* Theme View Modal - read-only view of theme */}
+      {viewingThemeId && (
+        <ThemeEditModal
+          isOpen={!!viewingThemeId}
+          themeId={viewingThemeId}
+          isOwner={false}
+          onClose={() => setViewingThemeId(null)}
+          onSave={() => {}}
         />
       )}
     </>

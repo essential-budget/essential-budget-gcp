@@ -862,6 +862,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           onDownload={handleDownload}
           onRevoke={handleRevoke}
           onOpenGridSettings={openGridSettings ?? undefined}
+          onOpen={selectedIconSet ? () => handleOpenIconSet(selectedIconSet) : undefined}
           onToggleLike={selectedIconSet ? () => handleToggleLike(selectedIconSet) : undefined}
           onToggleBookmark={selectedIconSet ? () => handleToggleBookmark(selectedIconSet) : undefined}
         />
@@ -953,9 +954,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               segment={segment}
               onRowClick={handleRowClick}
               onRowDoubleClick={handleRowDoubleClick}
-              onOpenIconSet={handleOpenIconSet}
-              onToggleBookmark={handleToggleBookmark}
-              onToggleLike={handleToggleLike}
               onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
             />
           </div>

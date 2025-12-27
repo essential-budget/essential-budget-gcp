@@ -53,7 +53,6 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
         field: 'likeCnt',
         headerName: 'Likes',
         sortable: true,
-        width: 80,
       },
     ];
 

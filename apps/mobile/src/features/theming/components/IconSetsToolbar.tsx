@@ -1,13 +1,20 @@
 import React from 'react';
+import { IonToolbar, IonButtons, IonButton, IonIcon } from '@ionic/react';
 import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-} from '@ionic/react';
-import { add, cloudDownloadOutline, globeOutline, heart, heartOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
+  add,
+  cloudDownloadOutline,
+  globeOutline,
+  heart,
+  heartOutline,
+  openOutline,
+  reorderFourSharp,
+  star,
+  starOutline,
+} from 'ionicons/icons';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
-import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
+import CommunitySortSelect, {
+  CommunitySortOption,
+} from './CommunitySortSelect';
 
 type SortOption = CommunitySortOption;
 
@@ -24,6 +31,8 @@ interface IconSetsToolbarProps {
   onRevoke: () => void;
   /** Open grid settings dialog */
   onOpenGridSettings?: () => void;
+  /** Open the selected icon set */
+  onOpen?: () => void;
   /** Toggle like on selected icon set (community only) */
   onToggleLike?: () => void;
   /** Toggle bookmark on selected icon set (community only) */
@@ -42,6 +51,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onDownload,
   onRevoke,
   onOpenGridSettings,
+  onOpen,
   onToggleLike,
   onToggleBookmark,
 }) => {
@@ -53,7 +63,11 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   return (
     <IonToolbar>
       <IonButtons slot="start">
-        <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+        <IonButton
+          onClick={onOpenGridSettings}
+          title="Grid Settings"
+          aria-label="Grid Settings"
+        >
           <IonIcon
             slot="icon-only"
             icon={reorderFourSharp}
@@ -71,13 +85,18 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       </IonButtons>
       {segment === 'community' && (
         <IonButtons slot="start">
-          <CommunitySortSelect
-            value={sortBy}
-            onChange={onSortChange}
-          />
+          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
         </IonButtons>
       )}
       <IonButtons slot="end">
+        <IonButton
+          onClick={onOpen}
+          disabled={!selectedIconSet}
+          title="Open Icon Set"
+          aria-label="Open Icon Set"
+        >
+          <IonIcon slot="icon-only" icon={openOutline} />
+        </IonButton>
         {segment === 'community' && (
           <>
             <IonButton
@@ -96,7 +115,10 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
               title={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
               aria-label={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
             >
-              <IonIcon slot="icon-only" icon={isBookmarked ? star : starOutline} />
+              <IonIcon
+                slot="icon-only"
+                icon={isBookmarked ? star : starOutline}
+              />
             </IonButton>
           </>
         )}
@@ -108,7 +130,9 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
             <IonButton
               onClick={onEdit}
               disabled={!selectedIconSet || isRevoked}
-              title={isRevoked ? 'Cannot edit revoked icon set' : 'Edit Icon Set'}
+              title={
+                isRevoked ? 'Cannot edit revoked icon set' : 'Edit Icon Set'
+              }
               aria-label="Edit Icon Set"
             >
               <IonIcon
@@ -120,7 +144,9 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
             <IonButton
               onClick={onDelete}
               disabled={!selectedIconSet || isRevoked}
-              title={isRevoked ? 'Cannot delete revoked icon set' : 'Delete Icon Set'}
+              title={
+                isRevoked ? 'Cannot delete revoked icon set' : 'Delete Icon Set'
+              }
               aria-label="Delete Icon Set"
             >
               <IonIcon
@@ -144,10 +170,20 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
             <IonButton
               onClick={onRevoke}
               disabled={!selectedIconSet || isRevoked || isPublished}
-              title={isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published icon set' : 'Revoke Icon Set'}
+              title={
+                isRevoked
+                  ? 'Already revoked'
+                  : isPublished
+                    ? 'Cannot revoke published icon set'
+                    : 'Revoke Icon Set'
+              }
               aria-label="Revoke Icon Set"
             >
-              <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/user-lock.svg" />
+              <IonIcon
+                className="lucide-icon"
+                slot="icon-only"
+                src="/assets/icons/user-lock.svg"
+              />
             </IonButton>
           </>
         )}

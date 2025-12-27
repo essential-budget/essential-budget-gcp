@@ -231,6 +231,7 @@ const BudgetsPage: React.FC = () => {
           onMethodSelected={handleMethodSelection}
           onShowMethodSelector={() => setShowMethodSelectorOnPage(true)}
           onOpenGridSettings={openGridSettings ?? undefined}
+          onOpen={handleOpen}
         />
 
         {showMethodSelectorOnPage ? (
@@ -292,7 +293,6 @@ const BudgetsPage: React.FC = () => {
                 selectedBudget={selectedBudget ?? undefined}
                 onReorder={handleReorder}
                 onSelect={handleSelected}
-                onOpen={handleOpen}
                 onRowDoubleClick={handleRowDoubleClick}
                 themeNames={themeNames}
                 iconSetNames={iconSetNames}
