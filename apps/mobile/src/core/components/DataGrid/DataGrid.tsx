@@ -503,19 +503,24 @@ export const DataGrid: React.FC<DataGridProps> = ({
     gridApi.resetColumnState();
 
     const defaultMode = isMobile ? 'autoSize' : 'flex';
+    const defaultFreezeActions = isMobile && hasActionsColumn;
+
     setSizingMode(defaultMode);
-    setFreezeActionsColumn(false); // Reset freeze to default (off)
+    setFreezeActionsColumn(defaultFreezeActions);
 
     if (defaultMode === 'autoSize') {
       handleAutoSizeColumns(gridApi);
       columnStateService.setAutoSizedOnce(gridId, true);
+      if (defaultFreezeActions) {
+        applyActionsColumnState(gridApi, true, defaultMode);
+      }
     } else {
       gridApi.sizeColumnsToFit();
     }
 
     columnStateService.setSizingMode(gridId, defaultMode, gridApi);
     updateColumnVisibilityState(gridApi);
-  }, [gridApi, gridId, isMobile, handleAutoSizeColumns, updateColumnVisibilityState]);
+  }, [gridApi, gridId, isMobile, hasActionsColumn, handleAutoSizeColumns, updateColumnVisibilityState, applyActionsColumnState]);
 
   // Handle column visibility change
   const handleColumnVisibilityChange = useCallback((colId: string, visible: boolean) => {
@@ -1115,9 +1120,12 @@ export const DataGrid: React.FC<DataGridProps> = ({
             applyActionsColumnState(params.api, true, savedMode);
           }
         } else {
-          // No saved state - use device-appropriate default
+          // No saved state - use device-appropriate defaults
           const defaultMode = isMobile ? 'autoSize' : 'flex';
+          const defaultFreezeActions = isMobile && hasActionsColumn;
+
           setSizingMode(defaultMode);
+          setFreezeActionsColumn(defaultFreezeActions);
           columnStateService.setSizingMode(gridId, defaultMode, params.api);
 
           if (defaultMode === 'flex') {
@@ -1132,8 +1140,20 @@ export const DataGrid: React.FC<DataGridProps> = ({
                 console.debug(`[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`);
               }
             }, 0);
+          } else {
+            // autoSize mode - trigger auto-sizing after data renders
+            // We do this here instead of onFirstDataRendered because that callback
+            // may fire before this async loadColumnState completes
+            setTimeout(() => {
+              handleAutoSizeColumns(params.api);
+              columnStateService.setAutoSizedOnce(gridId, true);
+              // Apply freeze actions if needed
+              if (defaultFreezeActions) {
+                applyActionsColumnState(params.api, true, defaultMode);
+              }
+              columnStateService.saveColumnState(gridId, params.api);
+            }, 100);
           }
-          // If autoSize mode, auto-sizing happens in onFirstDataRendered
         }
 
         // Update column visibility state for settings dialog
