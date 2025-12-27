@@ -4,7 +4,6 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonCheckbox,
   IonText,
   IonIcon,
   IonCard,
@@ -13,6 +12,7 @@ import {
   IonSpinner,
   IonFooter,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import {
   checkmarkCircle,
   arrowForward,
@@ -559,7 +559,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               <IonCard key={accountId}>
                 <IonCardHeader>
                   <IonItem lines="none" button={false}>
-                    <IonCheckbox
+                    <EBCheckbox
                       slot="start"
                       checked={allAccountSelected}
                       indeterminate={someAccountSelected && !allAccountSelected}
@@ -686,7 +686,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             >
                               {/* Tracking Item Group Header */}
                               <IonItem lines="none" button={false}>
-                                <IonCheckbox
+                                <EBCheckbox
                                   slot="start"
                                   checked={allSelected}
                                   indeterminate={someSelected && !allSelected}
@@ -872,7 +872,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                       lines="inset"
                                       button={false}
                                     >
-                                      <IonCheckbox
+                                      <EBCheckbox
                                         slot="start"
                                         checked={selectedMatchIds.has(match.id)}
                                         onIonChange={() =>
@@ -941,7 +941,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                               lines="inset"
                               button={false}
                             >
-                              <IonCheckbox
+                              <EBCheckbox
                                 slot="start"
                                 checked={selectedMatchIds.has(match.id)}
                                 onIonChange={() => handleToggleMatch(match.id)}

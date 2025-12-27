@@ -20,8 +20,8 @@ import {
   IonLabel,
   IonList,
   IonItem,
-  IonCheckbox,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
@@ -1104,7 +1104,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
                 <IonList style={{ marginBottom: '16px' }}>
                   {appBudgets.map((budget) => (
                     <IonItem key={budget.id} lines="none">
-                      <IonCheckbox
+                      <EBCheckbox
                         slot="start"
                         checked={selectedBudgetIds.has(budget.id)}
                         onIonChange={(e) => handleToggleBudget(budget.id, e.detail.checked)}

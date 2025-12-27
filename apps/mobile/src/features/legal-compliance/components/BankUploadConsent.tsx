@@ -3,7 +3,6 @@ import {
   IonModal,
   IonContent,
   IonButton,
-  IonCheckbox,
   IonItem,
   IonLabel,
   IonText,
@@ -12,6 +11,7 @@ import {
   IonTitle,
   IonButtons
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { auth } from '@/core/config/firebase-config';
 import { ConsentManager } from '../services/ConsentManager';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -121,7 +121,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
 
         <div className="ion-padding-vertical">
           <IonItem lines="none">
-            <IonCheckbox
+            <EBCheckbox
               slot="start"
               checked={agreed}
               onIonChange={e => setAgreed(e.detail.checked)}

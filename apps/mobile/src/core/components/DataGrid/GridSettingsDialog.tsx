@@ -6,12 +6,12 @@ import {
   IonListHeader,
   IonRadioGroup,
   IonRadio,
-  IonCheckbox,
   IonIcon,
   IonReorderGroup,
   IonReorder,
   ItemReorderEventDetail,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { swapHorizontalOutline, refreshOutline } from 'ionicons/icons';
 import { GripHorizontal } from 'lucide-react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -131,7 +131,7 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
                   />
                 </div>
               </IonReorder>
-              <IonCheckbox
+              <EBCheckbox
                 slot="start"
                 checked={col.visible}
                 onIonChange={(e) => {

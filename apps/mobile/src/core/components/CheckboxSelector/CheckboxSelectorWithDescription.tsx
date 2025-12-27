@@ -1,9 +1,9 @@
 import {
-  IonCheckbox,
   IonLabel,
   IonItem,
   IonNote,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 
 import './CheckboxSelector.scss';
 
@@ -35,7 +35,7 @@ const CheckboxSelectorWithDescription: React.FC<CheckboxSelectorWithDescriptionP
         <h3>{label}</h3>
         <IonNote color="medium">{description || '\u00A0'}</IonNote>
       </IonLabel>
-      <IonCheckbox
+      <EBCheckbox
         checked={checked}
         onIonChange={(e) => {
           onToggle(e.detail.checked);

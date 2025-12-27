@@ -667,18 +667,6 @@ const ProfilePage: React.FC = () => {
     return (
       <IonToolbar>
         <IonButtons slot="start">
-          {segment === 'themes' && (
-            <IonButton
-              onClick={() =>
-                selectedTheme && setViewingThemeId(selectedTheme.id)
-              }
-              disabled={!selectedTheme}
-              title="View Theme"
-              aria-label="View Theme"
-            >
-              <IonIcon slot="icon-only" icon={eyeOutline} />
-            </IonButton>
-          )}
           <IonButton
             onClick={openGridSettings ?? undefined}
             title="Grid Settings"
@@ -702,6 +690,18 @@ const ProfilePage: React.FC = () => {
               }
             >
               <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
+            </IonButton>
+          )}
+          {segment === 'themes' && (
+            <IonButton
+              onClick={() =>
+                selectedTheme && setViewingThemeId(selectedTheme.id)
+              }
+              disabled={!selectedTheme}
+              title="View Theme"
+              aria-label="View Theme"
+            >
+              <IonIcon slot="icon-only" icon={eyeOutline} />
             </IonButton>
           )}
           <CommunitySortSelect value={sortBy} onChange={setSortBy} />

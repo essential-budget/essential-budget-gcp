@@ -10,7 +10,7 @@
  * - Add/edit icons via dialog
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams } from 'react-router';
 import {
   IonContent,
@@ -35,6 +35,7 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import IconsToolbar from '../components/IconsToolbar';
 import IconsGrid from '../components/IconsGrid';
 import { IconEditDialog } from '../components/AddIconDialog';
+import { BatchGenerateDialog } from '../components/BatchGenerateDialog';
 import {
   IconRowData,
   effectiveIconsToRows,
@@ -63,6 +64,7 @@ const IconsPage: React.FC = () => {
   const [selectedIcon, setSelectedIcon] = useState<IconRowData | null>(null);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingIcon, setEditingIcon] = useState<IconRowData | null>(null);
+  const [showBatchGenerateDialog, setShowBatchGenerateDialog] = useState(false);
 
   // Generation state - use Set to allow parallel generation
   const [generatingKeys, setGeneratingKeys] = useState<Set<string>>(new Set());
@@ -302,98 +304,119 @@ const IconsPage: React.FC = () => {
     ],
   );
 
-  // Generate selected icons (sequential to avoid overwhelming API)
-  const handleGenerateSelected = useCallback(async () => {
-    if (!iconSetId || generatingBatch || selectedKeys.size === 0) return;
+  // Open batch generate dialog when wand is clicked
+  const handleOpenBatchDialog = useCallback(() => {
+    if (selectedKeys.size === 0 || generatingBatch) return;
+    setShowBatchGenerateDialog(true);
+  }, [selectedKeys.size, generatingBatch]);
 
-    // Check if user has enough credits
-    if (!hasCredits) {
-      await presentToast({
-        message: "You've used all your AI credits.",
-        color: 'warning',
-        duration: 3000,
-      });
-      return;
-    }
+  // Get selected icons for the dialog
+  const selectedIconsForDialog = useMemo(() => {
+    return iconRows.filter((row) => selectedKeys.has(row.key));
+  }, [iconRows, selectedKeys]);
 
-    setGeneratingBatch(true);
-    const keysToGenerate = Array.from(selectedKeys);
-    setBatchProgress({ current: 0, total: keysToGenerate.length });
+  // Generate selected icons after dialog confirmation (sequential to avoid overwhelming API)
+  const handleBatchGenerate = useCallback(
+    async (quality: ImagenQuality) => {
+      if (!iconSetId || generatingBatch || selectedKeys.size === 0) return;
 
-    try {
-      for (let i = 0; i < keysToGenerate.length; i++) {
-        const key = keysToGenerate[i];
-        setBatchProgress({ current: i + 1, total: keysToGenerate.length });
-        const row = iconRows.find((r) => r.key === key);
-        if (!row) continue;
+      // Close the dialog
+      setShowBatchGenerateDialog(false);
 
-        // Add to generating set
-        setGeneratingKeys((prev) => new Set(prev).add(key));
+      // Check if user has enough credits
+      if (!hasCredits) {
+        await presentToast({
+          message: "You've used all your AI credits.",
+          color: 'warning',
+          duration: 3000,
+        });
+        return;
+      }
 
-        try {
-          // If this is a default icon (not saved), add it to database first
-          if (isDefaultIcon(row)) {
-            await iconSetApi.addIcon(iconSetId, {
-              key: row.key,
-              nm: row.nm,
-              desc: row.desc,
-            });
-          }
+      setGeneratingBatch(true);
+      const keysToGenerate = Array.from(selectedKeys);
+      setBatchProgress({ current: 0, total: keysToGenerate.length });
 
-          const result = await iconSetApi.generateIcon(
-            iconSetId,
-            key,
-            row.desc,
-            {
-              style: iconSet?.icnStyle || '',
-              quality: imagenQuality,
-              noPadding: true,
-            },
-          );
+      try {
+        for (let i = 0; i < keysToGenerate.length; i++) {
+          const key = keysToGenerate[i];
+          setBatchProgress({ current: i + 1, total: keysToGenerate.length });
+          const row = iconRows.find((r) => r.key === key);
+          if (!row) continue;
 
-          if (result.success && result.svg) {
-            setIconRows((prev) =>
-              prev.map((r) =>
-                r.key === key
-                  ? { ...r, id: key, svg: result.svg ?? null, sts: 'generated' }
-                  : r,
-              ),
+          // Add to generating set
+          setGeneratingKeys((prev) => new Set(prev).add(key));
+
+          try {
+            // If this is a default icon (not saved), add it to database first
+            if (isDefaultIcon(row)) {
+              await iconSetApi.addIcon(iconSetId, {
+                key: row.key,
+                nm: row.nm,
+                desc: row.desc,
+              });
+            }
+
+            const result = await iconSetApi.generateIcon(
+              iconSetId,
+              key,
+              row.desc,
+              {
+                style: iconSet?.icnStyle || '',
+                quality,
+                noPadding: true,
+              },
             );
-            // Remove from selection after successful generation
-            setSelectedKeys((prev) => {
+
+            if (result.success && result.svg) {
+              setIconRows((prev) =>
+                prev.map((r) =>
+                  r.key === key
+                    ? {
+                        ...r,
+                        id: key,
+                        svg: result.svg ?? null,
+                        sts: 'generated',
+                      }
+                    : r,
+                ),
+              );
+              // Remove from selection after successful generation
+              setSelectedKeys((prev) => {
+                const next = new Set(prev);
+                next.delete(key);
+                return next;
+              });
+            }
+          } catch (error) {
+            console.error(`Error generating icon ${key}:`, error);
+          } finally {
+            // Remove from generating set
+            setGeneratingKeys((prev) => {
               const next = new Set(prev);
               next.delete(key);
               return next;
             });
           }
-        } catch (error) {
-          console.error(`Error generating icon ${key}:`, error);
-        } finally {
-          // Remove from generating set
-          setGeneratingKeys((prev) => {
-            const next = new Set(prev);
-            next.delete(key);
-            return next;
-          });
         }
+      } finally {
+        setGeneratingBatch(false);
+        setBatchProgress({ current: 0, total: 0 });
+        // AI quota update is now handled via SSE events for cross-browser sync
       }
-    } finally {
-      setGeneratingBatch(false);
-      setBatchProgress({ current: 0, total: 0 });
-      // AI quota update is now handled via SSE events for cross-browser sync
-    }
-  }, [
-    iconSetId,
-    iconSet?.icnStyle,
-    selectedKeys,
-    iconRows,
-    generatingBatch,
-    iconSetApi,
-    isDefaultIcon,
-    imagenQuality,
-    hasCredits,
-    presentToast,
-  ]);
+    },
+    [
+      iconSetId,
+      iconSet?.icnStyle,
+      selectedKeys,
+      iconRows,
+      generatingBatch,
+      iconSetApi,
+      isDefaultIcon,
+      hasCredits,
+      presentToast,
+    ],
+  );
 
   // Row selection handler
   const handleRowClick = useCallback((icon: IconRowData) => {
@@ -648,13 +671,11 @@ const IconsPage: React.FC = () => {
             selectedIcon={selectedIcon}
             selectedCount={selectedKeys.size}
             generatingBatch={generatingBatch}
-            quality={imagenQuality}
             readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
-            onQualityChange={handleQualityChange}
             onAdd={handleAdd}
             onEdit={handleEdit}
             onDelete={handleDelete}
-            onGenerateSelected={handleGenerateSelected}
+            onGenerateSelected={handleOpenBatchDialog}
             onSelectAll={handleSelectAll}
             onDeselectAll={handleDeselectAll}
             onDownload={handleDownload}
@@ -681,12 +702,10 @@ const IconsPage: React.FC = () => {
                 icons={itemsToDisplay}
                 selectedIcon={selectedIcon}
                 selectedKeys={selectedKeys}
-                generatingKeys={generatingKeys}
                 readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
                 onRowClick={handleRowClick}
                 onRowDoubleClick={handleRowDoubleClick}
                 onToggleSelect={handleToggleSelect}
-                onGenerateIcon={handleGenerateIcon}
                 onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
               />
             </div>
@@ -715,6 +734,16 @@ const IconsPage: React.FC = () => {
         readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
         onClose={handleDialogClose}
         onSave={handleSaveIcon}
+        onQualityChange={handleQualityChange}
+      />
+
+      {/* Batch Generate Dialog */}
+      <BatchGenerateDialog
+        isOpen={showBatchGenerateDialog}
+        selectedIcons={selectedIconsForDialog}
+        initialQuality={imagenQuality}
+        onClose={() => setShowBatchGenerateDialog(false)}
+        onConfirm={handleBatchGenerate}
         onQualityChange={handleQualityChange}
       />
     </>

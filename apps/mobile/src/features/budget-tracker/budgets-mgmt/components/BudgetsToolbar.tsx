@@ -243,6 +243,17 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       <IonToolbar data-testid="budgets-toolbar">
         <IonButtons slot="start">
           <IonButton
+            onClick={onOpenGridSettings}
+            title="Grid Settings"
+            aria-label="Grid Settings"
+          >
+            <IonIcon
+              slot="icon-only"
+              icon={reorderFourSharp}
+              style={{ transform: 'rotate(90deg)' }}
+            />
+          </IonButton>
+          <IonButton
             onClick={() => {
               if (selectedBudget) {
                 setShowBackupModal(true);
@@ -265,17 +276,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             aria-label="Restore from Backup"
           >
             <IonIcon slot="icon-only" icon={cloudUploadOutline} />
-          </IonButton>
-          <IonButton
-            onClick={onOpenGridSettings}
-            title="Grid Settings"
-            aria-label="Grid Settings"
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={reorderFourSharp}
-              style={{ transform: 'rotate(90deg)' }}
-            />
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">

@@ -2,13 +2,13 @@ import {
   IonContent,
   IonPage,
   IonText,
-  IonCheckbox,
   IonItem,
   IonLabel,
   IonIcon,
   IonCard,
   IonCardContent,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmarkCircleOutline,
@@ -418,7 +418,7 @@ const LoginPage: React.FC = () => {
 
                   {/* Combined Consent */}
                   <IonItem lines="none" className="login-page__consent-item">
-                    <IonCheckbox
+                    <EBCheckbox
                       slot="start"
                       checked={consentAccepted}
                       onIonChange={(e) => setConsentAccepted(e.detail.checked)}

@@ -18,7 +18,6 @@ import {
   IonBadge,
   IonChip,
   IonText,
-  IonCheckbox,
   IonItemSliding,
   IonItemOptions,
   IonItemOption,
@@ -29,6 +28,7 @@ import {
   IonSpinner,
   IonToast
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import {
   timeOutline,
   bulbOutline,
@@ -322,7 +322,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
             {list.items.map(item => (
               <IonItemSliding key={item.id}>
                 <IonItem>
-                  <IonCheckbox 
+                  <EBCheckbox 
                     slot="start" 
                     checked={item.checked}
                     onIonChange={() => toggleItemCheck(item.id)}

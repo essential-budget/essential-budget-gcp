@@ -262,7 +262,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               side="bottom"
               alignment="start"
             >
-              <IonList lines="none">
+              <IonList>
                 {FORECAST_OPTIONS.map((option) => (
                   <IonItem
                     key={option.months}
@@ -338,15 +338,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             {/* Grid View Controls - Only visible in grid view */}
             {viewMode === 'grid' && (
               <>
-                {/* Select Header Type */}
-                <IonButton
-                  id="header-select"
-                  title="Select Header Type"
-                  aria-label="Select Header Type"
-                >
-                  <IonIcon slot="icon-only" icon={reorderFourSharp} />
-                </IonButton>
-
                 {/* Grid Settings */}
                 <IonButton
                   onClick={onOpenGridSettings}
@@ -358,6 +349,15 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                     icon={reorderFourSharp}
                     style={{ transform: 'rotate(90deg)' }}
                   />
+                </IonButton>
+
+                {/* Select Header Type */}
+                <IonButton
+                  id="header-select"
+                  title="Select Header Type"
+                  aria-label="Select Header Type"
+                >
+                  <IonIcon slot="icon-only" icon={reorderFourSharp} />
                 </IonButton>
 
                 {/* Download */}

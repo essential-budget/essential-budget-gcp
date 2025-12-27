@@ -5,10 +5,10 @@ import {
   IonButton,
   IonIcon,
   IonSpinner,
-  IonCheckbox,
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { add } from 'ionicons/icons';
 import type { IconRowData } from '../utils/icon-row-utils';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -49,7 +49,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
       <IonButtons slot="start">
         {loading && <IonSpinner name="crescent" />}
         {totalCount > 0 && (
-          <IonCheckbox
+          <EBCheckbox
             checked={selectedCount === totalCount}
             indeterminate={selectedCount > 0 && selectedCount < totalCount}
             onIonChange={(e) => {

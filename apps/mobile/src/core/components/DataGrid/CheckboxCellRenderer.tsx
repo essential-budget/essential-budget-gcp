@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { IonCheckbox } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 
 export interface CheckboxCellRendererParams {
   onCheckChange?: (data: unknown, checked: boolean) => void;
@@ -39,7 +39,7 @@ const CheckboxCellRenderer: React.FC<CheckboxCellRendererProps> = (props) => {
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <IonCheckbox
+      <EBCheckbox
         checked={checked}
         onIonChange={handleChange}
         style={{ margin: 0 }}

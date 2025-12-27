@@ -3,7 +3,6 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonCheckbox,
   IonChip,
   IonNote,
   IonItemDivider,
@@ -12,6 +11,7 @@ import {
   IonButtons,
   IonButton,
 } from '@ionic/react';
+import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -320,7 +320,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                         >
                           {category.typ === 'I' ? 'Income' : 'Expense'}
                         </IonChip>
-                        <IonCheckbox
+                        <EBCheckbox
                           slot="end"
                           checked={
                             selectedCount === totalCount && selectedCount > 0
@@ -346,7 +346,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                               </IonNote>
                             )}
                           </IonLabel>
-                          <IonCheckbox
+                          <EBCheckbox
                             slot="end"
                             checked={selectedItemIds.has(item.id)}
                             onIonChange={() => handleItemToggle(item.id)}
