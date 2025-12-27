@@ -395,4 +395,30 @@ export const StorageUtils = {
       console.error('Error clearing cached theme:', error);
     }
   },
+
+  /**
+   * Clears all local storage (Capacitor Preferences, localStorage, sessionStorage)
+   * Use this as a "clear cache" operation to reset the app to a fresh state
+   */
+  clearAll: async (): Promise<void> => {
+    try {
+      // Clear all Capacitor Preferences
+      await Preferences.clear();
+
+      // Clear localStorage
+      if (typeof localStorage !== 'undefined') {
+        localStorage.clear();
+      }
+
+      // Clear sessionStorage
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.clear();
+      }
+
+      console.log('All local storage cleared successfully');
+    } catch (error) {
+      console.error('Error clearing all local storage:', error);
+      throw error;
+    }
+  },
 };

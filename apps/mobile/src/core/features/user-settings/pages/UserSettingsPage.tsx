@@ -27,6 +27,7 @@ import {
   accessibility,
   banOutline,
   calendarOutline,
+  trashOutline,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -37,6 +38,7 @@ import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { DateFormatType } from '@my-eb-app/shared';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
 import './UserSettingsPage.scss';
 
@@ -67,6 +69,8 @@ export const UserSettingsPage: React.FC = () => {
   const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(null);
   const [showUnblockToast, setShowUnblockToast] = React.useState(false);
   const [userToUnblock, setUserToUnblock] = React.useState<{ id: string; name: string } | null>(null);
+  const [showClearDataAlert, setShowClearDataAlert] = React.useState(false);
+  const [clearingData, setClearingData] = React.useState(false);
 
   const fontSizeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -266,6 +270,19 @@ export const UserSettingsPage: React.FC = () => {
     }
   };
 
+  const handleClearLocalData = async () => {
+    try {
+      setClearingData(true);
+      await StorageUtils.clearAll();
+      // Reload the page to reset all in-memory state
+      window.location.reload();
+    } catch (error) {
+      console.error('Failed to clear local data:', error);
+      setShowErrorToast(true);
+      setClearingData(false);
+    }
+  };
+
   const contentRef = useRef<HTMLIonContentElement>(null);
 
   const sections = [
@@ -275,6 +292,7 @@ export const UserSettingsPage: React.FC = () => {
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
     { id: 'email', label: 'Email Preferences', icon: mail },
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
+    { id: 'clear-data', label: 'Clear Local Data', icon: trashOutline },
   ];
 
   const scrollToSection = (sectionId: string) => {
@@ -620,6 +638,38 @@ export const UserSettingsPage: React.FC = () => {
               )}
             </IonCardContent>
           </IonCard>
+
+          <IonCard id="clear-data">
+            <IonCardHeader>
+              <IonCardTitle>
+                <div className="section-header">
+                  <IonIcon icon={trashOutline} />
+                  <span>Clear Local Data</span>
+                </div>
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <p className="section-description">
+                Clear all locally stored preferences and cached data. This resets settings like column layouts,
+                chart preferences, and theme cache. Your account data and budgets are stored on the server
+                and will not be affected.
+              </p>
+              <IonButton
+                expand="block"
+                color="medium"
+                fill="outline"
+                onClick={() => setShowClearDataAlert(true)}
+                disabled={clearingData}
+                style={{ marginTop: '16px' }}
+              >
+                {clearingData ? (
+                  <IonSpinner name="crescent" />
+                ) : (
+                  'Clear Local Data'
+                )}
+              </IonButton>
+            </IonCardContent>
+          </IonCard>
           </div>
         </div>
       </IonContent>
@@ -681,6 +731,24 @@ export const UserSettingsPage: React.FC = () => {
         duration={2000}
         color="success"
         position="top"
+      />
+
+      {/* Clear Local Data Confirmation Alert */}
+      <IonAlert
+        isOpen={showClearDataAlert}
+        onDidDismiss={() => setShowClearDataAlert(false)}
+        header="Clear Local Data"
+        message="This will reset your local preferences and cached data. The app will reload after clearing."
+        buttons={[
+          {
+            text: 'Cancel',
+            role: 'cancel',
+          },
+          {
+            text: 'Clear',
+            handler: handleClearLocalData,
+          },
+        ]}
       />
     </IonPage>
   );
