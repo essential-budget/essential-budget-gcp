@@ -3,6 +3,7 @@ import { arrowForward } from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 interface IconSetsGridProps {
   iconSets: IconSetListItem[];
@@ -27,6 +28,8 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
   onToggleLike,
   onSettingsReady,
 }) => {
+  const { dateFormat } = useDateFormatContext();
+
   // Only enable column sorting for "my" segment (client-side)
   // Community uses dropdown for server-side sorting
   const enableColumnSorting = segment === 'my';
@@ -64,34 +67,32 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         sortable: enableColumnSorting,
       },
       {
+        key: 'crt',
+        field: 'crt',
+        headerName: 'Created',
+        align: 'right',
+        sortable: enableColumnSorting,
+        valueFormatter: (params) => {
+          if (!params.value) return '';
+          return DateUtils.formatDate(new Date(params.value), dateFormat);
+        },
+      },
+      {
         key: 'icnCnt',
         field: 'icnCnt',
         headerName: 'Icons',
-        align: 'right',
+        align: 'center',
         sortable: enableColumnSorting,
       },
     );
 
-    // Add created date column
-    baseColumns.push({
-      key: 'crt',
-      field: 'crt',
-      headerName: 'Created',
-      align: 'right',
-      sortable: enableColumnSorting,
-      valueFormatter: (params) => {
-        if (!params.value) return '';
-        return DateUtils.formatDate(new Date(params.value));
-      },
-    });
-
-    // Add revoked column for my icon sets only (after Created)
+    // Add revoked column for my icon sets only (after Icons)
     if (segment === 'my') {
       baseColumns.push({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
-        // maxWidth: 90,
+        align: 'center',
         sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
       });
@@ -104,57 +105,39 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
           key: 'dlCnt',
           field: 'dlCnt',
           headerName: 'Downloads',
-          align: 'right',
+          align: 'center',
           valueFormatter: (params) => String(params.value ?? 0),
         },
         {
           key: 'likeCnt',
           field: 'likeCnt',
           headerName: 'Likes',
-          align: 'right',
+          align: 'center',
           valueFormatter: (params) => String(params.value ?? 0),
         },
       );
     }
 
-    // Add actions column at the end (always last)
-    if (segment === 'community') {
-      // Community: Heart, Star, Arrow in one column
-      baseColumns.push({
-        key: 'actions',
-        headerName: 'Actions',
-        width: 140,
-        cellRenderer: 'CommunityActionsCellRenderer',
-        cellRendererParams: {
-          onToggleLike: (row: Record<string, unknown>) =>
-            onToggleLike?.(row as IconSetListItem),
-          onToggleBookmark: (row: Record<string, unknown>) =>
-            onToggleBookmark(row as IconSetListItem),
-          onNavigate: (row: Record<string, unknown>) =>
-            onOpenIconSet(row as IconSetListItem),
-          showNavigate: true,
-        },
-      });
-    } else {
-      // My icon sets: just the arrow button
-      baseColumns.push({
-        key: 'open-button',
-        headerName: 'Actions',
-        width: 80,
-        cellRenderer: 'ButtonCellRenderer',
-        cellRendererParams: {
-          icon: arrowForward,
-          ariaLabel: 'Open Icon Set',
-          onClick: (row: Record<string, unknown>) =>
-            onOpenIconSet(row as IconSetListItem),
-        },
-      });
-    }
+    // Add actions column at the end (always last) - just the arrow button for both segments
+    // Like and bookmark actions moved to toolbar for community segment
+    baseColumns.push({
+      key: 'open-button',
+      headerName: 'Actions',
+      align: 'center',
+      cellRenderer: 'ButtonCellRenderer',
+      cellRendererParams: {
+        icon: arrowForward,
+        ariaLabel: 'Open Icon Set',
+        onClick: (row: Record<string, unknown>) =>
+          onOpenIconSet(row as IconSetListItem),
+      },
+    });
 
     return baseColumns;
   }, [
     segment,
     enableColumnSorting,
+    dateFormat,
     onOpenIconSet,
     onToggleBookmark,
     onToggleLike,

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   IonContent,
   IonPage,
@@ -25,8 +25,8 @@ import {
   mail,
   timeOutline,
   accessibility,
-  gridOutline,
   banOutline,
+  calendarOutline,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -36,7 +36,6 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { DateFormatType } from '@my-eb-app/shared';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { columnStateService } from '@/core/services/ColumnStateService';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
 import './UserSettingsPage.scss';
@@ -58,17 +57,13 @@ export const UserSettingsPage: React.FC = () => {
     features: false,
   });
   const [timezone, setTimezone] = React.useState<string>('UTC');
-  const [rememberColumnWidths, setRememberColumnWidths] = React.useState(false);
   const [savingPreferences, setSavingPreferences] = React.useState(false);
   const [savingTimezone, setSavingTimezone] = React.useState(false);
-  const [savingColumnWidths, setSavingColumnWidths] = React.useState(false);
   const [showErrorToast, setShowErrorToast] = React.useState(false);
   const [showSuccessToast, setShowSuccessToast] = React.useState(false);
   const [showFontSizeToast, setShowFontSizeToast] = React.useState(false);
-  const [showColumnWidthsToast, setShowColumnWidthsToast] = React.useState(false);
   const [blockedUsers, setBlockedUsers] = React.useState<BlockedUser[]>([]);
   const [loadingBlocked, setLoadingBlocked] = React.useState(false);
-  const [settingsLoaded, setSettingsLoaded] = React.useState(false);
   const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(null);
   const [showUnblockToast, setShowUnblockToast] = React.useState(false);
   const [userToUnblock, setUserToUnblock] = React.useState<{ id: string; name: string } | null>(null);
@@ -132,16 +127,8 @@ export const UserSettingsPage: React.FC = () => {
               features: settings.emlPref.features || false,
             });
           }
-
-          // Load remember column widths setting
-          if (settings?.rmbColW !== undefined) {
-            setRememberColumnWidths(settings.rmbColW);
-          }
-
-          setSettingsLoaded(true);
         } catch (error) {
           console.error('Failed to load user data:', error);
-          setSettingsLoaded(true);
         }
       }
     };
@@ -235,6 +222,10 @@ export const UserSettingsPage: React.FC = () => {
       '--user-font-scale',
       `${scaledSize}px`,
     );
+    document.documentElement.style.setProperty(
+      '--user-font-scale-factor',
+      `${newSize}`,
+    );
   };
 
   const handleFontSizeChange = async (newSize: number) => {
@@ -252,33 +243,6 @@ export const UserSettingsPage: React.FC = () => {
         setShowErrorToast(true);
       }
     }, 500); // 500ms debounce
-  };
-
-  const handleRememberColumnWidthsChange = async (value: boolean) => {
-    try {
-      setSavingColumnWidths(true);
-      setRememberColumnWidths(value);
-
-      // When disabling, clear all saved column states from storage
-      if (!value) {
-        await columnStateService.clearAllColumnStates();
-      }
-
-      if (user) {
-        await userRepository.setUser(user);
-        await userRepository.updateSettings({
-          rmbColW: value,
-        });
-        // Refresh global settings so DataGrid components pick up the change
-        await refreshSettings();
-        setShowColumnWidthsToast(true);
-      }
-    } catch (error) {
-      console.error('Failed to save column width preference:', error);
-      setShowErrorToast(true);
-    } finally {
-      setSavingColumnWidths(false);
-    }
   };
 
   const confirmUnblock = (blockedUserId: string, name: string) => {
@@ -302,152 +266,44 @@ export const UserSettingsPage: React.FC = () => {
     }
   };
 
+  const contentRef = useRef<HTMLIonContentElement>(null);
+
+  const sections = [
+    { id: 'accessibility', label: 'Accessibility', icon: accessibility },
+    { id: 'theme', label: 'Theme Variant', icon: settings },
+    { id: 'timezone', label: 'Timezone', icon: timeOutline },
+    { id: 'date-format', label: 'Date Format', icon: calendarOutline },
+    { id: 'email', label: 'Email Preferences', icon: mail },
+    { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
+  ];
+
+  const scrollToSection = (sectionId: string) => {
+    const element = document.getElementById(sectionId);
+    if (element && contentRef.current) {
+      const yOffset = element.offsetTop - 16;
+      contentRef.current.scrollToPoint(0, yOffset, 300);
+    }
+  };
+
   return (
     <IonPage>
       <AppHeader featureName="Settings" />
-      <IonContent>
-        <div className="app-settings-page">
-          <IonCard>
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <IonIcon icon={settings} />
-                  <span>Theme Variant</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Each theme has a light and dark variant. Themes can be applied per budget when creating or editing a budget.
-              </p>
-              <IonList lines="none">
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>{isDark ? 'Dark Mode' : 'Light Mode'}</h3>
-                    <IonNote color="medium">Switch between light and dark variants</IonNote>
-                  </IonLabel>
-                  <IonToggle
-                    slot="end"
-                    checked={isDark}
-                    onIonChange={() => toggleTheme()}
-                    aria-label={isDark ? 'Dark Mode' : 'Light Mode'}
-                  />
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard>
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <IonIcon icon={gridOutline} />
-                  <span>Grid Settings</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Control how data grids behave throughout the app
-              </p>
-              <IonList lines="none">
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>Remember Column Widths</h3>
-                    <IonNote color="medium">When enabled, column widths you set will be saved. When disabled, columns resize equally.</IonNote>
-                  </IonLabel>
-                  <IonToggle
-                    key={settingsLoaded ? 'loaded' : 'loading'}
-                    slot="end"
-                    checked={rememberColumnWidths}
-                    onIonChange={(e) => handleRememberColumnWidthsChange(e.detail.checked)}
-                    disabled={savingColumnWidths}
-                    aria-label="Remember Column Widths"
-                  />
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard>
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <IonIcon icon={timeOutline} />
-                  <span>Timezone</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Set your timezone to ensure dates and times display correctly
-              </p>
-              <IonList lines="none">
-                <IonItem>
-                  <IonLabel>Timezone</IonLabel>
-                  <IonSelect
-                    value={timezone}
-                    placeholder="Select timezone"
-                    onIonChange={(e) => handleTimezoneChange(e.detail.value!)}
-                    disabled={savingTimezone}
-                    interface="popover"
-                  >
-                    <IonSelectOption value="UTC">UTC</IonSelectOption>
-                    <IonSelectOption value="America/New_York">
-                      Eastern Time (ET)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Chicago">
-                      Central Time (CT)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Denver">
-                      Mountain Time (MT)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Phoenix">
-                      Arizona Time (MST - no DST)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Los_Angeles">
-                      Pacific Time (PT)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Anchorage">
-                      Alaska Time (AKT)
-                    </IonSelectOption>
-                    <IonSelectOption value="Pacific/Honolulu">
-                      Hawaii Time (HST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Europe/London">
-                      London (GMT/BST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Europe/Paris">
-                      Paris (CET/CEST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Asia/Tokyo">
-                      Tokyo (JST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Australia/Sydney">
-                      Sydney (AEDT/AEST)
-                    </IonSelectOption>
-                  </IonSelect>
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard>
+      <IonContent ref={contentRef}>
+        <div className="settings-layout">
+          <nav className="settings-toc">
+            <ul>
+              {sections.map((section) => (
+                <li key={section.id}>
+                  <button onClick={() => scrollToSection(section.id)}>
+                    <IonIcon icon={section.icon} />
+                    <span>{section.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="app-settings-page">
+            <IonCard id="accessibility">
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
@@ -491,12 +347,117 @@ export const UserSettingsPage: React.FC = () => {
             </IonCardContent>
           </IonCard>
 
-          <IonCard>
+          <IonCard id="theme">
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
                   <IonIcon icon={settings} />
-                  <span>Date Format Preferences</span>
+                  <span>Theme Variant</span>
+                </div>
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <p
+                style={{
+                  color: 'var(--ion-color-medium)',
+                  marginBottom: '16px',
+                }}
+              >
+                Each theme has a light and dark variant. Themes can be applied per budget when creating or editing a budget.
+              </p>
+              <IonList lines="none">
+                <IonItem lines="none">
+                  <IonLabel>
+                    <h3>{isDark ? 'Dark Mode' : 'Light Mode'}</h3>
+                    <IonNote color="medium">Switch between light and dark variants</IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    slot="end"
+                    checked={isDark}
+                    onIonChange={() => toggleTheme()}
+                    aria-label={isDark ? 'Dark Mode' : 'Light Mode'}
+                  />
+                </IonItem>
+              </IonList>
+            </IonCardContent>
+          </IonCard>
+
+          <IonCard id="timezone">
+            <IonCardHeader>
+              <IonCardTitle>
+                <div className="section-header">
+                  <IonIcon icon={timeOutline} />
+                  <span>Timezone</span>
+                </div>
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <p
+                style={{
+                  color: 'var(--ion-color-medium)',
+                  marginBottom: '16px',
+                }}
+              >
+                Set your timezone to ensure dates and times display correctly
+              </p>
+              <IonList lines="none">
+                <IonItem>
+                  <IonLabel>Timezone</IonLabel>
+                  <IonSelect
+                    slot="end"
+                    value={timezone}
+                    placeholder="Select timezone"
+                    onIonChange={(e) => handleTimezoneChange(e.detail.value!)}
+                    disabled={savingTimezone}
+                    interface="alert"
+                    interfaceOptions={{ header: 'Timezone' }}
+                  >
+                    <IonSelectOption value="UTC">UTC</IonSelectOption>
+                    <IonSelectOption value="America/New_York">
+                      Eastern Time (ET)
+                    </IonSelectOption>
+                    <IonSelectOption value="America/Chicago">
+                      Central Time (CT)
+                    </IonSelectOption>
+                    <IonSelectOption value="America/Denver">
+                      Mountain Time (MT)
+                    </IonSelectOption>
+                    <IonSelectOption value="America/Phoenix">
+                      Arizona Time (MST - no DST)
+                    </IonSelectOption>
+                    <IonSelectOption value="America/Los_Angeles">
+                      Pacific Time (PT)
+                    </IonSelectOption>
+                    <IonSelectOption value="America/Anchorage">
+                      Alaska Time (AKT)
+                    </IonSelectOption>
+                    <IonSelectOption value="Pacific/Honolulu">
+                      Hawaii Time (HST)
+                    </IonSelectOption>
+                    <IonSelectOption value="Europe/London">
+                      London (GMT/BST)
+                    </IonSelectOption>
+                    <IonSelectOption value="Europe/Paris">
+                      Paris (CET/CEST)
+                    </IonSelectOption>
+                    <IonSelectOption value="Asia/Tokyo">
+                      Tokyo (JST)
+                    </IonSelectOption>
+                    <IonSelectOption value="Australia/Sydney">
+                      Sydney (AEDT/AEST)
+                    </IonSelectOption>
+                  </IonSelect>
+                </IonItem>
+              </IonList>
+            </IonCardContent>
+          </IonCard>
+
+          <IonCard id="date-format">
+            <IonCardHeader>
+              <IonCardTitle>
+                <div className="section-header">
+                  <IonIcon icon={calendarOutline} />
+                  <span>Date Format</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
@@ -514,13 +475,15 @@ export const UserSettingsPage: React.FC = () => {
                 <IonItem>
                   <IonLabel>Date Format</IonLabel>
                   <IonSelect
+                    slot="end"
                     value={dateFormat}
                     placeholder="Select date format"
                     onIonChange={(e) =>
                       setDateFormat(e.detail.value! as DateFormatType)
                     }
                     disabled={savingDateFormat}
-                    interface="popover"
+                    interface="alert"
+                    interfaceOptions={{ header: 'Date Format' }}
                   >
                     <IonSelectOption value="short">
                       Short (1/15/25)
@@ -537,12 +500,12 @@ export const UserSettingsPage: React.FC = () => {
             </IonCardContent>
           </IonCard>
 
-          <IonCard>
+          <IonCard id="email">
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
                   <IonIcon icon={mail} />
-                  <span>Email Opt-Out Preferences</span>
+                  <span>Email Preferences</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
@@ -599,7 +562,7 @@ export const UserSettingsPage: React.FC = () => {
             </IonCardContent>
           </IonCard>
 
-          <IonCard>
+          <IonCard id="privacy">
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
@@ -657,6 +620,7 @@ export const UserSettingsPage: React.FC = () => {
               )}
             </IonCardContent>
           </IonCard>
+          </div>
         </div>
       </IonContent>
 
@@ -685,16 +649,6 @@ export const UserSettingsPage: React.FC = () => {
         isOpen={showFontSizeToast}
         onDidDismiss={() => setShowFontSizeToast(false)}
         message="Text size updated successfully"
-        duration={2000}
-        color="success"
-        position="top"
-      />
-
-      {/* Column Widths Toast */}
-      <IonToast
-        isOpen={showColumnWidthsToast}
-        onDidDismiss={() => setShowColumnWidthsToast(false)}
-        message="Grid column behavior updated"
         duration={2000}
         color="success"
         position="top"

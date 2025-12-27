@@ -1,0 +1,48 @@
+.grid-settings-dialog {
+  // Scale item heights and add padding
+  ion-item {
+    --min-height: calc(48px * var(--user-font-scale-factor, 1));
+    --padding-start: 16px;
+    --padding-end: 16px;
+  }
+
+  // Scale toggle switch
+  ion-toggle::part(track) {
+    transform: scale(var(--user-font-scale-factor, 1));
+    transform-origin: right center;
+  }
+
+  // Style list header
+  ion-list-header {
+    font-size: 1.125rem;
+    font-weight: 500;
+    margin-top: 16px;
+    padding-left: 16px;
+  }
+
+  // Scale radio buttons
+  ion-radio {
+    --size: 1.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  // Scale checkboxes
+  ion-checkbox {
+    --size: 1.25rem;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  // Scale icons in menu items
+  ion-item > ion-icon[slot='start'] {
+    font-size: 1.5rem;
+    min-width: 1.5rem;
+  }
+
+  // Scale grip handle
+  .grip-handle {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import type { ProfileBudgetItem } from '@/services/api/entities/ProfileApiService';
 
 interface PublicBudgetsGridProps {
@@ -27,6 +28,8 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
   hideActions = false,
   onSettingsReady,
 }) => {
+  const { dateFormat } = useDateFormatContext();
+
   const columns: DataGridColumn[] = useMemo(() => {
     const cols: DataGridColumn[] = [
       {
@@ -42,7 +45,7 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
         sortable: true,
         valueFormatter: (params) => {
           if (!params.value) return '';
-          return DateUtils.formatDate(new Date(params.value));
+          return DateUtils.formatDate(new Date(params.value), dateFormat);
         },
       },
       {
@@ -59,7 +62,7 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
       cols.push({
         key: 'actions',
         headerName: 'Actions',
-        width: 150,
+        align: 'center',
         cellRenderer: 'CommunityActionsCellRenderer',
         cellRendererParams: {
           onToggleLike: onToggleLike
@@ -79,7 +82,7 @@ const PublicBudgetsGrid: React.FC<PublicBudgetsGridProps> = ({
     }
 
     return cols;
-  }, [onToggleBookmark, onToggleLike, onNavigate, hideActions]);
+  }, [dateFormat, onToggleBookmark, onToggleLike, onNavigate, hideActions]);
 
   return (
     <DataGrid

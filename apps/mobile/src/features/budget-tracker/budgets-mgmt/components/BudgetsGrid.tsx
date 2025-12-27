@@ -269,7 +269,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       {
         key: 'open-button',
         headerName: 'Actions',
-        width: 80,
+        align: 'center',
         cellRenderer: 'ButtonCellRenderer',
         cellRendererParams: {
           icon: arrowForward,

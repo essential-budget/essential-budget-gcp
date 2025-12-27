@@ -478,7 +478,8 @@ export function IconEditDialog({
                 onIonChange={(e) =>
                   handleQualityChange(e.detail.value as ImagenQuality)
                 }
-                interface="popover"
+                interface="alert"
+                interfaceOptions={{ header: 'Generation Quality' }}
               >
                 <IonSelectOption value="fast">Fast (5 credits)</IonSelectOption>
                 <IonSelectOption value="standard">
@@ -503,7 +504,8 @@ export function IconEditDialog({
             <IonSelect
               value={category}
               onIonChange={(e) => setCategory(e.detail.value)}
-              interface="popover"
+              interface="alert"
+              interfaceOptions={{ header: 'Icon Category' }}
               disabled={readOnly}
             >
               <IonSelectOption value="Uncategorized">

@@ -23,17 +23,17 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
-    fontSize: '14px',
+    fontSize: '0.875rem',
     color: 'var(--ion-color-step-600, #666666)',
   };
 
   const horizontalStyles = {
     whiteSpace: 'nowrap' as const,
     flexShrink: 0,
-    minWidth: '130px',
+    minWidth: 'calc(130px * var(--user-font-scale-factor, 1))',
     marginRight: '12px',
-    marginBottom: info ? '-6px' : '4px',
-    paddingTop: info ? '3px' : '11px',
+    marginBottom: '4px',
+    paddingTop: '11px',
   };
 
   const stackedStyles = {
@@ -55,7 +55,7 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
           )}
         </span>
         {icon && (
-          <IonIcon icon={icon} style={{ fontSize: '12px', color: 'var(--ion-color-medium)' }} />
+          <IonIcon icon={icon} style={{ fontSize: '0.75rem', color: 'var(--ion-color-medium)' }} />
         )}
       </span>
       {info && (

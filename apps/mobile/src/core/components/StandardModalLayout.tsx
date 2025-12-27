@@ -31,6 +31,8 @@ interface StandardModalLayoutProps {
   highlightSave?: boolean;
   /** Extra buttons to render before the standard header buttons */
   extraHeaderButtons?: React.ReactNode;
+  /** Additional CSS class name for the modal */
+  className?: string;
 }
 
 export default function StandardModalLayout({
@@ -51,6 +53,7 @@ export default function StandardModalLayout({
   highlightNext = false,
   highlightSave = false,
   extraHeaderButtons,
+  className,
 }: StandardModalLayoutProps) {
   return (
     <IonModal
@@ -59,6 +62,7 @@ export default function StandardModalLayout({
       canDismiss={canDismiss}
       breakpoints={breakpoints}
       initialBreakpoint={initialBreakpoint}
+      className={`standard-modal-layout ${className || ''}`}
     >
       <IonHeader>
         <IonToolbar>

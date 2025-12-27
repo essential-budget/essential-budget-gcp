@@ -1,18 +1,31 @@
 // DateTime Cell Renderer Component
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { format, parseISO, isValid } from 'date-fns';
+import { parseISO, isValid } from 'date-fns';
+import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 export interface DateTimeCellRendererProps extends ICellRendererParams {
-  /** Date format style: 'short' (date only), 'medium' (date + time), 'long' (full) */
+  /** Display style: 'short' (date only), 'medium' (date + time), 'long' (full date + time) */
   format?: 'short' | 'medium' | 'long';
 }
 
 /**
- * Renders ISO date strings or Date objects as formatted dates
+ * Formats time portion using locale-aware formatting
+ */
+function formatTime(date: Date, style: 'short' | 'long'): string {
+  return new Intl.DateTimeFormat(undefined, {
+    timeStyle: style,
+  }).format(date);
+}
+
+/**
+ * Renders ISO date strings or Date objects as formatted dates.
+ * Uses the user's date format preference for the date portion.
  */
 const DateTimeCellRenderer: React.FC<DateTimeCellRendererProps> = (props) => {
   const { value, format: formatStyle = 'medium' } = props;
+  const { dateFormat } = useDateFormatContext();
 
   // If no value, show empty
   if (!value) {
@@ -30,17 +43,17 @@ const DateTimeCellRenderer: React.FC<DateTimeCellRendererProps> = (props) => {
     let formatted: string;
     switch (formatStyle) {
       case 'short':
-        // Date only: Dec 7, 2025
-        formatted = format(date, 'MMM d, yyyy');
+        // Date only, using user's date format preference
+        formatted = DateUtils.formatDate(date, dateFormat);
         break;
       case 'long':
-        // Full: December 7, 2025 at 3:45 PM
-        formatted = format(date, "MMMM d, yyyy 'at' h:mm a");
+        // Full date + time: uses user's date preference + full time
+        formatted = `${DateUtils.formatDate(date, dateFormat)} ${formatTime(date, 'short')}`;
         break;
       case 'medium':
       default:
-        // Date + time: Dec 7, 2025 3:45 PM
-        formatted = format(date, 'MMM d, yyyy h:mm a');
+        // Date + time: uses user's date preference + short time
+        formatted = `${DateUtils.formatDate(date, dateFormat)} ${formatTime(date, 'short')}`;
         break;
     }
 

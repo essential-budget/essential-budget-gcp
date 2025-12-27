@@ -64,6 +64,13 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       align: 'center',
       cellRenderer: 'AutoPayCellRenderer',
     },
+    {
+      key: 'trk',
+      field: 'trk',
+      headerName: 'Transaction Tracking',
+      align: 'center',
+      cellRenderer: 'TrackingCellRenderer',
+    },
   ];
 
   // Convert categories to CategoryForColor format for color resolution

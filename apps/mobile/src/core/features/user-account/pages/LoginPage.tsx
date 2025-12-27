@@ -46,6 +46,22 @@ const LoginPage: React.FC = () => {
   const location = useLocation<{ from?: { pathname: string } }>();
   const { present } = useAppToast();
 
+  // Reset font scale to default on login page to prevent layout issues
+  useEffect(() => {
+    const savedScale = document.documentElement.style.getPropertyValue('--user-font-scale');
+    document.documentElement.style.setProperty('--user-font-scale', '16px');
+    document.documentElement.style.setProperty('--user-font-scale-factor', '1');
+
+    return () => {
+      // Restore previous scale on unmount
+      if (savedScale) {
+        document.documentElement.style.setProperty('--user-font-scale', savedScale);
+        const factor = parseFloat(savedScale) / 16;
+        document.documentElement.style.setProperty('--user-font-scale-factor', String(factor));
+      }
+    };
+  }, []);
+
   // Get redirect path from query parameter
   const getRedirectPath = (): string => {
     // Check query parameter

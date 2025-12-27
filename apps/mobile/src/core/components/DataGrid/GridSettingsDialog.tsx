@@ -13,10 +13,11 @@ import {
   IonToggle,
   ItemReorderEventDetail,
 } from '@ionic/react';
-import { swapHorizontalOutline, refreshOutline } from 'ionicons/icons';
+import { swapHorizontalOutline, refreshOutline, pinOutline } from 'ionicons/icons';
 import { GripHorizontal } from 'lucide-react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { GridSizingMode } from '@/core/services/ColumnStateService';
+import './GridSettingsDialog.scss';
 
 export interface ColumnVisibility {
   colId: string;
@@ -89,6 +90,7 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Grid Settings"
+      className="grid-settings-dialog"
     >
       <IonList>
         <IonRadioGroup
@@ -111,8 +113,16 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
         </IonItem>
 
         {hasActionsColumn && (
-          <IonItem lines="full">
-            <IonLabel>Freeze Actions Column</IonLabel>
+          <IonItem
+            lines="full"
+            onClick={(e) => {
+              // Don't toggle if clicked directly on the toggle (it handles itself)
+              if ((e.target as HTMLElement).closest('ion-toggle')) return;
+              onFreezeActionsColumnChange?.(!freezeActionsColumn);
+            }}
+          >
+            <IonIcon slot="start" icon={pinOutline} />
+            <IonLabel>Pin Actions Column</IonLabel>
             <IonToggle
               slot="end"
               checked={freezeActionsColumn ?? false}
@@ -145,7 +155,8 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
                   onTouchStart={handleDragStart}
                 >
                   <GripHorizontal
-                    style={{ color: 'var(--ion-color-medium)', width: '1.2rem', height: '1.2rem' }}
+                    className="grip-handle"
+                    style={{ color: 'var(--ion-color-medium)' }}
                   />
                 </div>
               </IonReorder>

@@ -60,10 +60,9 @@ export const getHistoryColumns = (
     key: 'due',
     field: 'due',
     headerName: 'Due',
-    width: 120,
     align: 'right',
     valueFormatter: (params: { value: Date }) =>
-      params.value ? DateUtils.formatDateCompact(params.value, dateFormat) : '',
+      params.value ? DateUtils.formatDate(params.value, dateFormat) : '',
   },
   {
     key: 'pd',
@@ -79,7 +78,7 @@ export const getHistoryColumns = (
     // maxWidth: 150,
     align: 'right',
     valueFormatter: (params: { value: Date }) =>
-      params.value ? DateUtils.formatDateCompact(params.value, dateFormat) : '',
+      params.value ? DateUtils.formatDate(params.value, dateFormat) : '',
   },
 ];
 

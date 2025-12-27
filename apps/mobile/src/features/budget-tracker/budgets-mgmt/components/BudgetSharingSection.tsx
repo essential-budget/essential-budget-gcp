@@ -990,7 +990,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                                 })
                               }
                               disabled={isSavingShare}
-                              interface="popover"
+                              interface="alert"
+                              interfaceOptions={{ header: 'Permission' }}
                               className="permission-select"
                             >
                               <IonSelectOption value="view">View Only</IonSelectOption>
@@ -1041,7 +1042,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                               onIonChange={(e) =>
                                 handleUpdatePermission(share, e.detail.value)
                               }
-                              interface="popover"
+                              interface="alert"
+                              interfaceOptions={{ header: 'Permission' }}
                               className="permission-select"
                               disabled={
                                 !share.shared_with_user_id ||

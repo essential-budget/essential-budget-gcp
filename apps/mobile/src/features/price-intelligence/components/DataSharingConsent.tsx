@@ -219,7 +219,8 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                   <IonSelect
                     value={settings.shareGeographicArea}
                     onIonChange={e => updateSetting('shareGeographicArea', e.detail.value)}
-                    interface="popover"
+                    interface="alert"
+                    interfaceOptions={{ header: 'Location Detail' }}
                   >
                     <IonSelectOption value="none">Don't Share</IonSelectOption>
                     <IonSelectOption value="state">State Only</IonSelectOption>
@@ -233,7 +234,8 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                   <IonSelect
                     value={settings.shareDataOlderThan}
                     onIonChange={e => updateSetting('shareDataOlderThan', e.detail.value)}
-                    interface="popover"
+                    interface="alert"
+                    interfaceOptions={{ header: 'Share Data After' }}
                   >
                     <IonSelectOption value={1}>1 day</IonSelectOption>
                     <IonSelectOption value={7}>1 week</IonSelectOption>
@@ -268,7 +270,8 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                   <IonSelect
                     value={exclusionType}
                     onIonChange={e => setExclusionType(e.detail.value)}
-                    interface="popover"
+                    interface="alert"
+                    interfaceOptions={{ header: 'Exclusion Type' }}
                   >
                     <IonSelectOption value="merchant">Store</IonSelectOption>
                     <IonSelectOption value="category">Category</IonSelectOption>

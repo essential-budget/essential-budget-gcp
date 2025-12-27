@@ -32,11 +32,11 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
   } else if (params.value instanceof Date) {
     // Handle Date objects - normalize to noon UTC
     const normalizedDate = DateUtils.toDateAtNoon(params.value);
-    originalDate = DateUtils.formatDateCompact(normalizedDate, dateFormat);
+    originalDate = DateUtils.formatDate(normalizedDate, dateFormat);
   } else {
     // Handle string values - parse and normalize
     const normalizedDate = DateUtils.toDateAtNoon(String(params.value));
-    originalDate = DateUtils.formatDateCompact(normalizedDate, dateFormat);
+    originalDate = DateUtils.formatDate(normalizedDate, dateFormat);
   }
 
   // If the event hasn't been moved, just return the date
@@ -104,7 +104,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
       DateUtils.toISO(newPeriodEnd).split('T')[0],
     );
   } else {
-    newDate = DateUtils.formatDateCompact(payOnDate, dateFormat);
+    newDate = DateUtils.formatDate(payOnDate, dateFormat);
   }
 
   return (

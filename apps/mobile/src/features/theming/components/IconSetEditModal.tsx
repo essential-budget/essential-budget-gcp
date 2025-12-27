@@ -192,7 +192,8 @@ export function IconSetEditModal({
                 onIonChange={(e) =>
                   setLineThickness(e.detail.value as LineThickness)
                 }
-                interface="popover"
+                interface="alert"
+                interfaceOptions={{ header: 'Line Thickness' }}
                 disabled={readOnly}
               >
                 <IonSelectOption value="thin">Thin</IonSelectOption>

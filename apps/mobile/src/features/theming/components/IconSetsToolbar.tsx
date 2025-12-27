@@ -5,7 +5,7 @@ import {
   IonButton,
   IonIcon,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, globeOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, globeOutline, heart, heartOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
 
@@ -14,9 +14,7 @@ type SortOption = CommunitySortOption;
 interface IconSetsToolbarProps {
   segment: 'my' | 'community';
   sortBy: SortOption;
-  itemCount: number;
   selectedIconSet: IconSetListItem | null;
-  showBookmarkedOnly: boolean;
   onSortChange: (sort: SortOption) => void;
   onCreate: () => void;
   onEdit: () => void;
@@ -24,18 +22,18 @@ interface IconSetsToolbarProps {
   onPublish: () => void;
   onDownload: () => void;
   onRevoke: () => void;
-  /** Toggle bookmark filter (show only bookmarked items) */
-  onToggleBookmarkFilter?: () => void;
   /** Open grid settings dialog */
   onOpenGridSettings?: () => void;
+  /** Toggle like on selected icon set (community only) */
+  onToggleLike?: () => void;
+  /** Toggle bookmark on selected icon set (community only) */
+  onToggleBookmark?: () => void;
 }
 
 const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   segment,
   sortBy,
-  itemCount,
   selectedIconSet,
-  showBookmarkedOnly,
   onSortChange,
   onCreate,
   onEdit,
@@ -43,11 +41,14 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onPublish,
   onDownload,
   onRevoke,
-  onToggleBookmarkFilter,
   onOpenGridSettings,
+  onToggleLike,
+  onToggleBookmark,
 }) => {
   const isPublished = selectedIconSet?.pub ?? false;
   const isRevoked = selectedIconSet?.revoked ?? false;
+  const isLiked = selectedIconSet?.isLiked ?? false;
+  const isBookmarked = selectedIconSet?.isBookmarked ?? false;
 
   return (
     <IonToolbar>
@@ -70,23 +71,35 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       </IonButtons>
       {segment === 'community' && (
         <IonButtons slot="start">
-          {onToggleBookmarkFilter && (
-            <IonButton
-              onClick={onToggleBookmarkFilter}
-              color={showBookmarkedOnly ? 'warning' : undefined}
-              title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-            >
-              <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
-            </IonButton>
-          )}
           <CommunitySortSelect
             value={sortBy}
             onChange={onSortChange}
-            disabled={itemCount === 0}
           />
         </IonButtons>
       )}
       <IonButtons slot="end">
+        {segment === 'community' && (
+          <>
+            <IonButton
+              onClick={onToggleLike}
+              disabled={!selectedIconSet}
+              color={isLiked ? 'danger' : undefined}
+              title={isLiked ? 'Unlike' : 'Like'}
+              aria-label={isLiked ? 'Unlike' : 'Like'}
+            >
+              <IonIcon slot="icon-only" icon={isLiked ? heart : heartOutline} />
+            </IonButton>
+            <IonButton
+              onClick={onToggleBookmark}
+              disabled={!selectedIconSet}
+              color={isBookmarked ? 'warning' : undefined}
+              title={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
+              aria-label={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
+            >
+              <IonIcon slot="icon-only" icon={isBookmarked ? star : starOutline} />
+            </IonButton>
+          </>
+        )}
         {segment === 'my' && (
           <>
             <IonButton onClick={onCreate} title="New Icon Set">

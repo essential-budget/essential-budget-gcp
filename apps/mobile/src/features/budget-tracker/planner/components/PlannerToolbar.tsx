@@ -244,9 +244,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               id="forecast-period-btn"
               fill="clear"
               size="small"
-              style={{ textTransform: 'none', width: 55 }}
+              style={{ textTransform: 'none', minWidth: 'calc(55px * var(--user-font-scale-factor, 1))' }}
             >
-              <span style={{ fontSize: isMobile ? '0.75rem' : '0.875rem' }}>
+              <span
+                style={{
+                  fontSize: isMobile ? '0.75rem' : '0.875rem',
+                  color: 'var(--ion-color-primary)',
+                }}
+              >
                 {FORECAST_OPTIONS.find((o) => o.months === forecastMonths)
                   ?.label || '6 Months'}
               </span>

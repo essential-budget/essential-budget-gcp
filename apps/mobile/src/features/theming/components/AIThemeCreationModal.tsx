@@ -397,7 +397,8 @@ export function AIThemeCreationModal({
                     value={selectedPreset}
                     onIonChange={(e) => setSelectedPreset(e.detail.value as StylePreset | '')}
                     placeholder="Select a style preset..."
-                    interface="popover"
+                    interface="alert"
+                    interfaceOptions={{ header: 'Style Preset' }}
                   >
                     <IonSelectOption value="">Custom (use description)</IonSelectOption>
                     {STYLE_PRESETS.map((preset) => (

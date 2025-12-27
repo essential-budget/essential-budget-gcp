@@ -26,6 +26,18 @@
   // Use data font for grid values (dollar amounts, numbers)
   font-family: var(--eb-theme-font-data, var(--ion-font-family, inherit));
 
+  // Pinned actions column header with pin icon
+  .pinned-actions-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px;
+
+    .pin-icon {
+      font-size: 1em;
+      flex-shrink: 0;
+    }
+  }
+
   // =====================================
   // Icon Color Inversion CSS Variables
   // =====================================
@@ -72,6 +84,13 @@
             justify-items: stretch;
             justify-content: stretch;
             overflow: visible;
+
+            // Vertically center header content
+            .ag-header-cell-comp-wrapper {
+              display: flex;
+              align-items: center;
+              height: 100%;
+            }
 
             .ag-header-cell-text {
               width: 100%;
@@ -156,7 +175,7 @@
                 line-height: 1;
                 position: absolute;
                 right: 12px;
-                top: 50%;
+                top: 53%;
                 transform: translateY(-50%);
                 width: 6px;
                 height: 20px;
@@ -387,17 +406,17 @@
       padding-right: 12px;
     }
 
-    // Text alignment for cells
+    // Text alignment for cells (using justify-content for flex container)
     &.text-right {
-      text-align: right;
+      justify-content: flex-end;
     }
 
     &.text-center {
-      text-align: center;
+      justify-content: center;
     }
 
     &.text-left {
-      text-align: left;
+      justify-content: flex-start;
     }
 
     // Negative number styling
@@ -630,7 +649,15 @@
     .ag-cell {
       // Match header/cell background for pinned columns
       background-color: var(--eb-theme-surface, var(--ion-item-background, var(--ion-background-color)));
+      // Left border on cells ensures alignment between header and rows
+      border-left: 2px solid var(--ion-border-color) !important;
     }
+  }
+
+  // Pinned header cell text padding (same as regular header cells)
+  .ag-pinned-right-header .ag-header-cell .ag-header-cell-text {
+    padding-left: 12px;
+    padding-right: 12px;
   }
 
   // Ensure pinned cells in selected/hover rows maintain row background

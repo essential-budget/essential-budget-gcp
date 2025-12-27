@@ -52,6 +52,7 @@ import {
 import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import './D3CashFlowChart.scss';
 import { settingsOutline } from 'ionicons/icons';
 import { IonItem, IonList, IonListHeader } from '@ionic/react';
 
@@ -1433,9 +1434,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         onClose={() => setIsSettingsOpen(false)}
         title="Flow Diagram"
         hideSave
+        className="cash-flow-settings-modal"
       >
         <IonList>
-          <IonListHeader style={{ fontSize: '18px', fontWeight: 600 }}>
+          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
             General
           </IonListHeader>
           <IonItem
@@ -1443,11 +1445,11 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             style={nestedItemStyle}
             onClick={() => setShowAmountsInDiagram((prev) => !prev)}
           >
-            <IonLabel style={{ fontSize: '14px' }}>Show amounts</IonLabel>
+            <IonLabel style={{ fontSize: '1rem' }}>Show amounts</IonLabel>
             <IonToggle slot="end" checked={showAmountsInDiagram} />
           </IonItem>
 
-          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
             Accounts
           </IonListHeader>
           <IonItem
@@ -1457,13 +1459,13 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
               setDisplayLevels((prev) => ({ ...prev, accounts: !prev.accounts }))
             }
           >
-            <IonLabel style={{ fontSize: '14px' }}>Show account level</IonLabel>
+            <IonLabel style={{ fontSize: '1rem' }}>Show account level</IonLabel>
             <IonToggle slot="end" checked={displayLevels.accounts} />
           </IonItem>
           {accounts.length > 1 && (
             <>
               <IonItem style={nestedItemStyle} lines="none">
-                <IonLabel style={{ fontSize: '13px', fontWeight: 500, color: 'var(--ion-color-medium)' }}>
+                <IonLabel style={{ fontSize: '0.8125rem', fontWeight: 500, color: 'var(--ion-color-medium)' }}>
                   Data Filters
                 </IonLabel>
               </IonItem>
@@ -1486,7 +1488,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                         }
                       }}
                     >
-                      <IonLabel style={{ fontSize: '14px' }}>{account.nm}</IonLabel>
+                      <IonLabel style={{ fontSize: '1rem' }}>{account.nm}</IonLabel>
                       <IonToggle slot="end" checked={isVisible} />
                     </IonItem>
                   );
@@ -1494,7 +1496,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             </>
           )}
 
-          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
             Income
           </IonListHeader>
           {incomeLevels.map((level) => (
@@ -1506,12 +1508,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                 setDisplayLevels((prev) => ({ ...prev, [level]: !prev[level] }))
               }
             >
-              <IonLabel style={{ fontSize: '14px' }}>{formatLevelName(level)}</IonLabel>
+              <IonLabel style={{ fontSize: '1rem' }}>{formatLevelName(level)}</IonLabel>
               <IonToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
 
-          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
             Expenses
           </IonListHeader>
           {expenseLevels.map((level) => (
@@ -1523,7 +1525,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                 setDisplayLevels((prev) => ({ ...prev, [level]: !prev[level] }))
               }
             >
-              <IonLabel style={{ fontSize: '14px' }}>{formatLevelName(level)}</IonLabel>
+              <IonLabel style={{ fontSize: '1rem' }}>{formatLevelName(level)}</IonLabel>
               <IonToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}

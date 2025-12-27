@@ -161,6 +161,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                         onAccountNameChange(fileName, e.detail.value);
                       }}
                       interface="alert"
+                      interfaceOptions={{ header: 'Select Account' }}
                       style={{
                         maxWidth: '200px',
                         '--padding-start': '8px',

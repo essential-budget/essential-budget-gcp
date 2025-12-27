@@ -77,8 +77,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     useState<IconSetListItem | null>(null);
   const [editingIconSetId, setEditingIconSetId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [sortBy, setSortBy] = useState<'popular' | 'likes' | 'recent' | 'downloads'>('popular');
-  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<'all' | 'popular' | 'likes' | 'recent' | 'downloads' | 'bookmarked'>('all');
   const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
 
   // Server-side search for community icon sets
@@ -120,10 +119,13 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         }
         case 'community': {
           // Backend returns totalCount (total public icon sets) efficiently
+          // 'all' and 'bookmarked' use 'popular' as the actual sort
+          const isBookmarkedFilter = sortBy === 'bookmarked';
+          const effectiveSortBy = (sortBy === 'all' || sortBy === 'bookmarked') ? 'popular' : sortBy;
           const communityResponse = await iconSetApi.community({
-            sortBy,
+            sortBy: effectiveSortBy,
             limit: 100,
-            bookmarkedOnly: showBookmarkedOnly,
+            bookmarkedOnly: isBookmarkedFilter,
             search: searchQuery || undefined,
           });
           result = communityResponse.iconSets;
@@ -142,7 +144,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [segment, sortBy, showBookmarkedOnly, iconSetApi]);
+  }, [segment, sortBy, iconSetApi]);
 
   // Check UGC consent when on community segment (must happen before loading content)
   useEffect(() => {
@@ -848,9 +850,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         <IconSetsToolbar
           segment={segment}
           sortBy={sortBy}
-          itemCount={itemsToDisplay.length}
           selectedIconSet={selectedIconSet}
-          showBookmarkedOnly={showBookmarkedOnly}
           onSortChange={(sort) => {
             setLoading(true);
             setSortBy(sort);
@@ -861,11 +861,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           onPublish={handlePublish}
           onDownload={handleDownload}
           onRevoke={handleRevoke}
-          onToggleBookmarkFilter={() => {
-            setLoading(true);
-            setShowBookmarkedOnly(!showBookmarkedOnly);
-          }}
           onOpenGridSettings={openGridSettings ?? undefined}
+          onToggleLike={selectedIconSet ? () => handleToggleLike(selectedIconSet) : undefined}
+          onToggleBookmark={selectedIconSet ? () => handleToggleBookmark(selectedIconSet) : undefined}
         />
 
         {/* Grid or Empty State */}
@@ -893,7 +891,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           (() => {
             const hasSearchFilter = searchQuery.trim().length > 0;
             const hasBookmarkFilter =
-              showBookmarkedOnly && segment === 'community';
+              sortBy === 'bookmarked' && segment === 'community';
             const iconSetsBeforeSearch = iconSets?.length ?? 0;
 
             if (hasSearchFilter && hasBookmarkFilter) {
@@ -928,7 +926,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               return (
                 <EmptyListMessage
                   listName="Results"
-                  description={`0 of ${totalCommunityCount} icon sets are bookmarked.`}
+                  description="You haven't bookmarked any icon sets yet."
                   showToolbarTip={false}
                 />
               );

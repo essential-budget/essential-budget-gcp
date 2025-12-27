@@ -50,7 +50,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const { isReadOnly } = useBudgetPermission();
 
   // Check if budget is public - account names cannot be edited on public budgets
-  const isPublicBudget = selectedBudget?.acc === ACCESS_TYPE.PUBLIC || selectedBudget?.isPub;
+  const isPublicBudget =
+    selectedBudget?.acc === ACCESS_TYPE.PUBLIC || selectedBudget?.isPub;
   const { palette } = useTheme();
 
   // Subscribe to accounts for duplicate checking and sort calculation
@@ -196,7 +197,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
       <IonList inset={true}>
         <IonItem>
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Account Name" required={!isReadOnly && !isPublicBudget} />
+            <FieldLabel
+              label="Account Name"
+              required={!isReadOnly && !isPublicBudget}
+            />
             <IonInput
               ref={nameInputRef}
               className="no-underline"
@@ -217,7 +221,14 @@ const AccountForm: React.FC<AccountFormProps> = ({
               autocapitalize="off"
             />
             {isPublicBudget && !isReadOnly && (
-              <IonNote color="medium" style={{ fontSize: '0.85em', marginTop: '4px', display: 'block' }}>
+              <IonNote
+                color="medium"
+                style={{
+                  fontSize: '0.85em',
+                  marginTop: '4px',
+                  display: 'block',
+                }}
+              >
                 Account names are fixed for public budgets
               </IonNote>
             )}
@@ -243,7 +254,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
           <div style={{ width: '100%' }}>
             <FieldLabel label="Current Balance" required={!isReadOnly} />
             {isReadOnly ? (
-              <div style={{ padding: '10px 0', fontSize: '16px' }}>
+              <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                 {formData.bal}
               </div>
             ) : (
@@ -269,19 +280,20 @@ const AccountForm: React.FC<AccountFormProps> = ({
           <div style={{ width: '100%' }}>
             <FieldLabel label="Account Type" required={!isReadOnly} />
             {isReadOnly ? (
-              <div style={{ padding: '10px 0', fontSize: '16px' }}>
+              <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                 {formData.typ === 'savings' ? 'Savings' : 'Checking'}
               </div>
             ) : (
               <IonSelect
                 value={formData.typ}
+                interface="alert"
+                interfaceOptions={{ header: 'Account Type' }}
                 onIonChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,
                     typ: e.detail.value as AccountType,
                   }))
                 }
-                interface="popover"
                 disabled={isSaving}
               >
                 <IonSelectOption value="checking">Checking</IonSelectOption>
@@ -295,7 +307,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
           <div style={{ width: '100%' }}>
             <FieldLabel label="Description" required={false} />
             {isReadOnly ? (
-              <div style={{ padding: '10px 0', fontSize: '16px' }}>
+              <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                 {formData.des || '\u00A0'}
               </div>
             ) : (

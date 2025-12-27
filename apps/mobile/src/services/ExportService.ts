@@ -518,18 +518,18 @@ export class ExportService {
           } else if (hasMoved) {
             // If moved and not a tracked period, use payOn
             data[col.key] = itemEvent.payOn
-              ? DateUtils.formatDateCompact(itemEvent.payOn, dateFormat)
+              ? DateUtils.formatDate(itemEvent.payOn, dateFormat)
               : '';
           } else {
             // Otherwise use dueOn
             data[col.key] = itemEvent.dueOn
-              ? DateUtils.formatDateCompact(itemEvent.dueOn, dateFormat)
+              ? DateUtils.formatDate(itemEvent.dueOn, dateFormat)
               : '';
           }
           break;
         }
         case 'pay':
-          data[col.key] = DateUtils.formatDateCompact(
+          data[col.key] = DateUtils.formatDate(
             itemEvent.payOn,
             dateFormat,
           );

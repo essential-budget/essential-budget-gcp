@@ -231,10 +231,19 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           <>
             <IonList inset={true}>
               {/* Item Name */}
-              <IonItem className="item-name">
-                <IonLabel>
-                  <p>{historyItem.nm}</p>
-                </IonLabel>
+              <IonItem className="item-name" lines="full">
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Item Name" required={false} />
+                  <div
+                    style={{
+                      marginTop: '8px',
+                      marginBottom: '12px',
+                      fontSize: '1rem',
+                    }}
+                  >
+                    <IonText>{historyItem.nm}</IonText>
+                  </div>
+                </div>
               </IonItem>
 
               {/* Account */}
@@ -259,7 +268,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             'Landmark'
                           }
                           color={getDynamicAccountColor(
-                            parentItem?.account ?? getAccountById(historyItem.actId),
+                            parentItem?.account ??
+                              getAccountById(historyItem.actId),
                           )}
                           backgroundColor="transparent"
                           border={
@@ -298,7 +308,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             'FolderKanban'
                           }
                           color={getDynamicCategoryColor(
-                            parentItem?.category ?? getCategoryById(historyItem.catId),
+                            parentItem?.category ??
+                              getCategoryById(historyItem.catId),
                           )}
                           backgroundColor="transparent"
                           border={
@@ -317,7 +328,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               <IonItem>
                 <div style={{ width: '100%' }}>
-                  {parentItem?.trk && parentItem?.category?.typ !== 'T' && historyItem.chg?.txs && historyItem.chg.txs.length > 0 ? (
+                  {parentItem?.trk &&
+                  parentItem?.category?.typ !== 'T' &&
+                  historyItem.chg?.txs &&
+                  historyItem.chg.txs.length > 0 ? (
                     // Tracked spending: show Actual Amount and Budgeted Amount (only if parent item has tracking enabled and not a transfer)
                     (() => {
                       // Use Math.abs() on each transaction to handle legacy negative amounts
@@ -325,7 +339,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                         (sum: number, tx: any) => sum + Math.abs(tx.amount),
                         0,
                       );
-                      const budgetedAmount = historyItem.bgtAmt ?? historyItem.amt;
+                      const budgetedAmount =
+                        historyItem.bgtAmt ?? historyItem.amt;
                       const absBudgetedAmount = Math.abs(budgetedAmount);
 
                       return (
@@ -338,10 +353,23 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                         >
                           {/* Actual Amount */}
                           <div style={{ flex: 1 }}>
-                            <FieldLabel label="Actual Amount" required={false} />
-                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' }}>
+                            <FieldLabel
+                              label="Actual Amount"
+                              required={false}
+                            />
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'baseline',
+                                gap: '6px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
                               <IonText>
-                                {NumberUtils.formatCurrency(actualAmount, currency)}
+                                {NumberUtils.formatCurrency(
+                                  actualAmount,
+                                  currency,
+                                )}
                               </IonText>
                               {/* Show difference if budgeted and actual differ */}
                               {absBudgetedAmount !== actualAmount && (
@@ -353,11 +381,15 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                                   }
                                   style={{ fontSize: '0.85em' }}
                                 >
-                                  ({NumberUtils.formatCurrency(
+                                  (
+                                  {NumberUtils.formatCurrency(
                                     Math.abs(actualAmount - absBudgetedAmount),
                                     currency,
                                   )}{' '}
-                                  {actualAmount > absBudgetedAmount ? 'over' : 'under'})
+                                  {actualAmount > absBudgetedAmount
+                                    ? 'over'
+                                    : 'under'}
+                                  )
                                 </IonText>
                               )}
                             </div>
@@ -369,7 +401,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                               required={false}
                             />
                             <IonText>
-                              {NumberUtils.formatCurrency(budgetedAmount, currency)}
+                              {NumberUtils.formatCurrency(
+                                budgetedAmount,
+                                currency,
+                              )}
                             </IonText>
                           </div>
                         </div>
@@ -404,7 +439,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     <div style={{ flex: 1 }}>
                       <FieldLabel
                         label={
-                          historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'
+                          historyItem.sts === 'D'
+                            ? 'Deleted Date'
+                            : 'Resolved Date'
                         }
                         required={false}
                       />
@@ -428,7 +465,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               )}
 
               {/* Display transactions if they exist (for tracked items - only if parent item has tracking enabled and not a transfer) */}
-              {parentItem?.trk && parentItem?.category?.typ !== 'T' && historyItem.chg?.txs && historyItem.chg.txs.length > 0 &&
+              {parentItem?.trk &&
+                parentItem?.category?.typ !== 'T' &&
+                historyItem.chg?.txs &&
+                historyItem.chg.txs.length > 0 &&
                 (() => {
                   // Calculate total spent from transactions (use Math.abs on each to handle legacy negative amounts)
                   const totalSpent =
@@ -440,7 +480,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   const absBudget = Math.abs(budget);
 
                   const percentage =
-                    absBudget > 0 ? Math.round((totalSpent / absBudget) * 100) : 0;
+                    absBudget > 0
+                      ? Math.round((totalSpent / absBudget) * 100)
+                      : 0;
                   const difference = totalSpent - absBudget;
 
                   // Check if this is an income item (affects progress bar color logic)
@@ -450,17 +492,24 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   // - Income: yellow until goal met, green at 100%+ (goal reached)
                   // - Expense: green until limit, yellow at 100%, red when exceeded (over budget)
                   const progressThresholds = isIncomeItem
-                    ? { success: 100, warning: 1 }  // Income: green at 100%+, yellow below
-                    : { danger: 100.0001, warning: 100, success: 1 };  // Expense: red over 100%
+                    ? { success: 100, warning: 1 } // Income: green at 100%+, yellow below
+                    : { danger: 100.0001, warning: 100, success: 1 }; // Expense: red over 100%
 
                   return (
                     <IonItem>
                       <div style={{ width: '100%' }}>
-                        <FieldLabel label="Transaction tracking" required={false} />
+                        <FieldLabel
+                          label="Transaction Tracking"
+                          required={false}
+                        />
 
                         {/* Progress bar */}
                         <div className="ion-padding-vertical">
-                          <ProgressBar value={percentage} height={6} thresholds={progressThresholds} />
+                          <ProgressBar
+                            value={percentage}
+                            height={6}
+                            thresholds={progressThresholds}
+                          />
                           <div
                             className="ion-padding-top"
                             style={{
@@ -470,18 +519,22 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                           >
                             <IonText color="medium">
                               <small>
-                                {NumberUtils.formatCurrency(totalSpent, currency)}{' '}
-                                of {NumberUtils.formatCurrency(budget, currency)}
+                                {NumberUtils.formatCurrency(
+                                  totalSpent,
+                                  currency,
+                                )}{' '}
+                                of{' '}
+                                {NumberUtils.formatCurrency(budget, currency)}
                                 {difference !== 0 && (
                                   <span
                                     style={{
                                       color: isIncomeItem
-                                        ? (difference >= 0
-                                            ? 'var(--ion-color-success)'  // Income: goal met = green
-                                            : 'var(--ion-color-warning)') // Income: under goal = yellow
-                                        : (difference > 0
-                                            ? 'var(--ion-color-danger)'   // Expense: over budget = red
-                                            : 'var(--ion-color-success)'), // Expense: under budget = green
+                                        ? difference >= 0
+                                          ? 'var(--ion-color-success)' // Income: goal met = green
+                                          : 'var(--ion-color-warning)' // Income: under goal = yellow
+                                        : difference > 0
+                                          ? 'var(--ion-color-danger)' // Expense: over budget = red
+                                          : 'var(--ion-color-success)', // Expense: under budget = green
                                     }}
                                   >
                                     {' '}
@@ -495,11 +548,17 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                                 )}
                               </small>
                             </IonText>
-                            <IonText color={
-                              isIncomeItem
-                                ? (percentage >= 100 ? 'success' : 'medium')
-                                : (percentage >= 100 ? 'danger' : 'medium')
-                            }>
+                            <IonText
+                              color={
+                                isIncomeItem
+                                  ? percentage >= 100
+                                    ? 'success'
+                                    : 'medium'
+                                  : percentage >= 100
+                                    ? 'danger'
+                                    : 'medium'
+                              }
+                            >
                               <small>{percentage}%</small>
                             </IonText>
                           </div>
@@ -538,7 +597,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                                   </div>
                                 )}
                               </div>
-                              <div style={{ flexShrink: 0, paddingLeft: '12px' }}>
+                              <div
+                                style={{ flexShrink: 0, paddingLeft: '12px' }}
+                              >
                                 <IonText>
                                   <strong>
                                     {NumberUtils.formatCurrency(

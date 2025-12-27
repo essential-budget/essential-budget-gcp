@@ -10,6 +10,12 @@
     overflow: hidden;
   }
 
+  // Scale menu icons with font size
+  ion-item ion-icon[slot='start'] {
+    font-size: 1.5rem;
+    min-width: 1.5rem;
+  }
+
   // User profile header styling
   .user-profile-header {
     --min-height: 48px;

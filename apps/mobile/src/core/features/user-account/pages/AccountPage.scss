@@ -1,6 +1,6 @@
 .account-page {
   padding: 16px;
-  max-width: 600px;
+  max-width: calc(600px * var(--user-font-scale-factor, 1));
   min-width: 320px;
   margin: 0 auto;
 
@@ -62,6 +62,11 @@
         font-size: 0.9em;
       }
     }
+  }
+
+  // Scale badge padding with font size
+  ion-badge {
+    padding: 0.25em 0.5em;
   }
 
   .delete-account-section {
@@ -144,7 +149,7 @@
 // Split pane active styling
 ion-split-pane .account-page {
   min-width: 400px;
-  max-width: 700px;
+  max-width: calc(700px * var(--user-font-scale-factor, 1));
   padding-left: 24px;
   padding-right: 24px;
 
@@ -180,7 +185,7 @@ ion-split-pane .account-page {
 @media (min-width: 769px) {
   ion-split-pane .account-page {
     min-width: 450px;
-    max-width: 800px;
+    max-width: calc(800px * var(--user-font-scale-factor, 1));
     padding-left: 32px;
     padding-right: 32px;
   }

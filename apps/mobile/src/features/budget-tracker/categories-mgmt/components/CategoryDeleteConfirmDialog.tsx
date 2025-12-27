@@ -200,7 +200,8 @@ const CategoryDeleteConfirmDialog: React.FC<
                   value={selectedReplacementId}
                   onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
                   placeholder="Select category"
-                  interface="popover"
+                  interface="alert"
+                  interfaceOptions={{ header: 'Replacement Category' }}
                 >
                   {availableCategories.map((cat) => (
                     <IonSelectOption key={cat.id} value={cat.id}>

@@ -108,4 +108,5 @@ function applyFontSizeToDocument(scale: number): void {
   const baseFontSize = 16; // Base font size in pixels
   const scaledSize = baseFontSize * scale;
   document.documentElement.style.setProperty('--user-font-scale', `${scaledSize}px`);
+  document.documentElement.style.setProperty('--user-font-scale-factor', `${scale}`);
 }

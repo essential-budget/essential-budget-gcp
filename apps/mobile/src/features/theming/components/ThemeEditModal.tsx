@@ -12,7 +12,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   IonItem,
-  IonLabel,
   IonInput,
   IonTextarea,
   IonContent,
@@ -21,6 +20,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { ThemeColorsEditor } from './ThemeColorsEditor';
 import type { Theme, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -161,6 +161,7 @@ export function ThemeEditModal({
       onSave={isOwner ? handleSave : undefined}
       saveDisabled={!isDirty || !name.trim()}
       canDismiss={confirmDiscard}
+      className="theme-edit-modal"
     >
       {loading ? (
         <div className="loading-container">
@@ -171,26 +172,30 @@ export function ThemeEditModal({
           {/* Name and Description */}
           <IonList>
             <IonItem>
-              <IonLabel position="stacked">Name</IonLabel>
-              <IonInput
-                value={name}
-                onIonInput={(e) => setName(e.detail.value || '')}
-                placeholder="My Theme"
-                disabled={!isOwner}
-                maxlength={50}
-              />
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Name" stacked />
+                <IonInput
+                  value={name}
+                  onIonInput={(e) => setName(e.detail.value || '')}
+                  placeholder="My Theme"
+                  disabled={!isOwner}
+                  maxlength={50}
+                />
+              </div>
             </IonItem>
 
             <IonItem>
-              <IonLabel position="stacked">Description</IonLabel>
-              <IonTextarea
-                value={description}
-                onIonInput={(e) => setDescription(e.detail.value || '')}
-                placeholder="A brief description of your theme..."
-                disabled={!isOwner}
-                maxlength={200}
-                rows={2}
-              />
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Description" stacked />
+                <IonTextarea
+                  value={description}
+                  onIonInput={(e) => setDescription(e.detail.value || '')}
+                  placeholder="A brief description of your theme..."
+                  disabled={!isOwner}
+                  maxlength={200}
+                  rows={2}
+                />
+              </div>
             </IonItem>
           </IonList>
 

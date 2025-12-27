@@ -97,7 +97,8 @@ export function FindIconSetDialog({
           <IonSelect
             value={sortBy}
             onIonChange={(e) => setSortBy(e.detail.value as SortOption)}
-            interface="popover"
+            interface="alert"
+            interfaceOptions={{ header: 'Sort By' }}
           >
             <IonSelectOption value="popular">Popular</IonSelectOption>
             <IonSelectOption value="recent">Recent</IonSelectOption>

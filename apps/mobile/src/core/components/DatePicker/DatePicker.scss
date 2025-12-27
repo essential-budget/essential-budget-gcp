@@ -5,33 +5,33 @@
 }
 
 .date-picker-button {
-  width: 130px !important;
-  min-width: 130px !important;
-  height: 32px !important;
-  min-height: 32px !important;
+  width: calc(130px * var(--user-font-scale-factor, 1)) !important;
+  min-width: calc(130px * var(--user-font-scale-factor, 1)) !important;
+  height: calc(32px * var(--user-font-scale-factor, 1)) !important;
+  min-height: calc(32px * var(--user-font-scale-factor, 1)) !important;
   display: inline-block !important;
 
   // Wider variant for weekly schedules
   &.date-picker-button-wide {
-    width: 170px !important;
-    min-width: 170px !important;
+    width: calc(170px * var(--user-font-scale-factor, 1)) !important;
+    min-width: calc(170px * var(--user-font-scale-factor, 1)) !important;
 
     &::part(native) {
-      width: 170px !important;
-      min-width: 170px !important;
-      max-width: 170px !important;
+      width: calc(170px * var(--user-font-scale-factor, 1)) !important;
+      min-width: calc(170px * var(--user-font-scale-factor, 1)) !important;
+      max-width: calc(170px * var(--user-font-scale-factor, 1)) !important;
     }
   }
 
   // Target the shadow DOM button using CSS parts to match IonButton outline style
   &::part(native) {
-    width: 130px !important;
-    min-width: 130px !important;
-    max-width: 130px !important;
+    width: calc(130px * var(--user-font-scale-factor, 1)) !important;
+    min-width: calc(130px * var(--user-font-scale-factor, 1)) !important;
+    max-width: calc(130px * var(--user-font-scale-factor, 1)) !important;
 
     // Match IonButton size="default" exact height and padding
-    height: 32px !important;
-    min-height: 32px !important;
+    height: calc(32px * var(--user-font-scale-factor, 1)) !important;
+    min-height: calc(32px * var(--user-font-scale-factor, 1)) !important;
 
     // Match outline button style exactly
     background: transparent !important;
@@ -49,7 +49,7 @@
     appearance: none;
 
     // Font styling to match IonButton exactly
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 500;
     font-family: inherit;
     text-transform: none;
@@ -86,10 +86,17 @@
 }
 
 .date-picker-clear {
-  font-size: 24px;
+  font-size: 1.5rem;
   color: var(--ion-color-medium);
   cursor: pointer;
   padding: 4px;
   border-radius: 4px;
   transition: background-color 0.2s;
+}
+
+// Scale the datetime calendar with font size
+// Base 250px scales to 500px at 200% font size
+.ion-datetime-button-overlay ion-datetime.datetime-grid {
+  width: calc(250px * var(--user-font-scale-factor, 1));
+  max-width: 95vw;
 }

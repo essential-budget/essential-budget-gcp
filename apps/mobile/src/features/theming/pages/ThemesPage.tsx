@@ -57,7 +57,7 @@ import './ThemesPage.scss';
 
 type ThemeSegment = 'my' | 'community';
 
-type SortOption = 'popular' | 'likes' | 'recent' | 'downloads';
+type SortOption = 'all' | 'popular' | 'likes' | 'recent' | 'downloads' | 'bookmarked';
 
 interface ThemesPageProps {
   initialSegment?: ThemeSegment;
@@ -82,8 +82,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const [selectedTheme, setSelectedTheme] = useState<ThemeListItem | null>(null);
   const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [sortBy, setSortBy] = useState<SortOption>('popular');
-  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>('all');
   const [totalCommunityCount, setTotalCommunityCount] = useState<number>(0);
 
   // Server-side search for community themes
@@ -148,9 +147,12 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         }
         case 'community': {
           // Backend returns totalCount (total public themes) efficiently
+          // 'all' and 'bookmarked' use 'popular' as the actual sort
+          const isBookmarkedFilter = sortBy === 'bookmarked';
+          const effectiveSortBy = (sortBy === 'all' || sortBy === 'bookmarked') ? 'popular' : sortBy;
           const communityResponse = await themeApi.community({
-            sortBy,
-            bookmarkedOnly: showBookmarkedOnly,
+            sortBy: effectiveSortBy,
+            bookmarkedOnly: isBookmarkedFilter,
             search: searchQuery || undefined,
           });
           result = communityResponse.themes;
@@ -169,7 +171,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     } finally {
       setLoading(false);
     }
-  }, [segment, sortBy, showBookmarkedOnly, themeApi]);
+  }, [segment, sortBy, themeApi]);
 
   // Check UGC consent when on community segment (must happen before loading content)
   useEffect(() => {
@@ -893,9 +895,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         <ThemesToolbar
           segment={segment}
           sortBy={sortBy}
-          itemCount={itemsToDisplay.length}
           selectedTheme={selectedTheme}
-          showBookmarkedOnly={showBookmarkedOnly}
           onSortChange={(sort) => {
             setLoading(true);
             setSortBy(sort);
@@ -908,11 +908,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           onPublish={handlePublish}
           onRevoke={handleRevoke}
           onView={handleEdit}
-          onToggleBookmarkFilter={() => {
-            setLoading(true);
-            setShowBookmarkedOnly(!showBookmarkedOnly);
-          }}
           onOpenGridSettings={openGridSettings ?? undefined}
+          onToggleLike={selectedTheme ? () => handleToggleLike(selectedTheme) : undefined}
+          onToggleBookmark={selectedTheme ? () => handleToggleBookmark(selectedTheme) : undefined}
         />
 
         {/* Method Selector (shown when + is clicked) */}
@@ -966,7 +964,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           /* Empty state with filter counts */
           (() => {
             const hasSearchFilter = searchQuery.trim().length > 0;
-            const hasBookmarkFilter = showBookmarkedOnly && segment === 'community';
+            const hasBookmarkFilter = sortBy === 'bookmarked' && segment === 'community';
             const themesBeforeSearch = themes?.length ?? 0;
 
             if (hasSearchFilter && hasBookmarkFilter) {
@@ -1001,7 +999,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
               return (
                 <EmptyListMessage
                   listName="Results"
-                  description={`0 of ${totalCommunityCount} themes are bookmarked.`}
+                  description="You haven't bookmarked any themes yet."
                   showToolbarTip={false}
                 />
               );

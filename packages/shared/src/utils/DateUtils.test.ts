@@ -835,7 +835,7 @@ describe('DateUtils.formatCompactDateRange', () => {
 
         const result = DateUtils.formatCompactDateRange(start, end, 'medium');
 
-        // For different years, falls back to formatDateCompact which uses dateStyle
+        // For different years, falls back to formatDate which uses dateStyle
         // German medium format: "20. Dez. 2024 - 5. Jan. 2025"
         expect(result).toContain('2024');
         expect(result).toContain('2025');

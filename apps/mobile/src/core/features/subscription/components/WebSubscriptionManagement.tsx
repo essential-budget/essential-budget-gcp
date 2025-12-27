@@ -30,6 +30,7 @@ import {
   cartOutline,
   settingsOutline,
   trendingUpOutline,
+  colorPaletteOutline,
 } from 'ionicons/icons';
 import { Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
@@ -67,6 +68,7 @@ const getIconForFeature = (iconName: string): string | undefined => {
     'people-outline': peopleOutline,
     'globe-outline': globeOutline,
     'trending-up-outline': trendingUpOutline,
+    'color-palette-outline': colorPaletteOutline,
   };
   return iconMap[iconName];
 };
@@ -174,7 +176,7 @@ export const WebSubscriptionManagement: React.FC = () => {
         <IonCardHeader>
           <IonCardTitle>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <IonIcon icon={card} />
+              <IonIcon icon={card} style={{ fontSize: '1.25rem' }} />
               <span>Subscription Status</span>
             </div>
           </IonCardTitle>
@@ -321,12 +323,16 @@ export const WebSubscriptionManagement: React.FC = () => {
                 customIcon = (
                   <IonIcon
                     src="/eb-pig.svg?v=1"
-                    style={{ fontSize: '32px', color: iconColor }}
+                    style={{ fontSize: '2rem', color: iconColor }}
                   />
                 );
               } else if (feature.icon === 'landmark') {
                 customIcon = (
-                  <Landmark size={32} color={iconColor} strokeWidth={1.5} />
+                  <Landmark
+                    style={{ width: '2rem', height: '2rem' }}
+                    color={iconColor}
+                    strokeWidth={1.5}
+                  />
                 );
               }
 
@@ -345,8 +351,8 @@ export const WebSubscriptionManagement: React.FC = () => {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      width: '32px',
-                      height: '32px',
+                      width: '2rem',
+                      height: '2rem',
                       flexShrink: 0,
                     }}
                   >

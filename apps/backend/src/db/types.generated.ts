@@ -11466,8 +11466,6 @@ export interface UserSettings {
   dont_ask_ai_offers: boolean | null;
   created_at: Date;
   updated_at: Date;
-  /** When true, grid column widths are saved and restored. When false, all columns flex equally. */
-  remember_column_widths: boolean | null;
 }
 export interface UserSettingsInput {
   user_id: string;
@@ -11485,12 +11483,10 @@ export interface UserSettingsInput {
   dont_ask_ai_offers?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
-  /** When true, grid column widths are saved and restored. When false, all columns flex equally. */
-  remember_column_widths?: boolean | null;
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at', 'remember_column_widths'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -12020,7 +12016,6 @@ export interface VSettings {
   dismissHistoryLimitWarning: boolean | null;
   dontAskAiOffers: boolean | null;
   emlPref: Json | null;
-  rmbColW: boolean | null;
 }
 export interface VSettingsInput {
   user_id?: string | null;
@@ -12035,11 +12030,10 @@ export interface VSettingsInput {
   dismissHistoryLimitWarning?: boolean | null;
   dontAskAiOffers?: boolean | null;
   emlPref?: Json | null;
-  rmbColW?: boolean | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'emlPref', 'rmbColW'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'emlPref'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

@@ -54,15 +54,6 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     isPremium: true,
   },
   {
-    id: FEATURE_IDS.AI_THEME_GENERATION,
-    name: 'AI Theme and Icon Generation',
-    title: 'AI Theme and Icon Generation',
-    description:
-      'Generate custom Themes and Icon Sets with AI to personalize your budget experience',
-    icon: 'sparkles-outline',
-    isPremium: true,
-  },
-  {
     id: FEATURE_IDS.BANK_LINKING,
     name: 'Bank Account Linking (Coming Soon)',
     title: 'Bank Account Linking (Coming Soon)',
@@ -72,20 +63,29 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     isPremium: true,
   },
   {
+    id: FEATURE_IDS.BUDGET_SHARING,
+    name: 'Budget Sharing',
+    title: 'Budget Sharing',
+    description: `Share budgets with up to ${BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} people for collaborative budget management`,
+    icon: 'people-outline',
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.AI_THEME_GENERATION,
+    name: 'AI Theme and Icon Generation',
+    title: 'AI Theme and Icon Generation',
+    description:
+      'Generate custom Themes and Icon Sets with AI to personalize your budget experience',
+    icon: 'color-palette-outline',
+    isPremium: true,
+  },
+  {
     id: FEATURE_IDS.PUBLIC_BUDGETS,
     name: 'Community Publishing',
     title: 'Community Publishing',
     description:
       'Publish Themes, Icon Sets, and public budgets to the community. Public budgets are perfect for sharing templates or educational models (linked bank data cannot be used).',
     icon: 'globe-outline',
-    isPremium: true,
-  },
-  {
-    id: FEATURE_IDS.BUDGET_SHARING,
-    name: 'Budget Sharing',
-    title: 'Budget Sharing',
-    description: `Share budgets with up to ${BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} people for collaborative budget management`,
-    icon: 'people-outline',
     isPremium: true,
   },
   {

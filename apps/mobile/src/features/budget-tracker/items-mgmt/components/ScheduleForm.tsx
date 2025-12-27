@@ -663,7 +663,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
           style={{
             display: 'block',
             padding: '8px 16px 8px 0',
-            fontSize: '13px',
+            fontSize: '0.8125rem',
           }}
         >
           {formState.frequencyType === 'once'
@@ -687,7 +687,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>
+              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))', marginTop: '8px' }}>
                 Amount
                 {!disabled && (
                   <>
@@ -705,7 +705,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 }}
               >
                 {disabled ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formState.amount}
                   </div>
                 ) : (
@@ -737,16 +737,16 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
             </div>
           </IonItem>
 
-          <IonItem lines="none" button={false} detail={false}>
+          <IonItem button={false} detail={false}>
             <div
               style={{
                 display: 'flex',
-                alignItems: 'flex-start',
+                alignItems: 'center',
                 gap: '8px',
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px' }}>
+              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
                 On Date
                 {!disabled && (
                   <>
@@ -756,10 +756,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 )}
               </IonLabel>
               <div
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px', marginBottom: '8px' }}
               >
                 {disabled ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formState.onDate &&
                       DateUtils.formatDate(new Date(formState.onDate))}
                   </div>
@@ -788,16 +788,16 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
           {/* End date for one-time schedules with tracking - defines the period range */}
           {isTracking && formState.onDate && (
-            <IonItem lines="none" button={false} detail={false}>
+            <IonItem button={false} detail={false}>
               <div
                 style={{
                   display: 'flex',
-                  alignItems: 'flex-start',
+                  alignItems: 'center',
                   gap: '8px',
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: '120px' }}>
+                <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
                   End Date
                   {!disabled && (
                     <>
@@ -811,10 +811,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '4px',
+                    marginTop: '8px',
+                    marginBottom: '8px',
                   }}
                 >
                   {disabled ? (
-                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.endDate
                         ? DateUtils.formatDate(new Date(formState.endDate))
                         : 'Not set'}
@@ -858,7 +860,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>
+              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))', marginTop: '8px' }}>
                 Amount
                 {!disabled && (
                   <>
@@ -876,7 +878,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 }}
               >
                 {disabled ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formState.amount}
                   </div>
                 ) : (
@@ -919,7 +921,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px' }}>
+              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
                 Frequency
                 {!disabled && (
                   <>
@@ -938,7 +940,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 }}
               >
                 {disabled ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {isCustomFrequency
                       ? `Every ${formState.everyCount} ${formState.periodType === 'week' ? (formState.everyCount === 1 ? 'week' : 'weeks') : formState.everyCount === 1 ? 'month' : 'months'}`
                       : FREQUENCY_OPTIONS.find(
@@ -951,6 +953,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   <>
                     <IonSelect
                       interface="alert"
+                      interfaceOptions={{ header: 'Frequency' }}
                       value={
                         isCustomFrequency
                           ? 'custom'
@@ -1006,6 +1009,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                         />
                         <IonSelect
                           interface="alert"
+                          interfaceOptions={{ header: 'Period Type' }}
                           value={formState.periodType}
                           onIonChange={(e) => {
                             handlePeriodTypeChange(e.detail.value);
@@ -1041,7 +1045,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               >
                 <IonLabel
                   style={{
-                    minWidth: '120px',
+                    minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
                     marginTop: '11px',
                   }}
                 >
@@ -1055,7 +1059,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 </IonLabel>
                 <div style={{ flex: 1 }}>
                   {disabled ? (
-                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.selectedDates &&
                       formState.selectedDates.length > 0
                         ? formState.selectedDates
@@ -1071,6 +1075,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     <>
                       <IonSelect
                         interface="alert"
+                        interfaceOptions={{ header: 'Day of Month' }}
                         aria-label="Date of the month selection"
                         placeholder={
                           isTracking ? 'Select a date' : 'Select the dates'
@@ -1146,7 +1151,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               >
                 <IonLabel
                   style={{
-                    minWidth: '120px',
+                    minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
                     marginTop: '11px',
                   }}
                 >
@@ -1160,7 +1165,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 </IonLabel>
                 <div style={{ flex: 1 }}>
                   {disabled ? (
-                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.selectedDays &&
                       formState.selectedDays.length > 0
                         ? formState.selectedDays
@@ -1176,6 +1181,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     <>
                       <IonSelect
                         interface="alert"
+                        interfaceOptions={{ header: 'Day of Week' }}
                         aria-label="Day of the week selection"
                         placeholder={
                           isTracking ? 'Select a day' : 'Select the days'
@@ -1253,7 +1259,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: '120px' }}>
+                <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
                   Start date
                   {!disabled && (
                     <>
@@ -1274,7 +1280,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   }}
                 >
                   {disabled ? (
-                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.startDate
                         ? formState.periodType === 'week'
                           ? new Date(formState.startDate).toLocaleDateString(
@@ -1341,7 +1347,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: '120px' }}>End date</IonLabel>
+                <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>End date</IonLabel>
                 <div
                   style={{
                     display: 'flex',
@@ -1354,7 +1360,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   }}
                 >
                   {disabled ? (
-                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.endDate
                         ? `${DateUtils.formatDate(new Date(formState.endDate))}${eventCount > 0 ? ` (${eventCount} ${eventCount === 1 ? 'event' : 'events'})` : ''}`
                         : 'No end date'}
@@ -1384,7 +1390,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                           !errors.endDate && (
                             <IonNote
                               color="medium"
-                              style={{ fontSize: '14px' }}
+                              style={{ fontSize: '0.875rem' }}
                             >
                               ({eventCount}{' '}
                               {eventCount === 1 ? 'event' : 'events'})

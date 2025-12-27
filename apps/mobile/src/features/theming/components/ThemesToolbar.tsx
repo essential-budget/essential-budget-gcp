@@ -14,7 +14,7 @@ import {
   IonButton,
   IonIcon,
 } from '@ionic/react';
-import { add, cloudDownloadOutline, cloudUploadOutline, eyeOutline, globeOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
+import { add, cloudDownloadOutline, cloudUploadOutline, eyeOutline, globeOutline, heart, heartOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
 
@@ -24,9 +24,7 @@ type SortOption = CommunitySortOption;
 interface ThemesToolbarProps {
   segment: ThemeSegment;
   sortBy: SortOption;
-  itemCount: number;
   selectedTheme: ThemeListItem | null;
-  showBookmarkedOnly: boolean;
   onSortChange: (sort: SortOption) => void;
   onShowMethodSelector: () => void;
   onEdit: () => void;
@@ -37,18 +35,18 @@ interface ThemesToolbarProps {
   onRevoke?: () => void;
   /** View theme (for community themes - read-only) */
   onView?: () => void;
-  /** Toggle bookmark filter (show only bookmarked items) */
-  onToggleBookmarkFilter?: () => void;
   /** Open grid settings dialog */
   onOpenGridSettings?: () => void;
+  /** Toggle like on selected theme (community only) */
+  onToggleLike?: () => void;
+  /** Toggle bookmark on selected theme (community only) */
+  onToggleBookmark?: () => void;
 }
 
 const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   segment,
   sortBy,
-  itemCount,
   selectedTheme,
-  showBookmarkedOnly,
   onSortChange,
   onShowMethodSelector,
   onEdit,
@@ -58,11 +56,14 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onPublish,
   onRevoke,
   onView,
-  onToggleBookmarkFilter,
   onOpenGridSettings,
+  onToggleLike,
+  onToggleBookmark,
 }) => {
   const isPublished = selectedTheme?.pub ?? false;
   const isRevoked = selectedTheme?.revoked ?? false;
+  const isLiked = selectedTheme?.isLiked ?? false;
+  const isBookmarked = selectedTheme?.isBookmarked ?? false;
   return (
     <IonToolbar>
       <IonButtons slot="start">
@@ -103,23 +104,35 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
       </IonButtons>
       {segment === 'community' && (
         <IonButtons slot="start">
-          {onToggleBookmarkFilter && (
-            <IonButton
-              onClick={onToggleBookmarkFilter}
-              color={showBookmarkedOnly ? 'warning' : undefined}
-              title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-            >
-              <IonIcon slot="icon-only" icon={showBookmarkedOnly ? star : starOutline} />
-            </IonButton>
-          )}
           <CommunitySortSelect
             value={sortBy}
             onChange={onSortChange}
-            disabled={itemCount === 0}
           />
         </IonButtons>
       )}
       <IonButtons slot="end">
+        {segment === 'community' && (
+          <>
+            <IonButton
+              onClick={onToggleLike}
+              disabled={!selectedTheme}
+              color={isLiked ? 'danger' : undefined}
+              title={isLiked ? 'Unlike' : 'Like'}
+              aria-label={isLiked ? 'Unlike' : 'Like'}
+            >
+              <IonIcon slot="icon-only" icon={isLiked ? heart : heartOutline} />
+            </IonButton>
+            <IonButton
+              onClick={onToggleBookmark}
+              disabled={!selectedTheme}
+              color={isBookmarked ? 'warning' : undefined}
+              title={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
+              aria-label={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
+            >
+              <IonIcon slot="icon-only" icon={isBookmarked ? star : starOutline} />
+            </IonButton>
+          </>
+        )}
         {segment === 'my' && (
           <>
             <IonButton onClick={onShowMethodSelector} title="New Theme">

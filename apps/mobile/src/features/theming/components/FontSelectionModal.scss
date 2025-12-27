@@ -19,7 +19,7 @@
   &__divider {
     --background: var(--ion-background-color-step-50, #f4f5f8);
     --color: var(--ion-color-medium);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -38,7 +38,7 @@
   }
 
   &__font-preview {
-    font-size: 18px;
+    font-size: 1.125rem;
     margin: 0;
     line-height: 1.4;
   }
@@ -59,7 +59,7 @@
   &__autocomplete-input {
     flex: 1;
     --padding-start: 0;
-    font-size: 16px;
+    font-size: 1rem;
   }
 
   &__search-spinner {

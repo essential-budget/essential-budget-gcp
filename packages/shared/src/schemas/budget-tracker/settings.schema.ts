@@ -49,8 +49,6 @@ export const SettingsSchema = z.object({
   dontAskAiOffers: z.boolean().optional(),
   /** email preferences */
   emlPref: EmailPreferencesSchema.optional(),
-  /** Remember column widths in grids (default false = all columns flex equally) */
-  rmbColW: z.boolean().optional(),
 });
 
 // Type exports

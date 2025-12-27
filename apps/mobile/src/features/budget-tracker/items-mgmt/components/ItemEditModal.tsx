@@ -119,9 +119,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
     useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
-  const [showScheduleDeleteConfirm, setShowScheduleDeleteConfirm] = useState(false);
-  const [pendingScheduleDeleteIndex, setPendingScheduleDeleteIndex] = useState<number | null>(null);
-  const [scheduleDeleteAnalysis, setScheduleDeleteAnalysis] = useState<ScheduleChangeAnalysis | null>(null);
+  const [showScheduleDeleteConfirm, setShowScheduleDeleteConfirm] =
+    useState(false);
+  const [pendingScheduleDeleteIndex, setPendingScheduleDeleteIndex] = useState<
+    number | null
+  >(null);
+  const [scheduleDeleteAnalysis, setScheduleDeleteAnalysis] =
+    useState<ScheduleChangeAnalysis | null>(null);
 
   // Helper to check if category is top-level (handles both undefined and empty string)
   const isTopLevel = (c: Category) => !c.par || c.par === '';
@@ -144,7 +148,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     const result: SelectionOption[] = [];
 
     for (const parent of topLevel) {
-      const categoryForColor = categoriesForColor.find((cf) => cf.id === parent.id)!;
+      const categoryForColor = categoriesForColor.find(
+        (cf) => cf.id === parent.id,
+      )!;
       result.push({
         id: parent.id,
         label: parent.nm,
@@ -158,7 +164,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         .sort((a, b) => a.nm.localeCompare(b.nm));
 
       for (const child of children) {
-        const childForColor = categoriesForColor.find((cf) => cf.id === child.id)!;
+        const childForColor = categoriesForColor.find(
+          (cf) => cf.id === child.id,
+        )!;
         result.push({
           id: child.id,
           label: child.nm,
@@ -191,14 +199,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   }, [accounts, palette, backgroundColor]);
 
   const fromAccountOptions: SelectionOption[] = useMemo(
-    () =>
-      accountOptions.filter((a) => !formData.xfr || a.id !== formData.xfr),
+    () => accountOptions.filter((a) => !formData.xfr || a.id !== formData.xfr),
     [accountOptions, formData.xfr],
   );
 
   const toAccountOptions: SelectionOption[] = useMemo(
-    () =>
-      accountOptions.filter((a) => !formData.act || a.id !== formData.act),
+    () => accountOptions.filter((a) => !formData.act || a.id !== formData.act),
     [accountOptions, formData.act],
   );
 
@@ -373,7 +379,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           // Reset positions on all schedules for fresh start
           const itemToSave = {
             ...baseItem,
-            sch: baseItem.sch.map(s => ({ ...s, res: [], del: [] })),
+            sch: baseItem.sch.map((s) => ({ ...s, res: [], del: [] })),
           };
           await budgetTrackerService.saveItemWithScheduleReset(
             itemToSave,
@@ -381,10 +387,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           );
         } else if (strategy === 'preserveSequence') {
           // Schedules already have their res/del preserved from formData.sch
-          await budgetTrackerService.saveItemWithScheduleReset(
-            baseItem,
-            true,
-          );
+          await budgetTrackerService.saveItemWithScheduleReset(baseItem, true);
         } else {
           // Normal save - schedules keep their res/del from formData.sch
           await budgetTrackerService.saveItem(baseItem, true);
@@ -440,10 +443,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
       if (changes.length > 0) {
         // Has customizations - show warning
-        const transactionCount = changes.reduce((sum, c) => sum + (c.txs?.length || 0), 0);
+        const transactionCount = changes.reduce(
+          (sum, c) => sum + (c.txs?.length || 0),
+          0,
+        );
         const transactionTotal = changes.reduce((sum, c) => {
           if (!c.txs) return sum;
-          return sum + c.txs.reduce((txSum, tx) => txSum + Math.abs(tx.amount), 0);
+          return (
+            sum + c.txs.reduce((txSum, tx) => txSum + Math.abs(tx.amount), 0)
+          );
         }, 0);
 
         setScheduleDeleteAnalysis({
@@ -556,7 +564,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 infoTriggerId="bank-merchant-info"
               />
               {isReadOnly ? (
-                <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                   {formData.bnk || '\u00A0'}
                 </div>
               ) : (
@@ -582,7 +590,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               <FieldLabel label="Category" required={!isReadOnly} />
               <div
                 className="selection-trigger"
-                onClick={() => !isReadOnly && !isSaving && setShowCategorySelect(true)}
+                onClick={() =>
+                  !isReadOnly && !isSaving && setShowCategorySelect(true)
+                }
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -601,7 +611,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       color={selectedCategoryColor}
                     />
                   )}
-                <span style={{ fontSize: '16px', flex: 1 }}>
+                <span style={{ fontSize: '1rem', flex: 1 }}>
                   {categories.find((c) => c.id === formData.cat)?.nm ||
                     (isReadOnly ? 'N/A' : 'Select category')}
                 </span>
@@ -609,7 +619,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   <IonIcon
                     icon={chevronExpand}
                     color="medium"
-                    style={{ fontSize: '18px' }}
+                    style={{ fontSize: '1.125rem' }}
                   />
                 )}
               </div>
@@ -635,7 +645,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   <FieldLabel label="From Account" required={!isReadOnly} />
                   <div
                     className="selection-trigger"
-                    onClick={() => !isReadOnly && !isSaving && setShowFromAccountSelect(true)}
+                    onClick={() =>
+                      !isReadOnly && !isSaving && setShowFromAccountSelect(true)
+                    }
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -654,7 +666,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           color={selectedAccountColor}
                         />
                       )}
-                    <span style={{ fontSize: '16px', flex: 1 }}>
+                    <span style={{ fontSize: '1rem', flex: 1 }}>
                       {accounts.find((a) => a.id === formData.act)?.nm ||
                         (isReadOnly ? 'N/A' : 'Select source account')}
                     </span>
@@ -662,7 +674,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       <IonIcon
                         icon={chevronExpand}
                         color="medium"
-                        style={{ fontSize: '18px' }}
+                        style={{ fontSize: '1.125rem' }}
                       />
                     )}
                   </div>
@@ -685,7 +697,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   <FieldLabel label="To Account" required={!isReadOnly} />
                   <div
                     className="selection-trigger"
-                    onClick={() => !isReadOnly && !isSaving && setShowToAccountSelect(true)}
+                    onClick={() =>
+                      !isReadOnly && !isSaving && setShowToAccountSelect(true)
+                    }
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -704,7 +718,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           color={selectedTransferAccountColor}
                         />
                       )}
-                    <span style={{ fontSize: '16px', flex: 1 }}>
+                    <span style={{ fontSize: '1rem', flex: 1 }}>
                       {accounts.find((a) => a.id === formData.xfr)?.nm ||
                         (isReadOnly ? 'N/A' : 'Select destination account')}
                     </span>
@@ -712,7 +726,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       <IonIcon
                         icon={chevronExpand}
                         color="medium"
-                        style={{ fontSize: '18px' }}
+                        style={{ fontSize: '1.125rem' }}
                       />
                     )}
                   </div>
@@ -746,7 +760,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 <FieldLabel label="Account" required={!isReadOnly} />
                 <div
                   className="selection-trigger"
-                  onClick={() => !isReadOnly && !isSaving && setShowAccountSelect(true)}
+                  onClick={() =>
+                    !isReadOnly && !isSaving && setShowAccountSelect(true)
+                  }
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -765,7 +781,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         color={selectedAccountColor}
                       />
                     )}
-                  <span style={{ fontSize: '16px', flex: 1 }}>
+                  <span style={{ fontSize: '1rem', flex: 1 }}>
                     {accounts.find((a) => a.id === formData.act)?.nm ||
                       (isReadOnly ? 'N/A' : 'Select account')}
                   </span>
@@ -773,7 +789,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     <IonIcon
                       icon={chevronExpand}
                       color="medium"
-                      style={{ fontSize: '18px' }}
+                      style={{ fontSize: '1.125rem' }}
                     />
                   )}
                 </div>
@@ -817,13 +833,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       ? prev.sch.map((schedule) => ({
                           ...schedule,
                           // Trim to first date only for recurring monthly schedules
-                          dts: schedule.dts && schedule.dts.length > 1
-                            ? [schedule.dts[0]]
-                            : schedule.dts,
+                          dts:
+                            schedule.dts && schedule.dts.length > 1
+                              ? [schedule.dts[0]]
+                              : schedule.dts,
                           // Trim to first day only for recurring weekly schedules
-                          dys: schedule.dys && schedule.dys.length > 1
-                            ? [schedule.dys[0]]
-                            : schedule.dys,
+                          dys:
+                            schedule.dys && schedule.dys.length > 1
+                              ? [schedule.dys[0]]
+                              : schedule.dys,
                         }))
                       : prev.sch;
                     return {
@@ -834,10 +852,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   });
                 }}
                 disabled={isSaving || isReadOnly}
-                aria-label="Transaction tracking"
+                aria-label="Transaction Tracking"
               >
                 <FieldLabel
-                  label="Transaction tracking"
+                  label="Transaction Tracking"
                   required={false}
                   info="Add transactions manually or use AI to match from bank statements. Track actual amounts against your budget for expenses or variable income like tips and commissions."
                   infoTriggerId="track-spending-info"
@@ -850,7 +868,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <div style={{ width: '100%' }}>
               <FieldLabel label="Notes (optional)" required={false} />
               {isReadOnly ? (
-                <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                   {formData.des || '\u00A0'}
                 </div>
               ) : (
@@ -1010,15 +1028,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       )}
 
       {/* Schedule Delete Confirmation Dialog */}
-      {showScheduleDeleteConfirm && scheduleDeleteAnalysis && pendingScheduleDeleteIndex !== null && (
-        <ScheduleDeleteConfirmDialog
-          isOpen={showScheduleDeleteConfirm}
-          onClose={handleScheduleDeleteConfirmClose}
-          onConfirm={handleScheduleDeleteConfirm}
-          analysis={scheduleDeleteAnalysis}
-          scheduleIndex={pendingScheduleDeleteIndex}
-        />
-      )}
+      {showScheduleDeleteConfirm &&
+        scheduleDeleteAnalysis &&
+        pendingScheduleDeleteIndex !== null && (
+          <ScheduleDeleteConfirmDialog
+            isOpen={showScheduleDeleteConfirm}
+            onClose={handleScheduleDeleteConfirmClose}
+            onConfirm={handleScheduleDeleteConfirm}
+            analysis={scheduleDeleteAnalysis}
+            scheduleIndex={pendingScheduleDeleteIndex}
+          />
+        )}
 
       {/* Category Selection Modal */}
       <SelectionModal
@@ -1065,7 +1085,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         isOpen={showFromAccountSelect}
         onClose={() => setShowFromAccountSelect(false)}
         onSelect={(id) => {
-          setFormData((prev) => ({ ...prev, act: id === '__none__' ? '' : id }));
+          setFormData((prev) => ({
+            ...prev,
+            act: id === '__none__' ? '' : id,
+          }));
           markTouched('act');
         }}
         title="Select Source Account"
@@ -1082,7 +1105,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         isOpen={showToAccountSelect}
         onClose={() => setShowToAccountSelect(false)}
         onSelect={(id) => {
-          setFormData((prev) => ({ ...prev, xfr: id === '__none__' ? undefined : id }));
+          setFormData((prev) => ({
+            ...prev,
+            xfr: id === '__none__' ? undefined : id,
+          }));
           markTouched('xfr');
         }}
         title="Select Destination Account"

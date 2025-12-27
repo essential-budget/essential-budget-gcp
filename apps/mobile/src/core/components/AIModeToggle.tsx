@@ -125,7 +125,7 @@ function AIModeToggleCore({
             >
               <IonIcon
                 icon={shieldCheckmarkOutline}
-                style={{ fontSize: '18px' }}
+                style={{ fontSize: '1.125rem' }}
               />
               <span>Your data is never sold or used for AI training</span>
             </div>
@@ -139,7 +139,7 @@ function AIModeToggleCore({
                 fontSize: '0.85em',
               }}
             >
-              <IonIcon icon={warningOutline} style={{ fontSize: '18px' }} />
+              <IonIcon icon={warningOutline} style={{ fontSize: '1.125rem' }} />
               <span>
                 You are responsible for reviewing your AI provider's privacy
                 policy

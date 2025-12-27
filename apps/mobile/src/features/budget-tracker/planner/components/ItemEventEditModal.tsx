@@ -850,7 +850,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Amount" required={!isReadOnly} />
                 {isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formData.amt}
                   </div>
                 ) : (
@@ -875,7 +875,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Pay On" required={!isReadOnly} />
                 {isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formData.payOn
                       ? DateUtils.formatDate(new Date(formData.payOn))
                       : 'N/A'}
@@ -919,7 +919,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 <div
                   style={{
                     padding: '10px 0',
-                    fontSize: '16px',
+                    fontSize: '1rem',
                     color: 'var(--ion-color-medium)',
                   }}
                 >
@@ -936,7 +936,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="From Account" required={!isReadOnly} />
                     {isReadOnly ? (
-                      <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                      <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                         {accounts.find((a) => a.id === formData.act)?.nm ||
                           'N/A'}
                       </div>
@@ -944,6 +944,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                       <>
                         <IonSelect
                           interface="alert"
+                          interfaceOptions={{ header: 'From Account' }}
                           value={formData.act}
                           onIonChange={(e) => {
                             setFormData((prev) => ({
@@ -982,7 +983,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="To Account" required={!isReadOnly} />
                     {isReadOnly ? (
-                      <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                      <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                         {accounts.find((a) => a.id === formData.xfr)?.nm ||
                           'N/A'}
                       </div>
@@ -990,6 +991,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                       <>
                         <IonSelect
                           interface="alert"
+                          interfaceOptions={{ header: 'To Account' }}
                           value={formData.xfr}
                           onIonChange={(e) => {
                             setFormData((prev) => ({
@@ -1037,13 +1039,14 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="Account" required={!isReadOnly} />
                   {isReadOnly ? (
-                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
                     </div>
                   ) : (
                     <>
                       <IonSelect
                         interface="alert"
+                        interfaceOptions={{ header: 'Account' }}
                         value={formData.act}
                         onIonChange={(e) => {
                           setFormData((prev) => ({
@@ -1108,12 +1111,13 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                   infoTriggerId="status-info"
                 />
                 {isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formatStatusLabel(formData.sts)}
                   </div>
                 ) : (
                   <IonSelect
                     interface="alert"
+                    interfaceOptions={{ header: 'Status' }}
                     value={formData.sts}
                     onIonChange={(e) => {
                       setFormData((prev) => ({
@@ -1148,7 +1152,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Notes (optional)" required={false} />
                 {isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formData.des || '\u00A0'}
                   </div>
                 ) : (
@@ -1172,7 +1176,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 <IonItem>
                   <div style={{ width: '100%' }}>
                     <FieldLabel
-                      label="Transaction tracking"
+                      label="Transaction Tracking"
                       required={false}
                       info={
                         <>

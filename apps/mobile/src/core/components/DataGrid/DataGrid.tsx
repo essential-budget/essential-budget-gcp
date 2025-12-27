@@ -20,6 +20,8 @@ import {
   RowDragEndEvent,
   RowDragEnterEvent,
 } from 'ag-grid-community';
+import { IonIcon } from '@ionic/react';
+import { pinOutline } from 'ionicons/icons';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
 import { GripHorizontal } from 'lucide-react';
 import {
@@ -41,6 +43,7 @@ import EditableTextCellRenderer from './EditableTextCellRenderer';
 import DateTimeCellRenderer from './DateTimeCellRenderer';
 import StatusCellRenderer from '@/features/budget-tracker/planner/components/StatusCellRenderer';
 import AutoPayCellRenderer from '@/features/budget-tracker/items-mgmt/components/AutoPayCellRenderer';
+import TrackingCellRenderer from '@/features/budget-tracker/items-mgmt/components/TrackingCellRenderer';
 import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
 import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/components/NameWithBadgeCellRenderer';
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
@@ -88,6 +91,22 @@ const AccountBalanceHeader: React.FC<AccountBalanceHeaderProps> = ({
       <div className="account-balance" onClick={handleClick}>
         {balance}
       </div>
+    </div>
+  );
+};
+
+// Custom header component for pinned Actions column (shows pin icon)
+interface PinnedActionsHeaderProps {
+  displayName: string;
+}
+
+const PinnedActionsHeader: React.FC<PinnedActionsHeaderProps> = ({
+  displayName,
+}) => {
+  return (
+    <div className="pinned-actions-header">
+      <IonIcon icon={pinOutline} className="pin-icon" />
+      <span>{displayName}</span>
     </div>
   );
 };
@@ -329,7 +348,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     (params: ValueFormatterParams) => {
       if (!params.value) return '';
       if (params.value instanceof Date) {
-        return DateUtils.formatDateCompact(params.value, dateFormat);
+        return DateUtils.formatDate(params.value, dateFormat);
       }
       return params.value;
     },
@@ -337,10 +356,71 @@ export const DataGrid: React.FC<DataGridProps> = ({
   );
 
   const MIN_COLUMN_WIDTH = 60;
+  const AUTO_SIZE_PADDING = 24; // Extra padding for header/cell margins not captured by autoSize
+  const BASE_FROZEN_ACTIONS_WIDTH = 100; // Base width for frozen Actions column (at default font size)
+
+  // Helper to find the actions column ID
+  const findActionsColId = useCallback(() => {
+    return columns.find(col =>
+      col.key.toLowerCase().includes('action') ||
+      col.headerName?.toLowerCase() === 'actions'
+    )?.key;
+  }, [columns]);
+
+  // Calculate scaled width for frozen actions column based on font size
+  // fontSize from useFontSize() is already a scale factor (0.75-2.0, default 1.0)
+  const getFrozenActionsWidth = useCallback(() => {
+    return Math.round(BASE_FROZEN_ACTIONS_WIDTH * fontSize);
+  }, [fontSize]);
+
+  // Apply frozen/unfrozen state to actions column (single source of truth for this logic)
+  const applyActionsColumnState = useCallback((api: GridApi, freeze: boolean, currentSizingMode: GridSizingMode) => {
+    const actionsColId = findActionsColId();
+    console.log('[DataGrid] applyActionsColumnState:', { actionsColId, freeze, currentSizingMode });
+    if (actionsColId) {
+      const frozenWidth = getFrozenActionsWidth();
+      console.log('[DataGrid] frozenWidth:', frozenWidth);
+      if (freeze) {
+        // Get current state before changes
+        const beforeState = api.getColumnState().find(c => c.colId === actionsColId);
+        console.log('[DataGrid] Before state:', beforeState);
+
+        // First clear flex, then set pinned and width
+        api.applyColumnState({
+          state: [{
+            colId: actionsColId,
+            flex: null,
+          }],
+        });
+        // Then apply pinned state and explicit width
+        api.applyColumnState({
+          state: [{
+            colId: actionsColId,
+            pinned: 'right',
+            width: frozenWidth,
+          }],
+        });
+
+        // Get state after changes
+        const afterState = api.getColumnState().find(c => c.colId === actionsColId);
+        console.log('[DataGrid] After state:', afterState);
+      } else {
+        // Unfreezing - remove pinned, restore flex if in flex mode
+        api.applyColumnState({
+          state: [{
+            colId: actionsColId,
+            pinned: null,
+            flex: currentSizingMode === 'flex' ? 1 : undefined,
+          }],
+        });
+      }
+    }
+  }, [findActionsColId, getFrozenActionsWidth]);
 
   // Update column visibility state from grid API
   const updateColumnVisibilityState = useCallback((api: GridApi) => {
     const colState = api.getColumnState();
+    if (!colState) return; // Grid not ready yet
     // Filter out icon/drag columns - these should always be visible and first
     const hiddenColIds = ['icon', 'icn', 'drag-handle'];
     const visibility: ColumnVisibility[] = colState
@@ -366,12 +446,24 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const handleAutoSizeColumns = useCallback((api: GridApi) => {
     api.autoSizeAllColumns();
 
-    // Enforce minimum widths
+    // Enforce minimum widths, add padding buffer, and remove flex to preserve auto-sized widths
+    // (flex would override width if both are present)
     const colState = api.getColumnState();
-    const adjustedState = colState.map(col => ({
-      ...col,
-      width: col.width ? Math.max(col.width, MIN_COLUMN_WIDTH) : col.width,
-    }));
+    const adjustedState = colState.map(col => {
+      const { flex: _flex, ...restOfCol } = col;
+      // Skip icon column - it has fixed width
+      if (col.colId === 'icon' || col.colId === 'icn') {
+        return restOfCol;
+      }
+      // Add padding buffer and enforce minimum width
+      const adjustedWidth = col.width
+        ? Math.max(col.width + AUTO_SIZE_PADDING, MIN_COLUMN_WIDTH)
+        : col.width;
+      return {
+        ...restOfCol,
+        width: adjustedWidth,
+      };
+    });
     api.applyColumnState({ state: adjustedState });
   }, []);
 
@@ -386,10 +478,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
       columnStateService.setAutoSizedOnce(gridId, true);
     } else {
       gridApi.sizeColumnsToFit();
+
+      // Ensure pinned columns don't get flex when switching to flex mode
+      if (freezeActionsColumn) {
+        applyActionsColumnState(gridApi, true, mode);
+      }
     }
 
     columnStateService.setSizingMode(gridId, mode, gridApi);
-  }, [gridApi, gridId, handleAutoSizeColumns]);
+  }, [gridApi, gridId, handleAutoSizeColumns, freezeActionsColumn, applyActionsColumnState]);
 
   // Handle re-auto-size button click
   const handleReAutoSize = useCallback(() => {
@@ -431,19 +528,12 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const handleFreezeActionsColumnChange = useCallback((freeze: boolean) => {
     if (!gridApi) return;
     setFreezeActionsColumn(freeze);
-
-    // Find the actions column and update its pinned state
-    const actionsColId = columns.find(col =>
-      col.key.toLowerCase().includes('action') ||
-      col.headerName?.toLowerCase() === 'actions'
-    )?.key;
-
-    if (actionsColId) {
-      gridApi.setColumnsPinned([actionsColId], freeze ? 'right' : null);
-    }
-
-    columnStateService.setFreezeActionsColumn(gridId, freeze, gridApi);
-  }, [gridApi, gridId, columns]);
+    applyActionsColumnState(gridApi, freeze, sizingMode);
+    // Delay save to ensure AG Grid has processed the state change
+    setTimeout(() => {
+      columnStateService.setFreezeActionsColumn(gridId, freeze, gridApi);
+    }, 50);
+  }, [gridApi, gridId, sizingMode, applyActionsColumnState]);
 
   // Handle column reorder from settings dialog
   const handleColumnReorder = useCallback((fromIndex: number, toIndex: number) => {
@@ -605,16 +695,31 @@ export const DataGrid: React.FC<DataGridProps> = ({
         valueFormatter: col.valueFormatter || fieldFormatter,
         // Pass through maxWidth if explicitly specified (allows flex columns with max constraint)
         ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
-        // When sizingMode is 'flex', columns without explicit width get flex:1
-        // Columns with explicit width get locked via minWidth/maxWidth (e.g., Icon, Actions columns)
-        // When sizingMode is 'autoSize', use the column's defined flex or none (widths are remembered)
-        ...(col.width
-          ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) } // Lock width unless maxWidth explicitly set
-          : { flex: sizingMode === 'autoSize' ? col.flex : 1 }),
-        // Pin actions column when freeze setting is enabled
-        ...(freezeActionsColumn && (key.toLowerCase().includes('action') || col.headerName?.toLowerCase() === 'actions')
-          ? { pinned: 'right' as const }
-          : {}),
+        // Check if this column will be pinned (frozen actions column)
+        ...(() => {
+          const isActionsColumn = key.toLowerCase().includes('action') || col.headerName?.toLowerCase() === 'actions';
+          const willBePinned = freezeActionsColumn && isActionsColumn;
+
+          // When sizingMode is 'flex', columns without explicit width get flex:1
+          // Columns with explicit width get locked via minWidth/maxWidth (e.g., Icon, Actions columns)
+          // When sizingMode is 'autoSize', use the column's defined flex or none (widths are remembered)
+          // Pinned columns should NOT flex - they auto-size to content
+          const sizeProps = col.width
+            ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) }
+            : willBePinned
+              ? { suppressSizeToFit: true } // Pinned columns: auto-size to content, not affected by sizeColumnsToFit
+              : { flex: sizingMode === 'autoSize' ? col.flex : 1 };
+
+          // Pin actions column when freeze setting is enabled
+          const pinnedProps = willBePinned ? { pinned: 'right' as const } : {};
+
+          // Use custom header with pin icon when pinned
+          const headerProps = willBePinned
+            ? { headerComponent: PinnedActionsHeader }
+            : {};
+
+          return { ...sizeProps, ...pinnedProps, ...headerProps };
+        })(),
         // Sorting configuration
         // When serverSorted is true, columns are still clickable but no client-side sorting
         ...(sort && !serverSorted && { sort }),
@@ -639,6 +744,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'AutoPayCellRenderer' && {
           cellRenderer: AutoPayCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'TrackingCellRenderer' && {
+          cellRenderer: TrackingCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
         ...(col.cellRenderer === 'PlannerAutoPayCellRenderer' && {
@@ -1000,6 +1109,11 @@ export const DataGrid: React.FC<DataGridProps> = ({
         if (restored) {
           setSizingMode(savedMode);
           setFreezeActionsColumn(savedFreezeActions);
+
+          // Explicitly ensure pinned actions column has correct state after restore
+          if (savedFreezeActions) {
+            applyActionsColumnState(params.api, true, savedMode);
+          }
         } else {
           // No saved state - use device-appropriate default
           const defaultMode = isMobile ? 'autoSize' : 'flex';
@@ -1096,13 +1210,30 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
         // Restore state after column structure changes, then update visibility
         setTimeout(() => {
-          columnStateService.restoreColumnState(gridId, gridApi).then(() => {
+          columnStateService.restoreColumnState(gridId, gridApi).then(({ freezeActionsColumn: savedFreezeActions, sizingMode: savedMode }) => {
+            // Explicitly ensure pinned actions column has correct state after restore
+            if (savedFreezeActions) {
+              applyActionsColumnState(gridApi, true, savedMode);
+            }
             updateColumnVisibilityState(gridApi);
           });
         }, 0);
       }
     }
-  }, [columnDefs, gridApi, isGridReady, gridId, updateColumnVisibilityState]);
+  }, [columnDefs, gridApi, isGridReady, gridId, updateColumnVisibilityState, applyActionsColumnState]);
+
+  // Ensure pinned actions column never has flex - runs after any relevant state change
+  // Also re-applies when fontSize changes to update the scaled width
+  useEffect(() => {
+    if (!gridApi || !isGridReady) return;
+
+    if (freezeActionsColumn) {
+      // Use setTimeout to ensure this runs after AG Grid processes any column definition changes
+      setTimeout(() => {
+        applyActionsColumnState(gridApi, true, sizingMode);
+      }, 0);
+    }
+  }, [gridApi, isGridReady, freezeActionsColumn, sizingMode, fontSize, applyActionsColumnState]);
 
   // Window resize handler - removed as it was overriding saved column widths
   // Users can manually resize columns if needed after window resize

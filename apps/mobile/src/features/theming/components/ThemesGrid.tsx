@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 interface ThemesGridProps {
   themes: ThemeListItem[];
@@ -26,6 +27,8 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
   onToggleLike,
   onSettingsReady,
 }) => {
+  const { dateFormat } = useDateFormatContext();
+
   // Only enable column sorting for "my" segment (client-side)
   // Community uses dropdown for server-side sorting
   const enableColumnSorting = segment === 'my';
@@ -64,7 +67,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         sortable: enableColumnSorting,
         valueFormatter: (params) => {
           if (!params.value) return '';
-          return DateUtils.formatDate(new Date(params.value));
+          return DateUtils.formatDate(new Date(params.value), dateFormat);
         },
       },
     );
@@ -75,7 +78,7 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
-        // maxWidth: 90,
+        align: 'center',
         sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
       });
@@ -88,14 +91,14 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
           key: 'dlCnt',
           field: 'dlCnt',
           headerName: 'Downloads',
-          align: 'right',
+          align: 'center',
           valueFormatter: (params) => String(params.value ?? 0),
         },
         {
           key: 'likeCnt',
           field: 'likeCnt',
           headerName: 'Likes',
-          align: 'right',
+          align: 'center',
           valueFormatter: (params) => String(params.value ?? 0),
         },
       );
@@ -106,32 +109,18 @@ const ThemesGrid: React.FC<ThemesGridProps> = ({
       key: 'ai',
       field: 'ai',
       headerName: 'AI',
-      // maxWidth: 60,
+      align: 'center',
       sortable: enableColumnSorting,
       cellRenderer: 'AICellRenderer',
     });
 
-    // Add actions column for community segment (Heart, Star - no navigate for themes)
-    if (segment === 'community') {
-      baseColumns.push({
-        key: 'actions',
-        headerName: 'Actions',
-        width: 100,
-        cellRenderer: 'CommunityActionsCellRenderer',
-        cellRendererParams: {
-          onToggleLike: (row: Record<string, unknown>) =>
-            onToggleLike?.(row as ThemeListItem),
-          onToggleBookmark: (row: Record<string, unknown>) =>
-            onToggleBookmark(row as ThemeListItem),
-          showNavigate: false,
-        },
-      });
-    }
+    // No actions column for community themes - like/bookmark moved to toolbar
 
     return baseColumns;
   }, [
     segment,
     enableColumnSorting,
+    dateFormat,
     onOpenTheme,
     onToggleBookmark,
     onToggleLike,

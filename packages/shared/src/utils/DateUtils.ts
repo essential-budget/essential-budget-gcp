@@ -92,14 +92,6 @@ export class DateUtils {
     },
   );
 
-  /** Compact date formatter using browser's locale */
-  private static readonly defaultCompactDateTimeFormat = new Intl.DateTimeFormat(
-    undefined,
-    {
-      dateStyle: 'short',
-    },
-  );
-
   /**
    * Gets a date formatter for the specified format type using device locale
    */
@@ -111,7 +103,7 @@ export class DateUtils {
   }
 
   /**
-   * Gets a locale-specific date formatter
+   * Gets a locale-specific date formatter (medium format)
    */
   private static getFormatter(locale?: string): Intl.DateTimeFormat {
     return locale
@@ -121,18 +113,6 @@ export class DateUtils {
           day: 'numeric',
         })
       : this.defaultDateTimeFormat;
-  }
-
-  /**
-   * Gets a locale-specific compact date formatter
-   * @deprecated Use getFormatterForStyle instead
-   */
-  private static getCompactFormatter(locale?: string): Intl.DateTimeFormat {
-    return locale
-      ? new Intl.DateTimeFormat(locale, {
-          dateStyle: 'short',
-        })
-      : this.defaultCompactDateTimeFormat;
   }
 
   /**
@@ -200,18 +180,8 @@ export class DateUtils {
   }
 
   /**
-   * Formats a date according to the user's locale or specified locale.
-   * Returns 'Invalid Date' if the date is not valid.
-   */
-  static formatDate(date: Date, locale?: string): string {
-    if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
-      return 'Invalid Date';
-    }
-    return this.getFormatter(locale).format(date);
-  }
-
-  /**
    * Formats a date according to the user's format preference using device locale.
+   *
    * Examples (US locale):
    * - 'short': "1/15/25"
    * - 'medium': "Jan 15, 2025"
@@ -223,20 +193,25 @@ export class DateUtils {
    * - 'long': "15 January 2025"
    *
    * @param date - Date to format
-   * @param formatType - Date format preference ('short', 'medium', 'long'). Defaults to 'short'.
+   * @param formatType - Date format preference ('short', 'medium', 'long'). Defaults to 'medium'.
    * @param locale - Optional specific locale string (overrides device locale if provided)
+   * @returns Formatted date string, or 'Invalid Date' if the date is not valid.
    */
-  static formatDateCompact(date: Date, formatType?: DateFormatType, locale?: string): string {
-    // Validate formatType to ensure it's a valid dateStyle
-    const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
-    const safeFormatType = formatType && validFormats.includes(formatType) ? formatType : 'short';
-
-    // If a specific locale is provided (for backwards compatibility), use the old formatter
-    if (locale && typeof locale === 'string' && locale.length > 0) {
-      return this.getCompactFormatter(locale).format(date);
+  static formatDate(date: Date, formatType?: DateFormatType, locale?: string): string {
+    if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
+      return 'Invalid Date';
     }
 
-    // Use the new style-based formatter with device locale
+    // Validate formatType to ensure it's a valid dateStyle
+    const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
+    const safeFormatType = formatType && validFormats.includes(formatType) ? formatType : 'medium';
+
+    // If a specific locale is provided, create a locale-specific formatter
+    if (locale && typeof locale === 'string' && locale.length > 0) {
+      return new Intl.DateTimeFormat(locale, { dateStyle: safeFormatType }).format(date);
+    }
+
+    // Use the style-based formatter with device locale
     return this.getFormatterForStyle(safeFormatType).format(date);
   }
 
@@ -262,9 +237,9 @@ export class DateUtils {
     const startMonth = startDate.getMonth();
     const endMonth = endDate.getMonth();
 
-    // For short format, just use the compact formatter on both dates
+    // For short format, just use the formatter on both dates
     if (safeFormatType === 'short') {
-      return `${this.formatDateCompact(startDate, safeFormatType)} - ${this.formatDateCompact(endDate, safeFormatType)}`;
+      return `${this.formatDate(startDate, safeFormatType)} - ${this.formatDate(endDate, safeFormatType)}`;
     }
 
     // For medium and long formats, use smart formatting
@@ -287,7 +262,7 @@ export class DateUtils {
     }
 
     // Different years: "Dec 20, 2024 - Jan 5, 2025" or "December 20, 2024 - January 5, 2025"
-    return `${this.formatDateCompact(startDate, safeFormatType)} - ${this.formatDateCompact(endDate, safeFormatType)}`;
+    return `${this.formatDate(startDate, safeFormatType)} - ${this.formatDate(endDate, safeFormatType)}`;
   }
 
   /**
@@ -317,7 +292,7 @@ export class DateUtils {
         return fallback || dateString;
       }
 
-      return this.formatDate(date, locale);
+      return this.formatDate(date, undefined, locale);
     } catch (error) {
       return fallback || dateString;
     }

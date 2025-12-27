@@ -1,8 +1,76 @@
+// Settings layout with TOC sidebar
+.settings-layout {
+  display: flex;
+  min-height: 100%;
+}
+
+// Table of contents sidebar
+.settings-toc {
+  display: none; // Hidden on mobile by default
+  position: sticky;
+  top: 0;
+  height: fit-content;
+  padding: 24px 16px 24px 24px;
+  flex-shrink: 0;
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li {
+    margin-bottom: 4px;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 14px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ion-text-color);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+    text-align: left;
+    white-space: nowrap;
+
+    ion-icon {
+      font-size: 1.1rem;
+      opacity: 0.7;
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      background: var(--ion-color-light);
+    }
+
+    &:active {
+      background: var(--ion-color-light-shade);
+    }
+  }
+}
+
+// Show TOC on larger screens
+@media (min-width: 900px) {
+  .settings-toc {
+    display: block;
+  }
+}
+
 .app-settings-page {
-  padding: 16px;
-  max-width: 600px;
+  padding: 16px 24px;
+  max-width: calc(600px * var(--user-font-scale-factor, 1));
   min-width: 320px;
   margin: 0 auto;
+  flex: 1;
 
   ion-card {
     margin: 0 0 16px 0;
@@ -49,6 +117,18 @@
 }
 
 // Dark theme support
+.ion-palette-dark .settings-toc {
+  button {
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    &:active {
+      background: rgba(255, 255, 255, 0.15);
+    }
+  }
+}
+
 .ion-palette-dark .app-settings-page {
   ion-card {
     background: #2a2a2a;
@@ -203,7 +283,7 @@
 // Split pane active styling
 ion-split-pane .app-settings-page {
   min-width: 400px;
-  max-width: 700px;
+  max-width: calc(700px * var(--user-font-scale-factor, 1));
   padding-left: 24px;
   padding-right: 24px;
 
@@ -221,7 +301,7 @@ ion-split-pane .app-settings-page {
 @media (min-width: 769px) {
   ion-split-pane .app-settings-page {
     min-width: 450px;
-    max-width: 800px;
+    max-width: calc(800px * var(--user-font-scale-factor, 1));
     padding-left: 32px;
     padding-right: 32px;
   }

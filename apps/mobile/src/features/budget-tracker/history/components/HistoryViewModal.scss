@@ -11,11 +11,15 @@
   }
 
   .item-name {
-    font-weight: bold;
+    // Bold styling for the item name value only (not the FieldLabel)
+    ion-text {
+      font-weight: 600;
+    }
 
+    // Legacy styling for Item tab which still uses ion-label
     ion-label p {
       font-weight: 600;
-      font-size: 18px;
+      font-size: 1.125rem;
       color: var(--ion-color-dark);
       margin: 12px 0 !important;
     }
@@ -84,7 +88,7 @@
     border-radius: 8px;
     padding: 12px;
     margin: 16px 0;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-style: italic;
     color: var(--ion-color-medium-shade);
   }
@@ -97,7 +101,7 @@
     }
 
     p {
-      font-size: 14px;
+      font-size: 0.875rem;
       font-family: monospace;
       color: var(--ion-color-dark-shade);
       line-height: 1.4;
@@ -120,28 +124,28 @@
     ion-item {
       ion-label {
         h3 {
-          font-size: 12px;
+          font-size: 0.75rem;
         }
 
         p {
-          font-size: 14px;
+          font-size: 0.875rem;
         }
       }
     }
 
     .info-note {
       ion-label p {
-        font-size: 12px;
+        font-size: 0.75rem;
 
         &.expanded-note {
-          font-size: 11px;
+          font-size: 0.6875rem;
         }
       }
     }
 
     .schedule-item {
       p {
-        font-size: 12px;
+        font-size: 0.75rem;
       }
     }
   }

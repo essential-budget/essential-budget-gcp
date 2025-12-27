@@ -1,3 +1,16 @@
+// StandardModalLayout - scales with user font size settings
+.standard-modal-layout {
+  // Base width that scales with font size (600px at default 16px font)
+  --width: calc(600px * var(--user-font-scale-factor, 1));
+  --max-width: 95vw;
+
+  // On mobile, use full width
+  @media (max-width: 576px) {
+    --width: 100%;
+    --max-width: 100%;
+  }
+}
+
 @keyframes highlight-pulse {
   0% {
     box-shadow: 0 0 0 0 rgba(var(--ion-color-primary-rgb), 0.7);

@@ -349,6 +349,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
               value={formData.typ}
               onIonChange={(e) => handleTypeChange(e.detail.value!)}
               interface="alert"
+              interfaceOptions={{ header: 'Category Type' }}
               disabled={isSaving || isReadOnly}
               placeholder="Select type"
             >
@@ -388,7 +389,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                     color={selectedParentCategoryColor}
                   />
                 )}
-              <span style={{ fontSize: '16px', flex: 1 }}>
+              <span style={{ fontSize: '1rem', flex: 1 }}>
                 {formData.par
                   ? categories.find((c) => c.id === formData.par)?.nm || 'N/A'
                   : 'None (Top-level)'}
@@ -397,7 +398,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 <IonIcon
                   icon={chevronExpand}
                   color="medium"
-                  style={{ fontSize: '18px' }}
+                  style={{ fontSize: '1.125rem' }}
                 />
               )}
             </div>

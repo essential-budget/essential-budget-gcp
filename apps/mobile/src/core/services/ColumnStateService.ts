@@ -115,7 +115,14 @@ export class ColumnStateService {
         const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
 
         const stateToSave = visibleState.map(col => {
-          if (!shouldRememberWidths) {
+          // Pinned columns should never have flex (they auto-size)
+          const isPinned = col.pinned === 'left' || col.pinned === 'right';
+
+          if (isPinned) {
+            // Pinned columns: strip width and flex, let them auto-size to content
+            const { width: _width, flex: _flex, ...restOfCol } = col;
+            return restOfCol;
+          } else if (!shouldRememberWidths) {
             const { width: _width, ...restOfCol } = col;
             return restOfCol;
           } else if (flexCols.has(col.colId!)) {
@@ -217,14 +224,33 @@ export class ColumnStateService {
 
       const shouldRememberWidths = sizingMode === 'autoSize';
       const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
+      const shouldFreezeActions = freezeActionsColumn ?? false;
 
       const stateToApply = columns.map((col: ColumnState) => {
-        const { hide: _hide, ...restOfCol } = col;
+        const { hide: _hide, flex: _flex, ...restOfCol } = col;
+        // Check if column is pinned OR should be pinned (actions column with freeze enabled)
+        const isPinned = col.pinned === 'left' || col.pinned === 'right';
+        const isActionsColumn = col.colId?.toLowerCase().includes('action') ||
+                                col.colId?.toLowerCase() === 'open-button';
+        const shouldBePinned = isPinned || (shouldFreezeActions && isActionsColumn);
 
-        if (!shouldRememberWidths) {
+        if (shouldBePinned) {
+          // Pinned columns: no width, no flex - let them auto-size to content
+          // Also ensure pinned is set correctly
           const { width: _width, ...withoutWidth } = restOfCol;
+          return {
+            ...withoutWidth,
+            pinned: shouldFreezeActions && isActionsColumn ? 'right' : col.pinned
+          };
+        } else if (!shouldRememberWidths) {
+          // Flex mode: remove width, add flex for flex columns
+          const { width: _width, ...withoutWidth } = restOfCol;
+          if (flexCols.has(col.colId!)) {
+            return { ...withoutWidth, flex: 1 };
+          }
           return withoutWidth;
         } else if (flexCols.has(col.colId!)) {
+          // Auto-size mode with flex column: use flex instead of width
           const { width: _width, ...withoutWidth } = restOfCol;
           return { ...withoutWidth, flex: 1 };
         }
