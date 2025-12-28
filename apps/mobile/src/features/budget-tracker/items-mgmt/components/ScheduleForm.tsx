@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { addMonths, addDays } from 'date-fns';
 import {
   IonList,
@@ -14,7 +14,7 @@ import {
 } from '@ionic/react';
 import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, hasSignificantScheduleChange } from '@my-eb-app/shared';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import FormError from '@/core/components/FormError';
@@ -30,6 +30,8 @@ interface ScheduleFormProps {
   disabled?: boolean;
   /** Whether the parent item has transaction tracking enabled */
   isTracking?: boolean;
+  /** Original schedule from the item (for detecting timing changes) */
+  originalSchedule?: ScheduleForItemUpdate;
 }
 
 interface FormState {
@@ -42,6 +44,7 @@ interface FormState {
   onDate?: string;
   startDate?: string;
   endDate?: string;
+  startPos: number;
 }
 
 interface TouchedState {
@@ -100,6 +103,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   validateOnMount = false,
   disabled = false,
   isTracking = false,
+  originalSchedule,
 }) => {
   const { currency } = useApp();
   const [hasBeenValidated, setHasBeenValidated] = useState(false);
@@ -131,6 +135,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         startDate: undefined,
         onDate: today,
         endDate: undefined,
+        startPos: 1,
       };
     }
 
@@ -152,6 +157,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       endDate: schedule.end
         ? DateUtils.toDateAtNoon(schedule.end).toISOString()
         : undefined,
+      startPos: schedule.startPos || 1,
     };
   });
 
@@ -170,6 +176,72 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
   // Track event count for display
   const [eventCount, setEventCount] = useState(0);
+
+  // Detect if timing has changed from original schedule (for existing schedules)
+  const hasTimingChanged = useMemo(() => {
+    if (!originalSchedule) return false;
+
+    // Normalize original schedule values (handle undefined vs false/empty)
+    const origRep = originalSchedule.rep ?? false;
+    const origWeekly = originalSchedule.weekly ?? false;
+    const origEvy = originalSchedule.evy ?? 1;
+    const origDts = originalSchedule.dts ?? [];
+    const origDys = originalSchedule.dys ?? [];
+
+    // Build a comparable schedule from current form state with same normalization
+    const currentSchedule: ScheduleForItemUpdate = {
+      amt: 0, // Amount doesn't matter for timing comparison
+      rep: formState.frequencyType === 'every',
+      weekly: formState.periodType === 'week',
+      evy: formState.everyCount ?? 1,
+      dts:
+        formState.periodType === 'month' ? (formState.selectedDates ?? []) : [],
+      dys:
+        formState.periodType === 'week' ? (formState.selectedDays ?? []) : [],
+      beg: formState.startDate
+        ? DateUtils.toDateAtNoon(formState.startDate)
+        : undefined,
+      end: formState.endDate
+        ? DateUtils.toDateAtNoon(formState.endDate)
+        : undefined,
+      on:
+        formState.frequencyType === 'once' && formState.onDate
+          ? DateUtils.toDateAtNoon(formState.onDate)
+          : undefined,
+    };
+
+    // Build normalized original for comparison
+    const normalizedOriginal: ScheduleForItemUpdate = {
+      amt: 0,
+      rep: origRep,
+      weekly: origWeekly,
+      evy: origEvy,
+      dts: origRep && !origWeekly ? origDts : [],
+      dys: origRep && origWeekly ? origDys : [],
+      beg: originalSchedule.beg
+        ? DateUtils.toDateAtNoon(originalSchedule.beg)
+        : undefined,
+      end: originalSchedule.end
+        ? DateUtils.toDateAtNoon(originalSchedule.end)
+        : undefined,
+      on:
+        !origRep && originalSchedule.on
+          ? DateUtils.toDateAtNoon(originalSchedule.on)
+          : undefined,
+    };
+
+    return hasSignificantScheduleChange(normalizedOriginal, currentSchedule);
+  }, [
+    originalSchedule,
+    formState.frequencyType,
+    formState.periodType,
+    formState.everyCount,
+    formState.selectedDates,
+    formState.selectedDays,
+    formState.startDate,
+    formState.endDate,
+    formState.onDate,
+  ]);
 
   // Check if start date matches selected dates/days
   const checkStartDateMatch = useCallback((state: FormState): boolean => {
@@ -516,16 +588,24 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       amt = 0;
     }
 
-    // Build schedule with form-managed fields + preserved runtime fields (id, res, del)
+    // Build schedule with form-managed fields
     const newSchedule: ScheduleForItemUpdate = {
-      // Preserve id, res, del from existing schedule (undefined for new schedules)
+      // Preserve id from existing schedule (undefined for new schedules)
       id: schedule?.id,
-      res: schedule?.res,
-      del: schedule?.del,
+      // startPos is now form-managed (defaults to 1 for new schedules)
+      startPos: formState.startPos,
       // Form-managed fields
       amt,
       rep: formState.frequencyType === 'every',
     };
+
+    // When timing changes and there was history, explicitly clear res/del
+    // This tells the backend to delete the position records
+    if (hasTimingChanged && originalSchedule &&
+        ((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0)) {
+      newSchedule.res = [];
+      newSchedule.del = [];
+    }
 
     if (formState.frequencyType === 'once') {
       if (formState.onDate) {
@@ -562,7 +642,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     }
 
     onChange(newSchedule);
-  }, [formState, currency, isTracking]);
+  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule, onChange]);
 
   // Update validation errors
   useEffect(() => {
@@ -669,7 +749,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
           style={{
             display: 'block',
             padding: '8px 16px 8px 0',
-            fontSize: '0.8125rem',
+            fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
           }}
         >
           {formState.frequencyType === 'once'
@@ -678,6 +758,84 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               ? `Each event tracks transactions for ${(formState.everyCount || 1) * 7} days.`
               : `Each event tracks transactions until the day before the next occurrence.`}
         </IonNote>
+      )}
+
+      {/* History or timing change warning - only for recurring schedules with history */}
+      {formState.frequencyType === 'every' &&
+        originalSchedule &&
+        ((originalSchedule.res?.length || 0) > 0 ||
+          (originalSchedule.del?.length || 0) > 0) &&
+        (hasTimingChanged && !disabled ? (
+          /* Warning when timing changed */
+          <IonNote
+            style={{
+              display: 'block',
+              fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
+              padding: '8px 12px',
+              margin: '8px 0',
+              border: '1px solid var(--ion-color-warning)',
+              borderRadius: '8px',
+              color: 'var(--ion-text-color)',
+            }}
+          >
+            Schedule timing changed. The {originalSchedule.res?.length || 0} resolved
+            and {originalSchedule.del?.length || 0} deleted counts will be cleared
+            (history is preserved).
+          </IonNote>
+        ) : (
+          /* History counts when no timing change */
+          <IonNote
+            color="medium"
+            style={{
+              display: 'block',
+              fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
+              padding: '8px 0',
+            }}
+          >
+            {originalSchedule.res?.length || 0} resolved,{' '}
+            {originalSchedule.del?.length || 0} deleted
+          </IonNote>
+        ))}
+
+      {/* Starting payment number - only for recurring schedules */}
+      {formState.frequencyType === 'every' && (
+        <IonItem button={false} detail={false}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              width: '100%',
+            }}
+          >
+            <IonLabel
+              style={{
+                minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                flex: '0 0 auto',
+              }}
+            >
+              First payment #
+            </IonLabel>
+            {disabled ? (
+              <span style={{ fontSize: '1rem' }}>{formState.startPos}</span>
+            ) : (
+              <IonInput
+                type="number"
+                inputMode="numeric"
+                min={1}
+                value={formState.startPos}
+                onIonInput={(e) => {
+                  const val = parseInt(e.detail.value || '1', 10);
+                  setFormState((prev) => ({
+                    ...prev,
+                    startPos: val > 0 ? val : 1,
+                  }));
+                }}
+                style={{ maxWidth: '50px', flex: '0 0 auto' }}
+              />
+            )}
+          </div>
+        </IonItem>
       )}
 
       {/* One-time date picker */}
@@ -693,7 +851,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))', marginTop: '8px' }}>
+              <IonLabel
+                style={{
+                  minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                  marginTop: '8px',
+                }}
+              >
                 Amount
                 {!disabled && (
                   <>
@@ -752,7 +915,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
+              <IonLabel
+                style={{
+                  minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                }}
+              >
                 On Date
                 {!disabled && (
                   <>
@@ -762,7 +929,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 )}
               </IonLabel>
               <div
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px', marginBottom: '8px' }}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  marginTop: '8px',
+                  marginBottom: '8px',
+                }}
               >
                 {disabled ? (
                   <div style={{ padding: '10px 0', fontSize: '1rem' }}>
@@ -803,7 +976,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
+                <IonLabel
+                  style={{
+                    minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                  }}
+                >
                   End Date
                   {!disabled && (
                     <>
@@ -866,7 +1043,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))', marginTop: '8px' }}>
+              <IonLabel
+                style={{
+                  minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                  marginTop: '8px',
+                }}
+              >
                 Amount
                 {!disabled && (
                   <>
@@ -927,7 +1109,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
+              <IonLabel
+                style={{
+                  minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                }}
+              >
                 Frequency
                 {!disabled && (
                   <>
@@ -1256,7 +1442,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
             (formState.periodType === 'week' &&
               formState.selectedDays &&
               formState.selectedDays.length > 0)) && (
-            <IonItem button={false} detail={false}>
+            <IonItem lines="inset" button={false} detail={false}>
               <div
                 style={{
                   display: 'flex',
@@ -1265,7 +1451,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>
+                <IonLabel
+                  style={{
+                    minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                  }}
+                >
                   Start date
                   {!disabled && (
                     <>
@@ -1353,7 +1543,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   width: '100%',
                 }}
               >
-                <IonLabel style={{ minWidth: 'calc(120px * var(--user-font-scale-factor, 1))' }}>End date</IonLabel>
+                <IonLabel
+                  style={{
+                    minWidth: 'calc(120px * var(--user-font-scale-factor, 1))',
+                  }}
+                >
+                  End date
+                </IonLabel>
                 <div
                   style={{
                     display: 'flex',

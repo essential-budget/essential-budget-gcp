@@ -27,7 +27,6 @@ import { getCategoryColor, getAccountColor } from '@my-eb-app/shared';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
-import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleChangeDialog';
 import ScheduleDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleDeleteConfirmDialog';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
@@ -116,8 +115,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const firstInputRef = useRef<HTMLIonInputElement>(null);
 
   // Dialog states
-  const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
-    useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
   const [showScheduleDeleteConfirm, setShowScheduleDeleteConfirm] =
     useState(false);
@@ -276,26 +273,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }, 50);
   };
 
-  const handleScheduleChangeDialogClose = () => {
-    setShowScheduleChangeDialog(false);
-  };
-
-  const handleScheduleChangeApply = async (
-    strategy: 'freshStart' | 'preserveSequence',
-  ) => {
-    try {
-      await performSave(strategy);
-      setShowScheduleChangeDialog(false);
-    } catch (error) {
-      console.error('Error saving item:', error);
-      await presentToast({
-        message: `Error ${isEditing ? 'updating' : 'creating'} item: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
-    }
-  };
-
   const validateForm = async (): Promise<boolean> => {
     setHasAttemptedSave(true);
     markAllTouched();
@@ -309,12 +286,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         return;
       }
 
-      if (formData.hasSignificantScheduleChange && item) {
-        setShowScheduleChangeDialog(true);
-        return;
-      }
-
-      await performSave('freshStart');
+      await performSave();
     } catch (error) {
       console.error('Error saving item:', error);
       await presentToast({
@@ -325,7 +297,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
   };
 
-  const performSave = async (strategy: 'freshStart' | 'preserveSequence') => {
+  const performSave = async () => {
     const account = accounts.find((a) => a.id === formData.act);
     const category = categories.find((c) => c.id === formData.cat);
 
@@ -361,37 +333,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     setTimeout(async () => {
       try {
-        // Delete customizations when schedule timing changes
-        if (formData.hasSignificantScheduleChange && item?.sch) {
-          // Delete customizations for all schedules that have IDs
-          // (schedules being created won't have IDs yet)
-          for (const schedule of item.sch) {
-            if (schedule.id) {
-              await budgetTrackerService.deleteChangesForSchedule(schedule.id);
-            }
-          }
-        }
-
-        if (
-          strategy === 'freshStart' &&
-          formData.hasSignificantScheduleChange
-        ) {
-          // Reset positions on all schedules for fresh start
-          const itemToSave = {
-            ...baseItem,
-            sch: baseItem.sch.map((s) => ({ ...s, res: [], del: [] })),
-          };
-          await budgetTrackerService.saveItemWithScheduleReset(
-            itemToSave,
-            true,
-          );
-        } else if (strategy === 'preserveSequence') {
-          // Schedules already have their res/del preserved from formData.sch
-          await budgetTrackerService.saveItemWithScheduleReset(baseItem, true);
-        } else {
-          // Normal save - schedules keep their res/del from formData.sch
-          await budgetTrackerService.saveItem(baseItem, true);
-        }
+        // Each schedule now manages its own startPos via the form
+        // Just do a normal save - schedules already have their startPos set
+        await budgetTrackerService.saveItem(baseItem, true);
       } catch (error) {
         console.error('Background save item failed:', error);
       }
@@ -960,6 +904,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               <div slot="content" className="ion-padding">
                 <ScheduleForm
                   schedule={schedule}
+                  originalSchedule={item?.sch?.[index]}
                   onChange={(updatedSchedule) =>
                     handleScheduleChange(index, updatedSchedule)
                   }
@@ -1006,16 +951,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           </div>
         )}
       </IonContent>
-
-      {/* Schedule Change Dialog */}
-      {showScheduleChangeDialog && item && (
-        <ScheduleChangeDialog
-          isOpen={showScheduleChangeDialog}
-          onClose={handleScheduleChangeDialogClose}
-          onApply={handleScheduleChangeApply}
-          item={item}
-        />
-      )}
 
       {/* Item Delete Confirmation Dialog */}
       {showDeleteConfirmDialog && item && (

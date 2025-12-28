@@ -143,24 +143,29 @@ export const calculateItemEvents = ({
       for (const info of itemEventInfos) {
         const scheduleId = info.schedule.id;
 
-        // Get and increment the schedule-local position
-        const pos = (schedulePositions.get(scheduleId) || 0) + 1;
-        schedulePositions.set(scheduleId, pos);
+        // Get and increment the schedule-local position (raw, 1-based)
+        const rawPos = (schedulePositions.get(scheduleId) || 0) + 1;
+        schedulePositions.set(scheduleId, rawPos);
 
         // Check if this event is deleted or resolved (using schedule-level positions)
-        const deleted = info.schedule.del?.includes(pos);
-        const resolved = info.schedule.res?.includes(pos);
+        const deleted = info.schedule.del?.includes(rawPos);
+        const resolved = info.schedule.res?.includes(rawPos);
 
         if (!deleted && !resolved) {
-          // Find change by schedule ID and position (not item ID)
+          // Apply starting position offset for display
+          // Formula: startPos + rawPos - 1 (e.g., startPos=5, rawPos=1 -> displayPos=5)
+          const startPos = info.schedule.startPos || 1;
+          const displayPos = startPos + rawPos - 1;
+
+          // Find change by schedule ID and DISPLAY position (position in changes reflects display position)
           const change = changes.find(
-            (c) => c.schId === scheduleId && c.pos === pos,
+            (c) => c.schId === scheduleId && c.pos === displayPos,
           );
           const event = createEvent(
             item,
             info.schedule,
             info.dueOn,
-            pos,
+            displayPos,
             sort,
             change,
             accounts,

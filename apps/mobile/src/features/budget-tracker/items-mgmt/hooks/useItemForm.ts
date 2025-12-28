@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
-import { hasSignificantScheduleChange } from '@my-eb-app/shared';
 import { useFormState } from '@/core/hooks/useFormState';
 
 /** Form data structure for item editing */
@@ -18,8 +17,6 @@ export interface ItemFormData {
   bnk?: string;
   trk?: boolean;
   sch: ScheduleForItemUpdate[];
-  needsClearChanges?: boolean;
-  hasSignificantScheduleChange?: boolean;
 }
 
 /** Touched fields for item form validation */
@@ -292,22 +289,12 @@ export function useItemForm({
 
   const handleScheduleChange = useCallback(
     (index: number, schedule: ScheduleForItemUpdate) => {
-      const oldSchedule = formData.sch[index];
-
-      setFormData((prev) => {
-        const newFormData = {
-          ...prev,
-          sch: prev.sch.map((s, i) => (i === index ? schedule : s)),
-        };
-
-        if (isEditing && oldSchedule && hasSignificantScheduleChange(oldSchedule, schedule)) {
-          newFormData.hasSignificantScheduleChange = true;
-        }
-
-        return newFormData;
-      });
+      setFormData((prev) => ({
+        ...prev,
+        sch: prev.sch.map((s, i) => (i === index ? schedule : s)),
+      }));
     },
-    [formData.sch, isEditing, setFormData],
+    [setFormData],
   );
 
   const handleScheduleValidationChange = useCallback(

@@ -52,6 +52,8 @@ interface DbSchedule {
   // Schedule-level positions (from schedule_resolved_positions and schedule_deleted_positions)
   res?: number[];
   del?: number[];
+  // Starting position for display offset (events show as starting_position + calculated_position - 1)
+  starting_position?: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -187,14 +189,15 @@ export class ItemRepository extends BaseRepository<Item> {
           const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
               item_id, amount, is_repeating, is_weekly, interval_every,
-              one_time_date, start_date, has_end, end_date
+              one_time_date, start_date, has_end, end_date, starting_position
             ) VALUES (
               ${item.id}, ${schedule.amt}, ${schedule.rep || false},
               ${Boolean(
                 ('wkly' in schedule && schedule.wkly) || schedule.weekly,
               )}, ${schedule.evy || null},
               ${schedule.on || null}, ${schedule.beg || null},
-              ${schedule.hasEnd || false}, ${schedule.end || null}
+              ${schedule.hasEnd || false}, ${schedule.end || null},
+              ${schedule.startPos || 1}
             )
             RETURNING *
           `;
@@ -422,16 +425,36 @@ export class ItemRepository extends BaseRepository<Item> {
         const schedulesToCreate = data.sch.filter((s) => !s.id);
         const scheduleIdsToKeep = schedulesToUpdate.map((s) => s.id as string);
 
-        // Only delete schedules that are explicitly removed (have ID but not in update list)
-        // Never delete all schedules just because frontend omitted IDs - that's a bug, not intent
+        // Delete schedules not being kept (user explicitly provided sch array, so honor it)
+        // Security: Join through items to budget_access to verify user has edit permission
         if (scheduleIdsToKeep.length > 0) {
-          // row-security-ignore: schedules constrained by verified item_id
+          // Keep specified schedules, delete the rest
           await this.sqlClient`
-            DELETE FROM schedules
-            WHERE item_id = ${itemId} AND id != ALL(${scheduleIdsToKeep}::uuid[])
+            DELETE FROM schedules s
+            WHERE s.item_id = ${itemId}
+              AND s.id != ALL(${scheduleIdsToKeep}::uuid[])
+              AND EXISTS (
+                SELECT 1 FROM items i
+                INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+                WHERE i.id = s.item_id
+                  AND ba.shared_with_user_id = ${userId}::uuid
+                  AND ba.permission IN ('owner', 'editor')
+              )
+          `;
+        } else {
+          // No existing schedules to keep - delete all (user removed them or sent empty array)
+          await this.sqlClient`
+            DELETE FROM schedules s
+            WHERE s.item_id = ${itemId}
+              AND EXISTS (
+                SELECT 1 FROM items i
+                INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+                WHERE i.id = s.item_id
+                  AND ba.shared_with_user_id = ${userId}::uuid
+                  AND ba.permission IN ('owner', 'editor')
+              )
           `;
         }
-        // If scheduleIdsToKeep is empty, don't delete anything - just add new schedules
 
         // Update existing schedules in place (preserves ID, res, del)
         for (const schedule of schedulesToUpdate) {
@@ -449,7 +472,8 @@ export class ItemRepository extends BaseRepository<Item> {
               one_time_date = ${schedule.on || null},
               start_date = ${schedule.beg || null},
               has_end = ${schedule.hasEnd || false},
-              end_date = ${schedule.end || null}
+              end_date = ${schedule.end || null},
+              starting_position = ${schedule.startPos || 1}
             WHERE id = ${scheduleId} AND item_id = ${itemId}
             RETURNING id
           `;
@@ -508,14 +532,15 @@ export class ItemRepository extends BaseRepository<Item> {
           const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
               item_id, amount, is_repeating, is_weekly, interval_every,
-              one_time_date, start_date, has_end, end_date
+              one_time_date, start_date, has_end, end_date, starting_position
             ) VALUES (
               ${itemId}, ${schedule.amt}, ${schedule.rep || false},
               ${Boolean(
                 ('wkly' in schedule && schedule.wkly) || schedule.weekly,
               )}, ${schedule.evy || null},
               ${schedule.on || null}, ${schedule.beg || null},
-              ${schedule.hasEnd || false}, ${schedule.end || null}
+              ${schedule.hasEnd || false}, ${schedule.end || null},
+              ${schedule.startPos || 1}
             )
             RETURNING *
           `;
@@ -975,48 +1000,6 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
   }
 
-  private async queryUpdate(
-    id: string,
-    data: Partial<{
-      name: string;
-      description: string;
-      bank_description: string;
-      track_actuals: boolean;
-      auto_pay: boolean;
-      sort_order: number;
-      account_id: string;
-      category_id: string;
-      transfer_to_account_id: string | null;
-    }>,
-  ) {
-    const setClauses: string[] = [];
-    const values: Array<string | number | boolean | null> = [id];
-    let paramIndex = 2;
-
-    Object.entries(data).forEach(([key, value]) => {
-      if (value !== undefined) {
-        setClauses.push(`${key} = $${paramIndex++}`);
-        values.push(value);
-      }
-    });
-
-    if (setClauses.length === 0) return null;
-
-    setClauses.push('updated_at = NOW()');
-
-    const queryText = `
-      UPDATE items
-      SET ${setClauses.join(', ')}
-      WHERE id = $1
-      RETURNING *
-    `;
-
-    const { sql } = await import('../db/config');
-    // sql-injection-ignore: queryText uses $1, $2 placeholders built above; values properly parameterized
-    const result = await sql.unsafe(queryText, values);
-    return result[0] || null;
-  }
-
   // =========================================================================
   // Schedule-level position methods
   // =========================================================================
@@ -1112,19 +1095,15 @@ export class ItemRepository extends BaseRepository<Item> {
     }
   }
 
-  private async findSchedulesByItemId(itemId: string) {
-    // row-security-ignore: Private helper - item_id verified at route level
-    const schedules = await this.sqlClient<
-      Array<{ id: string; item_id: string } & Record<string, unknown>>
-    >`
-      SELECT * FROM schedules
-      WHERE item_id = ${itemId}
-      ORDER BY created_at
-    `;
+  /**
+   * Fetches and attaches metadata to schedules (monthly dates, week days, res, del).
+   * Single source of truth for schedule metadata attachment.
+   */
+  private async attachScheduleMetadata<T extends { id: string }>(
+    schedules: T[],
+  ): Promise<Array<T & { monthly_dates: number[]; week_days: number[]; res: number[]; del: number[] }>> {
+    if (schedules.length === 0) return [];
 
-    if (schedules.length === 0) return schedules;
-
-    // Batch fetch all schedule data (5 queries total vs 1 + 4N)
     const scheduleIds = schedules.map((s) => s.id);
 
     const [allMonthlyDates, allWeekDays, allResolvedPositions, allDeletedPositions] = await Promise.all([
@@ -1179,15 +1158,27 @@ export class ItemRepository extends BaseRepository<Item> {
       deletedBySchedule.set(dp.schedule_id, existing);
     }
 
-    // Attach all data to schedules
-    for (const schedule of schedules) {
-      schedule.monthly_dates = monthlyDatesBySchedule.get(schedule.id) || [];
-      schedule.week_days = weekDaysBySchedule.get(schedule.id) || [];
-      schedule.res = resolvedBySchedule.get(schedule.id) || [];
-      schedule.del = deletedBySchedule.get(schedule.id) || [];
-    }
+    // Attach to schedules
+    return schedules.map((schedule) => ({
+      ...schedule,
+      monthly_dates: monthlyDatesBySchedule.get(schedule.id) || [],
+      week_days: weekDaysBySchedule.get(schedule.id) || [],
+      res: resolvedBySchedule.get(schedule.id) || [],
+      del: deletedBySchedule.get(schedule.id) || [],
+    }));
+  }
 
-    return schedules;
+  private async findSchedulesByItemId(itemId: string) {
+    // row-security-ignore: Private helper - item_id verified at route level
+    const schedules = await this.sqlClient<
+      Array<{ id: string; item_id: string } & Record<string, unknown>>
+    >`
+      SELECT * FROM schedules
+      WHERE item_id = ${itemId}
+      ORDER BY created_at
+    `;
+
+    return this.attachScheduleMetadata(schedules);
   }
 
   private async findTransactionHashesByItemId(itemId: string) {
@@ -1202,7 +1193,7 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Fetch multiple items with all relations using batched queries.
-   * Reduces N+1 queries to a constant number of queries (8 total).
+   * Reduces N+1 queries to a constant number of queries.
    * Use this for bulk retrieval operations.
    */
   private async getMultipleItemsWithRelationsBatched(
@@ -1212,13 +1203,9 @@ export class ItemRepository extends BaseRepository<Item> {
 
     const itemIds = items.map((item) => item.id);
 
-    // Batch fetch all relations in parallel (7 queries total, regardless of item count)
+    // Phase 1: Fetch schedules and other relations in parallel
     const [
       allSchedules,
-      allMonthlyDates,
-      allWeekDays,
-      allDeletedPositions,
-      allResolvedPositions,
       allTransactionHashes,
       allCategories,
       allAccounts,
@@ -1227,40 +1214,6 @@ export class ItemRepository extends BaseRepository<Item> {
       this.sqlClient<
         Array<DbSchedule & { item_id: string }>
       >`SELECT * FROM schedules WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at`,
-
-      // Monthly dates for all schedules (we'll filter by schedule_id after)
-      this.sqlClient<
-        Array<{ schedule_id: string; day_of_month: number }>
-      >`SELECT smd.schedule_id, smd.day_of_month
-        FROM schedule_monthly_dates smd
-        INNER JOIN schedules s ON s.id = smd.schedule_id
-        WHERE s.item_id = ANY(${itemIds}::uuid[])
-        ORDER BY smd.day_of_month`,
-
-      // Week days for all schedules
-      this.sqlClient<
-        Array<{ schedule_id: string; day_of_week: number }>
-      >`SELECT sw.schedule_id, sw.day_of_week
-        FROM schedule_weekdays sw
-        INNER JOIN schedules s ON s.id = sw.schedule_id
-        WHERE s.item_id = ANY(${itemIds}::uuid[])
-        ORDER BY sw.day_of_week`,
-
-      // Schedule-level resolved positions
-      this.sqlClient<
-        Array<{ schedule_id: string; position: number }>
-      >`SELECT schedule_id, position FROM schedule_resolved_positions
-        WHERE schedule_id = ANY(
-          SELECT id FROM schedules WHERE item_id = ANY(${itemIds}::uuid[])
-        ) ORDER BY position`,
-
-      // Schedule-level deleted positions
-      this.sqlClient<
-        Array<{ schedule_id: string; position: number }>
-      >`SELECT schedule_id, position FROM schedule_deleted_positions
-        WHERE schedule_id = ANY(
-          SELECT id FROM schedules WHERE item_id = ANY(${itemIds}::uuid[])
-        ) ORDER BY position`,
 
       // Transaction hashes for all items
       this.sqlClient<
@@ -1280,45 +1233,10 @@ export class ItemRepository extends BaseRepository<Item> {
         WHERE a.id = ANY(${items.map((i) => i.account_id).filter(Boolean)}::uuid[])`,
     ]);
 
+    // Phase 2: Attach schedule metadata using shared helper (eliminates duplicate code)
+    const schedulesWithData = await this.attachScheduleMetadata(allSchedules);
+
     // Build lookup maps for O(1) access
-    const monthlyDatesBySchedule = new Map<string, number[]>();
-    for (const md of allMonthlyDates) {
-      const existing = monthlyDatesBySchedule.get(md.schedule_id) || [];
-      existing.push(md.day_of_month);
-      monthlyDatesBySchedule.set(md.schedule_id, existing);
-    }
-
-    const weekDaysBySchedule = new Map<string, number[]>();
-    for (const wd of allWeekDays) {
-      const existing = weekDaysBySchedule.get(wd.schedule_id) || [];
-      existing.push(wd.day_of_week);
-      weekDaysBySchedule.set(wd.schedule_id, existing);
-    }
-
-    // Build lookup maps for schedule-level positions
-    const resolvedBySchedule = new Map<string, number[]>();
-    for (const rp of allResolvedPositions) {
-      const existing = resolvedBySchedule.get(rp.schedule_id) || [];
-      existing.push(rp.position);
-      resolvedBySchedule.set(rp.schedule_id, existing);
-    }
-
-    const deletedBySchedule = new Map<string, number[]>();
-    for (const dp of allDeletedPositions) {
-      const existing = deletedBySchedule.get(dp.schedule_id) || [];
-      existing.push(dp.position);
-      deletedBySchedule.set(dp.schedule_id, existing);
-    }
-
-    // Attach monthly_dates, week_days, and positions to schedules
-    const schedulesWithData = allSchedules.map((schedule) => ({
-      ...schedule,
-      monthly_dates: monthlyDatesBySchedule.get(schedule.id) || [],
-      week_days: weekDaysBySchedule.get(schedule.id) || [],
-      res: resolvedBySchedule.get(schedule.id) || [],
-      del: deletedBySchedule.get(schedule.id) || [],
-    }));
-
     const schedulesByItem = new Map<string, DbSchedule[]>();
     for (const schedule of schedulesWithData) {
       const itemId = schedule.item_id;
@@ -1436,7 +1354,7 @@ export class ItemRepository extends BaseRepository<Item> {
       );
     }
 
-    // Transform schedules (now includes schedule-level positions)
+    // Transform schedules (now includes schedule-level positions and starting position)
     const schedules = item.schedules.map((schedule) => ({
       id: schedule.id,
       amt: schedule.amount,
@@ -1458,6 +1376,8 @@ export class ItemRepository extends BaseRepository<Item> {
       // Schedule-level positions (from schedule_resolved_positions and schedule_deleted_positions tables)
       res: schedule.res || [],
       del: schedule.del || [],
+      // Starting position for display offset (default 1 if not set)
+      startPos: schedule.starting_position || 1,
     }));
 
     // Transform transaction hashes to frontend format

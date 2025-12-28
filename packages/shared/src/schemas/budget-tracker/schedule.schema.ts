@@ -65,6 +65,12 @@ export const ScheduleBaseSchema = z.object({
   onDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
   begDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
   endDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  /** Starting position for display - events show as startPos + calculated_position - 1 */
+  startPos: z
+    .number()
+    .int('Starting position must be an integer')
+    .min(1, 'Starting position must be at least 1')
+    .optional(),
 });
 
 // Runtime schedule schema (includes ID and position arrays)

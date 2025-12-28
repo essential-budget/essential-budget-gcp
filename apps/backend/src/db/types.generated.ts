@@ -8821,6 +8821,8 @@ export interface Schedules {
   end_date: Date | null;
   created_at: Date;
   updated_at: Date;
+  /** The display number for the first event. Events display as starting_position + calculated_position - 1 */
+  starting_position: number;
 }
 export interface SchedulesInput {
   id?: string;
@@ -8835,10 +8837,12 @@ export interface SchedulesInput {
   end_date?: Date | null;
   created_at?: Date;
   updated_at?: Date;
+  /** The display number for the first event. Events display as starting_position + calculated_position - 1 */
+  starting_position?: number;
 }
 const schedules = {
   tableName: 'schedules',
-  columns: ['id', 'item_id', 'amount', 'is_repeating', 'is_weekly', 'interval_every', 'one_time_date', 'start_date', 'has_end', 'end_date', 'created_at', 'updated_at'],
+  columns: ['id', 'item_id', 'amount', 'is_repeating', 'is_weekly', 'interval_every', 'one_time_date', 'start_date', 'has_end', 'end_date', 'created_at', 'updated_at', 'starting_position'],
   requiredForInsert: ['item_id', 'amount'],
   primaryKey: 'id',
   foreignKeys: { item_id: { table: 'items', column: 'id', $type: null as unknown as Items }, },
