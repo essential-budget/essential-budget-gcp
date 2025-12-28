@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
-import type { ScheduleBase } from '@my-eb-app/shared/schemas';
+import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
 import { hasSignificantScheduleChange } from '@my-eb-app/shared';
 import { useFormState } from '@/core/hooks/useFormState';
 
@@ -17,7 +17,7 @@ export interface ItemFormData {
   sort: number;
   bnk?: string;
   trk?: boolean;
-  sch: ScheduleBase[];
+  sch: ScheduleForItemUpdate[];
   needsClearChanges?: boolean;
   hasSignificantScheduleChange?: boolean;
 }
@@ -93,7 +93,7 @@ interface UseItemFormResult {
   setHasAttemptedSave: (value: boolean) => void;
   markAsClosing: () => void;
   resetTouched: () => void;
-  handleScheduleChange: (index: number, schedule: ScheduleBase) => void;
+  handleScheduleChange: (index: number, schedule: ScheduleForItemUpdate) => void;
   handleScheduleValidationChange: (index: number, errors: ScheduleValidationErrors) => void;
   handleAddSchedule: () => string;
   handleDeleteSchedule: (index: number) => void;
@@ -226,7 +226,7 @@ export function useItemForm({
     const bankNameChanged =
       normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
 
-    const serializeSchedule = (sch: ScheduleBase[]) => {
+    const serializeSchedule = (sch: ScheduleForItemUpdate[]) => {
       if (!sch || !Array.isArray(sch)) return '[]';
       return JSON.stringify(
         // Use 'any' to handle Firestore Timestamp objects that may have toMillis()
@@ -291,7 +291,7 @@ export function useItemForm({
   ]);
 
   const handleScheduleChange = useCallback(
-    (index: number, schedule: ScheduleBase) => {
+    (index: number, schedule: ScheduleForItemUpdate) => {
       const oldSchedule = formData.sch[index];
 
       setFormData((prev) => {
@@ -321,7 +321,7 @@ export function useItemForm({
   );
 
   const handleAddSchedule = useCallback((): string => {
-    const newSchedule: ScheduleBase = {
+    const newSchedule: ScheduleForItemUpdate = {
       amt: 0,
       rep: true,
       weekly: false,

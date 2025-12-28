@@ -7,6 +7,28 @@
   --padding: 16px;
   --max-width: 600px;
 
+  // Fix text wrapping at large accessibility font sizes
+  .toast-wrapper {
+    flex-wrap: wrap;
+  }
+
+  .toast-message {
+    white-space: pre-line;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    min-width: 150px;
+    flex: 1 1 100%;
+  }
+
+  .toast-button-group {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .toast-button {
+    white-space: nowrap;
+  }
+
   .connection-toast-content {
     display: flex;
     flex-direction: column;

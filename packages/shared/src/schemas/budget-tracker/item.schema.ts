@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ScheduleBaseSchema, ScheduleSchema } from './schedule.schema';
+import { ScheduleBaseSchema, ScheduleSchema, ScheduleForItemUpdateSchema } from './schedule.schema';
 import { nameSchema, descriptionSchema, sortOrderSchema } from '../validation-helpers';
 
 /**
@@ -63,8 +63,9 @@ export const CreateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true, de
 
 // Item update schema (for API)
 // Include sch field to allow schedule updates (positions are now managed at schedule level)
+// Uses ScheduleForItemUpdateSchema which has optional id - existing schedules have id, new ones don't
 export const UpdateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true }).partial().extend({
-  sch: z.array(ScheduleSchema).optional(), // Schedule updates include res/del position arrays
+  sch: z.array(ScheduleForItemUpdateSchema).optional(),
 });
 
 // Position update schemas

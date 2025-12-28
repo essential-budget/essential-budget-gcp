@@ -82,8 +82,17 @@ export const CreateScheduleSchema = ScheduleBaseSchema;
 // Schedule update schema (for API)
 export const UpdateScheduleSchema = ScheduleBaseSchema.partial();
 
+// Schedule schema for item updates - includes optional id, res, del
+// Used when updating items with schedules that may be existing (have id) or new (no id)
+export const ScheduleForItemUpdateSchema = ScheduleBaseSchema.extend({
+  id: z.string().optional(),
+  res: z.array(z.number()).optional(),
+  del: z.array(z.number()).optional(),
+});
+
 // Type exports
 export type ScheduleBase = z.infer<typeof ScheduleBaseSchema>;
 export type Schedule = z.infer<typeof ScheduleSchema>;
 export type CreateSchedule = z.infer<typeof CreateScheduleSchema>;
 export type UpdateSchedule = z.infer<typeof UpdateScheduleSchema>;
+export type ScheduleForItemUpdate = z.infer<typeof ScheduleForItemUpdateSchema>;

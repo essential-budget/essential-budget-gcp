@@ -12,7 +12,7 @@ import {
   IonText,
   IonNote,
 } from '@ionic/react';
-import type { ScheduleBase } from '@my-eb-app/shared/schemas';
+import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@my-eb-app/shared';
 import CurrencyInput from '@/core/components/CurrencyInput';
@@ -23,8 +23,8 @@ import DatePicker from '@/core/components/DatePicker';
 import './ScheduleForm.scss';
 
 interface ScheduleFormProps {
-  schedule?: ScheduleBase;
-  onChange: (schedule: ScheduleBase) => void;
+  schedule?: ScheduleForItemUpdate;
+  onChange: (schedule: ScheduleForItemUpdate) => void;
   onValidationChange: (errors: ValidationErrors) => void;
   validateOnMount?: boolean;
   disabled?: boolean;
@@ -516,7 +516,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       amt = 0;
     }
 
-    const newSchedule: ScheduleBase = {
+    // Build schedule with form-managed fields + preserved runtime fields (id, res, del)
+    const newSchedule: ScheduleForItemUpdate = {
+      // Preserve id, res, del from existing schedule (undefined for new schedules)
+      id: schedule?.id,
+      res: schedule?.res,
+      del: schedule?.del,
+      // Form-managed fields
       amt,
       rep: formState.frequencyType === 'every',
     };
