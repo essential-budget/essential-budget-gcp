@@ -338,16 +338,15 @@ export async function clickSaveAndWaitForResponse(
   // Brief stabilization - Ionic modals need time after form changes
   await page.waitForTimeout(300);
 
-  // Listen for POST or PUT/PATCH response
+  // Listen for any POST/PUT/PATCH response to the entity endpoint (success or error)
+  // This helps diagnose issues where the API returns an error status
   const savePromise = page.waitForResponse(
     (response) =>
       response.url().includes('/api/') &&
       response.url().includes(entityType) &&
       (response.request().method() === 'POST' ||
         response.request().method() === 'PUT' ||
-        response.request().method() === 'PATCH') &&
-      response.status() >= 200 &&
-      response.status() < 300,
+        response.request().method() === 'PATCH'),
     { timeout }
   );
 
@@ -360,5 +359,15 @@ export async function clickSaveAndWaitForResponse(
     // Fallback to Playwright click with force
     await saveButton.click({ force: true });
   }
-  await savePromise;
+
+  const response = await savePromise;
+
+  // If response is an error, throw with details for debugging
+  if (response.status() >= 400) {
+    const body = await response.text().catch(() => 'Unable to read response body');
+    throw new Error(
+      `API request failed with status ${response.status()}: ${response.url()}\n` +
+        `Response: ${body.substring(0, 500)}`
+    );
+  }
 }
