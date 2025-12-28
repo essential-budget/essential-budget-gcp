@@ -212,7 +212,7 @@ export class ColumnStateService {
       const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
 
       const stateToApply = columns.map((col: ColumnState) => {
-        const { hide: _hide, flex: _flex, ...restOfCol } = col;
+        const { flex: _flex, ...restOfCol } = col;
         const isPinned = col.pinned === 'left' || col.pinned === 'right';
 
         if (isPinned) {

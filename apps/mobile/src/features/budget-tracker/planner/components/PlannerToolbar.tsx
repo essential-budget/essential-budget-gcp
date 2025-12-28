@@ -24,7 +24,6 @@ import {
   calendarOutline,
   chevronBack,
   chevronForward,
-  ellipsisVertical,
   eyeOutline,
 } from 'ionicons/icons';
 import { FORECAST_OPTIONS } from '@/features/budget-tracker/services/state';
@@ -102,7 +101,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
     const { present } = useAppToast();
-    const [showActionsMenu, setShowActionsMenu] = useState<any>(null);
 
     // Set up toast handler
     useEffect(() => {
@@ -198,324 +196,338 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [isMobile, setIsMobile] = useState(
       typeof window !== 'undefined' && window.innerWidth < 768,
     );
+    const [isSmallPhone, setIsSmallPhone] = useState(
+      typeof window !== 'undefined' && window.innerWidth < 480,
+    );
 
     useEffect(() => {
       const handleResize = () => {
         setIsMobile(window.innerWidth < 768);
+        setIsSmallPhone(window.innerWidth < 480);
       };
       window.addEventListener('resize', handleResize);
       return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    return (
+    // Shared button components to avoid duplication
+    const startButtons = (
       <>
-        <IonToolbar>
-          <IonButtons slot="start">
-            {/* View Mode Toggle - Single icon that switches between grid and calendar */}
-            <IonButton
-              onClick={() =>
-                onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
-              }
-              shape="round"
-              title={
-                viewMode === 'grid'
-                  ? 'Switch to Calendar View'
-                  : 'Switch to Grid View'
-              }
-              aria-label={
-                viewMode === 'grid'
-                  ? 'Switch to Calendar View'
-                  : 'Switch to Grid View'
-              }
-            >
-              {viewMode === 'grid' ? (
-                <IonIcon slot="icon-only" icon={calendarOutline} />
-              ) : (
-                <IonIcon
-                  className="lucide-icon"
-                  slot="icon-only"
-                  src="/assets/icons/grid-2x2.svg"
-                />
-              )}
-            </IonButton>
-
-            {/* Select Forecast Period */}
-            <IonButton
-              id="forecast-period-btn"
-              fill="clear"
-              size="small"
-              style={{ textTransform: 'none', minWidth: 'calc(55px * var(--user-font-scale-factor, 1))' }}
-            >
-              <span
-                style={{
-                  fontSize: isMobile ? '0.75rem' : '0.875rem',
-                  color: 'var(--ion-color-primary)',
-                }}
-              >
-                {FORECAST_OPTIONS.find((o) => o.months === forecastMonths)
-                  ?.label || '6 Months'}
-              </span>
-            </IonButton>
-            <IonPopover
-              trigger="forecast-period-btn"
-              dismissOnSelect={true}
-              side="bottom"
-              alignment="start"
-            >
-              <IonList>
-                {FORECAST_OPTIONS.map((option) => (
-                  <IonItem
-                    key={option.months}
-                    button
-                    onClick={() => onForecastMonthsChange?.(option.months)}
-                    detail={false}
-                  >
-                    <IonLabel>{option.label}</IonLabel>
-                    {forecastMonths === option.months && (
-                      <IonIcon slot="end" icon={checkmark} color="primary" />
-                    )}
-                  </IonItem>
-                ))}
-              </IonList>
-            </IonPopover>
-
-            {/* Calendar View Selection - Only visible in calendar view */}
-            {viewMode === 'calendar' && (
-              <>
-                {/* Calendar View Dropdown - Similar to PeriodSelector */}
-                <IonSelect
-                  value={currentCalendarView}
-                  onIonChange={(e) => onCalendarViewChange?.(e.detail.value)}
-                  interface="alert"
-                  interfaceOptions={{
-                    header: 'Calendar View',
-                  }}
-                  style={{
-                    '--padding-start': '12px',
-                    '--padding-end': '12px',
-                    fontSize: isMobile ? '0.75rem' : '0.875rem',
-                    '--border-style': 'none',
-                    '--highlight-height': '0px',
-                    '--ripple-color': 'transparent',
-                    '--padding-top': '4px',
-                    '--padding-bottom': '4px',
-                    marginLeft: '0',
-                    marginRight: '0',
-                  }}
-                >
-                  <IonSelectOption value="dayGridMonth">Month</IonSelectOption>
-                  <IonSelectOption value="dayGridWeek">Week</IonSelectOption>
-                  <IonSelectOption value="dayGridDay">Day</IonSelectOption>
-                </IonSelect>
-
-                {/* Max Events Per Day Button - Only visible in month view */}
-                {currentCalendarView === 'dayGridMonth' && (
-                  <IonButton
-                    id="max-events-selector"
-                    title="Max Events Per Day"
-                    aria-label="Max Events Per Day"
-                  >
-                    <IonIcon slot="icon-only" icon={eyeOutline} />
-                  </IonButton>
-                )}
-
-                {/* Calendar1 button (today button) */}
-                <IonButton
-                  onClick={onCalendarToday}
-                  shape="round"
-                  title="Go to Today"
-                  aria-label="Go to Today"
-                >
-                  <IonIcon
-                    className="lucide-icon"
-                    slot="icon-only"
-                    src="/assets/icons/calendar-1.svg"
-                  />
-                </IonButton>
-              </>
-            )}
-
-            {/* Grid View Controls - Only visible in grid view */}
-            {viewMode === 'grid' && (
-              <>
-                {/* Grid Settings */}
-                <IonButton
-                  onClick={onOpenGridSettings}
-                  title="Grid Settings"
-                  aria-label="Grid Settings"
-                >
-                  <IonIcon
-                    slot="icon-only"
-                    icon={reorderFourSharp}
-                    style={{ transform: 'rotate(90deg)' }}
-                  />
-                </IonButton>
-
-                {/* Select Header Type */}
-                <IonButton
-                  id="header-select"
-                  title="Select Header Type"
-                  aria-label="Select Header Type"
-                >
-                  <IonIcon slot="icon-only" icon={reorderFourSharp} />
-                </IonButton>
-
-                {/* Download */}
-                <IonButton
-                  id="download-select"
-                  shape="round"
-                  title="Export to Excel or CSV"
-                  aria-label="Export to Excel or CSV"
-                >
-                  <IonIcon
-                    className="lucide-icon"
-                    slot="icon-only"
-                    src="/assets/icons/file-down.svg"
-                  />
-                </IonButton>
-              </>
-            )}
-          </IonButtons>
-
-          {/* Calendar Navigation - Desktop (in toolbar on large screens) */}
-          {viewMode === 'calendar' && calendarTitle && (
-            <div className="calendar-navigation calendar-navigation-desktop">
-              <IonButtons>
-                <IonButton
-                  onClick={onCalendarPrev}
-                  title="Previous Period"
-                  aria-label="Previous Period"
-                >
-                  <IonIcon slot="icon-only" icon={chevronBack} />
-                </IonButton>
-              </IonButtons>
-              <div className="calendar-title">{calendarTitle}</div>
-              <IonButtons>
-                <IonButton
-                  onClick={onCalendarNext}
-                  title="Next Period"
-                  aria-label="Next Period"
-                >
-                  <IonIcon slot="icon-only" icon={chevronForward} />
-                </IonButton>
-              </IonButtons>
-            </div>
+        {/* View Mode Toggle - Single icon that switches between grid and calendar */}
+        <IonButton
+          onClick={() =>
+            onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
+          }
+          shape="round"
+          title={
+            viewMode === 'grid'
+              ? 'Switch to Calendar View'
+              : 'Switch to Grid View'
+          }
+          aria-label={
+            viewMode === 'grid'
+              ? 'Switch to Calendar View'
+              : 'Switch to Grid View'
+          }
+        >
+          {viewMode === 'grid' ? (
+            <IonIcon slot="icon-only" icon={calendarOutline} />
+          ) : (
+            <IonIcon
+              className="lucide-icon"
+              slot="icon-only"
+              src="/assets/icons/grid-2x2.svg"
+            />
           )}
+        </IonButton>
 
-          <IonButtons slot="end">
-            {/* Import Transactions with AI (Premium feature) */}
-            {onImportTransactions && (
+        {/* Select Forecast Period */}
+        <IonButton
+          id="forecast-period-btn"
+          fill="clear"
+          size="small"
+          style={{ textTransform: 'none', minWidth: 'calc(55px * var(--user-font-scale-factor, 1))' }}
+        >
+          <span
+            style={{
+              fontSize: isMobile ? '0.75rem' : '0.875rem',
+              color: 'var(--ion-color-primary)',
+            }}
+          >
+            {FORECAST_OPTIONS.find((o) => o.months === forecastMonths)
+              ?.label || '6 Months'}
+          </span>
+        </IonButton>
+
+        {/* Calendar View Selection - Only visible in calendar view */}
+        {viewMode === 'calendar' && (
+          <>
+            {/* Calendar View Dropdown - Similar to PeriodSelector */}
+            <IonSelect
+              value={currentCalendarView}
+              onIonChange={(e) => onCalendarViewChange?.(e.detail.value)}
+              interface="alert"
+              interfaceOptions={{
+                header: 'Calendar View',
+              }}
+              style={{
+                '--padding-start': '12px',
+                '--padding-end': '12px',
+                fontSize: isMobile ? '0.75rem' : '0.875rem',
+                '--border-style': 'none',
+                '--highlight-height': '0px',
+                '--ripple-color': 'transparent',
+                '--padding-top': '4px',
+                '--padding-bottom': '4px',
+                marginLeft: '0',
+                marginRight: '0',
+              }}
+            >
+              <IonSelectOption value="dayGridMonth">Month</IonSelectOption>
+              <IonSelectOption value="dayGridWeek">Week</IonSelectOption>
+              <IonSelectOption value="dayGridDay">Day</IonSelectOption>
+            </IonSelect>
+
+            {/* Max Events Per Day Button - Only visible in month view */}
+            {currentCalendarView === 'dayGridMonth' && (
               <IonButton
-                onClick={() => onImportTransactions('easiest')}
-                disabled={!canEdit}
-                title="Reconcile Transactions and Events with AI"
-                aria-label="Reconcile Transactions and Events with AI"
+                id="max-events-selector"
+                title="Max Events Per Day"
+                aria-label="Max Events Per Day"
               >
-                <IonIcon slot="icon-only" icon={shuffleOutline} />
+                <IonIcon slot="icon-only" icon={eyeOutline} />
               </IonButton>
             )}
 
-            {/* Pay Item - Always visible as primary action */}
+            {/* Calendar1 button (today button) */}
             <IonButton
-              disabled={!selectedItemEvent || !canEdit}
-              onClick={() => {
-                // Ensure the service knows about the current selection before paying
-                if (selectedItemEvent) {
-                  budgetTrackerService.selectItemEvent(selectedItemEvent);
-                  budgetTrackerService.payItemEvent();
-                }
-              }}
-              title="Mark Event as Paid"
-              aria-label="Mark Event as Paid"
-            >
-              <IonIcon slot="icon-only" icon={checkmark} />
-            </IonButton>
-
-            {/* Resolve Item - Disabled for tracked items with insufficient transactions */}
-            <IonButton
-              disabled={
-                !canEdit ||
-                !selectedItemEvent ||
-                (selectedItemEvent &&
-                  budgetTrackerService.needsBalanceConfirmation(
-                    selectedItemEvent,
-                  ))
-              }
-              onClick={async () => {
-                // Ensure the service knows about the current selection before resolving
-                if (selectedItemEvent) {
-                  budgetTrackerService.selectItemEvent(selectedItemEvent);
-                  // Add a small delay to ensure the selection is set
-                  await new Promise((resolve) => setTimeout(resolve, 50));
-                  await budgetTrackerService.resolveItemEvent();
-                }
-              }}
-              title={
-                !canEdit
-                  ? 'Read-only access - cannot modify'
-                  : selectedItemEvent &&
-                      budgetTrackerService.needsBalanceConfirmation(
-                        selectedItemEvent,
-                      )
-                    ? 'Cannot resolve - no transactions recorded for tracked item'
-                    : 'Resolve item'
-              }
+              onClick={onCalendarToday}
               shape="round"
+              title="Go to Today"
+              aria-label="Go to Today"
             >
               <IonIcon
                 className="lucide-icon"
                 slot="icon-only"
-                src="/assets/icons/circle-check-big.svg"
+                src="/assets/icons/calendar-1.svg"
+              />
+            </IonButton>
+          </>
+        )}
+
+        {/* Grid View Controls - Only visible in grid view */}
+        {viewMode === 'grid' && (
+          <>
+            {/* Grid Settings */}
+            <IonButton
+              onClick={onOpenGridSettings}
+              title="Grid Settings"
+              aria-label="Grid Settings"
+            >
+              <IonIcon
+                slot="icon-only"
+                icon={reorderFourSharp}
+                style={{ transform: 'rotate(90deg)' }}
               />
             </IonButton>
 
-            {/* On Desktop: Show Edit and Delete buttons */}
-            {!isMobile && (
-              <>
-                <IonButton
-                  disabled={!selectedItemEvent || !canEdit}
-                  onClick={handleEdit}
-                  shape="round"
-                  title="Edit Event"
-                  aria-label="Edit Event"
-                >
-                  <IonIcon
-                    className="lucide-icon"
-                    slot="icon-only"
-                    src="/assets/icons/pencil.svg"
-                  />
-                </IonButton>
-                <IonButton
-                  disabled={!selectedItemEvent || !canEdit}
-                  onClick={() =>
-                    budgetTrackerService.deleteItemEvent(selectedItemEvent!)
-                  }
-                  shape="round"
-                  title="Delete Event"
-                  aria-label="Delete Event"
-                >
-                  <IonIcon
-                    className="lucide-icon"
-                    slot="icon-only"
-                    src="/assets/icons/trash.svg"
-                  />
-                </IonButton>
-              </>
+            {/* Select Header Type */}
+            <IonButton
+              id="header-select"
+              title="Select Header Type"
+              aria-label="Select Header Type"
+            >
+              <IonIcon slot="icon-only" icon={reorderFourSharp} />
+            </IonButton>
+
+            {/* Download */}
+            <IonButton
+              id="download-select"
+              shape="round"
+              title="Export to Excel or CSV"
+              aria-label="Export to Excel or CSV"
+            >
+              <IonIcon
+                className="lucide-icon"
+                slot="icon-only"
+                src="/assets/icons/file-down.svg"
+              />
+            </IonButton>
+          </>
+        )}
+      </>
+    );
+
+    const endButtons = (
+      <>
+        {/* Import Transactions with AI (Premium feature) */}
+        {onImportTransactions && (
+          <IonButton
+            onClick={() => onImportTransactions('easiest')}
+            disabled={!canEdit}
+            title="Reconcile Transactions and Events with AI"
+            aria-label="Reconcile Transactions and Events with AI"
+          >
+            <IonIcon slot="icon-only" icon={shuffleOutline} />
+          </IonButton>
+        )}
+
+        {/* Pay Item - Always visible as primary action */}
+        <IonButton
+          disabled={!selectedItemEvent || !canEdit}
+          onClick={() => {
+            // Ensure the service knows about the current selection before paying
+            if (selectedItemEvent) {
+              budgetTrackerService.selectItemEvent(selectedItemEvent);
+              budgetTrackerService.payItemEvent();
+            }
+          }}
+          title="Mark Event as Paid"
+          aria-label="Mark Event as Paid"
+        >
+          <IonIcon slot="icon-only" icon={checkmark} />
+        </IonButton>
+
+        {/* Resolve Item - Disabled for tracked items with insufficient transactions */}
+        <IonButton
+          disabled={
+            !canEdit ||
+            !selectedItemEvent ||
+            (selectedItemEvent &&
+              budgetTrackerService.needsBalanceConfirmation(
+                selectedItemEvent,
+              ))
+          }
+          onClick={async () => {
+            // Ensure the service knows about the current selection before resolving
+            if (selectedItemEvent) {
+              budgetTrackerService.selectItemEvent(selectedItemEvent);
+              // Add a small delay to ensure the selection is set
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              await budgetTrackerService.resolveItemEvent();
+            }
+          }}
+          title={
+            !canEdit
+              ? 'Read-only access - cannot modify'
+              : selectedItemEvent &&
+                  budgetTrackerService.needsBalanceConfirmation(
+                    selectedItemEvent,
+                  )
+                ? 'Cannot resolve - no transactions recorded for tracked item'
+                : 'Resolve item'
+          }
+          shape="round"
+        >
+          <IonIcon
+            className="lucide-icon"
+            slot="icon-only"
+            src="/assets/icons/circle-check-big.svg"
+          />
+        </IonButton>
+
+        {/* Edit and Delete buttons - always visible with two-row layout on small phones */}
+        <IonButton
+          disabled={!selectedItemEvent || !canEdit}
+          onClick={handleEdit}
+          shape="round"
+          title="Edit Event"
+          aria-label="Edit Event"
+        >
+          <IonIcon
+            className="lucide-icon"
+            slot="icon-only"
+            src="/assets/icons/pencil.svg"
+          />
+        </IonButton>
+        <IonButton
+          disabled={!selectedItemEvent || !canEdit}
+          onClick={() =>
+            budgetTrackerService.deleteItemEvent(selectedItemEvent!)
+          }
+          shape="round"
+          title="Delete Event"
+          aria-label="Delete Event"
+        >
+          <IonIcon
+            className="lucide-icon"
+            slot="icon-only"
+            src="/assets/icons/trash.svg"
+          />
+        </IonButton>
+      </>
+    );
+
+    return (
+      <>
+        {/* Small phone: Two compact toolbar rows with centered icons */}
+        {isSmallPhone ? (
+          <>
+            <IonToolbar className="compact-toolbar-row">
+              <IonButtons>{startButtons}</IonButtons>
+            </IonToolbar>
+            <IonToolbar className="compact-toolbar-row">
+              <IonButtons>{endButtons}</IonButtons>
+            </IonToolbar>
+          </>
+        ) : (
+          /* Larger screens: Single toolbar */
+          <IonToolbar>
+            <IonButtons slot="start">{startButtons}</IonButtons>
+
+            {/* Calendar Navigation - Desktop (in toolbar on large screens) */}
+            {viewMode === 'calendar' && calendarTitle && (
+              <div className="calendar-navigation calendar-navigation-desktop">
+                <IonButtons>
+                  <IonButton
+                    onClick={onCalendarPrev}
+                    title="Previous Period"
+                    aria-label="Previous Period"
+                  >
+                    <IonIcon slot="icon-only" icon={chevronBack} />
+                  </IonButton>
+                </IonButtons>
+                <div className="calendar-title">{calendarTitle}</div>
+                <IonButtons>
+                  <IonButton
+                    onClick={onCalendarNext}
+                    title="Next Period"
+                    aria-label="Next Period"
+                  >
+                    <IonIcon slot="icon-only" icon={chevronForward} />
+                  </IonButton>
+                </IonButtons>
+              </div>
             )}
 
-            {/* On Mobile: Show Actions Menu - Always visible */}
-            {isMobile && (
-              <IonButton
-                onClick={(e) => setShowActionsMenu(e.nativeEvent)}
-                title="More Actions"
-                aria-label="More Actions"
+            <IonButtons slot="end">{endButtons}</IonButtons>
+          </IonToolbar>
+        )}
+
+        {/* Forecast Period Popover */}
+        <IonPopover
+          trigger="forecast-period-btn"
+          dismissOnSelect={true}
+          side="bottom"
+          alignment="start"
+        >
+          <IonList>
+            {FORECAST_OPTIONS.map((option) => (
+              <IonItem
+                key={option.months}
+                button
+                onClick={() => onForecastMonthsChange?.(option.months)}
+                detail={false}
               >
-                <IonIcon slot="icon-only" icon={ellipsisVertical} />
-              </IonButton>
-            )}
-          </IonButtons>
+                <IonLabel>{option.label}</IonLabel>
+                {forecastMonths === option.months && (
+                  <IonIcon slot="end" icon={checkmark} color="primary" />
+                )}
+              </IonItem>
+            ))}
+          </IonList>
+        </IonPopover>
 
-          <ItemEventEditModal
+        <ItemEventEditModal
             isOpen={isModalOpen}
             onClose={() => setIsModalOpen(false)}
             itemEvent={selectedItemEvent}
@@ -623,81 +635,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 </div>
               </IonPopover>
             )}
-
-          {/* Actions Menu Popover for Mobile */}
-          {isMobile && (
-            <IonPopover
-              isOpen={!!showActionsMenu}
-              event={showActionsMenu}
-              onDidDismiss={() => setShowActionsMenu(null)}
-              showBackdrop={true}
-              dismissOnSelect={true}
-              keepContentsMounted={true}
-              side="bottom"
-              alignment="end"
-            >
-              <IonList>
-                <IonItem
-                  button={!!selectedItemEvent && canEdit}
-                  disabled={!selectedItemEvent || !canEdit}
-                  onClick={() => {
-                    if (selectedItemEvent && canEdit) {
-                      setShowActionsMenu(null);
-                      handleEdit();
-                    }
-                  }}
-                  lines="none"
-                >
-                  <IonIcon
-                    className="lucide-icon"
-                    src="/assets/icons/pencil.svg"
-                    style={{
-                      marginRight: '12px',
-                      fontSize: '24px',
-                      opacity: selectedItemEvent && canEdit ? 1 : 0.3,
-                    }}
-                  />
-                  <IonLabel
-                    style={{ opacity: selectedItemEvent && canEdit ? 1 : 0.5 }}
-                  >
-                    Edit
-                  </IonLabel>
-                </IonItem>
-                <IonItem
-                  button={!!selectedItemEvent && canEdit}
-                  disabled={!selectedItemEvent || !canEdit}
-                  onClick={() => {
-                    if (selectedItemEvent && canEdit) {
-                      setShowActionsMenu(null);
-                      budgetTrackerService.deleteItemEvent(selectedItemEvent);
-                    }
-                  }}
-                  lines="none"
-                >
-                  <IonIcon
-                    className="lucide-icon"
-                    src="/assets/icons/trash.svg"
-                    style={{
-                      marginRight: '12px',
-                      fontSize: '24px',
-                      color:
-                        selectedItemEvent && canEdit
-                          ? 'var(--ion-color-danger)'
-                          : 'var(--ion-color-medium)',
-                      opacity: selectedItemEvent && canEdit ? 1 : 0.3,
-                    }}
-                  />
-                  <IonLabel
-                    color={selectedItemEvent && canEdit ? 'danger' : undefined}
-                    style={{ opacity: selectedItemEvent && canEdit ? 1 : 0.5 }}
-                  >
-                    Delete
-                  </IonLabel>
-                </IonItem>
-              </IonList>
-            </IonPopover>
-          )}
-        </IonToolbar>
 
         {/* Calendar Navigation - Mobile (below toolbar on small screens) */}
         {viewMode === 'calendar' && calendarTitle && (

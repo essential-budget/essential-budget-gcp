@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -14,9 +14,14 @@ const ItemsPage: React.FC = () => {
   const { navigate } = useNavigation();
   const { budgetId } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
-  const [handleSearch, setHandleSearch] = useState<((query: string) => void) | undefined>();
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredCount, setFilteredCount] = useState(0);
+  const searchHandlerRef = useRef<(query: string) => void>((q) => setSearchQuery(q));
+
+  // Stable search handler that delegates to the view's handler when ready
+  const handleSearch = useCallback((query: string) => {
+    searchHandlerRef.current(query);
+  }, []);
 
   // Callback for view to communicate its search state
   const handleViewReady = useCallback(
@@ -25,7 +30,7 @@ const ItemsPage: React.FC = () => {
       viewSearchQuery: string,
       viewFilteredCount: number,
     ) => {
-      setHandleSearch(() => viewHandleSearch);
+      searchHandlerRef.current = viewHandleSearch;
       setSearchQuery(viewSearchQuery);
       setFilteredCount(viewFilteredCount);
     },
@@ -71,13 +76,6 @@ const ItemsPage: React.FC = () => {
       additionalToolbar: segmentControl,
     });
   }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig]);
-
-  // Clear config on unmount
-  useEffect(() => {
-    return () => {
-      setConfig({});
-    };
-  }, [setConfig]);
 
   return (
     <IonContent>

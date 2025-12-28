@@ -7,7 +7,12 @@ import {
   IonSpinner,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
-import { add, cloudDownloadOutline, eyeOutline, reorderFourSharp } from 'ionicons/icons';
+import {
+  add,
+  cloudDownloadOutline,
+  eyeOutline,
+  reorderFourSharp,
+} from 'ionicons/icons';
 import type { IconRowData } from '../utils/icon-row-utils';
 
 interface IconsToolbarProps {
@@ -50,7 +55,11 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     return (
       <IonToolbar>
         <IonButtons slot="start">
-          <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
+          <IonButton
+            onClick={onOpenGridSettings}
+            title="Grid Settings"
+            aria-label="Grid Settings"
+          >
             <IonIcon
               slot="icon-only"
               icon={reorderFourSharp}
@@ -78,75 +87,92 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     );
   }
 
+  const startButtons = (
+    <>
+      {totalCount > 0 && (
+        <EBCheckbox
+          checked={selectedCount === totalCount}
+          indeterminate={selectedCount > 0 && selectedCount < totalCount}
+          onIonChange={(e) => {
+            if (e.detail.checked) {
+              onSelectAll();
+            } else {
+              onDeselectAll();
+            }
+          }}
+          style={{ marginLeft: '8px', marginRight: '4px' }}
+        />
+      )}
+      {loading && <IonSpinner name="crescent" />}
+      {selectedCount > 0 && (
+        <span style={{ fontSize: '0.85rem', marginRight: '8px' }}>
+          {selectedCount}/{totalCount}
+        </span>
+      )}
+      <IonButton
+        onClick={onOpenGridSettings}
+        title="Grid Settings"
+        aria-label="Grid Settings"
+      >
+        <IonIcon
+          slot="icon-only"
+          icon={reorderFourSharp}
+          style={{ transform: 'rotate(90deg)' }}
+        />
+      </IonButton>
+    </>
+  );
+
+  const endButtons = (
+    <>
+      <IonButton onClick={onAdd} title="Add Icon">
+        <IonIcon slot="icon-only" icon={add} />
+      </IonButton>
+      <IonButton onClick={onEdit} disabled={!selectedIcon} title="Edit Icon">
+        <IonIcon
+          className="lucide-icon"
+          slot="icon-only"
+          src="/assets/icons/pencil.svg"
+        />
+      </IonButton>
+      <IonButton
+        onClick={onDelete}
+        disabled={!selectedIcon}
+        title="Delete Icon"
+      >
+        <IonIcon
+          className="lucide-icon"
+          slot="icon-only"
+          src="/assets/icons/trash.svg"
+        />
+      </IonButton>
+      <IonButton
+        onClick={onGenerateSelected}
+        disabled={selectedCount === 0 || generatingBatch}
+        title={
+          selectedCount === 1
+            ? 'Generate icon'
+            : `Generate ${selectedCount} icons`
+        }
+      >
+        {generatingBatch ? (
+          <IonSpinner name="crescent" />
+        ) : (
+          <IonIcon
+            className="lucide-icon"
+            slot="icon-only"
+            src="/ai-wand.svg"
+          />
+        )}
+      </IonButton>
+    </>
+  );
+
+  // Single toolbar for all screen sizes
   return (
     <IonToolbar>
-      <IonButtons slot="start">
-        {totalCount > 0 && (
-          <EBCheckbox
-            checked={selectedCount === totalCount}
-            indeterminate={selectedCount > 0 && selectedCount < totalCount}
-            onIonChange={(e) => {
-              if (e.detail.checked) {
-                onSelectAll();
-              } else {
-                onDeselectAll();
-              }
-            }}
-            style={{ marginLeft: '8px', marginRight: '4px' }}
-          />
-        )}
-        <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
-          <IonIcon
-            slot="icon-only"
-            icon={reorderFourSharp}
-            style={{ transform: 'rotate(90deg)' }}
-          />
-        </IonButton>
-        {loading && <IonSpinner name="crescent" />}
-        {selectedCount > 0 && (
-          <span style={{ fontSize: '0.85rem', marginRight: '8px' }}>
-            {selectedCount}/{totalCount}
-          </span>
-        )}
-      </IonButtons>
-      <IonButtons slot="end">
-        <IonButton onClick={onAdd} title="Add Icon">
-          <IonIcon slot="icon-only" icon={add} />
-        </IonButton>
-        <IonButton
-          onClick={onEdit}
-          disabled={!selectedIcon}
-          title="Edit Icon"
-        >
-          <IonIcon
-            className="lucide-icon"
-            slot="icon-only"
-            src="/assets/icons/pencil.svg"
-          />
-        </IonButton>
-        <IonButton
-          onClick={onDelete}
-          disabled={!selectedIcon}
-          title="Delete Icon"
-        >
-          <IonIcon
-            className="lucide-icon"
-            slot="icon-only"
-            src="/assets/icons/trash.svg"
-          />
-        </IonButton>
-        <IonButton
-          onClick={onGenerateSelected}
-          disabled={selectedCount === 0 || generatingBatch}
-          title={selectedCount === 1 ? 'Generate icon' : `Generate ${selectedCount} icons`}
-        >
-          {generatingBatch ? (
-            <IonSpinner name="crescent" />
-          ) : (
-            <IonIcon className="lucide-icon" slot="icon-only" src="/ai-wand.svg" />
-          )}
-        </IonButton>
-      </IonButtons>
+      <IonButtons slot="start">{startButtons}</IonButtons>
+      <IonButtons slot="end">{endButtons}</IonButtons>
     </IonToolbar>
   );
 };

@@ -335,8 +335,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const updateColumnVisibilityState = useCallback((api: GridApi) => {
     const colState = api.getColumnState();
     if (!colState) return; // Grid not ready yet
-    // Filter out icon/drag columns - these should always be visible and first
-    const hiddenColIds = ['icon', 'icn', 'drag-handle'];
+    // Filter out icon/drag/checkbox columns - these should always be visible and not configurable
+    const hiddenColIds = ['icon', 'icn', 'drag-handle', 'checkbox'];
     const visibility: ColumnVisibility[] = colState
       .filter(col => !hiddenColIds.includes(col.colId ?? ''))
       .map(col => {

@@ -3,12 +3,11 @@
  *
  * Shows:
  * - AI Generation Quality selector (Fast/Standard/High)
- * - List of selected icon names
  * - Credit cost breakdown
- * - Warning about replacing existing icons
+ * - Info about replacing existing icons
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IonList,
   IonItem,
@@ -17,9 +16,11 @@ import {
   IonSelectOption,
   IonText,
   IonNote,
+  IonIcon,
 } from '@ionic/react';
+import { informationCircleOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { useAIQuota, type AIQuota } from '@/core/hooks/useAIQuota';
+import { useAIQuota } from '@/core/hooks/useAIQuota';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { IconRowData } from '../utils/icon-row-utils';
 
@@ -78,11 +79,6 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
     onConfirm(quality);
   };
 
-  // Sort icons alphabetically for display
-  const sortedIcons = useMemo(() => {
-    return [...selectedIcons].sort((a, b) => a.nm.localeCompare(b.nm));
-  }, [selectedIcons]);
-
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -92,10 +88,27 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
       saveDisabled={!hasEnoughCredits || selectedIcons.length === 0}
     >
       <IonList>
+        {/* Info about batch generation */}
+        <IonItem lines="none">
+          <IonIcon
+            icon={informationCircleOutline}
+            slot="start"
+            style={{ fontSize: '1.25rem', marginRight: '8px' }}
+          />
+          <IonLabel className="ion-text-wrap">
+            <p style={{ fontSize: '0.875rem', margin: '0' }}>
+              This will replace existing icons without a preview. To preview
+              generated icons before replacing, cancel and edit icons one at a
+              time.
+            </p>
+          </IonLabel>
+        </IonItem>
+
         {/* Quality Selection */}
         <IonItem>
           <IonLabel>AI Generation Quality</IonLabel>
           <IonSelect
+            slot="end"
             value={quality}
             onIonChange={(e) =>
               handleQualityChange(e.detail.value as ImagenQuality)
@@ -103,15 +116,9 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
             interface="alert"
             interfaceOptions={{ header: 'Generation Quality' }}
           >
-            <IonSelectOption value="fast">
-              Fast (5 credits/icon)
-            </IonSelectOption>
-            <IonSelectOption value="standard">
-              Standard (10 credits/icon)
-            </IonSelectOption>
-            <IonSelectOption value="high">
-              High (15 credits/icon)
-            </IonSelectOption>
+            <IonSelectOption value="fast">Fast</IonSelectOption>
+            <IonSelectOption value="standard">Standard</IonSelectOption>
+            <IonSelectOption value="high">High</IonSelectOption>
           </IonSelect>
         </IonItem>
 
@@ -130,10 +137,17 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
         </IonItem>
 
         <IonItem>
-          <IonLabel>
-            Total for Generation ({selectedIcons.length}{' '}
-            {selectedIcons.length === 1 ? 'icon' : 'icons'})
-          </IonLabel>
+          <IonLabel>Cost per Icon</IonLabel>
+          <IonNote slot="end">{creditCostPerIcon}</IonNote>
+        </IonItem>
+
+        <IonItem>
+          <IonLabel>Selected Icons</IonLabel>
+          <IonNote slot="end">{selectedIcons.length}</IonNote>
+        </IonItem>
+
+        <IonItem>
+          <IonLabel>Total for Generation</IonLabel>
           <IonNote slot="end" color={hasEnoughCredits ? undefined : 'danger'}>
             -{totalCreditsNeeded}
           </IonNote>
@@ -152,48 +166,12 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
           <IonItem lines="none">
             <IonText color="danger">
               <p style={{ fontSize: '0.875rem', margin: '8px 0' }}>
-                Not enough credits. Reduce the number of icons or use a lower
-                quality setting.
+                Not enough credits. Reduce the number of icons
+                {quality !== 'fast' && ' or use a lower quality setting'}.
               </p>
             </IonText>
           </IonItem>
         )}
-
-        {/* Warning about replacing icons */}
-        <IonItem lines="none" style={{ marginTop: '16px' }}>
-          <IonLabel className="ion-text-wrap">
-            <IonText color="warning">
-              <p style={{ fontSize: '0.875rem', margin: '0' }}>
-                <strong>Note:</strong> This will replace existing icons without
-                a preview. To preview generated icons before replacing, cancel
-                and edit icons one at a time.
-              </p>
-            </IonText>
-          </IonLabel>
-        </IonItem>
-
-        {/* Selected Icons List */}
-        <IonItem lines="none" style={{ marginTop: '16px' }}>
-          <IonLabel>
-            <h2>Selected Icons ({selectedIcons.length})</h2>
-          </IonLabel>
-        </IonItem>
-
-        <div
-          style={{
-            maxHeight: '200px',
-            overflowY: 'auto',
-            padding: '0 16px 16px',
-          }}
-        >
-          {sortedIcons.map((icon) => (
-            <IonItem key={icon.key} lines="inset">
-              <IonLabel>
-                <p>{icon.nm}</p>
-              </IonLabel>
-            </IonItem>
-          ))}
-        </div>
       </IonList>
     </StandardModalLayout>
   );

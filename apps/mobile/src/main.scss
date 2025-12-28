@@ -329,6 +329,11 @@ ion-segment {
       padding-top: 0.5rem;
       padding-bottom: 0.5rem;
     }
+
+    // Smaller font on small phones to fit all segments
+    @media (max-width: 480px) {
+      font-size: 0.75rem;
+    }
   }
 }
 

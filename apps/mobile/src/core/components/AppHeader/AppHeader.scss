@@ -128,18 +128,20 @@ ion-button {
   }
 }
 
-// Phone portrait - smaller title font
+// Phone portrait - smaller title font (always use smaller size to fit icons)
 @media (max-width: 480px) {
   .app-title {
-    font-size: 1rem;
-    &.budget-selected {
-      font-size: 0.875rem;
-    }
+    font-size: 0.875rem;
   }
 
   .budget-name .budget-chip {
     font-size: 0.8rem;
     max-width: 150px;
+  }
+
+  // Hide theme toggle on small phones - accessible via Settings menu
+  .theme-toggle-wrapper {
+    display: none;
   }
 }
 
