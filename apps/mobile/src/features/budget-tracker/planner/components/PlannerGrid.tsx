@@ -37,6 +37,7 @@ export const getColumns = (
       key: 'typ',
       field: 'item.category.typ',
       headerName: 'Type',
+      flex: 1.5,
       // maxWidth: 150,
       valueFormatter: (params: { value: string }) =>
         params.value === 'I'
@@ -49,25 +50,31 @@ export const getColumns = (
       key: 'catNm',
       field: 'item.category.nm',
       headerName: 'Category',
+      flex: 2,
     },
     {
       key: 'nm',
       field: 'displayName',
       headerName: 'Name',
       cellRenderer: 'NameWithBadgeCellRenderer',
+      flex: 3,
     },
     {
       key: 'actNm',
       field: 'item.account.nm',
       headerName: 'Account',
+      flex: 2,
     },
     {
-      key: 'sts',
-      field: 'stsFormatted',
-      headerName: 'Paid',
-      // maxWidth: 120,
-      align: 'center',
-      cellRenderer: 'StatusCellRenderer',
+      key: 'amt',
+      field: 'amt',
+      headerName: 'Amount',
+      flex: 1.5,
+      // maxWidth: 175,
+      align: 'right',
+      cellRenderer: 'AmountCellRenderer',
+      valueFormatter: (params: { value: number }) =>
+        NumberUtils.formatCurrency(params.value ?? 0, currency),
     },
     {
       key: 'due',
@@ -76,6 +83,23 @@ export const getColumns = (
       // maxWidth: 150,
       align: 'left',
       cellRenderer: 'DueDateCellRenderer',
+      flex: 2.5,
+    },
+    {
+      key: 'sts',
+      field: 'stsFormatted',
+      headerName: 'Paid',
+      align: 'center',
+      cellRenderer: 'StatusCellRenderer',
+      flex: 1,
+    },
+    {
+      key: 'auto',
+      field: 'item.auto',
+      headerName: 'Auto Pay',
+      align: 'center',
+      cellRenderer: 'PlannerAutoPayCellRenderer',
+      flex: 1,
     },
     // TODO: Remove
     // {
@@ -93,14 +117,6 @@ export const getColumns = (
     //   width: 220,
     //   align: 'right',
     // },
-    {
-      key: 'auto',
-      field: 'item.auto',
-      headerName: 'Auto Pay',
-      // maxWidth: 120,
-      align: 'center',
-      cellRenderer: 'PlannerAutoPayCellRenderer',
-    },
     // TODO: Remove
     // {
     //   field: 'payOn',
@@ -126,16 +142,6 @@ export const getColumns = (
     //   width: 120,
     //   align: 'right',
     // },
-    {
-      key: 'amt',
-      field: 'amt',
-      headerName: 'Amount',
-      // maxWidth: 175,
-      align: 'right',
-      cellRenderer: 'AmountCellRenderer',
-      valueFormatter: (params: { value: number }) =>
-        NumberUtils.formatCurrency(params.value ?? 0, currency),
-    },
   ];
 
   // Find first non-header event
@@ -165,6 +171,7 @@ export const getColumns = (
       key: `tot_${total.id}`,
       field: `totals.${index}.bal`,
       headerName: `${total.nm}\n${formattedBalance}`,
+      flex: 2,
       // maxWidth: 175,
       headerClass: 'account-balance-header',
       headerComponent: 'AccountBalanceHeader',

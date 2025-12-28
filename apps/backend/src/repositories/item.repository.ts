@@ -417,14 +417,93 @@ export class ItemRepository extends BaseRepository<Item> {
       if (schedulesChanged && data.sch) {
         console.log(`[Item Update] Updating schedules for item ${itemId}`);
 
-        // Delete existing schedules (CASCADE will delete monthly_dates and weekdays)
-        // row-security-ignore: schedules constrained by verified item_id
-        await this.sqlClient`
-          DELETE FROM schedules WHERE item_id = ${itemId}
-        `;
+        // Separate schedules into updates (have ID) and creates (no ID)
+        const schedulesToUpdate = data.sch.filter((s) => s.id);
+        const schedulesToCreate = data.sch.filter((s) => !s.id);
+        const scheduleIdsToKeep = schedulesToUpdate.map((s) => s.id as string);
 
-        // Create new schedules (same logic as create method)
-        for (const schedule of data.sch) {
+        // Only delete schedules that are explicitly removed (have ID but not in update list)
+        // Never delete all schedules just because frontend omitted IDs - that's a bug, not intent
+        if (scheduleIdsToKeep.length > 0) {
+          // row-security-ignore: schedules constrained by verified item_id
+          await this.sqlClient`
+            DELETE FROM schedules
+            WHERE item_id = ${itemId} AND id != ALL(${scheduleIdsToKeep}::uuid[])
+          `;
+        }
+        // If scheduleIdsToKeep is empty, don't delete anything - just add new schedules
+
+        // Update existing schedules in place (preserves ID, res, del)
+        for (const schedule of schedulesToUpdate) {
+          // schedule.id is guaranteed to exist (filtered above)
+          const scheduleId = schedule.id as string;
+
+          // Update the schedule - item_id check ensures schedule belongs to this item
+          // row-security-ignore: schedule ownership verified by item_id constraint
+          const [updatedSchedule] = await this.sqlClient<{ id: string }[]>`
+            UPDATE schedules SET
+              amount = ${schedule.amt},
+              is_repeating = ${schedule.rep || false},
+              is_weekly = ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)},
+              interval_every = ${schedule.evy || null},
+              one_time_date = ${schedule.on || null},
+              start_date = ${schedule.beg || null},
+              has_end = ${schedule.hasEnd || false},
+              end_date = ${schedule.end || null}
+            WHERE id = ${scheduleId} AND item_id = ${itemId}
+            RETURNING id
+          `;
+
+          // Skip child table updates if schedule doesn't belong to this item
+          if (!updatedSchedule) {
+            console.warn(
+              `[Item Update] Schedule ${scheduleId} not found for item ${itemId} - skipping`,
+            );
+            continue;
+          }
+
+          // Replace monthly_dates (delete old, insert new)
+          // row-security-ignore: schedule_id verified by UPDATE above
+          await this.sqlClient`
+            DELETE FROM schedule_monthly_dates WHERE schedule_id = ${scheduleId}
+          `;
+          const monthlyDates = schedule.dts || [];
+          if (monthlyDates.length > 0) {
+            // row-security-ignore: schedule_id verified by UPDATE above
+            await this.sqlClient`
+              INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
+              SELECT ${scheduleId}::uuid, unnest(${monthlyDates}::int[])
+            `;
+          }
+
+          // row-security-ignore: schedule_id verified by UPDATE above
+          // Replace weekdays (delete old, insert new)
+          await this.sqlClient`
+            DELETE FROM schedule_weekdays WHERE schedule_id = ${scheduleId}
+          `;
+          const weekDays = schedule.dys || [];
+          if (weekDays.length > 0) {
+            // row-security-ignore: schedule_id verified by UPDATE above
+            await this.sqlClient`
+              INSERT INTO schedule_weekdays (schedule_id, day_of_week)
+              SELECT ${scheduleId}::uuid, unnest(${weekDays}::int[])
+            `;
+          }
+
+          // Sync positions if provided (res/del arrays)
+          const hasResolvedUpdate = schedule.res !== undefined;
+          const hasDeletedUpdate = schedule.del !== undefined;
+          if (hasResolvedUpdate || hasDeletedUpdate) {
+            await this.syncSchedulePositions(
+              scheduleId,
+              schedule.res || [],
+              schedule.del || [],
+            );
+          }
+        }
+
+        // Create new schedules (no ID provided)
+        for (const schedule of schedulesToCreate) {
           // row-security-ignore: INSERT with verified item_id
           const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
@@ -441,50 +520,22 @@ export class ItemRepository extends BaseRepository<Item> {
             RETURNING *
           `;
 
-          // Insert monthly dates (bulk insert for performance)
           const monthlyDates = schedule.dts || [];
           if (monthlyDates.length > 0) {
-            // row-security-ignore: INSERT with schedule_id from verified schedule
+            // row-security-ignore: schedule_id from INSERT above (owned by verified item_id)
             await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
               SELECT ${createdSchedule.id}::uuid, unnest(${monthlyDates}::int[])
             `;
           }
 
-          // Insert week days (bulk insert for performance)
           const weekDays = schedule.dys || [];
           if (weekDays.length > 0) {
+            // row-security-ignore: schedule_id from INSERT above (owned by verified item_id)
             await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
               SELECT ${createdSchedule.id}::uuid, unnest(${weekDays}::int[])
             `;
-          }
-        }
-      }
-
-      // Update schedule-level positions if provided in schedule data
-      // Positions are now stored per-schedule, not per-item
-      // Uses bulk operations for scalability (5M MAU)
-      if (data.sch) {
-        for (const schedule of data.sch) {
-          // Skip schedules without an ID (new schedules don't have positions yet)
-          if (!schedule.id) continue;
-
-          // Check if this schedule has position updates
-          const hasResolvedUpdate = schedule.res !== undefined;
-          const hasDeletedUpdate = schedule.del !== undefined;
-
-          if (hasResolvedUpdate || hasDeletedUpdate) {
-            console.log(
-              `[Item Update] Updating positions for schedule ${schedule.id}:`,
-              { res: schedule.res, del: schedule.del },
-            );
-
-            await this.syncSchedulePositions(
-              schedule.id,
-              schedule.res || [],
-              schedule.del || [],
-            );
           }
         }
       }

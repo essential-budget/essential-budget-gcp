@@ -1,0 +1,866 @@
+/**
+ * Item Schedule Updates Integration Tests
+ *
+ * Critical tests for updating item schedules - verifies that all schedule fields
+ * are properly persisted when updating items. This test suite was created after
+ * a bug where schedule IDs were being lost during updates due to a schema mismatch.
+ *
+ * Tests cover:
+ * - Updating individual schedule fields (amount, frequency, dates, days)
+ * - Updating schedules while preserving id, res, del fields
+ * - Converting between schedule types (weekly <-> monthly <-> one-time)
+ * - Adding/removing schedules from items
+ * - Multi-schedule item updates
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { sql } from '../src/db/config';
+
+const BASE_URL = process.env.API_URL || `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
+const USE_EMULATOR = process.env.USE_FIREBASE_EMULATOR === 'true';
+
+// Test data storage
+let testUser: { token: string; uid: string; email: string; pgUserId?: string };
+let budgetId: string;
+let accountId: string;
+let categoryId: string;
+
+// Helper function for API calls
+async function apiCall(options: {
+  method: string;
+  path: string;
+  token?: string;
+  body?: unknown;
+  expectedStatus?: number;
+}): Promise<{ status: number; data: unknown }> {
+  const url = `${BASE_URL}${options.path}`;
+  const correlationId = `test-schedule-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Correlation-Id': correlationId,
+  };
+
+  if (options.token) {
+    headers['Authorization'] = `Bearer ${options.token}`;
+  }
+
+  const response = await globalThis.fetch(url, {
+    method: options.method,
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (options.expectedStatus && response.status !== options.expectedStatus) {
+    console.error(`API call failed: ${options.method} ${options.path}`);
+    console.error(`Expected status: ${options.expectedStatus}, Got: ${response.status}`);
+    console.error('Response:', JSON.stringify(data, null, 2));
+    throw new Error(`Expected status ${options.expectedStatus} but got ${response.status}`);
+  }
+
+  return { status: response.status, data };
+}
+
+// Create test user with Firebase emulator
+async function createTestUser(email: string, password: string): Promise<{ token: string; uid: string; email: string }> {
+  if (!USE_EMULATOR) {
+    throw new Error('Test requires Firebase emulator');
+  }
+
+  const signUpUrl = `http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`;
+  await globalThis.fetch(signUpUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+
+  const signInUrl = `http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
+  const response = await globalThis.fetch(signInUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+
+  const data = await response.json() as { idToken: string; localId: string; email: string };
+  return { token: data.idToken, uid: data.localId, email: data.email };
+}
+
+// Type definitions for test data
+interface Schedule {
+  id?: string;
+  amt: number;
+  rep?: boolean;
+  weekly?: boolean;
+  evy?: number;
+  dts?: number[];
+  dys?: number[];
+  beg?: string;
+  end?: string;
+  hasEnd?: boolean;
+  on?: string;
+  res?: number[];
+  del?: number[];
+}
+
+interface Item {
+  id: string;
+  nm: string;
+  act: string;
+  cat: string;
+  sch: Schedule[];
+  auto?: boolean;
+  trk?: boolean;
+}
+
+describe('Item Schedule Updates Tests', () => {
+  beforeAll(async () => {
+    testUser = await createTestUser('schedule-updates-test@example.com', 'TestPass123!');
+
+    // Create budget
+    const budgetResponse = await apiCall({
+      method: 'POST',
+      path: '/api/budgets',
+      token: testUser.token,
+      body: { nm: 'Schedule Updates Test Budget', cur: 'USD' },
+      expectedStatus: 201,
+    });
+    const budgetData = budgetResponse.data as { id: string; usr: string };
+    budgetId = budgetData.id;
+    testUser.pgUserId = budgetData.usr;
+
+    // Create account
+    const accountResponse = await apiCall({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/accounts`,
+      token: testUser.token,
+      body: { nm: 'Test Account', bal: 100000, sort: 1 },
+      expectedStatus: 201,
+    });
+    accountId = (accountResponse.data as { id: string }).id;
+
+    // Create category
+    const categoryResponse = await apiCall({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/categories`,
+      token: testUser.token,
+      body: { nm: 'Test Category', typ: 'E' },
+      expectedStatus: 201,
+    });
+    categoryId = (categoryResponse.data as { id: string }).id;
+  });
+
+  afterAll(async () => {
+    if (testUser.pgUserId) {
+      await sql`DELETE FROM item_event_changes WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM items WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM categories WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM accounts WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM budgets WHERE user_id = ${testUser.pgUserId}`;
+      await sql`DELETE FROM users WHERE id = ${testUser.pgUserId}`;
+    }
+  });
+
+  // Helper to create a test item
+  async function createItem(schedules: Partial<Schedule>[]): Promise<Item> {
+    const response = await apiCall({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/items`,
+      token: testUser.token,
+      body: {
+        nm: `Test Item ${Date.now()}`,
+        act: accountId,
+        cat: categoryId,
+        auto: false,
+        trk: false,
+        sort: 1,
+        sch: schedules,
+      },
+      expectedStatus: 201,
+    });
+    return response.data as Item;
+  }
+
+  // Helper to get an item
+  async function getItem(itemId: string): Promise<Item> {
+    const response = await apiCall({
+      method: 'GET',
+      path: `/api/budgets/${budgetId}/items/${itemId}`,
+      token: testUser.token,
+      expectedStatus: 200,
+    });
+    return response.data as Item;
+  }
+
+  // Helper to update an item
+  async function updateItem(itemId: string, updates: Partial<Item>): Promise<Item> {
+    const response = await apiCall({
+      method: 'PUT',
+      path: `/api/budgets/${budgetId}/items/${itemId}`,
+      token: testUser.token,
+      body: updates,
+      expectedStatus: 200,
+    });
+    return response.data as Item;
+  }
+
+  describe('Schedule Amount Updates', () => {
+    it('should update schedule amount and persist it', async () => {
+      // Create item with initial amount
+      const item = await createItem([{ amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] }]);
+      const scheduleId = item.sch[0].id;
+      expect(scheduleId).toBeDefined();
+
+      // Update amount
+      const updatedItem = await updateItem(item.id, {
+        sch: [{ id: scheduleId, amt: 25000, rep: true, weekly: false, evy: 1, dts: [1] }],
+      });
+
+      expect(updatedItem.sch[0].amt).toBe(25000);
+      // Schedule ID should be preserved when updating in place
+      expect(updatedItem.sch[0].id).toBe(scheduleId);
+
+      // Verify persistence by re-fetching
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].amt).toBe(25000);
+      expect(fetchedItem.sch[0].id).toBe(scheduleId);
+    });
+
+    it('should update amount to zero', async () => {
+      const item = await createItem([{ amt: 5000, rep: true, weekly: false, evy: 1, dts: [15] }]);
+      const scheduleId = item.sch[0].id;
+
+      const updatedItem = await updateItem(item.id, {
+        sch: [{ id: scheduleId, amt: 0, rep: true, weekly: false, evy: 1, dts: [15] }],
+      });
+
+      expect(updatedItem.sch[0].amt).toBe(0);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].amt).toBe(0);
+    });
+  });
+
+  describe('Schedule Frequency Updates', () => {
+    it('should update from monthly to weekly schedule', async () => {
+      // Create monthly schedule
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1, 15],
+        beg: new Date().toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Convert to weekly
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: true,
+          evy: 1,
+          dys: [2, 4, 6], // Mon, Wed, Fri
+          beg: new Date().toISOString(),
+        }],
+      });
+
+      expect(updatedItem.sch[0].weekly).toBe(true);
+      expect(updatedItem.sch[0].dys).toEqual([2, 4, 6]);
+      // dts should be empty array (API always returns arrays, not undefined)
+      expect(updatedItem.sch[0].dts).toEqual([]);
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].weekly).toBe(true);
+      expect(fetchedItem.sch[0].dys).toEqual([2, 4, 6]);
+    });
+
+    it('should update from weekly to monthly schedule', async () => {
+      // Create weekly schedule
+      const item = await createItem([{
+        amt: 5000,
+        rep: true,
+        weekly: true,
+        evy: 2,
+        dys: [1, 7], // Sun, Sat
+        beg: new Date().toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Convert to monthly
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 5000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1, 15, 32], // 1st, 15th, last day
+          beg: new Date().toISOString(),
+        }],
+      });
+
+      expect(updatedItem.sch[0].weekly).toBe(false);
+      expect(updatedItem.sch[0].dts).toEqual([1, 15, 32]);
+      // dys should be empty array (API always returns arrays, not undefined)
+      expect(updatedItem.sch[0].dys).toEqual([]);
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].weekly).toBe(false);
+      expect(fetchedItem.sch[0].dts).toEqual([1, 15, 32]);
+    });
+
+    it('should update to one-time schedule', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      const oneTimeDate = new Date('2025-06-15T12:00:00Z').toISOString();
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 50000,
+          rep: false,
+          on: oneTimeDate,
+        }],
+      });
+
+      expect(updatedItem.sch[0].rep).toBe(false);
+      expect(updatedItem.sch[0].on).toBeDefined();
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].rep).toBe(false);
+    });
+
+    it('should update interval (evy) field', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Change from monthly to quarterly
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 3, // Every 3 months
+          dts: [1],
+        }],
+      });
+
+      expect(updatedItem.sch[0].evy).toBe(3);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].evy).toBe(3);
+    });
+  });
+
+  describe('Schedule Date Updates', () => {
+    it('should update monthly dates (dts)', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Update to multiple dates
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [5, 10, 15, 20, 25],
+        }],
+      });
+
+      expect(updatedItem.sch[0].dts).toEqual([5, 10, 15, 20, 25]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].dts).toEqual([5, 10, 15, 20, 25]);
+    });
+
+    it('should update weekly days (dys)', async () => {
+      const item = await createItem([{
+        amt: 5000,
+        rep: true,
+        weekly: true,
+        evy: 1,
+        dys: [2], // Monday
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Update to weekdays only
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 5000,
+          rep: true,
+          weekly: true,
+          evy: 1,
+          dys: [2, 3, 4, 5, 6], // Mon-Fri
+        }],
+      });
+
+      expect(updatedItem.sch[0].dys).toEqual([2, 3, 4, 5, 6]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].dys).toEqual([2, 3, 4, 5, 6]);
+    });
+
+    it('should update start date (beg)', async () => {
+      const originalDate = new Date('2025-01-01T12:00:00Z').toISOString();
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        beg: originalDate,
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      const newDate = new Date('2025-06-01T12:00:00Z').toISOString();
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          beg: newDate,
+        }],
+      });
+
+      expect(updatedItem.sch[0].beg).toBeDefined();
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].beg).toBeDefined();
+    });
+
+    it('should update end date (end) and hasEnd flag', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        beg: new Date('2025-01-01T12:00:00Z').toISOString(),
+        hasEnd: false,
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Add end date
+      const endDate = new Date('2025-12-31T12:00:00Z').toISOString();
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          beg: new Date('2025-01-01T12:00:00Z').toISOString(),
+          hasEnd: true,
+          end: endDate,
+        }],
+      });
+
+      expect(updatedItem.sch[0].hasEnd).toBe(true);
+      expect(updatedItem.sch[0].end).toBeDefined();
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].hasEnd).toBe(true);
+      expect(fetchedItem.sch[0].end).toBeDefined();
+    });
+  });
+
+  describe('Schedule Position Arrays (res/del)', () => {
+    it('should set and preserve res array when updating schedule', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Set res array via item update
+      const itemWithRes = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          res: [0, 1], // Mark positions 0 and 1 as resolved
+        }],
+      });
+
+      expect(itemWithRes.sch[0].id).toBe(scheduleId);
+      expect(itemWithRes.sch[0].res).toContain(0);
+      expect(itemWithRes.sch[0].res).toContain(1);
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].id).toBe(scheduleId);
+      expect(fetchedItem.sch[0].res).toContain(0);
+      expect(fetchedItem.sch[0].res).toContain(1);
+
+      // Update amount while preserving res (pass res in update)
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 20000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          res: fetchedItem.sch[0].res,
+        }],
+      });
+
+      expect(updatedItem.sch[0].id).toBe(scheduleId);
+      expect(updatedItem.sch[0].amt).toBe(20000);
+      expect(updatedItem.sch[0].res).toContain(0);
+      expect(updatedItem.sch[0].res).toContain(1);
+    });
+
+    it('should set and preserve del array when updating schedule', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Set del array via item update
+      const itemWithDel = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          del: [2, 3],
+        }],
+      });
+
+      expect(itemWithDel.sch[0].id).toBe(scheduleId);
+      expect(itemWithDel.sch[0].del).toContain(2);
+      expect(itemWithDel.sch[0].del).toContain(3);
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].del).toContain(2);
+      expect(fetchedItem.sch[0].del).toContain(3);
+    });
+
+    it('should preserve res/del when only updating non-schedule fields', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+
+      // Update only item name (not schedules) - schedules should be unchanged
+      const updatedItem = await updateItem(item.id, {
+        nm: 'Updated Name Only',
+      });
+
+      expect(updatedItem.sch[0].id).toBe(item.sch[0].id);
+      expect(updatedItem.sch[0].amt).toBe(10000);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.nm).toBe('Updated Name Only');
+      expect(fetchedItem.sch[0].amt).toBe(10000);
+    });
+
+    it('should have empty res/del arrays on newly created items', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+
+      expect(item.sch[0].res).toEqual([]);
+      expect(item.sch[0].del).toEqual([]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].res).toEqual([]);
+      expect(fetchedItem.sch[0].del).toEqual([]);
+    });
+  });
+
+  describe('Multi-Schedule Item Updates', () => {
+    it('should update item with multiple schedules', async () => {
+      const item = await createItem([
+        { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+        { amt: 5000, rep: true, weekly: true, evy: 1, dys: [2] },
+      ]);
+
+      expect(item.sch.length).toBe(2);
+      const firstScheduleId = item.sch[0].id;
+      const secondScheduleId = item.sch[1].id;
+
+      // Update both schedules
+      const updatedItem = await updateItem(item.id, {
+        sch: [
+          { id: firstScheduleId, amt: 20000, rep: true, weekly: false, evy: 1, dts: [15] },
+          { id: secondScheduleId, amt: 7500, rep: true, weekly: true, evy: 2, dys: [2, 4, 6] },
+        ],
+      });
+
+      expect(updatedItem.sch.length).toBe(2);
+      expect(updatedItem.sch[0].amt).toBe(20000);
+      expect(updatedItem.sch[0].dts).toEqual([15]);
+      expect(updatedItem.sch[1].amt).toBe(7500);
+      expect(updatedItem.sch[1].evy).toBe(2);
+      expect(updatedItem.sch[1].dys).toEqual([2, 4, 6]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch.length).toBe(2);
+    });
+
+    it('should add a new schedule to existing item', async () => {
+      const item = await createItem([
+        { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+      ]);
+      const originalScheduleId = item.sch[0].id;
+
+      // Add second schedule (no id = new schedule)
+      const updatedItem = await updateItem(item.id, {
+        sch: [
+          { id: originalScheduleId, amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+          { amt: 5000, rep: true, weekly: true, evy: 1, dys: [2, 3, 4, 5, 6] }, // New schedule
+        ],
+      });
+
+      expect(updatedItem.sch.length).toBe(2);
+      expect(updatedItem.sch[1].id).toBeDefined();
+      expect(updatedItem.sch[1].amt).toBe(5000);
+      expect(updatedItem.sch[1].dys).toEqual([2, 3, 4, 5, 6]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch.length).toBe(2);
+    });
+
+    it('should remove a schedule from existing item', async () => {
+      const item = await createItem([
+        { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+        { amt: 5000, rep: true, weekly: true, evy: 1, dys: [2] },
+      ]);
+
+      expect(item.sch.length).toBe(2);
+      const keepScheduleId = item.sch[0].id;
+
+      // Remove second schedule by only including the first
+      const updatedItem = await updateItem(item.id, {
+        sch: [
+          { id: keepScheduleId, amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+        ],
+      });
+
+      expect(updatedItem.sch.length).toBe(1);
+      // Schedule ID should be preserved when updating in place
+      expect(updatedItem.sch[0].id).toBe(keepScheduleId);
+      expect(updatedItem.sch[0].amt).toBe(10000);
+      expect(updatedItem.sch[0].dts).toEqual([1]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch.length).toBe(1);
+      expect(fetchedItem.sch[0].id).toBe(keepScheduleId);
+      expect(fetchedItem.sch[0].amt).toBe(10000);
+    });
+  });
+
+  describe('Schedule ID Preservation (Critical)', () => {
+    it('should preserve schedule ID when updating amount only', async () => {
+      const item = await createItem([{ amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] }]);
+      const originalId = item.sch[0].id;
+      expect(originalId).toBeDefined();
+
+      const updatedItem = await updateItem(item.id, {
+        sch: [{ id: originalId, amt: 99999, rep: true, weekly: false, evy: 1, dts: [1] }],
+      });
+
+      // Schedule ID MUST be preserved when updating in place
+      expect(updatedItem.sch[0].id).toBe(originalId);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].id).toBe(originalId);
+      expect(fetchedItem.sch[0].amt).toBe(99999);
+    });
+
+    it('should NOT delete existing schedules when update omits IDs (defensive)', async () => {
+      // This tests the defensive behavior: if frontend accidentally sends schedules
+      // without IDs, existing schedules should NOT be deleted
+      const item = await createItem([{ amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] }]);
+      const originalScheduleId = item.sch[0].id;
+      expect(originalScheduleId).toBeDefined();
+
+      // Send update with schedule that has NO ID (simulating frontend bug)
+      const updatedItem = await updateItem(item.id, {
+        sch: [{ amt: 20000, rep: true, weekly: false, evy: 1, dts: [15] }], // No id!
+      });
+
+      // Should now have 2 schedules: the original + the new one
+      expect(updatedItem.sch.length).toBe(2);
+
+      // Original schedule should be preserved
+      const originalSchedule = updatedItem.sch.find(s => s.id === originalScheduleId);
+      expect(originalSchedule).toBeDefined();
+      expect(originalSchedule!.amt).toBe(10000);
+      expect(originalSchedule!.dts).toEqual([1]);
+
+      // New schedule should be created
+      const newSchedule = updatedItem.sch.find(s => s.id !== originalScheduleId);
+      expect(newSchedule).toBeDefined();
+      expect(newSchedule!.amt).toBe(20000);
+      expect(newSchedule!.dts).toEqual([15]);
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch.length).toBe(2);
+    });
+
+    it('should add new schedule without ID alongside existing schedule with ID', async () => {
+      const item = await createItem([{ amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] }]);
+      const originalScheduleId = item.sch[0].id;
+
+      // Update existing schedule AND add a new one (no ID)
+      const updatedItem = await updateItem(item.id, {
+        sch: [
+          { id: originalScheduleId, amt: 15000, rep: true, weekly: false, evy: 1, dts: [1] }, // Update existing
+          { amt: 5000, rep: true, weekly: true, evy: 1, dys: [2, 4, 6] }, // Add new
+        ],
+      });
+
+      expect(updatedItem.sch.length).toBe(2);
+
+      // Original schedule should be updated in place
+      const originalSchedule = updatedItem.sch.find(s => s.id === originalScheduleId);
+      expect(originalSchedule).toBeDefined();
+      expect(originalSchedule!.amt).toBe(15000);
+
+      // New schedule should be created
+      const newSchedule = updatedItem.sch.find(s => s.id !== originalScheduleId);
+      expect(newSchedule).toBeDefined();
+      expect(newSchedule!.amt).toBe(5000);
+      expect(newSchedule!.weekly).toBe(true);
+    });
+  });
+
+  describe('Edge Cases', () => {
+    it('should handle last day of month (32) in dts', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [32], // Last day of month
+      }]);
+
+      expect(item.sch[0].dts).toEqual([32]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].dts).toEqual([32]);
+    });
+
+    it('should handle all days of week in dys', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: true,
+        evy: 1,
+        dys: [1, 2, 3, 4, 5, 6, 7], // All days
+      }]);
+
+      expect(item.sch[0].dys).toEqual([1, 2, 3, 4, 5, 6, 7]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].dys).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    it('should handle large interval values', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 12, // Annual
+        dts: [1],
+      }]);
+
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: item.sch[0].id,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 24, // Every 2 years
+          dts: [1],
+        }],
+      });
+
+      expect(updatedItem.sch[0].evy).toBe(24);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].evy).toBe(24);
+    });
+
+    it('should handle updating item name without affecting schedules', async () => {
+      const item = await createItem([{
+        amt: 12345,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Update only the name
+      const updatedItem = await updateItem(item.id, {
+        nm: 'Updated Item Name',
+      });
+
+      // Schedule should be unchanged
+      expect(updatedItem.sch[0].id).toBe(scheduleId);
+      expect(updatedItem.sch[0].amt).toBe(12345);
+      expect(updatedItem.sch[0].dts).toEqual([15]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.nm).toBe('Updated Item Name');
+      expect(fetchedItem.sch[0].amt).toBe(12345);
+    });
+  });
+});

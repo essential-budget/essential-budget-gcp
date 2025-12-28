@@ -597,12 +597,12 @@ export const DataGrid: React.FC<DataGridProps> = ({
         valueFormatter: col.valueFormatter || fieldFormatter,
         // Pass through maxWidth if explicitly specified (allows flex columns with max constraint)
         ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
-        // When sizingMode is 'flex', columns without explicit width get flex:1
+        // When sizingMode is 'flex', columns without explicit width get flex (default 1)
         // Columns with explicit width get locked via minWidth/maxWidth (e.g., Icon column)
         // When sizingMode is 'autoSize', use the column's defined flex or none (widths are remembered)
         ...(col.width
           ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) }
-          : { flex: sizingMode === 'autoSize' ? col.flex : 1 }),
+          : { flex: sizingMode === 'autoSize' ? col.flex : (col.flex ?? 1) }),
         // Sorting configuration
         // When serverSorted is true, columns are still clickable but no client-side sorting
         ...(sort && !serverSorted && { sort }),
@@ -734,6 +734,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
       sortable: false,
       resizable: true,
       comparator: defaultComparator,
+      wrapHeaderText: true,
+      autoHeaderHeight: true,
     }),
     [defaultComparator],
   );
