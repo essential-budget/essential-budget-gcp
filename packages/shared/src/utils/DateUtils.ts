@@ -500,8 +500,11 @@ export class DateUtils {
    */
   static getLastDayOfMonth(date: Date): Date {
     const lastDay = lastDayOfMonth(date);
-    // Normalize to noon UTC to avoid timezone issues
-    return this.toDateAtNoon(lastDay);
+    // Extract date string BEFORE calling toDateAtNoon to avoid timezone issues.
+    // lastDayOfMonth returns midnight, which in western timezones would be
+    // interpreted as the previous day when formatted with timezone conversion.
+    // Pass date string directly - toDateAtNoon handles YYYY-MM-DD strings correctly.
+    return this.toDateAtNoon(format(lastDay, 'yyyy-MM-dd'));
   }
 
   /**

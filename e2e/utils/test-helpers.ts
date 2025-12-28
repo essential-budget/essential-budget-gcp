@@ -311,44 +311,6 @@ export async function selectFromSelectionModal(
   await expect(selectionModal).not.toBeVisible({ timeout: 5000 });
 }
 
-/**
- * Click a button in an AG-Grid row, handling both pinned and non-pinned columns.
- * When the "Freeze Actions Column" setting is enabled, the button is in a separate
- * pinned right container. When disabled (default), the button is in the main row.
- *
- * @param grid - The AG-Grid container locator
- * @param rowText - Text to identify the target row (e.g., 'Test Budget')
- * @param buttonSelector - Selector for the button within the row (default: 'ion-button')
- */
-export async function clickPinnedRightButton(
-  grid: Locator,
-  rowText: string,
-  buttonSelector = 'ion-button'
-): Promise<void> {
-  // Find the row in the center columns containing the text
-  const dataRow = grid.locator('.ag-row').filter({ hasText: rowText }).first();
-  await expect(dataRow).toBeVisible({ timeout: 5000 });
-
-  // Get the row-id attribute
-  const rowId = await dataRow.getAttribute('row-id');
-  if (!rowId) {
-    throw new Error(`Could not find row-id for row containing "${rowText}"`);
-  }
-
-  // Try pinned right container first (when "Freeze Actions Column" is enabled)
-  const pinnedButton = grid.locator(
-    `.ag-pinned-right-cols-container .ag-row[row-id="${rowId}"] ${buttonSelector}`
-  );
-
-  // Fall back to main row if pinned container doesn't have the button
-  const mainRowButton = grid.locator(
-    `.ag-center-cols-container .ag-row[row-id="${rowId}"] ${buttonSelector}`
-  );
-
-  // Use whichever button is visible
-  const button = (await pinnedButton.count()) > 0 ? pinnedButton : mainRowButton;
-  await button.click();
-}
 
 /**
  * Perform a save action and wait for the API response.

@@ -12,7 +12,6 @@ import {
   clickGridRow,
   waitForModalInteractive,
   waitForGridToLoad,
-  clickPinnedRightButton,
 } from '../../utils/test-helpers';
 
 test.describe('Budgets - View & Navigation', () => {
@@ -36,9 +35,20 @@ test.describe('Budgets - View & Navigation', () => {
     // Wait for the budgets grid to load
     const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
     await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(budgetsGrid);
 
-    // Click the open button in the pinned right Actions column for "Test Budget"
-    await clickPinnedRightButton(budgetsGrid, 'Test Budget');
+    // Find and click the test budget row to select it
+    // Note: Test budget name may vary (e.g., "Test Budget" or "Renamed Test Budget") due to other tests
+    const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: /Test Budget/i }).first();
+    await expect(testBudgetRow).toBeVisible({ timeout: 5000 });
+    await clickGridRow(testBudgetRow);
+
+    // Wait for the Open button in toolbar to be enabled (indicates selection registered)
+    const openButton = authedPage.locator('ion-button[title="Open Budget"]');
+    await expect(openButton).toBeEnabled({ timeout: 5000 });
+
+    // Click the Open Budget button in the toolbar
+    await openButton.click();
 
     // Should navigate to the accounts page (Setup tab default)
     // URL format: /tracker/budget/{id}/setup/accounts

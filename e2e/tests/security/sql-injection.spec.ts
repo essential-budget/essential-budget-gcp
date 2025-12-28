@@ -79,9 +79,9 @@ test.describe('SQL Injection Prevention', () => {
     // App should handle safely
     await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
 
-    // Original accounts should still exist
-    await expect(accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' })).toBeVisible();
-    await expect(accountsGrid.locator('.ag-row').filter({ hasText: 'Savings' })).toBeVisible();
+    // Original accounts should still exist (use first() because "Checking" type may appear in multiple rows)
+    await expect(accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' }).first()).toBeVisible();
+    await expect(accountsGrid.locator('.ag-row').filter({ hasText: 'Savings' }).first()).toBeVisible();
   });
 
   test('should handle SQL injection attempts in category name', async ({ authedPage }) => {

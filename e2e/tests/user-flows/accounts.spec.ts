@@ -7,7 +7,6 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import {
-  clickSaveButton,
   clickSaveAndWaitForResponse,
   clickGridRow,
   waitForGridToLoad,
@@ -88,15 +87,15 @@ test.describe('Accounts - Create', () => {
       await descInput.fill('Created by E2E test');
     }
 
-    // Wait for Save button to be enabled (form validation), then click
-    await clickSaveButton(modal);
+    // Save and wait for API response to complete
+    await clickSaveAndWaitForResponse(authedPage, modal, 'account');
 
-    // Wait for modal to close (API call + animation + cache invalidation)
-    await expect(modal).not.toBeVisible({ timeout: 20000 });
+    // Wait for modal to close (animation + cache invalidation)
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
 
-    // Verify account appears in list
+    // Verify account appears in list (allow time for SSE update and grid re-render)
     const newAccountRow = accountsGrid.locator('.ag-row').filter({ hasText: accountName });
-    await expect(newAccountRow).toBeVisible({ timeout: 5000 });
+    await expect(newAccountRow).toBeVisible({ timeout: 15000 });
   });
 
   test('should validate required account name', async ({ authedPage }) => {
@@ -172,9 +171,9 @@ test.describe('Accounts - Edit', () => {
     await nameInput.clear();
     await nameInput.fill(renamedAccountName);
 
-    // Save and wait for modal to close
-    await clickSaveButton(modal);
-    await expect(modal).not.toBeVisible({ timeout: 20000 });
+    // Save and wait for API response
+    await clickSaveAndWaitForResponse(authedPage, modal, 'account');
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify name changed
     await expect(accountsGrid.locator('.ag-row').filter({ hasText: renamedAccountName }).first()).toBeVisible({ timeout: 5000 });
@@ -187,8 +186,8 @@ test.describe('Accounts - Edit', () => {
     const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
     await expect(accountsGrid).toBeVisible({ timeout: 10000 });
 
-    // Click the Checking row to select it
-    const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' });
+    // Click the Checking row to select it (use first() because "Checking" type may appear in multiple rows)
+    const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' }).first();
     await clickGridRow(checkingRow);
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
@@ -230,12 +229,13 @@ test.describe('Accounts - Delete', () => {
     const balanceInput = createModal.locator('ion-input[placeholder="$0.00"] input');
     await balanceInput.fill('100.00');
 
-    await clickSaveButton(createModal);
-    await expect(createModal).not.toBeVisible({ timeout: 20000 });
+    // Save and wait for API response to complete
+    await clickSaveAndWaitForResponse(authedPage, createModal, 'account');
+    await expect(createModal).not.toBeVisible({ timeout: 10000 });
 
-    // Wait for account to appear
+    // Wait for account to appear (allow time for SSE update and grid re-render)
     const accountToDeleteRow = accountsGrid.locator('.ag-row').filter({ hasText: accountToDeleteName });
-    await expect(accountToDeleteRow).toBeVisible({ timeout: 5000 });
+    await expect(accountToDeleteRow).toBeVisible({ timeout: 15000 });
 
     // Select and delete
     await clickGridRow(accountToDeleteRow);
