@@ -6,7 +6,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
-import { reorderFourSharp } from 'ionicons/icons';
+import { add, reorderFourSharp } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
@@ -126,7 +126,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           </IonButtons>
           <IonButtons slot="end">
             <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Account" aria-label="Add Account">
-              <IonIcon className="lucide-icon" data-testid="add-account" slot="icon-only" src="/assets/icons/plus.svg" />
+              <IonIcon slot="icon-only" icon={add} data-testid="add-account" />
             </IonButton>
             <IonButton onClick={handleEdit} disabled={!canEdit || !selectedAccount} shape="round" title="Edit Account" aria-label="Edit Account">
               <IonIcon className="lucide-icon" data-testid="edit-account" slot="icon-only" src="/assets/icons/pencil.svg" />

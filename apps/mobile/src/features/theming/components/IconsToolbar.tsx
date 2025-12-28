@@ -6,7 +6,6 @@ import {
   IonIcon,
   IonSpinner,
 } from '@ionic/react';
-import { EBCheckbox } from '@/core/components/EBCheckbox';
 import {
   add,
   cloudDownloadOutline,
@@ -26,10 +25,7 @@ interface IconsToolbarProps {
   onEdit: () => void;
   onDelete: () => void;
   onGenerateSelected: () => void;
-  onSelectAll: () => void;
-  onDeselectAll: () => void;
   onDownload: () => void;
-  totalCount: number;
   /** Open grid settings dialog */
   onOpenGridSettings?: () => void;
 }
@@ -44,10 +40,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   onEdit,
   onDelete,
   onGenerateSelected,
-  onSelectAll,
-  onDeselectAll,
   onDownload,
-  totalCount,
   onOpenGridSettings,
 }) => {
   // For read-only icon sets (public/revoked/not owned), show minimal toolbar
@@ -89,26 +82,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
 
   const startButtons = (
     <>
-      {totalCount > 0 && (
-        <EBCheckbox
-          checked={selectedCount === totalCount}
-          indeterminate={selectedCount > 0 && selectedCount < totalCount}
-          onIonChange={(e) => {
-            if (e.detail.checked) {
-              onSelectAll();
-            } else {
-              onDeselectAll();
-            }
-          }}
-          style={{ marginLeft: '8px', marginRight: '4px' }}
-        />
-      )}
       {loading && <IonSpinner name="crescent" />}
-      {selectedCount > 0 && (
-        <span style={{ fontSize: '0.85rem', marginRight: '8px' }}>
-          {selectedCount}/{totalCount}
-        </span>
-      )}
       <IonButton
         onClick={onOpenGridSettings}
         title="Grid Settings"

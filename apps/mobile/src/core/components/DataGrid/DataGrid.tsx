@@ -35,6 +35,7 @@ import './DataGrid.scss';
 import { OrderedEntityWithId } from '@/core/types';
 import ButtonCellRenderer from './ButtonCellRenderer';
 import CheckboxCellRenderer from './CheckboxCellRenderer';
+import CheckboxHeaderRenderer from './CheckboxHeaderRenderer';
 import LucideIconCellRenderer from './LucideIconCellRenderer';
 import SvgPreviewCellRenderer from './SvgPreviewCellRenderer';
 import EditableTextCellRenderer from './EditableTextCellRenderer';
@@ -582,9 +583,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
           [align ? `text-${align}` : '', customHeaderClass || '']
             .filter(Boolean)
             .join(' ') || undefined,
-        // Custom header component for special headers (e.g., account balance)
+        // Custom header component for special headers (e.g., account balance, checkbox)
         ...(headerComponent === 'AccountBalanceHeader' && {
           headerComponent: AccountBalanceHeader,
+          headerComponentParams: headerComponentParams || {},
+        }),
+        ...(headerComponent === 'CheckboxHeaderRenderer' && {
+          headerComponent: CheckboxHeaderRenderer,
           headerComponentParams: headerComponentParams || {},
         }),
         cellStyle: align ? { textAlign: align } : undefined,

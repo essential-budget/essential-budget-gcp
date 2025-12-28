@@ -7,6 +7,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
+import { add } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -129,7 +130,7 @@ const CategoriesToolbar = forwardRef<
       <IonToolbar data-testid="categories-toolbar">
         <IonButtons slot="end">
           <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Category" aria-label="Add Category">
-            <IonIcon className="lucide-icon" data-testid="add-category" slot="icon-only" src="/assets/icons/plus.svg" />
+            <IonIcon slot="icon-only" icon={add} data-testid="add-category" />
           </IonButton>
           <IonButton onClick={handleEdit} disabled={!canEdit || !selectedCategory} shape="round" title="Edit Category" aria-label="Edit Category">
             <IonIcon className="lucide-icon" data-testid="edit-category" slot="icon-only" src="/assets/icons/pencil.svg" />

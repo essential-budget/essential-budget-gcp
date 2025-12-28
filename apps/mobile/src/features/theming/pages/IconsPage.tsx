@@ -595,10 +595,7 @@ const IconsPage: React.FC = () => {
             onEdit={handleEdit}
             onDelete={handleDelete}
             onGenerateSelected={handleOpenBatchDialog}
-            onSelectAll={handleSelectAll}
-            onDeselectAll={handleDeselectAll}
             onDownload={handleDownload}
-            totalCount={iconRows.length}
             onOpenGridSettings={openGridSettings ?? undefined}
           />
 
@@ -625,6 +622,8 @@ const IconsPage: React.FC = () => {
                 onRowClick={handleRowClick}
                 onRowDoubleClick={handleRowDoubleClick}
                 onToggleSelect={handleToggleSelect}
+                onSelectAll={handleSelectAll}
+                onDeselectAll={handleDeselectAll}
                 onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
               />
             </div>

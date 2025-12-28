@@ -6,7 +6,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
-import { reorderFourSharp } from 'ionicons/icons';
+import { add, reorderFourSharp } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -112,7 +112,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         </IonButtons>
         <IonButtons slot="end">
           <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Item" aria-label="Add Item">
-            <IonIcon className="lucide-icon" data-testid="add-item" slot="icon-only" src="/assets/icons/plus.svg" />
+            <IonIcon slot="icon-only" icon={add} data-testid="add-item" />
           </IonButton>
           <IonButton onClick={handleEdit} disabled={!canEdit || !selectedItem} shape="round" title="Edit Item" aria-label="Edit Item">
             <IonIcon className="lucide-icon" data-testid="edit-item" slot="icon-only" src="/assets/icons/pencil.svg" />

@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getFontScale } from '@/core/utils/FontScaleUtils';
 import type { IconRowData } from '../utils/icon-row-utils';
 
 interface IconsGridProps {
@@ -10,6 +12,8 @@ interface IconsGridProps {
   onRowClick: (icon: IconRowData) => void;
   onRowDoubleClick: (icon: IconRowData) => void;
   onToggleSelect: (key: string, checked: boolean) => void;
+  onSelectAll: () => void;
+  onDeselectAll: () => void;
   onSettingsReady?: (openSettings: () => void) => void;
 }
 
@@ -21,16 +25,25 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   onRowClick,
   onRowDoubleClick,
   onToggleSelect,
+  onSelectAll,
+  onDeselectAll,
   onSettingsReady,
 }) => {
+  // Subscribe to font size changes to trigger re-renders
+  const { fontSize: _fontSize } = useFontSize();
+
   // Use refs for dynamic values to keep column definitions stable
   // This prevents AG Grid from recreating columns on every state change
   const selectedKeysRef = useRef(selectedKeys);
   const onToggleSelectRef = useRef(onToggleSelect);
+  const onSelectAllRef = useRef(onSelectAll);
+  const onDeselectAllRef = useRef(onDeselectAll);
 
   // Keep refs up to date
   selectedKeysRef.current = selectedKeys;
   onToggleSelectRef.current = onToggleSelect;
+  onSelectAllRef.current = onSelectAll;
+  onDeselectAllRef.current = onDeselectAll;
 
   // Track refresh trigger to force cell re-renders when selectedKeys or readOnly change
   // Using a counter that increments on any change
@@ -38,6 +51,9 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   useEffect(() => {
     setRefreshTrigger((prev) => prev + 1);
   }, [selectedKeys, readOnly]);
+
+  // Calculate scaled checkbox width based on font size (50px at scale 1.0)
+  const scaledCheckboxWidth = Math.round(50 * getFontScale());
 
   const columns: DataGridColumn[] = useMemo(
     () => {
@@ -48,8 +64,15 @@ const IconsGrid: React.FC<IconsGridProps> = ({
               {
                 key: 'checkbox',
                 headerName: '',
-                width: 75,
+                width: scaledCheckboxWidth,
                 sortable: false,
+                headerComponent: 'CheckboxHeaderRenderer',
+                headerComponentParams: {
+                  selectedCount: selectedKeysRef.current.size,
+                  totalCount: icons.length,
+                  onSelectAll: () => onSelectAllRef.current(),
+                  onDeselectAll: () => onDeselectAllRef.current(),
+                },
                 cellRenderer: 'CheckboxCellRenderer',
                 cellRendererParams: {
                   onCheckChange: (data: IconRowData, checked: boolean) =>
@@ -143,7 +166,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
 
       return cols;
     },
-    [readOnly], // Rebuild columns when readOnly changes
+    [readOnly, scaledCheckboxWidth, icons.length, selectedKeys.size], // Rebuild columns when selection or size changes
   );
 
   return (
