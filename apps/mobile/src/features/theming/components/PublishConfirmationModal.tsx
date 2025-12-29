@@ -13,7 +13,6 @@
 import React, { useState } from 'react';
 import {
   IonButton,
-  IonIcon,
   IonList,
   IonItem,
   IonLabel,
@@ -21,6 +20,7 @@ import {
   IonSpinner,
 } from '@ionic/react';
 import { globeOutline, openOutline, alertCircleOutline, lockClosedOutline, personOutline, trashOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { Browser } from '@capacitor/browser';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
@@ -96,8 +96,8 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
                 marginBottom: '16px',
               }}
             >
-              <IonIcon
-                icon={personOutline}
+              <Icon
+                ionIcon={personOutline}
                 style={{ fontSize: '32px', color: 'var(--ion-color-primary)' }}
               />
               <div>
@@ -124,7 +124,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
             {/* Actions */}
             <div className="modal-action-buttons" style={{ marginTop: '24px' }}>
               <IonButton color="primary" onClick={handleEditProfile}>
-                <IonIcon icon={personOutline} slot="start" />
+                <Icon ionIcon={personOutline} slot="start" />
                 Edit Profile
               </IonButton>
             </div>
@@ -161,8 +161,8 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               marginBottom: '16px',
             }}
           >
-            <IonIcon
-              icon={alertCircleOutline}
+            <Icon
+              ionIcon={alertCircleOutline}
               style={{ fontSize: '32px', color: 'var(--ion-color-warning)' }}
             />
             <div>
@@ -193,7 +193,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
           <h4 style={{ marginBottom: '12px' }}>What happens when you publish:</h4>
           <IonList>
             <IonItem lines="none">
-              <IonIcon icon={globeOutline} slot="start" color="medium" />
+              <Icon ionIcon={globeOutline} slot="start" color="var(--ion-color-medium)" />
               <IonLabel className="ion-text-wrap">
                 <p>
                   <strong>Released under CC0</strong> - Anyone can use, modify, and share
@@ -202,7 +202,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <IonIcon icon={lockClosedOutline} slot="start" color="medium" />
+              <Icon ionIcon={lockClosedOutline} slot="start" color="var(--ion-color-medium)" />
               <IonLabel className="ion-text-wrap">
                 <p>
                   <strong>Revoked</strong> -{' '}
@@ -213,7 +213,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <IonIcon src="/assets/icons/share-2.svg" slot="start" color="medium" />
+              <Icon src="/assets/icons/share-2.svg" slot="start" color="var(--ion-color-medium)" />
               <IonLabel className="ion-text-wrap">
                 <p>
                   <strong>Moves to Community</strong> - This {resourceType} will appear
@@ -222,7 +222,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <IonIcon icon={trashOutline} slot="start" color="medium" />
+              <Icon ionIcon={trashOutline} slot="start" color="var(--ion-color-medium)" />
               <IonLabel className="ion-text-wrap">
                 <p>
                   <strong>Permanent</strong> - If you delete your account, this {resourceType} will
@@ -239,7 +239,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
             onClick={handleOpenLicense}
             style={{ marginTop: '8px', marginLeft: '-8px' }}
           >
-            <IonIcon icon={openOutline} slot="start" />
+            <Icon ionIcon={openOutline} slot="start" />
             Read the full CC0 license
           </IonButton>
 
@@ -249,7 +249,7 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               {isPublishing ? (
                 <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
               ) : (
-                <IonIcon icon={globeOutline} slot="start" />
+                <Icon ionIcon={globeOutline} slot="start" />
               )}
               Publish Permanently
             </IonButton>

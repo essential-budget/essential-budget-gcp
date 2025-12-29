@@ -1,5 +1,6 @@
 import React from 'react';
-import { IonText, IonIcon } from '@ionic/react';
+import { IonText } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import InfoPopover from './InfoPopover';
 
 interface FieldLabelProps {
@@ -55,7 +56,7 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
           )}
         </span>
         {icon && (
-          <IonIcon icon={icon} style={{ fontSize: '0.75rem', color: 'var(--ion-color-medium)' }} />
+          <Icon ionIcon={icon} size="0.75rem" color="var(--ion-color-medium)" />
         )}
       </span>
       {info && (

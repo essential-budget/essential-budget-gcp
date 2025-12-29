@@ -1,7 +1,9 @@
 /**
- * Item CRUD E2E Tests (12 tests)
+ * Item CRUD E2E Tests (14 tests)
  *
  * Tests for item creation, scheduling, and validation.
+ * Includes tests for:
+ * - First payment # field visibility (recurring vs one-time schedules)
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
@@ -282,6 +284,70 @@ test.describe('Items - Schedule Management', () => {
     // Switch back to Recurring
     await clickIonSegmentButton(recurringTab);
     await expect(recurringTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+
+    // Close modal
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+    await expect(modal).not.toBeVisible({ timeout: 5000 });
+  });
+
+  test('should display First payment # field for recurring schedules', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
+
+    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
+    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(itemsGrid);
+
+    // Select Paycheck (has recurring schedule)
+    const paycheckRow = itemsGrid.locator('.ag-row').filter({ hasText: 'Paycheck' }).first();
+    await paycheckRow.click();
+
+    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    await expect(editButton).toBeEnabled({ timeout: 5000 });
+    await editButton.click();
+
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Expand schedule accordion
+    const scheduleHeader = modal.locator('.schedule-header').first();
+    await scheduleHeader.scrollIntoViewIfNeeded();
+    await scheduleHeader.click();
+
+    // Verify "First payment #" label is visible for recurring schedule
+    const firstPaymentLabel = modal.locator('ion-label').filter({ hasText: 'First payment #' });
+    await expect(firstPaymentLabel).toBeVisible({ timeout: 3000 });
+
+    // Verify there's an input for the starting position
+    const startPosInput = modal.locator('ion-input[type="number"]').first();
+    await expect(startPosInput).toBeVisible({ timeout: 2000 });
+
+    // Close modal
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+    await expect(modal).not.toBeVisible({ timeout: 5000 });
+  });
+
+  test('should not display First payment # field for one-time schedules', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
+
+    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
+    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
+    await waitForGridToLoad(itemsGrid);
+
+    // Click add item button to create new item
+    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Switch to One-Time schedule
+    const oneTimeTab = modal.locator('ion-segment-button').filter({ hasText: 'One-Time' });
+    await oneTimeTab.scrollIntoViewIfNeeded();
+    await clickIonSegmentButton(oneTimeTab);
+    await expect(oneTimeTab).toHaveClass(/segment-button-checked/, { timeout: 2000 });
+
+    // Verify "First payment #" is NOT visible for one-time schedule
+    const firstPaymentLabel = modal.locator('ion-label').filter({ hasText: 'First payment #' });
+    await expect(firstPaymentLabel).not.toBeVisible({ timeout: 2000 });
 
     // Close modal
     await authedPage.getByRole('button', { name: 'Close' }).click();

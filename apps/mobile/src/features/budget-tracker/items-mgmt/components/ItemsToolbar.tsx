@@ -1,12 +1,7 @@
-import React, { useState } from 'react';
-import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-  useIonAlert,
-} from '@ionic/react';
+import React, { useState, useMemo } from 'react';
+import { useIonAlert } from '@ionic/react';
 import { add, reorderFourSharp } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -98,30 +93,50 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     }
   };
 
+  const leftItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'grid-settings',
+      icon: reorderFourSharp,
+      label: 'Grid Settings',
+      onClick: () => onOpenGridSettings?.(),
+      iconStyle: { transform: 'rotate(90deg)' },
+    },
+  ], [onOpenGridSettings]);
+
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'add',
+      icon: add,
+      label: 'Add Item',
+      onClick: handleAdd,
+      disabled: !canEdit,
+      testId: 'add-item',
+    },
+    {
+      id: 'edit',
+      icon: '/assets/icons/pencil.svg',
+      label: 'Edit Item',
+      onClick: handleEdit,
+      disabled: !canEdit || !selectedItem,
+      testId: 'edit-item',
+    },
+    {
+      id: 'delete',
+      icon: '/assets/icons/trash.svg',
+      label: 'Delete Item',
+      onClick: handleDelete,
+      disabled: !canEdit || !selectedItem,
+      testId: 'delete-item',
+    },
+  ], [canEdit, selectedItem]);
+
   return (
     <>
-      <IonToolbar data-testid="items-toolbar">
-        <IonButtons slot="start">
-          <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
-            <IonIcon
-              slot="icon-only"
-              icon={reorderFourSharp}
-              style={{ transform: 'rotate(90deg)' }}
-            />
-          </IonButton>
-        </IonButtons>
-        <IonButtons slot="end">
-          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Item" aria-label="Add Item">
-            <IonIcon slot="icon-only" icon={add} data-testid="add-item" />
-          </IonButton>
-          <IonButton onClick={handleEdit} disabled={!canEdit || !selectedItem} shape="round" title="Edit Item" aria-label="Edit Item">
-            <IonIcon className="lucide-icon" data-testid="edit-item" slot="icon-only" src="/assets/icons/pencil.svg" />
-          </IonButton>
-          <IonButton onClick={handleDelete} disabled={!canEdit || !selectedItem} shape="round" title="Delete Item" aria-label="Delete Item">
-            <IonIcon className="lucide-icon" data-testid="delete-item" slot="icon-only" src="/assets/icons/trash.svg" />
-          </IonButton>
-        </IonButtons>
-      </IonToolbar>
+      <EBToolbar
+        leftItems={leftItems}
+        rightItems={rightItems}
+        testId="items-toolbar"
+      />
 
       <ItemEditModal
         isOpen={isModalOpen}

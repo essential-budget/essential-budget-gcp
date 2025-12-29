@@ -1,6 +1,7 @@
 import React from 'react';
-import { IonIcon, IonBadge, IonButton } from '@ionic/react';
+import { IonBadge, IonButton } from '@ionic/react';
 import { create, time, copy } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useHistory } from 'react-router';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -90,15 +91,15 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
 
               <div className="method-icon-circle">
                 {method.icon === 'bot-accent' ? (
-                  <IonIcon
+                  <Icon
                     src="/eb-pig.svg?v=1"
                     className="icon-primary"
                     style={{ fontSize: '96px', margin: '20px' }}
                   />
                 ) : method.icon === 'copy-accent' ? (
-                  <IonIcon icon={copy} className="icon-primary" />
+                  <Icon ionIcon={copy} className="icon-primary" />
                 ) : (
-                  <IonIcon icon={method.icon} />
+                  <Icon ionIcon={method.icon} />
                 )}
               </div>
 
@@ -108,7 +109,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
 
               {showTimeEstimates && (
                 <div className="time-estimate">
-                  <IonIcon icon={time} />
+                  <Icon ionIcon={time} />
                   <span>{method.timeEstimate}</span>
                 </div>
               )}

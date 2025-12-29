@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  IonIcon,
   IonPopover,
   IonContent,
   IonList,
@@ -13,6 +12,7 @@ import {
   chevronDown,
   globeOutline,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetShareResponse, ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -189,9 +189,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               justifyContent: 'center',
             }}
           >
-            <IonIcon
-              icon={displayIcon}
-              style={{ fontSize: '1.25rem', opacity: 0.7 }}
+            <Icon
+              ionIcon={displayIcon}
+              size="1.25rem"
+              style={{ opacity: 0.7 }}
             />
             {shareCount > 0 && (
               <ScalableBadge
@@ -228,10 +229,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               padding: '0.25rem',
             }}
           >
-            <IonIcon
-              icon={chevronDown}
+            <Icon
+              ionIcon={chevronDown}
+              size="1rem"
               style={{
-                fontSize: '1rem',
                 opacity: 0.7,
               }}
             />
@@ -254,7 +255,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
           {isPublic && (
             <div className={`share-details-header${isLimitedView && !loading && !error ? ' no-border' : ''}`}>
               <div className="share-details-title">
-                <IonIcon icon={globeOutline} style={{ fontSize: '1.25rem' }} />
+                <Icon ionIcon={globeOutline} size="1.25rem" />
                 <strong>Public Budget</strong>
               </div>
               <div className="share-details-subtitle">

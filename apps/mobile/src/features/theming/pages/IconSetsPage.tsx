@@ -15,11 +15,11 @@ import {
   IonTabBar,
   IonTabButton,
   IonButton,
-  IonIcon,
   IonLabel,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { Icon } from '@/core/components/Icon';
 import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
@@ -815,7 +815,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           />
           <div className="ion-padding ion-text-center">
             <IonButton onClick={() => fetchIconSets()}>
-              <IonIcon slot="start" icon={refreshOutline} />
+              <Icon slot="start" ionIcon={refreshOutline} />
               Retry
             </IonButton>
           </div>
@@ -827,7 +827,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               selected={segment === 'my'}
               onClick={() => handleSegmentChange('my')}
             >
-              <IonIcon icon={personOutline} />
+              <Icon ionIcon={personOutline} />
               <IonLabel>My Icons</IonLabel>
             </IonTabButton>
             <IonTabButton
@@ -835,7 +835,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
               selected={segment === 'community'}
               onClick={() => handleSegmentChange('community')}
             >
-              <IonIcon icon={peopleOutline} />
+              <Icon ionIcon={peopleOutline} />
               <IonLabel>Community</IonLabel>
             </IonTabButton>
           </IonTabBar>
@@ -967,7 +967,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             selected={segment === 'my'}
             onClick={() => handleSegmentChange('my')}
           >
-            <IonIcon icon={personOutline} />
+            <Icon ionIcon={personOutline} />
             <IonLabel>My Icons</IonLabel>
           </IonTabButton>
           <IonTabButton
@@ -975,7 +975,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             selected={segment === 'community'}
             onClick={() => handleSegmentChange('community')}
           >
-            <IonIcon icon={peopleOutline} />
+            <Icon ionIcon={peopleOutline} />
             <IonLabel>Community</IonLabel>
           </IonTabButton>
         </IonTabBar>

@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
+import { IonContent, IonSegment, IonSegmentButton, IonLabel } from '@ionic/react';
+import { EBToolbar } from '@/core/components/EBToolbar';
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -40,29 +41,31 @@ const ItemsPage: React.FC = () => {
   // Segment control for navigation - memoize to prevent infinite loop
   const segmentControl = useMemo(
     () => (
-      <IonToolbar>
-        <IonSegment
-          value="items"
-          onIonChange={(e) => {
-            const value = e.detail.value;
-            if (value === 'accounts') {
-              navigate(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId));
-            } else if (value === 'categories') {
-              navigate(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
-            }
-          }}
-        >
-          <IonSegmentButton value="accounts">
-            <IonLabel>Accounts</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="categories">
-            <IonLabel>Categories</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="items">
-            <IonLabel>Items</IonLabel>
-          </IonSegmentButton>
-        </IonSegment>
-      </IonToolbar>
+      <EBToolbar
+        centerContent={
+          <IonSegment
+            value="items"
+            onIonChange={(e) => {
+              const value = e.detail.value;
+              if (value === 'accounts') {
+                navigate(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId));
+              } else if (value === 'categories') {
+                navigate(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
+              }
+            }}
+          >
+            <IonSegmentButton value="accounts">
+              <IonLabel>Accounts</IonLabel>
+            </IonSegmentButton>
+            <IonSegmentButton value="categories">
+              <IonLabel>Categories</IonLabel>
+            </IonSegmentButton>
+            <IonSegmentButton value="items">
+              <IonLabel>Items</IonLabel>
+            </IonSegmentButton>
+          </IonSegment>
+        }
+      />
     ),
     [navigate, budgetId],
   );

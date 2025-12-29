@@ -8,12 +8,12 @@ import {
   IonSelectOption,
   IonTextarea,
   IonButton,
-  IonIcon,
   useIonAlert,
   IonText,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { add, lockClosed, trash } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -1315,8 +1315,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                               }
                             }}
                           >
-                            <IonIcon
-                              icon={add}
+                            <Icon
+                              ionIcon={add}
                               style={{
                                 fontSize: '20px',
                                 color: 'var(--ion-color-medium)',
@@ -1692,7 +1692,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 onClick={handleDeleteEventClick}
                 disabled={isSaving}
               >
-                <IonIcon slot="start" icon={trash} />
+                <Icon ionIcon={trash} slot="start" />
                 Delete Event
               </IonButton>
             </div>

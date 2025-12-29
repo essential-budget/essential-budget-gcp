@@ -12,7 +12,9 @@
  * - Optional premium gate integration (shows SubscriptionView when needed)
  */
 
-import { IonIcon, IonItem, IonList, IonToggle } from '@ionic/react';
+import { IonItem, IonList } from '@ionic/react';
+import { EBToggle } from '@/core/components/EBToggle';
+import { Icon } from '@/core/components/Icon';
 import { shieldCheckmarkOutline, warningOutline } from 'ionicons/icons';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 
@@ -107,7 +109,7 @@ function AIModeToggleCore({
             <span style={{ fontWeight: 500, marginRight: '16px' }}>
               {modeLabel}
             </span>
-            <IonToggle
+            <EBToggle
               checked={useIntegratedAI}
               onIonChange={(e) => onToggle(e.detail.checked)}
               color="primary"
@@ -123,9 +125,9 @@ function AIModeToggleCore({
                 fontSize: '0.85em',
               }}
             >
-              <IonIcon
-                icon={shieldCheckmarkOutline}
-                style={{ fontSize: '1.125rem' }}
+              <Icon
+                ionIcon={shieldCheckmarkOutline}
+                size="1.125rem"
               />
               <span>Your data is never sold or used for AI training</span>
             </div>
@@ -139,7 +141,7 @@ function AIModeToggleCore({
                 fontSize: '0.85em',
               }}
             >
-              <IonIcon icon={warningOutline} style={{ fontSize: '1.125rem' }} />
+              <Icon ionIcon={warningOutline} size="1.125rem" />
               <span>
                 You are responsible for reviewing your AI provider's privacy
                 policy

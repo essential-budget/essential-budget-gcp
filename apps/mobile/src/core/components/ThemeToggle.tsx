@@ -1,24 +1,15 @@
-import { IonButton, IonIcon } from '@ionic/react';
 import { sunny, moon } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { IconButton } from '@/core/components/IconButton';
 
-interface ThemeToggleProps {
-  slot?: string;
-}
-
-export const ThemeToggle: React.FC<ThemeToggleProps> = ({ slot }) => {
+export const ThemeToggle: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
 
   return (
-    <IonButton
-      onClick={() => {
-        toggleTheme();
-      }}
-      slot={slot}
-      title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-    >
-      <IonIcon slot="icon-only" icon={isDark ? sunny : moon} />
-    </IonButton>
+    <IconButton
+      ionIcon={isDark ? sunny : moon}
+      onClick={toggleTheme}
+      ariaLabel={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+    />
   );
 };

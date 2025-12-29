@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
+  IonButton,
   IonContent,
   IonList,
   IonItem,
@@ -9,12 +10,12 @@ import {
   IonAccordionGroup,
   IonAccordion,
   IonButtons,
-  IonButton,
-  IonIcon,
-  IonToggle,
 } from '@ionic/react';
+import { EBToggle } from '@/core/components/EBToggle';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { add, alertCircle, chevronDown, chevronExpand } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -560,10 +561,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     (isReadOnly ? 'N/A' : 'Select category')}
                 </span>
                 {!isReadOnly && (
-                  <IonIcon
-                    icon={chevronExpand}
-                    color="medium"
-                    style={{ fontSize: '1.125rem' }}
+                  <Icon
+                    ionIcon={chevronExpand}
+                    color="var(--ion-color-medium)"
                   />
                 )}
               </div>
@@ -615,10 +615,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         (isReadOnly ? 'N/A' : 'Select source account')}
                     </span>
                     {!isReadOnly && (
-                      <IonIcon
-                        icon={chevronExpand}
-                        color="medium"
-                        style={{ fontSize: '1.125rem' }}
+                      <Icon
+                        ionIcon={chevronExpand}
+                        color="var(--ion-color-medium)"
                       />
                     )}
                   </div>
@@ -667,10 +666,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         (isReadOnly ? 'N/A' : 'Select destination account')}
                     </span>
                     {!isReadOnly && (
-                      <IonIcon
-                        icon={chevronExpand}
-                        color="medium"
-                        style={{ fontSize: '1.125rem' }}
+                      <Icon
+                        ionIcon={chevronExpand}
+                        color="var(--ion-color-medium)"
                       />
                     )}
                   </div>
@@ -730,10 +728,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       (isReadOnly ? 'N/A' : 'Select account')}
                   </span>
                   {!isReadOnly && (
-                    <IonIcon
-                      icon={chevronExpand}
-                      color="medium"
-                      style={{ fontSize: '1.125rem' }}
+                    <Icon
+                      ionIcon={chevronExpand}
+                      color="var(--ion-color-medium)"
                     />
                   )}
                 </div>
@@ -753,21 +750,33 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           )}
 
           <IonItem>
-            <IonToggle
+            <IonLabel>
+              <FieldLabel label="Auto Pay" required={false} stacked />
+            </IonLabel>
+            <EBToggle
+              slot="end"
               checked={formData.auto}
               onIonChange={(e) =>
                 setFormData((prev) => ({ ...prev, auto: e.detail.checked }))
               }
               disabled={isSaving || isReadOnly}
               aria-label="Auto Pay"
-            >
-              <FieldLabel label="Auto Pay" required={false} />
-            </IonToggle>
+            />
           </IonItem>
 
           {!isTransferType && (
             <IonItem>
-              <IonToggle
+              <IonLabel>
+                <FieldLabel
+                  label="Transaction Tracking"
+                  required={false}
+                  info="Add transactions manually or use AI to match from bank statements. Track actual amounts against your budget for expenses or variable income like tips and commissions."
+                  infoTriggerId="track-spending-info"
+                  stacked
+                />
+              </IonLabel>
+              <EBToggle
+                slot="end"
                 checked={formData.trk || false}
                 onIonChange={(e) => {
                   const isTracking = e.detail.checked;
@@ -797,14 +806,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 }}
                 disabled={isSaving || isReadOnly}
                 aria-label="Transaction Tracking"
-              >
-                <FieldLabel
-                  label="Transaction Tracking"
-                  required={false}
-                  info="Add transactions manually or use AI to match from bank statements. Track actual amounts against your budget for expenses or variable income like tips and commissions."
-                  infoTriggerId="track-spending-info"
-                />
-              </IonToggle>
+              />
             </IonItem>
           )}
 
@@ -865,15 +867,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   marginBottom: '2px',
                 }}
               >
-                <IonIcon
-                  icon={chevronDown}
+                <Icon
+                  ionIcon={chevronDown}
                   slot="start"
                   className="ion-accordion-toggle-icon custom-chevron"
                 />
                 {scheduleHasErrors(index) && hasAttemptedSave && (
-                  <IonIcon
-                    icon={alertCircle}
-                    color="danger"
+                  <Icon
+                    ionIcon={alertCircle}
+                    color="var(--ion-color-danger)"
                     slot="start"
                     style={{ marginRight: '8px' }}
                   />
@@ -883,20 +885,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 </IonLabel>
                 {!isReadOnly && (
                   <IonButtons slot="end">
-                    <IonButton
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleScheduleDeleteClick(index);
-                      }}
-                      fill="clear"
-                      color="danger"
-                    >
-                      <IonIcon
-                        className="lucide-icon"
-                        src="/assets/icons/trash.svg"
-                        slot="icon-only"
-                      />
-                    </IonButton>
+                    <IconButton
+                      src="/assets/icons/trash.svg"
+                      onClick={() => handleScheduleDeleteClick(index)}
+                      ariaLabel="Delete schedule"
+                      style={{ color: 'var(--ion-color-danger)' }}
+                    />
                   </IonButtons>
                 )}
               </IonItem>
@@ -927,7 +921,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             onClick={onAddSchedule}
             className="add-schedule-item"
           >
-            <IonIcon icon={add} slot="start" />
+            <Icon ionIcon={add} slot="start" />
             <IonLabel>Add Schedule</IonLabel>
           </IonItem>
         )}
@@ -941,10 +935,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               onClick={handleDeleteItem}
               disabled={isSaving}
             >
-              <IonIcon
+              <Icon
                 className="lucide-icon"
                 slot="start"
                 src="/assets/icons/trash.svg"
+                color="var(--ion-color-danger)"
               />
               Delete Item
             </IonButton>

@@ -4,9 +4,9 @@ import {
   IonList,
   IonItem,
   IonItemGroup,
-  IonIcon,
 } from '@ionic/react';
 import { chevronDown, chevronForward } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import './ColorPicker.scss';
 import clsx from 'clsx';
 import colorGroups from './ColorGroups';
@@ -179,8 +179,8 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
                       padding: '8px',
                     }}
                   >
-                    <IonIcon
-                      icon={
+                    <Icon
+                      ionIcon={
                         expandedGroup === group.base.name
                           ? chevronDown
                           : chevronForward

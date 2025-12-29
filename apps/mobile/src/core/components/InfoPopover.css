@@ -1,18 +1,19 @@
-/* Force all InfoPopover ion-icons to be consistent size */
+/* InfoPopover icon - scales with user font size setting */
 .info-popover-icon,
 ion-icon.info-popover-icon {
-  width: 25px !important;
-  height: 25px !important;
-  min-width: 25px !important;
-  min-height: 25px !important;
-  font-size: 25px !important;
+  /* Use em-based sizing to scale with surrounding text */
+  width: 1em !important;
+  height: 1em !important;
+  min-width: 1em !important;
+  min-height: 1em !important;
+  font-size: inherit !important;
   display: block !important;
 }
 
 .info-popover-icon svg,
 ion-icon.info-popover-icon svg {
-  width: 25px !important;
-  height: 25px !important;
+  width: 100% !important;
+  height: 100% !important;
   display: block !important;
 }
 
@@ -25,7 +26,6 @@ ion-icon.info-popover-icon svg path {
 /* Ensure the button doesn't constrain the icon */
 .info-popover-button {
   line-height: 1 !important;
-  font-size: 25px !important;
 }
 
 /* Backdrop for popover */
@@ -33,33 +33,31 @@ ion-icon.info-popover-icon svg path {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.3);
-  /* backdrop-filter: blur(1px); */
-  /* -webkit-backdrop-filter: blur(1px); */
   z-index: 9998;
 }
 
-/* Floating popover container */
+/* Floating popover container - scales with font size */
 .info-popover-floating {
   position: relative;
   background: var(--ion-background-color, #fff);
-  border-radius: 8px;
+  border-radius: 0.5em;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  padding: 16px;
-  min-width: 250px;
-  max-width: 400px;
+  padding: 1em;
+  min-width: calc(250px * var(--user-font-scale-factor, 1));
+  max-width: calc(400px * var(--user-font-scale-factor, 1));
   z-index: 9999;
   overflow-y: auto;
 }
 
-/* Close button in top right */
+/* Close button in top right - scales with font size */
 .info-popover-floating .info-popover-close-button {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
+  top: 0.25em;
+  right: 0.25em;
+  width: calc(32px * var(--user-font-scale-factor, 1));
+  height: calc(32px * var(--user-font-scale-factor, 1));
+  min-width: calc(32px * var(--user-font-scale-factor, 1));
+  min-height: calc(32px * var(--user-font-scale-factor, 1));
   --padding-start: 0;
   --padding-end: 0;
   --padding-top: 0;
@@ -70,7 +68,7 @@ ion-icon.info-popover-icon svg path {
 }
 
 .info-popover-floating .info-popover-close-button ion-icon {
-  font-size: 24px;
+  font-size: 1.5em;
   color: var(--ion-text-color);
   opacity: 0.6;
 }
@@ -82,8 +80,8 @@ ion-icon.info-popover-icon svg path {
 
 /* Content area */
 .info-popover-text {
-  padding-right: 32px;
-  padding-top: 4px;
+  padding-right: 2em;
+  padding-top: 0.25em;
   color: var(--ion-text-color, var(--ion-color-dark));
 }
 

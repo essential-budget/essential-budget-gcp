@@ -10,10 +10,10 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
   IonButton,
 } from '@ionic/react';
 import { layersOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -62,7 +62,7 @@ const HomePage: React.FC = () => {
                 style={{ cursor: 'pointer' }}
               >
                 <IonCardTitle>
-                  <IonIcon icon={layersOutline} className="card-header-icon" />
+                  <Icon ionIcon={layersOutline} className="card-header-icon" />
                   Budgets
                 </IonCardTitle>
               </IonCardHeader>

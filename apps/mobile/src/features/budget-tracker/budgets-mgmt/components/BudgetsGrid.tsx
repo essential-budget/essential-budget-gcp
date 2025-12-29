@@ -1,5 +1,5 @@
 import React, { useMemo, useCallback } from 'react';
-import { IonIcon } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import {
   lockClosedOutline,
   peopleOutline,
@@ -155,12 +155,10 @@ const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({
         opacity: 0.85,
       }}
     >
-      <IonIcon
-        icon={config.icon}
-        style={{
-          fontSize: '1.1rem',
-          opacity: 0.9,
-        }}
+      <Icon
+        ionIcon={config.icon}
+        size="1.1rem"
+        style={{ opacity: 0.9 }}
       />
       <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
         {config.label}

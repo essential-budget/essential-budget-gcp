@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { IonToolbar, IonButtons, IonButton, IonIcon } from '@ionic/react';
+import React, { useMemo } from 'react';
 import {
   add,
   cloudDownloadOutline,
@@ -11,6 +10,7 @@ import {
   star,
   starOutline,
 } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, {
   CommunitySortOption,
@@ -55,173 +55,105 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onToggleLike,
   onToggleBookmark,
 }) => {
-  const [isSmallPhone, setIsSmallPhone] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 480,
-  );
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsSmallPhone(window.innerWidth < 480);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   const isPublished = selectedIconSet?.pub ?? false;
   const isRevoked = selectedIconSet?.revoked ?? false;
   const isLiked = selectedIconSet?.isLiked ?? false;
   const isBookmarked = selectedIconSet?.isBookmarked ?? false;
 
-  const startButtons = (
-    <>
-      <IonButton
-        onClick={onOpenGridSettings}
-        title="Grid Settings"
-        aria-label="Grid Settings"
-      >
-        <IonIcon
-          slot="icon-only"
-          icon={reorderFourSharp}
-          style={{ transform: 'rotate(90deg)' }}
-        />
-      </IonButton>
-      <IonButton
-        onClick={onDownload}
-        disabled={!selectedIconSet}
-        title="Download Icon Set"
-        aria-label="Download Icon Set"
-      >
-        <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-      </IonButton>
-      {segment === 'community' && (
-        <CommunitySortSelect value={sortBy} onChange={onSortChange} />
-      )}
-    </>
-  );
+  const leftItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'grid-settings',
+      icon: reorderFourSharp,
+      label: 'Grid Settings',
+      onClick: () => onOpenGridSettings?.(),
+      iconStyle: { transform: 'rotate(90deg)' },
+    },
+    {
+      id: 'download',
+      icon: cloudDownloadOutline,
+      label: 'Download Icon Set',
+      onClick: onDownload,
+      disabled: !selectedIconSet,
+    },
+  ], [onOpenGridSettings, onDownload, selectedIconSet]);
 
-  const endButtons = (
-    <>
-      <IonButton
-        onClick={onOpen}
-        disabled={!selectedIconSet}
-        title="Open Icon Set"
-        aria-label="Open Icon Set"
-      >
-        <IonIcon slot="icon-only" icon={openOutline} />
-      </IonButton>
-      {segment === 'community' && (
-        <>
-          <IonButton
-            onClick={onToggleLike}
-            disabled={!selectedIconSet}
-            color={isLiked ? 'danger' : undefined}
-            title={isLiked ? 'Unlike' : 'Like'}
-            aria-label={isLiked ? 'Unlike' : 'Like'}
-          >
-            <IonIcon slot="icon-only" icon={isLiked ? heart : heartOutline} />
-          </IonButton>
-          <IonButton
-            onClick={onToggleBookmark}
-            disabled={!selectedIconSet}
-            color={isBookmarked ? 'warning' : undefined}
-            title={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
-            aria-label={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={isBookmarked ? star : starOutline}
-            />
-          </IonButton>
-        </>
-      )}
-      {segment === 'my' && (
-        <>
-          <IonButton onClick={onCreate} title="New Icon Set">
-            <IonIcon slot="icon-only" icon={add} />
-          </IonButton>
-          <IonButton
-            onClick={onEdit}
-            disabled={!selectedIconSet || isRevoked}
-            title={
-              isRevoked ? 'Cannot edit revoked icon set' : 'Edit Icon Set'
-            }
-            aria-label="Edit Icon Set"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/pencil.svg"
-            />
-          </IonButton>
-          <IonButton
-            onClick={onDelete}
-            disabled={!selectedIconSet || isRevoked}
-            title={
-              isRevoked ? 'Cannot delete revoked icon set' : 'Delete Icon Set'
-            }
-            aria-label="Delete Icon Set"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/trash.svg"
-            />
-          </IonButton>
-          <IonButton
-            onClick={onPublish}
-            disabled={!selectedIconSet || isPublished}
-            title={isPublished ? 'Already published' : 'Publish Icon Set'}
-            aria-label="Publish Icon Set"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              icon={globeOutline}
-            />
-          </IonButton>
-          <IonButton
-            onClick={onRevoke}
-            disabled={!selectedIconSet || isRevoked || isPublished}
-            title={
-              isRevoked
-                ? 'Already revoked'
-                : isPublished
-                  ? 'Cannot revoke published icon set'
-                  : 'Revoke Icon Set'
-            }
-            aria-label="Revoke Icon Set"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/user-lock.svg"
-            />
-          </IonButton>
-        </>
-      )}
-    </>
-  );
+  const rightItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [
+      {
+        id: 'open',
+        icon: openOutline,
+        label: 'Open Icon Set',
+        onClick: () => onOpen?.(),
+        disabled: !selectedIconSet,
+      },
+    ];
 
-  // Small phone: Two compact toolbar rows with centered icons (My Icon Sets only)
-  if (isSmallPhone && segment === 'my') {
-    return (
-      <React.Fragment key="two-row">
-        <IonToolbar className="compact-toolbar-row">
-          <IonButtons>{startButtons}</IonButtons>
-        </IonToolbar>
-        <IonToolbar className="compact-toolbar-row">
-          <IonButtons>{endButtons}</IonButtons>
-        </IonToolbar>
-      </React.Fragment>
-    );
-  }
+    if (segment === 'community') {
+      items.push({
+        id: 'like',
+        icon: isLiked ? heart : heartOutline,
+        label: isLiked ? 'Unlike' : 'Like',
+        onClick: () => onToggleLike?.(),
+        disabled: !selectedIconSet,
+      });
+      items.push({
+        id: 'bookmark',
+        icon: isBookmarked ? star : starOutline,
+        label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
+        onClick: () => onToggleBookmark?.(),
+        disabled: !selectedIconSet,
+      });
+    }
 
-  // Larger screens or community: Single toolbar
+    if (segment === 'my') {
+      items.push({
+        id: 'create',
+        icon: add,
+        label: 'New Icon Set',
+        onClick: onCreate,
+      });
+      items.push({
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: isRevoked ? 'Cannot edit revoked icon set' : 'Edit Icon Set',
+        onClick: onEdit,
+        disabled: !selectedIconSet || isRevoked,
+      });
+      items.push({
+        id: 'delete',
+        icon: '/assets/icons/trash.svg',
+        label: isRevoked ? 'Cannot delete revoked icon set' : 'Delete Icon Set',
+        onClick: onDelete,
+        disabled: !selectedIconSet || isRevoked,
+      });
+      items.push({
+        id: 'publish',
+        icon: globeOutline,
+        label: isPublished ? 'Already published' : 'Publish Icon Set',
+        onClick: onPublish,
+        disabled: !selectedIconSet || isPublished,
+      });
+      items.push({
+        id: 'revoke',
+        icon: '/assets/icons/user-lock.svg',
+        label: isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published icon set' : 'Revoke Icon Set',
+        onClick: onRevoke,
+        disabled: !selectedIconSet || isRevoked || isPublished,
+      });
+    }
+
+    return items;
+  }, [segment, selectedIconSet, isPublished, isRevoked, isLiked, isBookmarked, onOpen, onCreate, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
+
   return (
-    <IonToolbar key="single-row">
-      <IonButtons slot="start">{startButtons}</IonButtons>
-      <IonButtons slot="end">{endButtons}</IonButtons>
-    </IonToolbar>
+    <>
+      {segment === 'community' && (
+        <div className="icon-sets-toolbar-sort">
+          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
+        </div>
+      )}
+      <EBToolbar leftItems={leftItems} rightItems={rightItems} />
+    </>
   );
 };
 

@@ -7,12 +7,12 @@ import {
   IonRadio,
   IonRadioGroup,
   IonNote,
-  IonIcon,
   IonButton,
   IonAlert,
-  IonToggle,
   IonToast,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
@@ -117,7 +117,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
         <IonListHeader>
           <IonLabel>
             <h2>
-              <IonIcon icon={sparklesOutline} /> AI Budget Creation
+              <Icon ionIcon={sparklesOutline} /> AI Budget Creation
               {!isPremium && <span className="premium-tag"> (Premium)</span>}
             </h2>
           </IonLabel>
@@ -129,13 +129,13 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
               <h2>AI Budget Creation</h2>
               <p>Powered by Google Gemini AI (Enabled by default)</p>
             </IonLabel>
-            <IonToggle
+            <EBToggle
               checked={aiEnabled}
               disabled={!isPremium || isSaving}
               onIonChange={(e) => handleAiToggle(e.detail.checked)}
             />
             {!isPremium && (
-              <IonIcon icon={lockClosedOutline} slot="end" color="medium" />
+              <Icon ionIcon={lockClosedOutline} slot="end" color="var(--ion-color-medium)" />
             )}
           </IonItem>
         </div>

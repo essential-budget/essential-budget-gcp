@@ -2,7 +2,6 @@ import React from 'react';
 import {
   IonContent,
   IonButton,
-  IonIcon,
   IonText,
 } from '@ionic/react';
 import {
@@ -10,6 +9,7 @@ import {
   checkmarkCircleOutline,
   alertCircleOutline,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface AIInfoModalProps {
@@ -69,8 +69,8 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
           }}
         >
           {/* Icon */}
-          <IonIcon
-            icon={getIcon()}
+          <Icon
+            ionIcon={getIcon()}
             style={{
               fontSize: '4rem',
               color: getIconColor(),

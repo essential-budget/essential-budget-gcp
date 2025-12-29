@@ -7,16 +7,23 @@
  * - Sort selector for community themes
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-} from '@ionic/react';
-import { add, cloudDownloadOutline, cloudUploadOutline, eyeOutline, globeOutline, heart, heartOutline, reorderFourSharp, star, starOutline } from 'ionicons/icons';
+  add,
+  cloudDownloadOutline,
+  cloudUploadOutline,
+  eyeOutline,
+  globeOutline,
+  heart,
+  heartOutline,
+  reorderFourSharp,
+  star,
+  starOutline,
+} from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
+import './ThemesToolbar.scss';
 
 type ThemeSegment = 'my' | 'community';
 type SortOption = CommunitySortOption;
@@ -60,170 +67,131 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onToggleLike,
   onToggleBookmark,
 }) => {
-  const [isSmallPhone, setIsSmallPhone] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 480,
-  );
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsSmallPhone(window.innerWidth < 480);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   const isPublished = selectedTheme?.pub ?? false;
   const isRevoked = selectedTheme?.revoked ?? false;
   const isLiked = selectedTheme?.isLiked ?? false;
   const isBookmarked = selectedTheme?.isBookmarked ?? false;
 
-  const startButtons = (
-    <>
-      <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
-        <IonIcon
-          slot="icon-only"
-          icon={reorderFourSharp}
-          style={{ transform: 'rotate(90deg)' }}
-        />
-      </IonButton>
-      <IonButton
-        onClick={onBackup}
-        disabled={!selectedTheme}
-        title="Download Theme"
-        aria-label="Download Theme"
-      >
-        <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-      </IonButton>
-      {segment === 'community' && onView && (
-        <IonButton
-          onClick={onView}
-          disabled={!selectedTheme}
-          title="View Theme"
-          aria-label="View Theme"
-        >
-          <IonIcon slot="icon-only" icon={eyeOutline} />
-        </IonButton>
-      )}
-      {segment === 'my' && (
-        <IonButton
-          onClick={onRestore}
-          title="Restore Theme"
-          aria-label="Restore Theme"
-        >
-          <IonIcon slot="icon-only" icon={cloudUploadOutline} />
-        </IonButton>
-      )}
-      {segment === 'community' && (
-        <CommunitySortSelect
-          value={sortBy}
-          onChange={onSortChange}
-        />
-      )}
-    </>
-  );
+  // Build left toolbar items
+  const leftItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [
+      {
+        id: 'grid-settings',
+        icon: reorderFourSharp,
+        label: 'Grid Settings',
+        onClick: () => onOpenGridSettings?.(),
+        iconStyle: { transform: 'rotate(90deg)' },
+      },
+      {
+        id: 'download',
+        icon: cloudDownloadOutline,
+        label: 'Download Theme',
+        onClick: onBackup,
+        disabled: !selectedTheme,
+      },
+    ];
 
-  const endButtons = (
-    <>
-      {segment === 'community' && (
-        <>
-          <IonButton
-            onClick={onToggleLike}
-            disabled={!selectedTheme}
-            color={isLiked ? 'danger' : undefined}
-            title={isLiked ? 'Unlike' : 'Like'}
-            aria-label={isLiked ? 'Unlike' : 'Like'}
-          >
-            <IonIcon slot="icon-only" icon={isLiked ? heart : heartOutline} />
-          </IonButton>
-          <IonButton
-            onClick={onToggleBookmark}
-            disabled={!selectedTheme}
-            color={isBookmarked ? 'warning' : undefined}
-            title={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
-            aria-label={isBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
-          >
-            <IonIcon slot="icon-only" icon={isBookmarked ? star : starOutline} />
-          </IonButton>
-        </>
-      )}
-      {segment === 'my' && (
-        <>
-          <IonButton onClick={onShowMethodSelector} title="New Theme">
-            <IonIcon slot="icon-only" icon={add} />
-          </IonButton>
-          <IonButton
-            onClick={onEdit}
-            disabled={!selectedTheme || isRevoked}
-            title={isRevoked ? 'Cannot edit revoked theme' : 'Edit Theme'}
-            aria-label="Edit Theme"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/pencil.svg"
-            />
-          </IonButton>
-          <IonButton
-            onClick={onDelete}
-            disabled={!selectedTheme || isRevoked}
-            title={isRevoked ? 'Cannot delete revoked theme' : 'Delete Theme'}
-            aria-label="Delete Theme"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/trash.svg"
-            />
-          </IonButton>
-          {onPublish && (
-            <IonButton
-              onClick={onPublish}
-              disabled={!selectedTheme || isPublished}
-              title={isPublished ? 'Already published' : 'Publish Theme'}
-              aria-label="Publish Theme"
-            >
-              <IonIcon
-                className="lucide-icon"
-                slot="icon-only"
-                icon={globeOutline}
-              />
-            </IonButton>
-          )}
-          {onRevoke && (
-            <IonButton
-              onClick={onRevoke}
-              disabled={!selectedTheme || isRevoked || isPublished}
-              title={isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published theme' : 'Revoke Theme'}
-              aria-label="Revoke Theme"
-            >
-              <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/user-lock.svg" />
-            </IonButton>
-          )}
-        </>
-      )}
-    </>
-  );
+    // Community-specific: View button
+    if (segment === 'community' && onView) {
+      items.push({
+        id: 'view',
+        icon: eyeOutline,
+        label: 'View Theme',
+        onClick: onView,
+        disabled: !selectedTheme,
+      });
+    }
 
-  // Small phone: Two compact toolbar rows with centered icons (My Themes only)
-  if (isSmallPhone && segment === 'my') {
-    return (
-      <React.Fragment key="two-row">
-        <IonToolbar className="compact-toolbar-row">
-          <IonButtons>{startButtons}</IonButtons>
-        </IonToolbar>
-        <IonToolbar className="compact-toolbar-row">
-          <IonButtons>{endButtons}</IonButtons>
-        </IonToolbar>
-      </React.Fragment>
-    );
-  }
+    // My Themes: Restore button
+    if (segment === 'my') {
+      items.push({
+        id: 'restore',
+        icon: cloudUploadOutline,
+        label: 'Restore Theme',
+        onClick: onRestore,
+      });
+    }
 
-  // Larger screens or community: Single toolbar
+    return items;
+  }, [segment, selectedTheme, onOpenGridSettings, onBackup, onView, onRestore]);
+
+  // Build right toolbar items
+  const rightItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [];
+
+    // Community-specific: Like and Bookmark
+    if (segment === 'community') {
+      items.push({
+        id: 'like',
+        icon: isLiked ? heart : heartOutline,
+        label: isLiked ? 'Unlike' : 'Like',
+        onClick: () => onToggleLike?.(),
+        disabled: !selectedTheme,
+      });
+      items.push({
+        id: 'bookmark',
+        icon: isBookmarked ? star : starOutline,
+        label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
+        onClick: () => onToggleBookmark?.(),
+        disabled: !selectedTheme,
+      });
+    }
+
+    // My Themes: Add, Edit, Delete, Publish, Revoke
+    if (segment === 'my') {
+      items.push({
+        id: 'add',
+        icon: add,
+        label: 'New Theme',
+        onClick: onShowMethodSelector,
+      });
+      items.push({
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: isRevoked ? 'Cannot edit revoked theme' : 'Edit Theme',
+        onClick: onEdit,
+        disabled: !selectedTheme || isRevoked,
+      });
+      items.push({
+        id: 'delete',
+        icon: '/assets/icons/trash.svg',
+        label: isRevoked ? 'Cannot delete revoked theme' : 'Delete Theme',
+        onClick: onDelete,
+        disabled: !selectedTheme || isRevoked,
+      });
+      if (onPublish) {
+        items.push({
+          id: 'publish',
+          icon: globeOutline,
+          label: isPublished ? 'Already published' : 'Publish Theme',
+          onClick: onPublish,
+          disabled: !selectedTheme || isPublished,
+        });
+      }
+      if (onRevoke) {
+        items.push({
+          id: 'revoke',
+          icon: '/assets/icons/user-lock.svg',
+          label: isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published theme' : 'Revoke Theme',
+          onClick: onRevoke,
+          disabled: !selectedTheme || isRevoked || isPublished,
+        });
+      }
+    }
+
+    return items;
+  }, [segment, selectedTheme, isPublished, isRevoked, isLiked, isBookmarked, onShowMethodSelector, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
+
   return (
-    <IonToolbar key="single-row">
-      <IonButtons slot="start">{startButtons}</IonButtons>
-      <IonButtons slot="end">{endButtons}</IonButtons>
-    </IonToolbar>
+    <div className="themes-toolbar-container">
+      {/* Community sort selector - outside EBToolbar */}
+      {segment === 'community' && (
+        <div className="themes-toolbar-sort">
+          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
+        </div>
+      )}
+      <EBToolbar leftItems={leftItems} rightItems={rightItems} />
+    </div>
   );
 };
 

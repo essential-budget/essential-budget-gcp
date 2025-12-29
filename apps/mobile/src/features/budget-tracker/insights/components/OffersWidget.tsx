@@ -13,7 +13,6 @@ import {
   IonCardSubtitle,
   IonCardContent,
   IonButton,
-  IonIcon,
   IonBadge,
   IonSpinner,
   IonText,
@@ -21,6 +20,7 @@ import {
   IonProgressBar,
 } from '@ionic/react';
 import { openOutline, checkmarkCircle } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import type { OfferResult } from '@/api/offers.api';
 import { affiliateAnalytics } from '@/services/affiliate-analytics.service';
 import './OffersWidget.scss';
@@ -92,7 +92,7 @@ const OfferCard: React.FC<OfferCardProps> = ({ offer, position }) => {
             onClick={handleClick}
             className="learn-more-button"
           >
-            <IonIcon slot="start" icon={openOutline} />
+            <Icon slot="start" ionIcon={openOutline} />
             Learn More
           </IonButton>
         </div>
@@ -182,9 +182,9 @@ export const OffersWidget: React.FC<OffersWidgetProps> = ({
       <div className="offers-widget empty">
         <IonCard>
           <IonCardContent className="empty-state">
-            <IonIcon
-              icon={checkmarkCircle}
-              color="success"
+            <Icon
+              ionIcon={checkmarkCircle}
+              color="var(--ion-color-success)"
               className="empty-icon"
             />
             <h3>You're all set!</h3>

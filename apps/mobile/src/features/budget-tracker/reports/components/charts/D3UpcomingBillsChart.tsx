@@ -2,8 +2,8 @@ import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
-import { IonIcon } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
 import {
@@ -681,8 +681,8 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           gap: '8px',
         }}
       >
-        <IonIcon
-          icon={checkmarkCircle}
+        <Icon
+          ionIcon={checkmarkCircle}
           style={{
             fontSize: `${scaledFontSizes.emptyStateIcon}px`,
             color: 'var(--ion-color-success)',

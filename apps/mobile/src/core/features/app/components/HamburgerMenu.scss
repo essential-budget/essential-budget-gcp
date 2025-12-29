@@ -1,27 +1,32 @@
-// Popover menu content padding
+// Menu content (used in full-screen modal)
 .popover-menu-content {
-  --padding-top: 8px;
-  --padding-bottom: 8px;
-  --padding-start: 8px;
-  --padding-end: 8px;
-
-  ion-list {
-    border-radius: 8px;
-    overflow: hidden;
-  }
-
   // Scale menu icons with font size
   ion-item ion-icon[slot='start'] {
     font-size: 1.5rem;
     min-width: 1.5rem;
   }
 
+  // Truncate long labels
+  ion-item ion-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // Small phone only - hidden by default, shown on small phones (≤480px)
+  .small-phone-only {
+    display: none;
+  }
+
+  @media (max-width: 480px) {
+    .small-phone-only {
+      display: flex;
+    }
+  }
+
   // User profile header styling
   .user-profile-header {
     --min-height: 48px;
-    margin-left: -8px !important;
-    margin-top: -8px !important;
-    padding: 0 !important;
 
     .user-info {
       p.user-email {

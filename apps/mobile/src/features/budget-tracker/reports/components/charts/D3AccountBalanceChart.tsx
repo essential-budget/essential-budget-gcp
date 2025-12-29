@@ -4,7 +4,6 @@ import React, {
   useEffect,
   useRef,
   useCallback,
-  ReactNode,
 } from 'react';
 import { select } from 'd3-selection';
 import { scaleTime, scaleOrdinal } from 'd3-scale';
@@ -13,15 +12,12 @@ import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
 import {
   IonSpinner,
-  IonButton,
-  IonIcon,
   IonList,
   IonItem,
   IonLabel,
-  IonToggle,
   IonListHeader,
 } from '@ionic/react';
-import { settingsOutline } from 'ionicons/icons';
+import { EBToggle } from '@/core/components/EBToggle';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -66,7 +62,7 @@ interface AccountBalanceChartProps {
   onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
-  onToolbarSettingsButtonChange?: (button: ReactNode) => void;
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
 }
 
 interface ChartDataPoint {
@@ -85,7 +81,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   periodOffset = 0,
   onDateRangeChange,
   onNavigationStateChange,
-  onToolbarSettingsButtonChange,
+  onToolbarSettingsClick,
 }) => {
   const { isMobile, currency } = useApp();
   const { palette } = useTheme();
@@ -143,19 +139,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     });
   }, [hiddenAccountIds, isSettingsLoaded]);
 
-  // Register settings button with toolbar
+  // Register settings click handler with toolbar
   useEffect(() => {
-    const settingsButton = (
-      <IonButton fill="clear" onClick={() => setIsSettingsOpen(true)}>
-        <IonIcon slot="icon-only" icon={settingsOutline} />
-      </IonButton>
-    );
-    onToolbarSettingsButtonChange?.(settingsButton);
+    onToolbarSettingsClick?.(() => setIsSettingsOpen(true));
 
     return () => {
-      onToolbarSettingsButtonChange?.(null);
+      onToolbarSettingsClick?.(null);
     };
-  }, [onToolbarSettingsButtonChange]);
+  }, [onToolbarSettingsClick]);
 
   // Filter accounts based on hidden settings
   const visibleAccounts = useMemo(
@@ -2117,7 +2108,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             onClick={() => toggleAccountVisibility(account.id)}
           >
             <IonLabel>{account.nm}</IonLabel>
-            <IonToggle
+            <EBToggle
               slot="end"
               checked={!hiddenAccountIds.includes(account.id)}
             />

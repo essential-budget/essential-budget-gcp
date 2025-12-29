@@ -6,11 +6,11 @@ import {
   IonChip,
   IonNote,
   IonItemDivider,
-  IonToggle,
   IonSpinner,
   IonButtons,
   IonButton,
 } from '@ionic/react';
+import { EBToggle } from '@/core/components/EBToggle';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -220,7 +220,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
                 <IonItem>
                   <IonLabel>Include account balances</IonLabel>
-                  <IonToggle
+                  <EBToggle
                     checked={includeAccountBalances}
                     onIonChange={(e) =>
                       setIncludeAccountBalances(e.detail.checked)

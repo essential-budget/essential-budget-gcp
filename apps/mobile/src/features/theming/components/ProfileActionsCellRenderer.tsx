@@ -3,8 +3,8 @@
  */
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { IonButton, IonIcon } from '@ionic/react';
 import { heart, heartOutline, arrowForward } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
 
 export interface ProfileActionsCellRendererProps extends ICellRendererParams {
   onToggleLike?: (data: unknown) => void;
@@ -20,13 +20,13 @@ const ProfileActionsCellRenderer: React.FC<ProfileActionsCellRendererProps> = (p
 
   const isLiked = data[isLikedField] ?? false;
 
-  const handleLikeClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleLikeClick = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     onToggleLike?.(data);
   };
 
-  const handleNavigateClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleNavigateClick = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     onNavigate?.(data);
   };
 
@@ -41,35 +41,23 @@ const ProfileActionsCellRenderer: React.FC<ProfileActionsCellRendererProps> = (p
 
   return (
     <div style={containerStyle}>
-      <IonButton
+      <IconButton
         className="grid-cell-button"
         onClick={handleLikeClick}
-        aria-label={isLiked ? 'Unlike' : 'Like'}
-        fill="clear"
-        color="primary"
-        size="small"
-      >
-        <IonIcon
-          slot="icon-only"
-          icon={isLiked ? heart : heartOutline}
-          style={{ fontSize: '1.2rem' }}
-        />
-      </IonButton>
+        ariaLabel={isLiked ? 'Unlike' : 'Like'}
+        ionIcon={isLiked ? heart : heartOutline}
+        iconStyle={{ fontSize: '1.2rem' }}
+        style={{ color: 'var(--ion-color-primary)' }}
+      />
       {showNavigate && (
-        <IonButton
+        <IconButton
           className="grid-cell-button"
           onClick={handleNavigateClick}
-          aria-label="View details"
-          fill="clear"
-          color="primary"
-          size="small"
-        >
-          <IonIcon
-            slot="icon-only"
-            icon={arrowForward}
-            style={{ fontSize: '1.2rem' }}
-          />
-        </IonButton>
+          ariaLabel="View details"
+          ionIcon={arrowForward}
+          iconStyle={{ fontSize: '1.2rem' }}
+          style={{ color: 'var(--ion-color-primary)' }}
+        />
       )}
     </div>
   );

@@ -717,11 +717,29 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (category?.type === 'T') {
         // Get transfer destination account from change or item
         const transferToAccountId = change?.xfr || item.xfr;
+        console.log('[HISTORY] Transfer category detected, looking for destination account:', {
+          categoryType: category.type,
+          changeXfr: change?.xfr,
+          itemXfr: item.xfr,
+          resolvedTransferToAccountId: transferToAccountId,
+        });
         if (transferToAccountId) {
           const [toAccount] = await this.sqlClient`
             SELECT id, name FROM accounts WHERE id = ${transferToAccountId} AND budget_id = ${budgetId}
           `;
           transferToAccount = toAccount;
+          if (!toAccount) {
+            console.error('[HISTORY] Transfer destination account not found in database:', {
+              transferToAccountId,
+              budgetId,
+            });
+          }
+        } else {
+          console.error('[HISTORY] Transfer category but no xfr field on item or change:', {
+            itemId: item.id,
+            categoryId: category.id,
+            hasChange: !!change,
+          });
         }
       }
 
@@ -912,7 +930,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           // TRANSFER: Update TWO accounts atomically
           // For transfers, use absolute value (transfers are always positive direction)
           if (!transferToAccount) {
-            throw new Error('Transfer items require a valid destination account');
+            const transferToAccountId = change?.xfr || item.xfr;
+            const errorDetails = transferToAccountId
+              ? `Destination account ${transferToAccountId} not found in budget ${budgetId}`
+              : `No destination account (xfr) specified on item ${item.id}. Item xfr: ${item.xfr}, Change xfr: ${change?.xfr}`;
+            throw new Error(`Transfer items require a valid destination account. ${errorDetails}`);
           }
 
           const transferAmount = Math.abs(balanceChange) || amount;

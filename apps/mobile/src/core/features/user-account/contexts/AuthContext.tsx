@@ -1,20 +1,37 @@
-import { createContext, useContext, useEffect, useState, useRef } from 'react';
+import { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, redirectResultPromise } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
+import { ApiClient } from '@/services/api/ApiClient';
+import { ApiStateManager } from '@/services/api/ApiStateManager';
 
 // Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
 // 5 seconds is enough for slow connections; stuck state hangs indefinitely
 const AUTH_INIT_TIMEOUT_MS = 5000;
 
+export interface AiQuota {
+  percentUsed: number;
+  usedCents: number;
+  limitCents: number;
+}
+
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  // Cached user data (fetched once on login, refreshed on demand)
+  username: string | null;
+  aiQuota: AiQuota | null;
+  refreshUsername: () => Promise<void>;
+  refreshAiQuota: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  username: null,
+  aiQuota: null,
+  refreshUsername: async () => {},
+  refreshAiQuota: async () => {},
 });
 
 /**
@@ -56,8 +73,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [username, setUsername] = useState<string | null>(null);
+  const [aiQuota, setAiQuota] = useState<AiQuota | null>(null);
   const authInitializedRef = useRef(false);
   const recoveryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Fetch username from API (called once on login, refreshed after profile edits)
+  const refreshUsername = useCallback(async () => {
+    try {
+      const apiClient = ApiClient.getInstance();
+      const response = await apiClient.request<{ username: string | null }>(
+        'GET',
+        '/api/users/username',
+      );
+      setUsername(response.username);
+    } catch (error) {
+      console.debug('[AuthContext] Failed to fetch username:', error);
+    }
+  }, []);
+
+  // Fetch AI quota from API (called once on login, refreshed after AI operations)
+  const refreshAiQuota = useCallback(async () => {
+    try {
+      const apiClient = ApiClient.getInstance();
+      const response = await apiClient.request<AiQuota>(
+        'GET',
+        '/api/generate/quota',
+      );
+      setAiQuota(response);
+    } catch (error) {
+      console.debug('[AuthContext] Failed to fetch AI quota:', error);
+    }
+  }, []);
+
+  // Subscribe to AI quota refresh events (triggered after icon generation via SSE)
+  useEffect(() => {
+    const subscription = ApiStateManager.getInstance().aiQuotaRefresh$.subscribe(() => {
+      refreshAiQuota();
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [refreshAiQuota]);
 
   useEffect(() => {
     // Start recovery timeout - if auth doesn't initialize within the timeout,
@@ -131,6 +189,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         setUser(user);
         setLoading(false);
 
+        // Fetch cached user data when user logs in
+        if (user) {
+          // Fetch in parallel - these are non-blocking (UI shows cached values when available)
+          refreshUsername();
+          refreshAiQuota();
+        } else {
+          // Clear cached data when user logs out
+          setUsername(null);
+          setAiQuota(null);
+        }
+
         // Mark auth as initialized and clear recovery timeout
         authInitializedRef.current = true;
         if (recoveryTimeoutRef.current) {
@@ -173,7 +242,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // Always render children with loading state
   // This allows the app to show a loading spinner instead of a blank screen
   return (
-    <AuthContext.Provider value={{ user, loading }}>
+    <AuthContext.Provider value={{
+      user,
+      loading,
+      username,
+      aiQuota,
+      refreshUsername,
+      refreshAiQuota,
+    }}>
       {children}
     </AuthContext.Provider>
   );

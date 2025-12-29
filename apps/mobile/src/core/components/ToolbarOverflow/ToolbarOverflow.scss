@@ -1,0 +1,71 @@
+// ToolbarOverflow - FIXED sizes, don't scale with font preference
+// "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
+
+.toolbar-overflow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px; // Fixed base, doesn't scale
+  flex: 1; // Take available space in parent container
+  justify-content: flex-end; // Align buttons to the right
+
+  // All buttons have fixed 44px touch targets (WCAG compliant)
+  .toolbar-overflow-button {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    --padding-start: 10px;
+    --padding-end: 10px;
+    --border-radius: 50%;
+
+    ion-icon {
+      font-size: 24px; // Fixed icon size
+    }
+  }
+
+  // Overflow trigger button (ellipsis)
+  .toolbar-overflow-trigger {
+    ion-icon {
+      font-size: 20px; // Slightly smaller for ellipsis
+    }
+  }
+}
+
+// Overflow popover menu - fixed sizes
+.toolbar-overflow-popover {
+  --width: 200px;
+  --max-width: 280px;
+  font-size: 16px; // Fixed base
+
+  ion-list {
+    padding: 4px 0;
+  }
+
+  ion-item {
+    --min-height: 48px; // Fixed touch target
+    --padding-start: 16px;
+    --padding-end: 16px;
+    font-size: 16px; // Fixed font size
+
+    ion-icon {
+      font-size: 24px; // Fixed icon size
+      margin-right: 12px;
+      color: var(--ion-color-primary);
+
+      // Lucide icons need scaling
+      &.lucide-icon {
+        transform: scale(0.75);
+      }
+    }
+
+    ion-label {
+      font-size: 16px; // Fixed label size
+    }
+
+    // Disabled state
+    &.item-disabled {
+      opacity: 0.5;
+    }
+  }
+}

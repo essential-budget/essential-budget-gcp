@@ -12,6 +12,7 @@ import { saveFile } from '../utils/fileSaver';
 import { validateThemeBackup } from '@my-eb-app/shared';
 import type { Theme, ThemeBackup, ThemeBase } from '@my-eb-app/shared/schemas/budget-tracker';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import { buildApiUrl } from '@/config/api';
 
 export interface ThemeValidationResult {
   valid: boolean;
@@ -34,7 +35,7 @@ export class ThemeBackupRestoreService {
   async createBackup(theme: Theme, options?: ThemeBackupOptions): Promise<void> {
     // Download ZIP from backend
     const queryParams = options?.source ? `?source=${options.source}` : '';
-    const response = await fetchWithAuth(`/api/themes/${theme.id}/download${queryParams}`, {
+    const response = await fetchWithAuth(buildApiUrl(`/api/themes/${theme.id}/download${queryParams}`), {
       method: 'GET',
     });
 

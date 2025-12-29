@@ -1,13 +1,8 @@
 // src/components/Toolbars/CategoriesToolbar.tsx
-import React, { useState, useImperativeHandle, forwardRef } from 'react';
-import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-  useIonAlert,
-} from '@ionic/react';
+import React, { useState, useImperativeHandle, forwardRef, useMemo } from 'react';
+import { useIonAlert } from '@ionic/react';
 import { add } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -125,21 +120,36 @@ const CategoriesToolbar = forwardRef<
     }
   };
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'add',
+      icon: add,
+      label: 'Add Category',
+      onClick: handleAdd,
+      disabled: !canEdit,
+      testId: 'add-category',
+    },
+    {
+      id: 'edit',
+      icon: '/assets/icons/pencil.svg',
+      label: 'Edit Category',
+      onClick: handleEdit,
+      disabled: !canEdit || !selectedCategory,
+      testId: 'edit-category',
+    },
+    {
+      id: 'delete',
+      icon: '/assets/icons/trash.svg',
+      label: 'Delete Category',
+      onClick: handleDelete,
+      disabled: !canEdit || !selectedCategory,
+      testId: 'delete-category',
+    },
+  ], [canEdit, selectedCategory]);
+
   return (
     <>
-      <IonToolbar data-testid="categories-toolbar">
-        <IonButtons slot="end">
-          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Category" aria-label="Add Category">
-            <IonIcon slot="icon-only" icon={add} data-testid="add-category" />
-          </IonButton>
-          <IonButton onClick={handleEdit} disabled={!canEdit || !selectedCategory} shape="round" title="Edit Category" aria-label="Edit Category">
-            <IonIcon className="lucide-icon" data-testid="edit-category" slot="icon-only" src="/assets/icons/pencil.svg" />
-          </IonButton>
-          <IonButton onClick={handleDelete} disabled={!canEdit || !selectedCategory} shape="round" title="Delete Category" aria-label="Delete Category">
-            <IonIcon className="lucide-icon" data-testid="delete-category" slot="icon-only" src="/assets/icons/trash.svg" />
-          </IonButton>
-        </IonButtons>
-      </IonToolbar>
+      <EBToolbar rightItems={rightItems} testId="categories-toolbar" />
 
       <CategoryEditModal
         isOpen={isModalOpen}

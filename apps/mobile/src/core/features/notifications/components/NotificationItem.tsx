@@ -6,7 +6,6 @@
 
 import {
   IonItem,
-  IonIcon,
   IonLabel,
   IonNote,
   IonButton,
@@ -29,6 +28,7 @@ import {
   refreshOutline,
   exitOutline,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useState } from 'react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import type {
@@ -250,8 +250,8 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
       button={!hasActions}
       onClick={!hasActions ? handleClick : undefined}
     >
-      <IonIcon
-        icon={getNotificationIcon(notification.type, isRead)}
+      <Icon
+        ionIcon={getNotificationIcon(notification.type, isRead)}
         slot="start"
         className="notification-icon"
       />
@@ -261,7 +261,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
             {getNotificationTitle(notification)}
           </h3>
           <IonNote className="notification-time">
-            <IonIcon icon={timeOutline} />
+            <Icon ionIcon={timeOutline} />
             {timeAgo}
           </IonNote>
         </div>
@@ -301,7 +301,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
                   onClick={handleDeclineAndBlock}
                   type="button"
                 >
-                  <IonIcon icon={banOutline} />
+                  <Icon ionIcon={banOutline} />
                   <span>Decline &amp; block user</span>
                 </button>
               </>
@@ -312,7 +312,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
         {/* Show actioned status for budget invites */}
         {isBudgetInvite && isActioned && (
           <div className="notification-actioned">
-            <IonIcon icon={checkmarkDoneOutline} />
+            <Icon ionIcon={checkmarkDoneOutline} />
             <span>Responded</span>
           </div>
         )}
@@ -331,7 +331,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
                 <IonSpinner name="dots" />
               ) : (
                 <>
-                  <IonIcon icon={refreshOutline} className="update-icon" />
+                  <Icon ionIcon={refreshOutline} className="update-icon" />
                   Update Now
                 </>
               )}

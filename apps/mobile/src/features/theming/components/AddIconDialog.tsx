@@ -11,7 +11,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   IonButton,
-  IonIcon,
   IonItem,
   IonInput,
   IonTextarea,
@@ -22,6 +21,7 @@ import {
   IonLabel,
   useIonAlert,
 } from '@ionic/react';
+import { IconButton } from '@/core/components/IconButton';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmarkCircle,
@@ -79,9 +79,9 @@ function ProgressStep({
     <div className={classNames.join(' ')}>
       <div className="progress-step-indicator">
         {isFailed ? (
-          <IonIcon icon={closeCircle} className="progress-step-failed" />
+          <Icon ionIcon={closeCircle} className="progress-step-failed" />
         ) : isComplete ? (
-          <IonIcon icon={checkmarkCircle} className="progress-step-check" />
+          <Icon ionIcon={checkmarkCircle} className="progress-step-check" />
         ) : isCurrent ? (
           <IonSpinner name="crescent" className="progress-step-spinner" />
         ) : (
@@ -131,15 +131,12 @@ function GenerationErrorDisplay({
     <div
       className={`generation-error ${error.isContentFilter ? 'content-filter' : ''}`}
     >
-      <IonButton
-        fill="clear"
-        size="small"
-        className="error-close-button"
+      <IconButton
+        ionIcon={closeOutline}
         onClick={onDismiss}
-        aria-label="Dismiss error"
-      >
-        <IonIcon slot="icon-only" icon={closeOutline} />
-      </IonButton>
+        ariaLabel="Dismiss error"
+        className="error-close-button"
+      />
       <div className="generation-error-message">{error.message}</div>
     </div>
   );
@@ -537,13 +534,12 @@ export function IconEditDialog({
                   placeholder="Add a tag..."
                   maxlength={30}
                 />
-                <IonButton
-                  fill="clear"
+                <IconButton
+                  ionIcon={addOutline}
                   onClick={handleAddTag}
                   disabled={!newTag.trim() || tags.length >= 20}
-                >
-                  <IonIcon slot="icon-only" icon={addOutline} />
-                </IonButton>
+                  ariaLabel="Add tag"
+                />
               </div>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
@@ -551,8 +547,8 @@ export function IconEditDialog({
                 <IonChip key={tag} outline>
                   <IonLabel>{tag}</IonLabel>
                   {!readOnly && (
-                    <IonIcon
-                      icon={closeOutline}
+                    <Icon
+                      ionIcon={closeOutline}
                       onClick={() => handleRemoveTag(tag)}
                     />
                   )}
@@ -623,7 +619,7 @@ export function IconEditDialog({
                       alignItems: 'center',
                     }}
                   >
-                    <IonIcon icon={arrowForwardOutline} />
+                    <Icon ionIcon={arrowForwardOutline} />
                   </div>
                 )}
 
@@ -668,7 +664,7 @@ export function IconEditDialog({
                   {isGenerating ? (
                     <IonSpinner slot="start" name="crescent" />
                   ) : (
-                    <IonIcon slot="start" icon={sparklesOutline} />
+                    <Icon ionIcon={sparklesOutline} slot="start" />
                   )}
                   {generatedSvg ? 'Regenerate' : 'Generate'}
                 </IonButton>

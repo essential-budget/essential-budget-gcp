@@ -1,15 +1,16 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
+  IonButton,
   IonInput,
   IonSelect,
   IonSelectOption,
-  IonButton,
-  IonIcon,
   IonNote,
   IonSpinner,
-  IonToggle,
   useIonAlert,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
+import { EBToggle } from '@/core/components/EBToggle';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   checkmarkCircle,
@@ -928,14 +929,13 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                     </span>
                     <div style={{ flex: 1 }} />
                     {shares.length < BUDGET_SHARING_LIMITS.MAX_SHARED_USERS && !isAddingShare && (
-                      <IonButton
-                        fill="clear"
-                        color="primary"
+                      <IconButton
+                        ionIcon={addOutline}
                         onClick={handleStartAddShare}
+                        ariaLabel="Add new share"
                         className="add-share-button"
-                      >
-                        <IonIcon slot="icon-only" icon={addOutline} />
-                      </IonButton>
+                        style={{ color: 'var(--ion-color-primary)' }}
+                      />
                     )}
                   </div>
 
@@ -1003,21 +1003,19 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                               <IonSpinner name="crescent" className="saving-spinner" />
                             ) : (
                               <>
-                                <IonButton
-                                  fill="clear"
+                                <IconButton
+                                  ionIcon={checkmarkOutline}
                                   onClick={handleShareBudget}
                                   disabled={!newShare.email.trim()}
+                                  ariaLabel="Save share"
                                   className="share-action-btn"
-                                >
-                                  <IonIcon slot="icon-only" icon={checkmarkOutline} />
-                                </IonButton>
-                                <IonButton
-                                  fill="clear"
+                                />
+                                <IconButton
+                                  ionIcon={closeOutline}
                                   onClick={handleCancelAddShare}
+                                  ariaLabel="Cancel"
                                   className="share-action-btn"
-                                >
-                                  <IonIcon slot="icon-only" icon={closeOutline} />
-                                </IonButton>
+                                />
                               </>
                             )}
                           </div>
@@ -1057,18 +1055,18 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
                             <div className="share-status">
                               {share.shared_by_user_id === share.shared_with_user_id ? (
-                                <IonIcon icon={bulbOutline} color="primary" title="Creator" />
+                                <Icon ionIcon={bulbOutline} color="var(--ion-color-primary)" ariaLabel="Creator" />
                               ) : share.accepted_at ? (
-                                <IonIcon icon={checkmarkCircle} color="success" title="Accepted" />
+                                <Icon ionIcon={checkmarkCircle} color="var(--ion-color-success)" ariaLabel="Accepted" />
                               ) : (
-                                <IonIcon icon={timeOutline} color="warning" title="Pending" />
+                                <Icon ionIcon={timeOutline} color="var(--ion-color-warning)" ariaLabel="Pending" />
                               )}
                             </div>
 
-                            <IonButton
-                              fill="clear"
-                              color="primary"
+                            <IconButton
+                              src="/assets/icons/trash.svg"
                               onClick={() => handleRevokeShare(share)}
+                              ariaLabel="Remove share"
                               className="share-delete-btn"
                               disabled={
                                 share.permission === 'owner' &&
@@ -1091,13 +1089,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                                       ? 'Cancel pending owner invitation'
                                       : undefined
                               }
-                            >
-                              <IonIcon
-                                slot="icon-only"
-                                className="lucide-icon"
-                                src="/assets/icons/trash.svg"
-                              />
-                            </IonButton>
+                              style={{ color: 'var(--ion-color-primary)' }}
+                            />
                           </div>
                         ))}
                       </div>
@@ -1114,7 +1107,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                         iconSize={20}
                       />
                     </div>
-                    <IonToggle
+                    <EBToggle
                       checked={shareVisibility}
                       onIonChange={(e) => handleToggleShareVisibility(e.detail.checked)}
                     />
@@ -1129,9 +1122,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                     Edits to this budget may take longer due to moderation requirements.
                   </IonNote>
                   <div className="toggle-row public-link-row">
-                    <IonIcon
-                      icon={copyOutline}
-                      color="primary"
+                    <Icon
+                      ionIcon={copyOutline}
+                      color="var(--ion-color-primary)"
                       onClick={handleCopyPublicLink}
                       className="copy-link-icon"
                     />
@@ -1153,7 +1146,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               expand="block"
               onClick={handleLeaveBudget}
             >
-              <IonIcon slot="start" icon={exitOutline} />
+              <Icon slot="start" ionIcon={exitOutline} />
               Leave Budget
             </IonButton>
             <IonNote color="medium" className="leave-budget-note">

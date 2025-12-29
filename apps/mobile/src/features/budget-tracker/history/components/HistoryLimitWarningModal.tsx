@@ -1,14 +1,7 @@
-import {
-  IonButton,
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonModal,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/react';
-import { warningOutline } from 'ionicons/icons';
+import { IonButton, IonContent, IonModal } from '@ionic/react';
+import { warningOutline, close } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useHistory } from 'react-router-dom';
 import styles from './HistoryLimitWarningModal.module.scss';
 
@@ -34,20 +27,22 @@ export const HistoryLimitWarningModal: React.FC<HistoryLimitWarningModalProps> =
     history.push('/account');
   };
 
+  const rightItems: EBToolbarItem[] = [
+    {
+      id: 'close',
+      icon: close,
+      label: 'Close',
+      onClick: onDismiss,
+    },
+  ];
+
   return (
     <IonModal isOpen={isOpen} onDidDismiss={onDismiss} className={styles.modal}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>History Storage Limit</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onDismiss}>Close</IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title="History Storage Limit" rightItems={rightItems} />
       <IonContent className={styles.content}>
         <div className={styles.container}>
           <div className={styles.iconContainer}>
-            <IonIcon icon={warningOutline} className={styles.warningIcon} />
+            <Icon ionIcon={warningOutline} className={styles.warningIcon} />
           </div>
 
           <h2 className={styles.title}>History Storage Limit Approaching</h2>

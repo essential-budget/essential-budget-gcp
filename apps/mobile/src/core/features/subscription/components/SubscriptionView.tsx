@@ -5,10 +5,10 @@ import {
   IonCardHeader,
   IonCardTitle,
   IonCardContent,
-  IonIcon,
   IonText,
 } from '@ionic/react';
 import { arrowForward, lockClosed } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useHistory } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
 import './SubscriptionView.scss';
@@ -30,7 +30,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
         <IonCard className="premium-required-card">
           <IonCardHeader>
             <div className="card-header-content">
-              <IonIcon icon={lockClosed} className="lock-icon" color="medium" />
+              <Icon ionIcon={lockClosed} className="lock-icon" color="var(--ion-color-medium)" />
               <IonCardTitle>Premium Feature</IonCardTitle>
             </div>
           </IonCardHeader>
@@ -49,7 +49,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
                 className="account-button"
               >
                 Go to Account Settings
-                <IonIcon icon={arrowForward} slot="end" />
+                <Icon ionIcon={arrowForward} slot="end" />
               </IonButton>
             </div>
           </IonCardContent>

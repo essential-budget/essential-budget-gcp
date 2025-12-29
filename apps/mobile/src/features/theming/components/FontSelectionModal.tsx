@@ -8,22 +8,19 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
   IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonList,
   IonItem,
   IonLabel,
   IonSearchbar,
-  IonButtons,
   IonButton,
-  IonIcon,
   IonInput,
   IonItemDivider,
   IonSpinner,
 } from '@ionic/react';
 import { close, checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import {
   FONT_PICKER_OPTIONS,
   getCategoryDisplayName,
@@ -159,30 +156,33 @@ export function FontSelectionModal({
     }
   };
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'close',
+      icon: close,
+      label: 'Close',
+      onClick: handleClose,
+    },
+  ], [handleClose]);
+
+  const searchContent = (
+    <IonSearchbar
+      value={searchText}
+      onIonInput={(e) => setSearchText(e.detail.value || '')}
+      placeholder="Search fonts..."
+      debounce={0}
+      style={{ padding: 0, margin: 0 }}
+    />
+  );
+
   return (
     <IonModal
       isOpen={isOpen}
       onDidDismiss={handleClose}
       className="font-selection-modal"
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>{title}</IonTitle>
-          <IonButtons slot="end">
-            <IonButton fill="clear" onClick={handleClose}>
-              <IonIcon icon={close} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-        <IonToolbar className="font-selection-modal__search-toolbar">
-          <IonSearchbar
-            value={searchText}
-            onIonInput={(e) => setSearchText(e.detail.value || '')}
-            placeholder="Search fonts..."
-            debounce={0}
-          />
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title={title} rightItems={rightItems} />
+      <EBToolbar centerContent={searchContent} className="font-selection-modal__search-toolbar" />
 
       <IonContent className="font-selection-modal__content">
         <IonList>
@@ -240,7 +240,7 @@ export function FontSelectionModal({
                       </h2>
                     </IonLabel>
                     {selectedFont === font && (
-                      <IonIcon icon={checkmark} slot="end" color="primary" />
+                      <Icon ionIcon={checkmark} slot="end" color="var(--ion-color-primary)" />
                     )}
                   </IonItem>
                 ))
@@ -274,7 +274,7 @@ export function FontSelectionModal({
                 <p>Access 1,700+ fonts from the full catalog</p>
               </IonLabel>
               {isCustomFont && (
-                <IonIcon icon={checkmark} slot="end" color="primary" />
+                <Icon ionIcon={checkmark} slot="end" color="var(--ion-color-primary)" />
               )}
             </IonItem>
           )}
@@ -304,7 +304,7 @@ export function FontSelectionModal({
                     </h2>
                   </IonLabel>
                   {selectedFont === font.name && (
-                    <IonIcon icon={checkmark} slot="end" color="primary" />
+                    <Icon ionIcon={checkmark} slot="end" color="var(--ion-color-primary)" />
                   )}
                 </IonItem>
               ))}

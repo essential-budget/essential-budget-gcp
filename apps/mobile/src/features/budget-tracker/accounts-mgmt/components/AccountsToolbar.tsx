@@ -1,12 +1,7 @@
-import { useState, useImperativeHandle, forwardRef } from 'react';
-import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-  useIonAlert,
-} from '@ionic/react';
+import { useState, useImperativeHandle, forwardRef, useMemo } from 'react';
+import { useIonAlert } from '@ionic/react';
 import { add, reorderFourSharp } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
@@ -112,30 +107,50 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       }
     };
 
+    const leftItems = useMemo((): EBToolbarItem[] => [
+      {
+        id: 'grid-settings',
+        icon: reorderFourSharp,
+        label: 'Grid Settings',
+        onClick: () => onOpenGridSettings?.(),
+        iconStyle: { transform: 'rotate(90deg)' },
+      },
+    ], [onOpenGridSettings]);
+
+    const rightItems = useMemo((): EBToolbarItem[] => [
+      {
+        id: 'add',
+        icon: add,
+        label: 'Add Account',
+        onClick: handleAdd,
+        disabled: !canEdit,
+        testId: 'add-account',
+      },
+      {
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: 'Edit Account',
+        onClick: handleEdit,
+        disabled: !canEdit || !selectedAccount,
+        testId: 'edit-account',
+      },
+      {
+        id: 'delete',
+        icon: '/assets/icons/trash.svg',
+        label: 'Delete Account',
+        onClick: handleDelete,
+        disabled: !canEdit || !selectedAccount,
+        testId: 'delete-account',
+      },
+    ], [canEdit, selectedAccount]);
+
     return (
       <>
-        <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
-          <IonButtons slot="start">
-            <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
-              <IonIcon
-                slot="icon-only"
-                icon={reorderFourSharp}
-                style={{ transform: 'rotate(90deg)' }}
-              />
-            </IonButton>
-          </IonButtons>
-          <IonButtons slot="end">
-            <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Account" aria-label="Add Account">
-              <IonIcon slot="icon-only" icon={add} data-testid="add-account" />
-            </IonButton>
-            <IonButton onClick={handleEdit} disabled={!canEdit || !selectedAccount} shape="round" title="Edit Account" aria-label="Edit Account">
-              <IonIcon className="lucide-icon" data-testid="edit-account" slot="icon-only" src="/assets/icons/pencil.svg" />
-            </IonButton>
-            <IonButton onClick={handleDelete} disabled={!canEdit || !selectedAccount} shape="round" title="Delete Account" aria-label="Delete Account">
-              <IonIcon className="lucide-icon" data-testid="delete-account" slot="icon-only" src="/assets/icons/trash.svg" />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
+        <EBToolbar
+          leftItems={leftItems}
+          rightItems={rightItems}
+          testId="accounts-toolbar"
+        />
 
         <AccountForm
           isOpen={isModalOpen}

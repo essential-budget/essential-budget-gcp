@@ -10,12 +10,12 @@
 import React, { useState } from 'react';
 import {
   IonButton,
-  IonToggle,
   IonItem,
   IonText,
-  IonIcon,
   IonContent,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
 import { sparklesOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './AIConsentModal.scss';
@@ -47,9 +47,9 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
       <IonContent className="ion-padding ai-consent-modal">
         <div className="consent-content">
           <div className="hero-section">
-            <IonIcon
-              icon={sparklesOutline}
-              color="primary"
+            <Icon
+              ionIcon={sparklesOutline}
+              color="var(--ion-color-primary)"
               className="hero-icon"
             />
             <h2>Better Offers with AI</h2>
@@ -75,7 +75,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
           </div>
 
           <div className="privacy-section">
-            <IonIcon icon={shieldCheckmarkOutline} color="success" />
+            <Icon ionIcon={shieldCheckmarkOutline} color="var(--ion-color-success)" />
             <div>
               <h3>How your data is used</h3>
               <p>
@@ -106,21 +106,21 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
           </div>
 
           <IonItem lines="none" className="consent-checkbox">
-            <IonToggle
+            <EBToggle
               checked={dontAskAgain}
               onIonChange={(e) => setDontAskAgain(e.detail.checked)}
             >
               <IonText>
                 Don't ask me again (you can change this in settings)
               </IonText>
-            </IonToggle>
+            </EBToggle>
           </IonItem>
         </div>
 
         {/* Action buttons */}
         <div className="modal-action-buttons">
           <IonButton expand="block" color="primary" onClick={handleAccept}>
-            <IonIcon slot="start" icon={sparklesOutline} />
+            <Icon slot="start" ionIcon={sparklesOutline} />
             Continue with AI
           </IonButton>
         </div>

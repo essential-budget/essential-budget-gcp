@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   IonButton,
-  IonIcon,
   IonList,
   IonItem,
   IonLabel,
   IonContent,
 } from '@ionic/react';
 import { ellipse, close } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -236,25 +237,18 @@ const BudgetsPage: React.FC = () => {
 
         {showMethodSelectorOnPage ? (
           <div className="budget-creation-options" style={{ position: 'relative' }}>
-            <IonButton
-              fill="clear"
+            <IconButton
+              ionIcon={close}
               onClick={() => setShowMethodSelectorOnPage(false)}
+              ariaLabel="Cancel and return to budgets"
+              title="Cancel"
               style={{
                 position: 'absolute',
                 top: '8px',
                 right: '8px',
                 zIndex: 10,
-                '--color': 'var(--ion-color-medium)',
               }}
-              title="Cancel"
-              aria-label="Cancel and return to budgets"
-            >
-              <IonIcon
-                slot="icon-only"
-                icon={close}
-                style={{ fontSize: '24px' }}
-              />
-            </IonButton>
+            />
             <div className="page-header ion-padding">
               <h1>Create a New Budget</h1>
               <p>Choose how you'd like to get started:</p>
@@ -366,10 +360,11 @@ const BudgetsPage: React.FC = () => {
             </p>
             <IonList>
               <IonItem lines="none">
-                <IonIcon
-                  icon={ellipse}
+                <Icon
+                  ionIcon={ellipse}
                   slot="start"
-                  style={{ color: 'var(--ion-color-medium)', fontSize: '8px' }}
+                  color="var(--ion-color-medium)"
+                  size="8px"
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
@@ -377,10 +372,11 @@ const BudgetsPage: React.FC = () => {
                 </IonLabel>
               </IonItem>
               <IonItem lines="none">
-                <IonIcon
-                  icon={ellipse}
+                <Icon
+                  ionIcon={ellipse}
                   slot="start"
-                  style={{ color: 'var(--ion-color-medium)', fontSize: '8px' }}
+                  color="var(--ion-color-medium)"
+                  size="8px"
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
@@ -388,10 +384,11 @@ const BudgetsPage: React.FC = () => {
                 </IonLabel>
               </IonItem>
               <IonItem lines="none">
-                <IonIcon
-                  icon={ellipse}
+                <Icon
+                  ionIcon={ellipse}
                   slot="start"
-                  style={{ color: 'var(--ion-color-medium)', fontSize: '8px' }}
+                  color="var(--ion-color-medium)"
+                  size="8px"
                 />
                 <IonLabel>
                   <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}

@@ -6,12 +6,12 @@ import {
   IonLabel,
   IonText,
   IonButton,
-  IonIcon,
   IonSpinner,
   IonSegment,
   IonSegmentButton,
 } from '@ionic/react';
 import { arrowUndoOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import {
   HistoryItem,
   Item,
@@ -671,7 +671,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     onClick={() => setShowUndoAlert(true)}
                     disabled={isUndoing}
                   >
-                    <IonIcon icon={arrowUndoOutline} slot="start" />
+                    <Icon ionIcon={arrowUndoOutline} slot="start" />
                     {historyItem.sts === 'D'
                       ? 'Undo Deletion'
                       : 'Undo Resolution'}

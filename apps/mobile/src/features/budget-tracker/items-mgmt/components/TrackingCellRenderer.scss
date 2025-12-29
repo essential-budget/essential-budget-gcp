@@ -1,0 +1,24 @@
+.tracking-cell {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.tracking-icon {
+  display: inline-block;
+  width: 1.5rem;
+  height: 1.5rem;
+  // Use mask-image so background-color shows through the SVG shape
+  mask-image: url('/assets/icons/Tracking.svg');
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  -webkit-mask-image: url('/assets/icons/Tracking.svg');
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  // currentColor inherits the text color (white in dark mode, dark in light mode)
+  background-color: currentColor;
+}

@@ -1,6 +1,6 @@
 import React from 'react';
-import { IonIcon } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 interface AICellRendererProps {
   data: { ai?: boolean };
@@ -18,9 +18,10 @@ const AICellRenderer: React.FC<AICellRendererProps> = ({ data }) => {
         height: '100%',
       }}
     >
-      <IonIcon
-        icon={checkmark}
-        style={{ fontSize: '1.25rem', color: 'var(--ion-text-color)' }}
+      <Icon
+        ionIcon={checkmark}
+        size="1.25rem"
+        color="var(--ion-text-color)"
       />
     </div>
   );

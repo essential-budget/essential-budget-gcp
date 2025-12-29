@@ -40,7 +40,7 @@ export interface UseCurrentUserProfileResult {
 }
 
 export function useCurrentUserProfile(): UseCurrentUserProfileResult {
-  const { user } = useAuth();
+  const { user, refreshUsername } = useAuth();
   const [profile, setProfile] = useState<CurrentUserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -81,11 +81,16 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
       if (result.success) {
         // Refresh profile data after successful update
         await fetchProfile();
+
+        // If username was updated, refresh the cached username in AuthContext
+        if (updates.un !== undefined) {
+          refreshUsername();
+        }
       }
 
       return result;
     },
-    [fetchProfile],
+    [fetchProfile, refreshUsername],
   );
 
   useEffect(() => {

@@ -13,12 +13,12 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
   IonNote,
   IonContent,
   IonSpinner,
 } from '@ionic/react';
 import { alertCircleOutline, globeOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { UsageData } from '@/core/components/UsageWarningModal';
 
@@ -67,8 +67,8 @@ export const RevokeConfirmationModal: React.FC<
               marginBottom: '16px',
             }}
           >
-            <IonIcon
-              icon={alertCircleOutline}
+            <Icon
+              ionIcon={alertCircleOutline}
               style={{ fontSize: '32px', color: 'var(--ion-color-warning)' }}
             />
             <div>
@@ -89,10 +89,10 @@ export const RevokeConfirmationModal: React.FC<
           </h4>
           <IonList>
             <IonItem lines="none">
-              <IonIcon
+              <Icon
                 src="/assets/icons/user-lock.svg"
                 slot="start"
-                color="medium"
+                color="var(--ion-color-medium)"
               />
               <IonLabel className="ion-text-wrap">
                 <p>
@@ -102,10 +102,10 @@ export const RevokeConfirmationModal: React.FC<
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <IonIcon
+              <Icon
                 src="/assets/icons/share-2.svg"
                 slot="start"
-                color="medium"
+                color="var(--ion-color-medium)"
               />
               <IonLabel className="ion-text-wrap">
                 <p>
@@ -115,7 +115,7 @@ export const RevokeConfirmationModal: React.FC<
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <IonIcon icon={globeOutline} slot="start" color="medium" />
+              <Icon ionIcon={globeOutline} slot="start" color="var(--ion-color-medium)" />
               <IonLabel className="ion-text-wrap">
                 <p>
                   <strong>You can still publish</strong> - You can change the
@@ -143,7 +143,7 @@ export const RevokeConfirmationModal: React.FC<
               {isRevoking ? (
                 <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
               ) : (
-                <IonIcon src="/assets/icons/user-lock.svg" slot="start" />
+                <Icon src="/assets/icons/user-lock.svg" slot="start" />
               )}
               Revoke {capitalizedType}
             </IonButton>

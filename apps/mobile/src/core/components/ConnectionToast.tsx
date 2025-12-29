@@ -1,12 +1,11 @@
 import React, { useMemo } from 'react';
-import { IonToast } from '@ionic/react';
+import { IonAlert } from '@ionic/react';
 import './ConnectionToast.scss';
 
 interface ConnectionToastProps {
   isOpen: boolean;
   disconnectedSince: Date | null;
   attemptCount: number;
-  onRetry: () => void;
   onRefresh: () => void;
   onDismiss: () => void;
 }
@@ -15,7 +14,6 @@ export const ConnectionToast: React.FC<ConnectionToastProps> = ({
   isOpen,
   disconnectedSince,
   attemptCount,
-  onRetry,
   onRefresh,
   onDismiss,
 }) => {
@@ -26,53 +24,45 @@ export const ConnectionToast: React.FC<ConnectionToastProps> = ({
   }, [disconnectedSince]);
 
   // Dynamic message based on duration
-  const message = useMemo(() => {
+  const header = useMemo(() => {
     if (disconnectedDuration < 5) {
-      return 'Connection lost • Reconnecting...';
+      return 'Connection lost';
     } else if (disconnectedDuration < 10) {
-      return 'Still reconnecting... Server may be experiencing issues';
+      return 'Still reconnecting...';
     } else {
-      return 'Unable to reconnect. Server may be down';
+      return 'Unable to reconnect';
     }
   }, [disconnectedDuration]);
 
-  const subMessage = useMemo(() => {
-    if (disconnectedDuration === 0) {
-      return `Attempting to reconnect (${attemptCount} attempts)`;
+  const message = useMemo(() => {
+    if (disconnectedDuration < 5) {
+      return `Reconnecting... (${attemptCount} attempts)`;
+    } else if (disconnectedDuration < 10) {
+      return 'Server may be experiencing issues';
+    } else {
+      const mins = disconnectedDuration;
+      return `Server may be down. You're viewing cached data from ${mins} minute${mins !== 1 ? 's' : ''} ago.`;
     }
-    return `You're viewing cached data from ${disconnectedDuration} minute${disconnectedDuration !== 1 ? 's' : ''} ago`;
   }, [disconnectedDuration, attemptCount]);
 
-  // Combine messages into a simple string for IonToast
-  const toastMessage = `${message}\n${subMessage}`;
-
   return (
-    <>
-      <IonToast
-        isOpen={isOpen}
-        position="top"
-        color="warning"
-        duration={0}
-        cssClass="connection-toast"
-        message={toastMessage}
-        buttons={[
-          {
-            text: 'Retry Now',
-            role: 'retry',
-            handler: onRetry,
-          },
-          {
-            text: 'Refresh App',
-            role: 'refresh',
-            handler: onRefresh,
-          },
-          {
-            text: '×',
-            role: 'cancel',
-            handler: onDismiss,
-          },
-        ]}
-      />
-    </>
+    <IonAlert
+      isOpen={isOpen}
+      header={header}
+      message={message}
+      buttons={[
+        {
+          text: 'Dismiss',
+          role: 'cancel',
+          handler: onDismiss,
+        },
+        {
+          text: 'Refresh App',
+          handler: onRefresh,
+        },
+      ]}
+      backdropDismiss={false}
+      cssClass="connection-alert"
+    />
   );
 };

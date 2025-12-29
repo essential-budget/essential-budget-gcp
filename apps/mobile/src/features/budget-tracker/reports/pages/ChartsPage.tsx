@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback, ReactNode, useRef } from 'react';
-import { IonContent, IonText, IonIcon } from '@ionic/react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { IonContent, IonText } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { barChart, analytics } from 'ionicons/icons';
@@ -20,6 +21,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { DEFAULT_FORECAST_MONTHS } from '@/features/budget-tracker/services/state';
 import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
 import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
@@ -62,7 +64,8 @@ const ChartsPage: React.FC = () => {
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
-  const [toolbarSettingsButton, setToolbarSettingsButton] = useState<ReactNode>(null);
+  const [toolbarSettingsClick, setToolbarSettingsClick] = useState<(() => void) | null>(null);
+  const [forecastMonths, setForecastMonths] = useState<number>(DEFAULT_FORECAST_MONTHS);
 
   useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
@@ -270,7 +273,7 @@ const ChartsPage: React.FC = () => {
     if (!isDataLoaded) {
       return (
         <div className="charts-empty-state">
-          <IonIcon icon={analytics} />
+          <Icon ionIcon={analytics} />
           <IonText>
             <h2>Loading Chart Data...</h2>
           </IonText>
@@ -293,7 +296,7 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
-            onToolbarSettingsButtonChange={setToolbarSettingsButton}
+            onToolbarSettingsClick={setToolbarSettingsClick}
             chartMode="bars"
           />
         );
@@ -311,7 +314,7 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
-            onToolbarSettingsButtonChange={setToolbarSettingsButton}
+            onToolbarSettingsClick={setToolbarSettingsClick}
             chartMode="sankey"
           />
         );
@@ -343,7 +346,7 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
-            onToolbarSettingsButtonChange={setToolbarSettingsButton}
+            onToolbarSettingsClick={setToolbarSettingsClick}
           />
         );
       case 'unpaid-expenses':
@@ -369,7 +372,7 @@ const ChartsPage: React.FC = () => {
     return (
       <IonContent>
         <div className="charts-empty-state">
-          <IonIcon icon={barChart} />
+          <Icon ionIcon={barChart} />
           <IonText>
             <h2>No Budget Selected</h2>
             <p>Please select a budget to view charts</p>
@@ -383,7 +386,7 @@ const ChartsPage: React.FC = () => {
     return (
       <IonContent>
         <div className="charts-empty-state">
-          <IonIcon icon={analytics} />
+          <Icon ionIcon={analytics} />
           <IonText>
             <h2>No Data Available</h2>
             <p>Add items to your budget to see charts</p>
@@ -407,7 +410,10 @@ const ChartsPage: React.FC = () => {
             canGoPrevious={canGoPrevious}
             canGoNext={canGoNext}
             disabled={filteredEvents.length === 0}
-            settingsButton={toolbarSettingsButton}
+            onSettingsClick={toolbarSettingsClick ?? undefined}
+            excludePeriods={['daily']}
+            forecastMonths={forecastMonths}
+            onForecastMonthsChange={setForecastMonths}
           />
           <div className="chart-full-container">
             {!isMobile && (

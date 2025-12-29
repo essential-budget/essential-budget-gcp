@@ -5,7 +5,6 @@ import {
   IonItem,
   IonLabel,
   IonText,
-  IonIcon,
   IonCard,
   IonCardContent,
   IonCardHeader,
@@ -13,6 +12,7 @@ import {
   IonFooter,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
+import { Icon } from '@/core/components/Icon';
 import {
   checkmarkCircle,
   arrowForward,
@@ -611,10 +611,10 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             </div>
                             {balanceChanged && (
                               <>
-                                <IonIcon
-                                  icon={arrowForward}
-                                  color="medium"
-                                  style={{ fontSize: '1.2em' }}
+                                <Icon
+                                  ionIcon={arrowForward}
+                                  color="var(--ion-color-medium)"
+                                  size="1.2em"
                                 />
                                 <div>
                                   <small
@@ -641,8 +641,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             )}
                           </div>
                         </div>
-                        <IonIcon
-                          icon={
+                        <Icon
+                          ionIcon={
                             isAccountExpanded ? chevronDown : chevronForward
                           }
                         />
@@ -735,9 +735,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                                 gap: '4px',
                                               }}
                                             >
-                                              <IonIcon
-                                                icon={calendar}
-                                                style={{ fontSize: '1em' }}
+                                              <Icon
+                                                ionIcon={calendar}
+                                                size="1em"
                                               />
                                               {DateUtils.formatDate(
                                                 DateUtils.toDateAtNoon(
@@ -847,8 +847,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         </p>
                                       </div>
                                     </div>
-                                    <IonIcon
-                                      icon={
+                                    <Icon
+                                      ionIcon={
                                         isExpanded
                                           ? chevronDown
                                           : chevronForward
@@ -984,10 +984,10 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                   </div>
 
                                   {/* Arrow Icon */}
-                                  <IonIcon
-                                    icon={arrowForward}
-                                    color="medium"
-                                    style={{ fontSize: '1.2em' }}
+                                  <Icon
+                                    ionIcon={arrowForward}
+                                    color="var(--ion-color-medium)"
+                                    size="1.2em"
                                   />
 
                                   {/* Item Event Details */}
@@ -1055,7 +1055,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
             </>
           ) : (
             <>
-              <IonIcon icon={checkmarkCircle} slot="start" />
+              <Icon ionIcon={checkmarkCircle} slot="start" />
               Resolve {selectedMatchIds.size} Selected Match
               {selectedMatchIds.size !== 1 ? 'es' : ''}
             </>
@@ -1108,12 +1108,10 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               <IonCard>
                 <IonCardContent>
                   <div style={{ textAlign: 'center', padding: '2rem' }}>
-                    <IonIcon
-                      icon={checkmarkCircle}
-                      style={{
-                        fontSize: '48px',
-                        color: 'var(--ion-color-success)',
-                      }}
+                    <Icon
+                      ionIcon={checkmarkCircle}
+                      size="48px"
+                      color="var(--ion-color-success)"
                     />
                     <h3 style={{ marginTop: '1rem' }}>All Matches Resolved</h3>
                     <p style={{ color: 'var(--ion-color-medium)' }}>

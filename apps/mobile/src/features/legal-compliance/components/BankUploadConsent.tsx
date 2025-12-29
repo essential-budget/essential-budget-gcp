@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   IonModal,
   IonContent,
@@ -6,12 +6,10 @@ import {
   IonItem,
   IonLabel,
   IonText,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons
 } from '@ionic/react';
+import { close } from 'ionicons/icons';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { auth } from '@/core/config/firebase-config';
 import { ConsentManager } from '../services/ConsentManager';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -68,16 +66,18 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
     }
   };
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'cancel',
+      icon: close,
+      label: 'Cancel',
+      onClick: onDecline,
+    },
+  ], [onDecline]);
+
   return (
     <IonModal isOpen={isOpen}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Bank Data Upload Agreement</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onDecline}>Cancel</IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title="Bank Data Upload Agreement" rightItems={rightItems} />
       
       <IonContent className="ion-padding">
         <div className="ion-padding-bottom">

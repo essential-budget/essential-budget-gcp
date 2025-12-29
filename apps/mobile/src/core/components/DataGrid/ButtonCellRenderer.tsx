@@ -1,7 +1,8 @@
 // Button Cell Renderer Component
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { IonButton, IonIcon, IonSpinner } from '@ionic/react';
+import { IonSpinner } from '@ionic/react';
+import { IconButton } from '@/core/components/IconButton';
 
 export interface ButtonCellRendererProps extends ICellRendererParams {
   buttonText?: string;
@@ -46,9 +47,9 @@ const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
   // Check if this cell is disabled
   const disabled = isDisabled ? isDisabled(data) : false;
 
-  const handleClick = (e: React.MouseEvent) => {
+  const handleClick = (e?: React.MouseEvent) => {
     // Prevent the click from triggering row selection
-    e.stopPropagation();
+    e?.stopPropagation();
 
     // Don't trigger click while loading or disabled
     if (loading || disabled) return;
@@ -85,26 +86,20 @@ const ButtonCellRenderer: React.FC<ButtonCellRendererProps> = (props) => {
     );
   }
 
-  // Return an IonButton with an icon if icon or iconSrc is provided, otherwise a regular button
+  // Return an IconButton if icon or iconSrc is provided, otherwise a regular button
   if (resolvedIcon || iconSrc) {
     return (
       <div style={containerStyle}>
-        <IonButton
+        <IconButton
           className="grid-cell-button"
           onClick={handleClick}
-          aria-label={ariaLabel || text}
-          fill="clear"
-          color="primary"
-          size="default"
+          ariaLabel={ariaLabel || text}
           disabled={disabled}
-        >
-          <IonIcon
-            slot="icon-only"
-            icon={resolvedIcon}
-            src={iconSrc}
-            style={{ fontSize: '1.4rem' }}
-          />
-        </IonButton>
+          ionIcon={resolvedIcon}
+          src={iconSrc}
+          iconStyle={{ fontSize: '1.4rem' }}
+          style={{ color: 'var(--ion-color-primary)' }}
+        />
       </div>
     );
   }

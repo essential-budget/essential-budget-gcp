@@ -5,7 +5,6 @@ import {
   IonCardHeader,
   IonCardTitle,
   IonButton,
-  IonIcon,
   IonItem,
   IonLabel,
   IonBadge,
@@ -24,6 +23,7 @@ import {
   mail,
   informationCircle,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
 import {
   SubscriptionStatus,
@@ -68,13 +68,13 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
 
     switch (subscriptionInfo?.status) {
       case SubscriptionStatus.Active:
-        return <IonIcon icon={checkmarkCircle} color="success" />;
+        return <Icon ionIcon={checkmarkCircle} color="var(--ion-color-success)" />;
       case SubscriptionStatus.Expired:
-        return <IonIcon icon={closeCircle} color="danger" />;
+        return <Icon ionIcon={closeCircle} color="var(--ion-color-danger)" />;
       case SubscriptionStatus.Cancelled:
-        return <IonIcon icon={warning} color="warning" />;
+        return <Icon ionIcon={warning} color="var(--ion-color-warning)" />;
       default:
-        return <IonIcon icon={informationCircle} color="medium" />;
+        return <Icon ionIcon={informationCircle} color="var(--ion-color-medium)" />;
     }
   };
 
@@ -304,7 +304,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                   </>
                 ) : (
                   <>
-                    <IonIcon icon={refresh} slot="start" />
+                    <Icon ionIcon={refresh} slot="start" />
                     Restore Purchases
                   </>
                 )}
@@ -317,7 +317,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
               onClick={refreshSubscriptionStatus}
               disabled={isRestoring}
             >
-              <IonIcon icon={refresh} slot="start" />
+              <Icon ionIcon={refresh} slot="start" />
               Refresh Status
             </IonButton>
 
@@ -329,13 +329,13 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                 disabled
                 // disabled={isRestoring}
               >
-                <IonIcon icon={card} slot="start" />
+                <Icon ionIcon={card} slot="start" />
                 Manage Subscription
               </IonButton>
             )}
 
             <IonItem>
-              <IonIcon icon={mail} slot="start" />
+              <Icon ionIcon={mail} slot="start" />
               <IonLabel>
                 <h3>Contact Support</h3>
                 <p>team@eb.app</p>
@@ -348,7 +348,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                 size="small"
                 onClick={() => setShowPolicyAlert(true)}
               >
-                <IonIcon icon={informationCircle} slot="start" />
+                <Icon ionIcon={informationCircle} slot="start" />
                 Cancellation Policy
               </IonButton>
 
@@ -357,7 +357,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                 size="small"
                 onClick={() => setShowCancellationInfo(true)}
               >
-                <IonIcon icon={informationCircle} slot="start" />
+                <Icon ionIcon={informationCircle} slot="start" />
                 How do I cancel my subscription?
               </IonButton>
             </div>

@@ -3,29 +3,25 @@
  * Main page for price intelligence and grocery optimization
  */
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   IonPage,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
-  IonButtons,
-  IonButton,
-  IonIcon,
   IonFab,
   IonFabButton,
   IonSegment,
   IonSegmentButton,
   IonLabel
 } from '@ionic/react';
-import { 
+import {
   settingsOutline,
   addOutline,
   pricetagOutline,
   cartOutline,
   trendingUpOutline
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { DataSharingConsent } from '../components/DataSharingConsent';
 import { GroceryListOptimizer } from '../components/GroceryListOptimizer';
 import { OptimizedRoute, PrivacySettings } from '../types';
@@ -45,40 +41,42 @@ export const PriceInsightsPage: React.FC = () => {
     setPrivacySettings(settings);
   };
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'settings',
+      icon: settingsOutline,
+      label: 'Privacy Settings',
+      onClick: () => setShowPrivacyModal(true),
+    },
+  ], []);
+
+  const segmentContent = (
+    <IonSegment value={segment} onIonChange={e => setSegment(e.detail.value as 'list' | 'trends' | 'savings')}>
+      <IonSegmentButton value="list">
+        <IonLabel>
+          <Icon ionIcon={cartOutline} />
+          Smart List
+        </IonLabel>
+      </IonSegmentButton>
+      <IonSegmentButton value="trends">
+        <IonLabel>
+          <Icon ionIcon={trendingUpOutline} />
+          Price Trends
+        </IonLabel>
+      </IonSegmentButton>
+      <IonSegmentButton value="savings">
+        <IonLabel>
+          <Icon ionIcon={pricetagOutline} />
+          Savings
+        </IonLabel>
+      </IonSegmentButton>
+    </IonSegment>
+  );
+
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Price Intelligence</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={() => setShowPrivacyModal(true)}>
-              <IonIcon icon={settingsOutline} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-        <IonToolbar>
-          <IonSegment value={segment} onIonChange={e => setSegment(e.detail.value as any)}>
-            <IonSegmentButton value="list">
-              <IonLabel>
-                <IonIcon icon={cartOutline} />
-                Smart List
-              </IonLabel>
-            </IonSegmentButton>
-            <IonSegmentButton value="trends">
-              <IonLabel>
-                <IonIcon icon={trendingUpOutline} />
-                Price Trends
-              </IonLabel>
-            </IonSegmentButton>
-            <IonSegmentButton value="savings">
-              <IonLabel>
-                <IonIcon icon={pricetagOutline} />
-                Savings
-              </IonLabel>
-            </IonSegmentButton>
-          </IonSegment>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title="Price Intelligence" rightItems={rightItems} />
+      <EBToolbar centerContent={segmentContent} />
 
       <IonContent>
         {segment === 'list' && (
@@ -118,7 +116,7 @@ export const PriceInsightsPage: React.FC = () => {
 
       <IonFab vertical="bottom" horizontal="end" slot="fixed">
         <IonFabButton>
-          <IonIcon icon={addOutline} />
+          <Icon ionIcon={addOutline} />
         </IonFabButton>
       </IonFab>
     </IonPage>

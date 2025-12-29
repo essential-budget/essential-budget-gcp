@@ -8,7 +8,6 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
   IonInput,
   IonItemDivider,
   IonSpinner,
@@ -17,6 +16,7 @@ import {
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { ThemeBackupRestoreService, ThemeValidationResult } from '@/services/ThemeBackupRestoreService';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { setToastHandler } from '@/utils/fileSaver';
@@ -254,8 +254,8 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
         >
           {!fileInfo ? (
             <>
-              <IonIcon
-                icon={cloudUploadOutline}
+              <Icon
+                ionIcon={cloudUploadOutline}
                 style={{
                   fontSize: '48px',
                   color: isDragging
@@ -276,8 +276,8 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
             </>
           ) : (
             <>
-              <IonIcon
-                icon={documentOutline}
+              <Icon
+                ionIcon={documentOutline}
                 style={{
                   fontSize: '48px',
                   color: 'var(--ion-color-success)',

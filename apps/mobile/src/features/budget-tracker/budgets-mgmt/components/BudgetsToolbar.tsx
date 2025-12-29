@@ -1,15 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-  IonModal,
-  IonHeader,
-  IonTitle,
-  IonContent,
-  useIonAlert,
-} from '@ionic/react';
+import { IonModal, IonContent, useIonAlert } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   cloudUploadOutline,
@@ -19,6 +9,7 @@ import {
   reorderFourSharp,
   openOutline,
 } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
@@ -238,93 +229,86 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     }
   };
 
+  // Build toolbar items for the start slot
+  const leftToolbarItems: EBToolbarItem[] = [
+    {
+      id: 'grid-settings',
+      icon: reorderFourSharp,
+      label: 'Grid Settings',
+      onClick: () => onOpenGridSettings?.(),
+      testId: 'grid-settings',
+      iconStyle: { transform: 'rotate(90deg)' },
+    },
+    {
+      id: 'backup',
+      icon: cloudDownloadOutline,
+      label: 'Create Backup',
+      onClick: () => {
+        if (selectedBudget) {
+          setShowBackupModal(true);
+        } else {
+          presentAlert({
+            message: 'Please select a budget to backup',
+            buttons: ['OK'],
+          });
+        }
+      },
+      disabled: !selectedBudget,
+      testId: 'backup-budget',
+    },
+    {
+      id: 'restore',
+      icon: cloudUploadOutline,
+      label: 'Restore',
+      onClick: () => setShowRestoreModal(true),
+      testId: 'restore-budget',
+    },
+  ];
+
+  // Build toolbar items for the end slot with overflow support
+  const rightToolbarItems: EBToolbarItem[] = [
+    {
+      id: 'open',
+      icon: openOutline,
+      label: 'Open Budget',
+      onClick: () => selectedBudget && onOpen?.(selectedBudget),
+      disabled: !selectedBudget,
+      testId: 'open-budget',
+    },
+    {
+      id: 'add',
+      icon: add,
+      label: 'Create Budget',
+      onClick: handleAdd,
+      testId: 'add-budget',
+    },
+    {
+      id: 'edit',
+      icon: '/assets/icons/pencil.svg',
+      label: 'Edit Budget',
+      onClick: handleEdit,
+      disabled: !selectedBudget || !canEdit,
+      testId: 'edit-budget',
+      isLucideIcon: true,
+    },
+    {
+      id: 'delete',
+      icon: '/assets/icons/trash.svg',
+      label: 'Delete Budget',
+      onClick: handleDelete,
+      disabled: !selectedBudget || !canDelete,
+      testId: 'delete-budget',
+      isLucideIcon: true,
+    },
+  ];
+
   return (
     <>
-      <IonToolbar data-testid="budgets-toolbar">
-        <IonButtons slot="start">
-          <IonButton
-            onClick={onOpenGridSettings}
-            title="Grid Settings"
-            aria-label="Grid Settings"
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={reorderFourSharp}
-              style={{ transform: 'rotate(90deg)' }}
-            />
-          </IonButton>
-          <IonButton
-            onClick={() => {
-              if (selectedBudget) {
-                setShowBackupModal(true);
-              } else {
-                presentAlert({
-                  message: 'Please select a budget to backup',
-                  buttons: ['OK'],
-                });
-              }
-            }}
-            disabled={!selectedBudget}
-            title="Create Backup"
-            aria-label="Create Backup"
-          >
-            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-          </IonButton>
-          <IonButton
-            onClick={() => setShowRestoreModal(true)}
-            title="Restore from Backup"
-            aria-label="Restore from Backup"
-          >
-            <IonIcon slot="icon-only" icon={cloudUploadOutline} />
-          </IonButton>
-        </IonButtons>
-        <IonButtons slot="end">
-          <IonButton
-            onClick={() => selectedBudget && onOpen?.(selectedBudget)}
-            disabled={!selectedBudget}
-            title="Open Budget"
-            aria-label="Open Budget"
-          >
-            <IonIcon slot="icon-only" icon={openOutline} />
-          </IonButton>
-          <IonButton
-            onClick={handleAdd}
-            title="Create Budget"
-            aria-label="Create Budget"
-            shape="round"
-          >
-            <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
-          </IonButton>
-          <IonButton
-            onClick={handleEdit}
-            disabled={!selectedBudget || !canEdit}
-            title="Edit Budget"
-            aria-label="Edit Budget"
-            shape="round"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/pencil.svg"
-              data-testid="edit-budget"
-            />
-          </IonButton>
-          <IonButton
-            onClick={handleDelete}
-            disabled={!selectedBudget || !canDelete}
-            title="Delete Budget"
-            aria-label="Delete Budget"
-            shape="round"
-          >
-            <IonIcon
-              className="lucide-icon"
-              slot="icon-only"
-              src="/assets/icons/trash.svg"
-              data-testid="delete-budget"
-            />
-          </IonButton>
-        </IonButtons>
-      </IonToolbar>
+      <EBToolbar
+        leftItems={leftToolbarItems}
+        rightItems={rightToolbarItems}
+        testId="budgets-toolbar"
+      />
 
       <BudgetEditModal
         isOpen={isModalOpen}
@@ -375,16 +359,17 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         isOpen={showSubscriptionPaywall}
         onDidDismiss={() => setShowSubscriptionPaywall(false)}
       >
-        <IonHeader>
-          <IonToolbar>
-            <IonTitle>Premium Feature</IonTitle>
-            <IonButtons slot="end">
-              <IonButton onClick={() => setShowSubscriptionPaywall(false)}>
-                <IonIcon icon={close} />
-              </IonButton>
-            </IonButtons>
-          </IonToolbar>
-        </IonHeader>
+        <EBToolbar
+          title="Premium Feature"
+          rightItems={[
+            {
+              id: 'close',
+              icon: close,
+              label: 'Close',
+              onClick: () => setShowSubscriptionPaywall(false),
+            },
+          ]}
+        />
         <IonContent>
           <SubscriptionView onClose={() => setShowSubscriptionPaywall(false)} />
         </IonContent>

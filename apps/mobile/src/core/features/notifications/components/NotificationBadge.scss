@@ -1,48 +1,13 @@
 /**
  * NotificationBadge styles
  *
- * Features:
- * - Badge positioned on top-right of bell icon
- * - Bell ring animation on new notification
- * - Responsive sizing
+ * Bell ring animation on new notification
  */
 
-.notification-badge-container {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  .notification-button {
-    --padding-start: 8px;
-    --padding-end: 8px;
-    transform-origin: top center;
-
-    // Bell ring animation when new notification arrives
-    &.ring {
-      animation: bell-ring 0.8s ease-in-out;
-    }
-  }
-
-  .notification-count {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    min-width: 1.125rem;
-    height: 1.125rem;
-    padding: 0.125rem 0.25rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1;
-    text-align: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    background: var(--ion-color-danger);
-    border-radius: 50%;
-    pointer-events: none;
-  }
+// Bell ring animation - applied to IconButton when shouldAnimateBadge is true
+.notification-ring {
+  transform-origin: top center;
+  animation: bell-ring 0.8s ease-in-out;
 }
 
 // Bell ring animation - swings like a ringing bell

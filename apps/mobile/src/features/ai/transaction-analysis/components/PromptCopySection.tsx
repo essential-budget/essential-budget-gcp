@@ -1,6 +1,7 @@
 import React from 'react';
-import { IonText, IonButton, IonIcon } from '@ionic/react';
+import { IonText } from '@ionic/react';
 import { checkmarkCircle, clipboardOutline } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
 
 interface PromptCopySectionProps {
   generatedPrompt: string;
@@ -28,23 +29,19 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
           position: 'relative',
         }}
       >
-        <IonButton
+        <IconButton
           onClick={onCopy}
-          color={copied ? 'success' : 'primary'}
-          fill="clear"
-          title="Copy"
+          ionIcon={copied ? checkmarkCircle : clipboardOutline}
+          ariaLabel={copied ? 'Copied' : 'Copy to clipboard'}
+          title={copied ? 'Copied' : 'Copy'}
           style={{
             position: 'absolute',
             top: '8px',
             right: '8px',
             zIndex: 10,
+            color: copied ? 'var(--ion-color-success)' : 'var(--ion-color-primary)',
           }}
-        >
-          <IonIcon
-            slot="icon-only"
-            icon={copied ? checkmarkCircle : clipboardOutline}
-          />
-        </IonButton>
+        />
         <pre
           style={{
             whiteSpace: 'pre-wrap',

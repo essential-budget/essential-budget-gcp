@@ -11,12 +11,11 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
+  IonButton,
   IonContent,
   IonFooter,
   IonTabBar,
   IonTabButton,
-  IonButton,
-  IonIcon,
   IonLabel,
   IonList,
   IonItem,
@@ -24,6 +23,8 @@ import {
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useNavigation } from '@/core/hooks/useNavigation';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
 import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -866,7 +867,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           />
           <div className="ion-padding ion-text-center">
             <IonButton onClick={() => fetchThemes()}>
-              <IonIcon slot="start" icon={refreshOutline} />
+              <Icon slot="start" ionIcon={refreshOutline} />
               Retry
             </IonButton>
           </div>
@@ -874,11 +875,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         <IonFooter>
           <IonTabBar slot="bottom" selectedTab={segment}>
             <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
-              <IonIcon icon={personOutline} />
+              <Icon ionIcon={personOutline} />
               <IonLabel>My Themes</IonLabel>
             </IonTabButton>
             <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
-              <IonIcon icon={peopleOutline} />
+              <Icon ionIcon={peopleOutline} />
               <IonLabel>Community</IonLabel>
             </IonTabButton>
           </IonTabBar>
@@ -916,25 +917,18 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         {/* Method Selector (shown when + is clicked) */}
         {showMethodSelector ? (
           <div className="theme-creation-options" style={{ position: 'relative' }}>
-            <IonButton
-              fill="clear"
+            <IconButton
+              ionIcon={close}
               onClick={() => setShowMethodSelector(false)}
+              ariaLabel="Cancel and return to themes"
+              title="Cancel"
               style={{
                 position: 'absolute',
                 top: '8px',
                 right: '8px',
                 zIndex: 10,
-                '--color': 'var(--ion-color-medium)',
               }}
-              title="Cancel"
-              aria-label="Cancel and return to themes"
-            >
-              <IonIcon
-                slot="icon-only"
-                icon={close}
-                style={{ fontSize: '24px' }}
-              />
-            </IonButton>
+            />
             <div className="page-header ion-padding">
               <h1>Create a New Theme</h1>
               <p>Choose how you'd like to get started:</p>
@@ -1035,11 +1029,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       <IonFooter>
         <IonTabBar slot="bottom" selectedTab={segment}>
           <IonTabButton tab="my" selected={segment === 'my'} onClick={() => handleSegmentChange('my')}>
-            <IonIcon icon={personOutline} />
+            <Icon ionIcon={personOutline} />
             <IonLabel>My Themes</IonLabel>
           </IonTabButton>
           <IonTabButton tab="community" selected={segment === 'community'} onClick={() => handleSegmentChange('community')}>
-            <IonIcon icon={peopleOutline} />
+            <Icon ionIcon={peopleOutline} />
             <IonLabel>Community</IonLabel>
           </IonTabButton>
         </IonTabBar>

@@ -4,11 +4,11 @@ import {
   IonItem,
   IonInput,
   IonButton,
-  IonIcon,
   IonSelect,
   IonSelectOption,
   IonNote,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
@@ -357,10 +357,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
             onClick={handleDeleteAccount}
             disabled={isSaving}
           >
-            <IonIcon
+            <Icon
               className="lucide-icon"
               slot="start"
               src="/assets/icons/trash.svg"
+              color="var(--ion-color-danger)"
             />
             Delete Account
           </IonButton>

@@ -1,5 +1,6 @@
-import { IonNote, IonIcon, IonText } from '@ionic/react';
+import { IonNote, IonText } from '@ionic/react';
 import { alertCircleOutline, informationCircleOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 interface AIDisclaimerProps {
   type?: 'warning' | 'info';
@@ -16,7 +17,7 @@ export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({
   if (compact) {
     return (
       <IonNote color={color} className="ion-padding-horizontal ion-margin-vertical">
-        <IonIcon icon={icon} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
+        <Icon ionIcon={icon} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
         <IonText>
           AI suggestions may contain errors. This is not financial advice.
         </IonText>
@@ -27,14 +28,14 @@ export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({
   return (
     <IonNote color={color} className="ion-padding ion-margin-vertical">
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-        <IonIcon 
-          icon={icon} 
-          style={{ 
-            fontSize: '24px', 
-            marginRight: '12px', 
+        <Icon
+          ionIcon={icon}
+          style={{
+            fontSize: '24px',
+            marginRight: '12px',
             marginTop: '2px',
-            flexShrink: 0 
-          }} 
+            flexShrink: 0
+          }}
         />
         <div>
           <IonText>

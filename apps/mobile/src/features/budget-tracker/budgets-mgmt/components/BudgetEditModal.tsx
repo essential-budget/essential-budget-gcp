@@ -7,7 +7,6 @@ import {
   IonItem,
   IonInput,
   IonButton,
-  IonIcon,
   IonNote,
   useIonAlert,
 } from '@ionic/react';
@@ -20,6 +19,7 @@ import {
   lockClosedOutline,
   peopleOutline,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
@@ -371,7 +371,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     if (isPublic) {
       return (
         <span className="modal-title-with-icon">
-          <IonIcon icon={globeOutline} color="primary" />
+          <Icon ionIcon={globeOutline} color="var(--ion-color-primary)" />
           {action} Public Budget
         </span>
       );
@@ -384,7 +384,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     if (isBudgetShared) {
       return (
         <span className="modal-title-with-icon">
-          <IonIcon icon={peopleOutline} color="primary" />
+          <Icon ionIcon={peopleOutline} color="var(--ion-color-primary)" />
           {action} Shared Budget
         </span>
       );
@@ -393,7 +393,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     // Private budgets - lock icon
     return (
       <span className="modal-title-with-icon">
-        <IonIcon icon={lockClosedOutline} color="medium" />
+        <Icon ionIcon={lockClosedOutline} color="var(--ion-color-medium)" />
         {action} Private Budget
       </span>
     );
@@ -460,10 +460,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 onClick={() => setThemePickerOpen(true)}
                 disabled={isSaving}
               >
-                <IonIcon
-                  icon={colorPaletteOutline}
+                <Icon
+                  ionIcon={colorPaletteOutline}
                   slot="start"
-                  color="primary"
+                  color="var(--ion-color-primary)"
                 />
                 <span>Theme</span>
                 <IonNote
@@ -471,7 +471,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                   style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                 >
                   {selectedThemeName || (formData.thmId ? 'Custom' : 'Default')}
-                  <IonIcon icon={chevronForwardOutline} />
+                  <Icon ionIcon={chevronForwardOutline} />
                 </IonNote>
               </IonItem>
 
@@ -481,7 +481,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 onClick={() => setIconSetPickerOpen(true)}
                 disabled={isSaving}
               >
-                <IonIcon icon={imagesOutline} slot="start" color="primary" />
+                <Icon ionIcon={imagesOutline} slot="start" color="var(--ion-color-primary)" />
                 <span>Icon Set</span>
                 <IonNote
                   slot="end"
@@ -489,7 +489,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 >
                   {selectedIconSetName ||
                     (formData.icnSetId ? 'Custom' : 'Default')}
-                  <IonIcon icon={chevronForwardOutline} />
+                  <Icon ionIcon={chevronForwardOutline} />
                 </IonNote>
               </IonItem>
             </>
@@ -548,10 +548,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               onClick={handleDeleteBudget}
               disabled={isSaving}
             >
-              <IonIcon
+              <Icon
                 className="lucide-icon"
                 slot="start"
                 src="/assets/icons/trash.svg"
+                color="var(--ion-color-danger)"
               />
               Delete Budget
             </IonButton>

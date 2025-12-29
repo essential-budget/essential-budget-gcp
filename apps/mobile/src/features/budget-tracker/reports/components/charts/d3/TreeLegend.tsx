@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { IonIcon } from '@ionic/react';
 import { chevronDown, chevronForward } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 
 export interface TreeLegendItem {
@@ -97,8 +97,8 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
                   bottom: '-12px',
                 }}
               />
-              <IonIcon
-                icon={isExpanded ? chevronDown : chevronForward}
+              <Icon
+                ionIcon={isExpanded ? chevronDown : chevronForward}
                 style={{ fontSize: '20px', position: 'relative', zIndex: 1 }}
               />
             </>

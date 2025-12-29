@@ -20,12 +20,12 @@ import {
   IonSelect,
   IonSelectOption,
   IonButton,
-  IonIcon,
   IonText,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { clipboardOutline, checkmarkCircle } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { AIModeToggle } from '@/core/components/AIModeToggle';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
@@ -443,7 +443,7 @@ export function AIThemeCreationModal({
             <div className={`step-card ${copied ? 'copied' : ''}`}>
               <div className="step-header">
                 <div className={`step-number ${copied ? 'success' : ''}`}>
-                  {copied ? <IonIcon icon={checkmarkCircle} /> : '1'}
+                  {copied ? <Icon ionIcon={checkmarkCircle} /> : '1'}
                 </div>
                 <div className="step-content">
                   <h3>Copy the AI Prompt</h3>
@@ -456,7 +456,7 @@ export function AIThemeCreationModal({
                     onClick={handleCopyPrompt}
                     color={copied ? 'success' : 'primary'}
                   >
-                    <IonIcon slot="start" icon={copied ? checkmarkCircle : clipboardOutline} />
+                    <Icon ionIcon={copied ? checkmarkCircle : clipboardOutline} slot="start" />
                     {copied ? 'Copied!' : 'Copy Prompt'}
                   </IonButton>
                 </div>

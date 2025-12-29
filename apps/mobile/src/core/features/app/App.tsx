@@ -1,4 +1,11 @@
-import { useEffect, useState, useCallback, useMemo, lazy, Suspense } from 'react';
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  lazy,
+  Suspense,
+} from 'react';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
 import {
   IonApp,
@@ -48,19 +55,28 @@ const NotificationsPage = lazy(
 );
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
-const UserProfilePage = lazy(() => import('../user-account/pages/UserProfilePage'));
+const UserProfilePage = lazy(
+  () => import('../user-account/pages/UserProfilePage'),
+);
 const ThemesPage = lazy(() => import('@/features/theming/pages/ThemesPage'));
-const IconSetsPage = lazy(() => import('@/features/theming/pages/IconSetsPage'));
+const IconSetsPage = lazy(
+  () => import('@/features/theming/pages/IconSetsPage'),
+);
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
-import { AppHeaderProvider, useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import {
+  AppHeaderProvider,
+  useAppHeaderConfig,
+} from '@/core/components/AppHeader/AppHeaderContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { NotificationProvider } from '@/core/features/notifications/contexts/NotificationContext';
 
 /**
  * Wrapper for standalone pages that need AppHeader (outside BudgetTrackerLayout)
  */
-const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const StandalonePageWrapper: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
   const { config } = useAppHeaderConfig();
   return (
     <>
@@ -241,7 +257,10 @@ const AppContent: React.FC = () => {
 
     window.addEventListener('api:rate-limit', handleRateLimit as EventListener);
     return () => {
-      window.removeEventListener('api:rate-limit', handleRateLimit as EventListener);
+      window.removeEventListener(
+        'api:rate-limit',
+        handleRateLimit as EventListener,
+      );
     };
   }, [presentToast]);
 
@@ -604,7 +623,6 @@ const AppContent: React.FC = () => {
         isOpen={showConnectionToast}
         disconnectedSince={connectionInfo.disconnectedSince}
         attemptCount={connectionInfo.attemptCount}
-        onRetry={() => dataSyncSSE.connect()}
         onRefresh={() => window.location.reload()}
         onDismiss={() => setShowConnectionToast(false)}
       />
@@ -629,14 +647,19 @@ const App: React.FC = () => {
   // Compute palette and background color for dynamic category/account colors
   const { palette, backgroundColor } = useMemo(() => {
     const currentIsDark = isDark ?? false;
-    const defaultPalette: ThemePalette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR };
+    const defaultPalette: ThemePalette = {
+      pal: DEFAULT_PALETTE,
+      inc: DEFAULT_INCOME_COLOR,
+    };
     const defaultBg = currentIsDark ? '#1e1e1e' : '#ffffff';
 
     if (!customTheme.themeData) {
       return { palette: defaultPalette, backgroundColor: defaultBg };
     }
 
-    const variant = currentIsDark ? customTheme.themeData.dark : customTheme.themeData.light;
+    const variant = currentIsDark
+      ? customTheme.themeData.dark
+      : customTheme.themeData.light;
 
     // Defensive check: variant or variant.colors might be undefined if theme data is malformed
     if (!variant?.colors) {
@@ -739,25 +762,27 @@ const App: React.FC = () => {
   // This handles the case where user edits a theme from ThemesPage (outside BudgetTrackerLayout)
   useEffect(() => {
     const themeApi = ThemeApiService.getInstance();
-    const subscription = themeApi.themeUpdated$.subscribe(async (updatedThemeId) => {
-      // Only refresh if the updated theme is the currently active theme
-      if (updatedThemeId && updatedThemeId === customTheme.themeId) {
-        try {
-          const response = await themeApi.get(updatedThemeId);
-          if (response.theme.data) {
-            // Update state and cache with fresh theme data
-            setCustomTheme({
-              themeId: updatedThemeId,
-              themeData: response.theme.data,
-              isLoading: false,
-            });
-            StorageUtils.saveCachedTheme(updatedThemeId, response.theme.data);
+    const subscription = themeApi.themeUpdated$.subscribe(
+      async (updatedThemeId) => {
+        // Only refresh if the updated theme is the currently active theme
+        if (updatedThemeId && updatedThemeId === customTheme.themeId) {
+          try {
+            const response = await themeApi.get(updatedThemeId);
+            if (response.theme.data) {
+              // Update state and cache with fresh theme data
+              setCustomTheme({
+                themeId: updatedThemeId,
+                themeData: response.theme.data,
+                isLoading: false,
+              });
+              StorageUtils.saveCachedTheme(updatedThemeId, response.theme.data);
+            }
+          } catch (error) {
+            console.error('[App] Failed to refresh theme after update:', error);
           }
-        } catch (error) {
-          console.error('[App] Failed to refresh theme after update:', error);
         }
-      }
-    });
+      },
+    );
 
     return () => subscription.unsubscribe();
   }, [customTheme.themeId]);

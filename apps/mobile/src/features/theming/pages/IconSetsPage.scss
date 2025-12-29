@@ -14,11 +14,20 @@
   }
 }
 
-// Sort select in toolbar
+// Sort select in toolbar (legacy)
 .sort-select {
   min-width: 140px;
   margin-left: 8px;
   --padding-start: 8px;
+}
+
+// Sort select container for EBToolbar
+.icon-sets-toolbar-sort {
+  display: flex;
+  padding: 0 0.5rem;
+  height: 32px;
+  align-items: center;
+  background: var(--ion-toolbar-background);
 }
 
 .grid-container {

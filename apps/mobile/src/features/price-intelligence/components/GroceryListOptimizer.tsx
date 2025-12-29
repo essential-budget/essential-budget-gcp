@@ -14,7 +14,6 @@ import {
   IonItem,
   IonLabel,
   IonButton,
-  IonIcon,
   IonBadge,
   IonChip,
   IonText,
@@ -29,6 +28,7 @@ import {
   IonToast
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
+import { Icon } from '@/core/components/Icon';
 import {
   timeOutline,
   bulbOutline,
@@ -226,7 +226,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
     <>
       {list.timeSaved && (
         <IonChip color="success">
-          <IonIcon icon={timeOutline} />
+          <Icon ionIcon={timeOutline} />
           <IonLabel>Saved {list.timeSaved}</IonLabel>
         </IonChip>
       )}
@@ -235,7 +235,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
         <IonCard>
           <IonCardHeader>
             <IonCardTitle>
-              <IonIcon icon={bulbOutline} /> Did you forget anything?
+              <Icon ionIcon={bulbOutline} /> Did you forget anything?
             </IonCardTitle>
             <IonCardSubtitle>
               Based on your purchase patterns
@@ -271,21 +271,21 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                       )}
                     </IonLabel>
                     
-                    <IonButton 
-                      fill="clear" 
+                    <IonButton
+                      fill="clear"
                       slot="end"
                       onClick={() => addSuggestionToList(suggestion)}
                     >
-                      <IonIcon icon={addCircleOutline} />
+                      <Icon ionIcon={addCircleOutline} />
                     </IonButton>
                   </IonItem>
                   
                   <IonItemOptions side="end">
-                    <IonItemOption 
-                      color="medium" 
+                    <IonItemOption
+                      color="medium"
                       onClick={() => dismissSuggestion(suggestion)}
                     >
-                      <IonIcon icon={closeOutline} />
+                      <Icon ionIcon={closeOutline} />
                       Skip
                     </IonItemOption>
                   </IonItemOptions>
@@ -309,7 +309,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
       <IonCard>
         <IonCardHeader>
           <IonCardTitle>
-            <IonIcon icon={cartOutline} /> Shopping List
+            <Icon ionIcon={cartOutline} /> Shopping List
           </IonCardTitle>
           <IonCardSubtitle>
             {list.items.length} items · Est. ${list.items.reduce((sum, item) => 
@@ -356,7 +356,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                     )}
                     {item.priceTrend && (
                       <IonChip color={item.priceTrend === 'up' ? 'danger' : 'success'}>
-                        <IonIcon icon={item.priceTrend === 'up' ? trendingUpOutline : trendingDownOutline} />
+                        <Icon ionIcon={item.priceTrend === 'up' ? trendingUpOutline : trendingDownOutline} />
                         <IonLabel>Price {item.priceTrend}</IonLabel>
                       </IonChip>
                     )}
@@ -372,15 +372,15 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                 <IonItemOptions side="end">
                   {item.alternativeProducts && item.alternativeProducts.length > 0 && (
                     <IonItemOption onClick={() => console.log('Show alternatives', item.alternativeProducts)}>
-                      <IonIcon icon={swapHorizontalOutline} />
+                      <Icon ionIcon={swapHorizontalOutline} />
                       Alternatives
                     </IonItemOption>
                   )}
-                  <IonItemOption 
-                    color="danger" 
+                  <IonItemOption
+                    color="danger"
                     onClick={() => removeItem(item)}
                   >
-                    <IonIcon icon={trashOutline} />
+                    <Icon ionIcon={trashOutline} />
                     Remove
                   </IonItemOption>
                 </IonItemOptions>

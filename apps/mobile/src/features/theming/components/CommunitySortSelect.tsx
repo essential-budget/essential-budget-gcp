@@ -7,16 +7,16 @@
  * - ProfilePage (all tabs)
  */
 
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 import {
-  IonButton,
-  IonIcon,
   IonPopover,
   IonList,
   IonItem,
   IonLabel,
 } from '@ionic/react';
 import { filterOutline, checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
 import './CommunitySortSelect.scss';
 
 export type CommunitySortOption = 'all' | 'popular' | 'downloads' | 'recent' | 'likes' | 'bookmarked';
@@ -42,12 +42,7 @@ const CommunitySortSelect: React.FC<CommunitySortSelectProps> = ({
   disabled = false,
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [popoverEvent, setPopoverEvent] = useState<Event | undefined>(undefined);
-
-  const handleButtonClick = (e: React.MouseEvent) => {
-    setPopoverEvent(e.nativeEvent);
-    setPopoverOpen(true);
-  };
+  const triggerId = useId().replace(/:/g, '-');
 
   const handleOptionClick = (option: CommunitySortOption) => {
     onChange(option);
@@ -59,18 +54,18 @@ const CommunitySortSelect: React.FC<CommunitySortSelectProps> = ({
 
   return (
     <>
-      <IonButton
-        onClick={handleButtonClick}
+      <IconButton
+        id={`filter-trigger-${triggerId}`}
+        ionIcon={filterOutline}
+        onClick={() => setPopoverOpen(true)}
         disabled={disabled}
-        color={isFiltered ? 'primary' : undefined}
+        ariaLabel="Filter"
         title="Filter"
-        aria-label="Filter"
-      >
-        <IonIcon slot="icon-only" icon={filterOutline} />
-      </IonButton>
+        style={{ color: isFiltered ? 'var(--ion-color-primary)' : undefined }}
+      />
       <IonPopover
         isOpen={popoverOpen}
-        event={popoverEvent}
+        trigger={`filter-trigger-${triggerId}`}
         onDidDismiss={() => setPopoverOpen(false)}
         dismissOnSelect
         className="community-sort-popover"
@@ -85,7 +80,7 @@ const CommunitySortSelect: React.FC<CommunitySortSelectProps> = ({
             >
               <IonLabel>{option.label}</IonLabel>
               {value === option.value && (
-                <IonIcon slot="end" icon={checkmark} color="primary" />
+                <Icon slot="end" ionIcon={checkmark} color="var(--ion-color-primary)" />
               )}
             </IonItem>
           ))}

@@ -4,12 +4,12 @@ import {
   IonItem,
   IonInput,
   IonButton,
-  IonIcon,
   IonSelect,
   IonSelectOption,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { chevronExpand } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { getCategoryColor } from '@my-eb-app/shared';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -395,9 +395,9 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   : 'None (Top-level)'}
               </span>
               {!isReadOnly && !hasChildren && (
-                <IonIcon
-                  icon={chevronExpand}
-                  color="medium"
+                <Icon
+                  ionIcon={chevronExpand}
+                  color="var(--ion-color-medium)"
                   style={{ fontSize: '1.125rem' }}
                 />
               )}
@@ -432,10 +432,11 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             onClick={handleDeleteCategory}
             disabled={isSaving}
           >
-            <IonIcon
+            <Icon
               className="lucide-icon"
               slot="start"
               src="/assets/icons/trash.svg"
+              color="var(--ion-color-danger)"
             />
             Delete Category
           </IonButton>

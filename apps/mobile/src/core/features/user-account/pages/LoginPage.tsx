@@ -4,12 +4,12 @@ import {
   IonText,
   IonItem,
   IonLabel,
-  IonIcon,
   IonCard,
   IonCardContent,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { Icon } from '@/core/components/Icon';
 import {
   checkmarkCircleOutline,
   shieldCheckmarkOutline,
@@ -283,28 +283,28 @@ const LoginPage: React.FC = () => {
               <div className="login-page__desktop-features">
                 <div className="feature-list">
                   <div className="feature-item">
-                    <IonIcon icon={sparklesOutline} />
+                    <Icon ionIcon={sparklesOutline} />
                     <span>
                       AI intelligently matches your transactions to budget
                       events
                     </span>
                   </div>
                   <div className="feature-item">
-                    <IonIcon icon={checkmarkCircleOutline} />
+                    <Icon ionIcon={checkmarkCircleOutline} />
                     <span>
                       Fine-tune your budget with an intuitive drag and drop
                       interface
                     </span>
                   </div>
                   <div className="feature-item">
-                    <IonIcon icon={shieldCheckmarkOutline} />
+                    <Icon ionIcon={shieldCheckmarkOutline} />
                     <span>
                       View your future running balances from paycheck to
                       paycheck
                     </span>
                   </div>
                   <div className="feature-item">
-                    <IonIcon icon={timeOutline} />
+                    <Icon ionIcon={timeOutline} />
                     <span>
                       Manage your complete budget in just a few minutes each
                       week
@@ -326,10 +326,10 @@ const LoginPage: React.FC = () => {
                         gap: '0.75rem',
                       }}
                     >
-                      <IonIcon
-                        icon={warningOutline}
+                      <Icon
+                        ionIcon={warningOutline}
+                        size="24px"
                         style={{
-                          fontSize: '24px',
                           marginTop: '2px',
                           flexShrink: 0,
                           color: 'black',
@@ -384,10 +384,10 @@ const LoginPage: React.FC = () => {
                               gap: '0.75rem',
                             }}
                           >
-                            <IonIcon
-                              icon={warningOutline}
+                            <Icon
+                              ionIcon={warningOutline}
+                              size="24px"
                               style={{
-                                fontSize: '24px',
                                 marginTop: '2px',
                                 flexShrink: 0,
                               }}
@@ -493,26 +493,26 @@ const LoginPage: React.FC = () => {
             <div className="login-page__features">
               <div className="login-page__feature-list">
                 <div className="login-page__feature-item">
-                  <IonIcon icon={sparklesOutline} />
+                  <Icon ionIcon={sparklesOutline} />
                   <span>
                     AI intelligently matches your transactions to budget events
                   </span>
                 </div>
                 <div className="login-page__feature-item">
-                  <IonIcon icon={checkmarkCircleOutline} />
+                  <Icon ionIcon={checkmarkCircleOutline} />
                   <span>
                     Fine-tune your budget with an intuitive drag and drop
                     interface
                   </span>
                 </div>
                 <div className="login-page__feature-item">
-                  <IonIcon icon={shieldCheckmarkOutline} />
+                  <Icon ionIcon={shieldCheckmarkOutline} />
                   <span>
                     View your future running balances from paycheck to paycheck
                   </span>
                 </div>
                 <div className="login-page__feature-item">
-                  <IonIcon icon={timeOutline} />
+                  <Icon ionIcon={timeOutline} />
                   <span>
                     Manage your complete budget in just a few minutes each week
                   </span>

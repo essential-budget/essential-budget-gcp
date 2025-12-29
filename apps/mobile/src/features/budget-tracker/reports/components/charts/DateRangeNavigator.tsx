@@ -1,8 +1,12 @@
-import React, { useMemo } from 'react';
-import { IonButton, IonIcon } from '@ionic/react';
-import { chevronBack, chevronForward } from 'ionicons/icons';
+import React, { useMemo, useId } from 'react';
+import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
+import { chevronBack, chevronForward, chevronDown, checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import type { PeriodType } from './PeriodSelector';
+import './DateRangeNavigator.scss';
 
 interface DateRangeNavigatorProps {
   dateRangeText: string;
@@ -10,7 +14,22 @@ interface DateRangeNavigatorProps {
   onNext: () => void;
   canGoPrevious?: boolean;
   canGoNext?: boolean;
+  /** Selected time period */
+  selectedPeriod?: PeriodType;
+  /** Callback when period changes */
+  onPeriodChange?: (period: PeriodType) => void;
+  /** Periods to exclude from the dropdown */
+  excludePeriods?: PeriodType[];
 }
+
+const PERIOD_LABELS: Record<PeriodType, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  payperiod: 'Pay Period',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  yearly: 'Yearly',
+};
 
 const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   dateRangeText,
@@ -18,65 +37,83 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   onNext,
   canGoPrevious = true,
   canGoNext = true,
+  selectedPeriod,
+  onPeriodChange,
+  excludePeriods = [],
 }) => {
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const triggerId = useId();
+
+  const availablePeriods = useMemo(() => {
+    const allPeriods: PeriodType[] = ['daily', 'weekly', 'payperiod', 'monthly', 'quarterly', 'yearly'];
+    return allPeriods.filter((p) => !excludePeriods.includes(p));
+  }, [excludePeriods]);
+
+  const hasPeriodSelector = selectedPeriod && onPeriodChange;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        minWidth: '160px',
-        fontSize: `${scaledFontSizes.legend}px`,
-        color: 'var(--ion-text-color)',
-      }}
-    >
-      <IonButton
-        fill="clear"
-        size="small"
+    <div className="date-range-navigator">
+      <IconButton
+        ionIcon={chevronBack}
         onClick={onPrevious}
         disabled={!canGoPrevious}
-        style={{
-          '--padding-start': '0',
-          '--padding-end': '0',
-          minHeight: '32px',
-          height: '32px',
-          width: '32px',
-          minWidth: '32px',
-        }}
-      >
-        <IonIcon slot="icon-only" icon={chevronBack} style={{ fontSize: '20px' }} />
-      </IonButton>
-      <span
-        style={{
-          whiteSpace: 'nowrap',
-          fontSize: `${scaledFontSizes.legend}px`,
-          padding: '0 4px',
-          margin: 0,
-          textAlign: 'center',
-          flex: 1,
-        }}
-      >
-        {dateRangeText}
-      </span>
-      <IonButton
-        fill="clear"
-        size="small"
+        ariaLabel="Previous Period"
+      />
+
+      {hasPeriodSelector ? (
+        <>
+          <button
+            id={triggerId}
+            className="date-range-navigator__title-btn"
+            aria-label="Change time period"
+            style={{ fontSize: `${scaledFontSizes.legend}px` }}
+          >
+            {dateRangeText}
+            <Icon ionIcon={chevronDown} className="date-range-navigator__chevron" />
+          </button>
+          <IonPopover
+            trigger={triggerId}
+            dismissOnSelect={true}
+            side="bottom"
+            alignment="center"
+          >
+            <IonList>
+              {availablePeriods.map((period) => (
+                <IonItem
+                  key={period}
+                  button
+                  onClick={() => onPeriodChange(period)}
+                  detail={false}
+                >
+                  <IonLabel>{PERIOD_LABELS[period]}</IonLabel>
+                  {selectedPeriod === period && (
+                    <Icon
+                      ionIcon={checkmark}
+                      slot="end"
+                      color="var(--ion-color-primary)"
+                    />
+                  )}
+                </IonItem>
+              ))}
+            </IonList>
+          </IonPopover>
+        </>
+      ) : (
+        <span
+          className="date-range-navigator__title"
+          style={{ fontSize: `${scaledFontSizes.legend}px` }}
+        >
+          {dateRangeText}
+        </span>
+      )}
+
+      <IconButton
+        ionIcon={chevronForward}
         onClick={onNext}
         disabled={!canGoNext}
-        style={{
-          '--padding-start': '0',
-          '--padding-end': '0',
-          minHeight: '32px',
-          height: '32px',
-          width: '32px',
-          minWidth: '32px',
-        }}
-      >
-        <IonIcon slot="icon-only" icon={chevronForward} style={{ fontSize: '20px' }} />
-      </IonButton>
+        ariaLabel="Next Period"
+      />
     </div>
   );
 };

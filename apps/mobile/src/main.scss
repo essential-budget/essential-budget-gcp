@@ -174,15 +174,62 @@ ion-item {
   }
 }
 
+// Remove header and toolbar shadows
+ion-header {
+  &::after {
+    display: none !important; // Remove Ionic's default header shadow
+  }
+
+  // Remove Material Design header shadow
+  &.header-md {
+    box-shadow: none !important;
+    -webkit-box-shadow: none !important;
+  }
+}
+
+// Toolbar buttons - FIXED sizes, don't scale with font preference
+// "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
+ion-toolbar {
+  // Remove shadows and borders
+  --border-width: 0 !important;
+  --box-shadow: none !important;
+  border: none !important;
+  box-shadow: none !important;
+
+  font-size: 16px; // Fixed base for toolbar content
+  --min-height: 48px;
+  min-height: 48px;
+  overflow-x: auto; // Allow horizontal scroll when buttons overflow
+  -webkit-overflow-scrolling: touch;
+
+  // Hide scrollbar but allow scrolling
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  scrollbar-width: none;
+
+  // Toolbar container should not clip content
+  .toolbar-container {
+    overflow: visible;
+  }
+
+  // Button containers should not shrink or wrap
+  ion-buttons {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    overflow: visible;
+  }
+}
+
 ion-toolbar ion-button {
-  --padding-start: 0.75rem;
-  --padding-end: 0.75rem;
-  --padding-top: 0.75rem;
-  --padding-bottom: 0.75rem;
-  min-width: 2.25rem;
-  min-height: 2.25rem;
-  width: 2.25rem;
-  height: 2.25rem;
+  --padding-start: 8px;
+  --padding-end: 8px;
+  --padding-top: 8px;
+  --padding-bottom: 8px;
+  min-width: 40px; // Slightly smaller but still good touch target
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
 
   // Ensure round backgrounds for buttons with Lucide icons
   --border-radius: 50%;
@@ -199,7 +246,24 @@ ion-toolbar ion-button {
 
   // Use primary color for toolbar button icons
   ion-icon {
+    font-size: 22px; // Slightly smaller icon
     color: var(--ion-color-primary) !important;
+  }
+}
+
+// On very narrow screens, make toolbar buttons even more compact
+@media (max-width: 400px) {
+  ion-toolbar ion-button {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    --padding-start: 6px;
+    --padding-end: 6px;
+
+    ion-icon {
+      font-size: 20px;
+    }
   }
 }
 
@@ -234,6 +298,12 @@ ion-popover ion-item ion-icon[slot='start'] {
   flex-direction: column;
   height: 100%; // Must be height (not min-height) for grids to have proper height
   width: 100%;
+
+  // Prevent toolbars inside page-layout from being squished by flex content
+  > ion-toolbar {
+    flex-shrink: 0;
+    z-index: 1; // Ensure toolbar stays above scrollable content
+  }
 }
 
 .grid-container {
@@ -295,44 +365,49 @@ html {
   font-size: var(--user-font-scale, 16px);
 }
 
-// Tab bar (bottom navigation) - use font-size to cascade scaling
+// Tab bar (bottom navigation) - FIXED height, doesn't scale with font preference
+// "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
 ion-tab-bar {
-  font-size: 0.75rem; // Base font size that will scale with root
-  height: auto !important;
-  min-height: 3.75rem; // Ensure enough height for icon + label (60px at 100%, 120px at 200%)
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
+  font-size: 16px; // Fixed base, NOT rem
+  height: 56px !important;
+  min-height: 56px;
+  max-height: 56px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 
   ion-tab-button {
-    font-size: 1em; // Inherit from parent
-    max-height: none; // Remove max-height constraint
+    font-size: 12px; // Fixed label size
+    max-height: none;
+    min-height: 44px; // Touch target
 
     ion-icon {
-      font-size: 2em; // 2x the button font size
-      margin-bottom: 0.125rem;
+      font-size: 24px; // Fixed icon size
+      margin-bottom: 2px;
     }
 
     ion-label {
-      font-size: 1em; // Same as button font size
-      margin-top: 0.125rem;
+      font-size: 12px; // Fixed label size
+      margin-top: 2px;
     }
   }
 }
 
-// Segment buttons (ACCOUNTS, CATEGORIES, ITEMS)
+// Segment buttons (ACCOUNTS, CATEGORIES, ITEMS) - SCALES with font preference
+// Segments are content navigation, so they scale for readability
 ion-segment {
   ion-segment-button {
-    font-size: 0.875rem; // Will scale with root font-size
-    min-height: 2.5rem; // Will scale with root font-size
+    font-size: 0.9375rem; // 15px at base, scales with user preference
+    min-height: 2.5rem; // Scales with font preference
+    font-weight: 500; // Slightly bolder for visibility
 
     ::part(native) {
       padding-top: 0.5rem;
       padding-bottom: 0.5rem;
     }
 
-    // Smaller font on small phones to fit all segments
+    // Slightly smaller on small phones but still scales
     @media (max-width: 480px) {
-      font-size: 0.75rem;
+      font-size: 0.8125rem; // 13px at base, scales with user preference
     }
   }
 }
@@ -382,6 +457,64 @@ ion-icon.lucide-icon {
     ion-button {
       width: 100%;
     }
+  }
+}
+
+/* ====================================
+       Content Scaling
+==================================== */
+// Content areas that SHOULD scale with user font preference
+// These use rem units which scale with html font-size (--user-font-scale)
+
+// IonContent inherits from html, so it scales automatically
+// Grid rows, list items, and text content will scale with the root font
+
+// Cards and containers that hold user content should scale
+ion-card-content,
+.content-area {
+  // Uses inherited font-size from root (scales with user preference)
+  font-size: 1rem; // 16px at 100%, scales to 32px at 200%
+}
+
+/* ====================================
+       Accessibility Touch Targets
+==================================== */
+// Ensure all form elements meet 44px minimum touch target (WCAG 2.5.5)
+// Form elements SHOULD scale with content, but never below 44px
+
+ion-input,
+ion-select,
+ion-textarea {
+  // Minimum height ensures touch target at all font scales
+  --min-height: 44px;
+  min-height: 44px;
+}
+
+// Checkbox and radio need explicit touch target sizing
+ion-checkbox,
+ion-radio {
+  --size: 24px; // Visual size
+  // Touch target is handled by the containing ion-item
+}
+
+// List items should have adequate touch targets
+ion-item {
+  --min-height: 44px;
+}
+
+// Toggle switches
+ion-toggle {
+  // Toggle has adequate size by default, but ensure container is tappable
+  min-height: 44px;
+  min-width: 44px;
+}
+
+// Action sheet and alert buttons
+ion-action-sheet,
+ion-alert {
+  .action-sheet-button,
+  .alert-button {
+    min-height: 48px; // Slightly larger for action sheets
   }
 }
 

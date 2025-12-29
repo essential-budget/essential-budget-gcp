@@ -1,0 +1,47 @@
+// IconButton - Consistent icon button styling
+// Icon sizing is handled by the Icon component (single source of truth)
+
+.eb-icon-button {
+  // Icon color is now handled by Icon.scss (.eb-icon sets color: var(--ion-color-primary))
+  // Custom themes can override via ThemeContext.tsx CSS rules
+  // Button container - provides touch target around icon
+  position: relative; // Establish positioning context for badge
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  flex-shrink: 0;
+  overflow: visible; // Allow badge to overflow button bounds
+
+  // Hover state
+  &:hover:not(.disabled) {
+    background: rgba(var(--ion-color-primary-rgb), 0.1);
+  }
+
+  // Active/pressed state
+  &:active:not(.disabled) {
+    background: rgba(var(--ion-color-primary-rgb), 0.2);
+  }
+
+  // Disabled state
+  &.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  // Focus state for a11y
+  &:focus-visible {
+    outline: 2px solid var(--ion-color-primary);
+    outline-offset: 2px;
+  }
+}

@@ -36,10 +36,20 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      const mobile = window.innerWidth < 768;
+      setIsMobile((prev) => (prev === mobile ? prev : mobile));
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    // Debounce resize handler
+    let rafId: number;
+    const debouncedResize = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(handleResize);
+    };
+    window.addEventListener('resize', debouncedResize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', debouncedResize);
+    };
   }, []);
 
   useEffect(() => {

@@ -1,28 +1,30 @@
-// Override Ionic's default flex behavior for IonToolbar
-ion-toolbar ion-buttons {
-  display: flex !important;
+// AppHeader - Uses Icon component for consistent scaling
+
+// Main header toolbar uses EBToolbar with custom children layout
+.app-header-toolbar {
+  // Ensure toolbar children fill available space
+  > .header-buttons {
+    width: 100%;
+  }
+  border: 0;
 }
 
-// Force flex properties on the right section buttons
-ion-button {
-  margin-left: 0 !important;
-  flex: 0 0 auto !important; // Don't grow, don't shrink, use auto size
-}
-
-// Main container with a more rigid structure
+// Main container - flex layout for left title area and right buttons
 .header-buttons {
-  display: grid !important;
-  grid-template-columns: auto 1fr auto !important;
+  display: flex !important;
   width: 100%;
   align-items: center;
+  overflow: visible; // Allow badges to overflow
+  padding-top: 0.25rem; // Space for badges above icons
 }
 
+// Logo - SCALES with font preference for visual balance with title
 .logo {
-  height: 2.5rem;
-  width: 2.625rem;
+  height: 2.5rem; // 40px at base, scales with user preference
+  width: 2.625rem; // 42px at base, scales with user preference
   min-width: 2.625rem;
-  margin-right: 0.625rem;
-  margin-left: 0.25rem !important;
+  margin-left: 0.1rem !important;
+  margin-right: 0.625rem !important; // 10px at base
   transition: transform 0.3s ease;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
   &.authenticated {
@@ -30,11 +32,23 @@ ion-button {
   }
 }
 
-// Left section
+// Left section - fills remaining space, can shrink for right buttons
 .left-section {
   display: flex;
   align-items: center;
-  grid-column: 1;
+  flex: 1; // Fill remaining space
+  min-width: 0; // Allow shrinking
+  overflow: hidden;
+}
+
+// Title area - stacks title-wrapper and budget-name vertically
+.title-area {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0; // Allow shrinking for text truncation
+  overflow: hidden;
+  flex: 1; // Fill available space in left-section
 }
 
 // Wrapper for title + action button
@@ -43,15 +57,8 @@ ion-button {
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-// Title container - next to logo
-.title-container {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-width: 0; // Essential for text truncation
+  overflow: hidden; // Required for child text truncation
+  padding-top: 0.2rem;
 }
 
 // Context action button (e.g., edit profile) - in title-wrapper
@@ -67,35 +74,50 @@ ion-button {
   }
 }
 
+// App title - SCALES with font preference for readability
 .app-title {
-  font-size: 1.25rem;
+  font-size: 1.25rem; // 20px at base, scales with user preference
   font-weight: 600;
   color: var(--ion-text-color);
   line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-bottom: 0.2rem !important;
   &.budget-selected {
-    font-size: 1rem;
+    font-size: 1rem; // 16px at base, scales with user preference
   }
 }
 
+// Budget name - inside title-area, below title-wrapper
 .budget-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  width: 100%;
+  max-width: 100%;
 
-  // Desktop chip style
+  // Override the 768px mobile-only/desktop-only rules for budget-name
+  // We want the switch to happen at 320px, not 768px
+  &.desktop-only {
+    display: block !important;
+  }
+
+  &.mobile-only {
+    display: none !important;
+  }
+
+  // Budget chip - SCALES with font preference for readability
   .budget-chip {
     display: inline-block;
     max-width: 250px;
-    font-size: 0.9rem;
+    font-size: 0.875rem; // 14px at base, scales with user preference
     font-weight: 500;
     color: var(--ion-color-primary-contrast);
     line-height: 1.2;
-    margin-top: 3px;
-    padding: 2px 8px;
+    padding: 0.125rem 0.5rem; // 2px 8px at base
+    margin-bottom: 0.2rem;
     background: var(--ion-color-primary);
-    border-radius: 5px;
+    border-radius: 0.3125rem; // 5px at base
     transition: all 0.2s ease;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -128,59 +150,84 @@ ion-button {
   }
 }
 
-// Phone portrait - smaller title font (always use smaller size to fit icons)
-@media (max-width: 480px) {
+// Very small phones - stacked layout with budget chip below title
+@media (max-width: 320px) {
+  .app-header-toolbar {
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+  }
+
+  // Logo - half size on small phones
+  .logo {
+    height: 1.25rem;
+    width: 1.3125rem;
+    min-width: 1.3125rem;
+    margin-left: 0 !important;
+    margin-right: 0.2rem !important;
+  }
+
   .app-title {
-    font-size: 0.875rem;
+    font-size: 0.875rem; // 14px at base, scales with user preference
   }
 
-  .budget-name .budget-chip {
-    font-size: 0.8rem;
-    max-width: 150px;
+  // Left section wraps to put mobile budget-name on its own row
+  .left-section {
+    flex-wrap: wrap;
   }
 
-  // Hide theme toggle on small phones - accessible via Settings menu
+  // Hide desktop budget-name, show mobile budget-name
+  .budget-name.desktop-only {
+    display: none !important;
+  }
+
+  .budget-name.mobile-only {
+    display: block !important;
+    flex-basis: 100%; // Force to own row
+
+    .budget-chip {
+      font-size: 0.8125rem; // 13px at base, scales with user preference
+    }
+  }
+}
+
+// Very small phones only - hide theme when truly no room
+@media (max-width: 320px) {
+  // Hide theme toggle on very small phones - accessible via Settings menu
   .theme-toggle-wrapper {
     display: none;
   }
 }
 
-// Center section - now just a spacer
-.budget-container {
-  grid-column: 2;
-  min-width: 0;
-}
-
-// Right section
+// Right section - stays visible, doesn't overflow
 .right-buttons {
   display: flex;
   align-items: center;
-  grid-column: 3;
+  flex-shrink: 0; // Don't shrink the buttons
+  margin-left: auto; // Push to right edge, no gap from left section
+  gap: 0; // Tight spacing at small sizes
 }
 
-.search-count-badge {
-  pointer-events: none;
-  position: absolute;
-  top: 3px;
-  right: 6.125rem;
-  border-radius: 50%;
+// Searchbar styling for small screens
+@media (max-width: 320px) {
+  ion-searchbar {
+    --padding-start: 0;
+    --padding-end: 0;
 
-  --background: var(--ion-color-primary);
-  --color: var(--ion-color-primary-contrast);
-  animation: badgePop 0.3s ease-out;
-}
+    .searchbar-input-container {
+      .searchbar-search-icon {
+        left: -15px !important;
+        // width: 18px;
+        // height: 18px;
+      }
+      .searchbar-clear-button {
+        margin-right: -30px !important;
+      }
 
-@keyframes badgePop {
-  0% {
-    transform: scale(0);
-    opacity: 0;
-  }
-  80% {
-    transform: scale(1.2);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
+      input.searchbar-input {
+        padding-inline-start: 32px !important;
+        padding-inline-end: 32px !important;
+        font-size: 0.875rem;
+      }
+    }
   }
 }

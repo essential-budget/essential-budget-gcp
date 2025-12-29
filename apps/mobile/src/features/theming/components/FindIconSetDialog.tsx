@@ -8,15 +8,9 @@
  * - Select icon set for use in theme
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
-  IonButton,
-  IonIcon,
   IonContent,
   IonSearchbar,
   IonSelect,
@@ -28,6 +22,8 @@ import {
   IonChip,
 } from '@ionic/react';
 import { closeOutline, heartOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { usePublishedIconSets } from '../hooks/usePublishedIconSets';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './FindIconSetDialog.scss';
@@ -69,18 +65,18 @@ export function FindIconSetDialog({
     onClose();
   }, [onClose]);
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'close',
+      icon: closeOutline,
+      label: 'Close',
+      onClick: handleClose,
+    },
+  ], [handleClose]);
+
   return (
     <IonModal isOpen={isOpen} onDidDismiss={handleClose}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Find Icon Sets</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={handleClose}>
-              <IonIcon slot="icon-only" icon={closeOutline} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title="Find Icon Sets" rightItems={rightItems} />
 
       <IonContent className="find-icon-set-content">
         {/* Search bar */}
@@ -139,7 +135,7 @@ export function FindIconSetDialog({
                       <IonLabel>{iconSet.icnCnt} icons</IonLabel>
                     </IonChip>
                     <IonChip outline>
-                      <IonIcon icon={heartOutline} />
+                      <Icon ionIcon={heartOutline} />
                       <IonLabel>{iconSet.likeCnt}</IonLabel>
                     </IonChip>
                   </div>

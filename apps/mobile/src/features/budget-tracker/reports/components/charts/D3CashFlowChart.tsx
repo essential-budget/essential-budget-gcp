@@ -12,11 +12,10 @@ import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
 import {
   IonSpinner,
-  IonIcon,
-  IonToggle,
   IonLabel,
-  IonButton,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
 import { checkmarkCircle } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -53,7 +52,6 @@ import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './D3CashFlowChart.scss';
-import { settingsOutline } from 'ionicons/icons';
 import { IonItem, IonList, IonListHeader } from '@ionic/react';
 
 interface CashFlowChartProps {
@@ -68,7 +66,7 @@ interface CashFlowChartProps {
   onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
-  onToolbarSettingsButtonChange?: (button: React.ReactNode) => void;
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
   /** Chart display mode - 'bars' for bar chart, 'sankey' for flow diagram */
   chartMode: 'bars' | 'sankey';
 }
@@ -93,7 +91,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   periodOffset = 0,
   onDateRangeChange,
   onNavigationStateChange,
-  onToolbarSettingsButtonChange,
+  onToolbarSettingsClick,
   chartMode,
 }) => {
   // Filter out header events for this chart
@@ -278,23 +276,18 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
-  // Register settings button with toolbar when in sankey mode
+  // Register settings click handler with toolbar when in sankey mode
   useEffect(() => {
     if (chartMode === 'sankey') {
-      const settingsButton = (
-        <IonButton fill="clear" onClick={() => setIsSettingsOpen(true)}>
-          <IonIcon slot="icon-only" icon={settingsOutline} />
-        </IonButton>
-      );
-      onToolbarSettingsButtonChange?.(settingsButton);
+      onToolbarSettingsClick?.(() => setIsSettingsOpen(true));
     } else {
-      onToolbarSettingsButtonChange?.(null);
+      onToolbarSettingsClick?.(null);
     }
 
     return () => {
-      onToolbarSettingsButtonChange?.(null);
+      onToolbarSettingsClick?.(null);
     };
-  }, [chartMode, onToolbarSettingsButtonChange]);
+  }, [chartMode, onToolbarSettingsClick]);
 
   // Process data
   const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } =
@@ -1068,12 +1061,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           gap: '8px',
         }}
       >
-        <IonIcon
-          icon={checkmarkCircle}
-          style={{
-            fontSize: `${scaledFontSizes.emptyStateIcon}px`,
-            color: 'var(--ion-color-success)',
-          }}
+        <Icon
+          ionIcon={checkmarkCircle}
+          size={`${scaledFontSizes.emptyStateIcon}px`}
+          color="var(--ion-color-success)"
         />
         <p
           style={{
@@ -1446,7 +1437,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             onClick={() => setShowAmountsInDiagram((prev) => !prev)}
           >
             <IonLabel style={{ fontSize: '1rem' }}>Show amounts</IonLabel>
-            <IonToggle slot="end" checked={showAmountsInDiagram} />
+            <EBToggle slot="end" checked={showAmountsInDiagram} />
           </IonItem>
 
           <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
@@ -1460,7 +1451,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             }
           >
             <IonLabel style={{ fontSize: '1rem' }}>Show account level</IonLabel>
-            <IonToggle slot="end" checked={displayLevels.accounts} />
+            <EBToggle slot="end" checked={displayLevels.accounts} />
           </IonItem>
           {accounts.length > 1 && (
             <>
@@ -1489,7 +1480,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                       }}
                     >
                       <IonLabel style={{ fontSize: '1rem' }}>{account.nm}</IonLabel>
-                      <IonToggle slot="end" checked={isVisible} />
+                      <EBToggle slot="end" checked={isVisible} />
                     </IonItem>
                   );
                 })}
@@ -1509,7 +1500,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
               }
             >
               <IonLabel style={{ fontSize: '1rem' }}>{formatLevelName(level)}</IonLabel>
-              <IonToggle slot="end" checked={displayLevels[level]} />
+              <EBToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
 
@@ -1526,7 +1517,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
               }
             >
               <IonLabel style={{ fontSize: '1rem' }}>{formatLevelName(level)}</IonLabel>
-              <IonToggle slot="end" checked={displayLevels[level]} />
+              <EBToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
         </IonList>

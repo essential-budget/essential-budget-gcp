@@ -1,0 +1,93 @@
+// EBToolbar - Universal toolbar component
+// Supports icon buttons with overflow, titles, and custom center content
+
+.eb-toolbar {
+  // Themeable icon color - defaults to primary, can be overridden by custom themes
+  --eb-toolbar-icon-color: var(--ion-color-primary, #3880ff);
+
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 2.4rem; // Minimum height for standard toolbars, expands for custom content
+  padding: 0 0.4rem;
+  background: var(--ion-toolbar-background, var(--ion-background-color));
+
+  // All icons in the toolbar use the toolbar icon color
+  .eb-icon ion-icon {
+    color: var(--eb-toolbar-icon-color) !important;
+    --ionicon-stroke-color: var(--eb-toolbar-icon-color);
+  }
+
+  // IonButtons inside toolbar also use the toolbar icon color
+  ion-button {
+    --color: var(--eb-toolbar-icon-color);
+  }
+
+  // When toolbar has center content, use flex to distribute space
+  &--with-center {
+    .eb-toolbar-left,
+    .eb-toolbar-right {
+      flex: 0 0 auto;
+    }
+  }
+}
+
+.eb-toolbar-left,
+.eb-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+// Custom content wrapper - ensures proper measurement of custom content
+.eb-toolbar-custom-content {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.eb-toolbar-right {
+  justify-content: flex-end;
+}
+
+// Center section for titles and custom content
+.eb-toolbar-center {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0; // Allow shrinking
+  padding: 0 0.5rem;
+  overflow: hidden;
+}
+
+// Title styling
+.eb-toolbar-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--ion-text-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Overflow modal (full-screen on mobile)
+.eb-toolbar-overflow-modal {
+  ion-item {
+    --padding-start: 1rem;
+    --padding-end: 1rem;
+
+    // Icon component wrapper
+    .eb-icon {
+      flex-shrink: 0;
+    }
+
+    // Truncate long labels
+    ion-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}

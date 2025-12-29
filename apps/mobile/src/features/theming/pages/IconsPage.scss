@@ -2,6 +2,24 @@
  * IconsPage styles
  */
 
+// Icons toolbar with optional loading indicator
+.icons-toolbar-container {
+  position: relative;
+
+  .icons-toolbar-loading {
+    position: absolute;
+    right: 50%;
+    top: 50%;
+    transform: translate(50%, -50%);
+    z-index: 1;
+
+    ion-spinner {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}
+
 .page-layout {
   height: 100%;
   display: flex;

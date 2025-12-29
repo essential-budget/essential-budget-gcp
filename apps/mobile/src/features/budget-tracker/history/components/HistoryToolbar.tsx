@@ -1,11 +1,7 @@
-import React, { forwardRef, useImperativeHandle } from 'react';
-import { IonToolbar, IonButtons, IonButton, IonIcon } from '@ionic/react';
-import {
-  eye,
-  reorderFourSharp,
-  arrowUndoOutline,
-  funnel,
-} from 'ionicons/icons';
+import React, { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
+import { eye, reorderFourSharp, arrowUndoOutline, filterOutline } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { IconButton } from '@/core/components/IconButton';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 interface HistoryToolbarProps {
@@ -14,6 +10,7 @@ interface HistoryToolbarProps {
   onUndoItem?: (item: HistoryItem) => void;
   canUndo?: boolean;
   onOpenGridSettings?: () => void;
+  filterPopover?: React.ReactNode;
 }
 
 export interface HistoryToolbarRef {
@@ -21,7 +18,9 @@ export interface HistoryToolbarRef {
 }
 
 const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
-  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings }, ref) => {
+  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings, filterPopover }, ref) => {
+    const filterButtonRef = useRef<HTMLButtonElement>(null);
+
     const handleView = () => {
       if (selectedHistoryItem && onViewItem) {
         onViewItem(selectedHistoryItem);
@@ -31,45 +30,53 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
     useImperativeHandle(ref, () => ({
       handleView,
     }));
+
+    const leftItems = useMemo((): EBToolbarItem[] => [
+      {
+        id: 'grid-settings',
+        icon: reorderFourSharp,
+        label: 'Grid Settings',
+        onClick: () => onOpenGridSettings?.(),
+        iconStyle: { transform: 'rotate(90deg)' },
+      },
+      {
+        id: 'filter',
+        icon: filterOutline,
+        label: 'Filter by Status',
+        onClick: () => filterButtonRef.current?.click(),
+      },
+      {
+        id: 'view',
+        icon: eye,
+        label: 'View History Item',
+        onClick: handleView,
+        disabled: !selectedHistoryItem,
+      },
+    ], [selectedHistoryItem, onOpenGridSettings]);
+
+    const rightItems = useMemo((): EBToolbarItem[] => [
+      {
+        id: 'undo',
+        icon: arrowUndoOutline,
+        label: 'Undo Action',
+        onClick: () => onUndoItem && selectedHistoryItem && onUndoItem(selectedHistoryItem),
+        disabled: !selectedHistoryItem || !canUndo,
+      },
+    ], [selectedHistoryItem, canUndo, onUndoItem]);
+
     return (
-      <IonToolbar>
-        <IonButtons slot="start">
-          {/* Grid Settings */}
-          <IonButton onClick={onOpenGridSettings} title="Grid Settings" aria-label="Grid Settings">
-            <IonIcon
-              slot="icon-only"
-              icon={reorderFourSharp}
-              style={{ transform: 'rotate(90deg)' }}
-            />
-          </IonButton>
-
-          {/* Status Filter Button */}
-          <IonButton id="history-status-filter" title="Filter by Status" aria-label="Filter by Status">
-            <IonIcon slot="icon-only" icon={funnel} />
-          </IonButton>
-
-          {/* View Button */}
-          <IonButton disabled={!selectedHistoryItem} onClick={handleView} title="View History Item" aria-label="View History Item">
-            <IonIcon slot="icon-only" icon={eye} />
-          </IonButton>
-        </IonButtons>
-
-        {/* Undo Button - on the right side */}
-        <IonButtons slot="end">
-          <IonButton
-            disabled={!selectedHistoryItem || !canUndo}
-            onClick={() =>
-              onUndoItem &&
-              selectedHistoryItem &&
-              onUndoItem(selectedHistoryItem)
-            }
-            title="Undo Action"
-            aria-label="Undo Action"
-          >
-            <IonIcon slot="icon-only" icon={arrowUndoOutline} />
-          </IonButton>
-        </IonButtons>
-      </IonToolbar>
+      <>
+        <EBToolbar leftItems={leftItems} rightItems={rightItems} />
+        {/* Hidden trigger for filter popover */}
+        <IconButton
+          ref={filterButtonRef}
+          id="history-status-filter"
+          ionIcon={filterOutline}
+          ariaLabel="Filter by Status"
+          style={{ display: 'none' }}
+        />
+        {filterPopover}
+      </>
     );
   },
 );

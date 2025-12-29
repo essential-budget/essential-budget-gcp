@@ -4,16 +4,43 @@
 
 .budget-edit-modal-content {
   cursor: default;
+
+  // Scale IonItem icons with font size for accessibility
+  ion-item {
+    // Ensure row height accommodates larger text
+    --min-height: calc(44px * var(--user-font-scale-factor, 1));
+
+    ion-icon[slot="start"] {
+      font-size: 1.5em; // Scales with text
+      margin-inline-end: 0.75em;
+    }
+
+    // Scale the chevron and note text in picker rows
+    ion-note {
+      font-size: 1em;
+
+      ion-icon {
+        font-size: 1em;
+      }
+    }
+
+    // Add more bottom padding to the Name field (first item with input)
+    &:first-child {
+      --padding-bottom: calc(12px * var(--user-font-scale-factor, 1));
+      --inner-padding-bottom: calc(12px * var(--user-font-scale-factor, 1));
+    }
+  }
 }
 
 // Title with globe icon for public budgets
 .modal-title-with-icon {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375em; // Scales with font size
 
   ion-icon {
-    font-size: 22px;
+    font-size: 1.375em; // ~22px at base, scales with text
+    flex-shrink: 0;
   }
 }
 
@@ -21,18 +48,17 @@
   cursor: default;
 
   .sharing-container {
-    padding: 16px;
-    max-width: 800px;
-    margin: 16px;
+    padding: calc(16px * var(--user-font-scale-factor, 1));
+    margin: calc(16px * var(--user-font-scale-factor, 1));
     border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
-    border-radius: 8px;
+    border-radius: 0.5em; // Scales with font
     background: var(--ion-background-color);
   }
 
   .section-title {
-    font-size: 18px;
+    font-size: 1.125em; // ~18px at base, scales with text
     font-weight: 600;
-    margin: 24px 0 12px 0;
+    margin: 1.5em 0 0.75em 0;
     color: var(--ion-color-dark);
 
     &:first-child {
@@ -42,20 +68,20 @@
 
   .autosave-indicator {
     display: block;
-    font-size: 12px;
+    font-size: 0.875em; // ~14px at base
     color: var(--ion-color-primary);
-    margin-bottom: 12px;
+    margin-bottom: 0.75em;
   }
 
   .limit-reached-notice {
-    padding: 16px;
+    padding: 1em;
     background: transparent;
     border: 1px solid var(--ion-color-warning);
-    border-radius: 8px;
-    margin-bottom: 12px;
+    border-radius: 0.5em;
+    margin-bottom: 0.75em;
 
     ion-note {
-      font-size: 14px;
+      font-size: 0.875em;
       line-height: 1.5;
       display: block;
       color: var(--ion-color-warning);
@@ -63,23 +89,27 @@
   }
 
   .share-count-badge {
-    font-size: 14px;
+    font-size: 0.875em;
     font-weight: 500;
-    padding: 5px 12px;
-    border-radius: 14px;
+    padding: 0.3125em 0.75em;
+    border-radius: 0.875em;
     background: var(--ion-color-step-100);
     color: var(--ion-color-medium);
     white-space: nowrap;
   }
 
-  // Icon button hover style
+  // Icon button hover style - scales with font size
   .icon-button-hover {
-    --padding-start: 8px;
-    --padding-end: 8px;
+    --padding-start: 0.5em;
+    --padding-end: 0.5em;
     margin: 0;
-    height: 36px;
-    width: 36px;
+    height: calc(36px * var(--user-font-scale-factor, 1));
+    width: calc(36px * var(--user-font-scale-factor, 1));
     --border-radius: 50%;
+
+    ion-icon {
+      font-size: 1.25em;
+    }
 
     &::part(native) {
       border-radius: 50%;
@@ -106,11 +136,11 @@
   .share-row {
     display: flex;
     align-items: center;
-    padding: 2px 4px 2px 16px;
+    padding: 0.125em 0.25em 0.125em 1em;
     border-bottom: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
     background: var(--ion-background-color);
-    gap: 12px;
-    min-height: 44px;
+    gap: 0.75em;
+    min-height: calc(44px * var(--user-font-scale-factor, 1));
 
     &:last-child {
       border-bottom: none;
@@ -119,29 +149,33 @@
     &.add-share-row {
       background: var(--ion-background-color);
       box-shadow: inset 0 0 0 1px var(--ion-color-primary);
-      border-radius: 8px;
+      border-radius: 0.5em;
 
       .add-share-email-input {
         --padding-start: 0;
-        font-size: 15px;
+        font-size: 0.9375em; // ~15px at base
         flex: 1;
         min-width: 0;
       }
 
       .saving-spinner {
-        width: 24px;
-        height: 24px;
+        width: 1.5em;
+        height: 1.5em;
         flex-shrink: 0;
       }
     }
 
     .share-action-btn {
-      --padding-start: 8px;
-      --padding-end: 8px;
+      --padding-start: 0.5em;
+      --padding-end: 0.5em;
       margin: 0;
-      height: 36px;
-      width: 36px;
+      height: calc(36px * var(--user-font-scale-factor, 1));
+      width: calc(36px * var(--user-font-scale-factor, 1));
       flex-shrink: 0;
+
+      ion-icon {
+        font-size: 1.25em;
+      }
     }
 
     .share-user-info {
@@ -150,8 +184,8 @@
 
       h3 {
         font-weight: 500;
-        font-size: 15px;
-        margin: 0 0 2px 0;
+        font-size: 0.9375em; // ~15px at base
+        margin: 0 0 0.125em 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -159,7 +193,7 @@
       }
 
       ion-note {
-        font-size: 12px;
+        font-size: 0.75em; // ~12px at base
         display: block;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -168,29 +202,29 @@
     }
 
     .permission-select {
-      min-width: 110px;
-      max-width: 140px;
+      min-width: calc(110px * var(--user-font-scale-factor, 1));
+      max-width: calc(140px * var(--user-font-scale-factor, 1));
       flex-shrink: 0;
     }
 
     .share-status {
       flex-shrink: 0;
-      width: 36px;
+      width: calc(36px * var(--user-font-scale-factor, 1));
       display: flex;
       align-items: center;
       justify-content: center;
 
       ion-icon {
-        font-size: 20px;
+        font-size: 1.25em;
       }
     }
 
     .share-delete-btn {
-      --padding-start: 8px;
-      --padding-end: 8px;
+      --padding-start: 0.5em;
+      --padding-end: 0.5em;
       margin: 0;
-      height: 36px;
-      width: 36px;
+      height: calc(36px * var(--user-font-scale-factor, 1));
+      width: calc(36px * var(--user-font-scale-factor, 1));
       flex-shrink: 0;
       --border-radius: 50%;
 
@@ -205,26 +239,26 @@
 
       ion-icon.lucide-icon {
         transform: scale(1);
-        font-size: 20px;
+        font-size: 1.25em;
       }
     }
   }
 
   .add-share-error {
-    padding: 8px 16px;
+    padding: 0.5em 1em;
     background: transparent;
   }
 
   .current-shares-section {
     .shares-scroll-container {
-      max-height: 200px;
+      max-height: calc(200px * var(--user-font-scale-factor, 1));
       overflow-y: auto;
       overflow-x: hidden;
       background: var(--ion-background-color);
-      border-radius: 8px 8px 0 0;
+      border-radius: 0.5em 0.5em 0 0;
       border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
       border-bottom: none;
-      margin-top: 4px;
+      margin-top: 0.25em;
 
       .loading-container,
       .empty-state {
@@ -237,10 +271,10 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 40px 20px;
+      padding: 2.5em 1.25em;
 
       ion-spinner {
-        margin-bottom: 12px;
+        margin-bottom: 0.75em;
       }
 
       p {
@@ -250,11 +284,11 @@
     }
 
     .empty-state {
-      padding: 40px 20px;
+      padding: 2.5em 1.25em;
       text-align: center;
 
       ion-note {
-        font-size: 14px;
+        font-size: 0.875em;
       }
     }
   }
@@ -266,15 +300,16 @@
   .toggle-row {
     display: flex;
     align-items: center;
-    padding: 12px 16px;
+    padding: 0.75em 1em;
     background: var(--ion-background-color);
-    gap: 12px;
+    gap: 0.75em;
+    min-height: calc(44px * var(--user-font-scale-factor, 1));
 
     .toggle-label {
       flex: 1;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 0.5em;
     }
 
     ion-toggle {
@@ -284,12 +319,12 @@
 
   .share-visibility-row {
     margin-top: 0;
-    border-radius: 0 0 8px 8px;
+    border-radius: 0 0 0.5em 0.5em;
     border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
   }
 
   .limit-reached-notice {
-    margin-top: 12px;
+    margin-top: 0.75em;
   }
 
   // ============================================================================
@@ -300,21 +335,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 0;
+    padding: 0.25em 0;
     background: var(--ion-background-color);
-    gap: 8px;
+    gap: 0.5em;
+    min-height: calc(44px * var(--user-font-scale-factor, 1));
   }
 
   .shares-header-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5em;
   }
 
   .access-level-label-with-info {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.375em;
   }
 
   .access-level-label {
@@ -323,49 +359,49 @@
   }
 
   .access-level-select {
-    min-width: 120px;
-    max-width: 140px;
+    min-width: calc(120px * var(--user-font-scale-factor, 1));
+    max-width: calc(140px * var(--user-font-scale-factor, 1));
   }
 
   .private-access-note,
   .username-required-notice {
     display: block;
-    padding: 12px 0;
-    font-size: 14px;
+    padding: 0.75em 0;
+    font-size: 0.875em;
     line-height: 1.4;
   }
 
   .plaid-warning {
     display: block;
-    padding: 12px 0;
-    font-size: 14px;
+    padding: 0.75em 0;
+    font-size: 0.875em;
     line-height: 1.4;
   }
 
   .moderation-info {
     display: block;
-    padding: 12px 0;
-    font-size: 13px;
+    padding: 0.75em 0;
+    font-size: 0.8125em; // ~13px at base
     line-height: 1.4;
   }
 
   .public-link-row {
-    border-radius: 8px;
+    border-radius: 0.5em;
     border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
   }
 
   .public-toggle-row,
   .public-link-row {
     ion-icon {
-      font-size: 24px;
+      font-size: 1.5em;
       flex-shrink: 0;
     }
 
     .copy-link-icon {
       cursor: pointer;
       border-radius: 50%;
-      padding: 6px;
-      margin: -6px;
+      padding: 0.375em;
+      margin: -0.375em;
       transition: background-color 0.2s ease;
 
       &:hover {
@@ -374,7 +410,7 @@
     }
 
     .public-link-text {
-      font-size: 13px;
+      font-size: 0.8125em;
       font-family: monospace;
       color: var(--ion-color-medium);
       overflow: hidden;
@@ -391,20 +427,20 @@
 
   .sharing-visibility-section,
   .public-budget-section {
-    margin-top: 24px;
+    margin-top: 1.5em;
   }
 
   .leave-budget-section {
-    margin-top: 24px;
+    margin-top: 1.5em;
 
     ion-button {
-      margin: 0 0 8px 0;
+      margin: 0 0 0.5em 0;
     }
 
     .leave-budget-note {
       display: block;
       text-align: center;
-      font-size: 13px;
+      font-size: 0.8125em;
     }
   }
 
@@ -414,40 +450,40 @@
 
   @media (max-width: 768px) {
     .sharing-container {
-      padding: 12px;
+      padding: 0.75em;
     }
 
     .share-row {
-      padding: 8px 12px;
+      padding: 0.5em 0.75em;
 
       .share-details {
-        gap: 8px;
+        gap: 0.5em;
       }
 
       .share-user-info {
         h3 {
-          font-size: 14px;
+          font-size: 0.875em;
         }
 
         ion-note {
-          font-size: 11px;
+          font-size: 0.6875em;
         }
       }
 
       .share-status {
         .pending-badge {
-          font-size: 10px;
+          font-size: 0.625em;
         }
       }
 
       .share-actions {
         .permission-select {
-          min-width: 100px;
-          max-width: 120px;
+          min-width: calc(100px * var(--user-font-scale-factor, 1));
+          max-width: calc(120px * var(--user-font-scale-factor, 1));
         }
 
         ion-button {
-          width: 36px;
+          width: calc(36px * var(--user-font-scale-factor, 1));
         }
       }
     }
@@ -455,23 +491,23 @@
 
   @media (max-width: 480px) {
     .share-row {
-      padding: 6px 8px;
+      padding: 0.375em 0.5em;
 
       .share-details {
         flex-direction: column;
         align-items: flex-start;
-        gap: 6px;
+        gap: 0.375em;
       }
 
       .share-user-info {
         width: 100%;
 
         h3 {
-          font-size: 14px;
+          font-size: 0.875em;
         }
 
         ion-note {
-          font-size: 11px;
+          font-size: 0.6875em;
         }
       }
 
@@ -480,22 +516,22 @@
       }
 
       .share-actions {
-        gap: 8px;
+        gap: 0.5em;
 
         .permission-select {
-          min-width: 90px;
-          max-width: 110px;
-          font-size: 13px;
+          min-width: calc(90px * var(--user-font-scale-factor, 1));
+          max-width: calc(110px * var(--user-font-scale-factor, 1));
+          font-size: 0.8125em;
         }
 
         ion-button {
-          width: 32px;
+          width: calc(32px * var(--user-font-scale-factor, 1));
         }
       }
     }
 
     .section-title {
-      font-size: 16px;
+      font-size: 1em;
     }
   }
 }

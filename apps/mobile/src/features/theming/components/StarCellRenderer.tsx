@@ -1,6 +1,6 @@
 import React from 'react';
-import { IonIcon } from '@ionic/react';
 import { star, starOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 interface StarCellRendererProps {
   data: { id: string; isBookmarked?: boolean };
@@ -30,12 +30,10 @@ const StarCellRenderer: React.FC<StarCellRendererProps> = ({ data, onClick }) =>
       }}
       onClick={handleClick}
     >
-      <IonIcon
-        icon={isBookmarked ? star : starOutline}
-        style={{
-          fontSize: '1.25rem',
-          color: isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)',
-        }}
+      <Icon
+        ionIcon={isBookmarked ? star : starOutline}
+        size="1.25rem"
+        color={isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)'}
       />
     </div>
   );

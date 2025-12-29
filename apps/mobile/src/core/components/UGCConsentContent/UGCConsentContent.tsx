@@ -7,8 +7,9 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { IonButton, IonIcon, IonSpinner } from '@ionic/react';
+import { IonButton, IonSpinner } from '@ionic/react';
 import { peopleOutline, shieldCheckmarkOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import './UGCConsentContent.scss';
 
@@ -43,7 +44,7 @@ export const UGCConsentContent: React.FC<UGCConsentContentProps> = ({
       {/* Header */}
       <div className={`${classPrefix}__header`}>
         <div className={`${classPrefix}__icon-container`}>
-          <IonIcon icon={peopleOutline} className={`${classPrefix}__icon`} />
+          <Icon ionIcon={peopleOutline} className={`${classPrefix}__icon`} />
         </div>
         <h2>Community Content</h2>
       </div>
@@ -56,7 +57,7 @@ export const UGCConsentContent: React.FC<UGCConsentContentProps> = ({
         </p>
 
         <div className={`${classPrefix}__notice`}>
-          <IonIcon icon={shieldCheckmarkOutline} />
+          <Icon ionIcon={shieldCheckmarkOutline} />
           <p>
             While we use AI moderation to filter inappropriate material,
             user-generated content is not verified by Essential Budget.

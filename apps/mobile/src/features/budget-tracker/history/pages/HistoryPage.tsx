@@ -11,10 +11,10 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import HistoryItemsGrid, {
@@ -555,7 +555,7 @@ const HistoryPage: React.FC = () => {
             >
               <IonLabel>Resolved</IonLabel>
               {selectedStatuses.has(ItemEventStatus.Resolved) && (
-                <IonIcon slot="end" icon={checkmark} />
+                <Icon slot="end" ionIcon={checkmark} />
               )}
             </IonItem>
             <IonItem
@@ -565,7 +565,7 @@ const HistoryPage: React.FC = () => {
             >
               <IonLabel>Deleted</IonLabel>
               {selectedStatuses.has(ItemEventStatus.Deleted) && (
-                <IonIcon slot="end" icon={checkmark} />
+                <Icon slot="end" ionIcon={checkmark} />
               )}
             </IonItem>
           </IonList>

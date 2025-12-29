@@ -13,9 +13,9 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
@@ -160,7 +160,10 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
+  // Initialize from localStorage synchronously to prevent toolbar icon flash
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>(
+    StorageUtils.getPlannerViewModeSync
+  );
   const [selectedBudgetId, setSelectedBudgetId] = useState<
     string | undefined
   >();
@@ -379,10 +382,20 @@ const PlannerPage: React.FC = () => {
   // Handle window resize for large screen detection
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      const mobile = window.innerWidth < 768;
+      setIsMobile((prev) => (prev === mobile ? prev : mobile));
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    // Debounce resize handler
+    let rafId: number;
+    const debouncedResize = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(handleResize);
+    };
+    window.addEventListener('resize', debouncedResize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', debouncedResize);
+    };
   }, []);
 
   // First load preferences
@@ -708,11 +721,16 @@ const PlannerPage: React.FC = () => {
 
   const eventsToDisplay = searchQuery.trim() ? filteredEvents : itemEvents;
 
+  // In calendar view, show empty calendar instead of "No Results" message
+  // The calendar provides useful context (dates, navigation) even with no events
+  const showEmptyMessage =
+    eventsToDisplay?.length === 0 && viewMode === 'grid';
+
   return (
     <>
       <IonContent>
         <div className="page-layout">
-          {eventsToDisplay?.length === 0 ? (
+          {showEmptyMessage ? (
             searchQuery.trim() ? (
               <EmptyListMessage
                 listName="Results"
@@ -776,7 +794,7 @@ const PlannerPage: React.FC = () => {
                     />
                     {/* Grid-specific popovers - render only when in grid mode */}
                     <IonPopover
-                      trigger="header-select"
+                      trigger="header-select-trigger"
                       dismissOnSelect={true}
                       side="bottom"
                       alignment="end"
@@ -793,7 +811,7 @@ const PlannerPage: React.FC = () => {
                             >
                               <IonLabel>{option.label}</IonLabel>
                               {selectedHeaderType === option.type && (
-                                <IonIcon slot="end" icon={checkmark} />
+                                <Icon slot="end" ionIcon={checkmark} />
                               )}
                             </IonItem>
                           ))}

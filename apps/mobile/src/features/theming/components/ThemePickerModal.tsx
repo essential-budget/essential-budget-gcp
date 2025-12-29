@@ -20,12 +20,11 @@ import {
   IonRadioGroup,
   IonRadio,
   IonSpinner,
-  IonIcon,
-  IonButton,
-  IonButtons,
-  IonToolbar,
 } from '@ionic/react';
 import { heart, heartOutline, star, starOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
+import { EBToolbar } from '@/core/components/EBToolbar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -184,29 +183,24 @@ export function ThemePickerModal({
 
         {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <>
-            <IonToolbar>
+          <EBToolbar
+            centerContent={
               <IonSearchbar
                 value={searchQuery}
                 onIonInput={(e) => setSearchQuery(e.detail.value || '')}
                 placeholder="Search community themes..."
                 debounce={0}
-                style={{ padding: '0', flex: 1 }}
+                style={{ padding: 0, margin: 0 }}
               />
-              <IonButtons slot="end">
-                <IonButton
-                  onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
-                  color={showBookmarkedOnly ? 'warning' : undefined}
-                  title={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-                >
-                  <IonIcon
-                    slot="icon-only"
-                    icon={showBookmarkedOnly ? star : starOutline}
-                  />
-                </IonButton>
-              </IonButtons>
-            </IonToolbar>
-          </>
+            }
+            rightContent={
+              <IconButton
+                ionIcon={showBookmarkedOnly ? star : starOutline}
+                ariaLabel={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+                onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
+              />
+            }
+          />
         )}
 
         {/* Theme List */}
@@ -255,9 +249,9 @@ export function ThemePickerModal({
                         style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
                         onClick={(e) => handleToggleBookmark(e, theme)}
                       >
-                        <IonIcon
-                          icon={theme.isBookmarked ? star : starOutline}
-                          color={theme.isBookmarked ? 'warning' : 'medium'}
+                        <Icon
+                          ionIcon={theme.isBookmarked ? star : starOutline}
+                          color={theme.isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)'}
                           style={{ fontSize: '1.2em' }}
                         />
                       </div>
@@ -271,9 +265,9 @@ export function ThemePickerModal({
                         }}
                         onClick={(e) => handleToggleLike(e, theme)}
                       >
-                        <IonIcon
-                          icon={theme.isLiked ? heart : heartOutline}
-                          color={theme.isLiked ? 'danger' : 'medium'}
+                        <Icon
+                          ionIcon={theme.isLiked ? heart : heartOutline}
+                          color={theme.isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'}
                           style={{ fontSize: '1.2em' }}
                         />
                         <span style={{ fontSize: '0.85em', color: 'var(--ion-color-medium)' }}>

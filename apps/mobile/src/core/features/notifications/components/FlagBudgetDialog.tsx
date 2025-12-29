@@ -7,16 +7,11 @@
  * - Auto-blocks the budget owner upon successful flag
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonButton,
-  IonButtons,
-  IonIcon,
   IonList,
   IonRadioGroup,
   IonItem,
@@ -28,6 +23,8 @@ import {
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { close, flagOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import type { FlagReason } from '@my-eb-app/shared/schemas';
 import { FlagReasonLabels } from '@my-eb-app/shared/schemas';
@@ -104,25 +101,30 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
     }
   }, [budgetId, selectedReason, comment, presentToast, onFlagged, handleDismiss]);
 
+  const leftItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'close',
+      icon: close,
+      label: 'Close',
+      onClick: handleDismiss,
+      disabled: isSubmitting,
+    },
+  ], [handleDismiss, isSubmitting]);
+
+  const titleContent = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <Icon ionIcon={flagOutline} className="title-icon" />
+      <span>Report Budget</span>
+    </div>
+  );
+
   return (
     <IonModal
       isOpen={isOpen}
       onDidDismiss={handleDismiss}
       className="flag-budget-dialog"
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonButton onClick={handleDismiss} disabled={isSubmitting}>
-              <IonIcon icon={close} />
-            </IonButton>
-          </IonButtons>
-          <IonTitle>
-            <IonIcon icon={flagOutline} className="title-icon" />
-            Report Budget
-          </IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar leftItems={leftItems} centerContent={titleContent} />
 
       <IonContent className="ion-padding">
         <div className="flag-budget-content">

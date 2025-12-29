@@ -10,7 +10,6 @@ import {
   IonCardHeader,
   IonCardTitle,
   IonButton,
-  IonIcon,
   IonItem,
   IonLabel,
   IonBadge,
@@ -20,6 +19,7 @@ import {
   IonAlert,
   IonToast,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import {
   closeCircle,
   card,
@@ -176,7 +176,7 @@ export const WebSubscriptionManagement: React.FC = () => {
         <IonCardHeader>
           <IonCardTitle>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <IonIcon icon={card} style={{ fontSize: '1.25rem' }} />
+              <Icon ionIcon={card} size="1.25rem" />
               <span>Subscription Status</span>
             </div>
           </IonCardTitle>
@@ -227,7 +227,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                       <h3>Cancellation</h3>
                       <p>Will cancel at period end</p>
                     </IonLabel>
-                    <IonIcon icon={closeCircle} color="warning" slot="end" />
+                    <Icon ionIcon={closeCircle} color="var(--ion-color-warning)" slot="end" />
                   </IonItem>
                 )}
               </>
@@ -275,7 +275,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                   </IonText>
                 </div>
                 <IonButton expand="block" color="primary" disabled>
-                  <IonIcon icon={cartOutline} slot="start" />
+                  <Icon ionIcon={cartOutline} slot="start" />
                   Subscribe to Premium
                 </IonButton>
               </>
@@ -286,7 +286,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                 onClick={handleManageSubscription}
                 disabled
               >
-                <IonIcon icon={settingsOutline} slot="start" />
+                <Icon ionIcon={settingsOutline} slot="start" />
                 Manage Subscription
               </IonButton>
             )}
@@ -321,9 +321,10 @@ export const WebSubscriptionManagement: React.FC = () => {
               let customIcon = null;
               if (feature.icon === 'eb-pig') {
                 customIcon = (
-                  <IonIcon
+                  <Icon
                     src="/eb-pig.svg?v=1"
-                    style={{ fontSize: '2rem', color: iconColor }}
+                    size="2rem"
+                    color={iconColor}
                   />
                 );
               } else if (feature.icon === 'landmark') {
@@ -359,10 +360,10 @@ export const WebSubscriptionManagement: React.FC = () => {
                     {isCustomIcon ? (
                       customIcon
                     ) : iconComponent ? (
-                      <IonIcon
-                        icon={iconComponent}
-                        color={feature.available ? 'success' : 'medium'}
-                        style={{ fontSize: '2rem' }}
+                      <Icon
+                        ionIcon={iconComponent}
+                        color={feature.available ? 'var(--ion-color-success)' : 'var(--ion-color-medium)'}
+                        size="2rem"
                       />
                     ) : null}
                   </div>

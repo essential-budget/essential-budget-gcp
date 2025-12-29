@@ -5,7 +5,6 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
   IonCard,
   IonCardContent,
   IonCardHeader,
@@ -13,6 +12,7 @@ import {
   IonText,
 } from '@ionic/react';
 import { Browser } from '@capacitor/browser';
+import { Icon } from '@/core/components/Icon';
 import {
   businessOutline,
   shieldOutline,
@@ -61,7 +61,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={globeOutline} />
+                  <Icon ionIcon={globeOutline} />
                   <span>Essential Budget</span>
                 </div>
               </IonCardTitle>
@@ -84,7 +84,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={businessOutline} />
+                  <Icon ionIcon={businessOutline} />
                   <span>Company Information</span>
                 </div>
               </IonCardTitle>
@@ -92,14 +92,14 @@ export const AboutPage: React.FC = () => {
             <IonCardContent>
               <IonList>
                 <IonItem lines="none">
-                  <IonIcon icon={businessOutline} slot="start" />
+                  <Icon ionIcon={businessOutline} slot="start" />
                   <IonLabel>
                     <h3>Company Name</h3>
                     <p>EB App LLC</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={locationOutline} slot="start" />
+                  <Icon ionIcon={locationOutline} slot="start" />
                   <IonLabel>
                     <h3>Address</h3>
                     <p>
@@ -110,14 +110,14 @@ export const AboutPage: React.FC = () => {
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={callOutline} slot="start" />
+                  <Icon ionIcon={callOutline} slot="start" />
                   <IonLabel>
                     <h3>Phone</h3>
                     <p>(555) 555-0100</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={mailOutline} slot="start" />
+                  <Icon ionIcon={mailOutline} slot="start" />
                   <IonLabel>
                     <h3>Email</h3>
                     <p>team@eb.app</p>
@@ -131,7 +131,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={libraryOutline} />
+                  <Icon ionIcon={libraryOutline} />
                   <span>Legal</span>
                 </div>
               </IonCardTitle>
@@ -139,21 +139,21 @@ export const AboutPage: React.FC = () => {
             <IonCardContent className="policies-section">
               <IonList>
                 <IonItem button lines="none" onClick={handlePrivacyPolicy}>
-                  <IonIcon icon={shieldOutline} slot="start" />
+                  <Icon ionIcon={shieldOutline} slot="start" />
                   <IonLabel>
                     <h3>Privacy Policy</h3>
                     <p>View our privacy policy</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem button lines="none" onClick={handleTermsOfService}>
-                  <IonIcon icon={documentOutline} slot="start" />
+                  <Icon ionIcon={documentOutline} slot="start" />
                   <IonLabel>
                     <h3>Terms of Service</h3>
                     <p>View our terms of service</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem button lines="none" onClick={handleBillingPolicy}>
-                  <IonIcon icon={cardOutline} slot="start" />
+                  <Icon ionIcon={cardOutline} slot="start" />
                   <IonLabel>
                     <h3>Billing Policy</h3>
                     <p>View our billing policy</p>

@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import {
-  IonIcon,
   IonText,
   IonButton,
   IonItem,
@@ -11,6 +10,7 @@ import {
   IonList,
   IonNote,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import {
   cloudUploadOutline,
   addCircleOutline,
@@ -208,12 +208,10 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                       minHeight: '24px',
                     }}
                   >
-                    <IonIcon
-                      icon={closeCircleOutline}
-                      style={{
-                        fontSize: '20px',
-                        color: 'var(--ion-color-medium)',
-                      }}
+                    <Icon
+                      ionIcon={closeCircleOutline}
+                      size="20px"
+                      color="var(--ion-color-medium)"
                     />
                   </IonButton>
                 </div>
@@ -271,11 +269,11 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
 
             {fileNames.length === 0 ? (
               <>
-                <IonIcon
-                  icon={cloudUploadOutline}
+                <Icon
+                  ionIcon={cloudUploadOutline}
+                  size="48px"
+                  color="var(--ion-color-medium)"
                   style={{
-                    fontSize: '48px',
-                    color: 'var(--ion-color-medium)',
                     marginBottom: '16px',
                   }}
                 />
@@ -309,12 +307,10 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                   gap: '12px',
                 }}
               >
-                <IonIcon
-                  icon={addCircleOutline}
-                  style={{
-                    fontSize: '32px',
-                    color: 'var(--ion-color-medium)',
-                  }}
+                <Icon
+                  ionIcon={addCircleOutline}
+                  size="32px"
+                  color="var(--ion-color-medium)"
                 />
                 <IonText color="medium">
                   <p style={{ margin: 0, fontSize: '14px' }}>

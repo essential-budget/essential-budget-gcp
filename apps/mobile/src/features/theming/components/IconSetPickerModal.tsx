@@ -20,12 +20,11 @@ import {
   IonRadioGroup,
   IonRadio,
   IonSpinner,
-  IonIcon,
-  IonButton,
-  IonButtons,
-  IonToolbar,
 } from '@ionic/react';
 import { heart, heartOutline, star, starOutline, lockClosed } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
+import { EBToolbar } from '@/core/components/EBToolbar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type { IconSetListItem, IconSet } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -216,31 +215,24 @@ export function IconSetPickerModal({
 
         {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <>
-            <IonToolbar>
+          <EBToolbar
+            centerContent={
               <IonSearchbar
                 value={searchQuery}
                 onIonInput={(e) => setSearchQuery(e.detail.value || '')}
                 placeholder="Search community icon sets..."
                 debounce={0}
-                style={{ padding: '0', flex: 1 }}
+                style={{ padding: 0, margin: 0 }}
               />
-              <IonButtons slot="end">
-                <IonButton
-                  onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
-                  color={showBookmarkedOnly ? 'warning' : undefined}
-                  title={
-                    showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'
-                  }
-                >
-                  <IonIcon
-                    slot="icon-only"
-                    icon={showBookmarkedOnly ? star : starOutline}
-                  />
-                </IonButton>
-              </IonButtons>
-            </IonToolbar>
-          </>
+            }
+            rightContent={
+              <IconButton
+                ionIcon={showBookmarkedOnly ? star : starOutline}
+                ariaLabel={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
+                onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
+              />
+            }
+          />
         )}
 
         {/* Icon Set List */}
@@ -277,7 +269,7 @@ export function IconSetPickerModal({
                   <IonLabel>
                     <h2 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {unavailableSelectedSet.nm}
-                      <IonIcon icon={lockClosed} style={{ fontSize: '0.85em' }} />
+                      <Icon ionIcon={lockClosed} style={{ fontSize: '0.85em' }} />
                     </h2>
                     <p>
                       Private icon set by {unavailableSelectedSet.creatorUn ? `@${unavailableSelectedSet.creatorUn}` : 'Unknown User'}
@@ -316,9 +308,9 @@ export function IconSetPickerModal({
                         }}
                         onClick={(e) => handleToggleBookmark(e, iconSet)}
                       >
-                        <IonIcon
-                          icon={iconSet.isBookmarked ? star : starOutline}
-                          color={iconSet.isBookmarked ? 'warning' : 'medium'}
+                        <Icon
+                          ionIcon={iconSet.isBookmarked ? star : starOutline}
+                          color={iconSet.isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)'}
                           style={{ fontSize: '1.2em' }}
                         />
                       </div>
@@ -332,9 +324,9 @@ export function IconSetPickerModal({
                         }}
                         onClick={(e) => handleToggleLike(e, iconSet)}
                       >
-                        <IonIcon
-                          icon={iconSet.isLiked ? heart : heartOutline}
-                          color={iconSet.isLiked ? 'danger' : 'medium'}
+                        <Icon
+                          ionIcon={iconSet.isLiked ? heart : heartOutline}
+                          color={iconSet.isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'}
                           style={{ fontSize: '1.2em' }}
                         />
                         <span

@@ -1,6 +1,6 @@
 import React from 'react';
-import { IonIcon } from '@ionic/react';
 import { heart, heartOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 interface LikedCellRendererProps {
   data: { id: string; isLiked?: boolean };
@@ -30,12 +30,10 @@ const LikedCellRenderer: React.FC<LikedCellRendererProps> = ({ data, onClick }) 
       }}
       onClick={handleClick}
     >
-      <IonIcon
-        icon={isLiked ? heart : heartOutline}
-        style={{
-          fontSize: '1.25rem',
-          color: isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)',
-        }}
+      <Icon
+        ionIcon={isLiked ? heart : heartOutline}
+        size="1.25rem"
+        color={isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'}
       />
     </div>
   );

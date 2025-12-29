@@ -8,8 +8,9 @@
  */
 
 import React, { useState } from 'react';
-import { IonCard, IonButton, IonIcon } from '@ionic/react';
+import { IonCard, IonButton } from '@ionic/react';
 import { close } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import type { OfferResult } from '@/api/offers.api';
 import { trackAnalyticsEvent } from '@/api/offers.api';
 import './OfferAlert.scss';
@@ -87,7 +88,7 @@ export const OfferAlert: React.FC<OfferAlertProps> = ({ offer, onDismiss }) => {
         onClick={handleDismiss}
         aria-label="Dismiss offer"
       >
-        <IonIcon icon={close} />
+        <Icon ionIcon={close} />
       </button>
 
       <div className="alert-content">

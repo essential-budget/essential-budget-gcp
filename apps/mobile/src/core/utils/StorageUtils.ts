@@ -6,6 +6,7 @@ import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
 const PLANNER_FORECAST_MONTHS_KEY = 'planner-forecast-months';
+const PLANNER_VIEW_MODE_KEY = 'plannerViewMode';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
 const IMAGEN_QUALITY_KEY = 'imagen-quality';
@@ -13,6 +14,29 @@ const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
 
 export const StorageUtils = {
+  /**
+   * Synchronous get from localStorage - use for initial state to prevent flash
+   * Capacitor Preferences stores values with 'CapacitorStorage.' prefix on web
+   */
+  getSync: (key: string): string | null => {
+    if (typeof localStorage === 'undefined') return null;
+    try {
+      // Try Capacitor's prefixed key first, then plain key
+      return localStorage.getItem(`CapacitorStorage.${key}`) ?? localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Get planner view mode synchronously for initial render (prevents icon flash)
+   * Returns 'grid' or 'calendar', defaults to 'grid'
+   */
+  getPlannerViewModeSync: (): 'grid' | 'calendar' => {
+    const value = StorageUtils.getSync(PLANNER_VIEW_MODE_KEY);
+    return value === 'calendar' ? 'calendar' : 'grid';
+  },
+
   /**
    * Generic get method for retrieving values from preferences
    */

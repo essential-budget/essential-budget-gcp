@@ -313,10 +313,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     // Check initially
     checkPlatform();
 
-    // Check on resize
-    window.addEventListener('resize', checkPlatform);
+    // Debounce resize handler
+    let rafId: number;
+    const debouncedCheck = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(checkPlatform);
+    };
+    window.addEventListener('resize', debouncedCheck);
     return () => {
-      window.removeEventListener('resize', checkPlatform);
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', debouncedCheck);
     };
   }, []);
 

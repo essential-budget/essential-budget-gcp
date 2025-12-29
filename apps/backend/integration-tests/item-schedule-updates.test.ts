@@ -11,6 +11,8 @@
  * - Converting between schedule types (weekly <-> monthly <-> one-time)
  * - Adding/removing schedules from items
  * - Multi-schedule item updates
+ * - Starting position (startPos) persistence and updates
+ * - Clearing res/del arrays when timing changes (explicit empty array clearing)
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -101,6 +103,7 @@ interface Schedule {
   on?: string;
   res?: number[];
   del?: number[];
+  startPos?: number;
 }
 
 interface Item {
@@ -861,6 +864,339 @@ describe('Item Schedule Updates Tests', () => {
       const fetchedItem = await getItem(item.id);
       expect(fetchedItem.nm).toBe('Updated Item Name');
       expect(fetchedItem.sch[0].amt).toBe(12345);
+    });
+  });
+
+  describe('Starting Position (startPos)', () => {
+    it('should persist startPos field when creating schedule', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        startPos: 5, // Start at position 5
+      }]);
+
+      expect(item.sch[0].startPos).toBe(5);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].startPos).toBe(5);
+    });
+
+    it('should default startPos to 1 when not provided', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        // No startPos provided
+      }]);
+
+      expect(item.sch[0].startPos).toBe(1);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].startPos).toBe(1);
+    });
+
+    it('should update startPos when schedule is updated', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        startPos: 1,
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Update startPos
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          startPos: 10, // Change to 10
+        }],
+      });
+
+      expect(updatedItem.sch[0].startPos).toBe(10);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].startPos).toBe(10);
+    });
+
+    it('should preserve startPos when only updating amount', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        startPos: 7,
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Update only amount, include startPos to preserve it
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 20000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          startPos: 7, // Preserve
+        }],
+      });
+
+      expect(updatedItem.sch[0].startPos).toBe(7);
+      expect(updatedItem.sch[0].amt).toBe(20000);
+    });
+  });
+
+  describe('Clearing res/del on Timing Change', () => {
+    it('should clear res array when explicitly sent as empty', async () => {
+      // Create item with schedule
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Add resolved positions
+      const itemWithRes = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          res: [0, 1, 2], // Mark 3 positions as resolved
+        }],
+      });
+      expect(itemWithRes.sch[0].res).toEqual([0, 1, 2]);
+
+      // Now clear res by sending empty array (simulating timing change)
+      const clearedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15], // Changed timing (different day)
+          res: [], // Explicitly clear
+          del: [], // Explicitly clear
+        }],
+      });
+
+      expect(clearedItem.sch[0].res).toEqual([]);
+      expect(clearedItem.sch[0].del).toEqual([]);
+
+      // Verify persistence
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].res).toEqual([]);
+      expect(fetchedItem.sch[0].del).toEqual([]);
+    });
+
+    it('should clear del array when explicitly sent as empty', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Add deleted positions
+      const itemWithDel = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          del: [3, 4, 5],
+        }],
+      });
+      expect(itemWithDel.sch[0].del).toEqual([3, 4, 5]);
+
+      // Now clear del by sending empty array
+      const clearedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          res: [],
+          del: [], // Explicitly clear
+        }],
+      });
+
+      expect(clearedItem.sch[0].del).toEqual([]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].del).toEqual([]);
+    });
+
+    it('should clear both res and del when timing changes', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        beg: new Date('2025-01-01T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Add both res and del
+      const itemWithPositions = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          beg: new Date('2025-01-01T12:00:00Z').toISOString(),
+          res: [0, 1],
+          del: [2, 3],
+        }],
+      });
+      expect(itemWithPositions.sch[0].res?.length).toBe(2);
+      expect(itemWithPositions.sch[0].del?.length).toBe(2);
+
+      // Change timing (monthly to weekly) and clear positions
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: true, // Changed from monthly to weekly
+          evy: 1,
+          dys: [2], // Monday
+          beg: new Date('2025-01-06T12:00:00Z').toISOString(), // A Monday
+          res: [], // Clear on timing change
+          del: [], // Clear on timing change
+        }],
+      });
+
+      expect(updatedItem.sch[0].res).toEqual([]);
+      expect(updatedItem.sch[0].del).toEqual([]);
+      expect(updatedItem.sch[0].weekly).toBe(true);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].res).toEqual([]);
+      expect(fetchedItem.sch[0].del).toEqual([]);
+    });
+
+    it('should preserve res/del when not included in update (no explicit clearing)', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Add res/del
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          res: [0, 1, 2],
+          del: [5, 6],
+        }],
+      });
+
+      // Update only amount (don't include res/del - they should be preserved)
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 20000, // Only changing amount
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          // Note: res/del not included - backend preserves existing values
+        }],
+      });
+
+      // res/del should be preserved since we didn't explicitly set them
+      expect(updatedItem.sch[0].amt).toBe(20000);
+      expect(updatedItem.sch[0].res).toEqual([0, 1, 2]);
+      expect(updatedItem.sch[0].del).toEqual([5, 6]);
+    });
+
+    it('should update startPos while clearing res/del on timing change', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        startPos: 1,
+      }]);
+      const scheduleId = item.sch[0].id;
+
+      // Add res/del
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+          startPos: 1,
+          res: [0, 1, 2],
+          del: [3],
+        }],
+      });
+
+      // Change timing and update startPos to continue numbering
+      const updatedItem = await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15], // Changed timing
+          startPos: 5, // New starting position (max of old positions + 1)
+          res: [], // Clear
+          del: [], // Clear
+        }],
+      });
+
+      expect(updatedItem.sch[0].startPos).toBe(5);
+      expect(updatedItem.sch[0].res).toEqual([]);
+      expect(updatedItem.sch[0].del).toEqual([]);
+      expect(updatedItem.sch[0].dts).toEqual([15]);
+
+      const fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch[0].startPos).toBe(5);
+      expect(fetchedItem.sch[0].res).toEqual([]);
+      expect(fetchedItem.sch[0].del).toEqual([]);
     });
   });
 });

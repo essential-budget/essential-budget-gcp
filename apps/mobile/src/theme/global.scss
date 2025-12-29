@@ -120,6 +120,15 @@ ion-toast.app-toast-top-left {
   justify-content: center;
 }
 
+// Connection alert - centered horizontal buttons
+ion-alert.connection-alert {
+  .alert-button-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
 // Compact toolbar for small screens - used when toolbar wraps to two rows
 .compact-toolbar-row {
   --min-height: 40px;

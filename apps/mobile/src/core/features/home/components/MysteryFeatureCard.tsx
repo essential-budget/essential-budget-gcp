@@ -5,10 +5,10 @@ import {
   IonCardTitle,
   IonCardContent,
   IonText,
-  IonIcon,
   IonProgressBar,
 } from '@ionic/react';
 import { rocketOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import './MysteryFeatureCard.scss';
 
 interface MysteryFeatureCardProps {
@@ -41,17 +41,17 @@ const MysteryFeatureCard: React.FC<MysteryFeatureCardProps> = ({
     <IonCard className="home-card mystery-feature-card">
       <IonCardHeader>
         <IonCardTitle>
-          <IonIcon icon={rocketOutline} className="card-header-icon" />
+          <Icon ionIcon={rocketOutline} className="card-header-icon" />
           Mystery Feature
         </IonCardTitle>
       </IonCardHeader>
       <IonCardContent>
         <div className="mystery-content">
           <div className="mystery-icon-container">
-            <IonIcon
-              icon={rocketOutline}
+            <Icon
+              ionIcon={rocketOutline}
               className="mystery-icon"
-              color={config.color}
+              color={`var(--ion-color-${config.color})`}
             />
           </div>
           <IonText color="dark">

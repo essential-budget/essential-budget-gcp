@@ -16,9 +16,9 @@ import {
   IonInput,
   IonText,
   IonNote,
-  IonToggle,
   IonSpinner,
 } from '@ionic/react';
+import { EBToggle } from '@/core/components/EBToggle';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { UsernameSchema } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -367,7 +367,7 @@ export function ProfileEditModal({
                   <h3>Show profile page</h3>
                   <p>When disabled, your profile page is hidden from other users</p>
                 </IonLabel>
-                <IonToggle
+                <EBToggle
                   checked={profileVisible}
                   onIonChange={(e) => handleProfileVisibleChange(e.detail.checked)}
                   disabled={isSaving}
@@ -380,7 +380,7 @@ export function ProfileEditModal({
                   <h3>Show public budgets</h3>
                   <p>Display your public budgets on your profile</p>
                 </IonLabel>
-                <IonToggle
+                <EBToggle
                   checked={budgetsVisible}
                   onIonChange={(e) => handleNestedVisibilityChange(
                     setBudgetsVisible,
@@ -396,7 +396,7 @@ export function ProfileEditModal({
                   <h3>Show themes</h3>
                   <p>Display your published themes on your profile</p>
                 </IonLabel>
-                <IonToggle
+                <EBToggle
                   checked={themesVisible}
                   onIonChange={(e) => handleNestedVisibilityChange(
                     setThemesVisible,
@@ -412,7 +412,7 @@ export function ProfileEditModal({
                   <h3>Show icon sets</h3>
                   <p>Display your published icon sets on your profile</p>
                 </IonLabel>
-                <IonToggle
+                <EBToggle
                   checked={iconSetsVisible}
                   onIonChange={(e) => handleNestedVisibilityChange(
                     setIconSetsVisible,

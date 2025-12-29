@@ -6,10 +6,10 @@ import {
   IonCardTitle,
   IonCardContent,
   IonButton,
-  IonIcon,
   IonText
 } from '@ionic/react';
 import { alertCircle, refresh } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 interface Props {
   children: ReactNode;
@@ -75,7 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <IonCard color="danger">
               <IonCardHeader>
                 <IonCardTitle>
-                  <IonIcon icon={alertCircle} style={{ marginRight: '8px' }} />
+                  <Icon ionIcon={alertCircle} style={{ marginRight: '8px' }} />
                   Something went wrong
                 </IonCardTitle>
               </IonCardHeader>
@@ -94,7 +94,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   color="light"
                   style={{ marginTop: '20px' }}
                 >
-                  <IonIcon icon={refresh} slot="start" />
+                  <Icon ionIcon={refresh} slot="start" />
                   Try Again
                 </IonButton>
 

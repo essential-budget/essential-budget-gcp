@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   IonContent,
-  IonIcon,
   IonText,
   IonCard,
   IonCardHeader,
@@ -18,6 +17,7 @@ import {
   informationCircle,
   checkmarkCircle,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 export interface AIErrorInfo {
@@ -56,8 +56,8 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
       <IonContent className="ion-padding">
         <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
           {/* Error Icon */}
-          <IonIcon
-            icon={warningOutline}
+          <Icon
+            ionIcon={warningOutline}
             style={{
               fontSize: '4rem',
               color: 'var(--ion-color-warning)',
@@ -81,8 +81,8 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
             <IonCard style={{ marginBottom: '2rem' }}>
               <IonCardHeader>
                 <IonCardTitle style={{ fontSize: '1.1rem' }}>
-                  <IonIcon
-                    icon={informationCircle}
+                  <Icon
+                    ionIcon={informationCircle}
                     style={{ marginRight: '0.5rem', verticalAlign: 'middle' }}
                   />
                   Suggestions
@@ -91,10 +91,10 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
               <IonCardContent>
                 <IonList>
                   <IonItem lines="none">
-                    <IonIcon
-                      icon={checkmarkCircle}
+                    <Icon
+                      ionIcon={checkmarkCircle}
                       slot="start"
-                      color="success"
+                      color="var(--ion-color-success)"
                     />
                     <IonLabel className="ion-text-wrap">
                       <p>
@@ -104,10 +104,10 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                     </IonLabel>
                   </IonItem>
                   <IonItem lines="none">
-                    <IonIcon
-                      icon={checkmarkCircle}
+                    <Icon
+                      ionIcon={checkmarkCircle}
                       slot="start"
-                      color="success"
+                      color="var(--ion-color-success)"
                     />
                     <IonLabel className="ion-text-wrap">
                       <p>
@@ -118,20 +118,20 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                     </IonLabel>
                   </IonItem>
                   <IonItem lines="none">
-                    <IonIcon
-                      icon={checkmarkCircle}
+                    <Icon
+                      ionIcon={checkmarkCircle}
                       slot="start"
-                      color="success"
+                      color="var(--ion-color-success)"
                     />
                     <IonLabel className="ion-text-wrap">
                       <p>Remove any header rows that aren't part of the data</p>
                     </IonLabel>
                   </IonItem>
                   <IonItem lines="none">
-                    <IonIcon
-                      icon={checkmarkCircle}
+                    <Icon
+                      ionIcon={checkmarkCircle}
                       slot="start"
-                      color="success"
+                      color="var(--ion-color-success)"
                     />
                     <IonLabel className="ion-text-wrap">
                       <p>
@@ -154,7 +154,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                 onClick={onRetry}
                 color="primary"
               >
-                <IonIcon icon={refreshCircleOutline} slot="start" />
+                <Icon ionIcon={refreshCircleOutline} slot="start" />
                 Try Again
               </IonButton>
             )}

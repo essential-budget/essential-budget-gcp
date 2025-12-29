@@ -118,7 +118,8 @@ ${cssLinesImportant}
 
 /* Override toolbar and header */
 .eb-custom-theme ion-toolbar,
-.eb-custom-theme ion-header ion-toolbar {
+.eb-custom-theme ion-header ion-toolbar,
+.eb-custom-theme .eb-toolbar {
   --background: ${srfColor} !important;
   --ion-toolbar-background: ${srfColor} !important;
   --color: ${textColor} !important;
@@ -146,7 +147,7 @@ ${cssLinesImportant}
   --ion-color-primary-contrast: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
 }
 
-/* Toolbar buttons and icons */
+/* Toolbar buttons and icons - set custom properties for themed components */
 .eb-custom-theme ion-toolbar ion-button,
 .eb-custom-theme ion-toolbar ion-buttons ion-button {
   --color: ${primaryColor} !important;
@@ -154,6 +155,39 @@ ${cssLinesImportant}
 
 .eb-custom-theme ion-toolbar ion-icon {
   color: ${primaryColor} !important;
+  --ionicon-stroke-color: ${primaryColor} !important;
+}
+
+/* EBToolbar and calendar-navigation use custom properties that reference --ion-color-primary */
+/* Since we set --ion-color-primary above, these components pick up the theme color automatically */
+/* But we also explicitly set their custom properties for reliability */
+.eb-custom-theme .eb-toolbar {
+  --eb-toolbar-icon-color: ${primaryColor} !important;
+}
+
+.eb-custom-theme .calendar-navigation {
+  --eb-nav-icon-color: ${primaryColor} !important;
+}
+
+/* Forecast label button in toolbar */
+.eb-custom-theme .forecast-label-btn {
+  color: ${primaryColor} !important;
+}
+
+/* Budget chip in app header - uses primary color with contrast text */
+.eb-custom-theme .budget-chip {
+  background: ${primaryColor} !important;
+  color: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
+}
+
+.eb-custom-theme .budget-chip:hover {
+  background: ${ionicColorOverrides['--ion-color-primary-shade']} !important;
+}
+
+/* IconButton icons outside of toolbar context */
+.eb-custom-theme .eb-icon-button .eb-icon ion-icon {
+  color: ${primaryColor} !important;
+  --ionicon-stroke-color: ${primaryColor};
 }
 
 /* Override tab bar */
@@ -166,6 +200,13 @@ ${cssLinesImportant}
 .eb-custom-theme ion-tab-button {
   --color: ${textColor} !important;
   --color-selected: ${primaryColor} !important;
+}
+
+/* Tab button icons should inherit from tab button color, not use primary */
+.eb-custom-theme ion-tab-button .eb-icon,
+.eb-custom-theme ion-tab-button .eb-icon ion-icon,
+.eb-custom-theme ion-tab-button .eb-icon svg {
+  color: inherit !important;
 }
 
 /* Override buttons to use theme primary color */

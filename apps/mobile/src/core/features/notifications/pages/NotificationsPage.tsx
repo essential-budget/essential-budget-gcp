@@ -9,12 +9,12 @@ import {
   IonContent,
   IonPage,
   IonList,
-  IonIcon,
   IonLabel,
   IonButton,
   IonSpinner,
   IonItemDivider,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import {
   mailOpenOutline,
   checkmarkDoneOutline,
@@ -81,7 +81,7 @@ const NotificationsPage: React.FC = () => {
               onClick={handleMarkAllAsRead}
               className="mark-all-read-button"
             >
-              <IonIcon slot="start" icon={checkmarkDoneOutline} />
+              <Icon ionIcon={checkmarkDoneOutline} slot="start" />
               Mark all read
             </IonButton>
           )}
@@ -98,7 +98,7 @@ const NotificationsPage: React.FC = () => {
         {/* Empty state */}
         {!isLoading && notifications.length === 0 && (
           <div className="notification-empty">
-            <IonIcon icon={mailOpenOutline} />
+            <Icon ionIcon={mailOpenOutline} />
             <h3>No notifications</h3>
             <p>You're all caught up! New notifications will appear here.</p>
           </div>
@@ -113,7 +113,7 @@ const NotificationsPage: React.FC = () => {
               color="success"
               onClick={handleAcceptAll}
             >
-              <IonIcon slot="start" icon={checkmarkCircleOutline} />
+              <Icon ionIcon={checkmarkCircleOutline} slot="start" color="var(--ion-color-success-contrast)" />
               Accept All ({pendingInvites.length})
             </IonButton>
             <IonButton
@@ -122,7 +122,7 @@ const NotificationsPage: React.FC = () => {
               color="medium"
               onClick={handleDeclineAll}
             >
-              <IonIcon slot="start" icon={closeCircleOutline} />
+              <Icon ionIcon={closeCircleOutline} slot="start" color="var(--ion-color-medium)" />
               Decline All
             </IonButton>
           </div>

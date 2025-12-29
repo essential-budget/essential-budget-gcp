@@ -1,6 +1,7 @@
 import React from 'react';
-import { IonModal, IonContent, IonIcon } from '@ionic/react';
+import { IonModal, IonContent } from '@ionic/react';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { Icon } from '@/core/components/Icon';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -47,7 +48,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
               animation: 'pulse 2s ease-in-out infinite',
             }}
           >
-            <IonIcon
+            <Icon
               src="/eb-pig-animated.svg?v=1"
               style={{
                 fontSize: '100px',

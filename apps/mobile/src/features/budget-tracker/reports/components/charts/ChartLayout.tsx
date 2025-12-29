@@ -181,11 +181,19 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
       capLegendHeight();
     };
 
-    window.addEventListener('resize', handleWindowResize);
+    // Debounce window resize handler
+    let rafId: number;
+    const debouncedWindowResize = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(handleWindowResize);
+    };
+
+    window.addEventListener('resize', debouncedWindowResize);
 
     return () => {
+      cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
-      window.removeEventListener('resize', handleWindowResize);
+      window.removeEventListener('resize', debouncedWindowResize);
     };
   }, []);
 

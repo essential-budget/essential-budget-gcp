@@ -236,6 +236,8 @@
       border-color: var(--ion-border-color) !important;
       // Overlap the bottom border of the row above to prevent double border
       margin-top: -1px !important;
+      // Ensure header rows appear above other grid elements
+      z-index: 1000;
 
       .ag-cell {
         background: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background))) !important;

@@ -2,7 +2,6 @@ import {
   IonContent,
   IonList,
   IonItem,
-  IonIcon,
   IonLabel,
   IonItemDivider,
   IonProgressBar,
@@ -18,86 +17,32 @@ import {
   sparklesOutline,
   walletOutline,
   notificationsOutline,
+  searchOutline,
   // trophyOutline,
   // receiptOutline,
   // cartOutline,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { auth } from '@/core/config/firebase-config';
 import { signOut } from 'firebase/auth';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { useState, useEffect, useCallback } from 'react';
-import { ApiClient } from '@/services/api/ApiClient';
-import { ApiStateManager } from '@/services/api/ApiStateManager';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
   onDismiss?: () => void;
+  /** Search click handler - shown on small screens where search button is hidden */
+  onSearchClick?: () => void;
 }
 
-const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
-  const { user } = useAuth();
+const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
+  onDismiss,
+  onSearchClick,
+}) => {
+  // Use cached values from AuthContext (fetched once on login, refreshed on demand)
+  const { user, username, aiQuota } = useAuth();
   const { navigate } = useNavigation();
-  const [username, setUsername] = useState<string | null>(null);
-  const [aiQuota, setAiQuota] = useState<{
-    percentUsed: number;
-    usedCents: number;
-    limitCents: number;
-  } | null>(null);
-
-  // Fetch AI quota
-  const fetchQuota = useCallback(async () => {
-    if (!user) return;
-    try {
-      const apiClient = ApiClient.getInstance();
-      const response = await apiClient.request<{
-        percentUsed: number;
-        usedCents: number;
-        limitCents: number;
-      }>('GET', '/api/generate/quota');
-      setAiQuota(response);
-    } catch (error) {
-      // Silently fail - quota display is not critical
-      console.debug('[HamburgerMenu] Failed to fetch AI quota:', error);
-    }
-  }, [user]);
-
-  // Fetch AI quota when menu opens
-  useEffect(() => {
-    fetchQuota();
-  }, [fetchQuota]);
-
-  // Fetch username when menu opens
-  useEffect(() => {
-    const fetchUsername = async () => {
-      if (!user) return;
-      try {
-        const apiClient = ApiClient.getInstance();
-        const response = await apiClient.request<{ username: string | null }>(
-          'GET',
-          '/api/users/username',
-        );
-        setUsername(response.username);
-      } catch (error) {
-        // Silently fail - username display is not critical
-        console.debug('[HamburgerMenu] Failed to fetch username:', error);
-      }
-    };
-    fetchUsername();
-  }, [user]);
-
-  // Subscribe to AI quota refresh events (triggered after icon generation)
-  useEffect(() => {
-    const subscription =
-      ApiStateManager.getInstance().aiQuotaRefresh$.subscribe(() => {
-        fetchQuota();
-      });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [fetchQuota]);
 
   const closeMenuAndNavigate = (route: string) => {
     if (onDismiss) {
@@ -145,6 +90,15 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
     closeMenuAndNavigate(ROUTES.ICON_SETS);
   };
 
+  const handleSearchClick = () => {
+    if (onDismiss) {
+      onDismiss();
+    }
+    if (onSearchClick) {
+      onSearchClick();
+    }
+  };
+
   return (
     <IonContent className="popover-menu-content">
       <IonList className="ion-no-padding">
@@ -162,11 +116,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
 
         {/* AI Usage Section - always rendered to reserve space */}
         <IonItem lines="full" className="ai-usage-item">
-          <IonIcon
-            icon={sparklesOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={sparklesOutline} slot="start" />
           <IonLabel>
             <div
               style={{
@@ -196,7 +146,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
               style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '4px' }}
             >
               {aiQuota
-                ? `Used ${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} / month`
+                ? `${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} / month`
                 : 'Loading...'}
             </div>
           </IonLabel>
@@ -213,11 +163,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleBudgetTrackerClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={calculatorOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={calculatorOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -236,11 +182,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleThemesClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={colorPaletteOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={colorPaletteOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -259,11 +201,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleIconSetsClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={brushOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={brushOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -274,6 +212,28 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
             Icons
           </IonLabel>
         </IonItem>
+
+        {/* Search Menu - only visible on small phones where search button is hidden */}
+        {onSearchClick && (
+          <IonItem
+            button
+            lines="inset"
+            onClick={handleSearchClick}
+            className="small-phone-only"
+            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+          >
+            <Icon ionIcon={searchOutline} slot="start" />
+            <IonLabel
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Search
+            </IonLabel>
+          </IonItem>
+        )}
 
         {/* Goals Menu */}
         {/* <IonItem
@@ -348,11 +308,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleAboutClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={informationCircleOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={informationCircleOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -374,11 +330,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleProfileClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={personOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={personOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -396,11 +348,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleBillingClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={walletOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={walletOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -418,11 +366,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleSettingsClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={settingsOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={settingsOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -440,11 +384,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleNotificationsClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={notificationsOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={notificationsOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -463,11 +403,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleSignOut}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon
-            icon={logOutOutline}
-            slot="start"
-            style={{ minWidth: '24px' }}
-          />
+          <Icon ionIcon={logOutOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',

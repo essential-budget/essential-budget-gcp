@@ -15,12 +15,12 @@ import { useParams } from 'react-router';
 import {
   IonContent,
   IonButton,
-  IonIcon,
   IonSpinner,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { refreshOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -557,7 +557,7 @@ const IconsPage: React.FC = () => {
         <EmptyListMessage listName="Icon Set" description={error} />
         <div className="ion-padding ion-text-center">
           <IonButton onClick={fetchIconSet}>
-            <IonIcon slot="start" icon={refreshOutline} />
+            <Icon slot="start" ionIcon={refreshOutline} />
             Retry
           </IonButton>
         </div>

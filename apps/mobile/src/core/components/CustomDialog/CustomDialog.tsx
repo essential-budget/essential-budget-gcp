@@ -1,20 +1,8 @@
-import React from 'react';
-import {
-  IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonContent,
-  IonButton,
-  IonIcon,
-  IonButtons,
-} from '@ionic/react';
-import {
-  informationCircle,
-  warningOutline,
-  alertCircle,
-  close,
-} from 'ionicons/icons';
+import React, { useMemo } from 'react';
+import { IonModal, IonContent, IonButton } from '@ionic/react';
+import { informationCircle, warningOutline, alertCircle, close } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import './CustomDialog.scss';
 
 export interface DialogButton {
@@ -74,6 +62,30 @@ export const CustomDialog: React.FC<CustomDialogProps> = ({
 
   const icon = getDialogIcon();
 
+  const rightItems = useMemo((): EBToolbarItem[] => {
+    if (!showCloseButton) return [];
+    return [
+      {
+        id: 'close',
+        icon: close,
+        label: 'Close',
+        onClick: onDidDismiss,
+      },
+    ];
+  }, [showCloseButton, onDidDismiss]);
+
+  const titleContent = (
+    <div className="dialog-title">
+      {icon && (
+        <Icon
+          ionIcon={icon}
+          className={`dialog-title__icon dialog-title__icon--${dialogType}`}
+        />
+      )}
+      <span className="dialog-title__text">{title}</span>
+    </div>
+  );
+
   return (
     <IonModal
       isOpen={isOpen}
@@ -82,32 +94,7 @@ export const CustomDialog: React.FC<CustomDialogProps> = ({
       backdropDismiss={true}
     >
       <div className="custom-dialog-container">
-        <IonHeader>
-          <IonToolbar>
-            <IonTitle>
-              <div className="dialog-title">
-                {icon && (
-                  <IonIcon
-                    icon={icon}
-                    className={`dialog-title__icon dialog-title__icon--${dialogType}`}
-                  />
-                )}
-                <span className="dialog-title__text">{title}</span>
-              </div>
-            </IonTitle>
-            {showCloseButton && (
-              <IonButtons slot="end">
-                <IonButton
-                  fill="clear"
-                  onClick={onDidDismiss}
-                  className="dialog-close-button"
-                >
-                  <IonIcon icon={close} />
-                </IonButton>
-              </IonButtons>
-            )}
-          </IonToolbar>
-        </IonHeader>
+        <EBToolbar centerContent={titleContent} rightItems={rightItems} />
 
         <IonContent className="dialog-content">
           <div className="dialog-body">{body}</div>

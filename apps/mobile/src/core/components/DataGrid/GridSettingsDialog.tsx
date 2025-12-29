@@ -6,12 +6,12 @@ import {
   IonListHeader,
   IonRadioGroup,
   IonRadio,
-  IonIcon,
   IonReorderGroup,
   IonReorder,
   ItemReorderEventDetail,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
+import { Icon } from '@/core/components/Icon';
 import { swapHorizontalOutline, refreshOutline } from 'ionicons/icons';
 import { GripHorizontal } from 'lucide-react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -98,7 +98,7 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
         </IonRadioGroup>
 
         <IonItem button onClick={onReAutoSize} detail={false} lines="full">
-          <IonIcon slot="start" icon={swapHorizontalOutline} />
+          <Icon slot="start" ionIcon={swapHorizontalOutline} />
           <IonLabel>Auto-Size Columns</IonLabel>
         </IonItem>
 
@@ -152,8 +152,8 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
           lines="none"
           className="ion-text-center"
         >
-          <IonLabel color="danger">
-            <IonIcon icon={refreshOutline} style={{ verticalAlign: 'middle', marginRight: '8px' }} />
+          <IonLabel color="primary">
+            <Icon ionIcon={refreshOutline} style={{ verticalAlign: 'middle', marginRight: '8px' }} />
             Reset to Defaults
           </IonLabel>
         </IonItem>

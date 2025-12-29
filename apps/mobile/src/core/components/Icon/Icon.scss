@@ -1,0 +1,24 @@
+// Icon component styles
+// Centralized icon styling - all icons scale at 80% rate with font preference
+
+.eb-icon {
+  // Icons use rem units which scale with html font-size
+  // The size presets (xs, sm, md, lg) provide consistent scaling
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  // Ensure ion-icon uses primary color for its content
+  // Note: IonIcon uses shadow DOM, --ionicon-stroke-color pierces it for stroke-based icons
+  ion-icon {
+    // Use !important to ensure this isn't overridden by inherited styles
+    color: var(--ion-color-primary, #3880ff) !important;
+    --ionicon-stroke-color: var(--ion-color-primary, #3880ff);
+  }
+
+  svg {
+    color: var(--ion-color-primary, #3880ff);
+    stroke: currentColor;
+  }
+}

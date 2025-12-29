@@ -1,7 +1,6 @@
 import React, { useEffect, useState, lazy, Suspense, useRef } from 'react';
 import { Switch, Redirect, useParams, Route, useHistory } from 'react-router-dom';
 import {
-  IonIcon,
   IonLabel,
   IonRouterOutlet,
   IonTabBar,
@@ -15,6 +14,7 @@ import {
   time,
   barChart /*pricetag*/,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { combineLatest } from 'rxjs';
 import { ROUTES } from '@/core/features/app/Routes';
 import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
@@ -231,7 +231,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isSetupTabEnabled}
           className={!isSetupTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={construct} />
+          <Icon ionIcon={construct} />
           <IonLabel>Setup</IonLabel>
         </IonTabButton>
         <IonTabButton
@@ -245,7 +245,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isPlannerTabEnabled}
           className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={calendar} />
+          <Icon ionIcon={calendar} />
           <IonLabel>Planner</IonLabel>
         </IonTabButton>
         <IonTabButton
@@ -254,7 +254,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isHistoryTabEnabled}
           className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={time} />
+          <Icon ionIcon={time} />
           <IonLabel>History</IonLabel>
         </IonTabButton>
         <IonTabButton
@@ -268,7 +268,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={barChart} />
+          <Icon ionIcon={barChart} />
           <IonLabel>Reports</IonLabel>
         </IonTabButton>
         {/* <IonTabButton

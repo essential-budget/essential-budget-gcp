@@ -14,12 +14,12 @@ import {
   IonList,
   IonItem,
   IonLabel,
-  IonIcon,
   IonNote,
   IonContent,
   IonSpinner,
 } from '@ionic/react';
 import { warningOutline, downloadOutline, trashOutline, lockClosedOutline } from 'ionicons/icons';
+import { Icon } from './Icon';
 import StandardModalLayout from './StandardModalLayout';
 
 export interface UsageData {
@@ -101,8 +101,8 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
               borderRadius: '8px',
             }}
           >
-            <IonIcon
-              icon={warningOutline}
+            <Icon
+              ionIcon={warningOutline}
               style={{ fontSize: '32px', color: 'var(--ion-color-warning-shade)' }}
             />
             <div>
@@ -152,7 +152,7 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                 borderRadius: '8px',
               }}
             >
-              <IonIcon icon={lockClosedOutline} color="medium" />
+              <Icon ionIcon={lockClosedOutline} color="var(--ion-color-medium)" />
               <IonNote>
                 Plus {usage.inaccessibleCount} budget{usage.inaccessibleCount !== 1 ? 's' : ''} you
                 don&apos;t have access to
@@ -181,7 +181,7 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                 {isBackingUp ? (
                   <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
                 ) : (
-                  <IonIcon icon={downloadOutline} slot="start" />
+                  <Icon ionIcon={downloadOutline} slot="start" />
                 )}
                 Download Backup First
               </IonButton>
@@ -196,7 +196,7 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                 onClick={() => setShowConfirmDelete(true)}
                 disabled={isBackingUp || isDeleting}
               >
-                <IonIcon icon={trashOutline} slot="start" />
+                <Icon ionIcon={trashOutline} slot="start" />
                 Delete Anyway...
               </IonButton>
             ) : (
@@ -223,7 +223,7 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                     {isDeleting ? (
                       <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
                     ) : (
-                      <IonIcon icon={trashOutline} slot="start" />
+                      <Icon ionIcon={trashOutline} slot="start" />
                     )}
                     Yes, Delete
                   </IonButton>

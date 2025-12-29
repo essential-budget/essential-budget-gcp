@@ -17,12 +17,11 @@ import {
   IonFooter,
   IonTabBar,
   IonTabButton,
-  IonIcon,
   IonLabel,
-  IonButton,
-  IonToolbar,
-  IonButtons,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -153,20 +152,13 @@ const ProfilePage: React.FC = () => {
       contextName: `@${username}`,
       onSearch: undefined,
       contextActionButton: isOwnProfile ? (
-        <IonButton
-          fill="clear"
-          size="small"
+        <IconButton
+          src="/assets/icons/pencil.svg"
           onClick={() => setIsEditModalOpen(true)}
+          ariaLabel="Edit Profile"
           title="Edit Profile"
-          aria-label="Edit Profile"
           className="context-action-button"
-        >
-          <IonIcon
-            className="lucide-icon"
-            slot="icon-only"
-            src="/assets/icons/pencil.svg"
-          />
-        </IonButton>
+        />
       ) : undefined,
     });
 
@@ -664,148 +656,103 @@ const ProfilePage: React.FC = () => {
     const isThemeLiked = selectedTheme?.isLiked ?? false;
     const isThemeBookmarked = selectedTheme?.isBookmarked ?? false;
 
+    // Build left items
+    const leftItems: EBToolbarItem[] = [
+      {
+        id: 'grid-settings',
+        icon: reorderFourSharp,
+        label: 'Grid Settings',
+        onClick: openGridSettings ?? undefined,
+        iconStyle: { transform: 'rotate(90deg)' },
+      },
+    ];
+
+    if (showDownload) {
+      leftItems.push({
+        id: 'download',
+        icon: cloudDownloadOutline,
+        label: segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme',
+        onClick: downloadHandler,
+        disabled: !selectedItem,
+      });
+    }
+
+    if (segment === 'themes') {
+      leftItems.push({
+        id: 'view-theme',
+        icon: eyeOutline,
+        label: 'View Theme',
+        onClick: () => selectedTheme && setViewingThemeId(selectedTheme.id),
+        disabled: !selectedTheme,
+      });
+    }
+
+    // Build right items based on segment
+    const rightItems: EBToolbarItem[] = [];
+
+    if (segment === 'iconSets') {
+      rightItems.push(
+        {
+          id: 'open-iconset',
+          icon: openOutline,
+          label: 'Open Icon Set',
+          onClick: () => selectedIconSet && handleOpenIconSet(selectedIconSet),
+          disabled: !selectedIconSet,
+        },
+        {
+          id: 'like-iconset',
+          icon: isIconSetLiked ? heart : heartOutline,
+          label: isIconSetLiked ? 'Unlike' : 'Like',
+          onClick: () => selectedIconSet && handleToggleIconSetLike(selectedIconSet),
+          disabled: !selectedIconSet,
+        },
+        {
+          id: 'bookmark-iconset',
+          icon: isIconSetBookmarked ? star : starOutline,
+          label: isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
+          onClick: () => selectedIconSet && handleToggleIconSetBookmark(selectedIconSet),
+          disabled: !selectedIconSet,
+        },
+      );
+    }
+
+    if (segment === 'themes') {
+      rightItems.push(
+        {
+          id: 'like-theme',
+          icon: isThemeLiked ? heart : heartOutline,
+          label: isThemeLiked ? 'Unlike' : 'Like',
+          onClick: () => selectedTheme && handleToggleThemeLike(selectedTheme),
+          disabled: !selectedTheme,
+        },
+        {
+          id: 'bookmark-theme',
+          icon: isThemeBookmarked ? star : starOutline,
+          label: isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
+          onClick: () => selectedTheme && handleToggleThemeBookmark(selectedTheme),
+          disabled: !selectedTheme,
+        },
+      );
+    }
+
+    if (segment === 'budgets') {
+      rightItems.push({
+        id: 'open-budget',
+        icon: openOutline,
+        label: 'Open Budget',
+        onClick: () => selectedBudget && navigate(
+          ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', selectedBudget.id),
+        ),
+        disabled: !selectedBudget,
+      });
+    }
+
     return (
-      <IonToolbar>
-        <IonButtons slot="start">
-          <IonButton
-            onClick={openGridSettings ?? undefined}
-            title="Grid Settings"
-            aria-label="Grid Settings"
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={reorderFourSharp}
-              style={{ transform: 'rotate(90deg)' }}
-            />
-          </IonButton>
-          {showDownload && (
-            <IonButton
-              onClick={downloadHandler}
-              disabled={!selectedItem}
-              title={
-                segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'
-              }
-              aria-label={
-                segment === 'iconSets' ? 'Download Icon Set' : 'Download Theme'
-              }
-            >
-              <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-            </IonButton>
-          )}
-          {segment === 'themes' && (
-            <IonButton
-              onClick={() =>
-                selectedTheme && setViewingThemeId(selectedTheme.id)
-              }
-              disabled={!selectedTheme}
-              title="View Theme"
-              aria-label="View Theme"
-            >
-              <IonIcon slot="icon-only" icon={eyeOutline} />
-            </IonButton>
-          )}
-          <CommunitySortSelect value={sortBy} onChange={setSortBy} />
-        </IonButtons>
-        <IonButtons slot="end">
-          {segment === 'iconSets' && (
-            <>
-              <IonButton
-                onClick={() =>
-                  selectedIconSet && handleOpenIconSet(selectedIconSet)
-                }
-                disabled={!selectedIconSet}
-                title="Open Icon Set"
-                aria-label="Open Icon Set"
-              >
-                <IonIcon slot="icon-only" icon={openOutline} />
-              </IonButton>
-              <IonButton
-                onClick={() =>
-                  selectedIconSet && handleToggleIconSetLike(selectedIconSet)
-                }
-                disabled={!selectedIconSet}
-                color={isIconSetLiked ? 'danger' : undefined}
-                title={isIconSetLiked ? 'Unlike' : 'Like'}
-                aria-label={isIconSetLiked ? 'Unlike' : 'Like'}
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={isIconSetLiked ? heart : heartOutline}
-                />
-              </IonButton>
-              <IonButton
-                onClick={() =>
-                  selectedIconSet &&
-                  handleToggleIconSetBookmark(selectedIconSet)
-                }
-                disabled={!selectedIconSet}
-                color={isIconSetBookmarked ? 'warning' : undefined}
-                title={isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
-                aria-label={
-                  isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark'
-                }
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={isIconSetBookmarked ? star : starOutline}
-                />
-              </IonButton>
-            </>
-          )}
-          {segment === 'themes' && (
-            <>
-              <IonButton
-                onClick={() =>
-                  selectedTheme && handleToggleThemeLike(selectedTheme)
-                }
-                disabled={!selectedTheme}
-                color={isThemeLiked ? 'danger' : undefined}
-                title={isThemeLiked ? 'Unlike' : 'Like'}
-                aria-label={isThemeLiked ? 'Unlike' : 'Like'}
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={isThemeLiked ? heart : heartOutline}
-                />
-              </IonButton>
-              <IonButton
-                onClick={() =>
-                  selectedTheme && handleToggleThemeBookmark(selectedTheme)
-                }
-                disabled={!selectedTheme}
-                color={isThemeBookmarked ? 'warning' : undefined}
-                title={isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark'}
-                aria-label={
-                  isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark'
-                }
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={isThemeBookmarked ? star : starOutline}
-                />
-              </IonButton>
-            </>
-          )}
-          {segment === 'budgets' && (
-            <IonButton
-              onClick={() =>
-                selectedBudget &&
-                navigate(
-                  ROUTES.BUDGET_TRACKER_PLANNER.replace(
-                    ':budgetId',
-                    selectedBudget.id,
-                  ),
-                )
-              }
-              disabled={!selectedBudget}
-              title="Open Budget"
-              aria-label="Open Budget"
-            >
-              <IonIcon slot="icon-only" icon={openOutline} />
-            </IonButton>
-          )}
-        </IonButtons>
-      </IonToolbar>
+      <EBToolbar
+        leftItems={leftItems}
+        centerContent={<CommunitySortSelect value={sortBy} onChange={setSortBy} />}
+        rightItems={rightItems}
+      />
     );
   };
 
@@ -937,7 +884,7 @@ const ProfilePage: React.FC = () => {
           userInstructions={
             <>
               Tap the
-              <IonIcon
+              <Icon
                 className="lucide-icon icon-sample"
                 src="/assets/icons/pencil.svg"
               />
@@ -958,7 +905,7 @@ const ProfilePage: React.FC = () => {
           userInstructions={
             <>
               Tap the
-              <IonIcon
+              <Icon
                 className="lucide-icon icon-sample"
                 src="/assets/icons/pencil.svg"
               />
@@ -1020,7 +967,7 @@ const ProfilePage: React.FC = () => {
                   )
                 }
               >
-                <IonIcon icon={walletOutline} />
+                <Icon ionIcon={walletOutline} />
                 <IonLabel>Budgets</IonLabel>
               </IonTabButton>
             )}
@@ -1032,7 +979,7 @@ const ProfilePage: React.FC = () => {
                   navigate(ROUTES.PROFILE_THEMES.replace(':username', username))
                 }
               >
-                <IonIcon icon={colorPaletteOutline} />
+                <Icon ionIcon={colorPaletteOutline} />
                 <IonLabel>Themes</IonLabel>
               </IonTabButton>
             )}
@@ -1046,7 +993,7 @@ const ProfilePage: React.FC = () => {
                   )
                 }
               >
-                <IonIcon icon={imagesOutline} />
+                <Icon ionIcon={imagesOutline} />
                 <IonLabel>Icon Sets</IonLabel>
               </IonTabButton>
             )}

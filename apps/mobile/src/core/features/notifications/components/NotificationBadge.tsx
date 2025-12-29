@@ -7,8 +7,8 @@
  * - Bell icon button that opens notification panel
  */
 
-import { IonButton, IonIcon } from '@ionic/react';
 import { notificationsOutline } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
 import { useNotifications } from '../contexts/NotificationContext';
 import './NotificationBadge.scss';
 
@@ -34,27 +34,17 @@ const NotificationBadge: React.FC<NotificationBadgeProps> = ({ className }) => {
     openPanel();
   };
 
-  const displayCount = unreadCount > 99 ? '99+' : unreadCount.toString();
-
   return (
-    <div className={`notification-badge-container ${className ?? ''}`}>
-      <IonButton
-        id={NOTIFICATION_TRIGGER_ID}
-        fill="clear"
-        onClick={handleClick}
-        aria-label="Notifications"
-        title="Notifications"
-        className={`notification-button ${shouldAnimateBadge ? 'ring' : ''}`}
-        onAnimationEnd={clearBadgeAnimation}
-      >
-        <IonIcon slot="icon-only" icon={notificationsOutline} />
-      </IonButton>
-      {unreadCount > 0 && (
-        <span className="notification-count">
-          {displayCount}
-        </span>
-      )}
-    </div>
+    <IconButton
+      id={NOTIFICATION_TRIGGER_ID}
+      ionIcon={notificationsOutline}
+      onClick={handleClick}
+      ariaLabel="Notifications"
+      className={`${className ?? ''} ${shouldAnimateBadge ? 'notification-ring' : ''}`}
+      onAnimationEnd={clearBadgeAnimation}
+      badgeCount={unreadCount}
+      badgeImportance="high"
+    />
   );
 };
 

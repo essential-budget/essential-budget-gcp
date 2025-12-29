@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { addMonths, addDays } from 'date-fns';
 import {
   IonList,
@@ -106,6 +106,17 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   originalSchedule,
 }) => {
   const { currency } = useApp();
+
+  // Use refs for callbacks to avoid infinite loops when passed as inline functions
+  const onChangeRef = useRef(onChange);
+  const onValidationChangeRef = useRef(onValidationChange);
+
+  // Keep refs updated with latest callbacks
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    onValidationChangeRef.current = onValidationChange;
+  });
+
   const [hasBeenValidated, setHasBeenValidated] = useState(false);
   const [isCustomFrequency, setIsCustomFrequency] = useState(() => {
     if (!schedule || !schedule.rep) return false;
@@ -641,13 +652,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       }
     }
 
-    onChange(newSchedule);
-  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule, onChange]);
+    onChangeRef.current(newSchedule);
+  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule]);
 
   // Update validation errors
   useEffect(() => {
     const errors = validateForm(formState);
-    onValidationChange(errors);
+    onValidationChangeRef.current(errors);
   }, [formState, validateForm]);
 
   // Update event count

@@ -46,7 +46,6 @@ import TrackingCellRenderer from '@/features/budget-tracker/items-mgmt/component
 import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
 import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/components/NameWithBadgeCellRenderer';
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
-import HistoryIconCellRenderer from '@/features/budget-tracker/history/components/HistoryIconCellRenderer';
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
@@ -175,6 +174,8 @@ export interface DataGridProps {
   allowCrossHeaderDrag?: boolean;
   /** Called when settings dialog opener is ready. Parent can use this to add a settings button. */
   onSettingsReady?: (openSettings: () => void) => void;
+  /** Force showing icon column even when dragging is disabled (for grids that show icons without drag) */
+  showIconColumn?: boolean;
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
@@ -295,6 +296,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   onSortChanged,
   allowCrossHeaderDrag = true,
   onSettingsReady,
+  showIconColumn = false,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -504,8 +506,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const columnDefs = useMemo<ColDef[]>(() => {
     // Icon column configuration - include when:
     // 1. Dragging is enabled (for drag handle), OR
-    // 2. groupHeaderRenderer is provided (for header row colSpan rendering)
-    const needsIconColumn = !disableDragging || groupHeaderRenderer;
+    // 2. groupHeaderRenderer is provided (for header row colSpan rendering), OR
+    // 3. showIconColumn is explicitly set (for grids that show icons without drag)
+    const needsIconColumn = !disableDragging || groupHeaderRenderer || showIconColumn;
     const iconColumn: ColDef | null = !needsIconColumn
       ? null
       : {
@@ -643,10 +646,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'HistoryNameWithBadgeCellRenderer' && {
           cellRenderer: HistoryNameWithBadgeCellRenderer,
-          cellRendererParams: col.cellRendererParams || {},
-        }),
-        ...(col.cellRenderer === 'HistoryIconCellRenderer' && {
-          cellRenderer: HistoryIconCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
         ...(col.cellRenderer === 'DueDateCellRenderer' && {

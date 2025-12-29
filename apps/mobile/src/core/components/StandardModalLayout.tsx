@@ -1,15 +1,7 @@
-import React from 'react';
-import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
-  IonButton,
-  IonContent,
-  IonModal,
-  IonIcon,
-} from '@ionic/react';
+import React, { useMemo } from 'react';
+import { IonContent, IonModal } from '@ionic/react';
 import { close, checkmark, arrowForward, arrowBack } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import './StandardModalLayout.scss';
 
 interface StandardModalLayoutProps {
@@ -50,11 +42,62 @@ export default function StandardModalLayout({
   onNext,
   nextDisabled = false,
   onBack,
-  highlightNext = false,
-  highlightSave = false,
-  extraHeaderButtons,
+  // These props are accepted for API compatibility but not currently used by EBToolbar
+  highlightNext: _highlightNext = false,
+  highlightSave: _highlightSave = false,
+  extraHeaderButtons: _extraHeaderButtons,
   className,
 }: StandardModalLayoutProps) {
+  const handleClose = async () => {
+    const canClose =
+      typeof canDismiss === 'function' ? await canDismiss() : canDismiss;
+    if (canClose) {
+      onClose();
+    }
+  };
+
+  const rightItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [];
+
+    if (onBack) {
+      items.push({
+        id: 'back',
+        icon: arrowBack,
+        label: 'Back',
+        onClick: onBack,
+      });
+    }
+
+    if (onNext) {
+      items.push({
+        id: 'next',
+        icon: arrowForward,
+        label: 'Next',
+        onClick: onNext,
+        disabled: nextDisabled,
+      });
+    }
+
+    if (onSave && !hideSave) {
+      items.push({
+        id: 'save',
+        icon: checkmark,
+        label: 'Save',
+        onClick: onSave,
+        disabled: saveDisabled,
+      });
+    }
+
+    items.push({
+      id: 'close',
+      icon: close,
+      label: 'Close',
+      onClick: handleClose,
+    });
+
+    return items;
+  }, [onBack, onNext, nextDisabled, onSave, hideSave, saveDisabled]);
+
   return (
     <IonModal
       isOpen={isOpen}
@@ -64,56 +107,12 @@ export default function StandardModalLayout({
       initialBreakpoint={initialBreakpoint}
       className={`standard-modal-layout ${className || ''}`}
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>{title}</IonTitle>
-          <IonButtons slot="end">
-            {extraHeaderButtons}
-            {onBack && (
-              <IonButton onClick={onBack} aria-label="Back" title="Back">
-                <IonIcon slot="icon-only" icon={arrowBack} />
-              </IonButton>
-            )}
-            {onNext && (
-              <IonButton
-                onClick={onNext}
-                disabled={nextDisabled}
-                aria-label="Next"
-                title="Next"
-                className={highlightNext ? 'highlight-pulse' : ''}
-              >
-                <IonIcon slot="icon-only" icon={arrowForward} />
-              </IonButton>
-            )}
-            {onSave && !hideSave && (
-              <IonButton
-                onClick={onSave}
-                disabled={saveDisabled}
-                aria-label="Save"
-                title="Save"
-                className={highlightSave ? 'highlight-pulse' : ''}
-              >
-                <IonIcon slot="icon-only" icon={checkmark} />
-              </IonButton>
-            )}
-            <IonButton
-              onClick={async () => {
-                const canClose =
-                  typeof canDismiss === 'function'
-                    ? await canDismiss()
-                    : canDismiss;
-                if (canClose) {
-                  onClose();
-                }
-              }}
-              aria-label="Close"
-              title="Close"
-            >
-              <IonIcon slot="icon-only" icon={close} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar
+        title={typeof title === 'string' ? title : undefined}
+        titleAlign="left"
+        centerContent={typeof title !== 'string' ? title : undefined}
+        rightItems={rightItems}
+      />
       <IonContent>{children}</IonContent>
       {footer}
     </IonModal>

@@ -8,8 +8,9 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonIcon, IonText } from '@ionic/react';
+import { IonContent, IonText } from '@ionic/react';
 import { sparklesOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import OffersWidget from '../components/OffersWidget';
@@ -164,7 +165,7 @@ const OffersPage: React.FC = () => {
               {mode === 'deterministic' ? (
                 <IonText color="medium">
                   <a onClick={handleRequestAI} className="ai-link">
-                    <IonIcon icon={sparklesOutline} /> Try AI analysis
+                    <Icon ionIcon={sparklesOutline} /> Try AI analysis
                   </a>
                 </IonText>
               ) : (

@@ -22,12 +22,14 @@ import {
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { IonIcon, IonBadge } from '@ionic/react';
+import { IonBadge } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { parseItemName } from '@/utils/itemNameUtils';
 import {
   DateUtils,
   getCategoryColor,
+  isLightBackground,
   type CategoryForColor,
 } from '@my-eb-app/shared';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -249,7 +251,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           );
         }
 
-        const textColor = '#ffffff';
+        // Calculate text color based on background luminance for accessibility
+        const textColor = isLightBackground(color) ? '#000000' : '#ffffff';
         const borderColor =
           itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
 
@@ -401,8 +404,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             </div>
           </div>
           {isPaid && (
-            <IonIcon
-              icon={checkmark}
+            <Icon
+              ionIcon={checkmark}
               style={{
                 flexShrink: 0,
                 marginLeft: '0.25rem',

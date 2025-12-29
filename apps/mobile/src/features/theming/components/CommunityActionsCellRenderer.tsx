@@ -3,8 +3,8 @@
  */
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { IonButton, IonIcon } from '@ionic/react';
 import { heart, heartOutline, star, starOutline, arrowForward } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
 
 export interface CommunityActionsCellRendererProps extends ICellRendererParams {
   onToggleLike?: (data: unknown) => void;
@@ -22,18 +22,18 @@ const CommunityActionsCellRenderer: React.FC<CommunityActionsCellRendererProps> 
   const isLiked = data.isLiked ?? false;
   const isBookmarked = data.isBookmarked ?? false;
 
-  const handleLikeClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleLikeClick = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     onToggleLike?.(data);
   };
 
-  const handleBookmarkClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleBookmarkClick = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     onToggleBookmark?.(data);
   };
 
-  const handleNavigateClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleNavigateClick = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     onNavigate?.(data);
   };
 
@@ -49,50 +49,32 @@ const CommunityActionsCellRenderer: React.FC<CommunityActionsCellRendererProps> 
   return (
     <div style={containerStyle}>
       {showLike && (
-        <IonButton
+        <IconButton
           className="grid-cell-button"
           onClick={handleLikeClick}
-          aria-label={isLiked ? 'Unlike' : 'Like'}
-          fill="clear"
-          color={isLiked ? 'danger' : 'medium'}
-          size="small"
-        >
-          <IonIcon
-            slot="icon-only"
-            icon={isLiked ? heart : heartOutline}
-            style={{ fontSize: '1.2rem' }}
-          />
-        </IonButton>
+          ariaLabel={isLiked ? 'Unlike' : 'Like'}
+          ionIcon={isLiked ? heart : heartOutline}
+          iconStyle={{ fontSize: '1.2rem' }}
+          style={{ color: isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)' }}
+        />
       )}
-      <IonButton
+      <IconButton
         className="grid-cell-button"
         onClick={handleBookmarkClick}
-        aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark'}
-        fill="clear"
-        color={isBookmarked ? 'warning' : 'medium'}
-        size="small"
-      >
-        <IonIcon
-          slot="icon-only"
-          icon={isBookmarked ? star : starOutline}
-          style={{ fontSize: '1.2rem' }}
-        />
-      </IonButton>
+        ariaLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark'}
+        ionIcon={isBookmarked ? star : starOutline}
+        iconStyle={{ fontSize: '1.2rem' }}
+        style={{ color: isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)' }}
+      />
       {showNavigate && (
-        <IonButton
+        <IconButton
           className="grid-cell-button"
           onClick={handleNavigateClick}
-          aria-label="View details"
-          fill="clear"
-          color="primary"
-          size="small"
-        >
-          <IonIcon
-            slot="icon-only"
-            icon={arrowForward}
-            style={{ fontSize: '1.2rem' }}
-          />
-        </IonButton>
+          ariaLabel="View details"
+          ionIcon={arrowForward}
+          iconStyle={{ fontSize: '1.2rem' }}
+          style={{ color: 'var(--ion-color-primary)' }}
+        />
       )}
     </div>
   );

@@ -3,9 +3,9 @@ import {
   IonDatetimeButton,
   IonModal,
   IonDatetime,
-  IonIcon,
 } from '@ionic/react';
 import { closeCircle } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import './DatePicker.scss';
 
 interface DatePickerProps {
@@ -91,17 +91,21 @@ const DatePicker: React.FC<DatePickerProps> = ({
       </IonDatetimeButton>
       
       {value && !disabled && clearable && (
-        <IonIcon
-          icon={closeCircle}
-          onClick={handleClear}
-          className="date-picker-clear"
+        <span
+          className="date-picker-clear-container"
           onMouseEnter={(e) => {
             e.currentTarget.style.backgroundColor = 'var(--ion-color-light)';
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.backgroundColor = 'transparent';
           }}
-        />
+        >
+          <Icon
+            ionIcon={closeCircle}
+            onClick={handleClear}
+            className="date-picker-clear"
+          />
+        </span>
       )}
 
       <IonModal ref={modalRef} keepContentsMounted={true}>

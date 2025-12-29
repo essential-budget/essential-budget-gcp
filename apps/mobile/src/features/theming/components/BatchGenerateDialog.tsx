@@ -16,9 +16,9 @@ import {
   IonSelectOption,
   IonText,
   IonNote,
-  IonIcon,
 } from '@ionic/react';
 import { informationCircleOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useAIQuota } from '@/core/hooks/useAIQuota';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -90,10 +90,11 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
       <IonList>
         {/* Info about batch generation */}
         <IonItem lines="none">
-          <IonIcon
-            icon={informationCircleOutline}
+          <Icon
+            ionIcon={informationCircleOutline}
             slot="start"
-            style={{ fontSize: '1.25rem', marginRight: '8px' }}
+            size="1.25rem"
+            style={{ marginRight: '8px' }}
           />
           <IonLabel className="ion-text-wrap">
             <p style={{ fontSize: '0.875rem', margin: '0' }}>

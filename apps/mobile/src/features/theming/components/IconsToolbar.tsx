@@ -1,17 +1,12 @@
-import React from 'react';
-import {
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
-  IonSpinner,
-} from '@ionic/react';
+import React, { useMemo } from 'react';
+import { IonSpinner } from '@ionic/react';
 import {
   add,
   cloudDownloadOutline,
   eyeOutline,
   reorderFourSharp,
 } from 'ionicons/icons';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { IconRowData } from '../utils/icon-row-utils';
 
 interface IconsToolbarProps {
@@ -43,111 +38,82 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   onDownload,
   onOpenGridSettings,
 }) => {
-  // For read-only icon sets (public/revoked/not owned), show minimal toolbar
-  if (readOnly) {
-    return (
-      <IonToolbar>
-        <IonButtons slot="start">
-          <IonButton
-            onClick={onOpenGridSettings}
-            title="Grid Settings"
-            aria-label="Grid Settings"
-          >
-            <IonIcon
-              slot="icon-only"
-              icon={reorderFourSharp}
-              style={{ transform: 'rotate(90deg)' }}
-            />
-          </IonButton>
-          {loading && <IonSpinner name="crescent" />}
-          <IonButton
-            onClick={onDownload}
-            title="Download Icon Set"
-            aria-label="Download Icon Set"
-          >
-            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
-          </IonButton>
-          <IonButton
-            onClick={onEdit}
-            disabled={!selectedIcon}
-            title="View Icon"
-            aria-label="View Icon"
-          >
-            <IonIcon slot="icon-only" icon={eyeOutline} />
-          </IonButton>
-        </IonButtons>
-      </IonToolbar>
-    );
-  }
+  // Build left toolbar items
+  const leftItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [
+      {
+        id: 'grid-settings',
+        icon: reorderFourSharp,
+        label: 'Grid Settings',
+        onClick: () => onOpenGridSettings?.(),
+        iconStyle: { transform: 'rotate(90deg)' },
+      },
+      {
+        id: 'download',
+        icon: cloudDownloadOutline,
+        label: 'Download Icon Set',
+        onClick: onDownload,
+      },
+    ];
 
-  const startButtons = (
-    <>
-      {loading && <IonSpinner name="crescent" />}
-      <IonButton
-        onClick={onOpenGridSettings}
-        title="Grid Settings"
-        aria-label="Grid Settings"
-      >
-        <IonIcon
-          slot="icon-only"
-          icon={reorderFourSharp}
-          style={{ transform: 'rotate(90deg)' }}
-        />
-      </IonButton>
-    </>
-  );
+    // For read-only, add view button to left side
+    if (readOnly) {
+      items.push({
+        id: 'view',
+        icon: eyeOutline,
+        label: 'View Icon',
+        onClick: onEdit,
+        disabled: !selectedIcon,
+      });
+    }
 
-  const endButtons = (
-    <>
-      <IonButton onClick={onAdd} title="Add Icon">
-        <IonIcon slot="icon-only" icon={add} />
-      </IonButton>
-      <IonButton onClick={onEdit} disabled={!selectedIcon} title="Edit Icon">
-        <IonIcon
-          className="lucide-icon"
-          slot="icon-only"
-          src="/assets/icons/pencil.svg"
-        />
-      </IonButton>
-      <IonButton
-        onClick={onDelete}
-        disabled={!selectedIcon}
-        title="Delete Icon"
-      >
-        <IonIcon
-          className="lucide-icon"
-          slot="icon-only"
-          src="/assets/icons/trash.svg"
-        />
-      </IonButton>
-      <IonButton
-        onClick={onGenerateSelected}
-        disabled={selectedCount === 0 || generatingBatch}
-        title={
-          selectedCount === 1
-            ? 'Generate icon'
-            : `Generate ${selectedCount} icons`
-        }
-      >
-        {generatingBatch ? (
-          <IonSpinner name="crescent" />
-        ) : (
-          <IonIcon
-            className="lucide-icon"
-            slot="icon-only"
-            src="/ai-wand.svg"
-          />
-        )}
-      </IonButton>
-    </>
-  );
+    return items;
+  }, [onOpenGridSettings, onDownload, onEdit, selectedIcon, readOnly]);
 
-  // Single toolbar for all screen sizes
+  // Build right toolbar items (only for non-read-only mode)
+  const rightItems = useMemo((): EBToolbarItem[] => {
+    if (readOnly) return [];
+
+    return [
+      {
+        id: 'add',
+        icon: add,
+        label: 'Add Icon',
+        onClick: onAdd,
+      },
+      {
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: 'Edit Icon',
+        onClick: onEdit,
+        disabled: !selectedIcon,
+      },
+      {
+        id: 'delete',
+        icon: '/assets/icons/trash.svg',
+        label: 'Delete Icon',
+        onClick: onDelete,
+        disabled: !selectedIcon,
+      },
+      {
+        id: 'generate',
+        icon: '/ai-wand.svg',
+        label: selectedCount === 1 ? 'Generate icon' : `Generate ${selectedCount} icons`,
+        onClick: onGenerateSelected,
+        disabled: selectedCount === 0 || generatingBatch,
+      },
+    ];
+  }, [readOnly, onAdd, onEdit, onDelete, onGenerateSelected, selectedIcon, selectedCount, generatingBatch]);
+
   return (
-    <IonToolbar>
-      <IonButtons slot="start">{startButtons}</IonButtons>
-      <IonButtons slot="end">{endButtons}</IonButtons>
-    </IonToolbar>
+    <div className="icons-toolbar-container">
+      {loading && (
+        <div className="icons-toolbar-loading">
+          <IonSpinner name="crescent" />
+        </div>
+      )}
+      <EBToolbar leftItems={leftItems} rightItems={rightItems} />
+    </div>
   );
 };
 

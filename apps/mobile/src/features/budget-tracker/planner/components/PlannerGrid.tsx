@@ -12,13 +12,13 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
 import {
-  IonIcon,
   IonPopover,
   IonContent,
   IonList,
   IonItem,
 } from '@ionic/react';
 import { arrowUp, arrowDown, chevronDown } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 // Type guard to check if an item is a header
 function isItemEventHeader(item: GridItemEvent): item is ItemEventHeader {
@@ -243,25 +243,21 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           onClick={handleClick}
           ref={triggerRef}
         >
-          <IonIcon
-            icon={headerData.diff >= 0 ? arrowUp : arrowDown}
-            style={{
-              color:
-                headerData.diff >= 0
-                  ? 'var(--ion-color-success)'
-                  : 'var(--ion-color-danger)',
-              marginRight: '8px',
-              fontSize: '16px',
-            }}
+          <Icon
+            ionIcon={headerData.diff >= 0 ? arrowUp : arrowDown}
+            color={
+              headerData.diff >= 0
+                ? 'var(--ion-color-success)'
+                : 'var(--ion-color-danger)'
+            }
+            size="16px"
+            style={{ marginRight: '8px' }}
           />
           <span>Net Flow</span>
-          <IonIcon
-            icon={chevronDown}
-            style={{
-              marginLeft: '8px',
-              fontSize: '16px',
-              opacity: 0.7,
-            }}
+          <Icon
+            ionIcon={chevronDown}
+            size="16px"
+            style={{ marginLeft: '8px', opacity: 0.7 }}
           />
         </div>
       </div>

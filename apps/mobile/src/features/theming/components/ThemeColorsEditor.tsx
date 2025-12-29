@@ -17,9 +17,9 @@ import {
   IonSegmentButton,
   IonAccordionGroup,
   IonAccordion,
-  IonIcon,
 } from '@ionic/react';
 import { chevronForward } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { HexColorInput } from './tabs/HexColorInput';
 import { FontSelectionModal } from './FontSelectionModal';
 import type { ThemeData, ColorPalette } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -245,7 +245,7 @@ export function ThemeColorsEditor({
           </h2>
           <p className="font-description">{description}</p>
         </IonLabel>
-        <IonIcon icon={chevronForward} slot="end" color="medium" />
+        <Icon ionIcon={chevronForward} slot="end" color="var(--ion-color-medium)" />
       </IonItem>
     );
   };

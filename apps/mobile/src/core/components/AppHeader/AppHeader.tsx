@@ -1,20 +1,18 @@
 import {
   IonHeader,
-  IonToolbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
   IonSearchbar,
+  IonModal,
   IonPopover,
 } from '@ionic/react';
-import { search, menu } from 'ionicons/icons';
+import { search, menu, close } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
-import { ScalableBadge } from '@/core/components/ScalableBadge';
 import NotificationBadge, {
   NOTIFICATION_TRIGGER_ID,
 } from '@/core/features/notifications/components/NotificationBadge';
@@ -49,12 +47,42 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const { user } = useAuth();
   const history = useHistory();
   const [showSearch, setShowSearch] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768,
+  );
   // eslint-disable-next-line no-undef
   const popoverRef = useRef<HTMLIonPopoverElement>(null);
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [localSearchValue, setLocalSearchValue] = useState(searchQuery);
+
+  // Track screen size for menu type
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile((prev) => {
+        if (prev === mobile) return prev;
+        // Close popover on resize to mobile
+        if (mobile) {
+          popoverRef.current?.dismiss();
+        }
+        return mobile;
+      });
+    };
+    // Debounce resize handler
+    let rafId: number;
+    const debouncedResize = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(handleResize);
+    };
+    window.addEventListener('resize', debouncedResize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', debouncedResize);
+    };
+  }, []);
 
   // Sync local value when parent search query changes (e.g., on clear)
   useEffect(() => {
@@ -104,30 +132,35 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     }
   }, [showSearch]);
 
-  // Close popover on window resize
-  useEffect(() => {
-    const handleResize = () => {
-      popoverRef.current?.dismiss();
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
-  }, []);
-
   const goToHome = () => {
     history.push(ROUTES.HOME);
   };
 
-  const dismissPopover = () => {
+  const closeMenu = () => {
+    setMenuOpen(false);
     popoverRef.current?.dismiss();
   };
 
+  const handleMenuClick = () => {
+    if (isMobile) {
+      setMenuOpen(true);
+    }
+    // Desktop: popover opens via trigger
+  };
+
+  const menuCloseItems: EBToolbarItem[] = [
+    {
+      id: 'close-menu',
+      icon: close,
+      label: 'Close',
+      onClick: closeMenu,
+    },
+  ];
+
   return (
     <IonHeader>
-      <IonToolbar>
-        <IonButtons slot="start" className="header-buttons">
+      <EBToolbar className="app-header-toolbar">
+        <div className="header-buttons">
           <div className="left-section">
             <img
               src="/logo.png"
@@ -145,23 +178,26 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               }}
               aria-label="Go to home"
             />
-            <div className="title-wrapper">
-              <div className="title-container">
+            <div className="title-area">
+              <div className="title-wrapper">
                 <div className={`app-title ${contextName && 'budget-selected'}`}>
                   {featureName || 'Essential Budget'}
                 </div>
-                {contextName && (
-                  <div className="budget-name" title={contextName}>
-                    <span className="budget-chip">{contextName}</span>
-                  </div>
-                )}
+                {contextActionButton}
               </div>
-              {contextActionButton}
+              {/* Desktop: budget chip under title */}
+              {contextName && (
+                <div className="budget-name desktop-only" title={contextName}>
+                  <span className="budget-chip">{contextName}</span>
+                </div>
+              )}
             </div>
-          </div>
-
-          <div className="budget-container">
-            {/* Empty spacer div for center column */}
+            {/* Mobile: budget chip on its own row, left-aligned */}
+            {contextName && (
+              <div className="budget-name mobile-only" title={contextName}>
+                <span className="budget-chip">{contextName}</span>
+              </div>
+            )}
           </div>
 
           <div className="right-buttons">
@@ -173,64 +209,72 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               </>
             )}
             {onSearch && (
-              <div>
-                {filteredCount > 0 && (
-                  <ScalableBadge className="search-count-badge">
-                    {filteredCount}
-                  </ScalableBadge>
-                )}
-                <IonButton
-                  className={filteredCount ? 'filtered-search-button' : ''}
-                  onClick={() => setShowSearch(!showSearch)}
-                  aria-label="Search"
-                  title="Search"
-                >
-                  <IonIcon slot="icon-only" icon={search} />
-                </IonButton>
-              </div>
+              <IconButton
+                ionIcon={search}
+                onClick={() => setShowSearch(!showSearch)}
+                ariaLabel="Search"
+                badgeCount={filteredCount}
+                showBadgeWhenZero={!!localSearchValue.trim()}
+              />
             )}
             <div className="theme-toggle-wrapper">
               <ThemeToggle />
             </div>
             {user && (
               <>
-                <IonButton
+                <IconButton
                   id="main-menu-button"
-                  aria-label="Menu"
-                  title="Menu"
-                >
-                  <IonIcon slot="icon-only" icon={menu} />
-                </IonButton>
+                  ionIcon={menu}
+                  onClick={handleMenuClick}
+                  ariaLabel="Menu"
+                />
+                {/* Desktop: Popover menu */}
                 <IonPopover
                   ref={popoverRef}
                   trigger="main-menu-button"
                   triggerAction="click"
                   className="main-menu-popover"
-                  onDidDismiss={dismissPopover}
-                  showBackdrop={true}
-                  dismissOnSelect={true}
+                  dismissOnSelect
                 >
-                  <HamburgerMenu onDismiss={dismissPopover} />
+                  <HamburgerMenu
+                    onDismiss={closeMenu}
+                    onSearchClick={onSearch ? () => setShowSearch(!showSearch) : undefined}
+                  />
                 </IonPopover>
+                {/* Mobile: Full-screen modal */}
+                <IonModal
+                  isOpen={menuOpen && isMobile}
+                  onDidDismiss={closeMenu}
+                  className="main-menu-modal"
+                >
+                  <EBToolbar title="Menu" titleAlign="left" rightItems={menuCloseItems} />
+                  <HamburgerMenu
+                    onDismiss={closeMenu}
+                    onSearchClick={onSearch ? () => setShowSearch(!showSearch) : undefined}
+                  />
+                </IonModal>
               </>
             )}
           </div>
-        </IonButtons>
-      </IonToolbar>
+        </div>
+      </EBToolbar>
       {showSearch && (
-        <IonToolbar>
-          <IonSearchbar
-            ref={searchbarRef}
-            placeholder="Search"
-            aria-label="Search bar"
-            value={localSearchValue}
-            onIonInput={(e) => handleSearchInput(e.detail.value || '')}
-            debounce={0} // We handle debouncing ourselves with 500ms delay
-            animated={true}
-            autoFocus={true}
-            showClearButton="always"
-          />
-        </IonToolbar>
+        <EBToolbar
+          centerContent={
+            <IonSearchbar
+              ref={searchbarRef}
+              placeholder="Search"
+              aria-label="Search bar"
+              value={localSearchValue}
+              onIonInput={(e) => handleSearchInput(e.detail.value || '')}
+              debounce={0} // We handle debouncing ourselves with 500ms delay
+              animated={true}
+              autoFocus={true}
+              showClearButton="always"
+              style={{ padding: 0, margin: 0 }}
+            />
+          }
+        />
       )}
       {additionalToolbar}
     </IonHeader>

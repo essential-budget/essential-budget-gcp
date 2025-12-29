@@ -1443,6 +1443,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         return;
       }
 
+      // Validate transfer items have a destination account
+      const isTransferCategory = itemEvent.item.category?.typ === 'T';
+      const transferToAccountId = itemEvent.change?.xfr || itemEvent.item.xfr;
+      if (isTransferCategory && !transferToAccountId) {
+        throw new Error(
+          'Cannot resolve transfer item: No destination account specified. ' +
+          'Please edit the item and select a destination account.',
+        );
+      }
+
       // Get the latest change data from in-memory (synchronous, no overhead)
       const latestChange = this.itemChangeRepository
         .getCurrentChanges()

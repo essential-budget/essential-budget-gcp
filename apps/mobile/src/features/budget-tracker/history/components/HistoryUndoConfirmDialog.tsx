@@ -2,15 +2,15 @@ import React, { useState, useEffect } from 'react';
 import {
   IonContent,
   IonText,
-  IonIcon,
   IonItem,
   IonLabel,
   IonList,
   IonNote,
   IonButton,
   IonSpinner,
-  IonToggle,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
 import {
   arrowUndoOutline,
   folderOpen,
@@ -71,7 +71,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                   '--padding-start': '0',
                 }}
               >
-                <IonIcon icon={folderOpen} color="medium" slot="start" />
+                <Icon ionIcon={folderOpen} color="var(--ion-color-medium)" slot="start" />
                 <IonLabel>
                   <strong>Restore to Planner</strong>
                   <br />
@@ -87,7 +87,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                   }}
                   lines="none"
                 >
-                  <IonIcon icon={walletOutline} color="medium" slot="start" />
+                  <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
                   <IonLabel>
                     <strong>Reverse Balance Change</strong>
                     <br />
@@ -95,7 +95,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                       Adjust your account balance to reverse the transaction
                     </IonNote>
                   </IonLabel>
-                  <IonToggle
+                  <EBToggle
                     slot="end"
                     checked={reverseBalance}
                     onIonChange={(e) => setReverseBalance(e.detail.checked)}
@@ -112,7 +112,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                   }}
                   lines="none"
                 >
-                  <IonIcon icon={walletOutline} color="medium" slot="start" />
+                  <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
                   <IonLabel>
                     <strong>Account Balance</strong>
                     <br />
@@ -139,7 +139,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
               </>
             ) : (
               <>
-                <IonIcon icon={arrowUndoOutline} slot="start" />
+                <Icon ionIcon={arrowUndoOutline} slot="start" />
                 Undo
               </>
             )}

@@ -21,12 +21,12 @@ export const DEFAULT_FORECAST_MONTHS = 6;
  * Available forecast options in months
  */
 export const FORECAST_OPTIONS = [
-  { months: 6, label: '6 Months' },
-  { months: 12, label: '1 Year' },
-  { months: 24, label: '2 Years' },
-  { months: 36, label: '3 Years' },
-  { months: 48, label: '4 Years' },
-  { months: 60, label: '5 Years' },
+  { months: 6, label: '6 Months', shortLabel: '6M' },
+  { months: 12, label: '1 Year', shortLabel: '1Y' },
+  { months: 24, label: '2 Years', shortLabel: '2Y' },
+  { months: 36, label: '3 Years', shortLabel: '3Y' },
+  { months: 48, label: '4 Years', shortLabel: '4Y' },
+  { months: 60, label: '5 Years', shortLabel: '5Y' },
 ] as const;
 
 /**

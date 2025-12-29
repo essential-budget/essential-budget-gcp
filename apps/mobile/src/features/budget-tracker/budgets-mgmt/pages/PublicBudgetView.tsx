@@ -3,11 +3,11 @@ import {
   IonPage,
   IonContent,
   IonButton,
-  IonIcon,
   IonNote,
   IonSpinner,
   useIonAlert,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   addOutline,
@@ -220,7 +220,7 @@ const PublicBudgetView: React.FC = () => {
         <AppHeader />
         <IonContent>
           <div className="public-budget-error">
-            <IonIcon icon={lockClosedOutline} />
+            <Icon ionIcon={lockClosedOutline} />
             <h2>Budget Not Available</h2>
             <p>{error || 'This budget could not be loaded.'}</p>
             <IonButton onClick={() => history.push(ROUTES.BUDGET_TRACKER_BUDGETS)}>
@@ -267,10 +267,10 @@ const PublicBudgetView: React.FC = () => {
             {/* Header with icon */}
             <div className="card-header">
               <div className="budget-icon-container">
-                <IonIcon icon={globeOutline} className="budget-icon" />
+                <Icon ionIcon={globeOutline} className="budget-icon" />
               </div>
               <div className="public-badge">
-                <IonIcon icon={globeOutline} />
+                <Icon ionIcon={globeOutline} />
                 <span>Public Budget</span>
               </div>
             </div>
@@ -282,13 +282,13 @@ const PublicBudgetView: React.FC = () => {
             <div className="budget-metadata">
               {budget.ownerUsername && (
                 <div className="metadata-item">
-                  <IonIcon icon={personOutline} />
+                  <Icon ionIcon={personOutline} />
                   <span>@{budget.ownerUsername}</span>
                 </div>
               )}
               {budget.madePublicAt && (
                 <div className="metadata-item">
-                  <IonIcon icon={calendarOutline} />
+                  <Icon ionIcon={calendarOutline} />
                   <span>{formatPublishDate(budget.madePublicAt)}</span>
                 </div>
               )}
@@ -297,7 +297,7 @@ const PublicBudgetView: React.FC = () => {
             {/* AI badge if applicable */}
             {budget.ai && (
               <div className="ai-badge">
-                <IonIcon icon={sparklesOutline} />
+                <Icon ionIcon={sparklesOutline} />
                 <span>Created with AI</span>
               </div>
             )}
@@ -316,7 +316,7 @@ const PublicBudgetView: React.FC = () => {
               {budget.isOwner ? (
                 <div className="owner-section">
                   <div className="owner-indicator">
-                    <IonIcon icon={checkmarkCircle} />
+                    <Icon ionIcon={checkmarkCircle} />
                     <span>You own this budget</span>
                   </div>
                   <IonButton
@@ -324,14 +324,14 @@ const PublicBudgetView: React.FC = () => {
                     expand="block"
                     onClick={handleViewBudgets}
                   >
-                    <IonIcon slot="start" icon={listOutline} />
+                    <Icon slot="start" ionIcon={listOutline} />
                     View My Budgets
                   </IonButton>
                 </div>
               ) : hasAlreadyAdded ? (
                 <div className="already-added-section">
                   <div className="success-indicator">
-                    <IonIcon icon={checkmarkCircle} />
+                    <Icon ionIcon={checkmarkCircle} />
                     <span>Already in your budgets</span>
                   </div>
                   <IonButton
@@ -339,7 +339,7 @@ const PublicBudgetView: React.FC = () => {
                     expand="block"
                     onClick={handleViewBudgets}
                   >
-                    <IonIcon slot="start" icon={listOutline} />
+                    <Icon slot="start" ionIcon={listOutline} />
                     View My Budgets
                   </IonButton>
                 </div>
@@ -359,7 +359,7 @@ const PublicBudgetView: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        <IonIcon slot="start" icon={addOutline} />
+                        <Icon slot="start" ionIcon={addOutline} />
                         Add to My Budgets
                       </>
                     )}
@@ -371,7 +371,7 @@ const PublicBudgetView: React.FC = () => {
                     onClick={handleViewBudgets}
                     disabled={adding}
                   >
-                    <IonIcon slot="start" icon={listOutline} />
+                    <Icon slot="start" ionIcon={listOutline} />
                     View My Budgets
                   </IonButton>
                 </div>
@@ -391,7 +391,7 @@ const PublicBudgetView: React.FC = () => {
               size="small"
               onClick={() => setShowFlagDialog(true)}
             >
-              <IonIcon slot="start" icon={flagOutline} />
+              <Icon slot="start" ionIcon={flagOutline} />
               Report
             </IonButton>
           </div>

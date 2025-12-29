@@ -3,12 +3,9 @@
  * Privacy-first consent flow for anonymous data sharing
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonCard,
   IonCardHeader,
@@ -17,13 +14,10 @@ import {
   IonCardContent,
   IonItem,
   IonLabel,
-  IonToggle,
   IonSelect,
   IonSelectOption,
   IonList,
   IonButton,
-  IonButtons,
-  IonIcon,
   IonChip,
   IonText,
   IonItemSliding,
@@ -32,8 +26,11 @@ import {
   IonInput,
   IonNote
 } from '@ionic/react';
-import { 
-  shieldCheckmarkOutline, 
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import {
+  shieldCheckmarkOutline,
   lockClosedOutline,
   peopleOutline,
   locationOutline,
@@ -137,24 +134,24 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
     }));
   };
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'close',
+      icon: closeOutline,
+      label: 'Close',
+      onClick: onDismiss,
+    },
+  ], [onDismiss]);
+
   return (
     <IonModal isOpen={isOpen} onDidDismiss={onDismiss}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Privacy & Data Sharing</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onDismiss}>
-              <IonIcon icon={closeOutline} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title="Privacy & Data Sharing" rightItems={rightItems} />
 
       <IonContent>
         <IonCard>
           <IonCardHeader>
             <IonCardTitle>
-              <IonIcon icon={shieldCheckmarkOutline} /> Your Privacy Matters
+              <Icon ionIcon={shieldCheckmarkOutline} /> Your Privacy Matters
             </IonCardTitle>
             <IonCardSubtitle>
               Help build community price intelligence while staying completely anonymous
@@ -163,15 +160,15 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
           <IonCardContent>
             <IonList>
               <IonItem>
-                <IonIcon icon={lockClosedOutline} slot="start" />
+                <Icon ionIcon={lockClosedOutline} slot="start" />
                 <IonLabel>Your identity is never shared</IonLabel>
               </IonItem>
               <IonItem>
-                <IonIcon icon={peopleOutline} slot="start" />
+                <Icon ionIcon={peopleOutline} slot="start" />
                 <IonLabel>No personal information is collected</IonLabel>
               </IonItem>
               <IonItem>
-                <IonIcon icon={informationCircleOutline} slot="start" />
+                <Icon ionIcon={informationCircleOutline} slot="start" />
                 <IonLabel>You control what data is shared</IonLabel>
               </IonItem>
             </IonList>
@@ -188,7 +185,7 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                 <h2>Share Anonymous Data</h2>
                 <p>Help others save money with price insights</p>
               </IonLabel>
-              <IonToggle 
+              <EBToggle 
                 checked={settings.shareAnonymousData}
                 onIonChange={e => updateSetting('shareAnonymousData', e.detail.checked)}
               />
@@ -197,9 +194,9 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
             {settings.shareAnonymousData && (
               <>
                 <IonItem>
-                  <IonIcon icon={pricetagOutline} slot="start" />
+                  <Icon ionIcon={pricetagOutline} slot="start" />
                   <IonLabel>Product Prices</IonLabel>
-                  <IonToggle 
+                  <EBToggle 
                     checked={settings.shareItemPrices}
                     onIonChange={e => updateSetting('shareItemPrices', e.detail.checked)}
                   />
@@ -207,14 +204,14 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
 
                 <IonItem>
                   <IonLabel>Store Names</IonLabel>
-                  <IonToggle 
+                  <EBToggle 
                     checked={settings.shareMerchantData}
                     onIonChange={e => updateSetting('shareMerchantData', e.detail.checked)}
                   />
                 </IonItem>
 
                 <IonItem>
-                  <IonIcon icon={locationOutline} slot="start" />
+                  <Icon ionIcon={locationOutline} slot="start" />
                   <IonLabel>Location Detail</IonLabel>
                   <IonSelect
                     value={settings.shareGeographicArea}
@@ -285,12 +282,12 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                     onIonChange={e => setNewExclusion(e.detail.value || '')}
                     placeholder={`Enter ${exclusionType} to exclude`}
                   />
-                  <IonButton 
-                    slot="end" 
+                  <IonButton
+                    slot="end"
                     fill="clear"
                     onClick={addExclusion}
                   >
-                    <IonIcon icon={addOutline} />
+                    <Icon ionIcon={addOutline} />
                   </IonButton>
                 </IonItem>
 
@@ -304,11 +301,11 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                             <IonLabel>{merchant}</IonLabel>
                           </IonItem>
                           <IonItemOptions>
-                            <IonItemOption 
+                            <IonItemOption
                               color="danger"
                               onClick={() => removeExclusion('merchant', merchant)}
                             >
-                              <IonIcon icon={trashOutline} />
+                              <Icon ionIcon={trashOutline} />
                             </IonItemOption>
                           </IonItemOptions>
                         </IonItemSliding>
@@ -322,12 +319,12 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                     <IonNote>Excluded Categories:</IonNote>
                     <IonList>
                       {settings.excludedCategories.map(category => (
-                        <IonChip 
+                        <IonChip
                           key={category}
                           onClick={() => removeExclusion('category', category)}
                         >
                           {category}
-                          <IonIcon icon={closeOutline} />
+                          <Icon ionIcon={closeOutline} />
                         </IonChip>
                       ))}
                     </IonList>
@@ -339,12 +336,12 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
                     <IonNote>Excluded Products:</IonNote>
                     <IonList>
                       {settings.excludedProducts.map(product => (
-                        <IonChip 
+                        <IonChip
                           key={product}
                           onClick={() => removeExclusion('product', product)}
                         >
                           {product}
-                          <IonIcon icon={closeOutline} />
+                          <Icon ionIcon={closeOutline} />
                         </IonChip>
                       ))}
                     </IonList>

@@ -3,7 +3,6 @@ import {
   IonContent,
   IonPage,
   IonList,
-  IonIcon,
   IonCard,
   IonCardContent,
   IonCardHeader,
@@ -17,9 +16,10 @@ import {
   IonRange,
   IonButton,
   IonSpinner,
-  IonToggle,
   IonAlert,
 } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
 import {
   settings,
   mail,
@@ -313,7 +313,7 @@ export const UserSettingsPage: React.FC = () => {
               {sections.map((section) => (
                 <li key={section.id}>
                   <button onClick={() => scrollToSection(section.id)}>
-                    <IonIcon icon={section.icon} />
+                    <Icon ionIcon={section.icon} />
                     <span>{section.label}</span>
                   </button>
                 </li>
@@ -325,7 +325,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={accessibility} />
+                  <Icon ionIcon={accessibility} />
                   <span>Accessibility</span>
                 </div>
               </IonCardTitle>
@@ -369,7 +369,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={settings} />
+                  <Icon ionIcon={settings} />
                   <span>Theme Variant</span>
                 </div>
               </IonCardTitle>
@@ -389,7 +389,7 @@ export const UserSettingsPage: React.FC = () => {
                     <h3>{isDark ? 'Dark Mode' : 'Light Mode'}</h3>
                     <IonNote color="medium">Switch between light and dark variants</IonNote>
                   </IonLabel>
-                  <IonToggle
+                  <EBToggle
                     slot="end"
                     checked={isDark}
                     onIonChange={() => toggleTheme()}
@@ -404,7 +404,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={timeOutline} />
+                  <Icon ionIcon={timeOutline} />
                   <span>Timezone</span>
                 </div>
               </IonCardTitle>
@@ -474,7 +474,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={calendarOutline} />
+                  <Icon ionIcon={calendarOutline} />
                   <span>Date Format</span>
                 </div>
               </IonCardTitle>
@@ -522,7 +522,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={mail} />
+                  <Icon ionIcon={mail} />
                   <span>Email Preferences</span>
                 </div>
               </IonCardTitle>
@@ -542,7 +542,7 @@ export const UserSettingsPage: React.FC = () => {
                     <h3>Stop all emails</h3>
                     <IonNote color="medium">Opt out of all email communications</IonNote>
                   </IonLabel>
-                  <IonToggle
+                  <EBToggle
                     slot="end"
                     checked={emailPreferences.optOut}
                     onIonChange={(e) => handleEmailPreferenceChange('optOut', e.detail.checked)}
@@ -555,7 +555,7 @@ export const UserSettingsPage: React.FC = () => {
                     <h3>Stop service updates</h3>
                     <IonNote color="medium">No emails about service changes or issues</IonNote>
                   </IonLabel>
-                  <IonToggle
+                  <EBToggle
                     slot="end"
                     checked={emailPreferences.svcUpdates || emailPreferences.optOut}
                     onIonChange={(e) => handleEmailPreferenceChange('svcUpdates', e.detail.checked)}
@@ -568,7 +568,7 @@ export const UserSettingsPage: React.FC = () => {
                     <h3>Stop feature announcements</h3>
                     <IonNote color="medium">No emails about new features and improvements</IonNote>
                   </IonLabel>
-                  <IonToggle
+                  <EBToggle
                     slot="end"
                     checked={emailPreferences.features || emailPreferences.optOut}
                     onIonChange={(e) => handleEmailPreferenceChange('features', e.detail.checked)}
@@ -584,7 +584,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={banOutline} />
+                  <Icon ionIcon={banOutline} />
                   <span>Privacy & Blocking</span>
                   {blockedUsers.length > 0 && (
                     <span className="count-badge">{blockedUsers.length}</span>
@@ -643,7 +643,7 @@ export const UserSettingsPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={trashOutline} />
+                  <Icon ionIcon={trashOutline} />
                   <span>Clear Local Data</span>
                 </div>
               </IonCardTitle>

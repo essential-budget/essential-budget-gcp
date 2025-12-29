@@ -1,6 +1,6 @@
 import React from 'react';
-import { IonIcon } from '@ionic/react';
 import { globeOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 
 interface PublishedCellRendererProps {
   data: { pub?: boolean };
@@ -18,9 +18,10 @@ const PublishedCellRenderer: React.FC<PublishedCellRendererProps> = ({ data }) =
         height: '100%',
       }}
     >
-      <IonIcon
-        icon={globeOutline}
-        style={{ fontSize: '1.25rem', opacity: 0.8 }}
+      <Icon
+        ionIcon={globeOutline}
+        size="1.25rem"
+        style={{ opacity: 0.8 }}
       />
     </div>
   );

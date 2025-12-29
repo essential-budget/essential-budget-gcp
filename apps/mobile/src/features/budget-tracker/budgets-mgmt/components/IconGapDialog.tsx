@@ -9,16 +9,11 @@
  * - Cancel and choose a different theme
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
-  IonButtons,
   IonButton,
-  IonIcon,
   IonList,
   IonItem,
   IonLabel,
@@ -32,6 +27,8 @@ import {
   checkmarkCircleOutline,
   alertCircleOutline,
 } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { EffectiveIcon } from '@my-eb-app/shared/schemas/budget-tracker';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import './IconGapDialog.scss';
@@ -128,23 +125,23 @@ export function IconGapDialog({
   const remainingCount = missingIcons.length - generated.size;
   const allGenerated = remainingCount === 0;
 
+  const rightItems = useMemo((): EBToolbarItem[] => [
+    {
+      id: 'close',
+      icon: closeOutline,
+      label: 'Close',
+      onClick: onClose,
+    },
+  ], [onClose]);
+
   return (
     <IonModal isOpen={isOpen} onDidDismiss={onClose}>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Missing Icons</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={onClose}>
-              <IonIcon slot="icon-only" icon={closeOutline} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
+      <EBToolbar title="Missing Icons" rightItems={rightItems} />
 
       <IonContent className="icon-gap-dialog-content">
         {/* Warning header */}
         <div className="gap-warning">
-          <IonIcon icon={warningOutline} color="warning" />
+          <Icon ionIcon={warningOutline} color="var(--ion-color-warning)" />
           <div className="warning-text">
             <h3>Icon Set Missing Icons</h3>
             <p>
@@ -165,9 +162,9 @@ export function IconGapDialog({
               <IonItem key={icon.key} className="missing-icon-item">
                 <div className="icon-status" slot="start">
                   {isGenerated ? (
-                    <IonIcon icon={checkmarkCircleOutline} color="success" />
+                    <Icon ionIcon={checkmarkCircleOutline} color="var(--ion-color-success)" />
                   ) : error ? (
-                    <IonIcon icon={alertCircleOutline} color="danger" />
+                    <Icon ionIcon={alertCircleOutline} color="var(--ion-color-danger)" />
                   ) : (
                     <div className="icon-placeholder" />
                   )}
@@ -191,7 +188,7 @@ export function IconGapDialog({
                     size="small"
                     onClick={() => handleGenerateSingle(icon.key, icon.name)}
                   >
-                    <IonIcon slot="start" icon={sparklesOutline} />
+                    <Icon ionIcon={sparklesOutline} slot="start" />
                     Generate
                   </IonButton>
                 )}
@@ -215,7 +212,7 @@ export function IconGapDialog({
                 </>
               ) : (
                 <>
-                  <IonIcon slot="start" icon={sparklesOutline} />
+                  <Icon ionIcon={sparklesOutline} slot="start" />
                   Generate All Missing Icons ({remainingCount})
                 </>
               )}
@@ -231,7 +228,7 @@ export function IconGapDialog({
           >
             {allGenerated ? (
               <>
-                <IonIcon slot="start" icon={checkmarkCircleOutline} />
+                <Icon ionIcon={checkmarkCircleOutline} slot="start" />
                 Continue
               </>
             ) : (

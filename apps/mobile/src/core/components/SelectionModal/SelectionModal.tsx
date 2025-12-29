@@ -1,20 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import {
   IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonList,
   IonItem,
   IonLabel,
   IonSearchbar,
-  IonButtons,
-  IonButton,
-  IonIcon,
 } from '@ionic/react';
 import { close, checkmark } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import './SelectionModal.scss';
 
 export interface SelectionOption {
@@ -83,6 +79,17 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
     setSearchText('');
   };
 
+  const rightItems = useMemo((): EBToolbarItem[] => {
+    return [
+      {
+        id: 'close',
+        icon: close,
+        label: 'Close',
+        onClick: handleClose,
+      },
+    ];
+  }, [handleClose]);
+
   return (
     <IonModal
       isOpen={isOpen}
@@ -90,17 +97,10 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
       className="selection-modal"
     >
       <div className="selection-modal__container">
-        <IonHeader>
-          <IonToolbar>
-            <IonTitle>{title}</IonTitle>
-            <IonButtons slot="end">
-              <IonButton fill="clear" onClick={handleClose}>
-                <IonIcon icon={close} />
-              </IonButton>
-            </IonButtons>
-          </IonToolbar>
-          {showSearch && options.length > 5 && (
-            <IonToolbar className="selection-modal__search-toolbar">
+        <EBToolbar title={title} rightItems={rightItems} />
+        {showSearch && options.length > 5 && (
+          <EBToolbar
+            centerContent={
               <IonSearchbar
                 value={searchText}
                 onIonInput={(e) => setSearchText(e.detail.value || '')}
@@ -108,9 +108,10 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                 debounce={0}
                 className="selection-modal__search"
               />
-            </IonToolbar>
-          )}
-        </IonHeader>
+            }
+            className="selection-modal__search-toolbar"
+          />
+        )}
 
         <IonContent className="selection-modal__content">
           <IonList className="selection-modal__list">
@@ -136,10 +137,10 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                   <h2>{clearOption.label}</h2>
                 </IonLabel>
                 {(selectedId === clearOption.id || !selectedId) && (
-                  <IonIcon
-                    icon={checkmark}
+                  <Icon
+                    ionIcon={checkmark}
                     slot="end"
-                    color="primary"
+                    color="var(--ion-color-primary)"
                     className="selection-modal__checkmark"
                   />
                 )}
@@ -174,10 +175,10 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                     {option.sublabel && <p>{option.sublabel}</p>}
                   </IonLabel>
                   {selectedId === option.id && (
-                    <IonIcon
-                      icon={checkmark}
+                    <Icon
+                      ionIcon={checkmark}
                       slot="end"
-                      color="primary"
+                      color="var(--ion-color-primary)"
                       className="selection-modal__checkmark"
                     />
                   )}
