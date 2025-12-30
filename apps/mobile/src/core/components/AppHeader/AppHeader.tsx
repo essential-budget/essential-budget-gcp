@@ -162,35 +162,37 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       <EBToolbar className="app-header-toolbar">
         <div className="header-buttons">
           <div className="left-section">
-            <img
-              src="/logo.png"
-              alt="Logo"
-              className={`logo ${user && 'authenticated'}`}
-              onClick={goToHome}
-              style={{ cursor: 'pointer' }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  goToHome();
-                }
-              }}
-              aria-label="Go to home"
-            />
-            <div className="title-area">
-              <div className="title-wrapper">
-                <div className={`app-title ${contextName && 'budget-selected'}`}>
-                  {featureName || 'Essential Budget'}
+            <div className="logo-title-row">
+              <img
+                src="/logo.png"
+                alt="Logo"
+                className={`logo ${user && 'authenticated'}`}
+                onClick={goToHome}
+                style={{ cursor: 'pointer' }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    goToHome();
+                  }
+                }}
+                aria-label="Go to home"
+              />
+              <div className="title-area">
+                <div className="title-wrapper">
+                  <div className={`app-title ${contextName && 'budget-selected'}`}>
+                    {featureName || 'Essential Budget'}
+                  </div>
+                  {contextActionButton}
                 </div>
-                {contextActionButton}
+                {/* Desktop: budget chip under title */}
+                {contextName && (
+                  <div className="budget-name desktop-only" title={contextName}>
+                    <span className="budget-chip">{contextName}</span>
+                  </div>
+                )}
               </div>
-              {/* Desktop: budget chip under title */}
-              {contextName && (
-                <div className="budget-name desktop-only" title={contextName}>
-                  <span className="budget-chip">{contextName}</span>
-                </div>
-              )}
             </div>
             {/* Mobile: budget chip on its own row, left-aligned */}
             {contextName && (

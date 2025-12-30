@@ -9,16 +9,16 @@
   justify-content: center;
   flex-shrink: 0;
 
-  // Ensure ion-icon uses primary color for its content
-  // Note: IonIcon uses shadow DOM, --ionicon-stroke-color pierces it for stroke-based icons
+  // Icons inherit color from their container by default
+  // This allows icons inside buttons, links, etc. to match text color
+  // Use the `color` prop on Icon component to override when needed
   ion-icon {
-    // Use !important to ensure this isn't overridden by inherited styles
-    color: var(--ion-color-primary, #3880ff) !important;
-    --ionicon-stroke-color: var(--ion-color-primary, #3880ff);
+    color: currentColor;
+    --ionicon-stroke-color: currentColor;
   }
 
   svg {
-    color: var(--ion-color-primary, #3880ff);
+    color: currentColor;
     stroke: currentColor;
   }
 }

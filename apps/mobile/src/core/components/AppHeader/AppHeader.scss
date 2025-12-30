@@ -7,6 +7,7 @@
     width: 100%;
   }
   border: 0;
+  min-height: 55px; // Fixed height for consistent header sizing with or without budget
 }
 
 // Main container - flex layout for left title area and right buttons
@@ -37,8 +38,12 @@
   display: flex;
   align-items: center;
   flex: 1; // Fill remaining space
-  min-width: 120px; // Minimum readable width for title
-  overflow: hidden;
+  overflow: visible; // Allow text descenders to show
+}
+
+// Wrapper for logo and title - enables vertical centering on mobile
+.logo-title-row {
+  display: contents; // On desktop, acts as if it doesn't exist
 }
 
 // Title area - stacks title-wrapper and budget-name vertically
@@ -46,21 +51,30 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: space-between;
+  align-self: center; // Default: center with logo when no budget selected
   min-width: 0; // Allow shrinking for text truncation
-  overflow: hidden;
+  overflow: visible; // Allow text descenders/ascenders to show
   flex: 1; // Fill available space in left-section
   margin-right: 0.5rem; // Prevent budget chip from being clipped by right-buttons
+
+  // When budget is selected on larger screens, stretch to logo height for space-between to work
+  @media (min-width: 413px) {
+    &:has(.budget-name) {
+      align-self: stretch;
+    }
+  }
 }
 
 // Wrapper for title + action button
 .title-wrapper {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   width: 100%; // Fill parent width so ellipsis works
   min-width: 0;
-  overflow: hidden; // Required for child text truncation
-  padding-top: 0.2rem;
+  overflow: visible; // Allow descenders to show
+  flex: 0 0 auto; // Don't grow or shrink
 }
 
 // Context action button (e.g., edit profile) - in title-wrapper
@@ -81,12 +95,11 @@
   font-size: 1.25rem; // 20px at base, scales with user preference
   font-weight: 600;
   color: var(--ion-text-color);
-  line-height: 1.2;
+  line-height: 1; // Tight line-height, descenders show via overflow: visible
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible; // Allow descenders to show
   text-overflow: ellipsis;
   min-width: 0; // Allow shrinking with ellipsis in flex container
-  padding-bottom: 0.2rem !important;
   &.budget-selected {
     font-size: 1rem; // 16px at base, scales with user preference
   }
@@ -94,10 +107,13 @@
 
 // Budget name - inside title-area, below title-wrapper
 .budget-name {
-  display: block;
+  display: flex;
+  align-items: flex-end;
   width: fit-content; // Only as wide as content
   max-width: 100%; // But constrained by parent for ellipsis
   min-width: 0; // Allow shrinking
+  line-height: 1; // Eliminate extra line-height space
+  flex: 0 0 auto; // Don't grow or shrink
 
   // Override the 768px mobile-only/desktop-only rules for budget-name
   // We want the switch to happen at 412px, not 768px
@@ -116,9 +132,8 @@
     font-size: 0.875rem; // 14px at base, scales with user preference
     font-weight: 500;
     color: var(--ion-color-primary-contrast);
-    line-height: 1.2;
+    line-height: 1;
     padding: 0.125rem 0.5rem; // 2px 8px at base
-    margin-bottom: 0.2rem;
     background: var(--ion-color-primary);
     border-radius: 0.3125rem; // 5px at base
     transition: all 0.2s ease;
@@ -177,6 +192,18 @@
   // Left section wraps to put mobile budget-name on its own row
   .left-section {
     flex-wrap: wrap;
+  }
+
+  // On mobile, logo-title-row is a flex container to center logo and title
+  .logo-title-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0.2rem;
+  }
+
+  // On mobile, budget chip is outside title-area
+  .title-area {
+    justify-content: center;
   }
 
   // Hide desktop budget-name, show mobile budget-name

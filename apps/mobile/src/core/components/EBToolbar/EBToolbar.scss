@@ -103,11 +103,11 @@
   align-items: center;
   min-width: 0; // Allow shrinking if needed
   max-width: 100%; // Don't overflow parent
+  width: 100%; // Fill available center space
 
-  // Searchbars should expand - use a specific width range
+  // Searchbars should expand to fill available space
   ion-searchbar {
     min-width: 200px;
-    max-width: 400px;
     width: 100%;
   }
 }
