@@ -11,6 +11,8 @@ interface HistoryToolbarProps {
   canUndo?: boolean;
   onOpenGridSettings?: () => void;
   filterPopover?: React.ReactNode;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 export interface HistoryToolbarRef {
@@ -18,7 +20,7 @@ export interface HistoryToolbarRef {
 }
 
 const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
-  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings, filterPopover }, ref) => {
+  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings, filterPopover, rowCount = 0 }, ref) => {
     const filterButtonRef = useRef<HTMLButtonElement>(null);
 
     const handleView = () => {
@@ -38,6 +40,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
+        disabled: rowCount === 0,
       },
       {
         id: 'filter',
@@ -52,7 +55,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
         onClick: handleView,
         disabled: !selectedHistoryItem,
       },
-    ], [selectedHistoryItem, onOpenGridSettings]);
+    ], [selectedHistoryItem, onOpenGridSettings, rowCount]);
 
     const rightItems = useMemo((): EBToolbarItem[] => [
       {

@@ -143,6 +143,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
                 categories={categories}
                 items={items}
                 onOpenGridSettings={openGridSettings ?? undefined}
+                rowCount={itemsToDisplay.length}
               />
               <EmptyListMessage
                 listName="Results"
@@ -158,6 +159,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
                 categories={categories}
                 items={items}
                 onOpenGridSettings={openGridSettings ?? undefined}
+                rowCount={itemsToDisplay.length}
               />
               <EmptyListMessage
                 listName="Items"
@@ -172,6 +174,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
               accounts={accounts}
               categories={categories}
               onOpenGridSettings={openGridSettings ?? undefined}
+              rowCount={itemsToDisplay.length}
             />
             <ItemsGrid
               items={itemsToDisplay}

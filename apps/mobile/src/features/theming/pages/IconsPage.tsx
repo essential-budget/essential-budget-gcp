@@ -597,6 +597,7 @@ const IconsPage: React.FC = () => {
             onGenerateSelected={handleOpenBatchDialog}
             onDownload={handleDownload}
             onOpenGridSettings={openGridSettings ?? undefined}
+            rowCount={itemsToDisplay.length}
           />
 
           {/* Grid or Empty State */}

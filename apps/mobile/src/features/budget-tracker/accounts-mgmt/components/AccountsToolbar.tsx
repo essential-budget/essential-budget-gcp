@@ -12,6 +12,8 @@ interface AccountsToolbarProps {
   accounts?: Account[];
   selectedAccount?: Account;
   onOpenGridSettings?: () => void;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 export interface AccountsToolbarRef {
@@ -19,7 +21,7 @@ export interface AccountsToolbarRef {
 }
 
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
-  ({ selectedAccount = undefined, onOpenGridSettings }, ref) => {
+  ({ selectedAccount = undefined, onOpenGridSettings, rowCount = 0 }, ref) => {
     const { budgetTrackerService } = useApp();
     const { canEdit } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
@@ -114,8 +116,9 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
+        disabled: rowCount === 0,
       },
-    ], [onOpenGridSettings]);
+    ], [onOpenGridSettings, rowCount]);
 
     const rightItems = useMemo((): EBToolbarItem[] => [
       {

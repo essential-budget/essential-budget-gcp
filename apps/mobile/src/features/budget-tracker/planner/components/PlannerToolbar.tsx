@@ -227,12 +227,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
       // Grid-specific items
       if (viewMode === 'grid') {
+        const hasRows = itemEvents && itemEvents.length > 0;
         items.push({
           id: 'grid-settings',
           icon: reorderFourSharp,
           label: 'Grid Settings',
           onClick: () => onOpenGridSettings?.(),
           iconStyle: { transform: 'rotate(90deg)' },
+          disabled: !hasRows,
         });
         items.push({
           id: 'header-select',
@@ -255,7 +257,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
 
       return items;
-    }, [viewMode, onCalendarToday, onOpenGridSettings]);
+    }, [viewMode, onCalendarToday, onOpenGridSettings, itemEvents]);
 
     // Calendar view options for popover - only dayGrid views are available
     // Week/Day views require @fullcalendar/timegrid plugin which is not installed

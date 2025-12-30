@@ -37,6 +37,8 @@ interface IconSetsToolbarProps {
   onToggleLike?: () => void;
   /** Toggle bookmark on selected icon set (community only) */
   onToggleBookmark?: () => void;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
@@ -54,6 +56,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onOpen,
   onToggleLike,
   onToggleBookmark,
+  rowCount = 0,
 }) => {
   const isPublished = selectedIconSet?.pub ?? false;
   const isRevoked = selectedIconSet?.revoked ?? false;
@@ -67,6 +70,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       label: 'Grid Settings',
       onClick: () => onOpenGridSettings?.(),
       iconStyle: { transform: 'rotate(90deg)' },
+      disabled: rowCount === 0,
     },
     {
       id: 'download',
@@ -75,7 +79,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       onClick: onDownload,
       disabled: !selectedIconSet,
     },
-  ], [onOpenGridSettings, onDownload, selectedIconSet]);
+  ], [onOpenGridSettings, onDownload, selectedIconSet, rowCount]);
 
   const rightItems = useMemo((): EBToolbarItem[] => {
     const items: EBToolbarItem[] = [

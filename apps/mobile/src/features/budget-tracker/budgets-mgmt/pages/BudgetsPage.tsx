@@ -240,6 +240,7 @@ const BudgetsPage: React.FC = () => {
           onShowMethodSelector={() => setShowMethodSelectorOnPage(true)}
           onOpenGridSettings={openGridSettings ?? undefined}
           onOpen={handleOpen}
+          rowCount={budgetsToDisplay.length}
         />
 
         {showMethodSelectorOnPage ? (

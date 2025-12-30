@@ -865,6 +865,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           onOpen={selectedIconSet ? () => handleOpenIconSet(selectedIconSet) : undefined}
           onToggleLike={selectedIconSet ? () => handleToggleLike(selectedIconSet) : undefined}
           onToggleBookmark={selectedIconSet ? () => handleToggleBookmark(selectedIconSet) : undefined}
+          rowCount={itemsToDisplay.length}
         />
 
         {/* Grid or Empty State */}

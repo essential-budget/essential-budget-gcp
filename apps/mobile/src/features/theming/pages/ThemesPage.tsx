@@ -912,6 +912,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           onOpenGridSettings={openGridSettings ?? undefined}
           onToggleLike={selectedTheme ? () => handleToggleLike(selectedTheme) : undefined}
           onToggleBookmark={selectedTheme ? () => handleToggleBookmark(selectedTheme) : undefined}
+          rowCount={itemsToDisplay.length}
         />
 
         {/* Method Selector (shown when + is clicked) */}

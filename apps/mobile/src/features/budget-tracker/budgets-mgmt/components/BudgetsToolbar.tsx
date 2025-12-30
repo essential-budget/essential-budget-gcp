@@ -33,6 +33,8 @@ interface BudgetsToolbarProps {
   onShowMethodSelector?: () => void;
   onOpenGridSettings?: () => void;
   onOpen?: (budget: Budget) => void;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
@@ -43,6 +45,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onShowMethodSelector,
   onOpenGridSettings,
   onOpen,
+  rowCount = 0,
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit, canDelete } = useBudgetPermission();
@@ -238,6 +241,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       onClick: () => onOpenGridSettings?.(),
       testId: 'grid-settings',
       iconStyle: { transform: 'rotate(90deg)' },
+      disabled: rowCount === 0,
     },
     {
       id: 'backup',

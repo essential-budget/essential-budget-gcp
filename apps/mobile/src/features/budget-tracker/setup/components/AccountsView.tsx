@@ -103,6 +103,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
               ref={toolbarRef}
               selectedAccount={selectedAccount ?? undefined}
               onOpenGridSettings={openGridSettings ?? undefined}
+              rowCount={accountsToDisplay.length}
             />
             <EmptyListMessage
               listName="Results"
@@ -116,6 +117,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
               ref={toolbarRef}
               selectedAccount={selectedAccount ?? undefined}
               onOpenGridSettings={openGridSettings ?? undefined}
+              rowCount={accountsToDisplay.length}
             />
             <EmptyListMessage
               listName="Accounts"
@@ -129,6 +131,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
             ref={toolbarRef}
             selectedAccount={selectedAccount ?? undefined}
             onOpenGridSettings={openGridSettings ?? undefined}
+            rowCount={accountsToDisplay.length}
           />
           <div className="grid-container">
             <AccountsGrid

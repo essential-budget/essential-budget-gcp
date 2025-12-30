@@ -48,6 +48,8 @@ interface ThemesToolbarProps {
   onToggleLike?: () => void;
   /** Toggle bookmark on selected theme (community only) */
   onToggleBookmark?: () => void;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
@@ -66,6 +68,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   onOpenGridSettings,
   onToggleLike,
   onToggleBookmark,
+  rowCount = 0,
 }) => {
   const isPublished = selectedTheme?.pub ?? false;
   const isRevoked = selectedTheme?.revoked ?? false;
@@ -81,6 +84,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
+        disabled: rowCount === 0,
       },
       {
         id: 'download',
@@ -113,7 +117,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     }
 
     return items;
-  }, [segment, selectedTheme, onOpenGridSettings, onBackup, onView, onRestore]);
+  }, [segment, selectedTheme, onOpenGridSettings, onBackup, onView, onRestore, rowCount]);
 
   // Build right toolbar items
   const rightItems = useMemo((): EBToolbarItem[] => {

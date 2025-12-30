@@ -18,6 +18,8 @@ interface ItemsToolbarProps {
   categories?: Category[];
   items?: Item[];
   onOpenGridSettings?: () => void;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
@@ -26,6 +28,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   categories = [],
   items = [],
   onOpenGridSettings,
+  rowCount = 0,
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
@@ -100,8 +103,9 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       label: 'Grid Settings',
       onClick: () => onOpenGridSettings?.(),
       iconStyle: { transform: 'rotate(90deg)' },
+      disabled: rowCount === 0,
     },
-  ], [onOpenGridSettings]);
+  ], [onOpenGridSettings, rowCount]);
 
   const rightItems = useMemo((): EBToolbarItem[] => [
     {

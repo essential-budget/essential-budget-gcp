@@ -23,6 +23,8 @@ interface IconsToolbarProps {
   onDownload: () => void;
   /** Open grid settings dialog */
   onOpenGridSettings?: () => void;
+  /** Number of rows displayed in the grid (for disabling settings when empty) */
+  rowCount?: number;
 }
 
 const IconsToolbar: React.FC<IconsToolbarProps> = ({
@@ -37,6 +39,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   onGenerateSelected,
   onDownload,
   onOpenGridSettings,
+  rowCount = 0,
 }) => {
   // Build left toolbar items
   const leftItems = useMemo((): EBToolbarItem[] => {
@@ -47,6 +50,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
+        disabled: rowCount === 0,
       },
       {
         id: 'download',
@@ -68,7 +72,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     }
 
     return items;
-  }, [onOpenGridSettings, onDownload, onEdit, selectedIcon, readOnly]);
+  }, [onOpenGridSettings, onDownload, onEdit, selectedIcon, readOnly, rowCount]);
 
   // Build right toolbar items (only for non-read-only mode)
   const rightItems = useMemo((): EBToolbarItem[] => {

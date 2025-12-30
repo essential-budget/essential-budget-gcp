@@ -468,6 +468,7 @@ const HistoryPage: React.FC = () => {
             onUndoItem={handleUndoItem}
             canUndo={canUndo}
             onOpenGridSettings={openGridSettings ?? undefined}
+            rowCount={filteredItems.length}
           />
 
           {/* Grid container - mounted only when data exists to ensure correct transition */}
