@@ -8,7 +8,9 @@ interface ExportMenuProps {
   isOpen: boolean;
   /** Called when the menu should close */
   onClose: () => void;
-  /** ID of the trigger element for popover positioning */
+  /** Click event for popover positioning - preferred over triggerId */
+  event?: React.MouseEvent | MouseEvent;
+  /** @deprecated Use event prop instead. ID of the trigger element for popover positioning */
   triggerId?: string;
   /** Called when Excel export is selected */
   onExcelExport: () => void;
@@ -22,6 +24,7 @@ interface ExportMenuProps {
 const ExportMenu: React.FC<ExportMenuProps> = ({
   isOpen,
   onClose,
+  event,
   triggerId,
   onExcelExport,
   onCSVExport,
@@ -41,6 +44,7 @@ const ExportMenu: React.FC<ExportMenuProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Export"
+      event={event}
       triggerId={triggerId}
     >
       <IonItem button onClick={handleExcelExport}>

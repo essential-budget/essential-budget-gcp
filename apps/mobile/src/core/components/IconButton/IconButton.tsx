@@ -14,8 +14,8 @@ export interface IconButtonProps {
   ionIcon?: string;
   /** Path to SVG file */
   src?: string;
-  /** Click handler */
-  onClick?: (e?: React.MouseEvent) => void;
+  /** Click handler - event is passed for popover positioning */
+  onClick?: (e: React.MouseEvent) => void;
   /** Mouse down handler (useful for popover/floating-ui integration) */
   onMouseDown?: (e: React.MouseEvent) => void;
   /** Whether disabled */

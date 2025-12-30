@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+/// <reference types="vite-plugin-pwa/react" />
 
 // Build-time constants injected by Vite's define option
 // Used by VersionUtils.ts for auto-update detection

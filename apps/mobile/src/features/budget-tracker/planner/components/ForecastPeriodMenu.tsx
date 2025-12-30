@@ -10,7 +10,9 @@ interface ForecastPeriodMenuProps {
   isOpen: boolean;
   /** Called when the menu should close */
   onClose: () => void;
-  /** ID of the trigger element for popover positioning */
+  /** Click event for popover positioning - preferred over triggerId */
+  event?: React.MouseEvent | MouseEvent;
+  /** @deprecated Use event prop instead. ID of the trigger element for popover positioning */
   triggerId?: string;
   /** Current forecast period in months */
   forecastMonths: number;
@@ -24,6 +26,7 @@ interface ForecastPeriodMenuProps {
 const ForecastPeriodMenu: React.FC<ForecastPeriodMenuProps> = ({
   isOpen,
   onClose,
+  event,
   triggerId,
   forecastMonths,
   onForecastMonthsChange,
@@ -38,6 +41,7 @@ const ForecastPeriodMenu: React.FC<ForecastPeriodMenuProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Forecast Period"
+      event={event}
       triggerId={triggerId}
     >
       {FORECAST_OPTIONS.map((option) => (

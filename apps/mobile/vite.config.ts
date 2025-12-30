@@ -4,6 +4,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import fs from 'fs';
 
@@ -214,6 +215,73 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
+      // PWA support - generates service worker for offline caching and PWA installation
+      VitePWA({
+        registerType: 'autoUpdate',
+        // Use existing manifest.json from public folder
+        manifest: false,
+        // Include assets for precaching
+        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'logo.png'],
+        workbox: {
+          // Cache strategies
+          runtimeCaching: [
+            {
+              // Cache API calls with network-first strategy
+              urlPattern: /^https:\/\/.*\/api\/.*/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'api-cache',
+                expiration: {
+                  maxEntries: 100,
+                  maxAgeSeconds: 60 * 60 * 24, // 24 hours
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              // Cache static assets with cache-first strategy
+              urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'image-cache',
+                expiration: {
+                  maxEntries: 50,
+                  maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+                },
+              },
+            },
+            {
+              // Cache fonts with cache-first strategy
+              urlPattern: /\.(?:woff|woff2|ttf|eot)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'font-cache',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
+                },
+              },
+            },
+          ],
+          // Skip waiting and claim clients immediately for faster updates
+          skipWaiting: true,
+          clientsClaim: true,
+          // Precache navigations for app shell
+          navigateFallback: 'index.html',
+          navigateFallbackDenylist: [
+            // Don't cache API requests as navigations
+            /^\/api\/.*/,
+            // Don't cache Firebase auth handlers
+            /^\/__\/.*/,
+          ],
+        },
+        devOptions: {
+          // Enable PWA in development for testing
+          enabled: false,
+        },
+      }),
       {
         name: 'version-file-generator',
         // Version is read from package.json at build time.

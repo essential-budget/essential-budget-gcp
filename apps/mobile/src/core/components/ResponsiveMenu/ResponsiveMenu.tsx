@@ -17,7 +17,9 @@ interface ResponsiveMenuProps {
   onClose: () => void;
   /** Title shown in the modal header (mobile only) */
   title: string;
-  /** ID of the trigger element for popover positioning (desktop only) */
+  /** Click event for popover positioning (desktop only) - preferred over triggerId */
+  event?: React.MouseEvent | MouseEvent;
+  /** @deprecated Use event prop instead. ID of the trigger element for popover positioning (desktop only) */
   triggerId?: string;
   /** Menu content - typically IonItems */
   children: ReactNode;
@@ -35,6 +37,7 @@ const ResponsiveMenu: React.FC<ResponsiveMenuProps> = ({
   isOpen,
   onClose,
   title,
+  event,
   triggerId,
   children,
   className,
@@ -66,9 +69,12 @@ const ResponsiveMenu: React.FC<ResponsiveMenuProps> = ({
     );
   }
 
+  // Prefer event prop for positioning (avoids timing issues with trigger elements)
+  // Fall back to triggerId for backwards compatibility
   return (
     <IonPopover
-      trigger={triggerId}
+      event={event}
+      trigger={event ? undefined : triggerId}
       isOpen={isOpen}
       onDidDismiss={onClose}
     >

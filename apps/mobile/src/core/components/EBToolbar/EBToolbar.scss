@@ -62,6 +62,14 @@
   overflow: hidden;
 }
 
+// Inner wrapper for center content - maintains natural width for measurement
+.eb-toolbar-center-content {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 1; // Allow shrinking when space is constrained
+  min-width: 0; // Allow text truncation
+}
+
 // Title styling
 .eb-toolbar-title {
   font-size: 1.1rem;

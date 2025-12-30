@@ -202,24 +202,26 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           <div className="right-buttons">
             {extraButtons}
-            {user && (
-              <>
-                <NotificationBadge />
-                <NotificationPanel triggerId={NOTIFICATION_TRIGGER_ID} />
-              </>
-            )}
             {onSearch && (
-              <IconButton
-                ionIcon={search}
-                onClick={() => setShowSearch(!showSearch)}
-                ariaLabel="Search"
-                badgeCount={filteredCount}
-                showBadgeWhenZero={!!localSearchValue.trim()}
-              />
+              <div className="search-button-wrapper">
+                <IconButton
+                  ionIcon={search}
+                  onClick={() => setShowSearch(!showSearch)}
+                  ariaLabel="Search"
+                  badgeCount={filteredCount}
+                  showBadgeWhenZero={!!localSearchValue.trim()}
+                />
+              </div>
             )}
             <div className="theme-toggle-wrapper">
               <ThemeToggle />
             </div>
+            {user && (
+              <div className="notification-badge-wrapper">
+                <NotificationBadge />
+                <NotificationPanel triggerId={NOTIFICATION_TRIGGER_ID} />
+              </div>
+            )}
             {user && (
               <>
                 <IconButton

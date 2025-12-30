@@ -36,8 +36,10 @@ import {
   Account,
   Category,
   Item,
+  PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
 import ItemEventEditModal from './ItemEventEditModal';
+import HeaderSelectMenu from './HeaderSelectMenu';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
@@ -63,6 +65,10 @@ interface PlannerToolbarProps {
   onForecastMonthsChange?: (months: number) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
   onOpenGridSettings?: () => void;
+  /** Currently selected header type */
+  selectedHeaderType?: PlannerHeaderType;
+  /** Called when header type changes */
+  onHeaderTypeChange?: (headerType: PlannerHeaderType) => void;
 }
 
 export interface PlannerToolbarRef {
@@ -91,6 +97,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onForecastMonthsChange,
       onImportTransactions,
       onOpenGridSettings,
+      selectedHeaderType,
+      onHeaderTypeChange,
     },
     ref,
   ) => {
@@ -99,7 +107,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { canEdit } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+    const [downloadMenuEvent, setDownloadMenuEvent] = useState<MouseEvent | undefined>();
     const [forecastMenuOpen, setForecastMenuOpen] = useState(false);
+    const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+    const [headerMenuEvent, setHeaderMenuEvent] = useState<MouseEvent | undefined>();
+    const [forecastMenuEvent, setForecastMenuEvent] = useState<MouseEvent | undefined>();
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
@@ -230,11 +242,22 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           iconStyle: { transform: 'rotate(90deg)' },
         });
         items.push({
+          id: 'header-select',
+          icon: reorderFourSharp,
+          label: 'Select Header Type',
+          onClick: (e) => {
+            setHeaderMenuEvent(e.nativeEvent);
+            setHeaderMenuOpen(true);
+          },
+        });
+        items.push({
           id: 'download',
           icon: '/assets/icons/file-down.svg',
           label: 'Export to Excel or CSV',
-          onClick: () => setDownloadMenuOpen(true),
-          buttonId: 'download-select-trigger',
+          onClick: (e) => {
+            setDownloadMenuEvent(e.nativeEvent);
+            setDownloadMenuOpen(true);
+          },
         });
       }
 
@@ -381,7 +404,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 id="forecast-period-btn"
                 className="forecast-label-btn"
                 aria-label="Select forecast period"
-                onClick={() => setForecastMenuOpen(true)}
+                onClick={(e) => {
+                  setForecastMenuEvent(e.nativeEvent);
+                  setForecastMenuOpen(true);
+                }}
               >
                 {FORECAST_OPTIONS.find((o) => o.months === forecastMonths)
                   ?.shortLabel || '6M'}
@@ -430,7 +456,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         <ForecastPeriodMenu
           isOpen={forecastMenuOpen}
           onClose={() => setForecastMenuOpen(false)}
-          triggerId="forecast-period-btn"
+          event={forecastMenuEvent}
           forecastMonths={forecastMonths}
           onForecastMonthsChange={(months) => onForecastMonthsChange?.(months)}
         />
@@ -461,9 +487,20 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           <ExportMenu
             isOpen={downloadMenuOpen}
             onClose={() => setDownloadMenuOpen(false)}
-            triggerId="download-select-trigger"
+            event={downloadMenuEvent}
             onExcelExport={handleExcelExport}
             onCSVExport={handleCSVExport}
+          />
+        )}
+
+        {/* Header Select Menu */}
+        {viewMode === 'grid' && onHeaderTypeChange && (
+          <HeaderSelectMenu
+            isOpen={headerMenuOpen}
+            onClose={() => setHeaderMenuOpen(false)}
+            event={headerMenuEvent}
+            selectedHeaderType={selectedHeaderType}
+            onHeaderTypeChange={onHeaderTypeChange}
           />
         )}
 

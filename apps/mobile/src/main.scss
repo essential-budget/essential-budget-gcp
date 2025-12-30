@@ -1,6 +1,13 @@
 :root {
   --logo-bg-color: #0b25f5;
   --logo-text-color: #f3b53f;
+
+  // Safe area insets for PWA/standalone mode
+  // Maps env() values to CSS custom properties for use throughout the app
+  --ion-safe-area-top: env(safe-area-inset-top, 0px);
+  --ion-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --ion-safe-area-left: env(safe-area-inset-left, 0px);
+  --ion-safe-area-right: env(safe-area-inset-right, 0px);
 }
 
 // Default light theme colors (only when NOT using a custom theme)
@@ -185,6 +192,11 @@ ion-header {
     box-shadow: none !important;
     -webkit-box-shadow: none !important;
   }
+
+  // Safe area handling for PWA standalone mode (notch/status bar)
+  // When viewport-fit=cover is used, content extends behind the status bar
+  // This padding ensures content doesn't overlap with system UI
+  padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
 }
 
 // Toolbar buttons - FIXED sizes, don't scale with font preference
@@ -369,11 +381,14 @@ html {
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
 ion-tab-bar {
   font-size: 16px; // Fixed base, NOT rem
-  height: 56px !important;
-  min-height: 56px;
-  max-height: 56px;
+  // Height includes safe area padding for PWA standalone mode (home indicator)
+  // Base height is 56px, additional padding added for safe area
+  height: calc(56px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px))) !important;
+  min-height: calc(56px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+  max-height: calc(56px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
   padding-top: 4px;
-  padding-bottom: 4px;
+  // Padding bottom accounts for home indicator in PWA standalone mode
+  padding-bottom: calc(4px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
 
   ion-tab-button {
     font-size: 12px; // Fixed label size

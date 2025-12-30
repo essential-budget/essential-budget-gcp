@@ -7,15 +7,7 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
-import {
-  IonContent,
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
-} from '@ionic/react';
-import { checkmark } from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
+import { IonContent } from '@ionic/react';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
@@ -140,14 +132,6 @@ const PlannerPage: React.FC = () => {
   const { canEdit } = useBudgetPermission();
   const { setConfig } = useAppHeaderConfig();
 
-  const headerOptions = [
-    { type: PlannerHeaderType.None, label: 'No Headers' },
-    { type: PlannerHeaderType.PayPeriod, label: 'Pay Period Headers' },
-    { type: PlannerHeaderType.Week, label: 'Week Headers' },
-    { type: PlannerHeaderType.Month, label: 'Month Headers' },
-    { type: PlannerHeaderType.Quarterly, label: 'Quarterly Headers' },
-    { type: PlannerHeaderType.Yearly, label: 'Yearly Headers' },
-  ];
   const { budgetTrackerService } = useApp();
   const toolbarRef = useRef<PlannerToolbarRef>(null);
   const calendarRef = useRef<PlannerCalendarRef>(null);
@@ -776,6 +760,8 @@ const PlannerPage: React.FC = () => {
                     : undefined
                 }
                 onOpenGridSettings={openGridSettings ?? undefined}
+                selectedHeaderType={selectedHeaderType}
+                onHeaderTypeChange={selectHeaderType}
               />
               <div className="grid-container">
                 {viewMode === 'grid' ? (
@@ -792,32 +778,6 @@ const PlannerPage: React.FC = () => {
                       scrollToSelection={shouldScrollToSelection}
                       onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
                     />
-                    {/* Grid-specific popovers - render only when in grid mode */}
-                    <IonPopover
-                      trigger="header-select-trigger"
-                      dismissOnSelect={true}
-                      side="bottom"
-                      alignment="end"
-                      size="auto"
-                    >
-                      <IonContent>
-                        <IonList>
-                          {headerOptions.map((option) => (
-                            <IonItem
-                              key={option.type}
-                              button
-                              detail={false}
-                              onClick={() => selectHeaderType(option.type)}
-                            >
-                              <IonLabel>{option.label}</IonLabel>
-                              {selectedHeaderType === option.type && (
-                                <Icon slot="end" ionIcon={checkmark} />
-                              )}
-                            </IonItem>
-                          ))}
-                        </IonList>
-                      </IonContent>
-                    </IonPopover>
                   </>
                 ) : viewMode === 'calendar' ? (
                   <PlannerCalendar

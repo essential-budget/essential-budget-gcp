@@ -4,17 +4,25 @@
  * Provides:
  * - Real-time notification updates via SSE
  * - App update detection via backend (refreshed on SSE reconnect)
+ * - Service worker update detection (backup mechanism)
  * - Badge animation state for new notifications
  * - Notification panel open/close state
  * - Methods to mark notifications as read
  * - Methods to respond to budget invites
  *
- * App Update Flow:
+ * App Update Flow (Primary - SSE):
  * 1. CI/CD registers new version in app_updates table after deployment
  * 2. Backend deploy causes SSE connections to drop and reconnect
  * 3. On reconnect, we refresh notifications with currentVersion param
  * 4. Backend merges pending app_update into response if newer version exists
  * 5. If app_update found, trigger badge animation to alert user
+ *
+ * App Update Flow (Backup - Service Worker):
+ * 1. On page load, browser checks if sw.js has changed
+ * 2. If new SW detected, it installs and activates (vite-plugin-pwa autoUpdate)
+ * 3. useRegisterSW hook detects the update via needRefresh state
+ * 4. We trigger refreshNotifications to fetch app_update notification from backend
+ * 5. Duplicate notifications are filtered out by existing version comparison logic
  */
 
 import React, {
@@ -25,6 +33,7 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
+import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
@@ -295,6 +304,38 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unsubscribeConnected();
     };
   }, [user, isUserSynced, refreshNotifications, handleNewNotification]);
+
+  /**
+   * Service Worker update detection (backup mechanism)
+   *
+   * This provides redundancy for update detection in case:
+   * - SSE connection is down when update is deployed
+   * - User has the app open but disconnected during deploy
+   * - Any other SSE delivery failure
+   *
+   * The SW checks for updates on every page load by comparing sw.js hashes.
+   * When needRefresh becomes true, a new SW version is ready.
+   */
+  const {
+    needRefresh: [needRefresh],
+  } = useRegisterSW({
+    onRegistered(registration) {
+      console.log('[SW] Service worker registered:', registration?.scope);
+    },
+    onRegisterError(error) {
+      console.error('[SW] Service worker registration failed:', error);
+    },
+  });
+
+  // When SW detects an update, trigger notification refresh
+  // This fetches the app_update notification from the backend
+  // Duplicates are automatically filtered by existing version comparison logic
+  useEffect(() => {
+    if (needRefresh && user && isUserSynced) {
+      console.log('[SW] New service worker ready, refreshing notifications');
+      refreshNotifications(true);
+    }
+  }, [needRefresh, user, isUserSynced, refreshNotifications]);
 
   /**
    * Open the notification panel

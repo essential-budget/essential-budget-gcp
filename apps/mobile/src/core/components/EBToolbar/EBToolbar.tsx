@@ -17,8 +17,8 @@ export interface EBToolbarItem {
   icon: string;
   /** Accessible label */
   label: string;
-  /** Click handler (optional for disabled items) */
-  onClick?: () => void;
+  /** Click handler (optional for disabled items) - event is passed for popover positioning */
+  onClick?: (e: React.MouseEvent) => void;
   /** Whether disabled */
   disabled?: boolean;
   /** Test ID */
@@ -27,7 +27,7 @@ export interface EBToolbarItem {
   isLucideIcon?: boolean;
   /** Custom style for the icon (e.g., rotation) */
   iconStyle?: React.CSSProperties;
-  /** HTML id attribute - useful for popover triggers */
+  /** @deprecated Use onClick with event parameter for popover positioning. HTML id attribute for popover triggers */
   buttonId?: string;
 }
 
@@ -233,9 +233,9 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
                   <IonItem
                     key={item.id}
                     button
-                    onClick={() => {
+                    onClick={(e) => {
                       setModalOpen(false);
-                      item.onClick?.();
+                      item.onClick?.(e);
                     }}
                     disabled={item.disabled}
                     data-testid={item.testId ? `${item.testId}-overflow` : undefined}
@@ -286,8 +286,10 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
         {leftVisible.map(renderButton)}
       </div>
       {hasCenter && (
-        <div ref={centerContentRef} className="eb-toolbar-center">
-          {centerContent || <span className="eb-toolbar-title">{title}</span>}
+        <div className="eb-toolbar-center">
+          <div ref={centerContentRef} className="eb-toolbar-center-content">
+            {centerContent || <span className="eb-toolbar-title">{title}</span>}
+          </div>
         </div>
       )}
       <div className="eb-toolbar-right">

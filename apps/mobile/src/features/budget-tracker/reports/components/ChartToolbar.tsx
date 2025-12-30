@@ -50,14 +50,32 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   const popoverRef = useRef<any>(null);
   const submenuRefs = useRef<{ [key: string]: any }>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [chartSelectOpen, setChartSelectOpen] = useState(false);
+  const [chartSelectEvent, setChartSelectEvent] = useState<MouseEvent | undefined>();
   const [forecastMenuOpen, setForecastMenuOpen] = useState(false);
+  const [forecastMenuEvent, setForecastMenuEvent] = useState<MouseEvent | undefined>();
 
   const handleChartSelect = (chartId: string) => {
     onChartSelect(chartId);
     // Dismiss all submenus first
     Object.values(submenuRefs.current).forEach((ref) => ref?.dismiss?.());
     popoverRef.current?.dismiss();
+    setChartSelectOpen(false);
     setIsModalOpen(false);
+  };
+
+  const handleChartSelectClick = (e: React.MouseEvent) => {
+    if (isMobile) {
+      setIsModalOpen(true);
+    } else {
+      setChartSelectEvent(e.nativeEvent);
+      setChartSelectOpen(true);
+    }
+  };
+
+  const handleForecastClick = (e: React.MouseEvent) => {
+    setForecastMenuEvent(e.nativeEvent);
+    setForecastMenuOpen(true);
   };
 
   const leftItems = useMemo((): EBToolbarItem[] => {
@@ -66,9 +84,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         id: 'chart-select',
         icon: barChart,
         label: 'Select Chart Type',
-        // On mobile, open modal; on desktop, the buttonId triggers the popover
-        onClick: isMobile ? () => setIsModalOpen(true) : undefined,
-        buttonId: isMobile ? undefined : 'chart-select-trigger',
+        onClick: handleChartSelectClick,
       },
     ];
 
@@ -79,8 +95,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         id: 'forecast-period',
         icon: timeOutline,
         label: `Forecast Period: ${shortLabel}`,
-        onClick: () => setForecastMenuOpen(true),
-        buttonId: 'chart-forecast-period-btn',
+        onClick: handleForecastClick,
       });
     }
 
@@ -237,12 +252,13 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     <>
       <EBToolbar leftItems={leftItems} centerContent={centerContent} rightItems={rightItems} />
 
-      {/* Desktop: Popover positioned below button */}
+      {/* Desktop: Popover positioned below button via click event */}
       {!isMobile && (
         <IonPopover
           ref={popoverRef}
-          trigger="chart-select-trigger"
-          triggerAction="click"
+          isOpen={chartSelectOpen}
+          event={chartSelectEvent}
+          onDidDismiss={() => setChartSelectOpen(false)}
           dismissOnSelect={false}
           side="bottom"
           alignment="start"
@@ -277,7 +293,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         <ForecastPeriodMenu
           isOpen={forecastMenuOpen}
           onClose={() => setForecastMenuOpen(false)}
-          triggerId="chart-forecast-period-btn"
+          event={forecastMenuEvent}
           forecastMonths={forecastMonths}
           onForecastMonthsChange={onForecastMonthsChange}
         />

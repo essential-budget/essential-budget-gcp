@@ -49,6 +49,7 @@
   min-width: 0; // Allow shrinking for text truncation
   overflow: hidden;
   flex: 1; // Fill available space in left-section
+  margin-right: 0.5rem; // Prevent budget chip from being clipped by right-buttons
 }
 
 // Wrapper for title + action button
@@ -56,6 +57,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%; // Fill parent width so ellipsis works
   min-width: 0;
   overflow: hidden; // Required for child text truncation
   padding-top: 0.2rem;
@@ -83,6 +85,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0; // Allow shrinking with ellipsis in flex container
   padding-bottom: 0.2rem !important;
   &.budget-selected {
     font-size: 1rem; // 16px at base, scales with user preference
@@ -91,10 +94,10 @@
 
 // Budget name - inside title-area, below title-wrapper
 .budget-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
+  display: block;
+  width: fit-content; // Only as wide as content
+  max-width: 100%; // But constrained by parent for ellipsis
+  min-width: 0; // Allow shrinking
 
   // Override the 768px mobile-only/desktop-only rules for budget-name
   // We want the switch to happen at 320px, not 768px
@@ -108,8 +111,8 @@
 
   // Budget chip - SCALES with font preference for readability
   .budget-chip {
-    display: inline-block;
-    max-width: 250px;
+    display: inline-block; // inline-block so width = text content, not parent width
+    max-width: 100%; // constrained by parent, enables ellipsis when tight
     font-size: 0.875rem; // 14px at base, scales with user preference
     font-weight: 500;
     color: var(--ion-color-primary-contrast);
@@ -122,6 +125,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0; // Allow shrinking below max-width
 
     &:hover {
       background: var(--ion-color-primary-shade);
@@ -187,6 +191,14 @@
     .budget-chip {
       font-size: 0.8125rem; // 13px at base, scales with user preference
     }
+  }
+}
+
+// Small phones - hide search when space is tight
+// Users can access search via hamburger menu
+@media (max-width: 480px) {
+  .search-button-wrapper {
+    display: none;
   }
 }
 
