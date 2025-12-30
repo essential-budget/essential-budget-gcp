@@ -19,7 +19,7 @@ import {
 } from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
-import { signInWithRedirect, AuthError } from 'firebase/auth';
+import { signInWithPopup, AuthError } from 'firebase/auth';
 import { auth, provider } from '@/core/config/firebase-config';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
@@ -200,21 +200,12 @@ const LoginPage: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
-    // Check if consent is accepted before proceeding
+    // Check if consent is accepted before proceeding (synchronous - OK before popup)
     if (!consentAccepted) {
       showToast(
         'Please accept the terms and confirm you meet the requirements to continue',
       );
       return;
-    }
-
-    // For non-US users, log attestation before sign-in
-    if (userCountry !== 'US' && !attestationId) {
-      const newAttestationId = await logAttestation();
-      if (!newAttestationId) {
-        showToast('Failed to verify location. Please try again.', true);
-        return;
-      }
     }
 
     setLoading(true);
@@ -237,22 +228,35 @@ const LoginPage: React.FC = () => {
           sessionStorage.removeItem('consentAccepted');
         }
       } else {
-        // Use Firebase Auth redirect for web (avoids COOP warnings from popups)
-        console.log('Using Firebase Auth redirect for web platform');
-        try {
-          // Store consent state for redirect flow
+        // Use Firebase Auth popup for web (more reliable for PWAs than redirect)
+        console.log('Using Firebase Auth popup for web platform');
+
+        // Open popup IMMEDIATELY on click to avoid popup blockers
+        const result = await signInWithPopup(auth, provider);
+
+        if (result.user) {
+          console.log('Popup sign-in successful:', result.user.uid);
+
+          // Store consent for auth state listener
           sessionStorage.setItem('consentAccepted', 'true');
-          await signInWithRedirect(auth, provider);
-          // Navigation happens after redirect in useEffect
-        } catch (error) {
-          const authError = error as AuthError;
-          console.error('Redirect failed:', authError.code);
-          showToast(getErrorMessage(authError), true);
+
+          // Log attestation for non-US users AFTER successful sign-in
+          if (userCountry !== 'US' && !attestationId) {
+            await logAttestation();
+          }
+
+          // Navigation is handled by auth state change in AuthContext
+          history.replace(getRedirectPath() || ROUTES.BUDGET_TRACKER_BUDGETS);
         }
       }
-    } catch (error: any) {
-      console.error('Google sign-in error:', error);
-      showToast(error.message || 'Google sign-in failed', true);
+    } catch (error: unknown) {
+      const authError = error as AuthError;
+      console.error('Google sign-in error:', authError.code, authError.message);
+
+      // Don't show error for user-cancelled actions
+      if (authError.code !== 'auth/popup-closed-by-user') {
+        showToast(getErrorMessage(authError), true);
+      }
     } finally {
       setLoading(false);
     }
