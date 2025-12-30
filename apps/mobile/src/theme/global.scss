@@ -129,6 +129,17 @@ ion-alert.connection-alert {
   }
 }
 
+// IonButton with icon and text - add gap between icon and text
+ion-button {
+  [slot="start"] {
+    margin-inline-end: 0.5rem;
+  }
+
+  [slot="end"] {
+    margin-inline-start: 0.5rem;
+  }
+}
+
 // Compact toolbar for small screens - used when toolbar wraps to two rows
 .compact-toolbar-row {
   --min-height: 40px;

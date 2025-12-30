@@ -336,6 +336,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       </EBToolbar>
       {showSearch && (
         <EBToolbar
+          expandCenterContent
           centerContent={
             <IonSearchbar
               ref={searchbarRef}

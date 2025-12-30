@@ -4,10 +4,11 @@
  * @see /docs/core-platform/features/ui/eb-toolbar.md for full documentation
  */
 import React, { useState, useRef, ReactNode } from 'react';
-import { IonModal, IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
-import { ellipsisHorizontal, close } from 'ionicons/icons';
+import { IonList, IonItem, IonLabel } from '@ionic/react';
+import { ellipsisHorizontal } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useToolbarOverflow } from './useToolbarOverflow';
 import './EBToolbar.scss';
 
@@ -48,6 +49,8 @@ interface EBToolbarProps {
   leftContent?: ReactNode;
   /** Custom center content (overrides title) - for search bars, selects, etc. */
   centerContent?: ReactNode;
+  /** Expand center content to fill available space (use for searchbars) */
+  expandCenterContent?: boolean;
   /** Custom right content (rendered after rightItems) - for buttons, settings, etc. */
   rightContent?: ReactNode;
   /** Completely custom content (overrides all other props) */
@@ -77,6 +80,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   titleAlign = 'center',
   leftContent,
   centerContent,
+  expandCenterContent = false,
   rightContent,
   children,
   disableOverflow = false,
@@ -187,48 +191,40 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           ariaLabel="More options"
           className="eb-overflow-trigger"
         />
-        <IonModal
+        <StandardModalLayout
           isOpen={modalOpen}
-          onDidDismiss={() => setModalOpen(false)}
+          onClose={() => setModalOpen(false)}
+          title="More Options"
           className="eb-toolbar-overflow-modal"
         >
-          <EBToolbar
-            title="More Options"
-            titleAlign="left"
-            rightContent={
-              <IconButton ionIcon={close} ariaLabel="Close" onClick={() => setModalOpen(false)} />
-            }
-          />
-          <IonContent>
-            <IonList>
-              {overflowItems.map((item) => {
-                const isPath = item.icon?.startsWith('/') || item.icon?.includes('.svg');
-                return (
-                  <IonItem
-                    key={item.id}
-                    button
-                    onClick={(e) => {
-                      setModalOpen(false);
-                      item.onClick?.(e);
-                    }}
-                    disabled={item.disabled}
-                    data-testid={item.testId ? `${item.testId}-overflow` : undefined}
-                  >
-                    {item.icon && (
-                      <Icon
-                        ionIcon={isPath ? undefined : item.icon}
-                        src={isPath ? item.icon : undefined}
-                        size="1.25rem"
-                        style={{ marginRight: '12px', ...item.iconStyle }}
-                      />
-                    )}
-                    <IonLabel>{item.label}</IonLabel>
-                  </IonItem>
-                );
-              })}
-            </IonList>
-          </IonContent>
-        </IonModal>
+          <IonList>
+            {overflowItems.map((item) => {
+              const isPath = item.icon?.startsWith('/') || item.icon?.includes('.svg');
+              return (
+                <IonItem
+                  key={item.id}
+                  button
+                  onClick={(e) => {
+                    setModalOpen(false);
+                    item.onClick?.(e);
+                  }}
+                  disabled={item.disabled}
+                  data-testid={item.testId ? `${item.testId}-overflow` : undefined}
+                >
+                  {item.icon && (
+                    <Icon
+                      ionIcon={isPath ? undefined : item.icon}
+                      src={isPath ? item.icon : undefined}
+                      size="1.25rem"
+                      style={{ marginRight: '12px', ...item.iconStyle }}
+                    />
+                  )}
+                  <IonLabel>{item.label}</IonLabel>
+                </IonItem>
+              );
+            })}
+          </IonList>
+        </StandardModalLayout>
       </>
     );
   };
@@ -276,7 +272,10 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
       {hasCenter && (
         <div className="eb-toolbar-center">
-          <div ref={centerContentRef} className="eb-toolbar-center-content">
+          <div
+            ref={centerContentRef}
+            className={`eb-toolbar-center-content${expandCenterContent ? ' eb-toolbar-center-content--expand' : ''}`}
+          >
             {centerContent || <span className="eb-toolbar-title">{title}</span>}
           </div>
         </div>

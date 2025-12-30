@@ -32,15 +32,27 @@
   }
 }
 
-// Title with globe icon for public budgets
+// Title with icon for budget type indicators (public/shared/private)
 .modal-title-with-icon {
   display: inline-flex;
   align-items: center;
   gap: 0.375em; // Scales with font size
+  min-width: 0; // Allow shrinking
+  overflow: hidden;
 
-  ion-icon {
-    font-size: 1.375em; // ~22px at base, scales with text
+  // Match toolbar title styling
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--ion-text-color);
+
+  .eb-icon {
     flex-shrink: 0;
+  }
+
+  .modal-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 

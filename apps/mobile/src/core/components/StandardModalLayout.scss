@@ -15,6 +15,11 @@
     --max-width: 100%;
   }
 
+  // IonItems scale height with accessibility font size setting
+  ion-item {
+    --min-height: calc(44px * var(--user-font-scale-factor, 1));
+  }
+
   // Modal header
   // Dialog header styling - distinct from content
   // Uses card background which is designed to be visually distinct in themes
@@ -25,6 +30,24 @@
     ) !important;
     border-bottom: 1px solid
       var(--ion-border-color, rgba(var(--ion-text-color-rgb, 0, 0, 0), 0.1));
+
+    // Modal titles should truncate with ellipsis when too long
+    .eb-toolbar-left {
+      flex: 1 1 auto;
+      min-width: 0; // Allow shrinking
+      overflow: hidden;
+
+      .eb-toolbar-custom-content {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+      }
+    }
+
+    // Ensure right buttons don't shrink
+    .eb-toolbar-right {
+      flex-shrink: 0;
+    }
   }
 }
 

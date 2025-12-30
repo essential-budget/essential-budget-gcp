@@ -372,7 +372,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       return (
         <span className="modal-title-with-icon">
           <Icon ionIcon={globeOutline} color="var(--ion-color-primary)" />
-          {action} Public Budget
+          <span className="modal-title-text">{action} Public Budget</span>
         </span>
       );
     }
@@ -385,7 +385,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       return (
         <span className="modal-title-with-icon">
           <Icon ionIcon={peopleOutline} color="var(--ion-color-primary)" />
-          {action} Shared Budget
+          <span className="modal-title-text">{action} Shared Budget</span>
         </span>
       );
     }
@@ -394,7 +394,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     return (
       <span className="modal-title-with-icon">
         <Icon ionIcon={lockClosedOutline} color="var(--ion-color-medium)" />
-        {action} Private Budget
+        <span className="modal-title-text">{action} Private Budget</span>
       </span>
     );
   };
