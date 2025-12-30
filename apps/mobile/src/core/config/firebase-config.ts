@@ -30,6 +30,46 @@ if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true') {
 // Capture redirect result IMMEDIATELY at module load
 // This must happen before React renders to catch the redirect
 console.log('[Firebase Config] Checking for redirect result...');
+
+/**
+ * Handle the "missing initial state" error from Firebase Auth.
+ * This occurs when:
+ * 1. User started signInWithRedirect
+ * 2. sessionStorage was cleared (PWA reinstall, cache clear, etc.)
+ * 3. URL still has Firebase auth params but no matching state
+ *
+ * Fix: Clear the URL params and reload to allow fresh login.
+ */
+function handleMissingStateError(): void {
+  console.warn('[Firebase Config] Handling missing initial state - cleaning URL and reloading');
+
+  // Remove auth-related URL parameters
+  const url = new URL(window.location.href);
+  const paramsToRemove = ['apiKey', 'oobCode', 'mode', 'lang', 'tenantId', 'state'];
+  let hadParams = false;
+
+  paramsToRemove.forEach(param => {
+    if (url.searchParams.has(param)) {
+      url.searchParams.delete(param);
+      hadParams = true;
+    }
+  });
+
+  // Also check for hash fragments that Firebase uses
+  if (url.hash && url.hash.includes('state=')) {
+    url.hash = '';
+    hadParams = true;
+  }
+
+  if (hadParams) {
+    // Redirect to clean URL
+    window.location.href = url.toString();
+  } else {
+    // No params to clean, just reload
+    window.location.reload();
+  }
+}
+
 const redirectResultPromise = getRedirectResult(auth)
   .then((result) => {
     if (result) {
@@ -41,6 +81,15 @@ const redirectResultPromise = getRedirectResult(auth)
   })
   .catch((error) => {
     console.error('[Firebase Config] Redirect result error:', error);
+
+    // Handle the specific "missing initial state" error
+    const errorMessage = error?.message || '';
+    if (errorMessage.includes('missing initial state') ||
+        errorMessage.includes('Unable to process request')) {
+      handleMissingStateError();
+      // Page will reload, but return null to satisfy TypeScript
+    }
+
     return null;
   });
 
