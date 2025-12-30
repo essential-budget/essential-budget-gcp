@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { auth, redirectResultPromise } from '@/core/config/firebase-config';
+import { auth } from '@/core/config/firebase-config';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { ApiClient } from '@/services/api/ApiClient';
 import { ApiStateManager } from '@/services/api/ApiStateManager';
@@ -126,108 +126,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }, AUTH_INIT_TIMEOUT_MS);
 
-    // Handle redirect result BEFORE setting up auth state listener
-    const handleInitialAuth = async () => {
-      console.log('[AuthContext] Awaiting redirect result from firebase-config...');
+    // Set up auth state listener
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      console.log('[AuthContext] Auth state changed:', user ? user.uid : 'null');
 
-      try {
-        // Await the redirect result that was captured at module load
-        const result = await redirectResultPromise;
-
-        if (result) {
-          console.log('[AuthContext] Redirect result found:', result.user.uid);
-
-          // Handle consent recording if it was stored during redirect
-          const storedConsentAccepted = sessionStorage.getItem('consentAccepted') === 'true';
-          if (storedConsentAccepted) {
-            console.log('[AuthContext] Recording consent from redirect...');
-            // Import ConsentManager dynamically to avoid circular dependencies
+      // Record consent if user just signed in and consent was stored (from popup auth)
+      if (user) {
+        const storedConsentAccepted = sessionStorage.getItem('consentAccepted') === 'true';
+        if (storedConsentAccepted) {
+          console.log('[AuthContext] Recording consent after auth state change...');
+          try {
             const { ConsentManager } = await import('@/features/legal-compliance');
             await ConsentManager.recordInitialConsent(
-              result.user.uid,
+              user.uid,
               true, // termsAccepted
               true, // privacyAccepted
               true, // isOver18
             );
             console.log('[AuthContext] Consent recorded successfully');
             sessionStorage.removeItem('consentAccepted');
+          } catch (error) {
+            console.error('[AuthContext] Failed to record consent:', error);
           }
-
-          // getRedirectResult will trigger onAuthStateChanged with the user
-        } else {
-          console.log('[AuthContext] No redirect result from promise');
         }
-      } catch (error) {
-        console.error('[AuthContext] Redirect result error:', error);
       }
 
-      // Now set up the auth state listener
-      const unsubscribe = onAuthStateChanged(auth, async (user) => {
-        console.log('[AuthContext] Auth state changed:', user ? user.uid : 'null');
+      setUser(user);
+      setLoading(false);
 
-        // Record consent if user just signed in and consent was stored
-        if (user) {
-          const storedConsentAccepted = sessionStorage.getItem('consentAccepted') === 'true';
-          if (storedConsentAccepted) {
-            console.log('[AuthContext] Recording consent after auth state change...');
-            try {
-              const { ConsentManager } = await import('@/features/legal-compliance');
-              await ConsentManager.recordInitialConsent(
-                user.uid,
-                true, // termsAccepted
-                true, // privacyAccepted
-                true, // isOver18
-              );
-              console.log('[AuthContext] Consent recorded successfully');
-              sessionStorage.removeItem('consentAccepted');
-            } catch (error) {
-              console.error('[AuthContext] Failed to record consent:', error);
-            }
-          }
-        }
+      // Fetch cached user data when user logs in
+      if (user) {
+        // Fetch in parallel - these are non-blocking (UI shows cached values when available)
+        refreshUsername();
+        refreshAiQuota();
+      } else {
+        // Clear cached data when user logs out
+        setUsername(null);
+        setAiQuota(null);
+      }
 
-        setUser(user);
-        setLoading(false);
+      // Mark auth as initialized and clear recovery timeout
+      authInitializedRef.current = true;
+      if (recoveryTimeoutRef.current) {
+        clearTimeout(recoveryTimeoutRef.current);
+        recoveryTimeoutRef.current = null;
+      }
 
-        // Fetch cached user data when user logs in
-        if (user) {
-          // Fetch in parallel - these are non-blocking (UI shows cached values when available)
-          refreshUsername();
-          refreshAiQuota();
-        } else {
-          // Clear cached data when user logs out
-          setUsername(null);
-          setAiQuota(null);
-        }
-
-        // Mark auth as initialized and clear recovery timeout
-        authInitializedRef.current = true;
-        if (recoveryTimeoutRef.current) {
-          clearTimeout(recoveryTimeoutRef.current);
-          recoveryTimeoutRef.current = null;
-        }
-
-        // Disconnect SSE when user logs out
-        // Note: SSE connection is established in AppContext AFTER user login completes
-        if (!user && dataSyncSSE.isConnected()) {
-          // console.log('!!! [SSE] User logged out, disconnecting SSE');
-          dataSyncSSE.disconnect();
-        }
-      });
-
-      return unsubscribe;
-    };
-
-    let unsubscribe: (() => void) | undefined;
-
-    handleInitialAuth().then((unsub) => {
-      unsubscribe = unsub;
+      // Disconnect SSE when user logs out
+      // Note: SSE connection is established in AppContext AFTER user login completes
+      if (!user && dataSyncSSE.isConnected()) {
+        dataSyncSSE.disconnect();
+      }
     });
 
     return () => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      unsubscribe();
       // Clear recovery timeout on unmount
       if (recoveryTimeoutRef.current) {
         clearTimeout(recoveryTimeoutRef.current);

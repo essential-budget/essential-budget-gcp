@@ -1,10 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  getRedirectResult,
-  connectAuthEmulator,
-} from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { getStorage } from 'firebase/storage';
 
 // Firebase configuration from environment variables
@@ -27,67 +22,7 @@ if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true') {
   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
 }
 
-// Capture redirect result IMMEDIATELY at module load
-// This must happen before React renders to catch the redirect
-console.log('[Firebase Config] Checking for redirect result...');
-
-/**
- * Handle the "missing initial state" error from Firebase Auth.
- * This occurs when:
- * 1. User started signInWithRedirect
- * 2. sessionStorage was cleared (PWA reinstall, cache clear, etc.)
- * 3. URL still has Firebase auth params but no matching state
- *
- * Fix: Clear the URL params and redirect to login page.
- */
-function handleMissingStateError(): void {
-  const HANDLED_KEY = 'firebase_missing_state_handled';
-  const COOLDOWN_MS = 10000; // 10 second cooldown to prevent loops
-
-  // Check if we already handled this recently
-  try {
-    const lastHandled = sessionStorage.getItem(HANDLED_KEY);
-    if (lastHandled && Date.now() - parseInt(lastHandled, 10) < COOLDOWN_MS) {
-      console.warn('[Firebase Config] Skipping missing state handler - within cooldown');
-      return;
-    }
-    sessionStorage.setItem(HANDLED_KEY, Date.now().toString());
-  } catch {
-    // sessionStorage might be unavailable
-  }
-
-  console.warn('[Firebase Config] Handling missing initial state - redirecting to login');
-
-  // Redirect to login page with clean URL
-  window.location.href = '/login';
-}
-
-const redirectResultPromise = getRedirectResult(auth)
-  .then((result) => {
-    if (result) {
-      console.log('[Firebase Config] Redirect result captured:', result.user.uid);
-    } else {
-      console.log('[Firebase Config] No redirect result');
-    }
-    return result;
-  })
-  .catch((error) => {
-    console.error('[Firebase Config] Redirect result error:', error);
-
-    // Handle the specific "missing initial state" error
-    const errorMessage = error?.message || '';
-    if (errorMessage.includes('missing initial state') ||
-        errorMessage.includes('Unable to process request')) {
-      handleMissingStateError();
-      // Page will reload, but return null to satisfy TypeScript
-    }
-
-    return null;
-  });
-
-// Google Auth Provider (kept for web fallback scenarios)
-// Note: AuthService uses Capacitor plugin, but this provider
-// may be needed for getRedirectResult() on web
+// Google Auth Provider for signInWithPopup
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({
   prompt: 'select_account',
@@ -96,4 +31,4 @@ provider.setCustomParameters({
 // Initialize Storage
 const storage = getStorage(app);
 
-export { auth, provider, storage, redirectResultPromise };
+export { auth, provider, storage };
