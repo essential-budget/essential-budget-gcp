@@ -1,3 +1,8 @@
+/**
+ * EBToolbar - Responsive toolbar with automatic overflow handling
+ *
+ * @see /docs/core-platform/features/ui/eb-toolbar.md for full documentation
+ */
 import React, { useState, useRef, useEffect, useCallback, ReactNode } from 'react';
 import {
   IonModal,
