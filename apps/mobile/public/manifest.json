@@ -4,37 +4,37 @@
   "name": "Essential Budget",
   "icons": [
     {
-      "src": "/favicon-32x32.png?v=2",
+      "src": "/favicon-32x32.png?v=3",
       "type": "image/png",
       "sizes": "32x32",
       "purpose": "any"
     },
     {
-      "src": "/apple-touch-icon.png?v=2",
+      "src": "/apple-touch-icon.png?v=3",
       "type": "image/png",
       "sizes": "180x180",
       "purpose": "any"
     },
     {
-      "src": "/android-chrome-192x192.png?v=2",
+      "src": "/android-chrome-192x192.png?v=3",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any"
     },
     {
-      "src": "/maskable-icon-192x192.png?v=2",
+      "src": "/maskable-icon-192x192.png?v=3",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "maskable"
     },
     {
-      "src": "/android-chrome-512x512.png?v=2",
+      "src": "/android-chrome-512x512.png?v=3",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any"
     },
     {
-      "src": "/maskable-icon-512x512.png?v=2",
+      "src": "/maskable-icon-512x512.png?v=3",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "maskable"
