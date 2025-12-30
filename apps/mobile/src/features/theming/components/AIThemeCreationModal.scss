@@ -58,7 +58,7 @@
     min-width: 28px;
     border-radius: 50%;
     background: var(--ion-color-step-300);
-    color: #fff;
+    color: var(--ion-color-step-300-contrast, var(--ion-background-color));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -67,10 +67,12 @@
 
     &.active {
       background: var(--ion-color-primary);
+      color: var(--ion-color-primary-contrast);
     }
 
     &.success {
       background: var(--ion-color-success);
+      color: var(--ion-color-success-contrast);
     }
 
     ion-icon {

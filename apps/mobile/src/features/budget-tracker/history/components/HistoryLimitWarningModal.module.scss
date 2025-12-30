@@ -88,13 +88,13 @@
   background: linear-gradient(135deg, var(--ion-color-primary-tint) 0%, var(--ion-color-primary) 100%);
   border-radius: 8px;
   padding: 16px;
-  color: white;
+  color: var(--ion-color-primary-contrast);
 
   h3 {
     font-size: 16px;
     font-weight: 600;
     margin: 0 0 12px 0;
-    color: white;
+    color: var(--ion-color-primary-contrast);
   }
 
   ul {
@@ -103,7 +103,8 @@
 
     li {
       margin-bottom: 8px;
-      color: rgba(255, 255, 255, 0.95);
+      color: var(--ion-color-primary-contrast);
+      opacity: 0.95;
 
       &:last-child {
         margin-bottom: 0;

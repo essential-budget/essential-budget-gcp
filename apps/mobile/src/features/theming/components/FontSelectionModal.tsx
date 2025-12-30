@@ -5,10 +5,8 @@
  * Includes a custom Google Font autocomplete that searches the full Google Fonts catalog.
  */
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-  IonModal,
-  IonContent,
   IonList,
   IonItem,
   IonLabel,
@@ -18,9 +16,9 @@ import {
   IonItemDivider,
   IonSpinner,
 } from '@ionic/react';
-import { close, checkmark } from 'ionicons/icons';
+import { checkmark } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import {
   FONT_PICKER_OPTIONS,
   getCategoryDisplayName,
@@ -156,35 +154,22 @@ export function FontSelectionModal({
     }
   };
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'close',
-      icon: close,
-      label: 'Close',
-      onClick: handleClose,
-    },
-  ], [handleClose]);
-
-  const searchContent = (
-    <IonSearchbar
-      value={searchText}
-      onIonInput={(e) => setSearchText(e.detail.value || '')}
-      placeholder="Search fonts..."
-      debounce={0}
-      style={{ padding: 0, margin: 0 }}
-    />
-  );
-
   return (
-    <IonModal
+    <StandardModalLayout
       isOpen={isOpen}
-      onDidDismiss={handleClose}
+      onClose={handleClose}
+      title={title}
       className="font-selection-modal"
     >
-      <EBToolbar title={title} rightItems={rightItems} />
-      <EBToolbar centerContent={searchContent} className="font-selection-modal__search-toolbar" />
-
-      <IonContent className="font-selection-modal__content">
+      <div className="font-selection-modal__content">
+        {/* Search bar */}
+        <IonSearchbar
+          value={searchText}
+          onIonInput={(e) => setSearchText(e.detail.value || '')}
+          placeholder="Search fonts..."
+          debounce={0}
+          className="font-selection-modal__search"
+        />
         <IonList>
           {/* Custom Google Font autocomplete */}
           <IonItemDivider className="font-selection-modal__divider">
@@ -311,8 +296,8 @@ export function FontSelectionModal({
             </div>
           ))}
         </IonList>
-      </IonContent>
-    </IonModal>
+      </div>
+    </StandardModalLayout>
   );
 }
 

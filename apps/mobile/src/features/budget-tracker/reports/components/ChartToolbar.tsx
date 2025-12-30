@@ -1,14 +1,26 @@
-import React, { useRef, useMemo, useState } from 'react';
-import { IonPopover, IonList, IonItem, IonLabel, IonModal, IonContent } from '@ionic/react';
+import React, { useRef, useState } from 'react';
+import {
+  IonPopover,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonModal,
+  IonContent,
+} from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
-import { barChart, chevronForward, close, settingsOutline, timeOutline } from 'ionicons/icons';
+import { IconButton } from '@/core/components/IconButton';
+import { EBToolbar } from '@/core/components/EBToolbar';
+import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
+import {
+  barChart,
+  chevronForward,
+  close,
+  settingsOutline,
+} from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
 import { chartTypes } from '../constants/chartTypes';
-import ForecastPeriodMenu from '../../planner/components/ForecastPeriodMenu';
-import { FORECAST_OPTIONS } from '@/features/budget-tracker/services/state';
 
 interface ChartToolbarProps {
   selectedChart: string;
@@ -25,10 +37,8 @@ interface ChartToolbarProps {
   onSettingsClick?: () => void;
   /** Periods to exclude from the dropdown */
   excludePeriods?: PeriodType[];
-  /** Current forecast period in months */
-  forecastMonths?: number;
-  /** Called when forecast period changes */
-  onForecastMonthsChange?: (months: number) => void;
+  /** Whether to show the forecast period button */
+  showForecastPeriod?: boolean;
 }
 
 const ChartToolbar: React.FC<ChartToolbarProps> = ({
@@ -43,17 +53,16 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   canGoNext = true,
   onSettingsClick,
   excludePeriods = [],
-  forecastMonths = 6,
-  onForecastMonthsChange,
+  showForecastPeriod = false,
 }) => {
   const { isMobile } = useApp();
   const popoverRef = useRef<any>(null);
   const submenuRefs = useRef<{ [key: string]: any }>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [chartSelectOpen, setChartSelectOpen] = useState(false);
-  const [chartSelectEvent, setChartSelectEvent] = useState<MouseEvent | undefined>();
-  const [forecastMenuOpen, setForecastMenuOpen] = useState(false);
-  const [forecastMenuEvent, setForecastMenuEvent] = useState<MouseEvent | undefined>();
+  const [chartSelectEvent, setChartSelectEvent] = useState<
+    MouseEvent | undefined
+  >();
 
   const handleChartSelect = (chartId: string) => {
     onChartSelect(chartId);
@@ -73,48 +82,28 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     }
   };
 
-  const handleForecastClick = (e: React.MouseEvent) => {
-    setForecastMenuEvent(e.nativeEvent);
-    setForecastMenuOpen(true);
-  };
-
-  const leftItems = useMemo((): EBToolbarItem[] => {
-    const items: EBToolbarItem[] = [
-      {
-        id: 'chart-select',
-        icon: barChart,
-        label: 'Select Chart Type',
-        onClick: handleChartSelectClick,
-      },
-    ];
-
-    // Add forecast period if handler is provided
-    if (onForecastMonthsChange) {
-      const shortLabel = FORECAST_OPTIONS.find((o) => o.months === forecastMonths)?.shortLabel || '6M';
-      items.push({
-        id: 'forecast-period',
-        icon: timeOutline,
-        label: `Forecast Period: ${shortLabel}`,
-        text: shortLabel, // Show "6M", "1Y", etc. next to icon
-        onClick: handleForecastClick,
-      });
-    }
-
-    return items;
-  }, [isMobile, forecastMonths, onForecastMonthsChange]);
-
-  const rightItems = useMemo((): EBToolbarItem[] => {
-    const items: EBToolbarItem[] = [];
-    if (onSettingsClick) {
-      items.push({
-        id: 'settings',
-        icon: settingsOutline,
-        label: 'Chart Settings',
-        onClick: onSettingsClick,
-      });
-    }
-    return items;
-  }, [onSettingsClick]);
+  // All left icons in leftContent to control order
+  const leftContent = (
+    <>
+      <IconButton
+        ionIcon={barChart}
+        ariaLabel="Select Chart Type"
+        onClick={handleChartSelectClick}
+        testId="chart-select-btn"
+      />
+      {showForecastPeriod && (
+        <ForecastPeriodButton testId="chart-forecast-period-btn" />
+      )}
+      {onSettingsClick && (
+        <IconButton
+          ionIcon={settingsOutline}
+          ariaLabel="Chart Settings"
+          onClick={onSettingsClick}
+          testId="chart-settings-btn"
+        />
+      )}
+    </>
+  );
 
   const centerContent = (
     <DateRangeNavigator
@@ -170,7 +159,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                     key={child.id}
                     button
                     onClick={() => handleChartSelect(child.id)}
-                    className={selectedChart === child.id ? 'ion-activated' : ''}
+                    className={
+                      selectedChart === child.id ? 'ion-activated' : ''
+                    }
                     style={{ paddingLeft: '1rem' }}
                   >
                     <div
@@ -204,7 +195,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                         key={child.id}
                         button
                         onClick={() => handleChartSelect(child.id)}
-                        className={selectedChart === child.id ? 'ion-activated' : ''}
+                        className={
+                          selectedChart === child.id ? 'ion-activated' : ''
+                        }
                       >
                         <div
                           style={{
@@ -251,7 +244,11 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   return (
     <>
-      <EBToolbar leftItems={leftItems} centerContent={centerContent} rightItems={rightItems} />
+      <EBToolbar
+        leftContent={leftContent}
+        centerContent={centerContent}
+        disableOverflow
+      />
 
       {/* Desktop: Popover positioned below button via click event */}
       {!isMobile && (
@@ -270,7 +267,10 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
       {/* Mobile: Full-screen modal */}
       {isMobile && (
-        <IonModal isOpen={isModalOpen} onDidDismiss={() => setIsModalOpen(false)}>
+        <IonModal
+          isOpen={isModalOpen}
+          onDidDismiss={() => setIsModalOpen(false)}
+        >
           <EBToolbar
             title="Select Chart"
             titleAlign="left"
@@ -283,21 +283,8 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
               },
             ]}
           />
-          <IonContent>
-            {renderChartList(true)}
-          </IonContent>
+          <IonContent>{renderChartList(true)}</IonContent>
         </IonModal>
-      )}
-
-      {/* Forecast Period Menu */}
-      {onForecastMonthsChange && (
-        <ForecastPeriodMenu
-          isOpen={forecastMenuOpen}
-          onClose={() => setForecastMenuOpen(false)}
-          event={forecastMenuEvent}
-          forecastMonths={forecastMonths}
-          onForecastMonthsChange={onForecastMonthsChange}
-        />
       )}
     </>
   );

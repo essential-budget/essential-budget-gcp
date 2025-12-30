@@ -1,16 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import {
-  IonModal,
-  IonContent,
   IonList,
   IonItem,
   IonLabel,
   IonSearchbar,
 } from '@ionic/react';
-import { close, checkmark } from 'ionicons/icons';
+import { checkmark } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './SelectionModal.scss';
 
 export interface SelectionOption {
@@ -79,41 +77,23 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
     setSearchText('');
   };
 
-  const rightItems = useMemo((): EBToolbarItem[] => {
-    return [
-      {
-        id: 'close',
-        icon: close,
-        label: 'Close',
-        onClick: handleClose,
-      },
-    ];
-  }, [handleClose]);
-
   return (
-    <IonModal
+    <StandardModalLayout
       isOpen={isOpen}
-      onDidDismiss={handleClose}
+      onClose={handleClose}
+      title={title}
       className="selection-modal"
     >
       <div className="selection-modal__container">
-        <EBToolbar title={title} rightItems={rightItems} />
         {showSearch && options.length > 5 && (
-          <EBToolbar
-            centerContent={
-              <IonSearchbar
-                value={searchText}
-                onIonInput={(e) => setSearchText(e.detail.value || '')}
-                placeholder={searchPlaceholder}
-                debounce={0}
-                className="selection-modal__search"
-              />
-            }
-            className="selection-modal__search-toolbar"
+          <IonSearchbar
+            value={searchText}
+            onIonInput={(e) => setSearchText(e.detail.value || '')}
+            placeholder={searchPlaceholder}
+            debounce={0}
+            className="selection-modal__search"
           />
         )}
-
-        <IonContent className="selection-modal__content">
           <IonList className="selection-modal__list">
             {/* Clear/None option */}
             {clearOption && !searchText.trim() && (
@@ -186,9 +166,8 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
               ))
             )}
           </IonList>
-        </IonContent>
       </div>
-    </IonModal>
+    </StandardModalLayout>
   );
 };
 

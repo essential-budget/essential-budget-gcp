@@ -1,14 +1,10 @@
 import React, { ReactNode } from 'react';
 import {
   IonPopover,
-  IonModal,
-  IonContent,
   IonList,
 } from '@ionic/react';
-import { close } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { EBToolbar } from '@/core/components/EBToolbar';
-import { IconButton } from '@/core/components/IconButton';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface ResponsiveMenuProps {
   /** Whether the menu is open */
@@ -46,26 +42,14 @@ const ResponsiveMenu: React.FC<ResponsiveMenuProps> = ({
 
   if (isMobile) {
     return (
-      <IonModal
+      <StandardModalLayout
         isOpen={isOpen}
-        onDidDismiss={onClose}
+        onClose={onClose}
+        title={title}
         className={className || 'eb-toolbar-overflow-modal'}
       >
-        <EBToolbar
-          title={title}
-          titleAlign="left"
-          rightContent={
-            <IconButton
-              ionIcon={close}
-              ariaLabel="Close"
-              onClick={onClose}
-            />
-          }
-        />
-        <IonContent>
-          <IonList>{children}</IonList>
-        </IonContent>
-      </IonModal>
+        <IonList>{children}</IonList>
+      </StandardModalLayout>
     );
   }
 

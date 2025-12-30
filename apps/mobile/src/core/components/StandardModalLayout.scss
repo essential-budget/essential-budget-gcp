@@ -16,32 +16,15 @@
   }
 
   // Modal header
-  ion-header,
-  ion-toolbar {
-    --min-height: 56px;
-    min-height: 56px;
-
-    // Modal title - SCALES with font preference for readability
-    ion-title {
-      font-size: 1.125rem; // 18px at base, scales with user preference
-      font-weight: 600;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    // Toolbar buttons - FIXED size for consistent touch targets
-    ion-button {
-      min-width: 44px;
-      min-height: 44px;
-      width: 44px;
-      height: 44px;
-    }
-  }
-
-  // Modal content - DOES scale with font preference
-  ion-content {
-    // Uses inherited font-size from root (scales)
+  // Dialog header styling - distinct from content
+  // Uses card background which is designed to be visually distinct in themes
+  .eb-toolbar {
+    background: var(
+      --ion-card-background,
+      var(--ion-item-background)
+    ) !important;
+    border-bottom: 1px solid
+      var(--ion-border-color, rgba(var(--ion-text-color-rgb, 0, 0, 0), 0.1));
   }
 }
 

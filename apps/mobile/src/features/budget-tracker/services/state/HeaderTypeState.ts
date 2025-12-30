@@ -18,7 +18,7 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
  */
 export class HeaderTypeState {
   private readonly headerTypeSubject = new BehaviorSubject<PlannerHeaderType>(
-    PlannerHeaderType.None,
+    PlannerHeaderType.PayPeriod,
   );
   public readonly headerType$ = this.headerTypeSubject.asObservable();
 
@@ -31,14 +31,14 @@ export class HeaderTypeState {
    */
   private async loadFromStorage(): Promise<void> {
     const headerType = await StorageUtils.getHeaderType();
-    this.headerTypeSubject.next(headerType ?? PlannerHeaderType.None);
+    this.headerTypeSubject.next(headerType ?? PlannerHeaderType.PayPeriod);
   }
 
   /**
    * Get current header type
    */
   getCurrentHeaderType(): PlannerHeaderType {
-    return this.headerTypeSubject.value ?? PlannerHeaderType.None;
+    return this.headerTypeSubject.value ?? PlannerHeaderType.PayPeriod;
   }
 
   /**

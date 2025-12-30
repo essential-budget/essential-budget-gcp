@@ -42,7 +42,7 @@ export default function StandardModalLayout({
   onNext,
   nextDisabled = false,
   onBack,
-  // These props are accepted for API compatibility but not currently used by EBToolbar
+  // These props are accepted for API compatibility but not currently used
   highlightNext: _highlightNext = false,
   highlightSave: _highlightSave = false,
   extraHeaderButtons: _extraHeaderButtons,
@@ -112,6 +112,7 @@ export default function StandardModalLayout({
         titleAlign="left"
         centerContent={typeof title !== 'string' ? title : undefined}
         rightItems={rightItems}
+        disableOverflow
       />
       <IonContent>{children}</IonContent>
       {footer}

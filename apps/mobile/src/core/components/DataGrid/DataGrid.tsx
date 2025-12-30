@@ -600,12 +600,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
         valueFormatter: col.valueFormatter || fieldFormatter,
         // Pass through maxWidth if explicitly specified (allows flex columns with max constraint)
         ...(col.maxWidth ? { maxWidth: col.maxWidth } : {}),
-        // When sizingMode is 'flex', columns without explicit width get flex (default 1)
-        // Columns with explicit width get locked via minWidth/maxWidth (e.g., Icon column)
-        // When sizingMode is 'autoSize', use the column's defined flex or none (widths are remembered)
+        // Column sizing strategy:
+        // - Columns with explicit width: locked via minWidth/maxWidth (e.g., Icon column)
+        // - autoSize mode: NO flex values - AG Grid prefers flex over width, so any flex
+        //   would override saved widths. Columns get sized by autoSizeAllColumns().
+        // - flex mode: All columns get flex (either defined value or default 1)
         ...(col.width
           ? { minWidth: col.width, ...(!col.maxWidth && { maxWidth: col.width }) }
-          : { flex: sizingMode === 'autoSize' ? col.flex : (col.flex ?? 1) }),
+          : { flex: sizingMode === 'autoSize' ? undefined : (col.flex ?? 1) }),
         // Sorting configuration
         // When serverSorted is true, columns are still clickable but no client-side sorting
         ...(sort && !serverSorted && { sort }),

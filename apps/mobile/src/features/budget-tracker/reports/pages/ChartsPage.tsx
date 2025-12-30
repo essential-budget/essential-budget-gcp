@@ -21,7 +21,6 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import { DEFAULT_FORECAST_MONTHS } from '@/features/budget-tracker/services/state';
 import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
 import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
@@ -65,7 +64,6 @@ const ChartsPage: React.FC = () => {
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<(() => void) | null>(null);
-  const [forecastMonths, setForecastMonths] = useState<number>(DEFAULT_FORECAST_MONTHS);
 
   useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
@@ -412,8 +410,7 @@ const ChartsPage: React.FC = () => {
             disabled={filteredEvents.length === 0}
             onSettingsClick={toolbarSettingsClick ?? undefined}
             excludePeriods={['daily']}
-            forecastMonths={forecastMonths}
-            onForecastMonthsChange={setForecastMonths}
+            showForecastPeriod
           />
           <div className="chart-full-container">
             {!isMobile && (

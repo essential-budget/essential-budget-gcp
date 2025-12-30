@@ -33,11 +33,12 @@
   }
 }
 
-// Left section - fills remaining space, can shrink for right buttons
-.left-section {
+// Left section - takes only the space it needs, can shrink for right buttons
+// Scoped to .header-buttons to avoid affecting other toolbars (e.g., BudgetToolbar)
+.header-buttons > .left-section {
   display: flex;
   align-items: center;
-  flex: 1; // Fill remaining space
+  flex: 0 1 auto; // Don't grow, can shrink, auto width based on content
   overflow: visible; // Allow text descenders to show
 }
 
@@ -221,21 +222,10 @@
   }
 }
 
-// Medium screens - hide theme toggle to give more space to title
-// Theme is accessible via Settings in hamburger menu
-@media (max-width: 600px) {
-  .theme-toggle-wrapper {
-    display: none;
-  }
-}
-
-// Small phones - also hide search when space is tight
-// Users can access search via hamburger menu
-@media (max-width: 480px) {
-  .search-button-wrapper {
-    display: none;
-  }
-}
+// NOTE: Theme toggle and search button visibility is now controlled by JavaScript
+// in AppHeader.tsx to account for user font size preferences.
+// The base breakpoints (600px, 480px) are scaled by --user-font-scale-factor
+// so that icons hide earlier when larger fonts are used.
 
 // Right section - stays visible, doesn't overflow
 .right-buttons {

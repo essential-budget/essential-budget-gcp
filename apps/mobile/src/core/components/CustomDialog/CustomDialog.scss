@@ -42,7 +42,7 @@
       }
 
       &--warning {
-        color: #ffcc02;
+        color: var(--ion-color-warning);
       }
 
       &--error {
@@ -85,7 +85,7 @@
     // Large warning icon in body
     .warning-icon {
       font-size: 64px;
-      color: #ffcc02;
+      color: var(--ion-color-warning);
       margin-bottom: 20px;
       display: block;
     }
@@ -126,12 +126,12 @@
 
       &--destructive {
         --background: var(--ion-color-danger);
-        --color: white;
+        --color: var(--ion-color-danger-contrast);
       }
 
       &--confirm {
         --background: var(--ion-color-primary);
-        --color: white;
+        --color: var(--ion-color-primary-contrast);
       }
     }
   }
@@ -197,31 +197,8 @@
   }
 }
 
-// Dark theme support
-.ion-palette-dark {
-  .custom-dialog {
-    ion-modal {
-      --backdrop-opacity: 0.7;
-    }
-
-    .dialog-body {
-      color: #ffffff;
-
-      strong {
-        color: #ff6b6b;
-      }
-    }
-
-    &--warning,
-    &--error,
-    &--info {
-      ion-toolbar {
-        --background: var(--ion-background-color);
-        --color: var(--ion-text-color);
-      }
-    }
-  }
-}
+// Dark theme support - no longer needed since we use CSS variables throughout
+// The variables automatically adapt to light/dark mode and custom themes
 
 // Animation and transitions
 .custom-dialog {

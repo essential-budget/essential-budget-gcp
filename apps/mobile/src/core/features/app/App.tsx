@@ -159,7 +159,17 @@ const getInitialTheme = async (): Promise<boolean> => {
   }
 };
 
+// Update the theme-color meta tag for PWA status bar theming
+// This affects the browser chrome/status bar color when running as a PWA
+const updateThemeColorMeta = (color: string) => {
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  if (metaThemeColor) {
+    metaThemeColor.setAttribute('content', color);
+  }
+};
+
 // Enhanced status bar configuration using both EdgeToEdge and StatusBar plugins
+// Note: PWA theme-color meta tag is handled separately by the useEffect watching backgroundColor
 const configureStatusBar = async (isDark: boolean) => {
   // Check if running on a native platform
   if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
@@ -200,6 +210,7 @@ const configureStatusBar = async (isDark: boolean) => {
 };
 
 // For immediate theme switching without delays
+// Note: PWA theme-color meta tag is handled separately by the useEffect watching backgroundColor
 const configureStatusBarImmediate = async (isDark: boolean) => {
   // Check if running on a native platform
   if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
@@ -787,6 +798,14 @@ const App: React.FC = () => {
     return () => subscription.unsubscribe();
   }, [customTheme.themeId]);
 
+  // Update PWA theme-color meta tag when custom theme background changes
+  // This ensures the browser chrome matches the custom theme's background color
+  useEffect(() => {
+    if (backgroundColor) {
+      updateThemeColorMeta(backgroundColor);
+    }
+  }, [backgroundColor]);
+
   // Enhanced toggle theme function with immediate status bar updates
   const toggleTheme = async () => {
     const newTheme = !isDark;
@@ -795,9 +814,8 @@ const App: React.FC = () => {
     setIsDark(newTheme);
 
     // Configure status bar immediately (no delay) for instant visual feedback
-    if (isPlatform('hybrid')) {
-      await configureStatusBarImmediate(newTheme);
-    }
+    // This works for both PWAs (meta tag) and native apps (Capacitor plugins)
+    await configureStatusBarImmediate(newTheme);
   };
 
   // Don't render until theme is initialized

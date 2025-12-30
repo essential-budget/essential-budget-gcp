@@ -3,17 +3,12 @@
  *
  * @see /docs/core-platform/features/ui/eb-toolbar.md for full documentation
  */
-import React, { useState, useRef, useEffect, useCallback, ReactNode } from 'react';
-import {
-  IonModal,
-  IonContent,
-  IonList,
-  IonItem,
-  IonLabel,
-} from '@ionic/react';
+import React, { useState, useRef, ReactNode } from 'react';
+import { IonModal, IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
 import { ellipsisHorizontal, close } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
+import { useToolbarOverflow } from './useToolbarOverflow';
 import './EBToolbar.scss';
 
 export interface EBToolbarItem {
@@ -55,26 +50,21 @@ interface EBToolbarProps {
   rightContent?: ReactNode;
   /** Completely custom content (overrides all other props) */
   children?: ReactNode;
+  /** Disable overflow - always show all items (useful for modal headers) */
+  disableOverflow?: boolean;
   /** Test ID for the toolbar */
   testId?: string;
   /** Additional CSS class */
   className?: string;
 }
 
-// Base sizes in rem - must match IconButton.scss
-const BUTTON_WIDTH_REM = 2.4;
-const BUTTON_WITH_TEXT_WIDTH_REM = 4.5; // Icon + text buttons are wider
-const BUTTON_GAP_REM = 0.2;
-const TOOLBAR_PADDING_REM = 0.4;
-
 /**
  * EBToolbar - Custom toolbar with dynamic overflow
  *
- * Fixed 48px height, doesn't scale with font preference.
+ * Fixed 64px height, doesn't scale with font preference.
  * Automatically collapses items into a single overflow menu on the right.
  *
- * Priority: Right items are shown first (left to right), then left items.
- * Overflow order: Left items overflow first, then right items from the right.
+ * Priority: Left items are shown first, right items overflow first.
  */
 const EBToolbar: React.FC<EBToolbarProps> = ({
   leftItems = [],
@@ -85,6 +75,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   centerContent,
   rightContent,
   children,
+  disableOverflow = false,
   testId,
   className,
 }) => {
@@ -92,140 +83,26 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   const leftContentRef = useRef<HTMLDivElement>(null);
   const centerContentRef = useRef<HTMLDivElement>(null);
   const rightContentRef = useRef<HTMLDivElement>(null);
-  const [leftVisibleCount, setLeftVisibleCount] = useState(leftItems.length);
-  const [rightVisibleCount, setRightVisibleCount] = useState(rightItems.length);
+  const leftButtonsRef = useRef<HTMLDivElement>(null);
+  const rightButtonsRef = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  // Track if initial measurement is complete - prevents flash of overflow button
-  const [measurementReady, setMeasurementReady] = useState(false);
 
-  // Store items in refs to always access latest values in callbacks
-  const leftItemsRef = useRef(leftItems);
-  const rightItemsRef = useRef(rightItems);
-  leftItemsRef.current = leftItems;
-  rightItemsRef.current = rightItems;
+  // Skip overflow calculation when disabled
+  const overflowResult = useToolbarOverflow({
+    leftItems: disableOverflow ? [] : leftItems,
+    rightItems: disableOverflow ? [] : rightItems,
+    toolbarRef,
+    leftButtonsRef,
+    rightButtonsRef,
+    leftContentRef,
+    centerContentRef,
+    rightContentRef,
+  });
 
-  const calculateVisibleCounts = useCallback(() => {
-    const currentLeftItems = leftItemsRef.current;
-    const currentRightItems = rightItemsRef.current;
-    const toolbar = toolbarRef.current;
-    if (!toolbar) return;
-
-    // Get current root font size to convert rem to px
-    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const iconButtonWidth = (BUTTON_WIDTH_REM + BUTTON_GAP_REM) * rootFontSize;
-    const textButtonWidth = (BUTTON_WITH_TEXT_WIDTH_REM + BUTTON_GAP_REM) * rootFontSize;
-    const toolbarPadding = TOOLBAR_PADDING_REM * rootFontSize;
-    const gap = BUTTON_GAP_REM * rootFontSize;
-
-    const toolbarWidth = toolbar.offsetWidth - (toolbarPadding * 2);
-
-    // Skip calculation if toolbar hasn't been laid out yet (width is 0 or too small)
-    // This prevents flash of overflow button before proper measurement
-    if (toolbarWidth < iconButtonWidth) {
-      return;
-    }
-
-    // Measure custom content widths
-    // These slots (leftContent, centerContent, rightContent) contain components
-    // that have their natural width - the CSS ensures wrappers don't expand
-    const leftContentWidth = leftContentRef.current?.offsetWidth || 0;
-    const centerContentWidth = centerContentRef.current?.offsetWidth || 0;
-    const rightContentWidth = rightContentRef.current?.offsetWidth || 0;
-
-    // Calculate total fixed content and gaps
-    const fixedContentWidth = leftContentWidth + centerContentWidth + rightContentWidth;
-    const gapSpace = (leftContentWidth > 0 ? gap : 0) +
-                     (centerContentWidth > 0 ? gap * 2 : 0) +
-                     (rightContentWidth > 0 ? gap : 0);
-    const availableForButtons = toolbarWidth - fixedContentWidth - gapSpace;
-
-    // Calculate total width needed for all buttons (accounting for text buttons being wider)
-    const calculateButtonsWidth = (items: EBToolbarItem[]) =>
-      items.reduce((total, item) => total + (item.text ? textButtonWidth : iconButtonWidth), 0);
-
-    const totalNeeded = calculateButtonsWidth(currentLeftItems) + calculateButtonsWidth(currentRightItems);
-
-    if (totalNeeded <= availableForButtons) {
-      // Everything fits - no overflow needed
-      setLeftVisibleCount(currentLeftItems.length);
-      setRightVisibleCount(currentRightItems.length);
-      setMeasurementReady(true);
-      return;
-    }
-
-    // Need overflow - reserve space for overflow button (same size as icon button)
-    const overflowButtonWidth = BUTTON_WIDTH_REM * rootFontSize;
-    const availableWidth = availableForButtons - overflowButtonWidth - gap;
-
-    // Priority: left items stay visible longest, right items overflow first
-    // Calculate how many items fit by iterating (needed because items have variable widths)
-    const getButtonWidth = (item: EBToolbarItem) =>
-      item.text ? textButtonWidth : iconButtonWidth;
-
-    // First, try to fit all left items
-    const leftItemsWidth = calculateButtonsWidth(currentLeftItems);
-    if (leftItemsWidth <= availableWidth) {
-      // All left items fit, see how many right items fit in remaining space
-      let remainingWidth = availableWidth - leftItemsWidth;
-      let rightFitting = 0;
-      for (const item of currentRightItems) {
-        const itemWidth = getButtonWidth(item);
-        if (remainingWidth >= itemWidth) {
-          remainingWidth -= itemWidth;
-          rightFitting++;
-        } else {
-          break;
-        }
-      }
-      setLeftVisibleCount(currentLeftItems.length);
-      setRightVisibleCount(rightFitting);
-    } else {
-      // Not all left items fit - no right items, fit as many left as possible
-      let remainingWidth = availableWidth;
-      let leftFitting = 0;
-      for (const item of currentLeftItems) {
-        const itemWidth = getButtonWidth(item);
-        if (remainingWidth >= itemWidth) {
-          remainingWidth -= itemWidth;
-          leftFitting++;
-        } else {
-          break;
-        }
-      }
-      setLeftVisibleCount(leftFitting);
-      setRightVisibleCount(0);
-    }
-    setMeasurementReady(true);
-  }, []); // No dependencies - uses refs for latest values
-
-  // Set up ResizeObserver for responsive recalculation
-  useEffect(() => {
-    const toolbar = toolbarRef.current;
-    if (!toolbar) return;
-
-    let rafId: number;
-    const resizeObserver = new ResizeObserver(() => {
-      // Debounce using requestAnimationFrame
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        calculateVisibleCounts();
-      });
-    });
-
-    resizeObserver.observe(toolbar);
-    calculateVisibleCounts();
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-    };
-  }, [calculateVisibleCounts]);
-
-  // Recalculate when items arrays change
-  useEffect(() => {
-    calculateVisibleCounts();
-  }, [leftItems, rightItems, calculateVisibleCounts]);
-
+  // When overflow is disabled, show all items
+  const leftVisibleCount = disableOverflow ? leftItems.length : overflowResult.leftVisibleCount;
+  const rightVisibleCount = disableOverflow ? rightItems.length : overflowResult.rightVisibleCount;
+  const measurementReady = disableOverflow ? true : overflowResult.measurementReady;
 
   const renderButton = (item: EBToolbarItem) => {
     const isPath = item.icon.startsWith('/') || item.icon.includes('.svg');
@@ -277,9 +154,10 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   const rightOverflow = rightItems.slice(rightVisibleCount).reverse();
   const overflowItems = [...rightOverflow, ...leftOverflow];
 
+  const hasOverflow = measurementReady && overflowItems.length > 0;
+
   const renderOverflowMenu = () => {
-    // Don't show overflow until measurement is complete to prevent flash
-    if (!measurementReady || overflowItems.length === 0) return null;
+    if (!hasOverflow) return null;
 
     return (
       <>
@@ -298,11 +176,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
             title="More Options"
             titleAlign="left"
             rightContent={
-              <IconButton
-                ionIcon={close}
-                ariaLabel="Close"
-                onClick={() => setModalOpen(false)}
-              />
+              <IconButton ionIcon={close} ariaLabel="Close" onClick={() => setModalOpen(false)} />
             }
           />
           <IonContent>
@@ -339,11 +213,9 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
   const hasCenter = (title && titleAlign === 'center') || centerContent;
   const hasLeftTitle = title && titleAlign === 'left';
-  const toolbarClasses = [
-    'eb-toolbar',
-    hasCenter && 'eb-toolbar--with-center',
-    className,
-  ].filter(Boolean).join(' ');
+  const toolbarClasses = ['eb-toolbar', hasCenter && 'eb-toolbar--with-center', className]
+    .filter(Boolean)
+    .join(' ');
 
   // If children provided, render completely custom content
   if (children) {
@@ -356,6 +228,19 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
   return (
     <div className={toolbarClasses} ref={toolbarRef} data-testid={testId}>
+      {/* Hidden measurement container - only needed when overflow is enabled */}
+      {!disableOverflow && (
+        <div className="eb-toolbar-measure" aria-hidden="true">
+          <div ref={leftButtonsRef} className="eb-toolbar-measure-group">
+            {leftItems.map(renderButton)}
+          </div>
+          <div ref={rightButtonsRef} className="eb-toolbar-measure-group">
+            {rightItems.map(renderButton)}
+          </div>
+        </div>
+      )}
+
+      {/* Visible toolbar content */}
       <div className="eb-toolbar-left">
         {leftContent && (
           <div ref={leftContentRef} className="eb-toolbar-custom-content">
@@ -365,6 +250,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
         {hasLeftTitle && <span className="eb-toolbar-title">{title}</span>}
         {leftVisible.map(renderButton)}
       </div>
+
       {hasCenter && (
         <div className="eb-toolbar-center">
           <div ref={centerContentRef} className="eb-toolbar-center-content">
@@ -372,6 +258,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           </div>
         </div>
       )}
+
       <div className="eb-toolbar-right">
         {rightVisible.map(renderButton)}
         {renderOverflowMenu()}

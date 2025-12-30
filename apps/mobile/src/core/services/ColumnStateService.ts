@@ -235,16 +235,9 @@ export class ColumnStateService {
           }
           return withoutWidth;
         } else {
-          // Auto-size mode: preserve saved widths
-          // If column has a saved width, use it; otherwise fall back to flex for flex columns
-          if (restOfCol.width) {
-            // Has saved width - use it (don't add flex, AG Grid prefers flex over width)
-            return restOfCol;
-          } else if (flexCols.has(col.colId!)) {
-            // No saved width but is a flex column - use flex as fallback
-            const originalFlex = flexCols.get(col.colId!) ?? 1;
-            return { ...restOfCol, flex: originalFlex };
-          }
+          // Auto-size mode: preserve saved widths, NEVER add flex
+          // AG Grid prefers flex over width, so any flex would override saved widths.
+          // If no saved width exists, the column will be auto-sized by handleFirstDataRendered().
           return restOfCol;
         }
       });

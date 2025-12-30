@@ -12,9 +12,9 @@ import { ScalableBadge } from '@/core/components/ScalableBadge';
 import './Icon.scss';
 
 /**
- * Default icon size - 1.5rem = 24px at 100% font size (16px base)
+ * Default icon size - 1.75rem = 28px at 100% font size (16px base)
  */
-const DEFAULT_ICON_SIZE = '1.5rem';
+const DEFAULT_ICON_SIZE = '1.75rem';
 
 /**
  * Basic SVG validation - ensures content is SVG and has no script tags.

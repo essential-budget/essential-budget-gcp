@@ -9,10 +9,8 @@
  * - Cancel and choose a different theme
  */
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback } from 'react';
 import {
-  IonModal,
-  IonContent,
   IonButton,
   IonList,
   IonItem,
@@ -21,14 +19,13 @@ import {
   IonNote,
 } from '@ionic/react';
 import {
-  closeOutline,
   warningOutline,
   sparklesOutline,
   checkmarkCircleOutline,
   alertCircleOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { EffectiveIcon } from '@my-eb-app/shared/schemas/budget-tracker';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import './IconGapDialog.scss';
@@ -125,20 +122,14 @@ export function IconGapDialog({
   const remainingCount = missingIcons.length - generated.size;
   const allGenerated = remainingCount === 0;
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'close',
-      icon: closeOutline,
-      label: 'Close',
-      onClick: onClose,
-    },
-  ], [onClose]);
-
   return (
-    <IonModal isOpen={isOpen} onDidDismiss={onClose}>
-      <EBToolbar title="Missing Icons" rightItems={rightItems} />
-
-      <IonContent className="icon-gap-dialog-content">
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Missing Icons"
+      className="icon-gap-dialog"
+    >
+      <div className="icon-gap-dialog-content">
         {/* Warning header */}
         <div className="gap-warning">
           <Icon ionIcon={warningOutline} color="var(--ion-color-warning)" />
@@ -242,8 +233,8 @@ export function IconGapDialog({
             Missing icons will use default system icons as fallback.
           </IonNote>
         )}
-      </IonContent>
-    </IonModal>
+      </div>
+    </StandardModalLayout>
   );
 }
 

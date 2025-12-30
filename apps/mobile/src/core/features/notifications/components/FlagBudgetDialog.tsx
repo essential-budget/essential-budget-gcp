@@ -7,10 +7,8 @@
  * - Auto-blocks the budget owner upon successful flag
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
-  IonModal,
-  IonContent,
   IonButton,
   IonList,
   IonRadioGroup,
@@ -22,9 +20,9 @@ import {
   IonSpinner,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { close, flagOutline } from 'ionicons/icons';
+import { flagOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import type { FlagReason } from '@my-eb-app/shared/schemas';
 import { FlagReasonLabels } from '@my-eb-app/shared/schemas';
@@ -101,16 +99,6 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
     }
   }, [budgetId, selectedReason, comment, presentToast, onFlagged, handleDismiss]);
 
-  const leftItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'close',
-      icon: close,
-      label: 'Close',
-      onClick: handleDismiss,
-      disabled: isSubmitting,
-    },
-  ], [handleDismiss, isSubmitting]);
-
   const titleContent = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
       <Icon ionIcon={flagOutline} className="title-icon" />
@@ -118,16 +106,43 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
     </div>
   );
 
-  return (
-    <IonModal
-      isOpen={isOpen}
-      onDidDismiss={handleDismiss}
-      className="flag-budget-dialog"
-    >
-      <EBToolbar leftItems={leftItems} centerContent={titleContent} />
+  const footerContent = (
+    <div className="dialog-footer">
+      <IonButton
+        fill="outline"
+        color="medium"
+        onClick={handleDismiss}
+        disabled={isSubmitting}
+      >
+        Cancel
+      </IonButton>
+      <IonButton
+        fill="solid"
+        color="danger"
+        onClick={handleSubmit}
+        disabled={!isValid || isSubmitting}
+      >
+        {isSubmitting ? (
+          <>
+            <IonSpinner name="dots" />
+            Reporting...
+          </>
+        ) : (
+          'Report Budget'
+        )}
+      </IonButton>
+    </div>
+  );
 
-      <IonContent className="ion-padding">
-        <div className="flag-budget-content">
+  return (
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={handleDismiss}
+      title={titleContent}
+      className="flag-budget-dialog"
+      footer={footerContent}
+    >
+      <div className="flag-budget-content ion-padding">
           <p className="flag-budget-intro">
             Report &quot;{budgetName}&quot; for violating our community guidelines.
             This will also block the owner from sending you future invites.
@@ -173,35 +188,8 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
               {error}
             </IonNote>
           )}
-        </div>
-      </IonContent>
-
-      <div className="dialog-footer">
-        <IonButton
-          fill="outline"
-          color="medium"
-          onClick={handleDismiss}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </IonButton>
-        <IonButton
-          fill="solid"
-          color="danger"
-          onClick={handleSubmit}
-          disabled={!isValid || isSubmitting}
-        >
-          {isSubmitting ? (
-            <>
-              <IonSpinner name="dots" />
-              Reporting...
-            </>
-          ) : (
-            'Report Budget'
-          )}
-        </IonButton>
       </div>
-    </IonModal>
+    </StandardModalLayout>
   );
 };
 

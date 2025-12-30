@@ -1,0 +1,50 @@
+// ForecastPeriodButton - Square bordered label inside a circular touch target
+// Matches IconButton touch target size with a smaller bordered label inside
+
+.forecast-period-button {
+  // Outer button = full touch target (matches IconButton)
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--eb-icon-button-size);
+  height: var(--eb-icon-button-size);
+  min-width: var(--eb-icon-button-size);
+  min-height: var(--eb-icon-button-size);
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  flex-shrink: 0;
+
+  // Circular hover background matching IconButton
+  &:hover {
+    background: rgba(var(--ion-color-primary-rgb), 0.1);
+  }
+
+  &:active {
+    background: rgba(var(--ion-color-primary-rgb), 0.2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ion-color-primary);
+    outline-offset: 2px;
+  }
+
+  // Inner label with border
+  .forecast-period-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.625rem;
+    height: 1.625rem;
+    padding: 0 3px;
+    border: 2px solid var(--ion-color-primary);
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ion-color-primary);
+  }
+}

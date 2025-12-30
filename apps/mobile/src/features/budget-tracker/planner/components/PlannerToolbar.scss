@@ -1,33 +1,3 @@
-// Forecast label button - styled to match IconButton dimensions
-// Used in EBToolbar's leftContent slot
-.forecast-label-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.4rem; // Same as IconButton
-  height: 2.4rem;
-  min-width: 2.4rem;
-  min-height: 2.4rem;
-  padding: 0;
-  margin: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ion-color-primary);
-
-  &:hover {
-    background: rgba(var(--ion-color-primary-rgb), 0.1);
-  }
-
-  &:active {
-    background: rgba(var(--ion-color-primary-rgb), 0.2);
-  }
-}
-
 // Calendar navigation - FIXED sizes, don't scale with font preference
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
 .calendar-navigation {

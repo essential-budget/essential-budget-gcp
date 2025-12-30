@@ -165,13 +165,19 @@ ${cssLinesImportant}
   --eb-toolbar-icon-color: ${primaryColor} !important;
 }
 
+/* Dialog headers use card background to be visually distinct from content */
+.eb-custom-theme .standard-modal-layout .eb-toolbar {
+  background: ${cardColor} !important;
+}
+
 .eb-custom-theme .calendar-navigation {
   --eb-nav-icon-color: ${primaryColor} !important;
 }
 
-/* Forecast label button in toolbar */
-.eb-custom-theme .forecast-label-btn {
+/* Forecast period button in toolbar */
+.eb-custom-theme .forecast-period-button .forecast-period-label {
   color: ${primaryColor} !important;
+  border-color: ${primaryColor} !important;
 }
 
 /* Budget chip in app header - uses primary color with contrast text */

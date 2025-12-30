@@ -1,6 +1,11 @@
 // IconButton - Consistent icon button styling
 // Icon sizing is handled by the Icon component (single source of truth)
 
+// Exported for use by other components (e.g., StandardModalLayout min-width calculation)
+:root {
+  --eb-icon-button-size: 3rem;
+}
+
 .eb-icon-button {
   // Icon color is now handled by Icon.scss (.eb-icon sets color: var(--ion-color-primary))
   // Custom themes can override via ThemeContext.tsx CSS rules
@@ -9,10 +14,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  min-width: 2.4rem;
-  min-height: 2.4rem;
+  width: var(--eb-icon-button-size);
+  height: var(--eb-icon-button-size);
+  min-width: var(--eb-icon-button-size);
+  min-height: var(--eb-icon-button-size);
   padding: 0;
   margin: 0;
   border: none;

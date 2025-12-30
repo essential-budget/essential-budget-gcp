@@ -1,8 +1,8 @@
-import React, { useMemo } from 'react';
-import { IonModal, IonContent, IonButton } from '@ionic/react';
-import { informationCircle, warningOutline, alertCircle, close } from 'ionicons/icons';
+import React from 'react';
+import { IonButton } from '@ionic/react';
+import { informationCircle, warningOutline, alertCircle } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './CustomDialog.scss';
 
 export interface DialogButton {
@@ -62,18 +62,6 @@ export const CustomDialog: React.FC<CustomDialogProps> = ({
 
   const icon = getDialogIcon();
 
-  const rightItems = useMemo((): EBToolbarItem[] => {
-    if (!showCloseButton) return [];
-    return [
-      {
-        id: 'close',
-        icon: close,
-        label: 'Close',
-        onClick: onDidDismiss,
-      },
-    ];
-  }, [showCloseButton, onDidDismiss]);
-
   const titleContent = (
     <div className="dialog-title">
       {icon && (
@@ -86,41 +74,39 @@ export const CustomDialog: React.FC<CustomDialogProps> = ({
     </div>
   );
 
+  const footerContent = (
+    <div className="dialog-buttons">
+      {buttons.map((button, index) => (
+        <IonButton
+          key={index}
+          onClick={() => handleButtonClick(button)}
+          fill={button.role === 'destructive' ? 'solid' : 'outline'}
+          color={
+            button.role === 'destructive'
+              ? 'danger'
+              : button.role === 'confirm'
+                ? 'primary'
+                : 'medium'
+          }
+          className={`dialog-button dialog-button--${button.role || 'default'}`}
+        >
+          {button.text}
+        </IonButton>
+      ))}
+    </div>
+  );
+
   return (
-    <IonModal
+    <StandardModalLayout
       isOpen={isOpen}
-      onDidDismiss={onDidDismiss}
+      onClose={onDidDismiss}
+      title={titleContent}
       className={getDialogClass()}
-      backdropDismiss={true}
+      hideSave={!showCloseButton}
+      footer={footerContent}
     >
-      <div className="custom-dialog-container">
-        <EBToolbar centerContent={titleContent} rightItems={rightItems} />
-
-        <IonContent className="dialog-content">
-          <div className="dialog-body">{body}</div>
-        </IonContent>
-
-        <div className="dialog-buttons">
-          {buttons.map((button, index) => (
-            <IonButton
-              key={index}
-              onClick={() => handleButtonClick(button)}
-              fill={button.role === 'destructive' ? 'solid' : 'outline'}
-              color={
-                button.role === 'destructive'
-                  ? 'danger'
-                  : button.role === 'confirm'
-                    ? 'primary'
-                    : 'medium'
-              }
-              className={`dialog-button dialog-button--${button.role || 'default'}`}
-            >
-              {button.text}
-            </IonButton>
-          ))}
-        </div>
-      </div>
-    </IonModal>
+      <div className="dialog-body">{body}</div>
+    </StandardModalLayout>
   );
 };
 

@@ -1,15 +1,39 @@
 // EBToolbar - Universal toolbar component
 // Supports icon buttons with overflow, titles, and custom center content
 
+// Exported for use by other components (e.g., StandardModalLayout min-width calculation)
+:root {
+  --eb-toolbar-button-gap: 0.2rem;
+}
+
+// Hidden container for measuring button widths
+// Positioned off-screen but still rendered for accurate measurement
+.eb-toolbar-measure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  gap: 0.5rem;
+  // Keep it in the document flow for accurate measurement
+  height: 0;
+  overflow: hidden;
+}
+
+.eb-toolbar-measure-group {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .eb-toolbar {
   // Themeable icon color - defaults to primary, can be overridden by custom themes
   --eb-toolbar-icon-color: var(--ion-color-primary, #3880ff);
 
+  position: relative; // For measurement container positioning
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 2.4rem; // Minimum height for standard toolbars, expands for custom content
-  padding: 0 0.4rem;
+  min-height: 4rem; // 64px - matches StandardModalLayout header height
+  padding: 0 0.75rem;
   background: var(--ion-toolbar-background, var(--ion-background-color));
 
   // All icons in the toolbar use the toolbar icon color
@@ -36,14 +60,14 @@
 .eb-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--eb-toolbar-button-gap);
 }
 
 // Custom content wrapper - ensures proper measurement of custom content
 .eb-toolbar-custom-content {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: var(--eb-toolbar-button-gap);
   flex-shrink: 0;
 }
 
@@ -57,7 +81,7 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0.25rem 0.5rem;
-  min-height: 2.4rem;
+  min-height: 4rem;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -114,7 +138,7 @@
 
 // Title styling
 .eb-toolbar-title {
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   font-weight: 600;
   color: var(--ion-text-color);
   overflow: hidden;

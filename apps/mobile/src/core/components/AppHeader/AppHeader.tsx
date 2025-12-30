@@ -19,6 +19,9 @@ import NotificationBadge, {
 import NotificationPanel from '@/core/features/notifications/components/NotificationPanel';
 import './AppHeader.scss';
 
+// Approximate icon button width in pixels (scales with font size via rem)
+const ICON_BUTTON_WIDTH = 44;
+
 interface AppHeaderProps {
   additionalToolbar?: ReactNode;
   onSearch?: (query: string) => void;
@@ -51,6 +54,12 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
+  // Visibility states for icons - controlled by JS based on available space
+  const [showThemeToggle, setShowThemeToggle] = useState(true);
+  const [showSearchButton, setShowSearchButton] = useState(true);
+  // Refs for measuring available space
+  const headerButtonsRef = useRef<HTMLDivElement>(null);
+  const leftSectionRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line no-undef
   const popoverRef = useRef<HTMLIonPopoverElement>(null);
   // eslint-disable-next-line no-undef
@@ -83,6 +92,67 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       window.removeEventListener('resize', debouncedResize);
     };
   }, []);
+
+  // Calculate icon visibility based on actual available space
+  // Priority (always shown → hide first): hamburger, notification, search, theme toggle
+  useEffect(() => {
+    const updateIconVisibility = () => {
+      if (!headerButtonsRef.current || !leftSectionRef.current) return;
+
+      const containerWidth = headerButtonsRef.current.offsetWidth;
+      const leftSectionWidth = leftSectionRef.current.offsetWidth;
+
+      // Get font scale factor to scale icon button width
+      const fontScaleFactor = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--user-font-scale-factor') ||
+          '1',
+      );
+      const scaledIconWidth = ICON_BUTTON_WIDTH * fontScaleFactor;
+
+      // Calculate space needed for always-visible icons (hamburger + notification when logged in)
+      // These are always shown, so we need space for them
+      const alwaysVisibleCount = user ? 2 : 0; // hamburger + notification
+      const alwaysVisibleWidth = alwaysVisibleCount * scaledIconWidth;
+
+      // Available space for optional icons (search + theme toggle)
+      const availableSpace = containerWidth - leftSectionWidth - alwaysVisibleWidth;
+
+      // Show icons if there's enough space (with small buffer for padding)
+      const buffer = 8;
+      setShowSearchButton(onSearch ? availableSpace >= scaledIconWidth + buffer : false);
+      setShowThemeToggle(availableSpace >= scaledIconWidth * 2 + buffer);
+    };
+
+    // Run after layout settles
+    const timeoutId = setTimeout(updateIconVisibility, 50);
+
+    // Use ResizeObserver for accurate size tracking
+    const resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(updateIconVisibility);
+    });
+
+    if (headerButtonsRef.current) {
+      resizeObserver.observe(headerButtonsRef.current);
+    }
+    if (leftSectionRef.current) {
+      resizeObserver.observe(leftSectionRef.current);
+    }
+
+    // Also watch for font size changes
+    const mutationObserver = new MutationObserver(() => {
+      requestAnimationFrame(updateIconVisibility);
+    });
+    mutationObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+
+    return () => {
+      clearTimeout(timeoutId);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [user, onSearch]);
 
   // Sync local value when parent search query changes (e.g., on clear)
   useEffect(() => {
@@ -160,8 +230,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <IonHeader>
       <EBToolbar className="app-header-toolbar">
-        <div className="header-buttons">
-          <div className="left-section">
+        <div className="header-buttons" ref={headerButtonsRef}>
+          <div className="left-section" ref={leftSectionRef}>
             <div className="logo-title-row">
               <img
                 src="/logo.png"
@@ -204,7 +274,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           <div className="right-buttons">
             {extraButtons}
-            {onSearch && (
+            {onSearch && showSearchButton && (
               <div className="search-button-wrapper">
                 <IconButton
                   ionIcon={search}
@@ -215,9 +285,11 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 />
               </div>
             )}
-            <div className="theme-toggle-wrapper">
-              <ThemeToggle />
-            </div>
+            {showThemeToggle && (
+              <div className="theme-toggle-wrapper">
+                <ThemeToggle />
+              </div>
+            )}
             {user && (
               <div className="notification-badge-wrapper">
                 <NotificationBadge />

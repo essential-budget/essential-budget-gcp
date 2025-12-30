@@ -17,7 +17,6 @@ import {
   IonSpinner,
   IonItemDivider,
   IonPopover,
-  IonModal,
   useIonRouter,
 } from '@ionic/react';
 import {
@@ -26,14 +25,13 @@ import {
   expandOutline,
   checkmarkCircleOutline,
   closeCircleOutline,
-  close,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useRef, useState, useEffect } from 'react';
 import { useNotifications } from '../contexts/NotificationContext';
 import { useBulkInviteActions } from '../hooks/useBulkInviteActions';
 import { ROUTES } from '@/core/features/app/Routes';
-import { EBToolbar } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { IconButton } from '@/core/components/IconButton';
 import NotificationItem from './NotificationItem';
 import './NotificationPanel.scss';
@@ -123,11 +121,6 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
     closePanel();
     ionRouter.push(ROUTES.USER_NOTIFICATIONS, 'forward', 'push');
   };
-
-  // Close button for mobile modal toolbar
-  const modalCloseButton = (
-    <IconButton ionIcon={close} onClick={handleDismiss} ariaLabel="Close" />
-  );
 
   // Shared notification content (used in both popover and modal)
   const notificationContent = (
@@ -283,14 +276,16 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
       )}
 
       {/* Mobile: Full-screen modal */}
-      <IonModal
-        isOpen={isPanelOpen && isMobile}
-        onDidDismiss={handleDismiss}
-        className="notification-panel-modal"
-      >
-        <EBToolbar title="Notifications" titleAlign="left" rightContent={modalCloseButton} />
-        {notificationContent}
-      </IonModal>
+      {isMobile && (
+        <StandardModalLayout
+          isOpen={isPanelOpen}
+          onClose={handleDismiss}
+          title="Notifications"
+          className="notification-panel-modal"
+        >
+          {notificationContent}
+        </StandardModalLayout>
+      )}
     </>
   );
 };

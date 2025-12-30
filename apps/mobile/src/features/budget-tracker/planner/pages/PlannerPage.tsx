@@ -185,9 +185,6 @@ const PlannerPage: React.FC = () => {
     PlannerHeaderType | undefined
   >();
 
-  // Forecast months state - synced with BudgetTrackerService
-  const [forecastMonths, setForecastMonths] = useState<number>(6);
-
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
@@ -432,10 +429,6 @@ const PlannerPage: React.FC = () => {
         setSelectedHeaderType(headerType);
       }),
 
-      // Watch for updated forecast months
-      budgetTrackerService.forecastMonths$.subscribe((months) => {
-        setForecastMonths(months);
-      }),
 
       budgetTrackerService.selectedItemEvent$.subscribe((itemEvent) =>
         setSelectedItemEvent(itemEvent),
@@ -657,10 +650,6 @@ const PlannerPage: React.FC = () => {
     }
   };
 
-  const handleForecastMonthsChange = async (months: number) => {
-    await budgetTrackerService.setForecastMonths(months);
-  };
-
   // Reset scroll flag after it's been used
   useEffect(() => {
     if (shouldScrollToSelection && viewMode === 'grid') {
@@ -752,8 +741,6 @@ const PlannerPage: React.FC = () => {
                 calendarTitle={calendarTitle}
                 maxEventsPerDay={maxEventsPerDay}
                 onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
-                forecastMonths={forecastMonths}
-                onForecastMonthsChange={handleForecastMonthsChange}
                 onImportTransactions={
                   canAccessPremiumFeatures
                     ? handleImportTransactions

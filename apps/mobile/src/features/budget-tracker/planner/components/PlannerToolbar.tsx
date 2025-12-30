@@ -23,11 +23,10 @@ import {
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
+import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import ExportMenu from './ExportMenu';
-import ForecastPeriodMenu from './ForecastPeriodMenu';
-import { FORECAST_OPTIONS } from '@/features/budget-tracker/services/state';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import {
@@ -61,8 +60,6 @@ interface PlannerToolbarProps {
   calendarTitle?: string;
   maxEventsPerDay?: number | null;
   onMaxEventsPerDayChange?: (value: number | null) => void;
-  forecastMonths?: number;
-  onForecastMonthsChange?: (months: number) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
   onOpenGridSettings?: () => void;
   /** Currently selected header type */
@@ -93,8 +90,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       calendarTitle,
       maxEventsPerDay = 5,
       onMaxEventsPerDayChange,
-      forecastMonths = 6,
-      onForecastMonthsChange,
       onImportTransactions,
       onOpenGridSettings,
       selectedHeaderType,
@@ -108,10 +103,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
     const [downloadMenuEvent, setDownloadMenuEvent] = useState<MouseEvent | undefined>();
-    const [forecastMenuOpen, setForecastMenuOpen] = useState(false);
     const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
     const [headerMenuEvent, setHeaderMenuEvent] = useState<MouseEvent | undefined>();
-    const [forecastMenuEvent, setForecastMenuEvent] = useState<MouseEvent | undefined>();
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
@@ -399,19 +392,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
                 }
               />
-              {/* Forecast Period Selector */}
-              <button
-                id="forecast-period-btn"
-                className="forecast-label-btn"
-                aria-label="Select forecast period"
-                onClick={(e) => {
-                  setForecastMenuEvent(e.nativeEvent);
-                  setForecastMenuOpen(true);
-                }}
-              >
-                {FORECAST_OPTIONS.find((o) => o.months === forecastMonths)
-                  ?.shortLabel || '6M'}
-              </button>
+              {/* Forecast Period Selector - self-contained component */}
+              <ForecastPeriodButton testId="forecast-period-btn" />
             </>
           }
           leftItems={leftItems}
@@ -452,14 +434,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           aria-hidden="true"
         />
 
-        {/* Forecast Period Menu */}
-        <ForecastPeriodMenu
-          isOpen={forecastMenuOpen}
-          onClose={() => setForecastMenuOpen(false)}
-          event={forecastMenuEvent}
-          forecastMonths={forecastMonths}
-          onForecastMonthsChange={(months) => onForecastMonthsChange?.(months)}
-        />
 
         {/* Calendar View Popover - Desktop (only render when trigger button exists) */}
         {viewMode === 'calendar' && calendarTitle && (
