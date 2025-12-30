@@ -53,4 +53,18 @@
       }
     }
   }
+
+  // Version display at bottom of menu
+  .version-item {
+    --min-height: 32px;
+    --padding-start: 16px;
+    --inner-padding-end: 16px;
+
+    .version-label {
+      font-size: 0.75rem;
+      color: var(--ion-color-medium);
+      text-align: center;
+      margin: 0;
+    }
+  }
 }

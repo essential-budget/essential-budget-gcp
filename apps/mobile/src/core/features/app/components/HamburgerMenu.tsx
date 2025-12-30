@@ -28,6 +28,7 @@ import { auth } from '@/core/config/firebase-config';
 import { signOut } from 'firebase/auth';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
+import { getCurrentVersion } from '@/core/utils/VersionUtils';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
@@ -413,6 +414,11 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           >
             Sign Out
           </IonLabel>
+        </IonItem>
+
+        {/* Version Display */}
+        <IonItem lines="none" className="version-item">
+          <IonLabel className="version-label">v{getCurrentVersion()}</IonLabel>
         </IonItem>
       </IonList>
     </IonContent>
