@@ -223,25 +223,13 @@ export default defineConfig(({ mode }) => {
         // Include assets for precaching
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'logo.png'],
         workbox: {
-          // Cache strategies
+          // Cache strategies for STATIC assets only
+          // NOTE: We intentionally do NOT cache API responses (/api/*)
+          // because user data changes frequently and showing stale
+          // financial data is worse than showing an error.
           runtimeCaching: [
             {
-              // Cache API calls with network-first strategy
-              urlPattern: /^https:\/\/.*\/api\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'api-cache',
-                expiration: {
-                  maxEntries: 100,
-                  maxAgeSeconds: 60 * 60 * 24, // 24 hours
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              // Cache static assets with cache-first strategy
+              // Cache static images with cache-first strategy
               urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/,
               handler: 'CacheFirst',
               options: {

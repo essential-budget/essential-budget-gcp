@@ -38,7 +38,7 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
-import { getCurrentVersion } from '@/core/utils/VersionUtils';
+import { getCurrentVersion, applyUpdate } from '@/core/utils/VersionUtils';
 import type { Notification, InviteAction } from '@my-eb-app/shared/schemas';
 
 interface NotificationContextType {
@@ -128,6 +128,12 @@ interface NotificationContextType {
    * Used when version check detects an update
    */
   triggerBadgeAnimation: () => void;
+
+  /**
+   * Apply app update by activating the new service worker and reloading.
+   * This ensures the new cached assets are used after reload.
+   */
+  applyAppUpdate: () => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(
@@ -315,9 +321,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
    *
    * The SW checks for updates on every page load by comparing sw.js hashes.
    * When needRefresh becomes true, a new SW version is ready.
+   *
+   * updateServiceWorker(reloadPage) activates the waiting SW and optionally reloads.
    */
   const {
     needRefresh: [needRefresh],
+    updateServiceWorker,
   } = useRegisterSW({
     onRegistered(registration) {
       console.log('[SW] Service worker registered:', registration?.scope);
@@ -492,6 +501,59 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     setShouldAnimateBadge(true);
   }, []);
 
+  /**
+   * Apply app update by ensuring fresh assets are loaded.
+   *
+   * CRITICAL: With PWA service workers, a simple reload may serve cached old assets.
+   * This function handles all scenarios to guarantee the user gets the new version.
+   *
+   * Scenarios handled:
+   * 1. New SW is waiting (needRefresh=true): Activate it and reload
+   * 2. New SW already active (autoUpdate took effect): Simple reload works
+   * 3. Old SW still active (race condition): Unregister SW to bypass cache
+   * 4. No SW (dev mode, first load): Simple reload works
+   *
+   * The safest approach: If there's no waiting SW to activate, unregister any
+   * existing SW to guarantee we bypass precached content. The new page load
+   * will register a fresh SW with the correct new assets.
+   */
+  const applyAppUpdate = useCallback(async () => {
+    console.log('[NotificationContext] Applying app update...');
+
+    // Case 1: New SW is waiting - activate it and reload
+    // Note: With registerType='autoUpdate', this is rarely true because
+    // skipWaiting causes immediate activation. But we handle it for safety.
+    if (needRefresh) {
+      console.log('[NotificationContext] Activating waiting service worker');
+      updateServiceWorker(true);
+      return;
+    }
+
+    // Case 2-4: No waiting SW
+    // To handle the race condition where old SW might still be serving old cache,
+    // we unregister all service workers before reloading. This guarantees:
+    // - Fresh index.html from network (not precache)
+    // - Fresh JS bundles with new __APP_VERSION__
+    // - New SW will register on page load with correct assets
+    console.log('[NotificationContext] Clearing service workers to ensure fresh assets');
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        if (registrations.length > 0) {
+          console.log(`[NotificationContext] Unregistering ${registrations.length} service worker(s)`);
+          await Promise.all(registrations.map(r => r.unregister()));
+        }
+      }
+    } catch (error) {
+      console.warn('[NotificationContext] Failed to unregister service workers:', error);
+      // Continue with reload anyway - better to try than to leave user stuck
+    }
+
+    // Reload with cache-busting to fetch fresh assets from network
+    applyUpdate();
+  }, [needRefresh, updateServiceWorker]);
+
   const value: NotificationContextType = {
     notifications,
     unreadCount,
@@ -507,6 +569,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     refreshNotifications,
     clearBadgeAnimation,
     triggerBadgeAnimation,
+    applyAppUpdate,
   };
 
   return (

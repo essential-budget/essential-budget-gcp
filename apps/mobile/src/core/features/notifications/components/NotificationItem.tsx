@@ -37,7 +37,7 @@ import type {
   BudgetInviteData,
   AppUpdateData,
 } from '@my-eb-app/shared/schemas';
-import { applyUpdate } from '@/core/utils/VersionUtils';
+import { useNotifications } from '../contexts/NotificationContext';
 
 /**
  * Get icon for notification type
@@ -182,6 +182,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   onRespond,
   onMarkAsRead,
 }) => {
+  const { applyAppUpdate } = useNotifications();
   const [isLoading, setIsLoading] = useState(false);
   const isRead = !!notification.readAt;
   const isActioned = !!notification.actionedAt;
@@ -230,9 +231,9 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
 
   const handleApplyUpdate = () => {
     setIsLoading(true);
-    // Just reload - no need to dismiss in database
-    // After reload, frontend will have new version and filter out stale notifications
-    applyUpdate();
+    // Activate new service worker and reload
+    // The SW has already cached new assets; this makes it take control and reload
+    applyAppUpdate();
   };
 
   const createdDate = parseTimestamp(notification.createdAt);
