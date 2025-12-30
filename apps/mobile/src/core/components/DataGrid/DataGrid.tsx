@@ -306,7 +306,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const [isGridReady, setIsGridReady] = useState(false);
   const [sizingMode, setSizingMode] = useState<GridSizingMode>('flex');
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
-  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibility[]>([]);
+  // Counter to force refresh of column visibility when grid state changes
+  const [columnVisibilityRefresh, setColumnVisibilityRefresh] = useState(0);
   const [isDraggingState, setIsDraggingState] = useState(false);
   const isDragging = useRef(false);
   const draggedData = useRef<OrderedEntityWithId | null>(null);
@@ -334,30 +335,72 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const MIN_COLUMN_WIDTH = 60;
   const AUTO_SIZE_PADDING = 24; // Extra padding for header/cell margins not captured by autoSize
 
-  // Update column visibility state from grid API
-  const updateColumnVisibilityState = useCallback((api: GridApi) => {
-    const colState = api.getColumnState();
-    if (!colState) return; // Grid not ready yet
+  // Derive column visibility from columns prop and grid state
+  // This guarantees the workflow: data retrieved -> dynamic columns calculated -> list displayed
+  // The list is recomputed whenever:
+  // 1. columns prop changes (dynamic columns added/removed)
+  // 2. grid becomes ready
+  // 3. columnVisibilityRefresh is incremented (after visibility/order changes in dialog)
+  const columnVisibility = useMemo((): ColumnVisibility[] => {
+    // Don't compute until grid is ready - this ensures we wait for AG Grid to process columns
+    if (!gridApi || !isGridReady) return [];
+
+    const colState = gridApi.getColumnState();
+    if (!colState) return [];
+
     // Filter out icon/drag/checkbox columns - these should always be visible and not configurable
     const hiddenColIds = ['icon', 'icn', 'drag-handle', 'checkbox'];
-    const visibility: ColumnVisibility[] = colState
-      .filter(col => !hiddenColIds.includes(col.colId ?? ''))
-      .map(col => {
-        // Get header name from grid's column definition (handles dynamic columns)
-        const gridCol = api.getColumn(col.colId ?? '');
-        const headerName = gridCol?.getColDef()?.headerName;
-        // For account balance columns with two-line headers, extract just the account name
-        const displayName = headerName?.includes('\n')
-          ? headerName.split('\n')[0]
-          : headerName || col.colId || '';
-        return {
-          colId: col.colId ?? '',
-          headerName: displayName,
-          visible: !col.hide,
-        };
-      });
-    setColumnVisibility(visibility);
-  }, []);
+
+    // Create a map of grid state for quick lookup
+    const colStateMap = new Map(colState.map(col => [col.colId, col]));
+
+    // Build ordered list: start with grid order (respects user reordering), then add any new columns
+    const orderedColIds: string[] = [];
+    const seenColIds = new Set<string>();
+
+    // First, add columns in the order they appear in grid state
+    colState.forEach(col => {
+      if (col.colId && !hiddenColIds.includes(col.colId)) {
+        orderedColIds.push(col.colId);
+        seenColIds.add(col.colId);
+      }
+    });
+
+    // Then, add any columns from props that aren't in grid state yet (newly added dynamic columns)
+    columns.forEach(col => {
+      if (col.key && !hiddenColIds.includes(col.key) && !seenColIds.has(col.key)) {
+        orderedColIds.push(col.key);
+        seenColIds.add(col.key);
+      }
+    });
+
+    return orderedColIds.map(colId => {
+      // Get visibility from grid state if available
+      const stateCol = colStateMap.get(colId);
+      const isHidden = stateCol?.hide ?? false;
+
+      // Get header name from grid's column definition
+      const gridCol = gridApi.getColumn(colId);
+      let headerName = gridCol?.getColDef()?.headerName;
+
+      // Fall back to columns prop if grid doesn't have the column yet
+      if (!headerName) {
+        const col = columns.find(c => c.key === colId);
+        headerName = col?.headerName;
+      }
+
+      // For account balance columns with two-line headers, extract just the account name
+      const displayName = headerName?.includes('\n')
+        ? headerName.split('\n')[0]
+        : headerName || colId || '';
+
+      return {
+        colId,
+        headerName: displayName,
+        visible: !isHidden,
+      };
+    });
+  }, [columns, gridApi, isGridReady, columnVisibilityRefresh]);
 
   // Auto-size all columns to fit content
   const handleAutoSizeColumns = useCallback((api: GridApi) => {
@@ -425,29 +468,28 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     columnStateService.setSizingMode(gridId, defaultMode, gridApi);
-    updateColumnVisibilityState(gridApi);
-  }, [gridApi, gridId, isMobile, handleAutoSizeColumns, updateColumnVisibilityState]);
+    // Trigger refresh to recompute column visibility
+    setColumnVisibilityRefresh(prev => prev + 1);
+  }, [gridApi, gridId, isMobile, handleAutoSizeColumns]);
 
   // Handle column visibility change
   const handleColumnVisibilityChange = useCallback((colId: string, visible: boolean) => {
     if (!gridApi) return;
     gridApi.setColumnsVisible([colId], visible);
-    updateColumnVisibilityState(gridApi);
-  }, [gridApi, updateColumnVisibilityState]);
+    // Trigger refresh to recompute column visibility
+    setColumnVisibilityRefresh(prev => prev + 1);
+  }, [gridApi]);
 
   // Handle column reorder from settings dialog
   const handleColumnReorder = useCallback((fromIndex: number, toIndex: number) => {
     if (!gridApi) return;
 
-    // Compute new order from current state
+    // Compute new order from current visibility list
     const newOrder = [...columnVisibility];
     const [moved] = newOrder.splice(fromIndex, 1);
     newOrder.splice(toIndex, 0, moved);
 
-    // Update React state first
-    setColumnVisibility(newOrder);
-
-    // Then apply to grid (outside setState to avoid side effects during render)
+    // Apply new order to grid
     const fullState = gridApi.getColumnState();
     // Find icon column (could be 'icon' or 'icn' depending on grid)
     const iconCol = fullState.find(c => c.colId === 'icon' || c.colId === 'icn');
@@ -464,6 +506,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
     // Save after applying
     columnStateService.saveColumnState(gridId, gridApi);
+
+    // Trigger refresh to recompute column visibility with new order
+    setColumnVisibilityRefresh(prev => prev + 1);
   }, [gridApi, gridId, columnVisibility]);
 
   // Handle first data rendered - auto-size on mobile first load
@@ -1024,8 +1069,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
           }
         }
 
-        // Update column visibility state for settings dialog
-        updateColumnVisibilityState(params.api);
+        // Column visibility is automatically computed via useMemo when isGridReady becomes true
 
         // Setup auto-save for column state changes
         const cleanup = columnStateService.setupAutoSave(gridId, params.api);
@@ -1113,12 +1157,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
       if (columnDefsChanged) {
         setTimeout(() => {
           columnStateService.restoreColumnState(gridId, gridApi).then(() => {
-            updateColumnVisibilityState(gridApi);
+            // Trigger refresh so useMemo picks up the restored column state
+            setColumnVisibilityRefresh(prev => prev + 1);
           });
         }, 0);
       }
     }
-  }, [columnDefs, gridApi, isGridReady, gridId, updateColumnVisibilityState]);
+  }, [columnDefs, gridApi, isGridReady, gridId, columns]);
 
   // Window resize handler - removed as it was overriding saved column widths
   // Users can manually resize columns if needed after window resize
