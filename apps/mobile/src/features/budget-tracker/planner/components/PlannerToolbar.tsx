@@ -244,6 +244,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             setHeaderMenuEvent(e.nativeEvent);
             setHeaderMenuOpen(true);
           },
+          disabled: !hasRows,
         });
         items.push({
           id: 'download',
@@ -253,6 +254,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             setDownloadMenuEvent(e.nativeEvent);
             setDownloadMenuOpen(true);
           },
+          disabled: !hasRows,
         });
       }
 
@@ -295,6 +297,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     // Build right toolbar items
     const rightItems = useMemo((): EBToolbarItem[] => {
       const items: EBToolbarItem[] = [];
+      const hasRows = itemEvents && itemEvents.length > 0;
 
       // Import Transactions with AI (Premium feature)
       if (onImportTransactions) {
@@ -303,7 +306,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           icon: shuffleOutline,
           label: 'Reconcile Transactions and Events with AI',
           onClick: () => onImportTransactions('easiest'),
-          disabled: !canEdit,
+          disabled: !canEdit || !hasRows,
         });
       }
 
@@ -370,6 +373,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onImportTransactions,
       budgetTrackerService,
       handleEdit,
+      itemEvents,
     ]);
 
     return (

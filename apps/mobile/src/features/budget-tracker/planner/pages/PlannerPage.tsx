@@ -703,6 +703,35 @@ const PlannerPage: React.FC = () => {
     <>
       <IonContent>
         <div className="page-layout">
+          <PlannerToolbar
+            ref={toolbarRef}
+            selectedItemEvent={selectedItemEvent ?? undefined}
+            onEditItem={handleEditItem}
+            itemEvents={eventsToDisplay}
+            accounts={accounts}
+            activeColumns={activeColumns}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            onCalendarPrev={() => calendarRef.current?.prev()}
+            onCalendarNext={() => calendarRef.current?.next()}
+            onCalendarToday={() => calendarRef.current?.today()}
+            onCalendarViewChange={(view) => {
+              calendarRef.current?.changeView(view);
+              setCurrentCalendarView(view);
+            }}
+            currentCalendarView={currentCalendarView}
+            calendarTitle={calendarTitle}
+            maxEventsPerDay={maxEventsPerDay}
+            onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
+            onImportTransactions={
+              canAccessPremiumFeatures
+                ? handleImportTransactions
+                : undefined
+            }
+            onOpenGridSettings={openGridSettings ?? undefined}
+            selectedHeaderType={selectedHeaderType}
+            onHeaderTypeChange={selectHeaderType}
+          />
           {showEmptyMessage ? (
             searchQuery.trim() ? (
               <EmptyListMessage
@@ -720,40 +749,10 @@ const PlannerPage: React.FC = () => {
               />
             )
           ) : (
-            <>
-              <PlannerToolbar
-                ref={toolbarRef}
-                selectedItemEvent={selectedItemEvent ?? undefined}
-                onEditItem={handleEditItem}
-                itemEvents={eventsToDisplay}
-                accounts={accounts}
-                activeColumns={activeColumns}
-                viewMode={viewMode}
-                onViewModeChange={handleViewModeChange}
-                onCalendarPrev={() => calendarRef.current?.prev()}
-                onCalendarNext={() => calendarRef.current?.next()}
-                onCalendarToday={() => calendarRef.current?.today()}
-                onCalendarViewChange={(view) => {
-                  calendarRef.current?.changeView(view);
-                  setCurrentCalendarView(view);
-                }}
-                currentCalendarView={currentCalendarView}
-                calendarTitle={calendarTitle}
-                maxEventsPerDay={maxEventsPerDay}
-                onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
-                onImportTransactions={
-                  canAccessPremiumFeatures
-                    ? handleImportTransactions
-                    : undefined
-                }
-                onOpenGridSettings={openGridSettings ?? undefined}
-                selectedHeaderType={selectedHeaderType}
-                onHeaderTypeChange={selectHeaderType}
-              />
-              <div className="grid-container">
-                {viewMode === 'grid' ? (
-                  <>
-                    <PlannerGrid
+            <div className="grid-container">
+              {viewMode === 'grid' ? (
+                <>
+                  <PlannerGrid
                       events={eventsToDisplay}
                       categories={categories}
                       selectedItemEvent={selectedItemEvent ?? undefined}
@@ -1002,8 +1001,7 @@ const PlannerPage: React.FC = () => {
                     hideTitle={!isMobile}
                   />
                 ) : null}
-              </div>
-            </>
+            </div>
           )}
         </div>
       </IonContent>

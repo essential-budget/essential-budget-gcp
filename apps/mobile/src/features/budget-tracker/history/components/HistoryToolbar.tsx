@@ -47,6 +47,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
         icon: filterOutline,
         label: 'Filter by Status',
         onClick: () => filterButtonRef.current?.click(),
+        disabled: rowCount === 0,
       },
       {
         id: 'view',
