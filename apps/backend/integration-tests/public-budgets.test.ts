@@ -290,77 +290,97 @@ describe('Public Budgets Extended Tests', () => {
   });
 
   describe('Plaid Data Restrictions (Legal Compliance)', () => {
-    let plaidBudgetId: string;
+    // Each test creates its own budget to avoid shared state issues
+    // This prevents test flakiness from cleanup operations timing out
 
-    beforeAll(async () => {
-      // Create a budget for Plaid tests
+    it('should allow making budget public when no Plaid data', async () => {
+      // Create a fresh budget for this test
       const budgetRes = await apiRequest<{ id: string }>({
         method: 'POST',
         path: '/api/budgets',
         user: publicBudgetOwner,
-        body: { nm: 'Plaid Test Budget', cur: 'USD' },
+        body: { nm: 'Plaid Test Budget 1', cur: 'USD' },
+        testName: 'create-plaid-test-budget-1',
       });
-      plaidBudgetId = budgetRes.data.id;
-    });
+      const testBudgetId = budgetRes.data.id;
 
-    it('should allow making budget public when no Plaid data', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${plaidBudgetId}/make-public`,
+        path: `/api/budgets/${testBudgetId}/make-public`,
         user: publicBudgetOwner,
         testName: 'make-public-no-plaid',
       });
 
       expect(response.status).toBe(200);
-
-      // Make it private again for next test
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${plaidBudgetId}/make-private`,
-        user: publicBudgetOwner,
-      });
+      // No cleanup needed - budget stays public, won't affect other tests
     });
 
     it('should reject making budget public when Plaid data present', async () => {
+      // Create a fresh budget for this test
+      const budgetRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: publicBudgetOwner,
+        body: { nm: 'Plaid Test Budget 2', cur: 'USD' },
+        testName: 'create-plaid-test-budget-2',
+      });
+      const testBudgetId = budgetRes.data.id;
+
       // Set plaid_data_present = true via direct database access
-      await db.setPlaidDataPresent(plaidBudgetId, true);
+      await db.setPlaidDataPresent(testBudgetId, true);
 
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${plaidBudgetId}/make-public`,
+        path: `/api/budgets/${testBudgetId}/make-public`,
         user: publicBudgetOwner,
         testName: 'make-public-with-plaid',
       });
 
       expect(response.status).toBe(400);
       expect(JSON.stringify(response.data)).toContain('Plaid');
-
-      // Clean up
-      await db.setPlaidDataPresent(plaidBudgetId, false);
+      // No cleanup needed - budget isolated to this test
     });
 
     it('should include Plaid flag in budget response', async () => {
+      // Create a fresh budget for this test
+      const budgetRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: publicBudgetOwner,
+        body: { nm: 'Plaid Test Budget 3', cur: 'USD' },
+        testName: 'create-plaid-test-budget-3',
+      });
+      const testBudgetId = budgetRes.data.id;
+
       // Set plaid_data_present = true
-      await db.setPlaidDataPresent(plaidBudgetId, true);
+      await db.setPlaidDataPresent(testBudgetId, true);
 
       const response = await apiRequest<{ plaid?: boolean }>({
         method: 'GET',
-        path: `/api/budgets/${plaidBudgetId}`,
+        path: `/api/budgets/${testBudgetId}`,
         user: publicBudgetOwner,
         testName: 'get-budget-with-plaid-flag',
       });
 
       expect(response.status).toBe(200);
       expect(response.data.plaid).toBe(true);
-
-      // Clean up
-      await db.setPlaidDataPresent(plaidBudgetId, false);
+      // No cleanup needed - budget isolated to this test
     });
 
     it('should not include Plaid flag when not present', async () => {
+      // Create a fresh budget for this test (no Plaid data)
+      const budgetRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: publicBudgetOwner,
+        body: { nm: 'Plaid Test Budget 4', cur: 'USD' },
+        testName: 'create-plaid-test-budget-4',
+      });
+      const testBudgetId = budgetRes.data.id;
+
       const response = await apiRequest<{ plaid?: boolean }>({
         method: 'GET',
-        path: `/api/budgets/${plaidBudgetId}`,
+        path: `/api/budgets/${testBudgetId}`,
         user: publicBudgetOwner,
         testName: 'get-budget-without-plaid-flag',
       });

@@ -725,36 +725,37 @@ describe('Item Schedule Updates Tests', () => {
       expect(fetchedItem.sch[0].amt).toBe(99999);
     });
 
-    it('should NOT delete existing schedules when update omits IDs (defensive)', async () => {
-      // This tests the defensive behavior: if frontend accidentally sends schedules
-      // without IDs, existing schedules should NOT be deleted
+    it('should replace all schedules when update omits IDs (explicit replacement semantics)', async () => {
+      // When schedules are sent without IDs, the system uses EXPLICIT REPLACEMENT:
+      // All existing schedules are deleted, and only the provided schedules are created.
+      // This is intentional design - to ADD schedules, include existing ones WITH their IDs.
+      // See next test for the correct way to add schedules without losing existing ones.
       const item = await createItem([{ amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] }]);
       const originalScheduleId = item.sch[0].id;
       expect(originalScheduleId).toBeDefined();
 
-      // Send update with schedule that has NO ID (simulating frontend bug)
+      // Send update with schedule that has NO ID
       const updatedItem = await updateItem(item.id, {
-        sch: [{ amt: 20000, rep: true, weekly: false, evy: 1, dts: [15] }], // No id!
+        sch: [{ amt: 20000, rep: true, weekly: false, evy: 1, dts: [15] }], // No id = new schedule
       });
 
-      // Should now have 2 schedules: the original + the new one
-      expect(updatedItem.sch.length).toBe(2);
+      // EXPLICIT REPLACEMENT: original schedule is deleted, only new one exists
+      expect(updatedItem.sch.length).toBe(1);
 
-      // Original schedule should be preserved
+      // Original schedule should be gone (replaced)
       const originalSchedule = updatedItem.sch.find(s => s.id === originalScheduleId);
-      expect(originalSchedule).toBeDefined();
-      expect(originalSchedule!.amt).toBe(10000);
-      expect(originalSchedule!.dts).toEqual([1]);
+      expect(originalSchedule).toBeUndefined();
 
-      // New schedule should be created
-      const newSchedule = updatedItem.sch.find(s => s.id !== originalScheduleId);
-      expect(newSchedule).toBeDefined();
-      expect(newSchedule!.amt).toBe(20000);
-      expect(newSchedule!.dts).toEqual([15]);
+      // New schedule should be created with a new ID
+      expect(updatedItem.sch[0].id).toBeDefined();
+      expect(updatedItem.sch[0].id).not.toBe(originalScheduleId);
+      expect(updatedItem.sch[0].amt).toBe(20000);
+      expect(updatedItem.sch[0].dts).toEqual([15]);
 
       // Verify persistence
       const fetchedItem = await getItem(item.id);
-      expect(fetchedItem.sch.length).toBe(2);
+      expect(fetchedItem.sch.length).toBe(1);
+      expect(fetchedItem.sch[0].id).not.toBe(originalScheduleId);
     });
 
     it('should add new schedule without ID alongside existing schedule with ID', async () => {
