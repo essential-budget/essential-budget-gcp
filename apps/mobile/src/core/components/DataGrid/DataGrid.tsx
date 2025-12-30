@@ -1132,12 +1132,11 @@ export const DataGrid: React.FC<DataGridProps> = ({
       const fontSizeChanged = prevFontSize.current !== fontSize;
       prevFontSize.current = fontSize;
 
-      // Update column definitions with new scaled widths
-      gridApi.setGridOption('columnDefs', columnDefs);
-
-      // Only reset column state if font size actually changed
-      // Otherwise we lose saved column widths/ordering when regular updates happen
+      // Only update column definitions when font size actually changes
+      // This prevents overriding saved column widths when other props change (e.g., balance values in headers)
+      // AG Grid automatically handles updates to columnDefs via the AgGridReact prop
       if (fontSizeChanged) {
+        gridApi.setGridOption('columnDefs', columnDefs);
         gridApi.resetColumnState();
       }
 

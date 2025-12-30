@@ -34,7 +34,8 @@ export class ColumnStateService {
   private pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
   private completeColumnState = new Map<string, ColumnState[]>();
   private allColumnIds = new Map<string, string[]>();
-  private flexColumnIds = new Map<string, Set<string>>();
+  // Map of gridId -> Map of colId -> flex value (for columns that have flex defined)
+  private flexColumnValues = new Map<string, Map<string, number>>();
   private sizingModes = new Map<string, GridSizingMode>();
   private autoSizedOnceFlags = new Map<string, boolean>();
 
@@ -48,13 +49,14 @@ export class ColumnStateService {
   }
 
   registerColumnDefs(gridId: string, columnDefs: { flex?: number | null; colId?: string }[]): void {
-    const flexCols = new Set<string>();
+    const flexCols = new Map<string, number>();
     columnDefs.forEach(col => {
-      if (col.flex === 1 && col.colId) {
-        flexCols.add(col.colId);
+      // Register ALL columns that have a flex value (not just flex === 1)
+      if (col.flex && col.colId) {
+        flexCols.set(col.colId, col.flex);
       }
     });
-    this.flexColumnIds.set(gridId, flexCols);
+    this.flexColumnValues.set(gridId, flexCols);
   }
 
   getSizingMode(gridId: string): GridSizingMode {
@@ -100,7 +102,7 @@ export class ColumnStateService {
 
         const sizingMode = this.sizingModes.get(gridId) ?? 'flex';
         const shouldRememberWidths = sizingMode === 'autoSize';
-        const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
+        const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
 
         const stateToSave = visibleState.map(col => {
           // Pinned columns should never have flex (they auto-size)
@@ -114,8 +116,10 @@ export class ColumnStateService {
             const { width: _width, ...restOfCol } = col;
             return restOfCol;
           } else if (flexCols.has(col.colId!)) {
+            // Auto-size mode with flex column: preserve the original flex value
             const { width: _width, ...restOfCol } = col;
-            return { ...restOfCol, flex: 1 };
+            const originalFlex = flexCols.get(col.colId!) ?? 1;
+            return { ...restOfCol, flex: originalFlex };
           }
           return col;
         });
@@ -209,7 +213,7 @@ export class ColumnStateService {
       this.allColumnIds.set(gridId, columnIds);
 
       const shouldRememberWidths = sizingMode === 'autoSize';
-      const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
+      const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
 
       const stateToApply = columns.map((col: ColumnState) => {
         const { flex: _flex, ...restOfCol } = col;
@@ -220,16 +224,18 @@ export class ColumnStateService {
           const { width: _width, ...withoutWidth } = restOfCol;
           return withoutWidth;
         } else if (!shouldRememberWidths) {
-          // Flex mode: remove width, add flex for flex columns
+          // Flex mode: remove width, add flex for flex columns (using original flex value)
           const { width: _width, ...withoutWidth } = restOfCol;
           if (flexCols.has(col.colId!)) {
-            return { ...withoutWidth, flex: 1 };
+            const originalFlex = flexCols.get(col.colId!) ?? 1;
+            return { ...withoutWidth, flex: originalFlex };
           }
           return withoutWidth;
         } else if (flexCols.has(col.colId!)) {
-          // Auto-size mode with flex column: use flex instead of width
+          // Auto-size mode with flex column: use flex instead of width (using original flex value)
           const { width: _width, ...withoutWidth } = restOfCol;
-          return { ...withoutWidth, flex: 1 };
+          const originalFlex = flexCols.get(col.colId!) ?? 1;
+          return { ...withoutWidth, flex: originalFlex };
         }
         return restOfCol;
       });
