@@ -1161,9 +1161,31 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Delete a history entry
+   * Note: This is a hard delete that does NOT reverse account balances or restore schedule positions.
+   * Use undoHistoryItem() for a full undo operation.
    */
   async deleteHistoryEntry(historyId: string, budgetId: string): Promise<void> {
     await this.executeInTransaction(async (_tx) => {
+      // Get the history record to find linked change
+      const [history] = await this.sqlClient`
+        SELECT change_id FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
+      `;
+
+      if (!history) {
+        throw new Error('History item not found');
+      }
+
+      // Restore the archived change (set in_history = false) to prevent orphaned records
+      // This is critical: without this, the archived change would block future resolves
+      // for the same (schedule_id, position) combination
+      if (history.change_id) {
+        await this.sqlClient`
+          UPDATE item_event_changes
+          SET in_history = false
+          WHERE id = ${history.change_id} AND budget_id = ${budgetId}
+        `;
+      }
+
       // Delete the history entry
       await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
