@@ -38,36 +38,28 @@ console.log('[Firebase Config] Checking for redirect result...');
  * 2. sessionStorage was cleared (PWA reinstall, cache clear, etc.)
  * 3. URL still has Firebase auth params but no matching state
  *
- * Fix: Clear the URL params and reload to allow fresh login.
+ * Fix: Clear the URL params and redirect to login page.
  */
 function handleMissingStateError(): void {
-  console.warn('[Firebase Config] Handling missing initial state - cleaning URL and reloading');
+  const HANDLED_KEY = 'firebase_missing_state_handled';
+  const COOLDOWN_MS = 10000; // 10 second cooldown to prevent loops
 
-  // Remove auth-related URL parameters
-  const url = new URL(window.location.href);
-  const paramsToRemove = ['apiKey', 'oobCode', 'mode', 'lang', 'tenantId', 'state'];
-  let hadParams = false;
-
-  paramsToRemove.forEach(param => {
-    if (url.searchParams.has(param)) {
-      url.searchParams.delete(param);
-      hadParams = true;
+  // Check if we already handled this recently
+  try {
+    const lastHandled = sessionStorage.getItem(HANDLED_KEY);
+    if (lastHandled && Date.now() - parseInt(lastHandled, 10) < COOLDOWN_MS) {
+      console.warn('[Firebase Config] Skipping missing state handler - within cooldown');
+      return;
     }
-  });
-
-  // Also check for hash fragments that Firebase uses
-  if (url.hash && url.hash.includes('state=')) {
-    url.hash = '';
-    hadParams = true;
+    sessionStorage.setItem(HANDLED_KEY, Date.now().toString());
+  } catch {
+    // sessionStorage might be unavailable
   }
 
-  if (hadParams) {
-    // Redirect to clean URL
-    window.location.href = url.toString();
-  } else {
-    // No params to clean, just reload
-    window.location.reload();
-  }
+  console.warn('[Firebase Config] Handling missing initial state - redirecting to login');
+
+  // Redirect to login page with clean URL
+  window.location.href = '/login';
 }
 
 const redirectResultPromise = getRedirectResult(auth)

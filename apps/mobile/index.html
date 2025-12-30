@@ -61,35 +61,6 @@
   <div id="root"></div>
 
   <!--
-    Firebase Auth "Missing Initial State" Handler
-    Catches the error when sessionStorage is cleared but URL has auth params.
-    Cleans the URL and reloads to allow fresh login.
-  -->
-  <script>
-    (function() {
-      // Check if page content is the Firebase auth error (rendered as plain text)
-      var bodyText = document.body ? document.body.textContent : '';
-      if (bodyText && bodyText.includes('missing initial state')) {
-        console.warn('[AuthErrorHandler] Detected Firebase missing state error, redirecting to clean URL');
-        // Redirect to root to clear any auth state
-        window.location.href = '/';
-        return;
-      }
-
-      // Also check URL for stale auth params that might cause issues
-      var url = new URL(window.location.href);
-      var authParams = ['apiKey', 'oobCode', 'mode', 'state'];
-      var hasAuthParams = authParams.some(function(p) { return url.searchParams.has(p); });
-
-      if (hasAuthParams && !sessionStorage.getItem('firebase_auth_pending')) {
-        console.warn('[AuthErrorHandler] Found auth params but no pending auth, cleaning URL');
-        authParams.forEach(function(p) { url.searchParams.delete(p); });
-        window.location.href = url.toString();
-      }
-    })();
-  </script>
-
-  <!--
     Chunk Load Error Handler - handles stale deployments gracefully.
     When a new version is deployed, users with cached bundles may try to load
     chunks that no longer exist. This handler auto-refreshes to load the latest version.
