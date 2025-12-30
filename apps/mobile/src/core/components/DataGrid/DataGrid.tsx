@@ -1081,20 +1081,34 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // No need to manually save/restore on every row change - that was causing issues
   // where column state would reset when selecting rows
 
-  // Apply column definitions only when columns actually change (add/remove)
+  // Track columnDefs reference to detect when AG Grid will reprocess columns
+  const prevColumnDefsRef = useRef<ColDef[] | null>(null);
   const prevColCount = useRef<number>(0);
+
   useEffect(() => {
     if (gridApi && isGridReady && columnDefs) {
       const newColCount = columnDefs.length;
-      // Only update if column count changed (columns added/removed)
-      if (prevColCount.current !== newColCount) {
-        prevColCount.current = newColCount;
+      const isFirstRender = prevColumnDefsRef.current === null;
+      const columnCountChanged = prevColCount.current !== newColCount;
+      const columnDefsChanged = prevColumnDefsRef.current !== columnDefs;
+
+      prevColumnDefsRef.current = columnDefs;
+      prevColCount.current = newColCount;
+
+      // Skip on first render - column state is handled in handleGridReady
+      if (isFirstRender) {
+        return;
+      }
+
+      if (columnCountChanged) {
+        // Column count changed (columns added/removed) - need to update grid and re-register
         gridApi.setGridOption('columnDefs', columnDefs);
-
-        // Re-register column definitions to update flex column tracking
         columnStateService.registerColumnDefs(gridId, columnDefs);
+      }
 
-        // Restore state after column structure changes, then update visibility
+      // When columnDefs reference changes (even if count is same), AG Grid may reset widths
+      // Restore saved column state to preserve user's column widths
+      if (columnDefsChanged) {
         setTimeout(() => {
           columnStateService.restoreColumnState(gridId, gridApi).then(() => {
             updateColumnVisibilityState(gridApi);

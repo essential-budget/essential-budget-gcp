@@ -113,15 +113,18 @@ export class ColumnStateService {
             const { width: _width, flex: _flex, ...restOfCol } = col;
             return restOfCol;
           } else if (!shouldRememberWidths) {
+            // Flex mode: strip widths, keep flex for flex columns
             const { width: _width, ...restOfCol } = col;
+            if (flexCols.has(col.colId!)) {
+              const originalFlex = flexCols.get(col.colId!) ?? 1;
+              return { ...restOfCol, flex: originalFlex };
+            }
             return restOfCol;
-          } else if (flexCols.has(col.colId!)) {
-            // Auto-size mode with flex column: preserve the original flex value
-            const { width: _width, ...restOfCol } = col;
-            const originalFlex = flexCols.get(col.colId!) ?? 1;
-            return { ...restOfCol, flex: originalFlex };
+          } else {
+            // Auto-size mode: preserve explicit widths (strip flex to avoid conflicts)
+            const { flex: _flex, ...restOfCol } = col;
+            return restOfCol;
           }
-          return col;
         });
 
         const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
@@ -231,13 +234,19 @@ export class ColumnStateService {
             return { ...withoutWidth, flex: originalFlex };
           }
           return withoutWidth;
-        } else if (flexCols.has(col.colId!)) {
-          // Auto-size mode with flex column: use flex instead of width (using original flex value)
-          const { width: _width, ...withoutWidth } = restOfCol;
-          const originalFlex = flexCols.get(col.colId!) ?? 1;
-          return { ...withoutWidth, flex: originalFlex };
+        } else {
+          // Auto-size mode: preserve saved widths
+          // If column has a saved width, use it; otherwise fall back to flex for flex columns
+          if (restOfCol.width) {
+            // Has saved width - use it (don't add flex, AG Grid prefers flex over width)
+            return restOfCol;
+          } else if (flexCols.has(col.colId!)) {
+            // No saved width but is a flex column - use flex as fallback
+            const originalFlex = flexCols.get(col.colId!) ?? 1;
+            return { ...restOfCol, flex: originalFlex };
+          }
+          return restOfCol;
         }
-        return restOfCol;
       });
 
       gridApi.applyColumnState({
