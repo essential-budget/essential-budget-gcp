@@ -19,6 +19,8 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import OfflineMessage from '@/core/components/OfflineMessage';
+import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { ROUTES } from '@/core/features/app/Routes';
 import MysteryFeatureCard from '../components/MysteryFeatureCard';
 import './HomePage.scss';
@@ -26,6 +28,7 @@ import './HomePage.scss';
 const HomePage: React.FC = () => {
   const history = useHistory();
   const { budgets } = useApp();
+  const isOnline = useOnlineStatus();
 
   const handleBudgetClick = (budget: Budget) => {
     // Navigate to accounts page - TabsContainer will load the budget data
@@ -43,7 +46,11 @@ const HomePage: React.FC = () => {
       <IonPage>
         <AppHeader />
         <IonContent>
-          <DelayedSpinner delay={500} />
+          {!isOnline ? (
+            <OfflineMessage onRetry={() => window.location.reload()} />
+          ) : (
+            <DelayedSpinner delay={500} />
+          )}
         </IonContent>
       </IonPage>
     );

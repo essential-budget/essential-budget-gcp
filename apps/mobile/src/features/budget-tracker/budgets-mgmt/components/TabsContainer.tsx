@@ -23,6 +23,8 @@ import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import OfflineMessage from '@/core/components/OfflineMessage';
+import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
 import './TabsContainer.scss';
 
@@ -50,6 +52,7 @@ const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
   const { budgetId } = useParams<RouteParams>();
   const history = useHistory();
+  const isOnline = useOnlineStatus();
 
   // Budget loading state
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
@@ -143,6 +146,9 @@ const TabsContainer: React.FC = () => {
 
   // Show loading state
   if (loadingState === 'loading') {
+    if (!isOnline) {
+      return <OfflineMessage onRetry={() => window.location.reload()} />;
+    }
     return <DelayedSpinner delay={0} />;
   }
 

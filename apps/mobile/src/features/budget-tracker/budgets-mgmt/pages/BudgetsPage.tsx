@@ -14,6 +14,8 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import BudgetsToolbar from '@/features/budget-tracker/budgets-mgmt/components/BudgetsToolbar';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import OfflineMessage from '@/core/components/OfflineMessage';
+import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -44,6 +46,7 @@ const BudgetsPage: React.FC = () => {
     selectedBudget,
   } = useApp();
   const history = useHistory();
+  const isOnline = useOnlineStatus();
   const { setConfig } = useAppHeaderConfig();
   const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
@@ -216,6 +219,10 @@ const BudgetsPage: React.FC = () => {
   };
 
   if (!budgets) {
+    // Show offline message if we're offline, otherwise show loading spinner
+    if (!isOnline) {
+      return <OfflineMessage onRetry={() => window.location.reload()} />;
+    }
     return <DelayedSpinner delay={500} />;
   }
 
