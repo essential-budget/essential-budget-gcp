@@ -110,7 +110,7 @@ export default function StandardModalLayout({
       <EBToolbar
         title={typeof title === 'string' ? title : undefined}
         titleAlign="left"
-        centerContent={typeof title !== 'string' ? title : undefined}
+        leftContent={typeof title !== 'string' ? title : undefined}
         rightItems={rightItems}
         disableOverflow
       />

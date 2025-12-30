@@ -13,8 +13,8 @@ import './EBToolbar.scss';
 
 export interface EBToolbarItem {
   id: string;
-  /** Icon - ionicons icon object or path to SVG */
-  icon: string;
+  /** Icon - ionicons icon object or path to SVG (not needed if using render) */
+  icon?: string;
   /** Accessible label (used for aria-label) */
   label: string;
   /** Optional visible text displayed next to icon (e.g., "6M" for forecast period) */
@@ -31,6 +31,8 @@ export interface EBToolbarItem {
   iconStyle?: React.CSSProperties;
   /** @deprecated Use onClick with event parameter for popover positioning. HTML id attribute for popover triggers */
   buttonId?: string;
+  /** Custom render function - when provided, replaces the default icon button rendering */
+  render?: () => React.ReactNode;
 }
 
 interface EBToolbarProps {
@@ -52,6 +54,8 @@ interface EBToolbarProps {
   children?: ReactNode;
   /** Disable overflow - always show all items (useful for modal headers) */
   disableOverflow?: boolean;
+  /** Position of overflow menu - 'right' (default) or 'left'. When 'left', left items overflow first */
+  overflowPosition?: 'left' | 'right';
   /** Test ID for the toolbar */
   testId?: string;
   /** Additional CSS class */
@@ -76,6 +80,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   rightContent,
   children,
   disableOverflow = false,
+  overflowPosition = 'right',
   testId,
   className,
 }) => {
@@ -97,6 +102,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
     leftContentRef,
     centerContentRef,
     rightContentRef,
+    reverseOverflow: overflowPosition === 'left',
   });
 
   // When overflow is disabled, show all items
@@ -105,6 +111,17 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   const measurementReady = disableOverflow ? true : overflowResult.measurementReady;
 
   const renderButton = (item: EBToolbarItem) => {
+    // Custom render function takes precedence
+    if (item.render) {
+      return <React.Fragment key={item.id}>{item.render()}</React.Fragment>;
+    }
+
+    // Default rendering requires an icon
+    if (!item.icon) {
+      console.warn(`EBToolbarItem "${item.id}" has no icon and no render function`);
+      return null;
+    }
+
     const isPath = item.icon.startsWith('/') || item.icon.includes('.svg');
 
     // If item has visible text, render as a button with icon + text
@@ -148,11 +165,14 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   const leftVisible = leftItems.slice(0, leftVisibleCount);
   const rightVisible = rightItems.slice(0, rightVisibleCount);
 
-  // Overflow items: right items first (they overflow first), then left items
-  // Right items are reversed so rightmost appears first in menu
+  // Overflow items order depends on overflow position
+  // Items that overflow first appear first in the menu
   const leftOverflow = leftItems.slice(leftVisibleCount);
   const rightOverflow = rightItems.slice(rightVisibleCount).reverse();
-  const overflowItems = [...rightOverflow, ...leftOverflow];
+  const overflowItems =
+    overflowPosition === 'left'
+      ? [...leftOverflow, ...rightOverflow] // Left items overflow first
+      : [...rightOverflow, ...leftOverflow]; // Right items overflow first (default)
 
   const hasOverflow = measurementReady && overflowItems.length > 0;
 
@@ -182,7 +202,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           <IonContent>
             <IonList>
               {overflowItems.map((item) => {
-                const isPath = item.icon.startsWith('/') || item.icon.includes('.svg');
+                const isPath = item.icon?.startsWith('/') || item.icon?.includes('.svg');
                 return (
                   <IonItem
                     key={item.id}
@@ -194,12 +214,14 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
                     disabled={item.disabled}
                     data-testid={item.testId ? `${item.testId}-overflow` : undefined}
                   >
-                    <Icon
-                      ionIcon={isPath ? undefined : item.icon}
-                      src={isPath ? item.icon : undefined}
-                      size="1.25rem"
-                      style={{ marginRight: '12px', ...item.iconStyle }}
-                    />
+                    {item.icon && (
+                      <Icon
+                        ionIcon={isPath ? undefined : item.icon}
+                        src={isPath ? item.icon : undefined}
+                        size="1.25rem"
+                        style={{ marginRight: '12px', ...item.iconStyle }}
+                      />
+                    )}
                     <IonLabel>{item.label}</IonLabel>
                   </IonItem>
                 );
@@ -248,6 +270,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           </div>
         )}
         {hasLeftTitle && <span className="eb-toolbar-title">{title}</span>}
+        {overflowPosition === 'left' && renderOverflowMenu()}
         {leftVisible.map(renderButton)}
       </div>
 
@@ -261,7 +284,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
       <div className="eb-toolbar-right">
         {rightVisible.map(renderButton)}
-        {renderOverflowMenu()}
+        {overflowPosition === 'right' && renderOverflowMenu()}
         {rightContent && (
           <div ref={rightContentRef} className="eb-toolbar-custom-content">
             {rightContent}

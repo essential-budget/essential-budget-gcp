@@ -125,11 +125,17 @@
 .eb-toolbar-center-content {
   display: flex;
   align-items: center;
-  min-width: 0; // Allow shrinking if needed
-  max-width: 100%; // Don't overflow parent
-  width: 100%; // Fill available center space
+  flex: 0 0 auto; // Don't grow or shrink - stay at natural width for measurement
+  white-space: nowrap; // Prevent wrapping so scrollWidth measures full content
 
   // Searchbars should expand to fill available space
+  &.eb-toolbar-center-content--expand {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+
   ion-searchbar {
     min-width: 200px;
     width: 100%;

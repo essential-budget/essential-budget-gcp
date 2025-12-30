@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import {
   IonPopover,
   IonList,
@@ -8,8 +8,7 @@ import {
   IonContent,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
-import { IconButton } from '@/core/components/IconButton';
-import { EBToolbar } from '@/core/components/EBToolbar';
+import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import {
   barChart,
@@ -82,28 +81,35 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     }
   };
 
-  // All left icons in leftContent to control order
-  const leftContent = (
-    <>
-      <IconButton
-        ionIcon={barChart}
-        ariaLabel="Select Chart Type"
-        onClick={handleChartSelectClick}
-        testId="chart-select-btn"
-      />
-      {showForecastPeriod && (
-        <ForecastPeriodButton testId="chart-forecast-period-btn" />
-      )}
-      {onSettingsClick && (
-        <IconButton
-          ionIcon={settingsOutline}
-          ariaLabel="Chart Settings"
-          onClick={onSettingsClick}
-          testId="chart-settings-btn"
-        />
-      )}
-    </>
-  );
+  // Left items with overflow support - icons overflow from left when space is tight
+  const leftItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [
+      {
+        id: 'chart-select',
+        icon: barChart,
+        label: 'Select Chart Type',
+        onClick: handleChartSelectClick,
+        testId: 'chart-select-btn',
+      },
+    ];
+    if (showForecastPeriod) {
+      items.push({
+        id: 'forecast-period',
+        label: 'Forecast Period',
+        render: () => <ForecastPeriodButton testId="chart-forecast-period-btn" />,
+      });
+    }
+    if (onSettingsClick) {
+      items.push({
+        id: 'settings',
+        icon: settingsOutline,
+        label: 'Chart Settings',
+        onClick: onSettingsClick,
+        testId: 'chart-settings-btn',
+      });
+    }
+    return items;
+  }, [isMobile, showForecastPeriod, onSettingsClick]);
 
   const centerContent = (
     <DateRangeNavigator
@@ -245,9 +251,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   return (
     <>
       <EBToolbar
-        leftContent={leftContent}
+        leftItems={leftItems}
         centerContent={centerContent}
-        disableOverflow
+        overflowPosition="left"
       />
 
       {/* Desktop: Popover positioned below button via click event */}

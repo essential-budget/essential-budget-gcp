@@ -15,6 +15,8 @@ interface UseToolbarOverflowOptions {
   centerContentRef: RefObject<HTMLDivElement | null>;
   /** Ref to fixed right content (not part of overflow) */
   rightContentRef: RefObject<HTMLDivElement | null>;
+  /** When true, left items overflow first instead of right items */
+  reverseOverflow?: boolean;
 }
 
 interface UseToolbarOverflowResult {
@@ -53,6 +55,7 @@ export function useToolbarOverflow({
   leftContentRef,
   centerContentRef,
   rightContentRef,
+  reverseOverflow = false,
 }: UseToolbarOverflowOptions): UseToolbarOverflowResult {
   const [leftVisibleCount, setLeftVisibleCount] = useState(leftItems.length);
   const [rightVisibleCount, setRightVisibleCount] = useState(rightItems.length);
@@ -85,7 +88,8 @@ export function useToolbarOverflow({
 
     // Measure fixed content widths (these don't participate in overflow)
     const leftContentWidth = leftContentRef.current?.offsetWidth || 0;
-    const centerContentWidth = centerContentRef.current?.offsetWidth || 0;
+    // Use scrollWidth for center content to get natural width even if parent clips it
+    const centerContentWidth = centerContentRef.current?.scrollWidth || 0;
     const rightContentWidth = rightContentRef.current?.offsetWidth || 0;
 
     // Calculate gaps between sections
@@ -130,7 +134,6 @@ export function useToolbarOverflow({
     // Need overflow - reserve space for overflow button
     const availableWidth = availableForButtons - overflowButtonSize - buttonGap;
 
-    // Priority: left items stay visible, right items overflow first
     // Calculate how many items fit by accumulating actual widths
     const countFitting = (widths: number[], maxWidth: number): number => {
       let usedWidth = 0;
@@ -147,22 +150,40 @@ export function useToolbarOverflow({
       return count;
     };
 
-    // First, try to fit all left items
-    if (totalLeftWidth <= availableWidth) {
-      // All left items fit, see how many right items fit in remaining space
-      const remainingWidth = availableWidth - totalLeftWidth - (totalLeftWidth > 0 ? buttonGap : 0);
-      const rightFitting = countFitting(rightWidths, remainingWidth);
-      setLeftVisibleCount(leftItemsRef.current.length);
-      setRightVisibleCount(rightFitting);
+    if (reverseOverflow) {
+      // Reverse priority: right items stay visible, left items overflow first
+      if (totalRightWidth <= availableWidth) {
+        // All right items fit, see how many left items fit in remaining space
+        const remainingWidth =
+          availableWidth - totalRightWidth - (totalRightWidth > 0 ? buttonGap : 0);
+        const leftFitting = countFitting(leftWidths, remainingWidth);
+        setLeftVisibleCount(leftFitting);
+        setRightVisibleCount(rightItemsRef.current.length);
+      } else {
+        // Not all right items fit - no left items, fit as many right as possible
+        const rightFitting = countFitting(rightWidths, availableWidth);
+        setLeftVisibleCount(0);
+        setRightVisibleCount(rightFitting);
+      }
     } else {
-      // Not all left items fit - no right items, fit as many left as possible
-      const leftFitting = countFitting(leftWidths, availableWidth);
-      setLeftVisibleCount(leftFitting);
-      setRightVisibleCount(0);
+      // Default priority: left items stay visible, right items overflow first
+      if (totalLeftWidth <= availableWidth) {
+        // All left items fit, see how many right items fit in remaining space
+        const remainingWidth =
+          availableWidth - totalLeftWidth - (totalLeftWidth > 0 ? buttonGap : 0);
+        const rightFitting = countFitting(rightWidths, remainingWidth);
+        setLeftVisibleCount(leftItemsRef.current.length);
+        setRightVisibleCount(rightFitting);
+      } else {
+        // Not all left items fit - no right items, fit as many left as possible
+        const leftFitting = countFitting(leftWidths, availableWidth);
+        setLeftVisibleCount(leftFitting);
+        setRightVisibleCount(0);
+      }
     }
 
     setMeasurementReady(true);
-  }, [toolbarRef, leftButtonsRef, rightButtonsRef, leftContentRef, centerContentRef, rightContentRef]);
+  }, [toolbarRef, leftButtonsRef, rightButtonsRef, leftContentRef, centerContentRef, rightContentRef, reverseOverflow]);
 
   // Set up ResizeObserver for responsive recalculation
   useEffect(() => {
