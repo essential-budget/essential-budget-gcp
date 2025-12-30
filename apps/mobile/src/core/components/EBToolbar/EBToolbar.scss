@@ -58,16 +58,20 @@
   align-items: center;
   justify-content: center;
   min-width: 0; // Allow shrinking
-  padding: 0 0.5rem;
   overflow: hidden;
 }
 
-// Inner wrapper for center content - maintains natural width for measurement
+// Inner wrapper for center content - fills available space for searchbars, etc.
 .eb-toolbar-center-content {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  flex-shrink: 1; // Allow shrinking when space is constrained
+  flex: 1 1 auto; // Fill available space in parent
   min-width: 0; // Allow text truncation
+
+  // Ensure IonSearchbar fills full width when used as center content
+  ion-searchbar {
+    width: 100%;
+  }
 }
 
 // Title styling

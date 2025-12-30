@@ -226,19 +226,21 @@
     --padding-end: 0;
 
     .searchbar-input-container {
+      // Position search icon closer to left edge (but keep some padding)
       .searchbar-search-icon {
-        left: -15px !important;
-        // width: 18px;
-        // height: 18px;
+        left: 8px !important;
+        margin-inline-start: 0 !important;
       }
+
+      // Position clear button closer to right edge (but keep some padding)
       .searchbar-clear-button {
-        margin-right: -30px !important;
+        right: 8px !important;
       }
 
       input.searchbar-input {
-        padding-inline-start: 32px !important;
-        padding-inline-end: 32px !important;
-        font-size: 0.875rem;
+        // Space for icons at the edges
+        padding-inline-start: 55px !important;
+        padding-inline-end: 55px !important;
       }
     }
   }
