@@ -277,15 +277,17 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   // Register settings click handler with toolbar when in sankey mode
+  // Note: We wrap in () => () => to avoid React's functional update pattern
+  // which would call the inner function immediately as a state updater
   useEffect(() => {
     if (chartMode === 'sankey') {
-      onToolbarSettingsClick?.(() => setIsSettingsOpen(true));
+      onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
     } else {
-      onToolbarSettingsClick?.(null);
+      onToolbarSettingsClick?.(() => null);
     }
 
     return () => {
-      onToolbarSettingsClick?.(null);
+      onToolbarSettingsClick?.(() => null);
     };
   }, [chartMode, onToolbarSettingsClick]);
 

@@ -15,8 +15,10 @@ export interface EBToolbarItem {
   id: string;
   /** Icon - ionicons icon object or path to SVG */
   icon: string;
-  /** Accessible label */
+  /** Accessible label (used for aria-label) */
   label: string;
+  /** Optional visible text displayed next to icon (e.g., "6M" for forecast period) */
+  text?: string;
   /** Click handler (optional for disabled items) - event is passed for popover positioning */
   onClick?: (e: React.MouseEvent) => void;
   /** Whether disabled */
@@ -56,6 +58,7 @@ interface EBToolbarProps {
 
 // Base sizes in rem - must match IconButton.scss
 const BUTTON_WIDTH_REM = 2.4;
+const BUTTON_WITH_TEXT_WIDTH_REM = 4.5; // Icon + text buttons are wider
 const BUTTON_GAP_REM = 0.2;
 const TOOLBAR_PADDING_REM = 0.4;
 
@@ -90,13 +93,22 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   // Track if initial measurement is complete - prevents flash of overflow button
   const [measurementReady, setMeasurementReady] = useState(false);
 
+  // Store items in refs to always access latest values in callbacks
+  const leftItemsRef = useRef(leftItems);
+  const rightItemsRef = useRef(rightItems);
+  leftItemsRef.current = leftItems;
+  rightItemsRef.current = rightItems;
+
   const calculateVisibleCounts = useCallback(() => {
+    const currentLeftItems = leftItemsRef.current;
+    const currentRightItems = rightItemsRef.current;
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
 
     // Get current root font size to convert rem to px
     const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const buttonWidth = (BUTTON_WIDTH_REM + BUTTON_GAP_REM) * rootFontSize;
+    const iconButtonWidth = (BUTTON_WIDTH_REM + BUTTON_GAP_REM) * rootFontSize;
+    const textButtonWidth = (BUTTON_WITH_TEXT_WIDTH_REM + BUTTON_GAP_REM) * rootFontSize;
     const toolbarPadding = TOOLBAR_PADDING_REM * rootFontSize;
     const gap = BUTTON_GAP_REM * rootFontSize;
 
@@ -104,50 +116,84 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
     // Skip calculation if toolbar hasn't been laid out yet (width is 0 or too small)
     // This prevents flash of overflow button before proper measurement
-    if (toolbarWidth < buttonWidth) {
+    if (toolbarWidth < iconButtonWidth) {
       return;
     }
 
-    // Measure custom content widths (these take up space but aren't in items arrays)
+    // Measure custom content widths
+    // These slots (leftContent, centerContent, rightContent) contain components
+    // that have their natural width - the CSS ensures wrappers don't expand
     const leftContentWidth = leftContentRef.current?.offsetWidth || 0;
     const centerContentWidth = centerContentRef.current?.offsetWidth || 0;
     const rightContentWidth = rightContentRef.current?.offsetWidth || 0;
 
-    // Available width for buttons is toolbar width minus custom content
-    // Add gap for spacing between custom content and buttons
-    const customContentWidth = leftContentWidth + centerContentWidth + rightContentWidth;
-    const availableForButtons = toolbarWidth - customContentWidth - (customContentWidth > 0 ? gap * 2 : 0);
+    // Calculate total fixed content and gaps
+    const fixedContentWidth = leftContentWidth + centerContentWidth + rightContentWidth;
+    const gapSpace = (leftContentWidth > 0 ? gap : 0) +
+                     (centerContentWidth > 0 ? gap * 2 : 0) +
+                     (rightContentWidth > 0 ? gap : 0);
+    const availableForButtons = toolbarWidth - fixedContentWidth - gapSpace;
 
-    const totalItems = leftItems.length + rightItems.length;
-    const totalNeeded = totalItems * buttonWidth;
+    // Calculate total width needed for all buttons (accounting for text buttons being wider)
+    const calculateButtonsWidth = (items: EBToolbarItem[]) =>
+      items.reduce((total, item) => total + (item.text ? textButtonWidth : iconButtonWidth), 0);
+
+    const totalNeeded = calculateButtonsWidth(currentLeftItems) + calculateButtonsWidth(currentRightItems);
 
     if (totalNeeded <= availableForButtons) {
       // Everything fits - no overflow needed
-      setLeftVisibleCount(leftItems.length);
-      setRightVisibleCount(rightItems.length);
+      setLeftVisibleCount(currentLeftItems.length);
+      setRightVisibleCount(currentRightItems.length);
       setMeasurementReady(true);
       return;
     }
 
-    // Need overflow - reserve space for overflow button (same size as regular button)
+    // Need overflow - reserve space for overflow button (same size as icon button)
     const overflowButtonWidth = BUTTON_WIDTH_REM * rootFontSize;
     const availableWidth = availableForButtons - overflowButtonWidth - gap;
-    const maxButtons = Math.floor(availableWidth / buttonWidth);
 
-    // Priority: right items first (all of them if possible), then left items
-    if (maxButtons >= rightItems.length) {
-      // All right items fit, fill remaining with left items
-      const leftFitting = Math.min(leftItems.length, maxButtons - rightItems.length);
-      setRightVisibleCount(rightItems.length);
-      setLeftVisibleCount(leftFitting);
+    // Priority: left items stay visible longest, right items overflow first
+    // Calculate how many items fit by iterating (needed because items have variable widths)
+    const getButtonWidth = (item: EBToolbarItem) =>
+      item.text ? textButtonWidth : iconButtonWidth;
+
+    // First, try to fit all left items
+    const leftItemsWidth = calculateButtonsWidth(currentLeftItems);
+    if (leftItemsWidth <= availableWidth) {
+      // All left items fit, see how many right items fit in remaining space
+      let remainingWidth = availableWidth - leftItemsWidth;
+      let rightFitting = 0;
+      for (const item of currentRightItems) {
+        const itemWidth = getButtonWidth(item);
+        if (remainingWidth >= itemWidth) {
+          remainingWidth -= itemWidth;
+          rightFitting++;
+        } else {
+          break;
+        }
+      }
+      setLeftVisibleCount(currentLeftItems.length);
+      setRightVisibleCount(rightFitting);
     } else {
-      // Not even all right items fit - show what we can, no left items
-      setRightVisibleCount(Math.max(0, maxButtons));
-      setLeftVisibleCount(0);
+      // Not all left items fit - no right items, fit as many left as possible
+      let remainingWidth = availableWidth;
+      let leftFitting = 0;
+      for (const item of currentLeftItems) {
+        const itemWidth = getButtonWidth(item);
+        if (remainingWidth >= itemWidth) {
+          remainingWidth -= itemWidth;
+          leftFitting++;
+        } else {
+          break;
+        }
+      }
+      setLeftVisibleCount(leftFitting);
+      setRightVisibleCount(0);
     }
     setMeasurementReady(true);
-  }, [leftItems.length, rightItems.length]);
+  }, []); // No dependencies - uses refs for latest values
 
+  // Set up ResizeObserver for responsive recalculation
   useEffect(() => {
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
@@ -170,8 +216,36 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
     };
   }, [calculateVisibleCounts]);
 
+  // Recalculate when items arrays change
+  useEffect(() => {
+    calculateVisibleCounts();
+  }, [leftItems, rightItems, calculateVisibleCounts]);
+
+
   const renderButton = (item: EBToolbarItem) => {
     const isPath = item.icon.startsWith('/') || item.icon.includes('.svg');
+
+    // If item has visible text, render as a button with icon + text
+    if (item.text) {
+      return (
+        <button
+          key={item.id}
+          id={item.buttonId}
+          className="eb-toolbar-text-button"
+          onClick={item.onClick}
+          disabled={item.disabled}
+          aria-label={item.label}
+          data-testid={item.testId}
+        >
+          <Icon
+            ionIcon={isPath ? undefined : item.icon}
+            src={isPath ? item.icon : undefined}
+            style={item.iconStyle}
+          />
+          <span>{item.text}</span>
+        </button>
+      );
+    }
 
     return (
       <IconButton
@@ -192,10 +266,11 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   const leftVisible = leftItems.slice(0, leftVisibleCount);
   const rightVisible = rightItems.slice(0, rightVisibleCount);
 
-  // Overflow items: left items first, then right items from the right
+  // Overflow items: right items first (they overflow first), then left items
+  // Right items are reversed so rightmost appears first in menu
   const leftOverflow = leftItems.slice(leftVisibleCount);
-  const rightOverflow = rightItems.slice(rightVisibleCount).reverse(); // Reverse so rightmost goes first
-  const overflowItems = [...leftOverflow, ...rightOverflow];
+  const rightOverflow = rightItems.slice(rightVisibleCount).reverse();
+  const overflowItems = [...rightOverflow, ...leftOverflow];
 
   const renderOverflowMenu = () => {
     // Don't show overflow until measurement is complete to prevent flash

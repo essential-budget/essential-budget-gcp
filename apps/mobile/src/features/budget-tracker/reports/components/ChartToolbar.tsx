@@ -95,6 +95,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         id: 'forecast-period',
         icon: timeOutline,
         label: `Forecast Period: ${shortLabel}`,
+        text: shortLabel, // Show "6M", "1Y", etc. next to icon
         onClick: handleForecastClick,
       });
     }

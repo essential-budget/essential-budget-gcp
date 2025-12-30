@@ -140,11 +140,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   }, [hiddenAccountIds, isSettingsLoaded]);
 
   // Register settings click handler with toolbar
+  // Note: We wrap in () => () => to avoid React's functional update pattern
+  // which would call the inner function immediately as a state updater
   useEffect(() => {
-    onToolbarSettingsClick?.(() => setIsSettingsOpen(true));
+    onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
 
     return () => {
-      onToolbarSettingsClick?.(null);
+      onToolbarSettingsClick?.(() => null);
     };
   }, [onToolbarSettingsClick]);
 

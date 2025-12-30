@@ -37,7 +37,7 @@
   display: flex;
   align-items: center;
   flex: 1; // Fill remaining space
-  min-width: 0; // Allow shrinking
+  min-width: 120px; // Minimum readable width for title
   overflow: hidden;
 }
 
@@ -100,7 +100,7 @@
   min-width: 0; // Allow shrinking
 
   // Override the 768px mobile-only/desktop-only rules for budget-name
-  // We want the switch to happen at 320px, not 768px
+  // We want the switch to happen at 412px, not 768px
   &.desktop-only {
     display: block !important;
   }
@@ -154,8 +154,8 @@
   }
 }
 
-// Very small phones - stacked layout with budget chip below title
-@media (max-width: 320px) {
+// Small phones - stacked layout with budget chip below title
+@media (max-width: 412px) {
   .app-header-toolbar {
     padding-left: 5px !important;
     padding-right: 5px !important;
@@ -194,18 +194,18 @@
   }
 }
 
-// Small phones - hide search when space is tight
-// Users can access search via hamburger menu
-@media (max-width: 480px) {
-  .search-button-wrapper {
+// Medium screens - hide theme toggle to give more space to title
+// Theme is accessible via Settings in hamburger menu
+@media (max-width: 600px) {
+  .theme-toggle-wrapper {
     display: none;
   }
 }
 
-// Very small phones only - hide theme when truly no room
-@media (max-width: 320px) {
-  // Hide theme toggle on very small phones - accessible via Settings menu
-  .theme-toggle-wrapper {
+// Small phones - also hide search when space is tight
+// Users can access search via hamburger menu
+@media (max-width: 480px) {
+  .search-button-wrapper {
     display: none;
   }
 }
@@ -220,7 +220,7 @@
 }
 
 // Searchbar styling for small screens
-@media (max-width: 320px) {
+@media (max-width: 412px) {
   ion-searchbar {
     --padding-start: 0;
     --padding-end: 0;
