@@ -195,25 +195,23 @@ ion-header {
     -webkit-box-shadow: none !important;
   }
 
-  // Safe area handling for PWA standalone mode (notch/status bar)
-  // When viewport-fit=cover is used, content extends behind the status bar
-  // This padding ensures content doesn't overlap with system UI
-  padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
+  // NOTE: Do NOT add padding-top for safe area here!
+  // Ionic Framework handles safe area internally for ion-header.
+  // Adding custom padding causes DOUBLE safe area spacing in iOS PWA standalone mode.
 }
 
-// Modals must respect safe area on iOS (notch/dynamic island)
-// Without this, modal content overlaps the status bar in PWA standalone mode
-// EBToolbar (used as modal header) needs top padding for safe area
+// Modals with EBToolbar need safe area handling for the notch/dynamic island
+// EBToolbar is a custom component, so Ionic doesn't handle it automatically.
+// The display-mode: standalone media query detects PWA mode on both iOS and Android.
+// In regular browser mode, env(safe-area-inset-top) returns 0, so this is harmless.
 ion-modal .eb-toolbar:first-child {
-  padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
-// Content must respect bottom safe area on iOS (home indicator)
-// Pages with tab bars: tab bar covers safe area, so this extra padding is harmless
-// Pages without tab bars: content needs this padding to not overlap home indicator
-ion-content {
-  --padding-bottom: var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px));
-}
+// NOTE: Do NOT add --padding-bottom to ion-content globally!
+// Ionic Framework handles bottom safe area via ion-tab-bar.
+// Adding custom padding causes a gap between content and tabs in iOS PWA standalone mode.
+// Pages without tabs also get proper safe area handling from Ionic's ion-content component.
 
 // Toolbar buttons - FIXED sizes, don't scale with font preference
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
