@@ -201,6 +201,17 @@ ion-header {
   padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
 }
 
+// Modals must respect safe area on iOS (notch/dynamic island)
+// Without this, modal content overlaps the status bar in PWA standalone mode
+ion-modal {
+  --ion-safe-area-top: env(safe-area-inset-top, 0px);
+
+  // Offset modal from top safe area so it doesn't overlap notch
+  &::part(content) {
+    margin-top: var(--ion-safe-area-top);
+  }
+}
+
 // Toolbar buttons - FIXED sizes, don't scale with font preference
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
 ion-toolbar {
@@ -381,9 +392,10 @@ html {
 
 // Tab bar (bottom navigation) - FIXED height, doesn't scale with font preference
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
-// NOTE: Ionic handles safe area padding internally for ion-tab-bar - do not add custom safe area handling
+// NOTE: Ionic handles safe area padding internally for ion-tab-bar bottom - do not add custom bottom safe area handling
 ion-tab-bar {
   font-size: 16px; // Fixed base, NOT rem
+  padding-top: 4px; // Visual spacing above icons
 
   ion-tab-button {
     font-size: 12px; // Fixed label size
