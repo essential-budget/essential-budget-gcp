@@ -642,34 +642,9 @@ generationRoutes.post(
         );
       }
 
-      // Skip database save for temporary preview icons (key starts with _)
-      const isPreview = validated.key.startsWith('_');
-
-      if (!isPreview) {
-        // Save to icon set with all moderation data
-        // nm/desc come from the moderated AI prompt (split back out for display)
-        await iconSetRepo.upsertIcon(validated.iconSetId, {
-          key: validated.key,
-          nm: validated.key, // Use key as name for generation endpoint
-          desc: validated.description,
-          svg: result.svg,
-          status: 'generated',
-          textModeratedAt: result.textModeratedAt,
-          moderatedAt: result.moderatedAt,
-          moderatedAiPrompt: result.moderatedAiPrompt,
-        });
-        logger.info('Icon generated and saved to icon set', {
-          moderatedAiPrompt: result.moderatedAiPrompt,
-          textModeratedAt: result.textModeratedAt?.toISOString(),
-          moderatedAt: result.moderatedAt?.toISOString(),
-        });
-      } else {
-        logger.info('Icon generated for preview (not saved)');
-      }
-
-      // Suggest category and tags based on icon name and description
+      // Suggest category, tags, and expanded description based on icon name and description
       // Use description as name hint when key is '_temp' (preview mode)
-      let suggestedMetadata: { category: string; tags: string[] } | null = null;
+      let suggestedMetadata: { category: string; tags: string[]; expandedDescription: string } | null = null;
       try {
         const nameForMetadata = validated.key === '_temp'
           ? validated.description.split(/[.,!?]/)[0].trim() // Use first sentence of description
@@ -681,10 +656,38 @@ generationRoutes.post(
         logger.debug('Icon metadata suggested', {
           category: suggestedMetadata.category,
           tagCount: suggestedMetadata.tags.length,
+          hasExpandedDesc: !!suggestedMetadata.expandedDescription,
         });
       } catch (metadataError) {
         logger.warn('Failed to suggest icon metadata', { error: metadataError });
         // Non-fatal - continue without metadata
+      }
+
+      // Skip database save for temporary preview icons (key starts with _)
+      const isPreview = validated.key.startsWith('_');
+
+      if (!isPreview) {
+        // Save to icon set with all moderation data and AI metadata
+        await iconSetRepo.upsertIcon(validated.iconSetId, {
+          key: validated.key,
+          nm: validated.key, // Use key as name for generation endpoint
+          desc: validated.description,
+          svg: result.svg,
+          status: 'generated',
+          textModeratedAt: result.textModeratedAt,
+          moderatedAt: result.moderatedAt,
+          moderatedAiPrompt: result.moderatedAiPrompt,
+          category: suggestedMetadata?.category,
+          tags: suggestedMetadata?.tags,
+          expandedDescription: suggestedMetadata?.expandedDescription,
+        });
+        logger.info('Icon generated and saved to icon set', {
+          moderatedAiPrompt: result.moderatedAiPrompt,
+          textModeratedAt: result.textModeratedAt?.toISOString(),
+          moderatedAt: result.moderatedAt?.toISOString(),
+        });
+      } else {
+        logger.info('Icon generated for preview (not saved)');
       }
 
       logger.info('Returning icon generation response', {

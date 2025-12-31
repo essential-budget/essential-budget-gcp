@@ -77,6 +77,8 @@ interface IconModerationData {
 interface IconMetadata {
   category: string;
   tags: string[];
+  /** Expanded visual description for generating variations */
+  expandedDescription?: string;
 }
 
 interface GeneratedIcon {

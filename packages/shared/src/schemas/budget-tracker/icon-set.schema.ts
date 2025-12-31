@@ -90,6 +90,8 @@ export const IconItemBaseSchema = z.object({
   cat: z.string().max(50).nullable().optional(),
   /** Search tags/synonyms for the icon */
   tags: z.array(z.string().max(50)).max(20).nullable().optional(),
+  /** AI-expanded visual description for generating variations */
+  expDesc: z.string().max(500).nullable().optional(),
 });
 
 export type IconItemBase = z.infer<typeof IconItemBaseSchema>;
@@ -135,6 +137,8 @@ export const EffectiveIconSchema = z.object({
   cat: z.string().nullable().optional(),
   /** Search tags/synonyms for the icon */
   tags: z.array(z.string()).nullable().optional(),
+  /** AI-expanded visual description for generating variations */
+  expDesc: z.string().nullable().optional(),
 });
 
 export type EffectiveIcon = z.infer<typeof EffectiveIconSchema>;
@@ -303,6 +307,7 @@ export const SaveAIGeneratedIconSchema = z.object({
   moderatedAiPrompt: z.string().max(1000).optional(), // The moderated AI prompt (name + description)
   category: z.string().max(50).optional(), // AI-suggested or user-selected category
   tags: z.array(z.string().max(30)).max(20).optional(), // AI-suggested or user-edited tags
+  expandedDescription: z.string().max(500).optional(), // AI-expanded visual description
 });
 
 export type SaveAIGeneratedIcon = z.infer<typeof SaveAIGeneratedIconSchema>;

@@ -136,6 +136,7 @@ import {
 } from '@my-eb-app/shared';
 import { ConnectionToast } from '../../components/ConnectionToast';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
+import { FullscreenOverlayProvider } from '@/core/contexts/FullscreenOverlayContext';
 
 setupIonicReact();
 
@@ -844,7 +845,9 @@ const App: React.FC = () => {
               <AppProvider>
                 <NotificationProvider>
                   <IonReactRouter>
-                    <AppContent />
+                    <FullscreenOverlayProvider>
+                      <AppContent />
+                    </FullscreenOverlayProvider>
                     <div id="portal-root" className={darkClasses.join(' ')} />
                   </IonReactRouter>
                 </NotificationProvider>

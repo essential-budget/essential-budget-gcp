@@ -423,6 +423,9 @@ const IconsPage: React.FC = () => {
         moderatedAt?: string;
         moderatedAiPrompt?: string;
       };
+      category?: string;
+      tags?: string[];
+      expandedDescription?: string;
     }) => {
       if (!iconSetId) return;
 
@@ -439,11 +442,16 @@ const IconsPage: React.FC = () => {
               nm: icon.nm,
               desc: icon.desc,
               moderation: icon.moderation,
+              category: icon.category,
+              tags: icon.tags,
+              expandedDescription: icon.expandedDescription,
             });
           } else {
             await iconSetApi.updateIcon(iconSetId, icon.key, {
               desc: icon.desc,
               ...(icon.svg && { svg: icon.svg }),
+              ...(icon.category && { cat: icon.category }),
+              ...(icon.tags && { tags: icon.tags }),
             });
           }
           await presentToast({
@@ -460,6 +468,9 @@ const IconsPage: React.FC = () => {
               nm: icon.nm,
               desc: icon.desc,
               moderation: icon.moderation,
+              category: icon.category,
+              tags: icon.tags,
+              expandedDescription: icon.expandedDescription,
             });
           } else {
             // No moderation data - use the two-step process

@@ -166,6 +166,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  // Extra padding for italic fonts that extend beyond their bounding box
+  padding-inline-end: 0.25rem;
 }
 
 // Overflow modal (full-screen on mobile)

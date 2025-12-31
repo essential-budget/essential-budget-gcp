@@ -53,6 +53,7 @@ interface IconItemRow {
   creator_user_id: string | null;
   category: string | null;
   tags: string[] | null;
+  expanded_description: string | null;
 }
 
 /**
@@ -238,6 +239,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(creatorUsername && { creator: creatorUsername }),
       ...(row.category && { cat: row.category }),
       ...(row.tags && row.tags.length > 0 && { tags: row.tags }),
+      ...(row.expanded_description && { expDesc: row.expanded_description }),
     };
   }
 
@@ -481,6 +483,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       created_at: Date | null;
       category: string | null;
       tags: string[] | null;
+      expanded_description: string | null;
     }>>`
       SELECT * FROM fn_get_effective_icons(${userId}, ${iconSetId})
     `;
@@ -504,6 +507,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       crt: row.created_at?.toISOString() ?? null,
       cat: row.category ?? null,
       tags: row.tags ?? null,
+      expDesc: row.expanded_description ?? null,
     }));
   }
 
@@ -667,6 +671,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       category?: string;
       /** Search tags for the icon */
       tags?: string[];
+      /** AI-expanded visual description for generating variations */
+      expandedDescription?: string;
     },
   ): Promise<IconItem> {
     // Set generated_at timestamp if status is 'generated'
@@ -675,7 +681,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     const [result] = await this.sqlClient<IconItemRow[]>`
       INSERT INTO icon_set_items (
         icon_set_id, key, name, description, svg, status, error_message, generated_at,
-        text_moderated_at, moderated_at, moderated_ai_prompt, category, tags
+        text_moderated_at, moderated_at, moderated_ai_prompt, category, tags, expanded_description
       ) VALUES (
         ${iconSetId},
         ${data.key},
@@ -689,7 +695,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         ${data.moderatedAt || null},
         ${data.moderatedAiPrompt || null},
         ${data.category || null},
-        ${data.tags || null}
+        ${data.tags || null},
+        ${data.expandedDescription || null}
       )
       ON CONFLICT (icon_set_id, key)
       DO UPDATE SET
@@ -703,7 +710,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         moderated_at = EXCLUDED.moderated_at,
         moderated_ai_prompt = EXCLUDED.moderated_ai_prompt,
         category = COALESCE(EXCLUDED.category, icon_set_items.category),
-        tags = COALESCE(EXCLUDED.tags, icon_set_items.tags)
+        tags = COALESCE(EXCLUDED.tags, icon_set_items.tags),
+        expanded_description = COALESCE(EXCLUDED.expanded_description, icon_set_items.expanded_description)
       RETURNING *
     `;
 

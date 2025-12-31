@@ -1,0 +1,171 @@
+/**
+ * FullscreenOverlay styles
+ *
+ * Rendered via portal to #portal-root, outside of Ionic modal containment
+ * Supports animated transitions from source element to fullscreen
+ */
+
+.fullscreen-overlay-portal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 99999;
+  background: var(--ion-background-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  // Simple fade for non-animated version
+  &:not(.animated) {
+    animation: fullscreenFadeIn 0.2s ease-out;
+
+    &.closing {
+      animation: fullscreenFadeOut 0.2s ease-out forwards;
+    }
+  }
+
+  // Animated version - background fades in
+  &.animated {
+    animation: fullscreenBgFadeIn 0.25s ease-out;
+
+    &.closing {
+      animation: fullscreenBgFadeOut 0.25s ease-out forwards;
+    }
+  }
+}
+
+@keyframes fullscreenFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fullscreenFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fullscreenBgFadeIn {
+  from {
+    background: transparent;
+  }
+  to {
+    background: var(--ion-background-color);
+  }
+}
+
+@keyframes fullscreenBgFadeOut {
+  from {
+    background: var(--ion-background-color);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+.fullscreen-overlay-close-button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --padding-top: 12px;
+  --padding-bottom: 12px;
+  opacity: 1;
+  transition: opacity 0.15s ease-out;
+
+  .closing & {
+    opacity: 0;
+  }
+
+  ion-icon {
+    font-size: 32px;
+    color: var(--ion-text-color);
+  }
+}
+
+.fullscreen-overlay-content {
+  width: 80vmin;
+  height: 80vmin;
+  max-width: 600px;
+  max-height: 600px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  color: var(--ion-text-color);
+
+  // Non-animated version - simple fade
+  &:not(.animated) {
+    animation: fullscreenFadeIn 0.2s ease-out;
+
+    &.closing {
+      animation: fullscreenFadeOut 0.2s ease-out forwards;
+    }
+  }
+
+  // Animated version - scale and translate from source
+  &.animated {
+    animation: fullscreenContentExpand 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    &.closing {
+      animation: fullscreenContentContract 0.25s ease-in forwards;
+    }
+  }
+
+  // Ensure SVGs fill the container
+  svg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  // For wrapper divs holding SVG content
+  > div {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    svg {
+      width: 100% !important;
+      height: 100% !important;
+    }
+  }
+}
+
+// Animated expansion from source position to center
+@keyframes fullscreenContentExpand {
+  from {
+    transform: translate(var(--source-translate-x), var(--source-translate-y)) scale(var(--source-scale));
+    opacity: 0.5;
+  }
+  to {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+// Animated contraction back to source position
+@keyframes fullscreenContentContract {
+  from {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--source-translate-x), var(--source-translate-y)) scale(var(--source-scale));
+    opacity: 0;
+  }
+}

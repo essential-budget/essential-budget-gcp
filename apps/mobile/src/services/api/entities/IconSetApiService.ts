@@ -58,6 +58,8 @@ interface IconModerationData {
 interface IconMetadata {
   category: string;
   tags: string[];
+  /** Expanded visual description for generating variations */
+  expandedDescription?: string;
 }
 
 /** Which step in the generation pipeline failed */
@@ -327,6 +329,7 @@ export class IconSetApiService {
       moderation: IconModerationData;
       category?: string;
       tags?: string[];
+      expandedDescription?: string;
     },
   ): Promise<{ icon: IconItem }> {
     return this.apiClient.request<{ icon: IconItem }>(
@@ -339,6 +342,7 @@ export class IconSetApiService {
         ...data.moderation,
         category: data.category,
         tags: data.tags,
+        expandedDescription: data.expandedDescription,
       },
     );
   }

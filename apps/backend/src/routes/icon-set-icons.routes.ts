@@ -257,6 +257,7 @@ iconSetIconsRoutes.post('/:setId/icons/:iconKey/ai-generated', jsonValidator(Sav
       moderatedAiPrompt: validated.moderatedAiPrompt,
       category: validated.category,
       tags: validated.tags,
+      expandedDescription: validated.expandedDescription,
     });
 
     logger.info('AI-generated icon saved', { setId, iconKey, hasModeration: !!validated.moderatedAt, category: validated.category });

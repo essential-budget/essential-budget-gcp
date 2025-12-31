@@ -8207,6 +8207,8 @@ export interface IconSetItems {
   category: string | null;
   /** Search tags/synonyms for the icon. AI-suggested or user-set. Used for icon search. */
   tags: string[] | null;
+  /** AI-generated expanded visual description for generating variations */
+  expanded_description: string | null;
 }
 export interface IconSetItemsInput {
   id?: string;
@@ -8231,10 +8233,12 @@ export interface IconSetItemsInput {
   category?: string | null;
   /** Search tags/synonyms for the icon. AI-suggested or user-set. Used for icon search. */
   tags?: string[] | null;
+  /** AI-generated expanded visual description for generating variations */
+  expanded_description?: string | null;
 }
 const icon_set_items = {
   tableName: 'icon_set_items',
-  columns: ['id', 'icon_set_id', 'key', 'name', 'description', 'svg', 'status', 'error_message', 'text_moderated_at', 'moderated_at', 'moderated_ai_prompt', 'created_at', 'generated_at', 'creator_user_id', 'category', 'tags'],
+  columns: ['id', 'icon_set_id', 'key', 'name', 'description', 'svg', 'status', 'error_message', 'text_moderated_at', 'moderated_at', 'moderated_ai_prompt', 'created_at', 'generated_at', 'creator_user_id', 'category', 'tags', 'expanded_description'],
   requiredForInsert: ['icon_set_id', 'key', 'name', 'description'],
   primaryKey: 'id',
   foreignKeys: {

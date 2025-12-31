@@ -30,6 +30,8 @@ import {
   arrowForwardOutline,
   closeOutline,
   addOutline,
+  copyOutline,
+  expandOutline,
 } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -48,6 +50,7 @@ import {
   type ImagenQuality,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
 import './AddIconDialog.scss';
 
 /** Step labels for the progress workflow */
@@ -166,6 +169,7 @@ interface IconEditDialogProps {
     moderation?: IconModerationData;
     category?: string;
     tags?: string[];
+    expandedDescription?: string;
   }) => Promise<void>;
   /** Called when quality preference changes, so parent can update batch operations */
   onQualityChange?: (quality: ImagenQuality) => void;
@@ -206,6 +210,17 @@ export function IconEditDialog({
   const [quality, setQuality] = useState<ImagenQuality>('standard');
   // Track if user confirmed discard to prevent infinite alert loop
   const [discardConfirmed, setDiscardConfirmed] = useState(false);
+  // AI-expanded description for generating variations
+  const [expandedDescription, setExpandedDescription] = useState<string | null>(
+    null,
+  );
+
+  // Fullscreen overlay for icon preview
+  const { showFullscreen } = useFullscreenOverlay();
+
+  // Refs for icon preview frames (used for fullscreen animation)
+  const defaultPreviewRef = useRef<HTMLDivElement>(null);
+  const customPreviewRef = useRef<HTMLDivElement>(null);
 
   const {
     generateSingleIcon,
@@ -237,12 +252,14 @@ export function IconEditDialog({
         setGeneratedSvg(icon.svg);
         setCategory(icon.category || 'Uncategorized');
         setTags(icon.tags || []);
+        setExpandedDescription(icon.expDesc || null);
       } else {
         setName('');
         setDescription('');
         setGeneratedSvg(null);
         setCategory('Uncategorized');
         setTags([]);
+        setExpandedDescription(null);
       }
       setGeneratedModeration(undefined);
       setNewTag('');
@@ -330,14 +347,21 @@ export function IconEditDialog({
       return;
     }
 
+    // Clear previous result so we don't flash old icon after generation completes
+    setGeneratedSvg(null);
+
     const result = await generateSingleIcon(description, iconStyle);
     if (result) {
       setGeneratedSvg(result.svg);
       setGeneratedModeration(result.moderation);
-      // Update category and tags from AI suggestion
+      // Update category, tags, and expanded description from AI suggestion
       if (result.metadata) {
         setCategory(result.metadata.category || 'Uncategorized');
         setTags(result.metadata.tags || []);
+        // Store expanded description for display and saving
+        if (result.metadata.expandedDescription) {
+          setExpandedDescription(result.metadata.expandedDescription);
+        }
       }
     }
   }, [description, iconStyle, generateSingleIcon, hasCredits, presentToast]);
@@ -357,6 +381,7 @@ export function IconEditDialog({
         moderation: generatedModeration,
         category: category !== 'Uncategorized' ? category : undefined,
         tags: tags.length > 0 ? tags : undefined,
+        expandedDescription: expandedDescription || undefined,
       });
 
       didSaveRef.current = true;
@@ -375,6 +400,7 @@ export function IconEditDialog({
     generatedModeration,
     category,
     tags,
+    expandedDescription,
     onSave,
     onClose,
   ]);
@@ -454,7 +480,7 @@ export function IconEditDialog({
               value={description}
               onIonInput={(e) => setDescription(e.detail.value || '')}
               placeholder="e.g., A coffee cup with steam rising from it"
-              rows={3}
+              rows={2}
               maxlength={300}
               readonly={readOnly}
             />
@@ -490,103 +516,126 @@ export function IconEditDialog({
           </IonItem>
         )}
 
-        {/* Category - editable in edit mode */}
-        <IonItem>
-          <div style={{ width: '100%' }}>
-            <FieldLabel
-              label="Category"
-              info="Category helps organize icons in the picker. AI suggests a category when generating, but you can change it."
-              infoTriggerId="icon-category-info"
-            />
-            <IonSelect
-              value={category}
-              onIonChange={(e) => setCategory(e.detail.value)}
-              interface="alert"
-              interfaceOptions={{ header: 'Icon Category' }}
-              disabled={readOnly}
-            >
-              <IonSelectOption value="Uncategorized">
-                Uncategorized
-              </IonSelectOption>
-              {ICON_CATEGORY_NAMES.map((cat) => (
-                <IonSelectOption key={cat} value={cat}>
-                  {cat}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
-          </div>
-        </IonItem>
-
-        {/* Tags/Synonyms - editable */}
-        <IonItem>
-          <div style={{ width: '100%' }}>
-            <FieldLabel
-              label="Search Tags"
-              info="Tags help users find this icon when searching. AI suggests tags when generating, but you can add or remove them."
-              infoTriggerId="icon-tags-info"
-            />
-            {!readOnly && (
-              <div className="tag-input-row">
-                <IonInput
-                  value={newTag}
-                  onIonInput={(e) => setNewTag(e.detail.value || '')}
-                  onKeyDown={handleTagKeyDown}
-                  placeholder="Add a tag..."
-                  maxlength={30}
-                />
-                <IconButton
-                  ionIcon={addOutline}
-                  onClick={handleAddTag}
-                  disabled={!newTag.trim() || tags.length >= 20}
-                  ariaLabel="Add tag"
-                />
-              </div>
-            )}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-              {tags.map((tag) => (
-                <IonChip key={tag} outline>
-                  <IonLabel>{tag}</IonLabel>
-                  {!readOnly && (
-                    <Icon
-                      ionIcon={closeOutline}
-                      onClick={() => handleRemoveTag(tag)}
-                    />
-                  )}
-                </IonChip>
-              ))}
-              {tags.length === 0 && (
-                <span
-                  style={{ color: 'var(--ion-color-medium)', fontSize: '14px' }}
-                >
-                  No tags yet
-                </span>
-              )}
-            </div>
-            <div className="character-count">{tags.length}/20 tags</div>
-          </div>
-        </IonItem>
-
-        {/* Read-only mode: just show the icon preview */}
+        {/* Read-only mode: show icon preview and metadata */}
         {readOnly ? (
-          generatedSvg && (
-            <div className="icon-preview-container icon-preview-container--readonly">
-              <div className="icon-preview-box">
-                <span className="icon-preview-label">Icon</span>
-                <div className="icon-preview-frame">
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: generatedSvg.includes('width="100%"')
-                        ? generatedSvg
-                        : generatedSvg.replace(
-                            '<svg',
-                            '<svg width="100%" height="100%"',
-                          ),
-                    }}
-                  />
+          <>
+            {generatedSvg && (
+              <div className="icon-preview-container icon-preview-container--readonly">
+                <div className="icon-preview-box">
+                  <span className="icon-preview-label">Icon</span>
+                  <div className="icon-preview-frame">
+                    <div
+                      dangerouslySetInnerHTML={{
+                        __html: generatedSvg.includes('width="100%"')
+                          ? generatedSvg
+                          : generatedSvg.replace(
+                              '<svg',
+                              '<svg width="100%" height="100%"',
+                            ),
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
+            )}
+
+            {/* Metadata section - read-only */}
+            <div className="metadata-section">
+              <div className="metadata-header">
+                <span className="metadata-title">Metadata</span>
+              </div>
+
+              {/* AI Visual Description */}
+              {expandedDescription && (
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel
+                      label="AI Visual Description"
+                      info="AI-generated detailed description of the icon."
+                      infoTriggerId="icon-expanded-desc-info"
+                    />
+                    <div className="expanded-description-container">
+                      <IonTextarea
+                        value={expandedDescription}
+                        readonly
+                        rows={2}
+                        className="expanded-description-text"
+                      />
+                      <IonButton
+                        fill="clear"
+                        size="small"
+                        className="copy-button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(
+                              expandedDescription,
+                            );
+                            presentToast({
+                              message: 'Copied to clipboard',
+                              duration: 2000,
+                            });
+                          } catch {
+                            presentToast({
+                              message: 'Failed to copy',
+                              color: 'warning',
+                              duration: 2000,
+                            });
+                          }
+                        }}
+                      >
+                        <Icon ionIcon={copyOutline} />
+                      </IonButton>
+                    </div>
+                  </div>
+                </IonItem>
+              )}
+
+              {/* Category - read-only */}
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel
+                    label="Category"
+                    infoTriggerId="icon-category-info"
+                  />
+                  <IonInput value={category} readonly />
+                </div>
+              </IonItem>
+
+              {/* Search Tags - read-only */}
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel
+                    label="Search Tags"
+                    infoTriggerId="icon-tags-info"
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '4px',
+                      marginTop: '8px',
+                    }}
+                  >
+                    {tags.map((tag) => (
+                      <IonChip key={tag} outline>
+                        <IonLabel>{tag}</IonLabel>
+                      </IonChip>
+                    ))}
+                    {tags.length === 0 && (
+                      <span
+                        style={{
+                          color: 'var(--ion-color-medium)',
+                          fontSize: '14px',
+                        }}
+                      >
+                        No tags
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </IonItem>
             </div>
-          )
+          </>
         ) : (
           <>
             {/* Error display */}
@@ -598,12 +647,30 @@ export function IconEditDialog({
                 {/* Default icon */}
                 {originalIcon?.lucideIcon && (
                   <div className="icon-preview-box">
-                    <span className="icon-preview-label">Default</span>
-                    <div className="icon-preview-frame">
+                    <div className="icon-preview-label-row">
+                      <span className="icon-preview-label">Default</span>
+                      <IconButton
+                        ionIcon={expandOutline}
+                        onClick={() =>
+                          showFullscreen(
+                            <Icon
+                              icon={originalIcon.lucideIcon!}
+                              size="100%"
+                              border={false}
+                              color="currentColor"
+                            />,
+                            defaultPreviewRef.current,
+                          )
+                        }
+                        ariaLabel="View default icon fullscreen"
+                      />
+                    </div>
+                    <div ref={defaultPreviewRef} className="icon-preview-frame">
                       <Icon
                         icon={originalIcon.lucideIcon}
-                        width="100%"
+                        size="100%"
                         border={false}
+                        color="currentColor"
                       />
                     </div>
                   </div>
@@ -625,11 +692,32 @@ export function IconEditDialog({
 
                 {/* Custom SVG */}
                 <div className="icon-preview-box">
-                  <span className="icon-preview-label">CUSTOM</span>
-                  <div className="icon-preview-frame">
-                    {isGenerating &&
-                    generationProgress.completedSteps.size <
-                      GENERATION_STEP_ORDER.length ? (
+                  <div className="icon-preview-label-row">
+                    <span className="icon-preview-label">Custom</span>
+                    {generatedSvg && !isGenerating && (
+                      <IconButton
+                        ionIcon={expandOutline}
+                        onClick={() =>
+                          showFullscreen(
+                            <div
+                              dangerouslySetInnerHTML={{
+                                __html: generatedSvg.includes('width="100%"')
+                                  ? generatedSvg
+                                  : generatedSvg.replace(
+                                      '<svg',
+                                      '<svg width="100%" height="100%"',
+                                    ),
+                              }}
+                            />,
+                            customPreviewRef.current,
+                          )
+                        }
+                        ariaLabel="View custom icon fullscreen"
+                      />
+                    )}
+                  </div>
+                  <div ref={customPreviewRef} className="icon-preview-frame">
+                    {isGenerating ? (
                       <IonSpinner
                         name="crescent"
                         className="icon-preview-spinner"
@@ -650,10 +738,10 @@ export function IconEditDialog({
                     )}
                   </div>
                 </div>
-              </div>
 
-              {/* Generation progress workflow */}
-              <GenerationProgressDisplay progress={generationProgress} />
+                {/* Generation progress workflow - overlaid on preview */}
+                <GenerationProgressDisplay progress={generationProgress} />
+              </div>
 
               <div className="generate-button-container">
                 <IonButton
@@ -669,6 +757,139 @@ export function IconEditDialog({
                   {generatedSvg ? 'Regenerate' : 'Generate'}
                 </IonButton>
               </div>
+            </div>
+
+            {/* Metadata section - shown after icon generation */}
+            <div className="metadata-section">
+              <div className="metadata-header">
+                <span className="metadata-title">Metadata</span>
+                <span className="metadata-note">
+                  Changes will be overwritten when you regenerate the icon
+                </span>
+              </div>
+
+              {/* Category */}
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel
+                    label="Category"
+                    info="Category helps organize icons in the picker."
+                    infoTriggerId="icon-category-info"
+                  />
+                  <IonSelect
+                    value={category}
+                    onIonChange={(e) => setCategory(e.detail.value)}
+                    interface="alert"
+                    interfaceOptions={{ header: 'Icon Category' }}
+                  >
+                    <IonSelectOption value="Uncategorized">
+                      Uncategorized
+                    </IonSelectOption>
+                    {ICON_CATEGORY_NAMES.map((cat) => (
+                      <IonSelectOption key={cat} value={cat}>
+                        {cat}
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                </div>
+              </IonItem>
+
+              {/* Search Tags */}
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel
+                    label="Search Tags"
+                    info="Tags help users find this icon when searching."
+                    infoTriggerId="icon-tags-info"
+                  />
+                  <div className="tag-input-row">
+                    <IonInput
+                      value={newTag}
+                      onIonInput={(e) => setNewTag(e.detail.value || '')}
+                      onKeyDown={handleTagKeyDown}
+                      placeholder="Add a tag..."
+                      maxlength={30}
+                    />
+                    <IconButton
+                      ionIcon={addOutline}
+                      onClick={handleAddTag}
+                      disabled={!newTag.trim() || tags.length >= 20}
+                      ariaLabel="Add tag"
+                    />
+                  </div>
+                  <div
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}
+                  >
+                    {tags.map((tag) => (
+                      <IonChip key={tag} outline>
+                        <IonLabel>{tag}</IonLabel>
+                        <Icon
+                          ionIcon={closeOutline}
+                          onClick={() => handleRemoveTag(tag)}
+                        />
+                      </IonChip>
+                    ))}
+                    {tags.length === 0 && (
+                      <span
+                        style={{
+                          color: 'var(--ion-color-medium)',
+                          fontSize: '14px',
+                        }}
+                      >
+                        No tags yet
+                      </span>
+                    )}
+                  </div>
+                  <div className="character-count">{tags.length}/20 tags</div>
+                </div>
+              </IonItem>
+
+              {/* AI Visual Description - read-only with copy button */}
+              {/* {expandedDescription && ( */}
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel
+                    label="AI Visual Description"
+                    info="AI-generated detailed description of the icon. Copy and modify this to generate similar icons."
+                    infoTriggerId="icon-expanded-desc-info"
+                  />
+                  <div className="expanded-description-container">
+                    <IonTextarea
+                      value={expandedDescription}
+                      readonly
+                      rows={5}
+                      className="expanded-description-text"
+                    />
+                    {expandedDescription && (
+                      <IonButton
+                        fill="clear"
+                        size="small"
+                        className="copy-button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(
+                              expandedDescription,
+                            );
+                            presentToast({
+                              message: 'Copied to clipboard',
+                              duration: 2000,
+                            });
+                          } catch {
+                            presentToast({
+                              message: 'Failed to copy',
+                              color: 'warning',
+                              duration: 2000,
+                            });
+                          }
+                        }}
+                      >
+                        <Icon ionIcon={copyOutline} />
+                      </IonButton>
+                    )}
+                  </div>
+                </div>
+              </IonItem>
+              {/* )} */}
             </div>
           </>
         )}

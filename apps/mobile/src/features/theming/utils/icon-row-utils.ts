@@ -28,6 +28,8 @@ export interface IconRowData {
   modAt: string | null;
   /** Search tags/synonyms for the icon */
   tags: string[] | null;
+  /** AI-expanded visual description for generating variations */
+  expDesc: string | null;
 }
 
 // Build a lookup map from icon name to category
@@ -63,6 +65,7 @@ export function generateDefaultIconRows(): IconRowData[] {
       txtModAt: null,
       modAt: null,
       tags: iconSynonymsMap.get(iconName) || null,
+      expDesc: null,
     };
   });
 }
@@ -94,6 +97,7 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
       txtModAt: icon.txtModAt ?? null,
       modAt: icon.modAt ?? null,
       tags,
+      expDesc: icon.expDesc ?? null,
     };
   });
 }
