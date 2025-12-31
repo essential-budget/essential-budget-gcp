@@ -277,16 +277,14 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
       )}
 
       {/* Mobile: Full-screen modal */}
-      {isMobile && (
-        <StandardModalLayout
-          isOpen={isPanelOpen}
-          onClose={handleDismiss}
-          title="Notifications"
-          className="notification-panel-modal"
-        >
-          {notificationContentInner}
-        </StandardModalLayout>
-      )}
+      <StandardModalLayout
+        isOpen={isPanelOpen && isMobile}
+        onClose={handleDismiss}
+        title="Notifications"
+        className="notification-panel-modal"
+      >
+        {notificationContentInner}
+      </StandardModalLayout>
     </>
   );
 };
