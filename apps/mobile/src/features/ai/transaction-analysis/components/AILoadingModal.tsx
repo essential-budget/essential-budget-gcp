@@ -1,7 +1,6 @@
 import React from 'react';
-import { IonModal, IonContent } from '@ionic/react';
+import { IonModal, IonContent, IonIcon } from '@ionic/react';
 import { useTheme } from '@/core/contexts/ThemeContext';
-import { Icon } from '@/core/components/Icon';
 import './AILoadingModal.scss';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
@@ -47,13 +46,17 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
             style={{
               position: 'relative',
               marginBottom: '2rem',
+              overflow: 'visible',
             }}
           >
-            <Icon
+            <IonIcon
               src="/eb-pig-animated.svg?v=1"
-              size="140px"
-              color={primaryColor}
-              style={{ margin: '28px' }}
+              style={{
+                width: '120px',
+                height: '140px',
+                margin: '30px',
+                color: primaryColor,
+              }}
             />
             {/* Rotating circle animation */}
             <div
