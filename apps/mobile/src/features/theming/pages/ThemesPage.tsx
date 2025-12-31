@@ -24,8 +24,7 @@ import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { Icon } from '@/core/components/Icon';
-import { IconButton } from '@/core/components/IconButton';
-import { refreshOutline, close, personOutline, peopleOutline } from 'ionicons/icons';
+import { refreshOutline, personOutline, peopleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -37,10 +36,9 @@ import { useSearch } from '@/core/hooks/useSearch';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { dataSyncSSE, type DataChangeEvent } from '@/services/DataSyncSSEService';
 import { ThemeEditModal } from '../components/ThemeEditModal';
-import { AIThemeCreationModal } from '../components/AIThemeCreationModal';
+import { ThemeCreateDialog } from '../components/ThemeCreateDialog';
 import ThemesToolbar from '../components/ThemesToolbar';
 import ThemesGrid from '../components/ThemesGrid';
-import ThemeMethodSelector, { type ThemeCreationMethod } from '../components/ThemeMethodSelector';
 import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
 import { ThemeRestoreModal } from '../components/ThemeRestoreModal';
 import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
@@ -90,8 +88,8 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const [communitySearchQuery, setCommunitySearchQuery] = useState('');
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Method selector state
-  const [showMethodSelector, setShowMethodSelector] = useState(false);
+  // Create dialog state
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
   // Restore modal state
   const [showRestoreModal, setShowRestoreModal] = useState(false);
@@ -106,13 +104,6 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
 
   // Publish modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
-
-  // AI creation modal state
-  const [isAIModalOpen, setIsAIModalOpen] = useState(false);
-  const [initialUseIntegratedAI, setInitialUseIntegratedAI] = useState<boolean | undefined>(undefined);
-
-  // Manual creation modal state
-  const [isManualModalOpen, setIsManualModalOpen] = useState(false);
 
   // AI Loading modal state
   const [aiLoading, setAiLoading] = useState(false);
@@ -370,28 +361,14 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     setEditingThemeId(theme.id);
   }, []);
 
-  // Show method selector
-  const handleShowMethodSelector = useCallback(() => {
-    setShowMethodSelector(true);
+  // Open create dialog
+  const handleOpenCreateDialog = useCallback(() => {
+    setIsCreateDialogOpen(true);
   }, []);
 
-  // Handle method selection
-  const handleMethodSelected = useCallback((method: ThemeCreationMethod) => {
-    setShowMethodSelector(false);
-
-    switch (method) {
-      case 'manual':
-        setIsManualModalOpen(true);
-        break;
-      case 'byoai':
-        setInitialUseIntegratedAI(false);
-        setIsAIModalOpen(true);
-        break;
-      case 'integrated-ai':
-        setInitialUseIntegratedAI(true);
-        setIsAIModalOpen(true);
-        break;
-    }
+  // Close create dialog
+  const handleCreateDialogClose = useCallback(() => {
+    setIsCreateDialogOpen(false);
   }, []);
 
   const handleEdit = useCallback(() => {
@@ -404,20 +381,16 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     setEditingThemeId(null);
   }, []);
 
-  const handleManualModalClose = useCallback(() => {
-    setIsManualModalOpen(false);
-  }, []);
-
   // Handle save with optimistic update and rollback on error
   const handleSave = useCallback(async (data: { nm: string; desc?: string; data: ThemeData }) => {
     const currentThemeId = editingThemeId;
-    const wasManualModal = isManualModalOpen;
+    const wasCreateDialog = isCreateDialogOpen;
 
     // Clear modal state
     setEditingThemeId(null);
-    setIsManualModalOpen(false);
+    setIsCreateDialogOpen(false);
 
-    if (wasManualModal || !currentThemeId) {
+    if (wasCreateDialog || !currentThemeId) {
       // Creating new theme - add to list on success
       try {
         const result = await themeApi.create({
@@ -485,12 +458,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         });
       }
     }
-  }, [editingThemeId, isManualModalOpen, themes, selectedTheme, themeApi, fetchThemes, presentToast]);
-
-  const handleAIModalClose = useCallback(() => {
-    setIsAIModalOpen(false);
-    setInitialUseIntegratedAI(undefined);
-  }, []);
+  }, [editingThemeId, isCreateDialogOpen, themes, selectedTheme, themeApi, fetchThemes, presentToast]);
 
   // AI loading state handler
   const handleAILoadingChange = useCallback((isLoading: boolean, stage?: string, message?: string) => {
@@ -901,7 +869,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
             setLoading(true);
             setSortBy(sort);
           }}
-          onShowMethodSelector={handleShowMethodSelector}
+          onAddTheme={handleOpenCreateDialog}
           onEdit={handleEdit}
           onDelete={handleDelete}
           onBackup={handleBackup}
@@ -915,31 +883,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           rowCount={itemsToDisplay.length}
         />
 
-        {/* Method Selector (shown when + is clicked) */}
-        {showMethodSelector ? (
-          <div className="theme-creation-options" style={{ position: 'relative' }}>
-            <IconButton
-              ionIcon={close}
-              onClick={() => setShowMethodSelector(false)}
-              ariaLabel="Cancel and return to themes"
-              title="Cancel"
-              style={{
-                position: 'absolute',
-                top: '8px',
-                right: '8px',
-                zIndex: 10,
-              }}
-            />
-            <div className="page-header ion-padding">
-              <h1>Create a New Theme</h1>
-              <p>Choose how you'd like to get started:</p>
-            </div>
-            <ThemeMethodSelector
-              onMethodSelected={handleMethodSelected}
-              showTimeEstimates={true}
-            />
-          </div>
-        ) : isWaitingForConsent ? (
+        {isWaitingForConsent ? (
           /* UGC Consent required for community content */
           hasUGCConsent === null ? (
             /* Still checking consent status */
@@ -1051,22 +995,11 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         />
       )}
 
-      {/* Manual Creation Modal */}
-      {isManualModalOpen && (
-        <ThemeEditModal
-          isOpen={isManualModalOpen}
-          themeId={null}
-          isOwner={true}
-          onClose={handleManualModalClose}
-          onSave={handleSave}
-        />
-      )}
-
-      {/* AI Theme Creation Modal */}
-      <AIThemeCreationModal
-        isOpen={isAIModalOpen}
-        onClose={handleAIModalClose}
-        initialUseIntegratedAI={initialUseIntegratedAI}
+      {/* Theme Create Dialog */}
+      <ThemeCreateDialog
+        isOpen={isCreateDialogOpen}
+        onClose={handleCreateDialogClose}
+        onSave={handleSave}
         onLoadingChange={handleAILoadingChange}
         onSuccess={handleAISuccess}
       />
@@ -1098,11 +1031,15 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
                 </p>
                 <IonList style={{ marginBottom: '16px' }}>
                   {appBudgets.map((budget) => (
-                    <IonItem key={budget.id} lines="none">
+                    <IonItem
+                      key={budget.id}
+                      lines="none"
+                      button
+                      onClick={() => handleToggleBudget(budget.id, !selectedBudgetIds.has(budget.id))}
+                    >
                       <EBCheckbox
                         slot="start"
                         checked={selectedBudgetIds.has(budget.id)}
-                        onIonChange={(e) => handleToggleBudget(budget.id, e.detail.checked)}
                       />
                       <IonLabel>{budget.nm}</IonLabel>
                     </IonItem>

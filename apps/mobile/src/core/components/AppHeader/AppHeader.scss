@@ -60,7 +60,7 @@
   margin-right: 0.5rem; // Prevent budget chip from being clipped by right-buttons
 
   // When budget is selected on larger screens, stretch to logo height for space-between to work
-  @media (min-width: 413px) {
+  @media (min-width: 381px) {
     &:has(.budget-name) {
       align-self: stretch;
     }
@@ -70,9 +70,9 @@
 // Wrapper for title + action button
 .title-wrapper {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%; // Fill parent width so ellipsis works
+  align-items: center;
+  gap: 4px;
+  width: fit-content; // Only as wide as content - keeps edit button next to title
   min-width: 0;
   overflow: visible; // Allow descenders to show
   flex: 0 0 auto; // Don't grow or shrink
@@ -88,6 +88,23 @@
 
   ion-icon {
     font-size: 18px;
+  }
+}
+
+// Context action link (e.g., "Edit" text link) - in title-wrapper
+.title-wrapper > .context-action-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ion-color-primary);
+  cursor: pointer;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
   }
 }
 
@@ -171,7 +188,7 @@
 }
 
 // Small phones - stacked layout with budget chip below title
-@media (max-width: 412px) {
+@media (max-width: 380px) {
   .app-header-toolbar {
     padding-left: 5px !important;
     padding-right: 5px !important;
@@ -202,9 +219,10 @@
     margin-bottom: 0.2rem;
   }
 
-  // On mobile, budget chip is outside title-area
+  // On mobile, title-area should not expand - keep title and edit button together
   .title-area {
     justify-content: center;
+    flex: 0 1 auto; // Don't grow, can shrink
   }
 
   // Hide desktop budget-name, show mobile budget-name
@@ -237,7 +255,7 @@
 }
 
 // Searchbar styling for small screens
-@media (max-width: 412px) {
+@media (max-width: 380px) {
   ion-searchbar {
     --padding-start: 0;
     --padding-end: 0;

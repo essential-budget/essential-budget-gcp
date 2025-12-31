@@ -4,7 +4,10 @@
   // =====================================
   --ag-foreground-color: var(--ion-text-color);
   --ag-background-color: var(--eb-theme-grid-row, var(--ion-background-color));
-  --ag-header-background-color: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background)));
+  --ag-header-background-color: var(
+    --eb-theme-surface,
+    var(--ion-item-background, var(--ion-toolbar-background))
+  );
   --ag-odd-row-background-color: var(
     --eb-theme-grid-row-alt,
     var(--ion-background-color)
@@ -96,7 +99,7 @@
               width: 100%;
               padding-left: 12px;
               padding-right: 12px;
-              line-height: 1.1rem;
+              line-height: 1.3rem;
               // Wrap on word boundaries only, max 2 lines with ellipsis
               word-break: normal;
               overflow-wrap: normal;
@@ -218,7 +221,10 @@
   // causing text overlap during the transition. Override to make opacity instant.
   .ag-row {
     // Remove opacity from transition so removed rows disappear instantly
-    transition: transform 0.4s, top 0.4s, height 0.4s !important;
+    transition:
+      transform 0.4s,
+      top 0.4s,
+      height 0.4s !important;
   }
 
   // =====================================
@@ -230,7 +236,10 @@
 
     // Group header rows - must be nested to override border-width above
     &.header-row {
-      background: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background))) !important;
+      background: var(
+        --eb-theme-surface,
+        var(--ion-item-background, var(--ion-toolbar-background))
+      ) !important;
       // Bottom border only to separate from content below
       border-width: 0 0 1px 0 !important;
       border-style: solid !important;
@@ -241,7 +250,10 @@
       z-index: 1000;
 
       .ag-cell {
-        background: var(--eb-theme-surface, var(--ion-item-background, var(--ion-toolbar-background))) !important;
+        background: var(
+          --eb-theme-surface,
+          var(--ion-item-background, var(--ion-toolbar-background))
+        ) !important;
       }
     }
 
@@ -660,7 +672,10 @@
     .ag-header-cell,
     .ag-cell {
       // Match header/cell background for pinned columns
-      background-color: var(--eb-theme-surface, var(--ion-item-background, var(--ion-background-color)));
+      background-color: var(
+        --eb-theme-surface,
+        var(--ion-item-background, var(--ion-background-color))
+      );
       // Left border on cells ensures alignment between header and rows
       border-left: 2px solid var(--ion-border-color) !important;
     }
@@ -677,7 +692,9 @@
     background-color: var(--eb-theme-grid-row-selected, #ffd966) !important;
   }
 
-  .ag-row:hover:not(.ag-row-dragging):not(.ag-row-selected) .ag-pinned-right-cols-container .ag-cell {
+  .ag-row:hover:not(.ag-row-dragging):not(.ag-row-selected)
+    .ag-pinned-right-cols-container
+    .ag-cell {
     background-color: var(--eb-theme-grid-row-hover, #fff3cd) !important;
   }
 

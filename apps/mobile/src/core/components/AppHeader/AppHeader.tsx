@@ -1,4 +1,4 @@
-import { IonHeader, IonSearchbar, IonPopover } from '@ionic/react';
+import { IonHeader, IonSearchbar } from '@ionic/react';
 import { search, menu } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import { EBToolbar } from '@/core/components/EBToolbar';
@@ -9,9 +9,7 @@ import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
-import NotificationBadge, {
-  NOTIFICATION_TRIGGER_ID,
-} from '@/core/features/notifications/components/NotificationBadge';
+import NotificationBadge from '@/core/features/notifications/components/NotificationBadge';
 import NotificationPanel from '@/core/features/notifications/components/NotificationPanel';
 import './AppHeader.scss';
 
@@ -47,9 +45,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const history = useHistory();
   const [showSearch, setShowSearch] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768,
-  );
   // Visibility states for icons - controlled by JS based on available space
   const [showThemeToggle, setShowThemeToggle] = useState(true);
   const [showSearchButton, setShowSearchButton] = useState(true);
@@ -57,37 +52,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const headerButtonsRef = useRef<HTMLDivElement>(null);
   const leftSectionRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line no-undef
-  const popoverRef = useRef<HTMLIonPopoverElement>(null);
-  // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [localSearchValue, setLocalSearchValue] = useState(searchQuery);
-
-  // Track screen size for menu type
-  useEffect(() => {
-    const handleResize = () => {
-      const mobile = window.innerWidth < 768;
-      setIsMobile((prev) => {
-        if (prev === mobile) return prev;
-        // Close popover on resize to mobile
-        if (mobile) {
-          popoverRef.current?.dismiss();
-        }
-        return mobile;
-      });
-    };
-    // Debounce resize handler
-    let rafId: number;
-    const debouncedResize = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(handleResize);
-    };
-    window.addEventListener('resize', debouncedResize);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', debouncedResize);
-    };
-  }, []);
 
   // Calculate icon visibility based on actual available space
   // Priority (always shown → hide first): hamburger, notification, search, theme toggle
@@ -204,14 +171,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
   const closeMenu = () => {
     setMenuOpen(false);
-    popoverRef.current?.dismiss();
-  };
-
-  const handleMenuClick = () => {
-    if (isMobile) {
-      setMenuOpen(true);
-    }
-    // Desktop: popover opens via trigger
   };
 
   return (
@@ -280,33 +239,18 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             {user && (
               <div className="notification-badge-wrapper">
                 <NotificationBadge />
-                <NotificationPanel triggerId={NOTIFICATION_TRIGGER_ID} />
+                <NotificationPanel />
               </div>
             )}
             {user && (
               <>
                 <IconButton
-                  id="main-menu-button"
                   ionIcon={menu}
-                  onClick={handleMenuClick}
+                  onClick={() => setMenuOpen(true)}
                   ariaLabel="Menu"
                 />
-                {/* Desktop: Popover menu */}
-                <IonPopover
-                  ref={popoverRef}
-                  trigger="main-menu-button"
-                  triggerAction="click"
-                  className="main-menu-popover"
-                  dismissOnSelect
-                >
-                  <HamburgerMenu
-                    onDismiss={closeMenu}
-                    onSearchClick={onSearch ? () => setShowSearch(!showSearch) : undefined}
-                  />
-                </IonPopover>
-                {/* Mobile: Full-screen modal */}
                 <StandardModalLayout
-                  isOpen={menuOpen && isMobile}
+                  isOpen={menuOpen}
                   onClose={closeMenu}
                   title="Menu"
                   className="main-menu-modal"

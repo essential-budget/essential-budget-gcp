@@ -636,26 +636,28 @@ TYPOGRAPHY (Two font categories):
 - heading: Font for headers, card titles, page titles
 - body: Font for labels, descriptions, general UI text, AND data/numbers
 
-FONTS - System fonts or any Google Font:
-System fonts (always available):
-- system-ui: Native platform font (San Francisco on iOS, Roboto on Android)
-- Georgia: Classic serif font
-- monospace: Fixed-width font for tabular data
+FONTS - MUST match the theme style! You can use ANY Google Font - examples by theme:
+- Egyptian/ancient themes: Papyrus, Noto Sans Egyptian Hieroglyphs, Cinzel, IM Fell English
+- Medieval/fantasy themes: MedievalSharp, Uncial Antiqua, Almendra, Cinzel Decorative
+- Retro/80s/gaming themes: Press Start 2P, Pixelify Sans, VT323, Silkscreen, Orbitron
+- Western/rustic themes: Rye, Vast Shadow, Bree Serif, Alfa Slab One
+- Elegant/luxury themes: Playfair Display, Cormorant Garamond, Libre Baskerville, Cinzel
+- Modern/minimal themes: Inter, Roboto, Open Sans, Poppins, Montserrat
+- Playful/fun themes: Pacifico, Fredoka, Bubblegum Sans, Chewy, Patrick Hand
+- Tech/futuristic themes: Orbitron, Exo 2, Rajdhani, Audiowide, Share Tech
+- Holiday themes: Mountains of Christmas (Christmas), Creepster (Halloween)
+- Japanese themes: Noto Sans JP, Kosugi Maru, Sawarabi Gothic
+- Handwritten themes: Dancing Script, Caveat, Kalam, Indie Flower
 
-Google Fonts (loaded on demand - use the exact Google Font name):
-You can use ANY font from Google Fonts. Choose fonts that complement the theme style:
-- Elegant themes: Playfair Display, Merriweather, Lora, Libre Baskerville
-- Modern themes: Roboto, Open Sans, Lato, Poppins, Montserrat
-- Bold themes: Oswald, Bebas Neue, Righteous
-- Playful themes: Pacifico, Dancing Script, Caveat
-- Retro/gaming themes: Press Start 2P, Pixelify Sans, VT323, Silkscreen
-- Fantasy/medieval themes: Cinzel, MedievalSharp, Uncial Antiqua, Almendra
+System fonts (fallback only - prefer Google Fonts for themed designs):
+- system-ui: Use only for generic/minimal themes
 
-FONT GUIDANCE:
-- Choose fonts that complement the theme style - be creative!
-- Decorative/display fonts are best for headings, not body text
-- Body font should be readable for both text and numbers
-- Mix fonts thoughtfully: different fonts for heading vs body adds character
+CRITICAL FONT RULES:
+1. ALWAYS choose fonts that reinforce the theme - fonts are as important as colors!
+2. An "Egypt" theme MUST use Egyptian-style fonts, not generic sans-serif
+3. Heading font can be decorative/display style for maximum impact
+4. Body font should be readable but STILL thematic (use the same font family or a complementary one)
+5. Don't default to system-ui or Roboto unless the theme is explicitly modern/minimal
 
 DESIGN RULES:
 - Colors can be hex (#RRGGBB, #RRGGBBAA), CSS names (transparent, coral), rgb/rgba, or hsl/hsla

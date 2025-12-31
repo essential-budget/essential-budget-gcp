@@ -21,7 +21,6 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
   const { budgetTrackerService } = useApp();
   const [forecastMonths, setForecastMonths] = useState(6);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuEvent, setMenuEvent] = useState<MouseEvent | undefined>();
 
   // Subscribe to centralized forecast months state
   useEffect(() => {
@@ -30,11 +29,6 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
     );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    setMenuEvent(e.nativeEvent);
-    setMenuOpen(true);
-  };
 
   const handleForecastChange = (months: number) => {
     budgetTrackerService.setForecastMonths(months);
@@ -49,7 +43,7 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
       <button
         className="forecast-period-button"
         aria-label="Select forecast period"
-        onClick={handleClick}
+        onClick={() => setMenuOpen(true)}
         data-testid={testId}
       >
         <span className="forecast-period-label">{label}</span>
@@ -57,7 +51,6 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
       <ForecastPeriodMenu
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
-        event={menuEvent}
         forecastMonths={forecastMonths}
         onForecastMonthsChange={handleForecastChange}
       />

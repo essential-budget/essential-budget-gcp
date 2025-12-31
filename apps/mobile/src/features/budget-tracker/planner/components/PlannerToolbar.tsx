@@ -102,9 +102,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { canEdit } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
-    const [downloadMenuEvent, setDownloadMenuEvent] = useState<MouseEvent | undefined>();
     const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
-    const [headerMenuEvent, setHeaderMenuEvent] = useState<MouseEvent | undefined>();
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
@@ -240,20 +238,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           id: 'header-select',
           icon: reorderFourSharp,
           label: 'Select Header Type',
-          onClick: (e) => {
-            setHeaderMenuEvent(e.nativeEvent);
-            setHeaderMenuOpen(true);
-          },
+          onClick: () => setHeaderMenuOpen(true),
           disabled: !hasRows,
         });
         items.push({
           id: 'download',
           icon: '/assets/icons/file-down.svg',
           label: 'Export to Excel or CSV',
-          onClick: (e) => {
-            setDownloadMenuEvent(e.nativeEvent);
-            setDownloadMenuOpen(true);
-          },
+          onClick: () => setDownloadMenuOpen(true),
           disabled: !hasRows,
         });
       }
@@ -467,7 +459,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           <ExportMenu
             isOpen={downloadMenuOpen}
             onClose={() => setDownloadMenuOpen(false)}
-            event={downloadMenuEvent}
             onExcelExport={handleExcelExport}
             onCSVExport={handleCSVExport}
           />
@@ -478,7 +469,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           <HeaderSelectMenu
             isOpen={headerMenuOpen}
             onClose={() => setHeaderMenuOpen(false)}
-            event={headerMenuEvent}
             selectedHeaderType={selectedHeaderType}
             onHeaderTypeChange={onHeaderTypeChange}
           />

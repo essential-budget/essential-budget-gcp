@@ -1,55 +1,10 @@
 /**
  * NotificationPanel styles
  *
- * Slide-out panel for displaying notifications
+ * Modal dialog for displaying notifications
  */
 
-// Desktop: Popover
-.notification-panel-popover {
-  --width: 400px;
-  --max-height: 80vh;
-}
-
 .notification-panel-content {
-  --padding-top: 0;
-  --padding-bottom: 0;
-
-  .notification-panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--ion-border-color);
-    position: sticky;
-    top: 0;
-    background: var(--ion-background-color);
-    z-index: 10;
-
-    h2 {
-      margin: 0;
-      font-size: 1.1rem;
-      font-weight: 600;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .mark-all-read-button {
-      --padding-start: 8px;
-      --padding-end: 8px;
-      font-size: 0.85rem;
-    }
-
-    .expand-button {
-      --padding-start: 4px;
-      --padding-end: 4px;
-      margin: 0;
-    }
-  }
-
   .notification-loading,
   .notification-empty {
     display: flex;
@@ -72,12 +27,17 @@
     }
   }
 
-  // Mobile: Mark all read button in content area
-  .mobile-mark-all-read {
+  .mark-all-read-container {
     display: flex;
     justify-content: flex-end;
     padding: 8px 16px;
     border-bottom: 1px solid var(--ion-border-color);
+
+    .mark-all-read-button {
+      --padding-start: 8px;
+      --padding-end: 8px;
+      font-size: 0.85rem;
+    }
   }
 
   .bulk-invite-actions {

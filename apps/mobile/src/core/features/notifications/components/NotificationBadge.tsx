@@ -12,12 +12,6 @@ import { IconButton } from '@/core/components/IconButton';
 import { useNotifications } from '../contexts/NotificationContext';
 import './NotificationBadge.scss';
 
-/**
- * Trigger ID for the notification panel popover
- * Must match the triggerId prop passed to NotificationPanel
- */
-export const NOTIFICATION_TRIGGER_ID = 'notification-badge-trigger';
-
 interface NotificationBadgeProps {
   /**
    * Optional class name for styling
@@ -36,7 +30,6 @@ const NotificationBadge: React.FC<NotificationBadgeProps> = ({ className }) => {
 
   return (
     <IconButton
-      id={NOTIFICATION_TRIGGER_ID}
       ionIcon={notificationsOutline}
       onClick={handleClick}
       ariaLabel="Notifications"

@@ -152,13 +152,13 @@ const ProfilePage: React.FC = () => {
       contextName: `@${username}`,
       onSearch: undefined,
       contextActionButton: isOwnProfile ? (
-        <IconButton
-          src="/assets/icons/pencil.svg"
+        <button
           onClick={() => setIsEditModalOpen(true)}
-          ariaLabel="Edit Profile"
-          title="Edit Profile"
-          className="context-action-button"
-        />
+          className="context-action-link"
+          aria-label="Edit Profile"
+        >
+          Edit
+        </button>
       ) : undefined,
     });
 
@@ -656,16 +656,8 @@ const ProfilePage: React.FC = () => {
     const isThemeLiked = selectedTheme?.isLiked ?? false;
     const isThemeBookmarked = selectedTheme?.isBookmarked ?? false;
 
-    // Build left items
-    const leftItems: EBToolbarItem[] = [
-      {
-        id: 'grid-settings',
-        icon: reorderFourSharp,
-        label: 'Grid Settings',
-        onClick: openGridSettings ?? undefined,
-        iconStyle: { transform: 'rotate(90deg)' },
-      },
-    ];
+    // Build left items (grid-settings moved to leftContent for fixed positioning)
+    const leftItems: EBToolbarItem[] = [];
 
     if (showDownload) {
       leftItems.push({
@@ -749,8 +741,18 @@ const ProfilePage: React.FC = () => {
 
     return (
       <EBToolbar
+        leftContent={
+          <>
+            <IconButton
+              ionIcon={reorderFourSharp}
+              onClick={openGridSettings ?? undefined}
+              ariaLabel="Grid Settings"
+              iconStyle={{ transform: 'rotate(90deg)' }}
+            />
+            <CommunitySortSelect value={sortBy} onChange={setSortBy} />
+          </>
+        }
         leftItems={leftItems}
-        centerContent={<CommunitySortSelect value={sortBy} onChange={setSortBy} />}
         rightItems={rightItems}
       />
     );

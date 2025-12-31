@@ -20,11 +20,12 @@ import {
   IonRadioGroup,
   IonRadio,
   IonSpinner,
+  IonPopover,
+  IonCheckbox,
 } from '@ionic/react';
-import { heart, heartOutline, star, starOutline } from 'ionicons/icons';
+import { heart, heartOutline, star, starOutline, filterOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
-import { EBToolbar } from '@/core/components/EBToolbar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -48,7 +49,7 @@ export function ThemePickerModal({
 
   const [segment, setSegment] = useState<Segment>('my');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [filters, setFilters] = useState<string[]>([]);
   const [myThemes, setMyThemes] = useState<ThemeListItem[]>([]);
   const [communityThemes, setCommunityThemes] = useState<ThemeListItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -84,7 +85,7 @@ export function ThemePickerModal({
           search: searchQuery || undefined,
           sortBy: 'popular',
           limit: 50,
-          bookmarkedOnly: showBookmarkedOnly || undefined,
+          bookmarkedOnly: filters.includes('bookmarked') || undefined,
         });
         setCommunityThemes(response.themes);
       } catch (error) {
@@ -97,14 +98,14 @@ export function ThemePickerModal({
     // Debounce search
     const timeoutId = setTimeout(loadCommunityThemes, searchQuery ? 300 : 0);
     return () => clearTimeout(timeoutId);
-  }, [isOpen, segment, searchQuery, showBookmarkedOnly]);
+  }, [isOpen, segment, searchQuery, filters]);
 
   // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
       setSegment('my');
       setSearchQuery('');
-      setShowBookmarkedOnly(false);
+      setFilters([]);
     }
   }, [isOpen]);
 
@@ -183,24 +184,53 @@ export function ThemePickerModal({
 
         {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <EBToolbar
-            centerContent={
-              <IonSearchbar
-                value={searchQuery}
-                onIonInput={(e) => setSearchQuery(e.detail.value || '')}
-                placeholder="Search community themes..."
-                debounce={0}
-                style={{ padding: 0, margin: 0 }}
-              />
-            }
-            rightContent={
-              <IconButton
-                ionIcon={showBookmarkedOnly ? star : starOutline}
-                ariaLabel={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-                onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
-              />
-            }
-          />
+          <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', gap: '8px' }}>
+            <IonSearchbar
+              value={searchQuery}
+              onIonInput={(e) => setSearchQuery(e.detail.value || '')}
+              placeholder="Search themes..."
+              debounce={0}
+              style={{ padding: 0, margin: 0, flex: 1, '--box-shadow': 'none' } as React.CSSProperties}
+            />
+            <IconButton
+              id="theme-filter-button"
+              ionIcon={filterOutline}
+              ariaLabel="Filter"
+              badgeCount={filters.length}
+            />
+            <IonPopover trigger="theme-filter-button" triggerAction="click">
+              <IonList>
+                <IonItem>
+                  <IonCheckbox
+                    checked={filters.includes('bookmarked')}
+                    onIonChange={(e) => {
+                      if (e.detail.checked) {
+                        setFilters([...filters, 'bookmarked']);
+                      } else {
+                        setFilters(filters.filter((f) => f !== 'bookmarked'));
+                      }
+                    }}
+                  >
+                    Bookmarked
+                  </IonCheckbox>
+                </IonItem>
+                <IonItem>
+                  <IonCheckbox
+                    checked={filters.includes('liked')}
+                    onIonChange={(e) => {
+                      if (e.detail.checked) {
+                        setFilters([...filters, 'liked']);
+                      } else {
+                        setFilters(filters.filter((f) => f !== 'liked'));
+                      }
+                    }}
+                  >
+                    Liked
+                  </IonCheckbox>
+                </IonItem>
+              </IonList>
+            </IonPopover>
+          </div>
         )}
 
         {/* Theme List */}
@@ -229,7 +259,11 @@ export function ThemePickerModal({
 
               {/* Theme Options */}
               {currentThemes.map((theme) => (
-                <IonItem key={theme.id} button onClick={() => handleSelect(theme.id, theme.nm)}>
+                <IonItem
+                  key={theme.id}
+                  button
+                  onClick={() => handleSelect(theme.id, theme.nm)}
+                >
                   <IonRadio slot="start" value={theme.id} />
                   <IonLabel>
                     <h2>{theme.nm}</h2>
@@ -246,12 +280,20 @@ export function ThemePickerModal({
                     >
                       {/* Bookmark toggle */}
                       <div
-                        style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          cursor: 'pointer',
+                        }}
                         onClick={(e) => handleToggleBookmark(e, theme)}
                       >
                         <Icon
                           ionIcon={theme.isBookmarked ? star : starOutline}
-                          color={theme.isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)'}
+                          color={
+                            theme.isBookmarked
+                              ? 'var(--ion-color-warning)'
+                              : 'var(--ion-color-medium)'
+                          }
                           style={{ fontSize: '1.2em' }}
                         />
                       </div>
@@ -267,10 +309,19 @@ export function ThemePickerModal({
                       >
                         <Icon
                           ionIcon={theme.isLiked ? heart : heartOutline}
-                          color={theme.isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'}
+                          color={
+                            theme.isLiked
+                              ? 'var(--ion-color-danger)'
+                              : 'var(--ion-color-medium)'
+                          }
                           style={{ fontSize: '1.2em' }}
                         />
-                        <span style={{ fontSize: '0.85em', color: 'var(--ion-color-medium)' }}>
+                        <span
+                          style={{
+                            fontSize: '0.85em',
+                            color: 'var(--ion-color-medium)',
+                          }}
+                        >
                           {theme.likeCnt || 0}
                         </span>
                       </div>

@@ -33,7 +33,7 @@ interface ThemesToolbarProps {
   sortBy: SortOption;
   selectedTheme: ThemeListItem | null;
   onSortChange: (sort: SortOption) => void;
-  onShowMethodSelector: () => void;
+  onAddTheme: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onBackup: () => void;
@@ -57,7 +57,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
   sortBy,
   selectedTheme,
   onSortChange,
-  onShowMethodSelector,
+  onAddTheme,
   onEdit,
   onDelete,
   onBackup,
@@ -147,7 +147,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
         id: 'add',
         icon: add,
         label: 'New Theme',
-        onClick: onShowMethodSelector,
+        onClick: onAddTheme,
       });
       items.push({
         id: 'edit',
@@ -184,7 +184,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     }
 
     return items;
-  }, [segment, selectedTheme, isPublished, isRevoked, isLiked, isBookmarked, onShowMethodSelector, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
+  }, [segment, selectedTheme, isPublished, isRevoked, isLiked, isBookmarked, onAddTheme, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
 
   return (
     <div className="themes-toolbar-container">

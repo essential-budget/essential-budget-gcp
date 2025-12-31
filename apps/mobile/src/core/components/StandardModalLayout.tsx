@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { IonContent, IonModal } from '@ionic/react';
-import { close, checkmark, arrowForward, arrowBack } from 'ionicons/icons';
+import { close, checkmark, arrowForward, arrowBack, expandOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import './StandardModalLayout.scss';
 
@@ -19,6 +19,8 @@ interface StandardModalLayoutProps {
   onNext?: () => void | Promise<void>;
   nextDisabled?: boolean;
   onBack?: () => void | Promise<void>;
+  /** Expand button handler - shows expand icon to the left of close button */
+  onExpand?: () => void;
   highlightNext?: boolean;
   highlightSave?: boolean;
   /** Extra buttons to render before the standard header buttons */
@@ -42,6 +44,7 @@ export default function StandardModalLayout({
   onNext,
   nextDisabled = false,
   onBack,
+  onExpand,
   // These props are accepted for API compatibility but not currently used
   highlightNext: _highlightNext = false,
   highlightSave: _highlightSave = false,
@@ -88,6 +91,15 @@ export default function StandardModalLayout({
       });
     }
 
+    if (onExpand) {
+      items.push({
+        id: 'expand',
+        icon: expandOutline,
+        label: 'Open in full page',
+        onClick: onExpand,
+      });
+    }
+
     items.push({
       id: 'close',
       icon: close,
@@ -96,7 +108,7 @@ export default function StandardModalLayout({
     });
 
     return items;
-  }, [onBack, onNext, nextDisabled, onSave, hideSave, saveDisabled]);
+  }, [onBack, onNext, nextDisabled, onSave, hideSave, saveDisabled, onExpand]);
 
   return (
     <IonModal

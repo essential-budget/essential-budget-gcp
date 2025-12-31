@@ -1,7 +1,7 @@
 /**
  * NotificationItem - Shared component for displaying a single notification
  *
- * Used by both NotificationPanel (popover) and NotificationsPage (full page)
+ * Used by both NotificationPanel (modal) and NotificationsPage (full page)
  */
 
 import {

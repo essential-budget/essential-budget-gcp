@@ -173,12 +173,25 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
   /**
    * Normalize multiple font names - fix casing or replace invalid with default
    * Returns object mapping original font name to normalized name
+   *
+   * If the google_fonts table is empty (no sync has run), accepts all fonts
+   * and logs a warning. This allows development without Google Fonts API key.
    */
   async normalizeFonts(fontNames: string[], defaultFont: string): Promise<Record<string, string>> {
     const result: Record<string, string> = {};
 
     // Get cached font list once for efficiency
     const fonts = await this.getCachedFontList();
+
+    // If no fonts cached, accept all fonts (with warning) - allows dev without API key
+    if (fonts.length === 0) {
+      console.warn('[GoogleFonts] Font cache is empty - skipping validation. Run sync-google-fonts cron job to enable font validation.');
+      for (const font of fontNames) {
+        result[font] = font; // Accept as-is
+      }
+      return result;
+    }
+
     const fontLowerMap = new Map(fonts.map(f => [f.toLowerCase(), f]));
 
     for (const font of fontNames) {

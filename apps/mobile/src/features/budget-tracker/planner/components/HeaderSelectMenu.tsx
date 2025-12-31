@@ -1,8 +1,8 @@
 import React from 'react';
-import { IonItem, IonLabel } from '@ionic/react';
+import { IonItem, IonLabel, IonList } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { ResponsiveMenu } from '@/core/components/ResponsiveMenu';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
 
 const HEADER_OPTIONS = [
@@ -19,8 +19,6 @@ interface HeaderSelectMenuProps {
   isOpen: boolean;
   /** Called when the menu should close */
   onClose: () => void;
-  /** Click event for popover positioning */
-  event?: React.MouseEvent | MouseEvent;
   /** Currently selected header type */
   selectedHeaderType?: PlannerHeaderType;
   /** Called when a header type is selected */
@@ -28,12 +26,11 @@ interface HeaderSelectMenuProps {
 }
 
 /**
- * HeaderSelectMenu - Menu for selecting planner row header type
+ * HeaderSelectMenu - Dialog for selecting planner row header type
  */
 const HeaderSelectMenu: React.FC<HeaderSelectMenuProps> = ({
   isOpen,
   onClose,
-  event,
   selectedHeaderType,
   onHeaderTypeChange,
 }) => {
@@ -43,30 +40,27 @@ const HeaderSelectMenu: React.FC<HeaderSelectMenuProps> = ({
   };
 
   return (
-    <ResponsiveMenu
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Row Headers"
-      event={event}
-    >
-      {HEADER_OPTIONS.map((option) => (
-        <IonItem
-          key={option.type}
-          button
-          onClick={() => handleSelect(option.type)}
-          detail={false}
-        >
-          <IonLabel>{option.label}</IonLabel>
-          {selectedHeaderType === option.type && (
-            <Icon
-              ionIcon={checkmark}
-              slot="end"
-              color="var(--ion-color-primary)"
-            />
-          )}
-        </IonItem>
-      ))}
-    </ResponsiveMenu>
+    <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Row Headers">
+      <IonList>
+        {HEADER_OPTIONS.map((option) => (
+          <IonItem
+            key={option.type}
+            button
+            onClick={() => handleSelect(option.type)}
+            detail={false}
+          >
+            <IonLabel>{option.label}</IonLabel>
+            {selectedHeaderType === option.type && (
+              <Icon
+                ionIcon={checkmark}
+                slot="end"
+                color="var(--ion-color-primary)"
+              />
+            )}
+          </IonItem>
+        ))}
+      </IonList>
+    </StandardModalLayout>
   );
 };
 

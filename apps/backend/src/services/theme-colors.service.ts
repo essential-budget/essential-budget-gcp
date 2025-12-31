@@ -270,6 +270,9 @@ export async function generateThemeColors(
       };
     }
 
+    // Log raw AI response for debugging
+    console.log('[ThemeColors] Raw AI response:', response.content);
+
     // Parse the JSON response (structured output should already be valid JSON)
     let parsed: unknown;
     try {
@@ -286,6 +289,11 @@ export async function generateThemeColors(
       }
 
       parsed = JSON.parse(cleanedContent);
+
+      // Log parsed typography for debugging
+      const parsedObj = parsed as Record<string, unknown>;
+      console.log('[ThemeColors] Parsed light typography:', (parsedObj.light as Record<string, unknown>)?.typography);
+      console.log('[ThemeColors] Parsed dark typography:', (parsedObj.dark as Record<string, unknown>)?.typography);
     } catch {
       console.error('[ThemeColors] Failed to parse JSON:', response.content.substring(0, 500));
       await trackedAIProvider.updateUsageError(response.requestId, 'AI generated invalid JSON');
@@ -338,8 +346,16 @@ export async function generateThemeColors(
       };
     }
 
+    // Log validated typography before normalization
+    console.log('[ThemeColors] Validated light typography:', validated.data.light.typography);
+    console.log('[ThemeColors] Validated dark typography:', validated.data.dark.typography);
+
     // Normalize font names - fix casing or replace invalid with default
     const normalizedTheme = await normalizeThemeFonts(validated.data, options);
+
+    // Log normalized typography
+    console.log('[ThemeColors] Normalized light typography:', normalizedTheme.light.typography);
+    console.log('[ThemeColors] Normalized dark typography:', normalizedTheme.dark.typography);
 
     console.log(`[ThemeColors] Successfully generated theme: "${description}"`);
     return {

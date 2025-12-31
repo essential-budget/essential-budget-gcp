@@ -52,7 +52,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
             <IonIcon
               src="/eb-pig-animated.svg?v=1"
               style={{
-                width: '120px',
+                width: '160px',
                 height: '140px',
                 margin: '30px',
                 color: primaryColor,

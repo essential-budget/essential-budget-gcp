@@ -20,14 +20,25 @@ import {
   IonRadioGroup,
   IonRadio,
   IonSpinner,
+  IonPopover,
+  IonCheckbox,
 } from '@ionic/react';
-import { heart, heartOutline, star, starOutline, lockClosed } from 'ionicons/icons';
+import {
+  heart,
+  heartOutline,
+  star,
+  starOutline,
+  lockClosed,
+  filterOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
-import { EBToolbar } from '@/core/components/EBToolbar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
-import type { IconSetListItem, IconSet } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  IconSetListItem,
+  IconSet,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface IconSetPickerModalProps {
   isOpen: boolean;
@@ -48,7 +59,7 @@ export function IconSetPickerModal({
 
   const [segment, setSegment] = useState<Segment>('my');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
+  const [filters, setFilters] = useState<string[]>([]);
   const [myIconSets, setMyIconSets] = useState<IconSetListItem[]>([]);
   const [communityIconSets, setCommunityIconSets] = useState<IconSetListItem[]>(
     [],
@@ -56,7 +67,8 @@ export function IconSetPickerModal({
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   // For showing icon sets the user doesn't own but has access to via shared budgets
-  const [unavailableSelectedSet, setUnavailableSelectedSet] = useState<IconSet | null>(null);
+  const [unavailableSelectedSet, setUnavailableSelectedSet] =
+    useState<IconSet | null>(null);
 
   // Load user's icon sets on mount
   useEffect(() => {
@@ -72,7 +84,8 @@ export function IconSetPickerModal({
         // If not, fetch its metadata (user may have access via shared budget)
         if (selectedId && !response.iconSets.some((s) => s.id === selectedId)) {
           try {
-            const metaResponse = await iconSetApi.current.getMetadata(selectedId);
+            const metaResponse =
+              await iconSetApi.current.getMetadata(selectedId);
             setUnavailableSelectedSet(metaResponse.iconSet);
           } catch {
             // Icon set not accessible - user doesn't have access
@@ -102,7 +115,7 @@ export function IconSetPickerModal({
           search: searchQuery || undefined,
           sortBy: 'popular',
           limit: 50,
-          bookmarkedOnly: showBookmarkedOnly || undefined,
+          bookmarkedOnly: filters.includes('bookmarked') || undefined,
         });
         setCommunityIconSets(response.iconSets);
       } catch (error) {
@@ -115,14 +128,14 @@ export function IconSetPickerModal({
     // Debounce search
     const timeoutId = setTimeout(loadCommunityIconSets, searchQuery ? 300 : 0);
     return () => clearTimeout(timeoutId);
-  }, [isOpen, segment, searchQuery, showBookmarkedOnly]);
+  }, [isOpen, segment, searchQuery, filters]);
 
   // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
       setSegment('my');
       setSearchQuery('');
-      setShowBookmarkedOnly(false);
+      setFilters([]);
       setUnavailableSelectedSet(null);
     }
   }, [isOpen]);
@@ -215,24 +228,53 @@ export function IconSetPickerModal({
 
         {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <EBToolbar
-            centerContent={
-              <IonSearchbar
-                value={searchQuery}
-                onIonInput={(e) => setSearchQuery(e.detail.value || '')}
-                placeholder="Search community icon sets..."
-                debounce={0}
-                style={{ padding: 0, margin: 0 }}
-              />
-            }
-            rightContent={
-              <IconButton
-                ionIcon={showBookmarkedOnly ? star : starOutline}
-                ariaLabel={showBookmarkedOnly ? 'Show All' : 'Show Bookmarked Only'}
-                onClick={() => setShowBookmarkedOnly(!showBookmarkedOnly)}
-              />
-            }
-          />
+          <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', gap: '8px' }}>
+            <IonSearchbar
+              value={searchQuery}
+              onIonInput={(e) => setSearchQuery(e.detail.value || '')}
+              placeholder="Search icon sets..."
+              debounce={0}
+              style={{ padding: 0, margin: 0, flex: 1, '--box-shadow': 'none' } as React.CSSProperties}
+            />
+            <IconButton
+              id="iconset-filter-button"
+              ionIcon={filterOutline}
+              ariaLabel="Filter"
+              badgeCount={filters.length}
+            />
+            <IonPopover trigger="iconset-filter-button" triggerAction="click">
+              <IonList>
+                <IonItem>
+                  <IonCheckbox
+                    checked={filters.includes('bookmarked')}
+                    onIonChange={(e) => {
+                      if (e.detail.checked) {
+                        setFilters([...filters, 'bookmarked']);
+                      } else {
+                        setFilters(filters.filter((f) => f !== 'bookmarked'));
+                      }
+                    }}
+                  >
+                    Bookmarked
+                  </IonCheckbox>
+                </IonItem>
+                <IonItem>
+                  <IonCheckbox
+                    checked={filters.includes('liked')}
+                    onIonChange={(e) => {
+                      if (e.detail.checked) {
+                        setFilters([...filters, 'liked']);
+                      } else {
+                        setFilters(filters.filter((f) => f !== 'liked'));
+                      }
+                    }}
+                  >
+                    Liked
+                  </IonCheckbox>
+                </IonItem>
+              </IonList>
+            </IonPopover>
+          </div>
         )}
 
         {/* Icon Set List */}
@@ -261,18 +303,31 @@ export function IconSetPickerModal({
 
               {/* Unavailable Selected Icon Set (from shared budget) */}
               {segment === 'my' && unavailableSelectedSet && (
-                <IonItem
-                  disabled
-                  style={{ opacity: 0.6 }}
-                >
-                  <IonRadio slot="start" value={unavailableSelectedSet.id} disabled />
+                <IonItem disabled style={{ opacity: 0.6 }}>
+                  <IonRadio
+                    slot="start"
+                    value={unavailableSelectedSet.id}
+                    disabled
+                  />
                   <IonLabel>
-                    <h2 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <h2
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
                       {unavailableSelectedSet.nm}
-                      <Icon ionIcon={lockClosed} style={{ fontSize: '0.85em' }} />
+                      <Icon
+                        ionIcon={lockClosed}
+                        style={{ fontSize: '0.85em' }}
+                      />
                     </h2>
                     <p>
-                      Private icon set by {unavailableSelectedSet.creatorUn ? `@${unavailableSelectedSet.creatorUn}` : 'Unknown User'}
+                      Private icon set by{' '}
+                      {unavailableSelectedSet.creatorUn
+                        ? `@${unavailableSelectedSet.creatorUn}`
+                        : 'Unknown User'}
                     </p>
                   </IonLabel>
                 </IonItem>
@@ -310,7 +365,11 @@ export function IconSetPickerModal({
                       >
                         <Icon
                           ionIcon={iconSet.isBookmarked ? star : starOutline}
-                          color={iconSet.isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)'}
+                          color={
+                            iconSet.isBookmarked
+                              ? 'var(--ion-color-warning)'
+                              : 'var(--ion-color-medium)'
+                          }
                           style={{ fontSize: '1.2em' }}
                         />
                       </div>
@@ -326,7 +385,11 @@ export function IconSetPickerModal({
                       >
                         <Icon
                           ionIcon={iconSet.isLiked ? heart : heartOutline}
-                          color={iconSet.isLiked ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'}
+                          color={
+                            iconSet.isLiked
+                              ? 'var(--ion-color-danger)'
+                              : 'var(--ion-color-medium)'
+                          }
                           style={{ fontSize: '1.2em' }}
                         />
                         <span
