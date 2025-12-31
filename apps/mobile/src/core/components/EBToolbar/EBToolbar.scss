@@ -140,6 +140,22 @@
     min-width: 200px;
     width: 100%;
   }
+
+  // Segments need to shrink on mobile to fit screen width
+  // When containing a segment, the wrapper must also be allowed to shrink
+  &:has(ion-segment) {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal; // Allow segment to wrap text if needed
+  }
+
+  ion-segment {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
 }
 
 // Title styling

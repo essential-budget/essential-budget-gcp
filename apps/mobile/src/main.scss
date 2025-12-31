@@ -203,13 +203,16 @@ ion-header {
 
 // Modals must respect safe area on iOS (notch/dynamic island)
 // Without this, modal content overlaps the status bar in PWA standalone mode
-ion-modal {
-  --ion-safe-area-top: env(safe-area-inset-top, 0px);
+// EBToolbar (used as modal header) needs top padding for safe area
+ion-modal .eb-toolbar:first-child {
+  padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
+}
 
-  // Offset modal from top safe area so it doesn't overlap notch
-  &::part(content) {
-    margin-top: var(--ion-safe-area-top);
-  }
+// Content must respect bottom safe area on iOS (home indicator)
+// Pages with tab bars: tab bar covers safe area, so this extra padding is harmless
+// Pages without tab bars: content needs this padding to not overlap home indicator
+ion-content {
+  --padding-bottom: var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 // Toolbar buttons - FIXED sizes, don't scale with font preference

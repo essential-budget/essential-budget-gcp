@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import {
+  IonButton,
   IonContent,
   IonList,
   IonItem,
@@ -18,16 +20,19 @@ import {
   walletOutline,
   notificationsOutline,
   searchOutline,
+  downloadOutline,
   // trophyOutline,
   // receiptOutline,
   // cartOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { InstallAppModal } from '@/core/components/InstallAppModal';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { auth } from '@/core/config/firebase-config';
 import { signOut } from 'firebase/auth';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
+import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
 import './HamburgerMenu.scss';
 
@@ -44,6 +49,9 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   // Use cached values from AuthContext (fetched once on login, refreshed on demand)
   const { user, username, aiQuota } = useAuth();
   const { navigate } = useNavigation();
+  const { canShowInstall, canPromptInstall, platform, promptInstall } =
+    usePWAInstall();
+  const [showInstallModal, setShowInstallModal] = useState(false);
 
   const closeMenuAndNavigate = (route: string) => {
     if (onDismiss) {
@@ -100,6 +108,12 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     }
   };
 
+  const handleInstallClick = () => {
+    // Don't dismiss the menu - the modal is rendered inside it
+    // User can close menu after dismissing the modal
+    setShowInstallModal(true);
+  };
+
   return (
     <IonContent className="popover-menu-content">
       <IonList className="ion-no-padding">
@@ -152,6 +166,16 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
             </div>
           </IonLabel>
         </IonItem>
+
+        {/* Install App CTA - prominent at top, only shown on mobile browsers */}
+        {canShowInstall && (
+          <div className="install-app-cta">
+            <IonButton expand="block" onClick={handleInstallClick}>
+              <Icon ionIcon={downloadOutline} slot="start" />
+              Install App
+            </IonButton>
+          </div>
+        )}
 
         <IonItemDivider>
           <IonLabel>App</IonLabel>
@@ -421,6 +445,14 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           <IonLabel className="version-label">v{getCurrentVersion()}</IonLabel>
         </IonItem>
       </IonList>
+
+      <InstallAppModal
+        isOpen={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        platform={platform}
+        canPromptInstall={canPromptInstall}
+        onInstallClick={promptInstall}
+      />
     </IonContent>
   );
 };

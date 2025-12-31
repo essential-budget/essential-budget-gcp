@@ -1,0 +1,98 @@
+.install-app-modal {
+  .install-app-content {
+    padding: 16px;
+  }
+
+  .instructions {
+    h3 {
+      margin: 0 0 12px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--ion-color-medium);
+    }
+  }
+
+  .benefit-banner {
+    background: rgba(var(--ion-color-primary-rgb), 0.15);
+    border-left: 4px solid var(--ion-color-primary);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 20px;
+
+    p {
+      margin: 0;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: var(--ion-text-color);
+    }
+  }
+
+  .warning-box {
+    background: rgba(var(--ion-color-warning-rgb), 0.15);
+    border: 1px solid var(--ion-color-warning);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+
+    p {
+      margin: 0;
+      &:not(:last-child) {
+        margin-bottom: 8px;
+      }
+    }
+  }
+
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .step-number {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--ion-color-primary);
+    color: var(--ion-color-primary-contrast);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+
+  .step-content {
+    flex: 1;
+    padding-top: 2px;
+
+    p {
+      margin: 0;
+      line-height: 1.5;
+    }
+  }
+
+  .inline-icon {
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 1.1em;
+    margin: 0 2px;
+  }
+
+  .install-prompt {
+    margin-top: 8px;
+
+    .install-note {
+      margin: 12px 0 0 0;
+      font-size: 0.875rem;
+      color: var(--ion-color-medium);
+      text-align: center;
+    }
+  }
+}

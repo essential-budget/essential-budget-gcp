@@ -54,6 +54,18 @@
     }
   }
 
+  // Install App CTA - prominent call to action at top of menu
+  .install-app-cta {
+    padding: 12px 16px;
+
+    ion-button {
+      --border-radius: 8px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+  }
+
   // Version display at bottom of menu
   .version-item {
     --min-height: 32px;

@@ -1,0 +1,1 @@
+export { InstallAppModal } from './InstallAppModal';
