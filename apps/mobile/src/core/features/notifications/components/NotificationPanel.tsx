@@ -123,8 +123,9 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
   };
 
   // Shared notification content (used in both popover and modal)
-  const notificationContent = (
-    <IonContent className="notification-panel-content">
+  // Note: Popover needs IonContent wrapper, but modal uses StandardModalLayout which provides its own
+  const notificationContentInner = (
+    <div className="notification-panel-content">
       {/* Header - only shown in popover (modal has toolbar) */}
       {!isMobile && (
         <div className="notification-panel-header">
@@ -254,7 +255,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
           )}
         </IonList>
       )}
-    </IonContent>
+    </div>
   );
 
   return (
@@ -271,7 +272,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
           side="bottom"
           alignment="end"
         >
-          {notificationContent}
+          <IonContent>{notificationContentInner}</IonContent>
         </IonPopover>
       )}
 
@@ -283,7 +284,7 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ triggerId }) => {
           title="Notifications"
           className="notification-panel-modal"
         >
-          {notificationContent}
+          {notificationContentInner}
         </StandardModalLayout>
       )}
     </>

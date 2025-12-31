@@ -12,7 +12,6 @@
  * - Optional premium gate integration (shows SubscriptionView when needed)
  */
 
-import { IonItem, IonList } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { Icon } from '@/core/components/Icon';
 import { shieldCheckmarkOutline, warningOutline } from 'ionicons/icons';
@@ -85,71 +84,57 @@ function AIModeToggleCore({
   onToggle: (checked: boolean) => void;
 }) {
   return (
-    <IonList lines="none" style={{ marginBottom: '16px' }}>
-      <IonItem style={{ '--padding-start': '0', '--padding-end': '0' }}>
-        <div style={{ width: '100%', paddingTop: '8px', paddingBottom: '8px' }}>
-          {sectionLabel && (
-            <div
-              style={{
-                marginBottom: '8px',
-                fontWeight: 600,
-                fontSize: '0.9rem',
-              }}
-            >
-              {sectionLabel}
-            </div>
-          )}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span style={{ fontWeight: 500, marginRight: '16px' }}>
-              {modeLabel}
-            </span>
-            <EBToggle
-              checked={useIntegratedAI}
-              onIonChange={(e) => onToggle(e.detail.checked)}
-              color="primary"
-            />
-          </div>
-          {useIntegratedAI ? (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                marginTop: '8px',
-                fontSize: '0.85em',
-              }}
-            >
-              <Icon
-                ionIcon={shieldCheckmarkOutline}
-                size="1.125rem"
-              />
-              <span>Your data is never sold or used for AI training</span>
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                marginTop: '8px',
-                fontSize: '0.85em',
-              }}
-            >
-              <Icon ionIcon={warningOutline} size="1.125rem" />
-              <span>
-                You are responsible for reviewing your AI provider's privacy
-                policy
-              </span>
-            </div>
-          )}
+    <div style={{ marginBottom: '16px', padding: '8px 0' }}>
+      {/* Section label with toggle on same row */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: '8px',
+        }}
+      >
+        <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+          {sectionLabel || 'AI Mode'}
+        </span>
+        <EBToggle
+          checked={useIntegratedAI}
+          onIonChange={(e) => onToggle(e.detail.checked)}
+          color="primary"
+        />
+      </div>
+      {/* Mode description below */}
+      <div style={{ fontWeight: 500, marginBottom: '8px' }}>
+        {modeLabel}
+      </div>
+      {/* Privacy hint */}
+      {useIntegratedAI ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '0.85em',
+          }}
+        >
+          <Icon ionIcon={shieldCheckmarkOutline} size="1.125rem" />
+          <span>Your data is never sold or used for AI training</span>
         </div>
-      </IonItem>
-    </IonList>
+      ) : (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '0.85em',
+          }}
+        >
+          <Icon ionIcon={warningOutline} size="1.125rem" />
+          <span>
+            You are responsible for reviewing your AI provider's privacy policy
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

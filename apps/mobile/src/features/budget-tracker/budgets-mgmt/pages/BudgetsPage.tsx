@@ -6,9 +6,8 @@ import {
   IonLabel,
   IonContent,
 } from '@ionic/react';
-import { ellipse, close } from 'ionicons/icons';
+import { ellipse } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { IconButton } from '@/core/components/IconButton';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -22,11 +21,8 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useSearch } from '@/core/hooks/useSearch';
-import BudgetMethodSelector, {
-  BudgetCreationMethod,
-} from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
-import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
+import { BudgetCreateDialog } from '../components/BudgetCreateDialog';
 import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
@@ -34,7 +30,6 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useThemeList } from '@/features/theming/hooks/useThemeList';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
-import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
 const BudgetsPage: React.FC = () => {
@@ -48,15 +43,11 @@ const BudgetsPage: React.FC = () => {
   const history = useHistory();
   const isOnline = useOnlineStatus();
   const { setConfig } = useAppHeaderConfig();
-  const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
   const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(
     undefined,
   );
-  const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
-  const [showMethodSelectorOnPage, setShowMethodSelectorOnPage] = React.useState(false);
-  const [isAIDialogOpen, setIsAIDialogOpen] = React.useState(false);
-  const [selectedAIMethod, setSelectedAIMethod] = React.useState<'byoai' | 'integrated-ai' | null>(null);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = React.useState(false);
 
   // AI budget creation hook - persists when dialog closes
   const {
@@ -120,29 +111,10 @@ const BudgetsPage: React.FC = () => {
     };
   }, [setConfig]);
 
-  // Handle method selection
-  const handleMethodSelection = (method: BudgetCreationMethod) => {
-    // Hide the method selector on page
-    setShowMethodSelectorOnPage(false);
-
-    switch (method) {
-      case 'manual':
-        // Always open the create modal here, regardless of budget count
-        // This avoids the toolbar having to manage its own modal
-        setIsCreateModalOpen(true);
-        break;
-      case 'byoai':
-        // Open AI dialog with BYOAI mode (free)
-        setSelectedAIMethod('byoai');
-        setIsAIDialogOpen(true);
-        break;
-      case 'integrated-ai':
-        // Open AI dialog with integrated AI mode (premium)
-        setSelectedAIMethod('integrated-ai');
-        setIsAIDialogOpen(true);
-        break;
-    }
-  };
+  // Handle opening the create dialog
+  const handleOpenCreateDialog = useCallback(() => {
+    setIsCreateDialogOpen(true);
+  }, []);
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const budget = draggedData as Budget;
@@ -205,14 +177,14 @@ const BudgetsPage: React.FC = () => {
     }
   };
 
-  const handleCreateModalClose = () => {
-    setIsCreateModalOpen(false);
+  const handleCreateDialogClose = () => {
+    setIsCreateDialogOpen(false);
   };
 
-  const handleCreateModalSave = async (budget: Budget) => {
+  const handleCreateDialogSave = async (budget: Budget) => {
     try {
       await budgetTrackerService.saveBudget(budget, false);
-      setIsCreateModalOpen(false);
+      setIsCreateDialogOpen(false);
     } catch (error) {
       console.error('Error creating budget:', error);
     }
@@ -234,55 +206,23 @@ const BudgetsPage: React.FC = () => {
       >
         <BudgetsToolbar
           selectedBudget={selectedBudget ?? undefined}
-          autoOpenModal={shouldOpenModal}
-          onModalOpened={() => setShouldOpenModal(false)}
-          onMethodSelected={handleMethodSelection}
-          onShowMethodSelector={() => setShowMethodSelectorOnPage(true)}
+          onAddBudget={handleOpenCreateDialog}
           onOpenGridSettings={openGridSettings ?? undefined}
           onOpen={handleOpen}
           rowCount={budgetsToDisplay.length}
         />
 
-        {showMethodSelectorOnPage ? (
-          <div className="budget-creation-options" style={{ position: 'relative' }}>
-            <IconButton
-              ionIcon={close}
-              onClick={() => setShowMethodSelectorOnPage(false)}
-              ariaLabel="Cancel and return to budgets"
-              title="Cancel"
-              style={{
-                position: 'absolute',
-                top: '8px',
-                right: '8px',
-                zIndex: 10,
-              }}
-            />
-            <div className="page-header ion-padding">
-              <h1>Create a New Budget</h1>
-              <p>Choose how you'd like to get started:</p>
-            </div>
-            <BudgetMethodSelector
-              onMethodSelected={handleMethodSelection}
-              showTimeEstimates={true}
-            />
-          </div>
-        ) : budgetsToDisplay.length === 0 ? (
+        {budgetsToDisplay.length === 0 ? (
           searchQuery.trim() ? (
             <EmptyListMessage
               listName="Results"
               description="No budgets match your search query."
             />
           ) : (
-            <div className="budget-creation-options">
-              <div className="page-header ion-padding">
-                <h1>Create Your First Budget</h1>
-                <p>Choose how you'd like to get started:</p>
-              </div>
-              <BudgetMethodSelector
-                onMethodSelected={handleMethodSelection}
-                showTimeEstimates={true}
-              />
-            </div>
+            <EmptyListMessage
+              listName="Budgets"
+              description="Click the + button in the toolbar to create your first budget."
+            />
           )
         ) : (
           <>
@@ -314,24 +254,11 @@ const BudgetsPage: React.FC = () => {
         />
       )}
 
-      {isCreateModalOpen && (
-        <BudgetEditModal
-          isOpen={isCreateModalOpen}
-          onClose={handleCreateModalClose}
-          onSave={handleCreateModalSave}
-          budget={undefined}
-        />
-      )}
-
-      <AITransactionAnalysisDialog
-        isOpen={isAIDialogOpen}
-        onClose={() => {
-          setIsAIDialogOpen(false);
-          setSelectedAIMethod(null);
-        }}
-        mode="budget"
+      <BudgetCreateDialog
+        isOpen={isCreateDialogOpen}
+        onClose={handleCreateDialogClose}
+        onSave={handleCreateDialogSave}
         onCreateBudget={createBudget}
-        initialUseIntegratedAI={selectedAIMethod === 'integrated-ai' ? true : selectedAIMethod === 'byoai' ? false : undefined}
       />
 
       {/* AI Loading Modal - managed by parent to persist after dialog closes */}
@@ -348,7 +275,7 @@ const BudgetsPage: React.FC = () => {
         onDismiss={() => setAiError(null)}
         onRetry={() => {
           setAiError(null);
-          setIsAIDialogOpen(true);
+          setIsCreateDialogOpen(true);
         }}
         isPremium={true}
         mode="budget"

@@ -1,0 +1,25 @@
+// AILoadingModal animations
+
+@keyframes ai-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ai-loading-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.ai-loading-icon-container {
+  animation: ai-loading-pulse 2s ease-in-out infinite;
+}
+
+.ai-loading-spinner {
+  animation: ai-loading-spin 1s linear infinite;
+}

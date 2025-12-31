@@ -315,6 +315,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const originalRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
   const prevFontSize = useRef<number>(fontSize);
+  // Double-tap detection for iOS (native dblclick doesn't work reliably on iOS touch)
+  const lastTapTime = useRef<number>(0);
+  const lastTapRowId = useRef<string | null>(null);
 
   // Calculate scaled row height based on font size (3rem = 48px at 100%)
   const scaledRowHeight = rowHeight ?? getScaledPixels(3);
@@ -938,11 +941,33 @@ export const DataGrid: React.FC<DataGridProps> = ({
             }
           },
       onRowClicked: (event: RowClickedEvent) => {
-        if (onRowClick && !event.data.header) {
-          onRowClick(event.data);
+        if (event.data.header) return;
+
+        const now = Date.now();
+        const rowId = event.data.id;
+        const timeSinceLastTap = now - lastTapTime.current;
+        const isSameRow = lastTapRowId.current === rowId;
+
+        // Double-tap detection for iOS (300ms threshold)
+        // Native dblclick doesn't work reliably on iOS touch devices
+        if (isSameRow && timeSinceLastTap < 300 && onRowDoubleClick) {
+          // Double-tap detected
+          onRowDoubleClick(event.data);
+          // Reset to prevent triple-tap triggering another double-tap
+          lastTapTime.current = 0;
+          lastTapRowId.current = null;
+        } else {
+          // Single tap - record for potential double-tap
+          lastTapTime.current = now;
+          lastTapRowId.current = rowId;
+          if (onRowClick) {
+            onRowClick(event.data);
+          }
         }
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
+        // Keep this for desktop mouse double-click support
+        // On touch devices, double-tap is handled in onRowClicked above
         if (onRowDoubleClick && !event.data.header) {
           onRowDoubleClick(event.data);
         }

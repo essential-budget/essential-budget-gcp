@@ -2,6 +2,7 @@ import React from 'react';
 import { IonModal, IonContent } from '@ionic/react';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { Icon } from '@/core/components/Icon';
+import './AILoadingModal.scss';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -42,32 +43,30 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
         >
           {/* Animated Icon */}
           <div
+            className="ai-loading-icon-container"
             style={{
               position: 'relative',
               marginBottom: '2rem',
-              animation: 'pulse 2s ease-in-out infinite',
             }}
           >
             <Icon
               src="/eb-pig-animated.svg?v=1"
-              style={{
-                fontSize: '100px',
-                margin: '20px',
-                color: primaryColor,
-              }}
+              size="140px"
+              color={primaryColor}
+              style={{ margin: '28px' }}
             />
             {/* Rotating circle animation */}
             <div
+              className="ai-loading-spinner"
               style={{
                 position: 'absolute',
-                top: '-10px',
-                left: '-10px',
-                right: '-10px',
-                bottom: '-10px',
+                top: '-14px',
+                left: '-14px',
+                right: '-14px',
+                bottom: '-14px',
                 border: `6px solid ${primaryColor}30`,
                 borderRadius: '50%',
                 borderTopColor: primaryColor,
-                animation: 'spin 1s linear infinite',
               }}
             />
           </div>
@@ -136,16 +135,6 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
           </p>
         </div>
 
-        {/* CSS for animations */}
-        <style>{`
-          @keyframes spin {
-            to { transform: rotate(360deg); }
-          }
-          @keyframes pulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.05); }
-          }
-        `}</style>
       </IonContent>
     </IonModal>
   );

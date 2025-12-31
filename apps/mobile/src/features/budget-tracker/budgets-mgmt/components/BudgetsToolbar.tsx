@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { IonModal, IonContent, useIonAlert } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import {
@@ -21,16 +21,11 @@ import {
   RestoreModal,
 } from '@/features/budget-tracker/backup-restore/components';
 import { SubscriptionView } from '@/core/features/subscription';
-import type { BudgetCreationMethod } from './BudgetMethodSelector';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface BudgetsToolbarProps {
-  budgets?: Budget[];
   selectedBudget?: Budget;
-  autoOpenModal?: boolean;
-  onModalOpened?: () => void;
-  onMethodSelected?: (method: BudgetCreationMethod) => void;
-  onShowMethodSelector?: () => void;
+  onAddBudget?: () => void;
   onOpenGridSettings?: () => void;
   onOpen?: (budget: Budget) => void;
   /** Number of rows displayed in the grid (for disabling settings when empty) */
@@ -39,10 +34,7 @@ interface BudgetsToolbarProps {
 
 const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   selectedBudget = undefined,
-  autoOpenModal = false,
-  onModalOpened,
-  onMethodSelected,
-  onShowMethodSelector,
+  onAddBudget,
   onOpenGridSettings,
   onOpen,
   rowCount = 0,
@@ -51,7 +43,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const { canEdit, canDelete } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const { present: presentToast } = useAppToast();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [budgetToEdit, setBudgetToEdit] = useState<Budget | undefined>(
     undefined,
   );
@@ -67,54 +59,18 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [showSubscriptionPaywall, setShowSubscriptionPaywall] = useState(false);
-  const modalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Auto-open modal for first-time users
-  useEffect(() => {
-    if (autoOpenModal) {
-      setBudgetToEdit(undefined);
-      setIsModalOpen(true);
-      if (onModalOpened) {
-        onModalOpened();
-      }
-    }
-  }, [autoOpenModal, onModalOpened]); // Only trigger when autoOpenModal changes
-
-  // Clean up timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (modalTimeoutRef.current) {
-        clearTimeout(modalTimeoutRef.current);
-      }
-    };
-  }, []);
 
   // Auto-close edit modal if the budget being edited is removed (e.g., access revoked via SSE)
   useEffect(() => {
-    if (isModalOpen && budgetToEdit && !selectedBudget) {
-      setIsModalOpen(false);
+    if (isEditModalOpen && budgetToEdit && !selectedBudget) {
+      setIsEditModalOpen(false);
       setBudgetToEdit(undefined);
     }
-  }, [isModalOpen, budgetToEdit, selectedBudget]);
+  }, [isEditModalOpen, budgetToEdit, selectedBudget]);
 
   const handleAdd = () => {
-    setBudgetToEdit(undefined);
-
-    // Clear any pending timeout
-    if (modalTimeoutRef.current) {
-      clearTimeout(modalTimeoutRef.current);
-      modalTimeoutRef.current = null;
-    }
-
-    // Show the method selector modal to let user choose how to create the budget
-    if (onShowMethodSelector) {
-      onShowMethodSelector();
-    } else if (onMethodSelected) {
-      // Fallback: If no method selector handler, default to manual creation
-      onMethodSelected('manual');
-    } else {
-      // If no handlers, open modal directly
-      setIsModalOpen(true);
+    if (onAddBudget) {
+      onAddBudget();
     }
   };
 
@@ -128,7 +84,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     }
 
     setBudgetToEdit(selectedBudget);
-    setIsModalOpen(true);
+    setIsEditModalOpen(true);
   };
 
   const handleDelete = async () => {
@@ -202,30 +158,20 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     setIsDeleteDialogOpen(false);
   };
 
-  const handleClose = () => {
-    // Clear any pending timeout when closing
-    if (modalTimeoutRef.current) {
-      clearTimeout(modalTimeoutRef.current);
-      modalTimeoutRef.current = null;
-    }
-    setIsModalOpen(false);
+  const handleEditModalClose = () => {
+    setIsEditModalOpen(false);
+    setBudgetToEdit(undefined);
   };
 
-  const handleSave = async (budget: Budget) => {
+  const handleEditModalSave = async (budget: Budget) => {
     try {
       await budgetTrackerService.saveBudget(budget, true);
-
-      // await presentToast({
-      //   message: `Budget ${budgetToEdit ? 'updated' : 'created'} successfully`,
-      //   color: 'success',
-      //   duration: 2000,
-      // });
-
-      setIsModalOpen(false);
+      setIsEditModalOpen(false);
+      setBudgetToEdit(undefined);
     } catch (error) {
       console.error('Error saving budget:', error);
       await presentToast({
-        message: `Error ${budgetToEdit ? 'updating' : 'creating'} budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        message: `Error updating budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
         color: 'danger',
         duration: 3000,
       });
@@ -315,9 +261,9 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       />
 
       <BudgetEditModal
-        isOpen={isModalOpen}
-        onClose={handleClose}
-        onSave={handleSave}
+        isOpen={isEditModalOpen}
+        onClose={handleEditModalClose}
+        onSave={handleEditModalSave}
         budget={budgetToEdit}
       />
 

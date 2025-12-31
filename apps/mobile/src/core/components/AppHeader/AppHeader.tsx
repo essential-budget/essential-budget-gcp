@@ -1,12 +1,8 @@
-import {
-  IonHeader,
-  IonSearchbar,
-  IonModal,
-  IonPopover,
-} from '@ionic/react';
-import { search, menu, close } from 'ionicons/icons';
+import { IonHeader, IonSearchbar, IonPopover } from '@ionic/react';
+import { search, menu } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
-import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { EBToolbar } from '@/core/components/EBToolbar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
@@ -218,15 +214,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     // Desktop: popover opens via trigger
   };
 
-  const menuCloseItems: EBToolbarItem[] = [
-    {
-      id: 'close-menu',
-      icon: close,
-      label: 'Close',
-      onClick: closeMenu,
-    },
-  ];
-
   return (
     <IonHeader>
       <EBToolbar className="app-header-toolbar">
@@ -318,17 +305,17 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                   />
                 </IonPopover>
                 {/* Mobile: Full-screen modal */}
-                <IonModal
+                <StandardModalLayout
                   isOpen={menuOpen && isMobile}
-                  onDidDismiss={closeMenu}
+                  onClose={closeMenu}
+                  title="Menu"
                   className="main-menu-modal"
                 >
-                  <EBToolbar title="Menu" titleAlign="left" rightItems={menuCloseItems} />
                   <HamburgerMenu
                     onDismiss={closeMenu}
                     onSearchClick={onSearch ? () => setShowSearch(!showSearch) : undefined}
                   />
-                </IonModal>
+                </StandardModalLayout>
               </>
             )}
           </div>

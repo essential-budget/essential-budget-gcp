@@ -1,0 +1,49 @@
+// ============================================================================
+// BUDGET CREATE DIALOG STYLES
+// ============================================================================
+
+.budget-create-dialog-content {
+  cursor: default;
+
+  // Mode selector segment
+  .mode-segment {
+    margin: 16px;
+    margin-bottom: 8px;
+  }
+
+  // Manual mode content wrapper
+  .manual-mode-content {
+    // Scale IonItem icons with font size for accessibility
+    ion-item {
+      --min-height: calc(44px * var(--user-font-scale-factor, 1));
+
+      ion-icon[slot="start"] {
+        font-size: 1.5em;
+        margin-inline-end: 0.75em;
+      }
+
+      ion-note {
+        font-size: 1em;
+
+        ion-icon {
+          font-size: 1em;
+        }
+      }
+
+      // Add more bottom padding to the Name field (first item with input)
+      &:first-child {
+        --padding-bottom: calc(12px * var(--user-font-scale-factor, 1));
+        --inner-padding-bottom: calc(12px * var(--user-font-scale-factor, 1));
+      }
+    }
+  }
+
+  // AI mode content wrapper
+  .ai-mode-content {
+    padding: 0 16px 16px 16px;
+
+    // Reuse AI budget creation styles
+    @import '@/features/ai/transaction-analysis/styles/AIBudgetCreationView';
+    @import '@/features/ai/transaction-analysis/styles/TransactionImport';
+  }
+}
