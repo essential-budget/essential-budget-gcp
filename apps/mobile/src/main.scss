@@ -195,18 +195,19 @@ ion-header {
     -webkit-box-shadow: none !important;
   }
 
-  // NOTE: Do NOT add padding-top for safe area here!
-  // Ionic Framework handles safe area internally for ion-header.
-  // Adding custom padding causes DOUBLE safe area spacing in iOS PWA standalone mode.
+  // Safe area handling for PWA standalone mode (notch/status bar)
+  // Apply to the first toolbar/eb-toolbar inside ion-header to push content below the notch.
+  // We target the child elements because ion-header is a shadow DOM component
+  // and direct padding may not work as expected.
+  > .eb-toolbar:first-child,
+  > ion-toolbar:first-child {
+    padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
+  }
 }
 
-// Modals with EBToolbar need safe area handling for the notch/dynamic island
-// EBToolbar is a custom component, so Ionic doesn't handle it automatically.
-// The display-mode: standalone media query detects PWA mode on both iOS and Android.
-// In regular browser mode, env(safe-area-inset-top) returns 0, so this is harmless.
-ion-modal .eb-toolbar:first-child {
-  padding-top: env(safe-area-inset-top, 0px);
-}
+// NOTE: Do NOT add safe area padding to modal toolbars!
+// IonModal (especially sheet modals with breakpoints) handles safe area positioning internally.
+// Adding custom padding causes DOUBLE spacing in iOS PWA standalone mode.
 
 // NOTE: Do NOT add --padding-bottom to ion-content globally!
 // Ionic Framework handles bottom safe area via ion-tab-bar.

@@ -354,7 +354,8 @@ const AITransactionAnalysisDialog: React.FC<
         }
 
         // Use cached parsed transactions (already have original hashes)
-        const allTransactions = fileHandling.parsedTransactionsByFile[fileName] || [];
+        const allTransactions =
+          fileHandling.parsedTransactionsByFile[fileName] || [];
         // console.log(
         //   `!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`,
         // );
@@ -421,9 +422,10 @@ const AITransactionAnalysisDialog: React.FC<
     );
 
     // Use the service to generate the prompt with JSON schema for BYOAI
-    const prompt = PromptGenerationService.generatePlannerMatchingPromptWithContext(
-      accountSections,
-    );
+    const prompt =
+      PromptGenerationService.generatePlannerMatchingPromptWithContext(
+        accountSections,
+      );
 
     workflow.goToPromptStep(prompt);
   };
@@ -629,7 +631,8 @@ const AITransactionAnalysisDialog: React.FC<
         } else {
           // Invalid - format and display errors
           const errors = result.error.issues.map((issue) => {
-            const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+            const path =
+              issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
             return `${path}${issue.message}`;
           });
           setValidationErrors(errors);
@@ -872,7 +875,7 @@ const AITransactionAnalysisDialog: React.FC<
           <div className="content-wrapper">
             {/* Description for planner mode */}
             {mode === 'planner' && (
-              <IonAccordionGroup style={{ margin: '0 0 16px 0' }}>
+              <IonAccordionGroup style={{ margin: '16px 0 16px 0' }}>
                 <IonAccordion value="help">
                   <IonItem slot="header" color="light">
                     <IonLabel style={{ fontSize: '0.9rem', fontWeight: '500' }}>
@@ -943,7 +946,7 @@ const AITransactionAnalysisDialog: React.FC<
             {/* Show content only if premium gate is not active */}
             {!(useIntegratedAI && !isPremium) && (
               <>
-                {(effectiveUseIntegratedAI || step === 'input') ? (
+                {effectiveUseIntegratedAI || step === 'input' ? (
                   <div>
                     <BudgetFormSection
                       mode={mode}
@@ -1008,7 +1011,9 @@ const AITransactionAnalysisDialog: React.FC<
                       ...validationErrors,
                       ...aiHandlers.validationErrors,
                       // Include planner mode errors - use originalError for detailed message
-                      ...(plannerMode.error ? [plannerMode.error.originalError] : []),
+                      ...(plannerMode.error
+                        ? [plannerMode.error.originalError]
+                        : []),
                     ]}
                     error={error || fileHandling.error || aiHandlers.error}
                     copied={copied}

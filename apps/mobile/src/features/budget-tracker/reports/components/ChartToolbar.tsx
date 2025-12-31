@@ -1,21 +1,10 @@
 import React, { useRef, useState, useMemo } from 'react';
-import {
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
-  IonModal,
-  IonContent,
-} from '@ionic/react';
+import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
-import {
-  barChart,
-  chevronForward,
-  close,
-  settingsOutline,
-} from 'ionicons/icons';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { barChart, chevronForward, settingsOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
@@ -273,24 +262,13 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
       {/* Mobile: Full-screen modal */}
       {isMobile && (
-        <IonModal
+        <StandardModalLayout
           isOpen={isModalOpen}
-          onDidDismiss={() => setIsModalOpen(false)}
+          onClose={() => setIsModalOpen(false)}
+          title="Select Chart"
         >
-          <EBToolbar
-            title="Select Chart"
-            titleAlign="left"
-            rightItems={[
-              {
-                id: 'close',
-                icon: close,
-                label: 'Close',
-                onClick: () => setIsModalOpen(false),
-              },
-            ]}
-          />
-          <IonContent>{renderChartList(true)}</IonContent>
-        </IonModal>
+          {renderChartList(true)}
+        </StandardModalLayout>
       )}
     </>
   );
