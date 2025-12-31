@@ -381,16 +381,9 @@ html {
 
 // Tab bar (bottom navigation) - FIXED height, doesn't scale with font preference
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
+// NOTE: Ionic handles safe area padding internally for ion-tab-bar - do not add custom safe area handling
 ion-tab-bar {
   font-size: 16px; // Fixed base, NOT rem
-  // Height includes safe area padding for PWA standalone mode (home indicator)
-  // Base height is 56px, additional padding added for safe area
-  height: calc(56px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px))) !important;
-  min-height: calc(56px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
-  max-height: calc(56px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
-  padding-top: 4px;
-  // Padding bottom accounts for home indicator in PWA standalone mode
-  padding-bottom: calc(4px + var(--ion-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
 
   ion-tab-button {
     font-size: 12px; // Fixed label size
