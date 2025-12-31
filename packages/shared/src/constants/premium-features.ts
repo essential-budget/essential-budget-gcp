@@ -72,10 +72,10 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
   },
   {
     id: FEATURE_IDS.AI_THEME_GENERATION,
-    name: 'AI Theme and Icon Generation',
-    title: 'AI Theme and Icon Generation',
+    name: 'AI Theme Generation',
+    title: 'AI Theme Generation',
     description:
-      'Generate custom Themes and Icon Sets with AI to personalize your budget experience',
+      'Generate custom Themes with AI to personalize your budget experience',
     icon: 'color-palette-outline',
     isPremium: true,
   },
@@ -84,7 +84,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Community Publishing',
     title: 'Community Publishing',
     description:
-      'Publish Themes, Icon Sets, and public budgets to the community. Public budgets are perfect for sharing templates or educational models (linked bank data cannot be used).',
+      'Publish Themes and public budgets to the community. Public budgets are perfect for sharing templates or educational models (linked bank data cannot be used).',
     icon: 'globe-outline',
     isPremium: true,
   },

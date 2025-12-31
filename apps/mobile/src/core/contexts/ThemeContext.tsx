@@ -304,38 +304,6 @@ ${cssLinesImportant}
   --background: ${srfColor} !important;
 }
 
-/* Typography - heading font for titles and headers */
-/* Note: :not(.font-selection-modal__font-preview) excludes font picker previews so they show their own font */
-.eb-custom-theme ion-title,
-.eb-custom-theme ion-card-title,
-.eb-custom-theme ion-segment-button,
-.eb-custom-theme h1:not(.font-selection-modal__font-preview),
-.eb-custom-theme h2:not(.font-selection-modal__font-preview),
-.eb-custom-theme h3:not(.font-selection-modal__font-preview),
-.eb-custom-theme h4:not(.font-selection-modal__font-preview),
-.eb-custom-theme h5:not(.font-selection-modal__font-preview),
-.eb-custom-theme h6:not(.font-selection-modal__font-preview),
-.eb-custom-theme .heading-font,
-.eb-custom-theme .ag-header-cell-text,
-.eb-custom-theme .ag-header-group-text,
-.eb-custom-theme .account-name {
-  font-family: var(--eb-theme-font-heading) !important;
-}
-
-/* Typography - data font for numbers and amounts */
-.eb-custom-theme .data-font,
-.eb-custom-theme .amount,
-.eb-custom-theme .currency,
-.eb-custom-theme .number,
-.eb-custom-theme [data-type="number"],
-.eb-custom-theme [data-type="currency"],
-.eb-custom-theme .ag-cell[col-id*="amount"],
-.eb-custom-theme .ag-cell[col-id*="balance"],
-.eb-custom-theme .ag-cell[col-id*="total"],
-.eb-custom-theme .ag-cell.ag-right-aligned-cell {
-  font-family: var(--eb-theme-font-data) !important;
-}
-
 /* FullCalendar header overrides */
 .eb-custom-theme .fc-col-header-cell,
 .eb-custom-theme .fc-scrollgrid-section-header th,

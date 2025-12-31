@@ -26,8 +26,39 @@
   --ag-row-height: 3rem;
   --ag-header-height: 3.5rem;
   --ag-list-item-height: 1.5rem;
-  // Use data font for grid values (dollar amounts, numbers)
-  font-family: var(--eb-theme-font-data, var(--ion-font-family, inherit));
+
+  // =====================================
+  // Theme Font Application
+  // =====================================
+  // AG-Grid legacy theme doesn't read --ag-font-family like newer themes do.
+  // We must set font-family directly on grid elements.
+  //
+  // ThemeContext sets these CSS variables on :root when a custom theme is active:
+  //   --eb-theme-font-body: body/data font (e.g., "Nunito", system-ui, sans-serif)
+  //   --eb-theme-font-heading: heading font (e.g., "Bangers", system-ui, sans-serif)
+  //   --ion-font-family: Ionic's font variable (also set to body font for compatibility)
+
+  // Body font for all grid content
+  // Set directly on .custom-grid-theme wrapper and key child elements
+  font-family: var(--ion-font-family, system-ui, sans-serif);
+
+  .ag-root-wrapper {
+    font-family: var(--ion-font-family, system-ui, sans-serif);
+  }
+
+  .ag-cell {
+    font-family: var(--ion-font-family, system-ui, sans-serif);
+  }
+
+  // Header cells use heading font for visual hierarchy
+  .ag-header-cell-text {
+    font-family: var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif));
+  }
+
+  // Account balance header - name uses heading font
+  .account-balance-header-content .account-name {
+    font-family: var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif));
+  }
 
   // Pinned actions column header with pin icon
   .pinned-actions-header {
