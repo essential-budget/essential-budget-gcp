@@ -272,6 +272,122 @@ describe('correctScheduleStartDate', () => {
     });
   });
 
+  describe('multi-week interval schedules (evy > 1 for weekly)', () => {
+    it('should find next occurrence respecting 10-week interval', () => {
+      // Original schedule: Dec 3, 2025 (Wednesday), every 10 weeks
+      // Valid occurrences: Dec 3, Feb 11, Apr 22, Jul 1, Sep 9, Nov 18...
+      // Start date: Dec 31, 2025 (also Wednesday) -> NOT valid (only 4 weeks from Dec 3)
+      // Next valid: Feb 11, 2026 (10 weeks from Dec 3)
+      const schedule: ValidatedBackupSchedule = {
+        amt: 15625,
+        rep: true,
+        weekly: true,
+        evy: 10,
+        dys: [4], // Wednesday
+        beg: '2025-12-31', // Restore start date (a Wednesday, but not on the 10-week interval)
+      };
+      const originalBeg = '2025-12-03'; // Original schedule start (Wednesday)
+
+      const result = correctScheduleStartDate(schedule, undefined, originalBeg);
+
+      expect(result.beg).toBe('2026-02-11'); // 10 weeks after Dec 3, 2025
+    });
+
+    it('should keep original date if it falls on valid interval', () => {
+      // Original schedule: Dec 3, 2025 (Wednesday), every 10 weeks
+      // Start date: Dec 3, 2025 -> exactly on the original start, should stay
+      const schedule: ValidatedBackupSchedule = {
+        amt: 15625,
+        rep: true,
+        weekly: true,
+        evy: 10,
+        dys: [4], // Wednesday
+        beg: '2025-12-03', // Exactly on original start
+      };
+      const originalBeg = '2025-12-03';
+
+      const result = correctScheduleStartDate(schedule, undefined, originalBeg);
+
+      expect(result.beg).toBe('2025-12-03');
+    });
+
+    it('should find correct date for biweekly (every 2 weeks) schedule', () => {
+      // Original schedule: Dec 1, 2025 (Monday), every 2 weeks
+      // Valid occurrences: Dec 1, Dec 15, Dec 29, Jan 12...
+      // Start date: Dec 8, 2025 (Monday) -> NOT valid (only 1 week from Dec 1)
+      // Next valid: Dec 15, 2025 (2 weeks from Dec 1)
+      const schedule: ValidatedBackupSchedule = {
+        amt: 5000,
+        rep: true,
+        weekly: true,
+        evy: 2,
+        dys: [2], // Monday
+        beg: '2025-12-08', // A Monday, but not on the 2-week interval
+      };
+      const originalBeg = '2025-12-01'; // Original schedule start (Monday)
+
+      const result = correctScheduleStartDate(schedule, undefined, originalBeg);
+
+      expect(result.beg).toBe('2025-12-15'); // 2 weeks after Dec 1, 2025
+    });
+
+    it('should handle every 4 weeks schedule', () => {
+      // Original schedule: Jan 6, 2025 (Monday), every 4 weeks
+      // Valid occurrences: Jan 6, Feb 3, Mar 3, Mar 31...
+      // Start date: Jan 20, 2025 (Monday) -> NOT valid (2 weeks from Jan 6)
+      // Next valid: Feb 3, 2025 (4 weeks from Jan 6)
+      const schedule: ValidatedBackupSchedule = {
+        amt: 10000,
+        rep: true,
+        weekly: true,
+        evy: 4,
+        dys: [2], // Monday
+        beg: '2025-01-20', // A Monday, but not on the 4-week interval
+      };
+      const originalBeg = '2025-01-06'; // Original schedule start (Monday)
+
+      const result = correctScheduleStartDate(schedule, undefined, originalBeg);
+
+      expect(result.beg).toBe('2025-02-03'); // 4 weeks after Jan 6, 2025
+    });
+
+    it('should work with simple weekly (evy=1) without originalBeg', () => {
+      // Weekly schedules should work normally without needing originalBeg
+      const schedule: ValidatedBackupSchedule = {
+        amt: 10000,
+        rep: true,
+        weekly: true,
+        evy: 1,
+        dys: [6], // Friday
+        beg: '2025-12-31', // Wednesday
+      };
+
+      const result = correctScheduleStartDate(schedule);
+
+      expect(result.beg).toBe('2026-01-02'); // Next Friday
+    });
+
+    it('should find next occurrence when start date is between valid weeks', () => {
+      // Original schedule: Dec 3, 2025 (Wednesday), every 5 weeks
+      // Valid occurrences: Dec 3, Jan 7, Feb 11...
+      // Start date: Dec 17, 2025 (Wednesday) -> 2 weeks from Dec 3, not valid
+      // Next valid: Jan 7, 2026 (5 weeks from Dec 3)
+      const schedule: ValidatedBackupSchedule = {
+        amt: 7500,
+        rep: true,
+        weekly: true,
+        evy: 5,
+        dys: [4], // Wednesday
+        beg: '2025-12-17', // A Wednesday, but not on the 5-week interval
+      };
+      const originalBeg = '2025-12-03';
+
+      const result = correctScheduleStartDate(schedule, undefined, originalBeg);
+
+      expect(result.beg).toBe('2026-01-07'); // 5 weeks after Dec 3, 2025
+    });
+  });
+
   describe('bimonthly schedules (evy=2)', () => {
     it('should find next bimonthly occurrence', () => {
       // Original schedule: Jan 15, bimonthly

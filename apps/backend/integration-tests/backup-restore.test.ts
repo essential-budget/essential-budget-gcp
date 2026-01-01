@@ -602,4 +602,358 @@ describe('Backup & Restore', () => {
     });
   });
 
+  describe('Schedule filtering on restore', () => {
+    it('should skip recurring schedules with end date before start date', async () => {
+      // Create a minimal valid backup with a recurring schedule that ended in the past
+      const pastEndDate = '2024-06-30'; // End date in the past
+      const futureStartDate = '2025-01-01'; // Restore start date after the end date
+
+      const backupData = {
+        backupDate: new Date().toISOString(),
+        backupType: 'complete' as const,
+        budget: { nm: 'Schedule Filter Test', cur: 'USD' },
+        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
+        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        items: [
+          {
+            nm: 'Expired Recurring Bill',
+            cat: 'Bills',
+            act: 'Main Account',
+            sch: [
+              {
+                amt: 5000,
+                rep: true,
+                weekly: false,
+                dts: [15],
+                evy: 1,
+                beg: '2024-01-15',
+                hasEnd: true,
+                end: pastEndDate, // Ended before the restore start date
+              },
+            ],
+          },
+        ],
+      };
+
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+        itemCount: number;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: backupData,
+          newBudgetName: 'Filtered Schedule Test',
+          scheduleStartDate: futureStartDate,
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+      expect(importResponse.data.success).toBe(true);
+
+      // Get items and check schedules
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      const item = itemsResponse.data.items.find(i => i.nm === 'Expired Recurring Bill');
+      expect(item).toBeDefined();
+      // The expired schedule should have been filtered out
+      expect(item?.sch?.length ?? 0).toBe(0);
+    });
+
+    it('should restore recurring schedules with end date after start date', async () => {
+      const futureEndDate = '2026-12-31'; // End date in the future
+      const restoreStartDate = '2025-06-01'; // Restore start date before end date
+
+      const backupData = {
+        backupDate: new Date().toISOString(),
+        backupType: 'complete' as const,
+        budget: { nm: 'Valid Schedule Test', cur: 'USD' },
+        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
+        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        items: [
+          {
+            nm: 'Active Recurring Bill',
+            cat: 'Bills',
+            act: 'Main Account',
+            sch: [
+              {
+                amt: 7500,
+                rep: true,
+                weekly: false,
+                dts: [10],
+                evy: 1,
+                beg: '2025-01-10',
+                hasEnd: true,
+                end: futureEndDate, // Ends after the restore start date
+              },
+            ],
+          },
+        ],
+      };
+
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: backupData,
+          newBudgetName: 'Active Schedule Test',
+          scheduleStartDate: restoreStartDate,
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Get items and check schedules
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string; sch?: Array<{ amt: number; hasEnd?: boolean }> }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      const item = itemsResponse.data.items.find(i => i.nm === 'Active Recurring Bill');
+      expect(item).toBeDefined();
+      // The schedule should be restored (end date is after start date)
+      expect(item?.sch?.length).toBe(1);
+      expect(item?.sch?.[0]?.amt).toBe(7500);
+    });
+
+    it('should skip one-time schedules before start date', async () => {
+      const pastDate = '2024-03-15'; // One-time event in the past
+      const restoreStartDate = '2025-01-01';
+
+      const backupData = {
+        backupDate: new Date().toISOString(),
+        backupType: 'complete' as const,
+        budget: { nm: 'One-Time Filter Test', cur: 'USD' },
+        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
+        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        items: [
+          {
+            nm: 'Past One-Time Bill',
+            cat: 'Bills',
+            act: 'Main Account',
+            sch: [
+              {
+                amt: 3000,
+                rep: false,
+                on: pastDate,
+              },
+            ],
+          },
+        ],
+      };
+
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: backupData,
+          newBudgetName: 'One-Time Filter Test',
+          scheduleStartDate: restoreStartDate,
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      const item = itemsResponse.data.items.find(i => i.nm === 'Past One-Time Bill');
+      expect(item).toBeDefined();
+      // The past one-time schedule should have been filtered out
+      expect(item?.sch?.length ?? 0).toBe(0);
+    });
+
+    it('should restore recurring schedules without end date', async () => {
+      const restoreStartDate = '2025-06-01';
+
+      const backupData = {
+        backupDate: new Date().toISOString(),
+        backupType: 'complete' as const,
+        budget: { nm: 'No End Date Test', cur: 'USD' },
+        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
+        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        items: [
+          {
+            nm: 'Forever Recurring Bill',
+            cat: 'Bills',
+            act: 'Main Account',
+            sch: [
+              {
+                amt: 9900,
+                rep: true,
+                weekly: true,
+                dys: [1, 4], // Monday and Thursday
+                evy: 1,
+                beg: '2024-01-01',
+                // No hasEnd or end - runs forever
+              },
+            ],
+          },
+        ],
+      };
+
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: backupData,
+          newBudgetName: 'Forever Schedule Test',
+          scheduleStartDate: restoreStartDate,
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      const item = itemsResponse.data.items.find(i => i.nm === 'Forever Recurring Bill');
+      expect(item).toBeDefined();
+      // Schedule without end date should always be restored
+      expect(item?.sch?.length).toBe(1);
+      expect(item?.sch?.[0]?.amt).toBe(9900);
+    });
+
+    it('should handle mixed schedules - keep valid, skip expired', async () => {
+      const restoreStartDate = '2025-06-01';
+
+      const backupData = {
+        backupDate: new Date().toISOString(),
+        backupType: 'complete' as const,
+        budget: { nm: 'Mixed Schedule Test', cur: 'USD' },
+        accounts: [{ nm: 'Main Account', bal: 100000, clr: '#4A90D9', icn: 'Wallet' }],
+        categories: [{ nm: 'Bills', typ: 'E' as const, icn: 'Receipt', clr: '#FF5733' }],
+        items: [
+          {
+            nm: 'Item With Mixed Schedules',
+            cat: 'Bills',
+            act: 'Main Account',
+            sch: [
+              {
+                // Should be SKIPPED - recurring with past end date
+                amt: 1000,
+                rep: true,
+                weekly: false,
+                dts: [1],
+                evy: 1,
+                beg: '2024-01-01',
+                hasEnd: true,
+                end: '2024-12-31', // Ended before restore start
+              },
+              {
+                // Should be KEPT - recurring with future end date
+                amt: 2000,
+                rep: true,
+                weekly: false,
+                dts: [15],
+                evy: 1,
+                beg: '2025-01-15',
+                hasEnd: true,
+                end: '2026-12-31', // Ends after restore start
+              },
+              {
+                // Should be SKIPPED - one-time in past
+                amt: 3000,
+                rep: false,
+                on: '2024-06-15',
+              },
+              {
+                // Should be KEPT - one-time in future
+                amt: 4000,
+                rep: false,
+                on: '2025-09-15',
+              },
+              {
+                // Should be KEPT - recurring without end date
+                amt: 5000,
+                rep: true,
+                weekly: true,
+                dys: [3], // Wednesday
+                evy: 1,
+                beg: '2024-01-01',
+                // No end date
+              },
+            ],
+          },
+        ],
+      };
+
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: backupData,
+          newBudgetName: 'Mixed Schedule Filter Test',
+          scheduleStartDate: restoreStartDate,
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      const item = itemsResponse.data.items.find(i => i.nm === 'Item With Mixed Schedules');
+      expect(item).toBeDefined();
+
+      // Should have exactly 3 schedules (2000, 4000, 5000)
+      expect(item?.sch?.length).toBe(3);
+
+      const amounts = item?.sch?.map(s => s.amt).sort((a, b) => a - b);
+      expect(amounts).toEqual([2000, 4000, 5000]);
+    });
+  });
+
 });

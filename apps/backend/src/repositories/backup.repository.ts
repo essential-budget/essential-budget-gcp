@@ -532,6 +532,11 @@ export class BackupRepository extends BaseRepository<unknown> {
             const originalBeg = sch.beg ? new Date(sch.beg) : new Date();
             const originalEnd = sch.end ? new Date(sch.end) : undefined;
 
+            // Skip recurring schedules that have already ended (end date before start date)
+            if (scheduleStartDate && sch.hasEnd && originalEnd && originalEnd < startDate) {
+              continue;
+            }
+
             // Determine which date to use as the base:
             // - If scheduleStartDate is provided (manual restore), use it for all items
             // - If not provided (AI budget), use each schedule's existing beg date

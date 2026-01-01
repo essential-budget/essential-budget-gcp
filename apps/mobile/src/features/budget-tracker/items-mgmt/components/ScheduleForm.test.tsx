@@ -69,7 +69,7 @@ vi.mock('@ionic/react', () => ({
     </select>
   ),
   IonSelectOption: ({ children, value }: any) => <option value={value}>{children}</option>,
-  IonSegment: ({ children, value, onIonChange }: any) => (
+  IonSegment: ({ children, value, onIonChange: _onIonChange }: any) => (
     <div data-testid="ion-segment" data-value={value}>
       {children}
     </div>
@@ -145,7 +145,7 @@ describe('ScheduleForm - res/del preservation', () => {
         res: [1, 2, 3, 4, 5], // 5 resolved positions
       };
 
-      const { rerender } = render(
+      render(
         <ScheduleForm
           schedule={originalSchedule}
           originalSchedule={originalSchedule}

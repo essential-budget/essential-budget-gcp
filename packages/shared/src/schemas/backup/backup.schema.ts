@@ -194,6 +194,90 @@ function findNextWeeklyOccurrence(
 }
 
 /**
+ * Check if a date aligns with a weekly interval pattern.
+ * For "every N weeks" schedules, only dates that are a multiple of N weeks
+ * from the original start date are valid.
+ *
+ * @param checkDate - The date to check
+ * @param originalStartDate - The original schedule start date
+ * @param intervalWeeks - The week interval (1=weekly, 2=biweekly, etc.)
+ * @returns true if the date aligns with the interval pattern
+ */
+function isValidWeekForInterval(
+  checkDate: Date,
+  originalStartDate: Date,
+  intervalWeeks: number,
+): boolean {
+  if (intervalWeeks <= 1) return true; // Weekly schedules - all weeks valid
+
+  // Calculate the number of days between the dates
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const daysDiff = Math.round(
+    (checkDate.getTime() - originalStartDate.getTime()) / msPerDay,
+  );
+
+  // Convert to weeks and check if it aligns with the interval
+  // A valid date is one where the week difference is a multiple of the interval
+  const weeksDiff = Math.floor(daysDiff / 7);
+
+  return weeksDiff >= 0 && weeksDiff % intervalWeeks === 0;
+}
+
+/**
+ * Find the next occurrence of a weekly scheduled day, respecting the week interval.
+ * For "every N weeks" schedules, finds the next valid occurrence that aligns
+ * with the N-week pattern from the original start date.
+ *
+ * @param currentDate - The date to start searching from
+ * @param targetDays - The days of week when the schedule occurs (1=Sun, 7=Sat)
+ * @param intervalWeeks - The week interval (1=weekly, 2=biweekly, 10=every 10 weeks, etc.)
+ * @param originalStartDate - The original schedule start date (needed for interval > 1)
+ */
+function findNextWeeklyOccurrenceWithInterval(
+  currentDate: Date,
+  targetDays: number[],
+  intervalWeeks: number = 1,
+  originalStartDate?: Date,
+): Date {
+  // For simple weekly schedules or when we don't have the original date,
+  // just find the next occurrence of the target day
+  if (intervalWeeks <= 1 || !originalStartDate) {
+    return findNextWeeklyOccurrence(currentDate, targetDays);
+  }
+
+  // Find the next occurrence of a target day
+  let candidateDate = findNextWeeklyOccurrence(currentDate, targetDays);
+
+  // Check if it aligns with the interval pattern
+  // If not, advance by weeks until we find a valid one
+  const maxIterations = intervalWeeks * 52; // Safety limit (1 year of intervals)
+
+  for (let i = 0; i < maxIterations; i++) {
+    if (isValidWeekForInterval(candidateDate, originalStartDate, intervalWeeks)) {
+      return candidateDate;
+    }
+
+    // Advance by 1 week and find the next target day occurrence
+    const nextWeek = new Date(candidateDate);
+    nextWeek.setDate(nextWeek.getDate() + 7);
+    candidateDate = DateUtils.toDateAtNoon(nextWeek.toISOString());
+
+    // Ensure we're still on a target day (should be, since we added exactly 7 days)
+    const candidateSchemaDay = convertJsDayToSchemaDay(candidateDate.getDay());
+    if (!targetDays.includes(candidateSchemaDay)) {
+      // This shouldn't happen, but if it does, find the next target day
+      candidateDate = findNextWeeklyOccurrence(candidateDate, targetDays);
+    }
+  }
+
+  // Fallback: return the first candidate if we couldn't find a valid one
+  console.warn(
+    `Could not find valid week for interval ${intervalWeeks} after ${maxIterations} iterations. Using first candidate.`,
+  );
+  return findNextWeeklyOccurrence(currentDate, targetDays);
+}
+
+/**
  * Check if a month is valid based on the original schedule month and interval.
  * For quarterly (evy=3), only months that are 0, 3, 6, 9 months after the original are valid.
  * For annual (evy=12), only the same month as the original is valid.
@@ -467,17 +551,32 @@ export function correctScheduleStartDate(
       return sanitizedSchedule;
     }
 
-    correctedDate = findNextWeeklyOccurrence(startDate, dys);
+    // Get the interval (evy) - defaults to 1 for standard weekly
+    const intervalWeeks = sanitizedSchedule.evy ?? 1;
+
+    // For multi-week intervals, we need the original start date to find valid weeks
+    let originalStartDate: Date | undefined;
+    if (intervalWeeks > 1 && originalBegDate) {
+      originalStartDate = parseLocalDate(originalBegDate);
+    }
+
+    correctedDate = findNextWeeklyOccurrenceWithInterval(
+      startDate,
+      dys,
+      intervalWeeks,
+      originalStartDate,
+    );
 
     if (correctedDate.getTime() !== startDate.getTime()) {
       const originalDay = convertJsDayToSchemaDay(startDate.getDay());
       const correctedDay = convertJsDayToSchemaDay(correctedDate.getDay());
+      const intervalName = intervalWeeks > 1 ? `Every ${intervalWeeks} weeks` : 'Weekly';
       console.log(
-        `${logPrefix} Weekly schedule corrected: ${
+        `${logPrefix} ${intervalName} schedule corrected: ${
           sanitizedSchedule.beg
         } (day ${originalDay}) -> ${
           correctedDate.toISOString().split('T')[0]
-        } (day ${correctedDay}), target days: [${dys.join(', ')}]`,
+        } (day ${correctedDay}), target days: [${dys.join(', ')}], interval: ${intervalWeeks} weeks`,
       );
     }
   } else if (sanitizedSchedule.weekly === false) {

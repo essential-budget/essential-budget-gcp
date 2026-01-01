@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useItemForm } from './useItemForm';
-import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Item,
+  Category,
+  Account,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * Tests for useItemForm isDirty functionality.
@@ -21,17 +25,13 @@ import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
  * - sch (schedules array)
  */
 
-const createMockItem = (overrides: Partial<Item> = {}): Item => ({
-  id: 'item-123',
+const createMockAccount = (overrides: Partial<Account> = {}): Account => ({
+  id: 'account-123',
   bgt: 'budget-123',
-  nm: 'Test Item',
-  des: 'Test description',
-  act: 'account-123',
-  cat: 'category-123',
-  auto: false,
-  trk: false,
+  nm: 'Test Account',
+  bal: 10000,
+  typ: 'checking',
   sort: 1,
-  sch: [{ amt: 10000, rep: true, weekly: false, evy: 1 }],
   upd: '2025-01-01T00:00:00Z',
   ...overrides,
 });
@@ -46,6 +46,23 @@ const createMockCategory = (overrides: Partial<Category> = {}): Category => ({
   ...overrides,
 });
 
+const createMockItem = (overrides: Partial<Item> = {}): Item => ({
+  id: 'item-123',
+  bgt: 'budget-123',
+  nm: 'Test Item',
+  des: 'Test description',
+  act: 'account-123',
+  cat: 'category-123',
+  auto: false,
+  trk: false,
+  sort: 1,
+  sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
+  upd: '2025-01-01T00:00:00Z',
+  category: createMockCategory(),
+  account: createMockAccount(),
+  ...overrides,
+});
+
 describe('useItemForm - isDirty for Discard Changes prompt', () => {
   const defaultCategories = [createMockCategory()];
 
@@ -56,7 +73,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
   };
 
   // Wait for form initialization
-  const waitForInit = async (result: any) => {
+  const waitForInit = async (_result: any) => {
     // The form uses setTimeout for initialization, so we need to wait
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -400,7 +417,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
   describe('Schedules field (sch)', () => {
     it('should set isDirty = true when schedule amount is changed', async () => {
       const item = createMockItem({
-        sch: [{ amt: 10000, rep: true, weekly: false, evy: 1 }],
+        sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
       });
       const { result } = renderHook(() =>
         useItemForm({ ...defaultProps, item })
@@ -423,7 +440,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = true when schedule frequency is changed', async () => {
       const item = createMockItem({
-        sch: [{ amt: 10000, rep: true, weekly: false, evy: 1 }],
+        sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
       });
       const { result } = renderHook(() =>
         useItemForm({ ...defaultProps, item })
@@ -445,7 +462,7 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
 
     it('should set isDirty = true when schedule is added', async () => {
       const item = createMockItem({
-        sch: [{ amt: 10000, rep: true, weekly: false, evy: 1 }],
+        sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
       });
       const { result } = renderHook(() =>
         useItemForm({ ...defaultProps, item })
@@ -463,8 +480,8 @@ describe('useItemForm - isDirty for Discard Changes prompt', () => {
     it('should set isDirty = true when schedule is deleted', async () => {
       const item = createMockItem({
         sch: [
-          { amt: 10000, rep: true, weekly: false, evy: 1 },
-          { amt: 20000, rep: true, weekly: false, evy: 1 },
+          { id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 },
+          { id: 'sch-2', amt: 20000, rep: true, weekly: false, evy: 1 },
         ],
       });
       const { result } = renderHook(() =>
