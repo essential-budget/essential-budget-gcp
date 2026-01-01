@@ -39,8 +39,13 @@
     margin-bottom: 16px;
   }
 
+  ion-list.eb-form > ion-item {
+    margin-right: 0; // Override main.scss .eb-form > .item margin-right: 16px
+  }
+
   ion-item {
-    --padding-start: 0;
+    --padding-start: 16px;
+    --padding-end: 16px;
     --inner-padding-end: 0;
 
     &.item-has-value {
