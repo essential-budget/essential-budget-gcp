@@ -68,6 +68,22 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   }, [categories]);
 
+  // Group root categories by type for separate trees
+  const categoriesByType = useMemo(() => {
+    const grouped: Record<'I' | 'E' | 'T', Category[]> = { I: [], E: [], T: [] };
+    for (const cat of sortedRootCategories) {
+      grouped[cat.typ].push(cat);
+    }
+    return grouped;
+  }, [sortedRootCategories]);
+
+  // Tree configuration for rendering 3 separate trees
+  const treeConfig: Array<{ type: 'I' | 'E' | 'T'; label: string }> = [
+    { type: 'I', label: 'Income' },
+    { type: 'T', label: 'Transfers' },
+    { type: 'E', label: 'Expenses' },
+  ];
+
   // Flatten categories for color resolution (getCategoryColor needs all categories)
   const categoriesForColor = useMemo((): (CategoryForColor & { id: string })[] => {
     if (!categories) return [];
@@ -131,6 +147,20 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const treeItems = useMemo(() => {
     return filteredCategories.map((c) => mapCategory(c));
   }, [filteredCategories, mapCategory]);
+
+  // Create tree items grouped by type (for when not searching)
+  const treeItemsByType = useMemo(() => {
+    const result: Record<'I' | 'E' | 'T', TreeItem[]> = { I: [], E: [], T: [] };
+    for (const type of ['I', 'E', 'T'] as const) {
+      result[type] = categoriesByType[type].map((c) => mapCategory(c));
+    }
+    return result;
+  }, [categoriesByType, mapCategory]);
+
+  // Check if any tree has items (for empty state)
+  const hasAnyCategories = useMemo(() => {
+    return treeConfig.some(({ type }) => categoriesByType[type].length > 0);
+  }, [categoriesByType]);
 
   /**
    * Updates the database when a category item is dropped.
@@ -255,59 +285,82 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     return <DelayedSpinner delay={500} />;
   }
 
+  // Determine what to render based on search state
+  const isSearching = searchQuery.trim().length > 0;
+
   return (
     <div className="page-layout">
-      {treeItems.length === 0 ? (
-        searchQuery.trim() ? (
-          <>
-            <CategoriesToolbar
-              ref={toolbarRef}
-              categories={categories}
-              selectedCategory={selectedCategory ?? undefined}
-            />
-            <EmptyListMessage
-              listName="Results"
-              description="No categories match your search query."
-              showToolbarTip={false}
-            />
-          </>
-        ) : (
-          <>
-            <CategoriesToolbar
-              ref={toolbarRef}
-              categories={categories}
-              selectedCategory={selectedCategory ?? undefined}
-            />
-            <EmptyListMessage
-              listName="Categories"
-              description="These are used to organize your income and expenses."
-            />
-          </>
-        )
-      ) : (
-        <>
-          <CategoriesToolbar
-            ref={toolbarRef}
-            categories={categories}
-            selectedCategory={selectedCategory ?? undefined}
+      <CategoriesToolbar
+        ref={toolbarRef}
+        categories={categories}
+        selectedCategory={selectedCategory ?? undefined}
+      />
+
+      {/* Empty state: no categories at all */}
+      {!hasAnyCategories && !isSearching && (
+        <EmptyListMessage
+          listName="Categories"
+          description="These are used to organize your income and expenses."
+        />
+      )}
+
+      {/* Empty search results */}
+      {isSearching && treeItems.length === 0 && (
+        <EmptyListMessage
+          listName="Results"
+          description="No categories match your search query."
+          showToolbarTip={false}
+        />
+      )}
+
+      {/* Search results: show in single flat tree */}
+      {isSearching && treeItems.length > 0 && (
+        <div className="tree-container">
+          <SortableTree
+            items={treeItems}
+            collapsible
+            onSelect={handleSelect}
+            onDoubleClick={handleRowDoubleClick}
+            maxLevel={MAX_CATEGORY_LEVEL}
+            maxLevelMessage="Only two category levels are supported."
+            onDrop={
+              canEdit
+                ? (activeId, parentId, overId, items) =>
+                    handleDrop(activeId, parentId, overId, items)
+                : undefined
+            }
           />
-          <div className="tree-container">
-            <SortableTree
-              items={treeItems}
-              collapsible
-              onSelect={handleSelect}
-              onDoubleClick={handleRowDoubleClick}
-              maxLevel={MAX_CATEGORY_LEVEL}
-              maxLevelMessage="Only two category levels are supported."
-              onDrop={
-                canEdit
-                  ? (activeId, parentId, overId, items) =>
-                      handleDrop(activeId, parentId, overId, items)
-                  : undefined
-              }
-            />
-          </div>
-        </>
+        </div>
+      )}
+
+      {/* Normal view: show 3 separate trees by type */}
+      {!isSearching && hasAnyCategories && (
+        <div className="tree-container">
+          {treeConfig.map(({ type, label }) => {
+            const items = treeItemsByType[type];
+            // Only render tree if it has items
+            if (items.length === 0) return null;
+            return (
+              <div key={type} className="category-tree-section">
+                <SortableTree
+                  items={items}
+                  headerLabel={label}
+                  collapsible
+                  onSelect={handleSelect}
+                  onDoubleClick={handleRowDoubleClick}
+                  maxLevel={MAX_CATEGORY_LEVEL}
+                  maxLevelMessage="Only two category levels are supported."
+                  onDrop={
+                    canEdit
+                      ? (activeId, parentId, overId, treeItems) =>
+                          handleDrop(activeId, parentId, overId, treeItems)
+                      : undefined
+                  }
+                />
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

@@ -405,3 +405,190 @@ describe('useCategoryForm - isDirty for Discard Changes prompt', () => {
     });
   });
 });
+
+describe('useCategoryForm - Type Inheritance', () => {
+  const defaultProps = {
+    categories: [] as Category[],
+    isOpen: true,
+    isEditing: false,
+    isSaving: false,
+    budgetId: 'budget-123',
+  };
+
+  describe('isSubcategory', () => {
+    it('should be false when category has no parent', () => {
+      const category = createMockCategory({ par: '' });
+      const props = { ...defaultProps, category, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.isSubcategory).toBe(false);
+    });
+
+    it('should be true when category has a parent', () => {
+      const category = createMockCategory({ par: 'parent-123' });
+      const props = { ...defaultProps, category, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.isSubcategory).toBe(true);
+    });
+
+    it('should update when parent is added', () => {
+      const category = createMockCategory({ par: '' });
+      const parentCategory = createMockCategory({ id: 'parent-123', typ: 'I' });
+      const categories = [parentCategory];
+      const props = { ...defaultProps, category, categories, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.isSubcategory).toBe(false);
+
+      act(() => {
+        result.current.handleParentChange('parent-123');
+      });
+
+      expect(result.current.isSubcategory).toBe(true);
+    });
+
+    it('should update when parent is removed', () => {
+      const category = createMockCategory({ par: 'parent-123' });
+      const props = { ...defaultProps, category, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.isSubcategory).toBe(true);
+
+      act(() => {
+        result.current.handleParentChange(undefined);
+      });
+
+      expect(result.current.isSubcategory).toBe(false);
+    });
+  });
+
+  describe('handleParentChange - Type Inheritance', () => {
+    it('should inherit type from parent when parent is set', () => {
+      const category = createMockCategory({ par: '', typ: 'E' });
+      const incomeParent = createMockCategory({ id: 'income-parent', typ: 'I' });
+      const categories = [incomeParent];
+      const props = { ...defaultProps, category, categories, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.formData.typ).toBe('E');
+
+      act(() => {
+        result.current.handleParentChange('income-parent');
+      });
+
+      expect(result.current.formData.par).toBe('income-parent');
+      expect(result.current.formData.typ).toBe('I');
+    });
+
+    it('should inherit Transfer type from parent', () => {
+      const category = createMockCategory({ par: '', typ: 'E' });
+      const transferParent = createMockCategory({ id: 'transfer-parent', typ: 'T' });
+      const categories = [transferParent];
+      const props = { ...defaultProps, category, categories, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      act(() => {
+        result.current.handleParentChange('transfer-parent');
+      });
+
+      expect(result.current.formData.typ).toBe('T');
+    });
+
+    it('should keep current type when moving to top-level', () => {
+      const category = createMockCategory({ par: 'parent-123', typ: 'I' });
+      const props = { ...defaultProps, category, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.formData.typ).toBe('I');
+
+      act(() => {
+        result.current.handleParentChange(undefined);
+      });
+
+      expect(result.current.formData.par).toBe('');
+      expect(result.current.formData.typ).toBe('I'); // Type preserved
+    });
+
+    it('should update type when switching between parents of different types', () => {
+      const category = createMockCategory({ par: '', typ: 'E' });
+      const incomeParent = createMockCategory({ id: 'income-parent', typ: 'I' });
+      const expenseParent = createMockCategory({ id: 'expense-parent', typ: 'E' });
+      const categories = [incomeParent, expenseParent];
+      const props = { ...defaultProps, category, categories, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      // Set to Income parent
+      act(() => {
+        result.current.handleParentChange('income-parent');
+      });
+      expect(result.current.formData.typ).toBe('I');
+
+      // Switch to Expense parent
+      act(() => {
+        result.current.handleParentChange('expense-parent');
+      });
+      expect(result.current.formData.typ).toBe('E');
+    });
+  });
+
+  describe('New subcategory - Type Inheritance on Init', () => {
+    it('should inherit type from parentCategory when creating new subcategory', () => {
+      const incomeParent = createMockCategory({ id: 'income-parent', typ: 'I', par: '' });
+      const categories = [incomeParent];
+      const props = { ...defaultProps, parentCategory: incomeParent, categories, isEditing: false };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.formData.par).toBe('income-parent');
+      expect(result.current.formData.typ).toBe('I');
+    });
+
+    it('should inherit Transfer type from parentCategory', () => {
+      const transferParent = createMockCategory({ id: 'transfer-parent', typ: 'T', par: '' });
+      const categories = [transferParent];
+      const props = { ...defaultProps, parentCategory: transferParent, categories, isEditing: false };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.formData.typ).toBe('T');
+    });
+
+    it('should default to Expense type when no parentCategory', () => {
+      const props = { ...defaultProps, parentCategory: undefined, isEditing: false };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.formData.par).toBe('');
+      expect(result.current.formData.typ).toBe('E');
+    });
+  });
+
+  describe('hasChildren', () => {
+    it('should be false for category without children', () => {
+      const category = createMockCategory({ id: 'cat-1' });
+      const categories = [category];
+      const props = { ...defaultProps, category, categories, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.hasChildren).toBe(false);
+    });
+
+    it('should be true for category with children', () => {
+      const parentCat = createMockCategory({ id: 'parent-cat' });
+      const childCat = createMockCategory({ id: 'child-cat', par: 'parent-cat' });
+      const categories = [parentCat, childCat];
+      const props = { ...defaultProps, category: parentCat, categories, isEditing: true };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.hasChildren).toBe(true);
+    });
+
+    it('should be false when not editing', () => {
+      const parentCat = createMockCategory({ id: 'parent-cat' });
+      const childCat = createMockCategory({ id: 'child-cat', par: 'parent-cat' });
+      const categories = [parentCat, childCat];
+      const props = { ...defaultProps, category: parentCat, categories, isEditing: false };
+      const { result } = renderHook(() => useCategoryForm(props));
+
+      expect(result.current.hasChildren).toBe(false);
+    });
+  });
+});

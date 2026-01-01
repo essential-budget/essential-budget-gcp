@@ -3,26 +3,22 @@
 // Add wrapper styles for theme handling
 .sortable-tree-wrapper {
   width: 100%;
-  height: 100%;
-  overflow-y: auto;
+  // Let parent container handle scrolling when multiple trees are shown
 
-  // Header styles to match DataGrid headers
+  // Header styles to match DataGrid group headers
   .sortable-tree-header {
     display: flex;
     align-items: center;
     height: 3rem; // 48px at 100%, scales from 40.8px (85%) to 96px (200%) - matches DataGrid header height
-    background-color: var(--ion-background-color);
-    position: sticky;
-    top: 0;
+    background-color: var(--eb-theme-surface-alt, var(--ion-card-background, var(--ion-color-light)));
     z-index: 10;
 
     .sortable-tree-header-text {
-      padding-left: 0.3125rem; // 5px at 100%, scales from 4.25px (85%) to 10px (200%)
-      padding-right: 0.75rem; // 12px at 100%, scales from 10.2px (85%) to 24px (200%)
+      padding-left: 0.625rem; // 10px - match group-header padding-left
       font-weight: 500;
       color: var(--ion-text-color);
+      opacity: 0.8; // Match group-header opacity
       width: 100%;
-      margin-left: 3.4375rem; // 55px at 100%, scales from 46.75px (85%) to 110px (200%)
     }
   }
 
@@ -46,7 +42,6 @@
     --border-color-inverted: black;
 
     .sortable-tree-header {
-      border-top: 1px solid var(--grid-row-border);
       border-bottom: 1px solid var(--grid-row-border);
     }
 
@@ -78,7 +73,6 @@
     --border-color-inverted: black;
 
     .sortable-tree-header {
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
       border-bottom: 1px solid var(--grid-row-border);
     }
 
@@ -118,4 +112,10 @@
 
 .rct-tree-items-container {
   background: transparent !important;
+}
+
+// Styles for multiple category trees (grouped by type)
+// No margin - headers have their own bottom border, rows have borders
+.category-tree-section {
+  // No margin to avoid double lines between sections
 }

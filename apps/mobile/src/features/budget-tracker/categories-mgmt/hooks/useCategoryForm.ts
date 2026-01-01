@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { EXPENSE_CATEGORY } from '@my-eb-app/shared/types/budget-tracker';
 import { useFormState } from '@/core/hooks/useFormState';
@@ -56,12 +56,14 @@ interface UseCategoryFormResult {
   isFormValid: boolean;
   isDirty: boolean;
   hasChildren: boolean;
+  isSubcategory: boolean;
   setFormData: React.Dispatch<React.SetStateAction<CategoryFormData>>;
   markTouched: (field: keyof CategoryTouchedFields) => void;
   markAllTouched: () => void;
   markAsClosing: () => void;
   resetTouched: () => void;
   handleTypeChange: (value: string) => void;
+  handleParentChange: (newParentId: string | undefined) => void;
 }
 
 /**
@@ -97,6 +99,26 @@ export function useCategoryForm({
     return isEditing && category ? categories.some((c) => c.par === category.id) : false;
   }, [isEditing, category, categories]);
 
+  // Compute inherited type and parent ID for new subcategories (memoized to avoid effect dependency on categories)
+  const newCategoryDefaults = useMemo(() => {
+    if (!parentCategory) {
+      return { parentId: '', inheritedType: EXPENSE_CATEGORY as 'E' | 'I' | 'T' };
+    }
+
+    // If parentCategory itself has a parent, use its parent as the parent (flatten to 2 levels)
+    // Otherwise use parentCategory as the parent
+    const parentId = parentCategory.par || parentCategory.id;
+
+    // Find the actual parent to inherit type from
+    const actualParent = parentCategory.par
+      ? categories.find((c) => c.id === parentCategory.par)
+      : parentCategory;
+
+    const inheritedType = actualParent?.typ || EXPENSE_CATEGORY;
+
+    return { parentId, inheritedType };
+  }, [parentCategory, categories]);
+
   // Reset form when modal opens/closes
   useEffect(() => {
     if (isOpen) {
@@ -116,15 +138,14 @@ export function useCategoryForm({
         resetForm(initialData);
         setOriginalFormData(initialData);
       } else {
-        // When adding a new category, set parent based on selection
-        let parentId = '';
-        if (parentCategory) {
-          parentId = parentCategory.par || parentCategory.id;
-        }
+        // When adding a new category, use pre-computed defaults
+        const { parentId, inheritedType } = newCategoryDefaults;
+
         const initialData: CategoryFormData = {
           ...DEFAULT_CATEGORY_FORM,
           bgt: budgetId,
           par: parentId,
+          typ: parentId ? inheritedType : EXPENSE_CATEGORY,
         };
         resetForm(initialData);
         setOriginalFormData(initialData);
@@ -135,7 +156,7 @@ export function useCategoryForm({
       setIsDuplicateName(false);
       setOriginalFormData(null);
     }
-  }, [isOpen, isEditing, category, category?.nm, parentCategory, budgetId, resetForm, resetTouched, isClosingRef]);
+  }, [isOpen, isEditing, category, category?.nm, newCategoryDefaults, budgetId, resetForm, resetTouched, isClosingRef]);
 
   // Check for duplicate name
   useEffect(() => {
@@ -183,6 +204,30 @@ export function useCategoryForm({
     }
   };
 
+  // Handle parent change - auto-inherit type from new parent
+  const handleParentChange = useCallback((newParentId: string | undefined) => {
+    if (newParentId) {
+      const parent = categories.find((c) => c.id === newParentId);
+      if (parent) {
+        setFormData((prev) => ({
+          ...prev,
+          par: newParentId,
+          typ: parent.typ, // Inherit type from parent
+        }));
+      } else {
+        setFormData((prev) => ({ ...prev, par: newParentId }));
+      }
+    } else {
+      // Moving to top-level - keep current type
+      setFormData((prev) => ({ ...prev, par: '' }));
+    }
+  }, [categories, setFormData]);
+
+  // Check if current form data represents a subcategory
+  const isSubcategory = useMemo(() => {
+    return !!formData.par;
+  }, [formData.par]);
+
   return {
     formData,
     touched,
@@ -191,11 +236,13 @@ export function useCategoryForm({
     isFormValid,
     isDirty,
     hasChildren,
+    isSubcategory,
     setFormData,
     markTouched,
     markAllTouched,
     markAsClosing,
     resetTouched,
     handleTypeChange,
+    handleParentChange,
   };
 }

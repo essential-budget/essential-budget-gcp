@@ -58,6 +58,7 @@ interface Props {
   indentationWidth?: number;
   indicator?: boolean;
   removable?: boolean;
+  headerLabel?: string; // Custom header text (defaults to none - no header shown)
   onSelect?: (id: UniqueIdentifier) => void;
   onDoubleClick?: (id: UniqueIdentifier) => void;
   onDrop?: (
@@ -77,6 +78,7 @@ export function SortableTree({
   indicator = false,
   indentationWidth = 50,
   removable,
+  headerLabel,
   onSelect,
   onDoubleClick,
   onDrop,
@@ -248,9 +250,11 @@ export function SortableTree({
           transition: 'opacity 0.5s ease-in',
         }}
       >
-        <div className="sortable-tree-header">
-          <div className="sortable-tree-header-text">Categories</div>
-        </div>
+        {headerLabel && (
+          <div className="sortable-tree-header">
+            <div className="sortable-tree-header-text">{headerLabel}</div>
+          </div>
+        )}
         <SortableContext
           items={sortedIds}
           strategy={verticalListSortingStrategy}

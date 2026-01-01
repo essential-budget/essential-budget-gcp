@@ -343,7 +343,8 @@ ion-popover ion-item ion-icon[slot='start'] {
 .tree-container {
   flex: 1 1 auto;
   width: 100%;
-  overflow: hidden; // Prevent tree container from expanding beyond parent
+  overflow-y: auto; // Allow vertical scrolling for tree content
+  overflow-x: hidden;
 }
 
 /* ====================================

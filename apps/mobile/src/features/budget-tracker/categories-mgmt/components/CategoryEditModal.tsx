@@ -80,12 +80,14 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     isFormValid,
     isDirty,
     hasChildren,
+    isSubcategory,
     setFormData,
     markTouched,
     markAllTouched,
     markAsClosing,
     resetTouched,
     handleTypeChange,
+    handleParentChange,
   } = useCategoryForm({
     category,
     parentCategory,
@@ -200,6 +202,16 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     return true;
   };
 
+  // Helper to get all descendants recursively (for type cascade)
+  const getDescendants = (parentId: string): Category[] => {
+    const children = categories.filter((c) => c.par === parentId);
+    const descendants: Category[] = [...children];
+    for (const child of children) {
+      descendants.push(...getDescendants(child.id));
+    }
+    return descendants;
+  };
+
   const handleFormSave = async () => {
     try {
       if (!(await validateForm())) {
@@ -218,8 +230,30 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         upd: new Date().toISOString(),
       };
 
-      markAsClosing();
-      await onSave(categoryToSave);
+      // Check if type changed and has children - need to cascade
+      const typeChanged = isEditing && category && formData.typ !== category.typ;
+      if (typeChanged && hasChildren) {
+        // Collect all descendants that need type update
+        const descendantsToUpdate = getDescendants(category!.id);
+
+        // Update all descendants with new type
+        const updates: Category[] = descendantsToUpdate.map((desc) => ({
+          ...desc,
+          typ: formData.typ,
+          upd: new Date().toISOString(),
+        }));
+
+        // Include the parent category
+        updates.unshift(categoryToSave);
+
+        markAsClosing();
+        await budgetTrackerService.updateCategories(updates);
+        onClose();
+      } else {
+        // Normal single category save
+        markAsClosing();
+        await onSave(categoryToSave);
+      }
     } catch (error) {
       console.error('Error preparing category data:', error);
       if (!isClosingRef.current) {
@@ -370,20 +404,58 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         <IonItem>
           <div style={{ width: '100%' }}>
             <FieldLabel label="Type" required={false} />
-            <IonSelect
-              value={formData.typ}
-              onIonChange={(e) => handleTypeChange(e.detail.value!)}
-              interface="alert"
-              interfaceOptions={{ header: 'Category Type' }}
-              disabled={isSaving || isReadOnly}
-              placeholder="Select type"
-            >
-              {typeOptions.map((option) => (
-                <IonSelectOption key={option.value} value={option.value}>
-                  {option.label}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
+            {isSubcategory ? (
+              // Subcategories inherit type from parent - show as read-only
+              <div
+                style={{
+                  padding: '10px 0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <span style={{ fontSize: '1rem' }}>
+                  {typeOptions.find((t) => t.value === formData.typ)?.label}
+                </span>
+                <span
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    fontSize: '0.875rem',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  (Inherited from parent)
+                </span>
+              </div>
+            ) : (
+              <>
+                <IonSelect
+                  value={formData.typ}
+                  onIonChange={(e) => handleTypeChange(e.detail.value!)}
+                  interface="alert"
+                  interfaceOptions={{ header: 'Category Type' }}
+                  disabled={isSaving || isReadOnly}
+                  placeholder="Select type"
+                >
+                  {typeOptions.map((option) => (
+                    <IonSelectOption key={option.value} value={option.value}>
+                      {option.label}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+                {hasChildren && (
+                  <div
+                    style={{
+                      color: 'var(--ion-color-warning)',
+                      fontSize: '0.75rem',
+                      marginTop: '4px',
+                    }}
+                  >
+                    Changing type will update all subcategories
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </IonItem>
 
@@ -483,10 +555,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         isOpen={showParentCategorySelect}
         onClose={() => setShowParentCategorySelect(false)}
         onSelect={(id) => {
-          setFormData((prev) => ({
-            ...prev,
-            par: id === 'none' ? '' : id,
-          }));
+          handleParentChange(id === 'none' ? undefined : id);
         }}
         title="Select Parent Category"
         options={parentCategoryOptions}
