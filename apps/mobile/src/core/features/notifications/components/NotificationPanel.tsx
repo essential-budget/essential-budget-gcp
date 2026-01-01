@@ -150,7 +150,7 @@ const NotificationPanel: React.FC = () => {
 
         {/* Notification list */}
         {notifications.length > 0 && (
-          <IonList className="notification-list">
+          <IonList className="notification-list" inset={true}>
             {/* Unread notifications */}
             {notifications.filter((n) => !n.readAt).length > 0 && (
               <>

@@ -116,9 +116,9 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
 
   return (
     <IonContent className="popover-menu-content">
-      <IonList className="ion-no-padding">
+      <IonList inset={true}>
         {/* User Profile Header */}
-        <IonItem lines="full" className="user-profile-header">
+        <IonItem lines="none" className="user-profile-header">
           <IonLabel className="user-info">
             {user?.email && <p className="user-email">{user?.email}</p>}
             {username && (
@@ -130,7 +130,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
         </IonItem>
 
         {/* AI Usage Section - always rendered to reserve space */}
-        <IonItem lines="full" className="ai-usage-item">
+        <IonItem lines="none" className="ai-usage-item">
           <Icon ionIcon={sparklesOutline} slot="start" />
           <IonLabel>
             <div

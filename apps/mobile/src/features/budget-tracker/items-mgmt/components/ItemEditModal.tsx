@@ -455,7 +455,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     >
       <IonContent ref={contentRef} className="item-edit-modal">
         <IonList className="eb-form" inset={true}>
-          <IonItem>
+          <IonItem lines="full">
             <div style={{ width: '100%' }}>
               <FieldLabel
                 label="Item Name"
@@ -500,7 +500,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             </div>
           </IonItem>
 
-          <IonItem>
+          <IonItem lines="full">
             <div style={{ width: '100%' }}>
               <FieldLabel
                 label="Bank Transaction Merchant Name"
@@ -530,7 +530,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             </div>
           </IonItem>
 
-          <IonItem>
+          <IonItem lines="full">
             <div style={{ width: '100%' }}>
               <FieldLabel label="Category" required={!isReadOnly} />
               <div
@@ -584,7 +584,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           {/* Conditional Account Fields: Show 1 field for Income/Expense, 2 fields for Transfer */}
           {isTransferType ? (
             <>
-              <IonItem>
+              <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="From Account" required={!isReadOnly} />
                   <div
@@ -635,7 +635,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 </div>
               </IonItem>
 
-              <IonItem>
+              <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="To Account" required={!isReadOnly} />
                   <div
@@ -697,7 +697,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               </IonItem>
             </>
           ) : (
-            <IonItem>
+            <IonItem lines="full">
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Account" required={!isReadOnly} />
                 <div
@@ -749,7 +749,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             </IonItem>
           )}
 
-          <IonItem>
+          <IonItem lines="full">
             <IonLabel>
               <FieldLabel label="Auto Pay" required={false} stacked />
             </IonLabel>
@@ -765,7 +765,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           </IonItem>
 
           {!isTransferType && (
-            <IonItem>
+            <IonItem lines="full">
               <IonLabel>
                 <FieldLabel
                   label="Transaction Tracking"
@@ -810,7 +810,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             </IonItem>
           )}
 
-          <IonItem>
+          <IonItem lines="full">
             <div style={{ width: '100%' }}>
               <FieldLabel label="Notes (optional)" required={false} />
               {isReadOnly ? (

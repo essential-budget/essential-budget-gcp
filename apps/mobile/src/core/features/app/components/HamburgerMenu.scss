@@ -1,5 +1,12 @@
 // Menu content (used in full-screen modal)
 .popover-menu-content {
+  // Consistent padding for menu items
+  ion-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --inner-padding-end: 0;
+  }
+
   // Scale menu icons with font size
   ion-item ion-icon[slot='start'] {
     font-size: 1.5rem;

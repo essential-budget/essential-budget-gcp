@@ -7,11 +7,11 @@ import React, {
 } from 'react';
 import {
   IonContent,
-  IonPopover,
   IonList,
   IonItem,
   IonLabel,
 } from '@ionic/react';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { checkmark } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -71,6 +71,7 @@ const HistoryPage: React.FC = () => {
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
   const [isUndoing, setIsUndoing] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [currentItems, setCurrentItems] = useState<Item[]>([]);
   const [currentAccounts, setCurrentAccounts] = useState<Account[]>([]);
   const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
@@ -468,6 +469,7 @@ const HistoryPage: React.FC = () => {
             onUndoItem={handleUndoItem}
             canUndo={canUndo}
             onOpenGridSettings={openGridSettings ?? undefined}
+            onOpenFilterModal={() => setShowFilterModal(true)}
             rowCount={filteredItems.length}
           />
 
@@ -539,39 +541,37 @@ const HistoryPage: React.FC = () => {
         </div>
       </IonContent>
 
-      {/* Status Filter Popover */}
-      <IonPopover
-        trigger="history-status-filter"
-        dismissOnSelect={false}
-        side="bottom"
-        alignment="start"
-        size="auto"
+      {/* Status Filter Modal */}
+      <StandardModalLayout
+        isOpen={showFilterModal}
+        onClose={() => setShowFilterModal(false)}
+        title="Filter by Status"
       >
-        <IonContent>
-          <IonList>
-            <IonItem
-              button
-              detail={false}
-              onClick={() => handleStatusToggle(ItemEventStatus.Resolved)}
-            >
-              <IonLabel>Resolved</IonLabel>
-              {selectedStatuses.has(ItemEventStatus.Resolved) && (
-                <Icon slot="end" ionIcon={checkmark} />
-              )}
-            </IonItem>
-            <IonItem
-              button
-              detail={false}
-              onClick={() => handleStatusToggle(ItemEventStatus.Deleted)}
-            >
-              <IonLabel>Deleted</IonLabel>
-              {selectedStatuses.has(ItemEventStatus.Deleted) && (
-                <Icon slot="end" ionIcon={checkmark} />
-              )}
-            </IonItem>
-          </IonList>
-        </IonContent>
-      </IonPopover>
+        <IonList inset={true}>
+          <IonItem
+            button
+            lines="inset"
+            detail={false}
+            onClick={() => handleStatusToggle(ItemEventStatus.Resolved)}
+          >
+            <IonLabel>Resolved</IonLabel>
+            {selectedStatuses.has(ItemEventStatus.Resolved) && (
+              <Icon slot="end" ionIcon={checkmark} />
+            )}
+          </IonItem>
+          <IonItem
+            button
+            lines="inset"
+            detail={false}
+            onClick={() => handleStatusToggle(ItemEventStatus.Deleted)}
+          >
+            <IonLabel>Deleted</IonLabel>
+            {selectedStatuses.has(ItemEventStatus.Deleted) && (
+              <Icon slot="end" ionIcon={checkmark} />
+            )}
+          </IonItem>
+        </IonList>
+      </StandardModalLayout>
 
       {/* History View Modal */}
       <HistoryViewModal

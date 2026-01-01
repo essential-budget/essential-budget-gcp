@@ -1,5 +1,16 @@
 // ItemEventEditModal.scss
 
+// Override main.scss .eb-form > .item margin-right: 16px and set symmetric padding
+ion-list.eb-form > ion-item {
+  margin-right: 0;
+}
+
+ion-list.eb-form ion-item {
+  --padding-start: 16px;
+  --padding-end: 16px;
+  --inner-padding-end: 0;
+}
+
 .top-row {
   display: flex;
   justify-content: space-between;
@@ -8,10 +19,6 @@
 
 // Style the datetime field to match other form fields
 .datetime-field {
-  // Ensure border matches other items (prevent doubling)
-  --inner-border-width: 0 0 1px 0;
-  --border-width: 0;
-
   .date-picker-container {
     margin: 6px 0;
   }

@@ -82,16 +82,16 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
       title="Grid Settings"
       className="grid-settings-dialog"
     >
-      <IonList>
+      <IonList inset={true}>
         <IonRadioGroup
           value={sizingMode}
           onIonChange={(e) => onSizingModeChange(e.detail.value as GridSizingMode)}
         >
-          <IonItem onClick={() => onSizingModeChange('flex')}>
+          <IonItem lines="full" onClick={() => onSizingModeChange('flex')}>
             <IonRadio slot="start" value="flex" />
             <IonLabel>Flex Columns</IonLabel>
           </IonItem>
-          <IonItem onClick={() => onSizingModeChange('autoSize')}>
+          <IonItem lines="full" onClick={() => onSizingModeChange('autoSize')}>
             <IonRadio slot="start" value="autoSize" />
             <IonLabel>Fixed Width Columns</IonLabel>
           </IonItem>
@@ -110,6 +110,7 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
           {columns.map((col) => (
             <IonItem
               key={col.colId}
+              lines="full"
               onClick={(e) => {
                 // Don't toggle if we're dragging or just finished dragging
                 if (isDragging.current) return;

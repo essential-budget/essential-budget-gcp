@@ -1,7 +1,6 @@
-import React, { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
+import React, { forwardRef, useImperativeHandle, useMemo } from 'react';
 import { eye, reorderFourSharp, arrowUndoOutline, filterOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
-import { IconButton } from '@/core/components/IconButton';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 interface HistoryToolbarProps {
@@ -10,7 +9,7 @@ interface HistoryToolbarProps {
   onUndoItem?: (item: HistoryItem) => void;
   canUndo?: boolean;
   onOpenGridSettings?: () => void;
-  filterPopover?: React.ReactNode;
+  onOpenFilterModal?: () => void;
   /** Number of rows displayed in the grid (for disabling settings when empty) */
   rowCount?: number;
 }
@@ -20,9 +19,7 @@ export interface HistoryToolbarRef {
 }
 
 const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
-  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings, filterPopover, rowCount = 0 }, ref) => {
-    const filterButtonRef = useRef<HTMLButtonElement>(null);
-
+  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false, onOpenGridSettings, onOpenFilterModal, rowCount = 0 }, ref) => {
     const handleView = () => {
       if (selectedHistoryItem && onViewItem) {
         onViewItem(selectedHistoryItem);
@@ -46,7 +43,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
         id: 'filter',
         icon: filterOutline,
         label: 'Filter by Status',
-        onClick: () => filterButtonRef.current?.click(),
+        onClick: () => onOpenFilterModal?.(),
         disabled: rowCount === 0,
       },
       {
@@ -56,7 +53,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
         onClick: handleView,
         disabled: !selectedHistoryItem,
       },
-    ], [selectedHistoryItem, onOpenGridSettings, rowCount]);
+    ], [selectedHistoryItem, onOpenGridSettings, onOpenFilterModal, rowCount]);
 
     const rightItems = useMemo((): EBToolbarItem[] => [
       {
@@ -68,20 +65,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
       },
     ], [selectedHistoryItem, canUndo, onUndoItem]);
 
-    return (
-      <>
-        <EBToolbar leftItems={leftItems} rightItems={rightItems} />
-        {/* Hidden trigger for filter popover */}
-        <IconButton
-          ref={filterButtonRef}
-          id="history-status-filter"
-          ionIcon={filterOutline}
-          ariaLabel="Filter by Status"
-          style={{ display: 'none' }}
-        />
-        {filterPopover}
-      </>
-    );
+    return <EBToolbar leftItems={leftItems} rightItems={rightItems} />;
   },
 );
 

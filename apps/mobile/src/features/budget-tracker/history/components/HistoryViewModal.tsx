@@ -326,7 +326,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 </IonItem>
               )}
 
-              <IonItem>
+              <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   {parentItem?.trk &&
                   parentItem?.category?.typ !== 'T' &&
@@ -427,7 +427,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 <IonText>{getStatusDisplay(historyItem.sts)}</IonText>
               </IonItem> */}
 
-              <IonItem>
+              <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <div
                     style={{
@@ -456,7 +456,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               </IonItem>
 
               {historyItem.pd && (
-                <IonItem>
+                <IonItem lines="full">
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="Paid Date" required={false} />
                     <IonText>{formatDate(historyItem.pd)}</IonText>
@@ -496,7 +496,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     : { danger: 100.0001, warning: 100, success: 1 }; // Expense: red over 100%
 
                   return (
-                    <IonItem>
+                    <IonItem lines="full">
                       <div style={{ width: '100%' }}>
                         <FieldLabel
                           label="Transaction Tracking"
@@ -617,7 +617,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   );
                 })()}
 
-              <IonItem>
+              <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="Notes" required={false} />
                   <div style={{ marginTop: '8px' }}>
@@ -719,7 +719,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
             {/* Main item information */}
             <IonList inset={true}>
               {/* Item Name */}
-              <IonItem className="item-name">
+              <IonItem className="item-name" lines="full">
                 <IonLabel>
                   <p>{parentItem.nm}</p>
                 </IonLabel>

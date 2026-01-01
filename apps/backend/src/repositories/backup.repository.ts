@@ -511,8 +511,15 @@ export class BackupRepository extends BaseRepository<unknown> {
         }> = [];
         if (itemData.sch && itemData.sch.length > 0) {
           for (const sch of itemData.sch) {
-            // One-time schedules (rep: false) - no date correction needed
+            // One-time schedules (rep: false) - skip if before selected start date
             if (sch.rep === false) {
+              if (scheduleStartDate && sch.on) {
+                const oneTimeDate = new Date(sch.on);
+                if (oneTimeDate < startDate) {
+                  // Skip one-time schedules that are before the selected start date
+                  continue;
+                }
+              }
               schedules.push({
                 amt: sch.amt,
                 rep: false,
@@ -540,9 +547,11 @@ export class BackupRepository extends BaseRepository<unknown> {
 
             // Apply date correction to align with weekly/monthly schedules
             // This ensures the start date falls on one of the recurring days/dates
+            // Pass original beg date for quarterly/annual schedules to determine valid months
             const correctedSchedule = correctScheduleStartDate(
               backupScheduleWithDate,
               itemData.nm,
+              sch.beg, // Original schedule start date for interval calculations
             );
 
             // Skip if correction returned a one-time schedule (shouldn't happen)

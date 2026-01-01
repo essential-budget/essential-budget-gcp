@@ -194,42 +194,91 @@ function findNextWeeklyOccurrence(
 }
 
 /**
- * Find the next occurrence of a monthly scheduled date
+ * Check if a month is valid based on the original schedule month and interval.
+ * For quarterly (evy=3), only months that are 0, 3, 6, 9 months after the original are valid.
+ * For annual (evy=12), only the same month as the original is valid.
+ */
+function isValidMonthForInterval(
+  checkMonth: number,
+  originalMonth: number,
+  interval: number,
+): boolean {
+  if (interval <= 1) return true; // Monthly schedules - all months valid
+
+  // Calculate if checkMonth aligns with the interval pattern
+  // For example: original=2 (March), interval=3 (quarterly)
+  // Valid months: 2, 5, 8, 11 (March, June, September, December)
+  const monthDiff = ((checkMonth - originalMonth) % 12 + 12) % 12;
+  return monthDiff % interval === 0;
+}
+
+/**
+ * Find the next occurrence of a monthly scheduled date.
+ * For schedules with interval > 1 (quarterly, annual), only considers valid months.
+ *
+ * @param currentDate - The date to start searching from
+ * @param targetDates - The days of month when the schedule occurs
+ * @param interval - The month interval (1=monthly, 3=quarterly, 12=annual)
+ * @param originalMonth - The original schedule's month (0-11), needed for interval > 1
  */
 function findNextMonthlyOccurrence(
   currentDate: Date,
   targetDates: number[],
+  interval: number = 1,
+  originalMonth?: number,
 ): Date {
   const currentDayOfMonth = currentDate.getDate();
   const currentMonth = currentDate.getMonth();
   const currentYear = currentDate.getFullYear();
+
+  // For interval > 1, we need the original month to determine valid months
+  const effectiveOriginalMonth = originalMonth ?? currentMonth;
 
   const daysInCurrentMonth = getDaysInMonth(currentYear, currentMonth);
   const resolvedTargetDates = targetDates.map((d) =>
     d === 32 ? daysInCurrentMonth : d,
   );
 
-  if (resolvedTargetDates.includes(currentDayOfMonth)) {
+  // Check if current date is valid (only if current month aligns with interval)
+  const currentMonthValid = isValidMonthForInterval(
+    currentMonth,
+    effectiveOriginalMonth,
+    interval,
+  );
+
+  if (currentMonthValid && resolvedTargetDates.includes(currentDayOfMonth)) {
     return currentDate;
   }
 
-  const sortedDates = [...resolvedTargetDates].sort((a, b) => a - b);
-  const validDatesThisMonth = sortedDates.filter(
-    (d) => d <= daysInCurrentMonth && d > currentDayOfMonth,
-  );
+  // Check remaining dates in current month (if month is valid for interval)
+  if (currentMonthValid) {
+    const sortedDates = [...resolvedTargetDates].sort((a, b) => a - b);
+    const validDatesThisMonth = sortedDates.filter(
+      (d) => d <= daysInCurrentMonth && d > currentDayOfMonth,
+    );
 
-  if (validDatesThisMonth.length > 0) {
-    return DateUtils.setDayOfMonth(currentDate, validDatesThisMonth[0]);
+    if (validDatesThisMonth.length > 0) {
+      return DateUtils.setDayOfMonth(currentDate, validDatesThisMonth[0]);
+    }
   }
 
+  // Search future months - for annual schedules, may need to search up to 12 months
+  const maxMonthsToSearch = Math.max(interval, 12) + 1;
   let checkMonth = currentMonth;
   let checkYear = currentYear;
 
-  for (let monthsAhead = 1; monthsAhead <= 3; monthsAhead++) {
+  for (let monthsAhead = 1; monthsAhead <= maxMonthsToSearch; monthsAhead++) {
     checkMonth++;
     if (checkMonth > 11) {
       checkMonth = 0;
       checkYear++;
+    }
+
+    // Skip months that don't align with the interval
+    if (
+      !isValidMonthForInterval(checkMonth, effectiveOriginalMonth, interval)
+    ) {
+      continue;
     }
 
     const daysInCheckMonth = getDaysInMonth(checkYear, checkMonth);
@@ -249,17 +298,29 @@ function findNextMonthlyOccurrence(
     }
   }
 
-  const nextMonthDate = new Date(currentDate);
-  nextMonthDate.setMonth(nextMonthDate.getMonth() + 1);
-  const nextMonth = nextMonthDate.getMonth();
-  const nextYear = nextMonthDate.getFullYear();
-  const daysInNextMonth = getDaysInMonth(nextYear, nextMonth);
+  // Fallback: find next valid month after current
+  let fallbackMonth = currentMonth;
+  let fallbackYear = currentYear;
+  for (let i = 1; i <= 12; i++) {
+    fallbackMonth++;
+    if (fallbackMonth > 11) {
+      fallbackMonth = 0;
+      fallbackYear++;
+    }
+    if (
+      isValidMonthForInterval(fallbackMonth, effectiveOriginalMonth, interval)
+    ) {
+      break;
+    }
+  }
 
+  const daysInFallbackMonth = getDaysInMonth(fallbackYear, fallbackMonth);
   const firstTargetDate =
-    targetDates[0] === 32 ? daysInNextMonth : targetDates[0];
-  return DateUtils.setDayOfMonth(
-    DateUtils.toDateAtNoon(nextMonthDate.toISOString()),
-    Math.min(firstTargetDate, daysInNextMonth),
+    targetDates[0] === 32 ? daysInFallbackMonth : targetDates[0];
+  return DateUtils.toDateAtNoon(
+    `${fallbackYear}-${String(fallbackMonth + 1).padStart(2, '0')}-${String(
+      Math.min(firstTargetDate, daysInFallbackMonth),
+    ).padStart(2, '0')}`,
   );
 }
 
@@ -368,10 +429,15 @@ export function sanitizeMonthlyScheduleDates(
  * Correct schedule start dates to align with weekly/monthly patterns.
  * Ensures recurring schedules start on one of their selected days/dates.
  * One-time schedules are returned unchanged.
+ *
+ * @param schedule - The schedule to correct (with beg set to the desired start date)
+ * @param itemName - Optional item name for logging
+ * @param originalBegDate - The original schedule's start date (needed for quarterly/annual to determine valid months)
  */
 export function correctScheduleStartDate(
   schedule: ValidatedBackupSchedule,
   itemName?: string,
+  originalBegDate?: string,
 ): ValidatedBackupSchedule {
   // One-time schedules don't need correction - they have a fixed date
   if (!isRecurringSchedule(schedule)) {
@@ -421,15 +487,31 @@ export function correctScheduleStartDate(
       return sanitizedSchedule;
     }
 
-    correctedDate = findNextMonthlyOccurrence(startDate, dts);
+    // Get the interval (evy) - defaults to 1 for standard monthly
+    const interval = sanitizedSchedule.evy ?? 1;
+
+    // For quarterly/annual schedules, we need the original month to find valid months
+    let originalMonth: number | undefined;
+    if (interval > 1 && originalBegDate) {
+      originalMonth = parseLocalDate(originalBegDate).getMonth();
+    }
+
+    correctedDate = findNextMonthlyOccurrence(
+      startDate,
+      dts,
+      interval,
+      originalMonth,
+    );
 
     if (correctedDate.getTime() !== startDate.getTime()) {
+      const intervalName =
+        interval === 12 ? 'Annual' : interval === 3 ? 'Quarterly' : 'Monthly';
       console.log(
-        `${logPrefix} Monthly schedule corrected: ${
+        `${logPrefix} ${intervalName} schedule corrected: ${
           sanitizedSchedule.beg
         } (date ${startDate.getDate()}) -> ${
           correctedDate.toISOString().split('T')[0]
-        } (date ${correctedDate.getDate()}), target dates: [${dts.join(', ')}]`,
+        } (date ${correctedDate.getDate()}), target dates: [${dts.join(', ')}], interval: ${interval}`,
       );
     }
   } else {

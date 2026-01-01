@@ -1,11 +1,9 @@
-import React, { useRef, useState, useMemo } from 'react';
-import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
-import { Icon } from '@/core/components/Icon';
+import React, { useState, useMemo } from 'react';
+import { IonList, IonItem, IonLabel } from '@ionic/react';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { barChart, chevronForward, settingsOutline } from 'ionicons/icons';
-import { useApp } from '@/core/features/app/contexts/AppContext';
+import { barChart, settingsOutline } from 'ionicons/icons';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
 import { chartTypes } from '../constants/chartTypes';
@@ -43,31 +41,11 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   excludePeriods = [],
   showForecastPeriod = false,
 }) => {
-  const { isMobile } = useApp();
-  const popoverRef = useRef<any>(null);
-  const submenuRefs = useRef<{ [key: string]: any }>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [chartSelectOpen, setChartSelectOpen] = useState(false);
-  const [chartSelectEvent, setChartSelectEvent] = useState<
-    MouseEvent | undefined
-  >();
 
   const handleChartSelect = (chartId: string) => {
     onChartSelect(chartId);
-    // Dismiss all submenus first
-    Object.values(submenuRefs.current).forEach((ref) => ref?.dismiss?.());
-    popoverRef.current?.dismiss();
-    setChartSelectOpen(false);
     setIsModalOpen(false);
-  };
-
-  const handleChartSelectClick = (e: React.MouseEvent) => {
-    if (isMobile) {
-      setIsModalOpen(true);
-    } else {
-      setChartSelectEvent(e.nativeEvent);
-      setChartSelectOpen(true);
-    }
   };
 
   // Left items with overflow support - icons overflow from left when space is tight
@@ -77,7 +55,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         id: 'chart-select',
         icon: barChart,
         label: 'Select Chart Type',
-        onClick: handleChartSelectClick,
+        onClick: () => setIsModalOpen(true),
         testId: 'chart-select-btn',
       },
     ];
@@ -98,7 +76,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       });
     }
     return items;
-  }, [isMobile, showForecastPeriod, onSettingsClick]);
+  }, [showForecastPeriod, onSettingsClick]);
 
   const centerContent = (
     <DateRangeNavigator
@@ -113,20 +91,15 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     />
   );
 
-  // Render chart list items - used in both popover and modal
-  const renderChartList = (inModal: boolean) => (
-    <IonList>
+  // Render chart list items
+  const renderChartList = () => (
+    <IonList inset={true}>
       {chartTypes.map((chart) => (
         <React.Fragment key={chart.id}>
           {chart.children ? (
             <>
-              {/* Parent with children - triggers flyout submenu on desktop, inline expand on mobile */}
-              <IonItem
-                button
-                id={inModal ? undefined : `submenu-trigger-${chart.id}`}
-                detail={false}
-                onClick={inModal ? undefined : undefined}
-              >
+              {/* Parent with children - show inline */}
+              <IonItem detail={false}>
                 <div
                   style={{
                     marginRight: '12px',
@@ -139,78 +112,33 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                   <h3>{chart.name}</h3>
                   <p>{chart.description}</p>
                 </IonLabel>
-                {!inModal && (
-                  <Icon
-                    ionIcon={chevronForward}
-                    slot="end"
-                    color="var(--ion-color-medium)"
-                  />
-                )}
               </IonItem>
-              {/* Show children inline in modal, flyout submenu on desktop */}
-              {inModal ? (
-                chart.children.map((child) => (
-                  <IonItem
-                    key={child.id}
-                    button
-                    onClick={() => handleChartSelect(child.id)}
-                    className={
-                      selectedChart === child.id ? 'ion-activated' : ''
-                    }
-                    style={{ paddingLeft: '1rem' }}
-                  >
-                    <div
-                      style={{
-                        marginRight: '12px',
-                        marginLeft: '1rem',
-                        color: 'var(--ion-color-medium)',
-                      }}
-                    >
-                      {child.icon}
-                    </div>
-                    <IonLabel>
-                      <h3>{child.name}</h3>
-                      <p>{child.description}</p>
-                    </IonLabel>
-                  </IonItem>
-                ))
-              ) : (
-                <IonPopover
-                  ref={(el) => {
-                    submenuRefs.current[chart.id] = el;
-                  }}
-                  trigger={`submenu-trigger-${chart.id}`}
-                  triggerAction="click"
-                  side="end"
-                  alignment="start"
+              {/* Children inline */}
+              {chart.children.map((child) => (
+                <IonItem
+                  key={child.id}
+                  button
+                  onClick={() => handleChartSelect(child.id)}
+                  className={
+                    selectedChart === child.id ? 'ion-activated' : ''
+                  }
+                  style={{ paddingLeft: '1rem' }}
                 >
-                  <IonList>
-                    {chart.children.map((child) => (
-                      <IonItem
-                        key={child.id}
-                        button
-                        onClick={() => handleChartSelect(child.id)}
-                        className={
-                          selectedChart === child.id ? 'ion-activated' : ''
-                        }
-                      >
-                        <div
-                          style={{
-                            marginRight: '12px',
-                            color: 'var(--ion-color-medium)',
-                          }}
-                        >
-                          {child.icon}
-                        </div>
-                        <IonLabel>
-                          <h3>{child.name}</h3>
-                          <p>{child.description}</p>
-                        </IonLabel>
-                      </IonItem>
-                    ))}
-                  </IonList>
-                </IonPopover>
-              )}
+                  <div
+                    style={{
+                      marginRight: '12px',
+                      marginLeft: '1rem',
+                      color: 'var(--ion-color-medium)',
+                    }}
+                  >
+                    {child.icon}
+                  </div>
+                  <IonLabel>
+                    <h3>{child.name}</h3>
+                    <p>{child.description}</p>
+                  </IonLabel>
+                </IonItem>
+              ))}
             </>
           ) : (
             <IonItem
@@ -245,31 +173,13 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         overflowPosition="left"
       />
 
-      {/* Desktop: Popover positioned below button via click event */}
-      {!isMobile && (
-        <IonPopover
-          ref={popoverRef}
-          isOpen={chartSelectOpen}
-          event={chartSelectEvent}
-          onDidDismiss={() => setChartSelectOpen(false)}
-          dismissOnSelect={false}
-          side="bottom"
-          alignment="start"
-        >
-          {renderChartList(false)}
-        </IonPopover>
-      )}
-
-      {/* Mobile: Full-screen modal */}
-      {isMobile && (
-        <StandardModalLayout
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          title="Select Chart"
-        >
-          {renderChartList(true)}
-        </StandardModalLayout>
-      )}
+      <StandardModalLayout
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Select Chart"
+      >
+        {renderChartList()}
+      </StandardModalLayout>
     </>
   );
 };

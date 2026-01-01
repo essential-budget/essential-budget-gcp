@@ -252,7 +252,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 <StandardModalLayout
                   isOpen={menuOpen}
                   onClose={closeMenu}
-                  title="Menu"
+                  title="Main Menu"
                   className="main-menu-modal"
                 >
                   <HamburgerMenu

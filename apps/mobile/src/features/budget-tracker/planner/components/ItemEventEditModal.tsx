@@ -818,7 +818,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 </span>
               </IonText>
             </div>
-            <IonItem>
+            <IonItem lines="full">
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Name" required={!isReadOnly} />
                 <IonInput
@@ -846,7 +846,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </div>
             </IonItem>
 
-            <IonItem>
+            <IonItem lines="full">
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Amount" required={!isReadOnly} />
                 {isReadOnly ? (
@@ -871,7 +871,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </div>
             </IonItem>
 
-            <IonItem className="datetime-field">
+            <IonItem lines="full" className="datetime-field">
               <div style={{ width: '100%' }}>
                 <FieldLabel label="Pay On" required={!isReadOnly} />
                 {isReadOnly ? (
@@ -909,7 +909,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </div>
             </IonItem>
 
-            <IonItem>
+            <IonItem lines="full">
               <div style={{ width: '100%' }}>
                 <FieldLabel
                   label="Category"
@@ -932,7 +932,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             {categories.find((c) => c.id === formData.cat)?.typ === 'T' ? (
               <>
                 {/* From Account */}
-                <IonItem>
+                <IonItem lines="full">
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="From Account" required={!isReadOnly} />
                     {isReadOnly ? (
@@ -979,7 +979,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 </IonItem>
 
                 {/* To Account */}
-                <IonItem>
+                <IonItem lines="full">
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="To Account" required={!isReadOnly} />
                     {isReadOnly ? (
@@ -1035,7 +1035,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </>
             ) : (
               /* Single Account field for Income/Expense */
-              <IonItem>
+              <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="Account" required={!isReadOnly} />
                   {isReadOnly ? (
@@ -1076,7 +1076,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </IonItem>
             )}
 
-            <IonItem>
+            <IonItem lines="full">
               <div style={{ width: '100%' }}>
                 <FieldLabel
                   label="Status"
@@ -1173,7 +1173,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             {/* Transaction tracking section - only show if tracking is enabled and not a transfer */}
             {itemEvent?.item.trk && itemEvent?.item.category?.typ !== 'T' && (
               <>
-                <IonItem>
+                <IonItem lines="full">
                   <div style={{ width: '100%' }}>
                     <FieldLabel
                       label="Transaction Tracking"
