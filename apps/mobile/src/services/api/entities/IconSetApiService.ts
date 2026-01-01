@@ -363,6 +363,8 @@ export class IconSetApiService {
       quality?: ImagenQuality;
       /** Skip 10% Lucide-style padding - icon fills entire frame */
       noPadding?: boolean;
+      /** Corner smoothing percentage (0-100) for potrace conversion */
+      cornerSmoothing?: number;
     },
   ): Promise<IconGenerationResponse> {
     return this.apiClient.request<IconGenerationResponse>(
@@ -375,6 +377,7 @@ export class IconSetApiService {
         style: options?.style,
         quality: options?.quality,
         noPadding: options?.noPadding,
+        cornerSmoothing: options?.cornerSmoothing,
       },
     );
   }

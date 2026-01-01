@@ -8209,6 +8209,8 @@ export interface IconSetItems {
   tags: string[] | null;
   /** AI-generated expanded visual description for generating variations */
   expanded_description: string | null;
+  /** Per-icon corner smoothing override (0-100). NULL means use icon set default. */
+  corner_smoothing: number | null;
 }
 export interface IconSetItemsInput {
   id?: string;
@@ -8235,10 +8237,12 @@ export interface IconSetItemsInput {
   tags?: string[] | null;
   /** AI-generated expanded visual description for generating variations */
   expanded_description?: string | null;
+  /** Per-icon corner smoothing override (0-100). NULL means use icon set default. */
+  corner_smoothing?: number | null;
 }
 const icon_set_items = {
   tableName: 'icon_set_items',
-  columns: ['id', 'icon_set_id', 'key', 'name', 'description', 'svg', 'status', 'error_message', 'text_moderated_at', 'moderated_at', 'moderated_ai_prompt', 'created_at', 'generated_at', 'creator_user_id', 'category', 'tags', 'expanded_description'],
+  columns: ['id', 'icon_set_id', 'key', 'name', 'description', 'svg', 'status', 'error_message', 'text_moderated_at', 'moderated_at', 'moderated_ai_prompt', 'created_at', 'generated_at', 'creator_user_id', 'category', 'tags', 'expanded_description', 'corner_smoothing'],
   requiredForInsert: ['icon_set_id', 'key', 'name', 'description'],
   primaryKey: 'id',
   foreignKeys: {
@@ -8294,6 +8298,8 @@ export interface IconSets {
   download_count: number | null;
   search_vector: any | null;
   icon_count: number | null;
+  /** Corner smoothing percentage (0-100). 0% = sharp corners, 77% = balanced (default), 100% = smooth curves. Maps to potrace alphaMax 0-1.3 */
+  corner_smoothing: number;
 }
 export interface IconSetsInput {
   id?: string;
@@ -8315,10 +8321,12 @@ export interface IconSetsInput {
   download_count?: number | null;
   search_vector?: any | null;
   icon_count?: number | null;
+  /** Corner smoothing percentage (0-100). 0% = sharp corners, 77% = balanced (default), 100% = smooth curves. Maps to potrace alphaMax 0-1.3 */
+  corner_smoothing?: number;
 }
 const icon_sets = {
   tableName: 'icon_sets',
-  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector', 'icon_count'],
+  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector', 'icon_count', 'corner_smoothing'],
   requiredForInsert: ['name'],
   primaryKey: 'id',
   foreignKeys: { creator_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },

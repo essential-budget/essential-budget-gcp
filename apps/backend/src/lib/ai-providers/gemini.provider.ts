@@ -15,6 +15,7 @@ import {
   type CompletionConfig,
   type ReasoningLevel,
 } from './base.provider';
+import { withRetry } from './retry';
 
 export class GeminiProvider extends AIProvider {
   readonly providerId = 'gemini';
@@ -51,6 +52,9 @@ export class GeminiProvider extends AIProvider {
 
   /**
    * Get completion from Gemini via Vertex AI
+   *
+   * Includes automatic retry (once) for transient errors like rate limits or timeouts.
+   * Permanent errors (auth, permissions) fail immediately without retry.
    */
   async getCompletion(
     messages: AIMessage[],
@@ -70,11 +74,27 @@ export class GeminiProvider extends AIProvider {
     const systemMessage = messages.find((m) => m.role === 'system');
     const conversationMessages = messages.filter((m) => m.role !== 'system');
 
-    // Convert messages to Gemini format
-    const contents = conversationMessages.map((msg) => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    }));
+    // Convert messages to Gemini format (with optional image support)
+    const contents = conversationMessages.map((msg) => {
+      const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+        { text: msg.content },
+      ];
+
+      // Add image part if provided (for vision capabilities)
+      if (msg.imageBase64) {
+        parts.push({
+          inlineData: {
+            mimeType: msg.imageMimeType || 'image/png',
+            data: msg.imageBase64,
+          },
+        });
+      }
+
+      return {
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts,
+      };
+    });
 
     // Build generation config
     const effectiveTemperature =
@@ -93,16 +113,30 @@ export class GeminiProvider extends AIProvider {
       console.log('[GeminiProvider] Using structured outputs with responseSchema');
     }
 
-    // Call Vertex AI
+    // Wrap the Vertex AI call with retry logic
     const startTime = Date.now();
-    const result = await this.client.models.generateContent({
-      model,
-      contents,
-      config: generationConfig,
-    });
+    const retryResult = await withRetry(
+      async () => {
+        const result = await this.client!.models.generateContent({
+          model,
+          contents,
+          config: generationConfig,
+        });
+        return result;
+      },
+      { operationName: 'gemini-completion', logPrefix: '[GeminiProvider]' },
+    );
+
     console.log(
       `[GeminiProvider] Response received in ${Date.now() - startTime}ms`,
     );
+
+    // Handle retry failure - re-throw to maintain existing error contract
+    if (!retryResult.success) {
+      throw new Error(retryResult.error || 'Gemini completion failed');
+    }
+
+    const result = retryResult.result!;
 
     // Extract finish reason for debugging truncated responses
     const finishReason = result.candidates?.[0]?.finishReason;

@@ -259,7 +259,8 @@ export type IconGenerationStep =
   | 'text-moderation'
   | 'image-generation'
   | 'image-moderation'
-  | 'svg-conversion';
+  | 'svg-conversion'
+  | 'metadata-suggestion';
 
 export interface IconGenerationProgressEvent extends BaseChangeEvent {
   eventType: 'icon-generation-progress';

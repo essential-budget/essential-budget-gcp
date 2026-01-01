@@ -12,6 +12,7 @@ import type {
   IconSetVersion,
   LineThickness,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
 import { createIconSetChangeEvent } from '../types/events';
 
 /**
@@ -25,6 +26,7 @@ interface IconSetRow {
   description: string | null;
   icon_style: string | null;
   line_thickness: LineThickness;
+  corner_smoothing: number;
   is_public: boolean;
   is_revoked: boolean;
   like_count: number;
@@ -54,6 +56,7 @@ interface IconItemRow {
   category: string | null;
   tags: string[] | null;
   expanded_description: string | null;
+  corner_smoothing: number | null;
 }
 
 /**
@@ -181,7 +184,9 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(row.description && { desc: row.description }),
       ...(row.icon_style && { icnStyle: row.icon_style }),
       lineThk: row.line_thickness,
+      cornerSmoothing: row.corner_smoothing,
       pub: row.is_public,
+      ...(row.is_revoked && { revoked: true }),
       likeCnt: row.like_count,
       dlCnt: row.download_count,
       ver: row.version,
@@ -205,6 +210,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       desc: row.description,
       icnStyle: row.icon_style,
       lineThk: row.line_thickness,
+      cornerSmoothing: row.corner_smoothing,
       icnCnt: row.icon_count ?? 0,
       creatorUn: creatorUsername,
       pub: row.is_public,
@@ -240,6 +246,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(row.category && { cat: row.category }),
       ...(row.tags && row.tags.length > 0 && { tags: row.tags }),
       ...(row.expanded_description && { expDesc: row.expanded_description }),
+      ...(row.corner_smoothing !== null && { cornerSmoothing: row.corner_smoothing }),
     };
   }
 
@@ -345,13 +352,14 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async create(userId: string, data: CreateIconSet): Promise<IconSet> {
     const [created] = await this.sqlClient<IconSetRow[]>`
       INSERT INTO icon_sets (
-        creator_id, name, description, icon_style, line_thickness
+        creator_id, name, description, icon_style, line_thickness, corner_smoothing
       ) VALUES (
         ${userId},
         ${data.nm},
         ${data.desc || null},
         ${data.icnStyle || null},
-        ${data.lineThk || 'thick'}
+        ${data.lineThk || 'thick'},
+        ${data.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING}
       )
       RETURNING *
     `;
@@ -369,7 +377,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       updates.nm === undefined &&
       updates.desc === undefined &&
       updates.icnStyle === undefined &&
-      updates.lineThk === undefined;
+      updates.lineThk === undefined &&
+      updates.cornerSmoothing === undefined;
 
     // Verify ownership; skip revocation check if only publishing
     await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update', isPublishOnly);
@@ -380,6 +389,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     if (updates.desc !== undefined) updateFields.description = updates.desc;
     if (updates.icnStyle !== undefined) updateFields.icon_style = updates.icnStyle;
     if (updates.lineThk !== undefined) updateFields.line_thickness = updates.lineThk;
+    if (updates.cornerSmoothing !== undefined) updateFields.corner_smoothing = updates.cornerSmoothing;
     if (updates.pub !== undefined) {
       updateFields.is_public = updates.pub;
       // Publishing also revokes edit/delete permissions
@@ -484,6 +494,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       category: string | null;
       tags: string[] | null;
       expanded_description: string | null;
+      corner_smoothing: number | null;
     }>>`
       SELECT * FROM fn_get_effective_icons(${userId}, ${iconSetId})
     `;
@@ -508,6 +519,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       cat: row.category ?? null,
       tags: row.tags ?? null,
       expDesc: row.expanded_description ?? null,
+      cornerSmoothing: row.corner_smoothing ?? null,
     }));
   }
 
@@ -921,6 +933,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       desc: row.description,
       icnStyle: row.icon_style,
       lineThk: 'thick' as const,
+      cornerSmoothing: DEFAULT_CORNER_SMOOTHING,
       icnCnt: row.icon_count,
       creatorUn: row.creator_username,
       pub: true,
@@ -969,6 +982,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       desc: row.description,
       icnStyle: row.icon_style,
       lineThk: 'thick' as const, // Default for selection results (function doesn't return this yet)
+      cornerSmoothing: DEFAULT_CORNER_SMOOTHING, // Default for selection results (function doesn't return this yet)
       icnCnt: parseInt(row.icon_count, 10),
       creatorUn: row.creator_username,
       pub: !row.is_mine, // Own sets might not be public
@@ -1138,6 +1152,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       description: string | null;
       icon_style: string | null;
       line_thickness: LineThickness;
+      corner_smoothing: number;
       is_public: boolean;
       is_revoked: boolean;
       like_count: number;
@@ -1155,6 +1170,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         s.description,
         s.icon_style,
         s.line_thickness,
+        s.corner_smoothing,
         s.is_public,
         s.is_revoked,
         s.like_count,

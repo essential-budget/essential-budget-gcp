@@ -15,23 +15,26 @@ import {
   IonList,
   IonSelect,
   IonSelectOption,
+  IonRange,
+  IonLabel,
   useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import type { LineThickness } from '@my-eb-app/shared/schemas/budget-tracker';
+import { DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconSetEditModal.scss';
 
 interface IconSetEditModalProps {
   isOpen: boolean;
   iconSetId: string | null; // null = creating new
   /** Pass existing data to avoid API call when editing */
-  initialData?: { nm: string; icnStyle?: string | null; lineThk?: LineThickness };
+  initialData?: { nm: string; icnStyle?: string | null; lineThk?: LineThickness; cornerSmoothing?: number };
   /** If true, modal is read-only (e.g., revoked icon set) */
   readOnly?: boolean;
   onClose: () => void;
   /** Called when user saves - parent handles API call with optimistic update */
-  onSave: (data: { nm: string; icnStyle: string; lineThk: LineThickness }) => void;
+  onSave: (data: { nm: string; icnStyle: string; lineThk: LineThickness; cornerSmoothing: number }) => void;
 }
 
 export function IconSetEditModal({
@@ -51,12 +54,14 @@ export function IconSetEditModal({
   const [name, setName] = useState(initialData?.nm ?? '');
   const [description, setDescription] = useState(initialData?.icnStyle ?? '');
   const [lineThickness, setLineThickness] = useState<LineThickness>(initialData?.lineThk ?? 'medium');
+  const [cornerSmoothing, setCornerSmoothing] = useState<number>(initialData?.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING);
 
   // Track original values for dirty checking
   const [originalValues, setOriginalValues] = useState({
     nm: initialData?.nm ?? '',
     icnStyle: initialData?.icnStyle ?? '',
     lineThk: initialData?.lineThk ?? 'medium',
+    cornerSmoothing: initialData?.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
   });
 
   // Confirm discard changes before closing
@@ -89,20 +94,24 @@ export function IconSetEditModal({
       setName(initialData.nm);
       setDescription(initialData.icnStyle ?? '');
       setLineThickness(initialData.lineThk ?? 'medium');
+      setCornerSmoothing(initialData.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING);
       setOriginalValues({
         nm: initialData.nm,
         icnStyle: initialData.icnStyle ?? '',
         lineThk: initialData.lineThk ?? 'medium',
+        cornerSmoothing: initialData.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
       });
     } else {
       // New icon set
       setName('');
       setDescription('');
       setLineThickness('medium');
+      setCornerSmoothing(DEFAULT_CORNER_SMOOTHING);
       setOriginalValues({
         nm: '',
         icnStyle: '',
         lineThk: 'medium',
+        cornerSmoothing: DEFAULT_CORNER_SMOOTHING,
       });
     }
     setIsDirty(false);
@@ -118,17 +127,18 @@ export function IconSetEditModal({
       const hasChanges =
         name !== originalValues.nm ||
         description !== originalValues.icnStyle ||
-        lineThickness !== originalValues.lineThk;
+        lineThickness !== originalValues.lineThk ||
+        cornerSmoothing !== originalValues.cornerSmoothing;
       setIsDirty(hasChanges);
     }
-  }, [name, description, lineThickness, iconSetId, originalValues]);
+  }, [name, description, lineThickness, cornerSmoothing, iconSetId, originalValues]);
 
   // Save handler - just collect data and call parent
   const handleSave = useCallback(() => {
     if (!name.trim() || !description.trim()) return;
     onClose();
-    onSave({ nm: name, icnStyle: description, lineThk: lineThickness });
-  }, [name, description, lineThickness, onClose, onSave]);
+    onSave({ nm: name, icnStyle: description, lineThk: lineThickness, cornerSmoothing });
+  }, [name, description, lineThickness, cornerSmoothing, onClose, onSave]);
 
   const title = iconSetId ? (readOnly ? 'View Icon Set' : 'Edit Icon Set') : 'New Icon Set';
 
@@ -200,6 +210,31 @@ export function IconSetEditModal({
                 <IonSelectOption value="medium">Medium</IonSelectOption>
                 <IonSelectOption value="thick">Thick</IonSelectOption>
               </IonSelect>
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Corner Smoothing"
+                info="Controls how corners appear in generated icons. 0% preserves sharp angular edges, 100% rounds all corners into smooth curves."
+                infoTriggerId="iconset-corners-info"
+              />
+              <div style={{ marginTop: '-16px', marginBottom: '8px' }}>
+                <IonRange
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={cornerSmoothing}
+                  onIonChange={(e) => setCornerSmoothing(e.detail.value as number)}
+                  disabled={readOnly}
+                  pin
+                  pinFormatter={(value) => `${value}%`}
+                >
+                  <IonLabel slot="start">Sharp</IonLabel>
+                  <IonLabel slot="end">Smooth</IonLabel>
+                </IonRange>
+              </div>
             </div>
           </IonItem>
         </IonList>

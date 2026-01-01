@@ -15,7 +15,7 @@ import type {
   AIUsageByModelRow
 } from './ai-usage.types';
 
-export type UsageType = 'text' | 'image';
+export type UsageType = 'text' | 'image' | 'vision';
 
 export interface AIUsageEntry {
   id?: string;

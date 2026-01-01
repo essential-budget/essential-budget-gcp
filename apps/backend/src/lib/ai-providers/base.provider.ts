@@ -10,6 +10,10 @@ export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
 export interface AIMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  /** Optional base64-encoded image (PNG/JPEG) for vision models */
+  imageBase64?: string;
+  /** MIME type for the image (default: 'image/png') */
+  imageMimeType?: 'image/png' | 'image/jpeg';
 }
 
 export interface AIResponse {

@@ -8,6 +8,7 @@
 import { GoogleGenAI, PersonGeneration, SafetyFilterLevel } from '@google/genai';
 import AI_BACKEND_CONFIG from '../config/ai.config';
 import { getImageGenerationCost } from '../config/ai-pricing.config';
+import { withRetry } from './retry';
 
 export interface ImageGenerationConfig {
   numberOfImages?: number;
@@ -80,6 +81,9 @@ export class ImageGenerationProvider {
   /**
    * Generate images using Imagen API
    *
+   * Includes automatic retry (once) for transient errors like rate limits or timeouts.
+   * Permanent errors (auth, permissions, content moderation) fail immediately without retry.
+   *
    * @param prompt - Description of the image to generate
    * @param model - Imagen model to use (default: fast for icons)
    * @param config - Generation configuration
@@ -101,82 +105,46 @@ export class ImageGenerationProvider {
 
     // Generate random seed for variation (Imagen uses same output for same prompt without seed)
     const seed = Math.floor(Math.random() * 2147483647);
+    const startTime = Date.now();
 
-    try {
-      console.log(`[ImageGenerationProvider] Generating ${numberOfImages} image(s) with ${model}, seed=${seed}`);
-      const startTime = Date.now();
+    // Wrap the Imagen API call with retry logic
+    const retryResult = await withRetry(
+      async () => {
+        console.log(`[ImageGenerationProvider] Generating ${numberOfImages} image(s) with ${model}, seed=${seed}`);
 
-      const response = await this.client.models.generateImages({
-        model,
-        prompt,
-        config: {
-          numberOfImages,
-          aspectRatio,
-          personGeneration,
-          seed,
-          // Watermarks must be disabled to use seed for variation
-          // These are UI icons, not public content requiring attribution
-          addWatermark: false,
-          // Enable RAI reason to get detailed rejection explanations
-          includeRaiReason: true,
-          // Use permissive safety filter - only block clearly harmful content
-          safetyFilterLevel: SafetyFilterLevel.BLOCK_ONLY_HIGH,
-        },
-      });
-
-      const responseTimeMs = Date.now() - startTime;
-      console.log(`[ImageGenerationProvider] Response received in ${responseTimeMs}ms`);
-
-      if (!response.generatedImages || response.generatedImages.length === 0) {
-        return {
-          success: false,
-          images: [],
-          error: 'No images generated - content may have been filtered',
+        const response = await this.client!.models.generateImages({
           model,
-          responseTimeMs,
-        };
-      }
-
-      // Check for RAI-filtered images and return the reason
-      for (const img of response.generatedImages) {
-        if (img.raiFilteredReason) {
-          console.warn(`[ImageGenerationProvider] Image filtered: ${img.raiFilteredReason}`);
-          return {
-            success: false,
-            images: [],
-            error: `Content filtered: ${img.raiFilteredReason}. Try a different description.`,
-            model,
-            responseTimeMs,
-          };
-        }
-      }
-
-      const images = response.generatedImages
-        .map((img) => img.image?.imageBytes)
-        .filter((bytes): bytes is string => !!bytes);
-
-      const imageCount = images.length;
-      const costCents = getImageGenerationCost(model, imageCount);
-
-      return {
-        success: true,
-        images,
-        model,
-        imageCount,
-        costCents,
-        responseTimeMs,
-      };
-    } catch (error) {
-      console.error('[ImageGenerationProvider] Generation failed:', error);
-      // Log additional details for debugging
-      if (error && typeof error === 'object') {
-        console.error('[ImageGenerationProvider] Error details:', {
-          name: (error as Error).name,
-          message: (error as Error).message,
-          stack: (error as Error).stack?.split('\n').slice(0, 3).join('\n'),
+          prompt,
+          config: {
+            numberOfImages,
+            aspectRatio,
+            personGeneration,
+            seed,
+            // Watermarks must be disabled to use seed for variation
+            // These are UI icons, not public content requiring attribution
+            addWatermark: false,
+            // Enable RAI reason to get detailed rejection explanations
+            includeRaiReason: true,
+            // Use permissive safety filter - only block clearly harmful content
+            safetyFilterLevel: SafetyFilterLevel.BLOCK_ONLY_HIGH,
+            // NOTE: negativePrompt is NOT supported by Imagen 4.0 (legacy feature removed in 3.0+)
+            // All constraints must be included in the main prompt instead
+          },
         });
-      }
-      const message = error instanceof Error ? error.message : 'Unknown error';
+
+        return response;
+      },
+      { operationName: 'image-generation', logPrefix: '[ImageGenerationProvider]' },
+    );
+
+    const responseTimeMs = Date.now() - startTime;
+    console.log(`[ImageGenerationProvider] Response received in ${responseTimeMs}ms`);
+
+    // Handle retry failure
+    if (!retryResult.success) {
+      console.error('[ImageGenerationProvider] Generation failed after retry:', retryResult.error);
+
+      const message = retryResult.error || 'Unknown error';
 
       // Check for content policy violations
       if (message.includes('SAFETY') || message.includes('blocked')) {
@@ -185,6 +153,7 @@ export class ImageGenerationProvider {
           images: [],
           error: 'MODERATION_REJECTED: Content violates safety guidelines',
           model,
+          responseTimeMs,
         };
       }
 
@@ -193,8 +162,51 @@ export class ImageGenerationProvider {
         images: [],
         error: message,
         model,
+        responseTimeMs,
       };
     }
+
+    const response = retryResult.result;
+
+    if (!response?.generatedImages || response.generatedImages.length === 0) {
+      return {
+        success: false,
+        images: [],
+        error: 'No images generated - content may have been filtered',
+        model,
+        responseTimeMs,
+      };
+    }
+
+    // Check for RAI-filtered images and return the reason
+    for (const img of response.generatedImages) {
+      if (img.raiFilteredReason) {
+        console.warn(`[ImageGenerationProvider] Image filtered: ${img.raiFilteredReason}`);
+        return {
+          success: false,
+          images: [],
+          error: `Content filtered: ${img.raiFilteredReason}. Try a different description.`,
+          model,
+          responseTimeMs,
+        };
+      }
+    }
+
+    const images = response.generatedImages
+      .map((img) => img.image?.imageBytes)
+      .filter((bytes): bytes is string => !!bytes);
+
+    const imageCount = images.length;
+    const costCents = getImageGenerationCost(model, imageCount);
+
+    return {
+      success: true,
+      images,
+      model,
+      imageCount,
+      costCents,
+      responseTimeMs,
+    };
   }
 
   /**

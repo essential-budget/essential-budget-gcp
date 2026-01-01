@@ -67,10 +67,19 @@
     width: 100%;
     display: flex;
     flex-direction: row;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
     gap: 16px;
     margin-bottom: 24px;
+  }
+
+  .icon-preview-arrow {
+    align-self: flex-end;
+    margin-bottom: 50px; // Center on 125px frame: (125 - icon size) / 2
+
+    @media (min-width: 768px) {
+      margin-bottom: 84px; // Center on 200px frame: (200 - icon size) / 2
+    }
   }
 
   .preview-loading {
@@ -102,7 +111,9 @@
     .icon-preview-label-row {
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
+      height: 36px; // Fixed height to align frames when expand icon is conditionally shown
     }
 
     .icon-preview-label {

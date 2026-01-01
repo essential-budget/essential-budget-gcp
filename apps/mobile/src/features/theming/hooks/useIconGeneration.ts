@@ -105,7 +105,7 @@ interface UseIconGenerationResult {
   resetGeneration: () => void;
   generateIcon: (iconKey: string, description: string, style?: string) => Promise<string | null>;
   generateIcons: (icons: Array<{ key: string; description: string }>, style?: string) => Promise<void>;
-  generateSingleIcon: (description: string, style?: string) => Promise<GeneratedIcon | null>;
+  generateSingleIcon: (description: string, style?: string, cornerSmoothing?: number) => Promise<GeneratedIcon | null>;
 }
 
 const INITIAL_PROGRESS: ProgressState = {
@@ -249,7 +249,7 @@ export function useIconGeneration(
   );
 
   const generateSingleIcon = useCallback(
-    async (description: string, style?: string): Promise<GeneratedIcon | null> => {
+    async (description: string, style?: string, cornerSmoothing?: number): Promise<GeneratedIcon | null> => {
       if (!iconSetId) return null;
 
       // Abort any previous in-flight request
@@ -276,7 +276,7 @@ export function useIconGeneration(
             iconSetId,
             '_temp',
             description,
-            { style, quality: imagenQuality, noPadding: true },
+            { style, quality: imagenQuality, noPadding: true, cornerSmoothing },
           ),
           timeoutPromise,
         ]);

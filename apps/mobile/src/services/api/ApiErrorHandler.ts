@@ -90,8 +90,8 @@ export class ApiErrorHandler {
 
         case 403:
           return {
-            message: 'You don\'t have permission to perform this action.',
-            code: 'FORBIDDEN',
+            message: this.extractUserMessage(data) || 'You don\'t have permission to perform this action.',
+            code: data?.code || 'FORBIDDEN',
           };
 
         case 404:

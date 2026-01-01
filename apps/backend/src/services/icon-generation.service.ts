@@ -16,6 +16,7 @@ import {
   generateFallbackIcon,
   normalizeIconSvg,
 } from './potrace.service';
+import type { LineThickness } from '@my-eb-app/shared/schemas/budget-tracker';
 
 /** Text moderation usage info (Natural Language API) */
 export interface TextModerationUsage {
@@ -39,7 +40,8 @@ export type IconGenerationStep =
   | 'text-moderation'
   | 'image-generation'
   | 'image-moderation'
-  | 'svg-conversion';
+  | 'svg-conversion'
+  | 'metadata-suggestion';
 
 export interface IconGenerationResult {
   success: boolean;
@@ -68,6 +70,15 @@ export interface IconGenerationResult {
 }
 
 /**
+ * Map line thickness setting to prompt descriptor
+ */
+const LINE_THICKNESS_PROMPT: Record<LineThickness, string> = {
+  thin: 'thin',
+  medium: 'medium-weight',
+  thick: 'bold',
+};
+
+/**
  * Build icon prompt - keep it visual and explicit about constraints
  *
  * Note: Imagen does NOT support system prompts, so all instructions must be in the main prompt.
@@ -76,10 +87,16 @@ export interface IconGenerationResult {
  *
  * @param description - What the icon should depict
  * @param style - Optional style theme for the icon set
+ * @param lineThickness - Line weight for the icon (thin/medium/thick)
  */
-function buildIconPrompt(description: string, style?: string): string {
-  // Core visual description from user
-  let prompt = `Simple line icon of ${description}.`;
+function buildIconPrompt(description: string, style?: string, lineThickness?: LineThickness): string {
+  // Line weight descriptor (default to medium if not specified)
+  const lineWeight = LINE_THICKNESS_PROMPT[lineThickness ?? 'medium'];
+
+  // User's description FIRST with "outlined icon" for non-filled output
+  // Research: "outlined icon" + "transparent interior" produces line art, not solid fills
+  // "simple" and "minimal details" to reduce complexity
+  let prompt = `Simple outlined icon of ${description}, ${lineWeight} black lines, transparent interior, minimal details.`;
 
   // Style modifier if provided
   if (style) {
@@ -87,9 +104,10 @@ function buildIconPrompt(description: string, style?: string): string {
   }
 
   // Technical requirements for potrace processing
-  prompt += ` Black outline strokes on plain white background.`;
+  prompt += ` Clean outline strokes on plain white background.`;
 
   // Explicit constraints to prevent common AI issues
+  // NOTE: negativePrompt is NOT supported by Imagen 4.0, so constraints must be in the prompt
   prompt += ` IMPORTANT: Do not include any text, letters, numbers, words, or labels in the image.`;
   prompt += ` No frame, box, or border around the icon.`;
   prompt += ` Just the icon itself, clean minimal line art style like Lucide icons.`;
@@ -159,10 +177,17 @@ export type IconGenerationProgressCallback = (
 export interface IconGenerationOptions {
   style?: string;
   quality?: ImagenQuality;
+  /** Line thickness for the AI prompt (thin/medium/thick) */
+  lineThickness?: LineThickness;
   /** Skip the 10% Lucide-style padding around the icon */
   noPadding?: boolean;
   /** SVG stroke width to add for thicker lines (in viewBox units). Default: 8 */
   strokeWidth?: number;
+  /**
+   * Corner smoothing percentage (0-100) for potrace conversion
+   * 0% = sharp corners, 77% = balanced (default), 100% = smooth curves
+   */
+  cornerSmoothing?: number;
   /** Callback fired when each step completes successfully */
   onProgress?: IconGenerationProgressCallback;
 }
@@ -181,8 +206,10 @@ export async function generateSingleIcon(
   const {
     style,
     quality = 'standard',
+    lineThickness,
     noPadding = false,
     strokeWidth,
+    cornerSmoothing,
     onProgress,
   } = options;
   const moderationProvider = getContentModerationProvider();
@@ -235,7 +262,7 @@ export async function generateSingleIcon(
     // IMAGE GENERATION - Generate PNG with Imagen
     // =========================================================================
     const provider = getImageGenerationProvider();
-    const prompt = buildIconPrompt(description, style);
+    const prompt = buildIconPrompt(description, style, lineThickness);
     console.log(`[IconGeneration] Full prompt: "${prompt}"`);
 
     const imageResult = await provider.generateIcon(prompt, quality);
@@ -368,6 +395,7 @@ export async function generateSingleIcon(
     const svgResult = await pngToOptimizedSvg(pngBase64, {
       noPadding,
       strokeWidth,
+      cornerSmoothing,
     });
 
     if (!svgResult.success || !svgResult.svg) {

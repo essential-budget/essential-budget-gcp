@@ -12,6 +12,10 @@ import { optimize, type Config as SvgoConfig } from 'svgo';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { svgPathBbox } from 'svg-path-bbox';
+import {
+  cornerSmoothingToAlphaMax,
+  DEFAULT_CORNER_SMOOTHING,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 
 const IS_DEV = process.env.NODE_ENV !== 'production';
 const DEBUG_DIR = '/tmp/icon-debug';
@@ -43,7 +47,22 @@ export interface PotraceOptions {
   threshold?: number; // 0-255, brightness cutoff (default: 128)
   turdSize?: number; // Min area in pixels (default: 2)
   optCurve?: boolean; // Optimize Bezier curves (default: true)
-  optTolerance?: number; // Curve tolerance (default: 0.2)
+  optTolerance?: number; // Curve tolerance - higher = smoother (default: 0.8)
+  /**
+   * Corner threshold (default: 1.0 = balanced)
+   * Range: 0.0 (polygon with sharp corners) to 1.333 (no corners, all curves)
+   * Higher values produce smoother curves with fewer corners
+   * Prefer using cornerSmoothing instead for user-friendly control.
+   */
+  alphaMax?: number;
+  /**
+   * Corner smoothing percentage (0-100)
+   * 0% = sharp corners (alphaMax: 0)
+   * 77% = balanced, potrace default (alphaMax: ~1.0)
+   * 100% = smooth curves (alphaMax: 1.3)
+   * If both cornerSmoothing and alphaMax are provided, cornerSmoothing takes precedence.
+   */
+  cornerSmoothing?: number;
   color?: string; // Fill color (default: currentColor)
   background?: string; // Background color (default: transparent)
   noPadding?: boolean; // Skip Lucide-style 10% padding (default: false)
@@ -61,7 +80,9 @@ const DEFAULT_OPTIONS: PotraceOptions = {
   threshold: 128, // Standard brightness cutoff
   turdSize: 2, // Low value to preserve thin line details
   optCurve: true,
-  optTolerance: 0.2, // Lower tolerance to keep line details
+  optTolerance: 0.2, // Low tolerance to preserve gaps between shapes (arms, legs, etc.)
+  alphaMax: 1.0, // Default balanced (range 0-1.333), use cornerSmoothing for user control
+  cornerSmoothing: DEFAULT_CORNER_SMOOTHING, // Default corner smoothing (77% ≈ alphaMax 1.0)
   color: 'currentColor',
   background: 'transparent', // Transparent background for theming
   strokeWidth: 8, // SVG stroke width for Lucide-like chunky lines (viewBox is 512)
@@ -98,6 +119,11 @@ export async function convertPngToSvg(
   const mergedOptions = { ...DEFAULT_OPTIONS, ...options };
   const buffer = typeof pngData === 'string' ? Buffer.from(pngData, 'base64') : pngData;
 
+  // Convert cornerSmoothing percentage to alphaMax (cornerSmoothing takes precedence if both provided)
+  const alphaMax = mergedOptions.cornerSmoothing !== undefined
+    ? cornerSmoothingToAlphaMax(mergedOptions.cornerSmoothing)
+    : mergedOptions.alphaMax ?? 1.0;
+
   return new Promise((resolve) => {
     const trace = new potrace.Potrace();
 
@@ -106,6 +132,7 @@ export async function convertPngToSvg(
       turdSize: mergedOptions.turdSize,
       optCurve: mergedOptions.optCurve,
       optTolerance: mergedOptions.optTolerance,
+      alphaMax,
       color: mergedOptions.color,
       background: mergedOptions.background,
     });
@@ -303,22 +330,24 @@ export async function pngToOptimizedSvg(
   }
 
   try {
-    // Add stroke for thicker, cleaner lines (Lucide-style)
-    // Default stroke of 8 in 512 viewBox ≈ stroke-width 2 in 24x24 viewBox
-    const strokeWidth = options?.strokeWidth ?? DEFAULT_OPTIONS.strokeWidth ?? 8;
     let svg = traceResult.svg;
+    const mergedOptions = { ...DEFAULT_OPTIONS, ...options };
+
+    // Step 1: Add stroke for thicker, cleaner lines (Lucide-style)
+    // Default stroke of 8 in 512 viewBox ≈ stroke-width 2 in 24x24 viewBox
+    const strokeWidth = mergedOptions.strokeWidth ?? 8;
     if (strokeWidth > 0) {
       svg = addStrokeToSvg(svg, strokeWidth);
       console.log(`[Potrace] Added stroke-width=${strokeWidth} to SVG paths`);
     }
 
-    // Calculate viewBox from actual content bounds (including stroke overhang)
+    // Step 2: Calculate viewBox from actual content bounds (including stroke overhang)
     // This prevents cropping when strokes extend beyond original path boundaries
     // Pass noPadding option to control Lucide-style padding
-    const paddingPercent = options?.noPadding ? 0 : 0.10;
+    const paddingPercent = mergedOptions.noPadding ? 0 : 0.10;
     svg = calculateViewBoxWithStroke(svg, strokeWidth, paddingPercent);
 
-    // Optimize AFTER viewBox calculation to minimize file size
+    // Step 3: Optimize AFTER viewBox calculation to minimize file size
     svg = optimizeSvg(svg);
 
     return {

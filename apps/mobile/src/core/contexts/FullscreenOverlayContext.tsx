@@ -118,9 +118,8 @@ export function FullscreenOverlayProvider({
     const targetX = window.innerWidth / 2;
     const targetY = window.innerHeight / 2;
 
-    // Calculate the target size (80vmin with max 600px, plus 16px padding)
-    const vmin = Math.min(window.innerWidth, window.innerHeight);
-    const targetSize = Math.min(vmin * 0.8, 600);
+    // Calculate the target size (use smaller dimension for animation scale reference)
+    const targetSize = Math.min(window.innerWidth - 32, window.innerHeight - 32);
 
     // Scale factor from source to target
     const scale = sourceRect.width / targetSize;

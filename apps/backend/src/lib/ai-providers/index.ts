@@ -46,6 +46,15 @@ export {
   type ProviderType,
 } from './provider.factory';
 
+// Retry utility for transient error handling
+export {
+  withRetry,
+  classifyError,
+  type ErrorCategory,
+  type RetryOptions,
+  type RetryResult,
+} from './retry';
+
 // Backward compatibility: Export default provider instance
 // This allows existing code to work with: import { aiProvider } from '../lib/ai-providers'
 import { getDefaultProvider } from './provider.factory';

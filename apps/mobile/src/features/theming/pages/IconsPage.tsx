@@ -660,6 +660,7 @@ const IconsPage: React.FC = () => {
         isOpen={showEditDialog}
         iconSetId={iconSetId}
         iconStyle={iconSet?.icnStyle || ''}
+        iconSetCornerSmoothing={iconSet?.cornerSmoothing}
         icon={editingIcon}
         readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
         onClose={handleDialogClose}

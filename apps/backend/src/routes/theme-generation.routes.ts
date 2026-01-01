@@ -20,9 +20,9 @@ import {
   getFallbackIcon,
   type IconGenerationStep,
 } from '../services/icon-generation.service';
-import { suggestIconMetadata } from '../services/icon-metadata.service';
+import { suggestIconMetadata, type IconMetadataSuggestion } from '../services/icon-metadata.service';
 import { TraceLogger } from '../utils/logger';
-import { LINE_THICKNESS_VALUES } from '@my-eb-app/shared/schemas/budget-tracker';
+import { LINE_THICKNESS_VALUES, CornerSmoothingSchema, DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../services/redis';
 import { createIconGenerationProgressEvent } from '../types/events';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -471,6 +471,7 @@ const GenerateIconSetIconSchema = z.object({
   style: z.string().max(100).optional(),
   quality: z.enum(['fast', 'standard', 'high']).optional().default('standard'),
   noPadding: z.boolean().optional(),
+  cornerSmoothing: CornerSmoothingSchema.optional(),
 });
 
 // POST /api/generate/icon-set-icon - Generate and save icon to icon set
@@ -537,6 +538,9 @@ generationRoutes.post(
       // Get stroke width from icon set's line thickness setting
       const strokeWidth = LINE_THICKNESS_VALUES[iconSet.lineThk || 'thick'];
 
+      // Get corner smoothing (use request override, then icon set default, then default constant)
+      const cornerSmoothing = validated.cornerSmoothing ?? iconSet.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING;
+
       // Progress callback publishes SSE events via Redis
       const onProgress = async (step: IconGenerationStep) => {
         const event = createIconGenerationProgressEvent(
@@ -553,8 +557,10 @@ generationRoutes.post(
       const result = await generateSingleIcon(validated.description, {
         style: validated.style,
         quality: validated.quality,
+        lineThickness: iconSet.lineThk,
         noPadding: validated.noPadding,
         strokeWidth,
+        cornerSmoothing,
         onProgress,
       });
 
@@ -642,9 +648,10 @@ generationRoutes.post(
         );
       }
 
-      // Suggest category, tags, and expanded description based on icon name and description
+      // Suggest category, tags, and expanded description based on icon name, description, and generated image
       // Use description as name hint when key is '_temp' (preview mode)
-      let suggestedMetadata: { category: string; tags: string[]; expandedDescription: string } | null = null;
+      // Pass the generated PNG so the AI can describe what it actually sees (vision)
+      let suggestedMetadata: IconMetadataSuggestion | null = null;
       try {
         const nameForMetadata = validated.key === '_temp'
           ? validated.description.split(/[.,!?]/)[0].trim() // Use first sentence of description
@@ -652,12 +659,46 @@ generationRoutes.post(
         suggestedMetadata = await suggestIconMetadata(
           nameForMetadata,
           validated.description,
+          result.png, // Pass the generated PNG for vision-based description
         );
         logger.debug('Icon metadata suggested', {
           category: suggestedMetadata.category,
           tagCount: suggestedMetadata.tags.length,
           hasExpandedDesc: !!suggestedMetadata.expandedDescription,
         });
+
+        // Log AI usage for metadata suggestion (Gemini with optional vision)
+        if (suggestedMetadata.usage) {
+          const { calculateTokenCost } = await import('../lib/config/ai-pricing.config');
+          const costs = calculateTokenCost(
+            suggestedMetadata.usage.model,
+            suggestedMetadata.usage.promptTokens,
+            suggestedMetadata.usage.completionTokens,
+          );
+          await aiUsageRepo.recordUsage({
+            userId: pgUser.id,
+            endpoint: 'generate.iconSetIcon.metadata',
+            model: suggestedMetadata.usage.model,
+            usageType: suggestedMetadata.usage.usedVision ? 'vision' : 'text',
+            promptTokens: suggestedMetadata.usage.promptTokens,
+            completionTokens: suggestedMetadata.usage.completionTokens,
+            totalTokens: suggestedMetadata.usage.totalTokens,
+            responseTimeMs: suggestedMetadata.usage.responseTimeMs ?? 0,
+            promptCostCents: costs.promptCostCents,
+            completionCostCents: costs.completionCostCents,
+            totalCostCents: costs.totalCostCents,
+            correlationId,
+            metadata: {
+              iconSetId: validated.iconSetId,
+              key: validated.key,
+              type: 'metadata-suggestion',
+              usedVision: suggestedMetadata.usage.usedVision,
+            },
+          });
+        }
+
+        // Send progress event for metadata suggestion completion
+        await onProgress('metadata-suggestion');
       } catch (metadataError) {
         logger.warn('Failed to suggest icon metadata', { error: metadataError });
         // Non-fatal - continue without metadata

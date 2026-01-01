@@ -15,8 +15,8 @@ export const BUDGETING_ICON_DESCRIPTIONS: Record<string, string> = {
   // Finance & Business
   Badge: 'A badge or ID card',
   Briefcase: 'A briefcase',
-  Building: 'An office building',
-  Building2: 'A multi-story building',
+  Building: 'An office building with large windows',
+  Building2: 'A multi-story building with large windows',
   ChartBar: 'A bar chart',
   CreditCard: 'A credit card',
   DollarSign: 'A dollar sign',

@@ -30,6 +30,8 @@ export interface IconRowData {
   tags: string[] | null;
   /** AI-expanded visual description for generating variations */
   expDesc: string | null;
+  /** Per-icon corner smoothing override (0-100, null = use icon set default) */
+  cornerSmoothing: number | null;
 }
 
 // Build a lookup map from icon name to category
@@ -66,6 +68,7 @@ export function generateDefaultIconRows(): IconRowData[] {
       modAt: null,
       tags: iconSynonymsMap.get(iconName) || null,
       expDesc: null,
+      cornerSmoothing: null,
     };
   });
 }
@@ -98,6 +101,7 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
       modAt: icon.modAt ?? null,
       tags,
       expDesc: icon.expDesc ?? null,
+      cornerSmoothing: icon.cornerSmoothing ?? null,
     };
   });
 }

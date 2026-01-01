@@ -376,6 +376,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       nm: string;
       icnStyle: string;
       lineThk: 'thin' | 'medium' | 'thick';
+      cornerSmoothing: number;
     }) => {
       const iconSetId = editingIconSetId;
       const wasCreating = isCreating;
@@ -391,6 +392,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             nm: data.nm,
             icnStyle: data.icnStyle,
             lineThk: data.lineThk,
+            cornerSmoothing: data.cornerSmoothing,
           });
           navigate(
             ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id),
@@ -418,6 +420,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
                     nm: data.nm,
                     icnStyle: data.icnStyle,
                     lineThk: data.lineThk,
+                    cornerSmoothing: data.cornerSmoothing,
                   }
                 : iconSet,
             ) ?? null,
@@ -429,6 +432,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
                 nm: data.nm,
                 icnStyle: data.icnStyle,
                 lineThk: data.lineThk,
+                cornerSmoothing: data.cornerSmoothing,
               }
             : prev,
         );
@@ -438,6 +442,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             nm: data.nm,
             icnStyle: data.icnStyle,
             lineThk: data.lineThk,
+            cornerSmoothing: data.cornerSmoothing,
           });
           // Success - SSE will confirm (no action needed here)
         } catch (error) {
@@ -993,6 +998,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
                   nm: selectedIconSet.nm,
                   icnStyle: selectedIconSet.icnStyle,
                   lineThk: selectedIconSet.lineThk,
+                  cornerSmoothing: selectedIconSet.cornerSmoothing,
                 }
               : undefined
           }

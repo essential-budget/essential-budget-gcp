@@ -26,6 +26,7 @@
 import * as vision from '@google-cloud/vision';
 import { LanguageServiceClient, protos } from '@google-cloud/language';
 import { getContentModerationCost } from '../config/ai-pricing.config';
+import { withRetry } from './retry';
 
 /**
  * US endpoint for Natural Language API - ensures all data stays in the United States.
@@ -254,6 +255,9 @@ export class ContentModerationProvider {
   /**
    * Moderate an image using Google Vision AI SafeSearch
    *
+   * Includes automatic retry (once) for transient errors like rate limits or timeouts.
+   * Permanent errors (auth, permissions) fail immediately without retry.
+   *
    * @param imageBase64 - Base64-encoded PNG image data
    * @returns Moderation result with approval status and details
    */
@@ -277,120 +281,31 @@ export class ContentModerationProvider {
 
     const startTime = Date.now();
 
-    try {
-      console.log('[ContentModeration] Running SafeSearch detection...');
-
-      const [result] = await this.visionClient.safeSearchDetection({
-        image: { content: imageBase64 },
-      });
-
-      const responseTimeMs = Date.now() - startTime;
-      const safeSearch = result.safeSearchAnnotation;
-
-      // Calculate usage for billing (1 image moderated)
-      const imageCount = 1;
-      const usage = {
-        imageCount,
-        costCents: getContentModerationCost('vision-safesearch', imageCount),
-        responseTimeMs,
-      };
-
-      if (!safeSearch) {
-        console.warn('[ContentModeration] No SafeSearch annotation returned');
-        return {
-          approved: true,
-          categories: {
-            adult: { level: 'UNKNOWN', blocked: false },
-            violence: { level: 'UNKNOWN', blocked: false },
-            racy: { level: 'UNKNOWN', blocked: false },
-            medical: { level: 'UNKNOWN', blocked: false },
-          },
-          usage,
-        };
-      }
-
-      // Convert API response to our format
-      const rawScores: SafeSearchAnnotation = {
-        adult: (safeSearch.adult as Likelihood) || 'UNKNOWN',
-        spoof: (safeSearch.spoof as Likelihood) || 'UNKNOWN',
-        medical: (safeSearch.medical as Likelihood) || 'UNKNOWN',
-        violence: (safeSearch.violence as Likelihood) || 'UNKNOWN',
-        racy: (safeSearch.racy as Likelihood) || 'UNKNOWN',
-      };
-
-      console.log('[ContentModeration] SafeSearch results:', rawScores);
-
-      // Check each category against thresholds
-      const categories = {
-        adult: {
-          level: rawScores.adult,
-          blocked: this.shouldBlock('adult', rawScores.adult),
-        },
-        violence: {
-          level: rawScores.violence,
-          blocked: this.shouldBlock('violence', rawScores.violence),
-        },
-        racy: {
-          level: rawScores.racy,
-          blocked: this.shouldBlock('racy', rawScores.racy),
-        },
-        medical: {
-          level: rawScores.medical,
-          blocked: this.shouldBlock('medical', rawScores.medical),
-        },
-      };
-
-      // Collect blocked categories
-      const blockedCategories = Object.entries(categories)
-        .filter(([_, value]) => value.blocked)
-        .map(([key]) => key);
-
-      if (blockedCategories.length > 0) {
-        // Build rejection message
-        const categoryNames = blockedCategories.map((cat) => CATEGORY_NAMES[cat]).join(', ');
-
-        const rejectionReason = `Content moderation failed: ${categoryNames} detected`;
-
-        // Build detailed explanation
-        const details = blockedCategories
-          .map((cat) => `- ${CATEGORY_EXPLANATIONS[cat]}`)
-          .join('\n');
-
-        const rejectionDetails = `Your icon could not be generated because it was flagged for the following:\n\n${details}\n\nPlease try a different description that avoids ${categoryNames}.`;
-
-        console.warn('[ContentModeration] Image rejected:', {
-          blockedCategories,
-          rawScores,
+    // Wrap the Vision API call with retry logic
+    const retryResult = await withRetry(
+      async () => {
+        console.log('[ContentModeration] Running SafeSearch detection...');
+        const [result] = await this.visionClient!.safeSearchDetection({
+          image: { content: imageBase64 },
         });
+        return result;
+      },
+      { operationName: 'image-moderation', logPrefix: '[ContentModeration]' },
+    );
 
-        return {
-          approved: false,
-          categories,
-          rejectionReason,
-          rejectionDetails,
-          rawScores,
-          usage,
-        };
-      }
+    const responseTimeMs = Date.now() - startTime;
 
-      console.log('[ContentModeration] Image approved');
-      return {
-        approved: true,
-        categories,
-        rawScores,
-        usage,
-      };
-    } catch (error) {
-      console.error('[ContentModeration] SafeSearch detection failed:', error);
+    // Calculate usage for billing (1 image moderated)
+    const imageCount = 1;
+    const usage = {
+      imageCount,
+      costCents: getContentModerationCost('vision-safesearch', imageCount),
+      responseTimeMs,
+    };
 
-      const responseTimeMs = Date.now() - startTime;
-      // API call was attempted, so we should track the cost even on error
-      const imageCount = 1;
-      const usage = {
-        imageCount,
-        costCents: getContentModerationCost('vision-safesearch', imageCount),
-        responseTimeMs,
-      };
+    // Handle retry failure
+    if (!retryResult.success) {
+      console.error('[ContentModeration] SafeSearch detection failed after retry:', retryResult.error);
 
       // Fail closed - if moderation cannot complete, reject
       // This prevents publishing unmoderated content
@@ -408,6 +323,94 @@ export class ContentModerationProvider {
         usage,
       };
     }
+
+    const safeSearch = retryResult.result?.safeSearchAnnotation;
+
+    if (!safeSearch) {
+      console.warn('[ContentModeration] No SafeSearch annotation returned');
+      return {
+        approved: true,
+        categories: {
+          adult: { level: 'UNKNOWN', blocked: false },
+          violence: { level: 'UNKNOWN', blocked: false },
+          racy: { level: 'UNKNOWN', blocked: false },
+          medical: { level: 'UNKNOWN', blocked: false },
+        },
+        usage,
+      };
+    }
+
+    // Convert API response to our format
+    const rawScores: SafeSearchAnnotation = {
+      adult: (safeSearch.adult as Likelihood) || 'UNKNOWN',
+      spoof: (safeSearch.spoof as Likelihood) || 'UNKNOWN',
+      medical: (safeSearch.medical as Likelihood) || 'UNKNOWN',
+      violence: (safeSearch.violence as Likelihood) || 'UNKNOWN',
+      racy: (safeSearch.racy as Likelihood) || 'UNKNOWN',
+    };
+
+    console.log('[ContentModeration] SafeSearch results:', rawScores);
+
+    // Check each category against thresholds
+    const categories = {
+      adult: {
+        level: rawScores.adult,
+        blocked: this.shouldBlock('adult', rawScores.adult),
+      },
+      violence: {
+        level: rawScores.violence,
+        blocked: this.shouldBlock('violence', rawScores.violence),
+      },
+      racy: {
+        level: rawScores.racy,
+        blocked: this.shouldBlock('racy', rawScores.racy),
+      },
+      medical: {
+        level: rawScores.medical,
+        blocked: this.shouldBlock('medical', rawScores.medical),
+      },
+    };
+
+    // Collect blocked categories
+    const blockedCategories = Object.entries(categories)
+      .filter(([_, value]) => value.blocked)
+      .map(([key]) => key);
+
+    if (blockedCategories.length > 0) {
+      // Build rejection message
+      const categoryNames = blockedCategories.map((cat) => CATEGORY_NAMES[cat]).join(', ');
+
+      const rejectionReason = `Content moderation failed: ${categoryNames} detected`;
+
+      // Build detailed explanation
+      const details = blockedCategories
+        .map((cat) => `- ${CATEGORY_EXPLANATIONS[cat]}`)
+        .join('\n');
+
+      const rejectionDetails = `Your icon could not be generated because it was flagged for the following:\n\n${details}\n\nPlease try a different description that avoids ${categoryNames}.`;
+
+      console.warn('[ContentModeration] Image rejected:', {
+        blockedCategories,
+        rawScores,
+      });
+
+      return {
+        approved: false,
+        categories,
+        rejectionReason,
+        rejectionDetails,
+        rawScores,
+        usage,
+      };
+    }
+
+    console.log('[ContentModeration] Image approved');
+    return {
+      approved: true,
+      categories,
+      rawScores,
+      usage,
+    };
   }
 
   /**
@@ -415,6 +418,9 @@ export class ContentModerationProvider {
    *
    * Uses the dedicated moderateText method which is purpose-built for content moderation.
    * This provides more accurate results than using a general-purpose LLM with prompts.
+   *
+   * Includes automatic retry (once) for transient errors like rate limits or timeouts.
+   * Permanent errors (auth, permissions) fail immediately without retry.
    *
    * DATA PRIVACY:
    * - Uses US endpoint (us-language.googleapis.com) for data residency
@@ -441,65 +447,33 @@ export class ContentModerationProvider {
 
     const startTime = Date.now();
 
-    try {
-      console.log('[ContentModeration] Running text moderation via Natural Language API...');
-
-      // Call the moderateText method which returns confidence scores for harmful categories
-      const [response] = await this.languageClient.moderateText({
-        document: {
-          content: text,
-          type: protos.google.cloud.language.v1.Document.Type.PLAIN_TEXT,
-        },
-      });
-
-      const responseTimeMs = Date.now() - startTime;
-
-      const usage = {
-        api: 'natural-language-moderate-text',
-        // Natural Language API pricing: ~$1-2 per 1000 requests
-        costCents: 0.15, // ~$1.50 per 1000 = 0.15 cents per request
-        responseTimeMs,
-      };
-
-      if (!response.moderationCategories || response.moderationCategories.length === 0) {
-        console.log('[ContentModeration] No moderation categories returned, approving');
-        return { approved: true, usage };
-      }
-
-      // Check each category against our thresholds
-      const flaggedCategories: string[] = [];
-
-      for (const category of response.moderationCategories) {
-        const categoryName = category.name || 'Unknown';
-        const confidence = category.confidence || 0;
-        const threshold = TEXT_MODERATION_THRESHOLDS[categoryName];
-
-        // Only flag if we have a threshold defined and confidence exceeds it
-        if (threshold !== undefined && confidence >= threshold) {
-          flaggedCategories.push(`${categoryName} (${Math.round(confidence * 100)}%)`);
-          console.log(`[ContentModeration] Category "${categoryName}" flagged: ${confidence} >= ${threshold}`);
-        }
-      }
-
-      if (flaggedCategories.length > 0) {
-        console.warn('[ContentModeration] Text rejected:', {
-          text,
-          flaggedCategories,
+    // Wrap the Natural Language API call with retry logic
+    const retryResult = await withRetry(
+      async () => {
+        console.log('[ContentModeration] Running text moderation via Natural Language API...');
+        const [response] = await this.languageClient!.moderateText({
+          document: {
+            content: text,
+            type: protos.google.cloud.language.v1.Document.Type.PLAIN_TEXT,
+          },
         });
+        return response;
+      },
+      { operationName: 'text-moderation', logPrefix: '[ContentModeration]' },
+    );
 
-        return {
-          approved: false,
-          rejectionReason: `Content flagged: ${flaggedCategories.join(', ')}`,
-          rejectionDetails: `Your text was flagged for potentially inappropriate content. Please try different wording.`,
-          flaggedCategories,
-          usage,
-        };
-      }
+    const responseTimeMs = Date.now() - startTime;
 
-      console.log('[ContentModeration] Text approved');
-      return { approved: true, usage };
-    } catch (error) {
-      console.error('[ContentModeration] Text moderation failed:', error);
+    const usage = {
+      api: 'natural-language-moderate-text',
+      // Natural Language API pricing: ~$1-2 per 1000 requests
+      costCents: 0.15, // ~$1.50 per 1000 = 0.15 cents per request
+      responseTimeMs,
+    };
+
+    // Handle retry failure
+    if (!retryResult.success) {
+      console.error('[ContentModeration] Text moderation failed after retry:', retryResult.error);
 
       // In test/development environment, fail open to allow development to proceed
       // In production, fail closed to prevent publishing unmoderated content
@@ -509,17 +483,57 @@ export class ContentModerationProvider {
         process.env.USE_FIREBASE_EMULATOR === 'true';
       if (isDevOrTestEnv) {
         console.warn('[ContentModeration] Dev/test environment - failing open');
-        return { approved: true };
+        return { approved: true, usage };
       }
 
       // Fail closed - if moderation cannot complete, reject the publish
-      // This prevents publishing unmoderated content
       return {
         approved: false,
         rejectionReason: 'Content moderation service unavailable. Please try again later.',
         rejectionDetails: 'Unable to verify content meets community guidelines.',
+        usage,
       };
     }
+
+    const response = retryResult.result;
+
+    if (!response?.moderationCategories || response.moderationCategories.length === 0) {
+      console.log('[ContentModeration] No moderation categories returned, approving');
+      return { approved: true, usage };
+    }
+
+    // Check each category against our thresholds
+    const flaggedCategories: string[] = [];
+
+    for (const category of response.moderationCategories) {
+      const categoryName = category.name || 'Unknown';
+      const confidence = category.confidence || 0;
+      const threshold = TEXT_MODERATION_THRESHOLDS[categoryName];
+
+      // Only flag if we have a threshold defined and confidence exceeds it
+      if (threshold !== undefined && confidence >= threshold) {
+        flaggedCategories.push(`${categoryName} (${Math.round(confidence * 100)}%)`);
+        console.log(`[ContentModeration] Category "${categoryName}" flagged: ${confidence} >= ${threshold}`);
+      }
+    }
+
+    if (flaggedCategories.length > 0) {
+      console.warn('[ContentModeration] Text rejected:', {
+        text,
+        flaggedCategories,
+      });
+
+      return {
+        approved: false,
+        rejectionReason: `Content flagged: ${flaggedCategories.join(', ')}`,
+        rejectionDetails: `Your text was flagged for potentially inappropriate content. Please try different wording.`,
+        flaggedCategories,
+        usage,
+      };
+    }
+
+    console.log('[ContentModeration] Text approved');
+    return { approved: true, usage };
   }
 }
 

@@ -67,6 +67,28 @@ export const LINE_THICKNESS_VALUES: Record<LineThickness, number> = {
   thick: 12,
 };
 
+/**
+ * Corner smoothing percentage (0-100) for generated icons
+ * Controls how potrace handles corners when converting PNG to SVG
+ * Maps to potrace alphaMax: 0% = 0 (sharp), 100% = 1.3 (smooth)
+ * Default 77% ≈ alphaMax 1.0 (potrace default behavior)
+ */
+export const CornerSmoothingSchema = z.number().int().min(0).max(100);
+export type CornerSmoothing = z.infer<typeof CornerSmoothingSchema>;
+
+/** Default corner smoothing percentage (77% ≈ alphaMax 1.0) */
+export const DEFAULT_CORNER_SMOOTHING = 77;
+
+/** Maximum potrace alphaMax value (at 100% smoothing) */
+export const MAX_ALPHA_MAX = 1.3;
+
+/**
+ * Converts corner smoothing percentage (0-100) to potrace alphaMax (0-1.3)
+ */
+export function cornerSmoothingToAlphaMax(percentage: number): number {
+  return (percentage / 100) * MAX_ALPHA_MAX;
+}
+
 // =====================================================
 // Icon Status
 // =====================================================
@@ -92,6 +114,8 @@ export const IconItemBaseSchema = z.object({
   tags: z.array(z.string().max(50)).max(20).nullable().optional(),
   /** AI-expanded visual description for generating variations */
   expDesc: z.string().max(500).nullable().optional(),
+  /** Per-icon corner smoothing override (0-100, null = use icon set default) */
+  cornerSmoothing: CornerSmoothingSchema.nullable().optional(),
 });
 
 export type IconItemBase = z.infer<typeof IconItemBaseSchema>;
@@ -139,6 +163,8 @@ export const EffectiveIconSchema = z.object({
   tags: z.array(z.string()).nullable().optional(),
   /** AI-expanded visual description for generating variations */
   expDesc: z.string().nullable().optional(),
+  /** Per-icon corner smoothing override (0-100, null = use icon set default) */
+  cornerSmoothing: CornerSmoothingSchema.nullable().optional(),
 });
 
 export type EffectiveIcon = z.infer<typeof EffectiveIconSchema>;
@@ -152,6 +178,7 @@ export const IconSetBaseSchema = z.object({
   desc: descriptionSchema,
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.default('thick'),
+  cornerSmoothing: CornerSmoothingSchema.default(DEFAULT_CORNER_SMOOTHING),
   pub: z.boolean().default(false),
   likeCnt: z.number().default(0),
   dlCnt: z.number().default(0),
@@ -188,6 +215,7 @@ export const IconSetListItemSchema = z.object({
   desc: z.string().optional().nullable(),
   icnStyle: z.string().optional().nullable(),
   lineThk: LineThicknessSchema.default('thick'),
+  cornerSmoothing: CornerSmoothingSchema.default(DEFAULT_CORNER_SMOOTHING),
   icnCnt: z.number(),
   creatorUn: z.string().optional().nullable(),
   pub: z.boolean(),
@@ -251,6 +279,7 @@ export const CreateIconSetSchema = z.object({
   desc: z.string().max(1000).optional(),
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.optional(),
+  cornerSmoothing: CornerSmoothingSchema.optional(),
 });
 
 export type CreateIconSet = z.infer<typeof CreateIconSetSchema>;
@@ -260,6 +289,7 @@ export const UpdateIconSetSchema = z.object({
   desc: z.string().max(1000).optional(),
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.optional(),
+  cornerSmoothing: CornerSmoothingSchema.optional(),
   pub: z.boolean().optional(),
 });
 
@@ -418,6 +448,7 @@ export const IconSetBackupManifestSchema = z.object({
     desc: descriptionSchema,
     icnStyle: z.string().max(100).optional(),
     lineThk: LineThicknessSchema.default('thick'),
+    cornerSmoothing: CornerSmoothingSchema.default(DEFAULT_CORNER_SMOOTHING),
   }),
   icons: z.array(IconSetBackupIconSchema),
 });

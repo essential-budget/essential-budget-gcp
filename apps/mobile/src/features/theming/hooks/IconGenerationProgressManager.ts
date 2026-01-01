@@ -9,7 +9,8 @@ export type GenerationStep =
   | 'text-moderation'
   | 'image-generation'
   | 'image-moderation'
-  | 'svg-conversion';
+  | 'svg-conversion'
+  | 'metadata-suggestion';
 
 export interface ProgressState {
   currentStep: GenerationStep | null;
@@ -23,9 +24,10 @@ export const GENERATION_STEPS: GenerationStep[] = [
   'image-generation',
   'image-moderation',
   'svg-conversion',
+  'metadata-suggestion',
 ];
 
-const HIDE_DELAY_SUCCESS = 2500;
+const HIDE_DELAY_SUCCESS = 500;
 const HIDE_DELAY_FAILURE = 2000;
 
 type StateCallback = (state: ProgressState) => void;
