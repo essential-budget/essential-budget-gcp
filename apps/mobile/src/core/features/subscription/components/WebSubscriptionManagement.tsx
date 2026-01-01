@@ -21,8 +21,8 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import {
-  closeCircle,
-  card,
+  closeCircleOutline,
+  cardOutline,
   timeOutline,
   barChartOutline,
   peopleOutline,
@@ -176,7 +176,7 @@ export const WebSubscriptionManagement: React.FC = () => {
         <IonCardHeader>
           <IonCardTitle>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Icon ionIcon={card} size="1.25rem" />
+              <Icon ionIcon={cardOutline} size="1.25rem" />
               <span>Subscription Status</span>
             </div>
           </IonCardTitle>
@@ -227,7 +227,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                       <h3>Cancellation</h3>
                       <p>Will cancel at period end</p>
                     </IonLabel>
-                    <Icon ionIcon={closeCircle} color="var(--ion-color-warning)" slot="end" />
+                    <Icon ionIcon={closeCircleOutline} color="var(--ion-color-warning)" slot="end" />
                   </IonItem>
                 )}
               </>

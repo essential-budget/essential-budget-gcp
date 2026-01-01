@@ -1,5 +1,5 @@
 import { IonHeader, IonSearchbar } from '@ionic/react';
-import { search, menu } from 'ionicons/icons';
+import { searchOutline, menuOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import { EBToolbar } from '@/core/components/EBToolbar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -223,7 +223,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             {onSearch && showSearchButton && (
               <div className="search-button-wrapper">
                 <IconButton
-                  ionIcon={search}
+                  ionIcon={searchOutline}
                   onClick={() => setShowSearch(!showSearch)}
                   ariaLabel="Search"
                   badgeCount={filteredCount}
@@ -245,7 +245,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             {user && (
               <>
                 <IconButton
-                  ionIcon={menu}
+                  ionIcon={menuOutline}
                   onClick={() => setMenuOpen(true)}
                   ariaLabel="Menu"
                 />

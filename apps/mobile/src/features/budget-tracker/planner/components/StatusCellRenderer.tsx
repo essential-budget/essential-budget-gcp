@@ -1,6 +1,6 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 
 const StatusCellRenderer: React.FC<ICellRendererParams> = (props) => {
@@ -22,7 +22,7 @@ const StatusCellRenderer: React.FC<ICellRendererParams> = (props) => {
   if (data.sts === 'P') {
     return (
       <div style={wrapperStyle}>
-        <Icon ionIcon={checkmark} size="24px" />
+        <Icon ionIcon={checkmarkOutline} size="24px" />
       </div>
     );
   }

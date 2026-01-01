@@ -74,7 +74,7 @@ export enum BudgetingIcons {
   Target = 'Target',
   Tent = 'Tent',
   TrainFront = 'TrainFront',
-  Trash2 = 'Trash2',
+  Trash = 'Trash',
   Trees = 'Trees',
   TrendingUp = 'TrendingUp',
   Trophy = 'Trophy',

@@ -115,7 +115,7 @@ export const BUDGETING_ICON_DESCRIPTIONS: Record<string, string> = {
   Shield: 'A shield for insurance or protection',
   ShieldCheck: 'A checked shield for verified security or insurance',
   Target: 'A target for goals',
-  Trash2: 'A trash bin',
+  Trash: 'A trash bin',
 };
 
 /**

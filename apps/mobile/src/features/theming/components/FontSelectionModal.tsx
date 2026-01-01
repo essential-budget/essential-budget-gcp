@@ -16,7 +16,7 @@ import {
   IonItemDivider,
   IonSpinner,
 } from '@ionic/react';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import {
@@ -225,7 +225,7 @@ export function FontSelectionModal({
                       </h2>
                     </IonLabel>
                     {selectedFont === font && (
-                      <Icon ionIcon={checkmark} slot="end" color="var(--ion-color-primary)" />
+                      <Icon ionIcon={checkmarkOutline} slot="end" color="var(--ion-color-primary)" />
                     )}
                   </IonItem>
                 ))
@@ -259,7 +259,7 @@ export function FontSelectionModal({
                 <p>Access 1,700+ fonts from the full catalog</p>
               </IonLabel>
               {isCustomFont && (
-                <Icon ionIcon={checkmark} slot="end" color="var(--ion-color-primary)" />
+                <Icon ionIcon={checkmarkOutline} slot="end" color="var(--ion-color-primary)" />
               )}
             </IonItem>
           )}
@@ -289,7 +289,7 @@ export function FontSelectionModal({
                     </h2>
                   </IonLabel>
                   {selectedFont === font.name && (
-                    <Icon ionIcon={checkmark} slot="end" color="var(--ion-color-primary)" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" color="var(--ion-color-primary)" />
                   )}
                 </IonItem>
               ))}

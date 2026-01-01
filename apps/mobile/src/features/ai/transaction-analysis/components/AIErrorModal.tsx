@@ -14,8 +14,8 @@ import {
 import {
   warningOutline,
   refreshCircleOutline,
-  informationCircle,
-  checkmarkCircle,
+  informationCircleOutline,
+  checkmarkCircleOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -82,7 +82,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
               <IonCardHeader>
                 <IonCardTitle style={{ fontSize: '1.1rem' }}>
                   <Icon
-                    ionIcon={informationCircle}
+                    ionIcon={informationCircleOutline}
                     style={{ marginRight: '0.5rem', verticalAlign: 'middle' }}
                   />
                   Suggestions
@@ -92,7 +92,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                 <IonList>
                   <IonItem lines="none">
                     <Icon
-                      ionIcon={checkmarkCircle}
+                      ionIcon={checkmarkCircleOutline}
                       slot="start"
                       color="var(--ion-color-success)"
                     />
@@ -105,7 +105,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                   </IonItem>
                   <IonItem lines="none">
                     <Icon
-                      ionIcon={checkmarkCircle}
+                      ionIcon={checkmarkCircleOutline}
                       slot="start"
                       color="var(--ion-color-success)"
                     />
@@ -119,7 +119,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                   </IonItem>
                   <IonItem lines="none">
                     <Icon
-                      ionIcon={checkmarkCircle}
+                      ionIcon={checkmarkCircleOutline}
                       slot="start"
                       color="var(--ion-color-success)"
                     />
@@ -129,7 +129,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                   </IonItem>
                   <IonItem lines="none">
                     <Icon
-                      ionIcon={checkmarkCircle}
+                      ionIcon={checkmarkCircleOutline}
                       slot="start"
                       color="var(--ion-color-success)"
                     />

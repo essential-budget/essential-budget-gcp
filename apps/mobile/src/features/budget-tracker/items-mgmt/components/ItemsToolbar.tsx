@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useIonAlert } from '@ionic/react';
-import { add, reorderFourSharp } from 'ionicons/icons';
+import { addOutline, reorderFourOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -96,43 +96,50 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     }
   };
 
-  const leftItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'grid-settings',
-      icon: reorderFourSharp,
-      label: 'Grid Settings',
-      onClick: () => onOpenGridSettings?.(),
-      iconStyle: { transform: 'rotate(90deg)' },
-      disabled: rowCount === 0,
-    },
-  ], [onOpenGridSettings, rowCount]);
+  const leftItems = useMemo(
+    (): EBToolbarItem[] => [
+      {
+        id: 'grid-settings',
+        icon: reorderFourOutline,
+        label: 'Grid Settings',
+        onClick: () => onOpenGridSettings?.(),
+        iconStyle: { transform: 'rotate(90deg)' },
+        disabled: rowCount === 0,
+      },
+    ],
+    [onOpenGridSettings, rowCount],
+  );
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'add',
-      icon: add,
-      label: 'Add Item',
-      onClick: handleAdd,
-      disabled: !canEdit,
-      testId: 'add-item',
-    },
-    {
-      id: 'edit',
-      icon: '/assets/icons/pencil.svg',
-      label: 'Edit Item',
-      onClick: handleEdit,
-      disabled: !canEdit || !selectedItem,
-      testId: 'edit-item',
-    },
-    {
-      id: 'delete',
-      icon: '/assets/icons/trash.svg',
-      label: 'Delete Item',
-      onClick: handleDelete,
-      disabled: !canEdit || !selectedItem,
-      testId: 'delete-item',
-    },
-  ], [canEdit, selectedItem]);
+  const rightItems = useMemo(
+    (): EBToolbarItem[] => [
+      {
+        id: 'add',
+        icon: addOutline,
+        label: 'Add Item',
+        onClick: handleAdd,
+        disabled: !canEdit,
+        testId: 'add-item',
+      },
+      {
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: 'Edit Item',
+        onClick: handleEdit,
+        disabled: !canEdit || !selectedItem,
+        testId: 'edit-item',
+      },
+      {
+        id: 'delete',
+        icon: 'Trash',
+        isLucideIcon: true,
+        label: 'Delete Item',
+        onClick: handleDelete,
+        disabled: !canEdit || !selectedItem,
+        testId: 'delete-item',
+      },
+    ],
+    [canEdit, selectedItem],
+  );
 
   return (
     <>

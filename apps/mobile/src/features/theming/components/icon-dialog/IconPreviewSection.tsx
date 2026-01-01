@@ -5,15 +5,15 @@
 import { useRef } from 'react';
 import { IonButton, IonSpinner } from '@ionic/react';
 import {
-  checkmarkCircle,
-  closeCircle,
+  checkmarkCircleOutline,
+  closeCircleOutline,
   sparklesOutline,
   arrowForwardOutline,
   closeOutline,
   expandOutline,
 } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
-import { Icon } from '@/core/components/Icon/Icon';
+import { Icon } from '@/core/components/Icon';
 import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
 import {
   type GenerationStep,
@@ -53,9 +53,9 @@ function ProgressStep({
     <div className={classNames.join(' ')}>
       <div className="progress-step-indicator">
         {isFailed ? (
-          <Icon ionIcon={closeCircle} className="progress-step-failed" />
+          <Icon ionIcon={closeCircleOutline} className="progress-step-failed" />
         ) : isComplete ? (
-          <Icon ionIcon={checkmarkCircle} className="progress-step-check" />
+          <Icon ionIcon={checkmarkCircleOutline} className="progress-step-check" />
         ) : isCurrent ? (
           <IonSpinner name="crescent" className="progress-step-spinner" />
         ) : (

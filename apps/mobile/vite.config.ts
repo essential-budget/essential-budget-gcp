@@ -174,6 +174,11 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 4000,
       strictPort: true, // Fail if port is already in use instead of auto-incrementing
+      headers: {
+        // Allow popup windows to be accessed by opener (needed for Firebase Auth popup flow)
+        // Without this, Chrome blocks window.closed checks and logs COOP errors
+        'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+      },
       // Enable HTTPS for localhost (development and e2e modes)
       ...((mode === 'development' || mode === 'e2e') &&
       fs.existsSync(path.resolve(__dirname, 'certs/localhost.key'))

@@ -1,6 +1,6 @@
 import React from 'react';
 import { IonButton } from '@ionic/react';
-import { informationCircle, warningOutline, alertCircle } from 'ionicons/icons';
+import { informationCircleOutline, warningOutline, alertCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './CustomDialog.scss';
@@ -35,11 +35,11 @@ export const CustomDialog: React.FC<CustomDialogProps> = ({
   const getDialogIcon = () => {
     switch (dialogType) {
       case 'info':
-        return informationCircle;
+        return informationCircleOutline;
       case 'warning':
         return warningOutline;
       case 'error':
-        return alertCircle;
+        return alertCircleOutline;
       default:
         return null;
     }

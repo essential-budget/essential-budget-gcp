@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { IonContent, IonText, IonButton } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type {
   Item,
@@ -194,12 +195,13 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
           {/* Delete button */}
           <div className="modal-action-buttons">
             <IonButton
-              className="responsive-button"
+              fill="clear"
               color="danger"
               onClick={handleConfirm}
               disabled={isDeleting}
             >
-              {isDeleting ? 'Deleting...' : 'Confirm Delete'}
+              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+              {isDeleting ? 'Deleting...' : 'Delete Item'}
             </IonButton>
           </div>
         </div>

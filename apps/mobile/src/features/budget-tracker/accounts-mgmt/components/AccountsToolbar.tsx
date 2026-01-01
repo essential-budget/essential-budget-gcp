@@ -1,6 +1,6 @@
 import { useState, useImperativeHandle, forwardRef, useMemo } from 'react';
 import { useIonAlert } from '@ionic/react';
-import { add, reorderFourSharp } from 'ionicons/icons';
+import { addOutline, reorderFourOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -97,8 +97,9 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
 
         // Defer save to allow modal to close
         setTimeout(() => {
-          budgetTrackerService.saveAccount(account, true)
-            .catch(error => {
+          budgetTrackerService
+            .saveAccount(account, true)
+            .catch((error) => {
               console.error('Background save account failed:', error);
             })
             .finally(() => {
@@ -111,43 +112,50 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       }
     };
 
-    const leftItems = useMemo((): EBToolbarItem[] => [
-      {
-        id: 'grid-settings',
-        icon: reorderFourSharp,
-        label: 'Grid Settings',
-        onClick: () => onOpenGridSettings?.(),
-        iconStyle: { transform: 'rotate(90deg)' },
-        disabled: rowCount === 0,
-      },
-    ], [onOpenGridSettings, rowCount]);
+    const leftItems = useMemo(
+      (): EBToolbarItem[] => [
+        {
+          id: 'grid-settings',
+          icon: reorderFourOutline,
+          label: 'Grid Settings',
+          onClick: () => onOpenGridSettings?.(),
+          iconStyle: { transform: 'rotate(90deg)' },
+          disabled: rowCount === 0,
+        },
+      ],
+      [onOpenGridSettings, rowCount],
+    );
 
-    const rightItems = useMemo((): EBToolbarItem[] => [
-      {
-        id: 'add',
-        icon: add,
-        label: 'Add Account',
-        onClick: handleAdd,
-        disabled: !canEdit,
-        testId: 'add-account',
-      },
-      {
-        id: 'edit',
-        icon: '/assets/icons/pencil.svg',
-        label: 'Edit Account',
-        onClick: handleEdit,
-        disabled: !canEdit || !selectedAccount,
-        testId: 'edit-account',
-      },
-      {
-        id: 'delete',
-        icon: '/assets/icons/trash.svg',
-        label: 'Delete Account',
-        onClick: handleDelete,
-        disabled: !canEdit || !selectedAccount,
-        testId: 'delete-account',
-      },
-    ], [canEdit, selectedAccount]);
+    const rightItems = useMemo(
+      (): EBToolbarItem[] => [
+        {
+          id: 'add',
+          icon: addOutline,
+          label: 'Add Account',
+          onClick: handleAdd,
+          disabled: !canEdit,
+          testId: 'add-account',
+        },
+        {
+          id: 'edit',
+          icon: '/assets/icons/pencil.svg',
+          label: 'Edit Account',
+          onClick: handleEdit,
+          disabled: !canEdit || !selectedAccount,
+          testId: 'edit-account',
+        },
+        {
+          id: 'delete',
+          icon: 'Trash',
+          isLucideIcon: true,
+          label: 'Delete Account',
+          onClick: handleDelete,
+          disabled: !canEdit || !selectedAccount,
+          testId: 'delete-account',
+        },
+      ],
+      [canEdit, selectedAccount],
+    );
 
     return (
       <>

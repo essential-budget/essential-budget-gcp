@@ -162,7 +162,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   const handleDeleteConfirm = async (replacementAccountId?: string) => {
     try {
-      await budgetTrackerService.deleteAccount(account!.id, replacementAccountId);
+      await budgetTrackerService.deleteAccount(
+        account!.id,
+        replacementAccountId,
+      );
       setShowDeleteConfirmDialog(false);
       markAsClosing();
       onClose();
@@ -382,12 +385,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
             onClick={handleDeleteAccount}
             disabled={isSaving}
           >
-            <Icon
-              className="lucide-icon"
-              slot="start"
-              src="/assets/icons/trash.svg"
-              color="var(--ion-color-danger)"
-            />
+            <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
             Delete Account
           </IonButton>
         </div>

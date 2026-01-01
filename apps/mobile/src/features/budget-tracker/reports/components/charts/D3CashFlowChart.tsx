@@ -16,7 +16,7 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
-import { checkmarkCircle } from 'ionicons/icons';
+import { checkmarkCircleOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
@@ -1064,7 +1064,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         }}
       >
         <Icon
-          ionIcon={checkmarkCircle}
+          ionIcon={checkmarkCircleOutline}
           size={`${scaledFontSizes.emptyStateIcon}px`}
           color="var(--ion-color-success)"
         />

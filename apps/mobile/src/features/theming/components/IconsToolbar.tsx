@@ -72,7 +72,14 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     }
 
     return items;
-  }, [onOpenGridSettings, onDownload, onEdit, selectedIcon, readOnly, rowCount]);
+  }, [
+    onOpenGridSettings,
+    onDownload,
+    onEdit,
+    selectedIcon,
+    readOnly,
+    rowCount,
+  ]);
 
   // Build right toolbar items (only for non-read-only mode)
   const rightItems = useMemo((): EBToolbarItem[] => {
@@ -94,7 +101,8 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
       },
       {
         id: 'delete',
-        icon: '/assets/icons/trash.svg',
+        icon: 'Trash',
+        isLucideIcon: true,
         label: 'Delete Icon',
         onClick: onDelete,
         disabled: !selectedIcon,
@@ -102,12 +110,24 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
       {
         id: 'generate',
         icon: '/ai-wand.svg',
-        label: selectedCount === 1 ? 'Generate icon' : `Generate ${selectedCount} icons`,
+        label:
+          selectedCount === 1
+            ? 'Generate icon'
+            : `Generate ${selectedCount} icons`,
         onClick: onGenerateSelected,
         disabled: selectedCount === 0 || generatingBatch,
       },
     ];
-  }, [readOnly, onAdd, onEdit, onDelete, onGenerateSelected, selectedIcon, selectedCount, generatingBatch]);
+  }, [
+    readOnly,
+    onAdd,
+    onEdit,
+    onDelete,
+    onGenerateSelected,
+    selectedIcon,
+    selectedCount,
+    generatingBatch,
+  ]);
 
   return (
     <div className="icons-toolbar-container">

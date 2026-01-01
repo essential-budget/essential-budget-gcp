@@ -25,7 +25,7 @@ import {
   IonRow,
   IonCol,
   IonSpinner,
-  IonToast
+  IonToast,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { Icon } from '@/core/components/Icon';
@@ -35,16 +35,15 @@ import {
   addCircleOutline,
   closeOutline,
   swapHorizontalOutline,
-  trashOutline,
   cartOutline,
   trendingDownOutline,
-  trendingUpOutline
+  trendingUpOutline,
 } from 'ionicons/icons';
-import { 
-  GroceryList, 
-  GroceryItem, 
+import {
+  GroceryList,
+  GroceryItem,
   SuggestedItem,
-  OptimizedRoute 
+  OptimizedRoute,
 } from '../types';
 import { optimizationService } from '../services/OptimizationService';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -54,7 +53,7 @@ interface GroceryListOptimizerProps {
 }
 
 export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
-  onOptimizationComplete
+  onOptimizationComplete,
 }) => {
   const { budgetTrackerService } = useApp();
   const [list, setList] = useState<GroceryList | null>(null);
@@ -79,11 +78,13 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
       }
 
       const smartList = await optimizationService.generateSmartList();
-      
+
       setList(smartList);
       const elapsed = (Date.now() - startTime) / 1000;
 
-      setToastMessage(`List created in ${elapsed.toFixed(1)}s (saved ~15 minutes)`);
+      setToastMessage(
+        `List created in ${elapsed.toFixed(1)}s (saved ~15 minutes)`,
+      );
       setShowToast(true);
     } catch (error) {
       console.error('Error generating smart list:', error);
@@ -106,20 +107,22 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
       addedBy: 'suggested',
       reason: suggestion.reason,
       confidence: suggestion.confidence,
-      checked: false
+      checked: false,
     };
 
     setList({
       ...list,
       items: [...list.items, newItem],
-      suggestions: list.suggestions?.filter(s => s.product !== suggestion.product)
+      suggestions: list.suggestions?.filter(
+        (s) => s.product !== suggestion.product,
+      ),
     });
   };
 
   const addAllSuggestions = () => {
     if (!list || !list.suggestions) return;
 
-    const newItems = list.suggestions.map(suggestion => ({
+    const newItems = list.suggestions.map((suggestion) => ({
       id: Date.now().toString() + Math.random(),
       productName: formatProductName(suggestion.product),
       productNormalized: suggestion.product,
@@ -128,49 +131,51 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
       addedBy: 'suggested' as const,
       reason: suggestion.reason,
       confidence: suggestion.confidence,
-      checked: false
+      checked: false,
     }));
 
     setList({
       ...list,
       items: [...list.items, ...newItems],
-      suggestions: []
+      suggestions: [],
     });
   };
 
   const dismissSuggestion = (suggestion: SuggestedItem) => {
     if (!list) return;
-    
+
     setList({
       ...list,
-      suggestions: list.suggestions?.filter(s => s.product !== suggestion.product)
+      suggestions: list.suggestions?.filter(
+        (s) => s.product !== suggestion.product,
+      ),
     });
   };
 
   const removeItem = (item: GroceryItem) => {
     if (!list) return;
-    
+
     setList({
       ...list,
-      items: list.items.filter(i => i.id !== item.id)
+      items: list.items.filter((i) => i.id !== item.id),
     });
   };
 
   const toggleItemCheck = (itemId: string) => {
     if (!list) return;
-    
+
     setList({
       ...list,
-      items: list.items.map(item => 
-        item.id === itemId ? { ...item, checked: !item.checked } : item
-      )
+      items: list.items.map((item) =>
+        item.id === itemId ? { ...item, checked: !item.checked } : item,
+      ),
     });
   };
 
   const formatProductName = (normalized: string): string => {
     return normalized
       .split(' ')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
   };
 
@@ -189,14 +194,16 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
       const optimizedRoute = await optimizationService.optimizeShoppingRoute(
         list,
         userLocation,
-        list.optimizationSettings
+        list.optimizationSettings,
       );
-      
+
       if (onOptimizationComplete) {
         onOptimizationComplete(optimizedRoute);
       }
-      
-      setToastMessage(`Optimized! Save $${optimizedRoute.totalSavings.toFixed(2)}`);
+
+      setToastMessage(
+        `Optimized! Save $${optimizedRoute.totalSavings.toFixed(2)}`,
+      );
       setShowToast(true);
     } catch (error) {
       console.error('Error optimizing list:', error);
@@ -237,13 +244,11 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
             <IonCardTitle>
               <Icon ionIcon={bulbOutline} /> Did you forget anything?
             </IonCardTitle>
-            <IonCardSubtitle>
-              Based on your purchase patterns
-            </IonCardSubtitle>
+            <IonCardSubtitle>Based on your purchase patterns</IonCardSubtitle>
           </IonCardHeader>
           <IonCardContent>
             <IonList>
-              {list.suggestions.map(suggestion => (
+              {list.suggestions.map((suggestion) => (
                 <IonItemSliding key={suggestion.product}>
                   <IonItem>
                     <IonThumbnail slot="start">
@@ -251,17 +256,19 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                         {Math.round(suggestion.confidence * 100)}%
                       </IonBadge>
                     </IonThumbnail>
-                    
+
                     <IonLabel>
                       <h2>{formatProductName(suggestion.product)}</h2>
                       <p>{suggestion.reason}</p>
-                      {suggestion.typicalQuantity && suggestion.preferredBrand && (
-                        <p>
-                          <IonText color="medium">
-                            Usually {suggestion.typicalQuantity} × {suggestion.preferredBrand}
-                          </IonText>
-                        </p>
-                      )}
+                      {suggestion.typicalQuantity &&
+                        suggestion.preferredBrand && (
+                          <p>
+                            <IonText color="medium">
+                              Usually {suggestion.typicalQuantity} ×{' '}
+                              {suggestion.preferredBrand}
+                            </IonText>
+                          </p>
+                        )}
                       {suggestion.lastPrice && (
                         <p>
                           <IonText color="primary">
@@ -270,7 +277,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                         </p>
                       )}
                     </IonLabel>
-                    
+
                     <IonButton
                       fill="clear"
                       slot="end"
@@ -279,7 +286,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                       <Icon ionIcon={addCircleOutline} />
                     </IonButton>
                   </IonItem>
-                  
+
                   <IonItemOptions side="end">
                     <IonItemOption
                       color="medium"
@@ -292,10 +299,10 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                 </IonItemSliding>
               ))}
             </IonList>
-            
+
             {list.suggestions.length > 3 && (
-              <IonButton 
-                expand="block" 
+              <IonButton
+                expand="block"
                 fill="outline"
                 onClick={addAllSuggestions}
               >
@@ -312,26 +319,34 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
             <Icon ionIcon={cartOutline} /> Shopping List
           </IonCardTitle>
           <IonCardSubtitle>
-            {list.items.length} items · Est. ${list.items.reduce((sum, item) => 
-              sum + ((item.currentBestPrice || item.userHistoricalPrice || 0) * item.quantity), 0
-            ).toFixed(2)}
+            {list.items.length} items · Est. $
+            {list.items
+              .reduce(
+                (sum, item) =>
+                  sum +
+                  (item.currentBestPrice || item.userHistoricalPrice || 0) *
+                    item.quantity,
+                0,
+              )
+              .toFixed(2)}
           </IonCardSubtitle>
         </IonCardHeader>
         <IonCardContent>
           <IonList>
-            {list.items.map(item => (
+            {list.items.map((item) => (
               <IonItemSliding key={item.id}>
                 <IonItem>
-                  <EBCheckbox 
-                    slot="start" 
+                  <EBCheckbox
+                    slot="start"
                     checked={item.checked}
                     onIonChange={() => toggleItemCheck(item.id)}
                   />
-                  
+
                   <IonLabel>
                     <h2>{item.productName}</h2>
                     <p>
-                      {item.quantity} {item.unit} {item.brand && `· ${item.brand}`}
+                      {item.quantity} {item.unit}{' '}
+                      {item.brand && `· ${item.brand}`}
                     </p>
                     {(item.userHistoricalPrice || item.currentBestPrice) && (
                       <IonGrid>
@@ -339,7 +354,8 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                           {item.userHistoricalPrice && (
                             <IonCol size="6">
                               <IonText color="medium">
-                                Your usual: ${item.userHistoricalPrice.toFixed(2)}
+                                Your usual: $
+                                {item.userHistoricalPrice.toFixed(2)}
                               </IonText>
                             </IonCol>
                           )}
@@ -347,7 +363,8 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                             <IonCol size="6">
                               <IonText color="success">
                                 Best: ${item.currentBestPrice.toFixed(2)}
-                                {item.recommendedStore && ` @ ${item.recommendedStore}`}
+                                {item.recommendedStore &&
+                                  ` @ ${item.recommendedStore}`}
                               </IonText>
                             </IonCol>
                           )}
@@ -355,32 +372,48 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                       </IonGrid>
                     )}
                     {item.priceTrend && (
-                      <IonChip color={item.priceTrend === 'up' ? 'danger' : 'success'}>
-                        <Icon ionIcon={item.priceTrend === 'up' ? trendingUpOutline : trendingDownOutline} />
+                      <IonChip
+                        color={item.priceTrend === 'up' ? 'danger' : 'success'}
+                      >
+                        <Icon
+                          ionIcon={
+                            item.priceTrend === 'up'
+                              ? trendingUpOutline
+                              : trendingDownOutline
+                          }
+                        />
                         <IonLabel>Price {item.priceTrend}</IonLabel>
                       </IonChip>
                     )}
                   </IonLabel>
-                  
+
                   {item.potentialSavings && item.potentialSavings > 0 && (
                     <IonBadge slot="end" color="success">
                       Save ${item.potentialSavings.toFixed(2)}
                     </IonBadge>
                   )}
                 </IonItem>
-                
+
                 <IonItemOptions side="end">
-                  {item.alternativeProducts && item.alternativeProducts.length > 0 && (
-                    <IonItemOption onClick={() => console.log('Show alternatives', item.alternativeProducts)}>
-                      <Icon ionIcon={swapHorizontalOutline} />
-                      Alternatives
-                    </IonItemOption>
-                  )}
+                  {item.alternativeProducts &&
+                    item.alternativeProducts.length > 0 && (
+                      <IonItemOption
+                        onClick={() =>
+                          console.log(
+                            'Show alternatives',
+                            item.alternativeProducts,
+                          )
+                        }
+                      >
+                        <Icon ionIcon={swapHorizontalOutline} />
+                        Alternatives
+                      </IonItemOption>
+                    )}
                   <IonItemOption
                     color="danger"
                     onClick={() => removeItem(item)}
                   >
-                    <Icon ionIcon={trashOutline} />
+                    <Icon icon="Trash" />
                     Remove
                   </IonItemOption>
                 </IonItemOptions>
@@ -388,11 +421,7 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
             ))}
           </IonList>
 
-          <IonButton 
-            expand="block" 
-            onClick={optimizeList}
-            disabled={loading}
-          >
+          <IonButton expand="block" onClick={optimizeList} disabled={loading}>
             {loading ? 'Optimizing...' : 'Optimize Shopping Route'}
           </IonButton>
         </IonCardContent>

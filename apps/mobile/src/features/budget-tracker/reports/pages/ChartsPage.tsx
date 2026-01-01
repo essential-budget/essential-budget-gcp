@@ -3,7 +3,7 @@ import { IonContent, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { barChart, analytics } from 'ionicons/icons';
+import { barChartOutline, analyticsOutline } from 'ionicons/icons';
 import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -271,7 +271,7 @@ const ChartsPage: React.FC = () => {
     if (!isDataLoaded) {
       return (
         <div className="charts-empty-state">
-          <Icon ionIcon={analytics} />
+          <Icon ionIcon={analyticsOutline} />
           <IonText>
             <h2>Loading Chart Data...</h2>
           </IonText>
@@ -370,7 +370,7 @@ const ChartsPage: React.FC = () => {
     return (
       <IonContent>
         <div className="charts-empty-state">
-          <Icon ionIcon={barChart} />
+          <Icon ionIcon={barChartOutline} />
           <IonText>
             <h2>No Budget Selected</h2>
             <p>Please select a budget to view charts</p>
@@ -384,7 +384,7 @@ const ChartsPage: React.FC = () => {
     return (
       <IonContent>
         <div className="charts-empty-state">
-          <Icon ionIcon={analytics} />
+          <Icon ionIcon={analyticsOutline} />
           <IonText>
             <h2>No Data Available</h2>
             <p>Add items to your budget to see charts</p>

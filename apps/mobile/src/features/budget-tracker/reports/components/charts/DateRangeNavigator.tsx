@@ -1,6 +1,6 @@
 import React, { useMemo, useId } from 'react';
 import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
-import { chevronBack, chevronForward, chevronDown, checkmark } from 'ionicons/icons';
+import { chevronBackOutline, chevronForwardOutline, chevronDownOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -55,7 +55,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   return (
     <div className="date-range-navigator">
       <IconButton
-        ionIcon={chevronBack}
+        ionIcon={chevronBackOutline}
         onClick={onPrevious}
         disabled={!canGoPrevious}
         ariaLabel="Previous Period"
@@ -70,7 +70,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
             style={{ fontSize: `${scaledFontSizes.legend}px` }}
           >
             {dateRangeText}
-            <Icon ionIcon={chevronDown} className="date-range-navigator__chevron" />
+            <Icon ionIcon={chevronDownOutline} className="date-range-navigator__chevron" />
           </button>
           <IonPopover
             trigger={triggerId}
@@ -89,7 +89,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
                   <IonLabel>{PERIOD_LABELS[period]}</IonLabel>
                   {selectedPeriod === period && (
                     <Icon
-                      ionIcon={checkmark}
+                      ionIcon={checkmarkOutline}
                       slot="end"
                       color="var(--ion-color-primary)"
                     />
@@ -109,7 +109,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
       )}
 
       <IconButton
-        ionIcon={chevronForward}
+        ionIcon={chevronForwardOutline}
         onClick={onNext}
         disabled={!canGoNext}
         ariaLabel="Next Period"

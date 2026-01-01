@@ -5,20 +5,15 @@ import React, {
   forwardRef,
   useMemo,
 } from 'react';
+import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import {
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
-} from '@ionic/react';
-import {
-  checkmark,
+  checkmarkOutline,
   shuffleOutline,
-  reorderFourSharp,
+  reorderFourOutline,
   calendarOutline,
-  chevronBack,
-  chevronForward,
-  chevronDown,
+  chevronBackOutline,
+  chevronForwardOutline,
+  chevronDownOutline,
   eyeOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -228,7 +223,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         const hasRows = itemEvents && itemEvents.length > 0;
         items.push({
           id: 'grid-settings',
-          icon: reorderFourSharp,
+          icon: reorderFourOutline,
           label: 'Grid Settings',
           onClick: () => onOpenGridSettings?.(),
           iconStyle: { transform: 'rotate(90deg)' },
@@ -236,7 +231,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         });
         items.push({
           id: 'header-select',
-          icon: reorderFourSharp,
+          icon: reorderFourOutline,
           label: 'Select Header Type',
           onClick: () => setHeaderMenuOpen(true),
           disabled: !hasRows,
@@ -276,7 +271,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             <IonLabel>{option.label}</IonLabel>
             {currentCalendarView === option.view && (
               <Icon
-                ionIcon={checkmark}
+                ionIcon={checkmarkOutline}
                 slot="end"
                 color="var(--ion-color-primary)"
               />
@@ -305,7 +300,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       // Pay Item
       items.push({
         id: 'pay',
-        icon: checkmark,
+        icon: checkmarkOutline,
         label: 'Mark Event as Paid',
         onClick: () => {
           if (selectedItemEvent) {
@@ -352,7 +347,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       // Delete
       items.push({
         id: 'delete',
-        icon: '/assets/icons/trash.svg',
+        icon: 'Trash',
+        isLucideIcon: true,
         label: 'Delete Event',
         onClick: () => budgetTrackerService.deleteItemEvent(selectedItemEvent!),
         disabled: !selectedItemEvent || !canEdit,
@@ -400,7 +396,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             viewMode === 'calendar' && calendarTitle ? (
               <div className="calendar-navigation calendar-navigation-inline">
                 <IconButton
-                  ionIcon={chevronBack}
+                  ionIcon={chevronBackOutline}
                   onClick={onCalendarPrev}
                   ariaLabel="Previous Period"
                 />
@@ -411,12 +407,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 >
                   {calendarTitle}
                   <Icon
-                    ionIcon={chevronDown}
+                    ionIcon={chevronDownOutline}
                     className="calendar-title-chevron"
                   />
                 </button>
                 <IconButton
-                  ionIcon={chevronForward}
+                  ionIcon={chevronForwardOutline}
                   onClick={onCalendarNext}
                   ariaLabel="Next Period"
                 />
@@ -431,7 +427,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           style={{ display: 'none' }}
           aria-hidden="true"
         />
-
 
         {/* Calendar View Popover - Desktop (only render when trigger button exists) */}
         {viewMode === 'calendar' && calendarTitle && (
@@ -493,37 +488,37 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(3)}>
                   <IonLabel>3 events</IonLabel>
                   {maxEventsPerDay === 3 && (
-                    <Icon ionIcon={checkmark} slot="end" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" />
                   )}
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(5)}>
                   <IonLabel>5 events</IonLabel>
                   {maxEventsPerDay === 5 && (
-                    <Icon ionIcon={checkmark} slot="end" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" />
                   )}
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(10)}>
                   <IonLabel>10 events</IonLabel>
                   {maxEventsPerDay === 10 && (
-                    <Icon ionIcon={checkmark} slot="end" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" />
                   )}
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(20)}>
                   <IonLabel>20 events</IonLabel>
                   {maxEventsPerDay === 20 && (
-                    <Icon ionIcon={checkmark} slot="end" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" />
                   )}
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(30)}>
                   <IonLabel>30 events</IonLabel>
                   {maxEventsPerDay === 30 && (
-                    <Icon ionIcon={checkmark} slot="end" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" />
                   )}
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(null)}>
                   <IonLabel>All</IonLabel>
                   {maxEventsPerDay === null && (
-                    <Icon ionIcon={checkmark} slot="end" />
+                    <Icon ionIcon={checkmarkOutline} slot="end" />
                   )}
                 </IonItem>
               </IonList>
@@ -535,7 +530,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         {viewMode === 'calendar' && calendarTitle && (
           <div className="calendar-navigation calendar-navigation-mobile">
             <IconButton
-              ionIcon={chevronBack}
+              ionIcon={chevronBackOutline}
               onClick={onCalendarPrev}
               ariaLabel="Previous Period"
               title="Previous Period"
@@ -546,10 +541,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               aria-label="Change calendar view"
             >
               {calendarTitle}
-              <Icon ionIcon={chevronDown} className="calendar-title-chevron" />
+              <Icon
+                ionIcon={chevronDownOutline}
+                className="calendar-title-chevron"
+              />
             </button>
             <IconButton
-              ionIcon={chevronForward}
+              ionIcon={chevronForwardOutline}
               onClick={onCalendarNext}
               ariaLabel="Next Period"
               title="Next Period"

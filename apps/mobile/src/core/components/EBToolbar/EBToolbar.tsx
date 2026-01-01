@@ -5,7 +5,7 @@
  */
 import React, { useState, useRef, ReactNode } from 'react';
 import { IonList, IonItem, IonLabel } from '@ionic/react';
-import { ellipsisHorizontal } from 'ionicons/icons';
+import { ellipsisHorizontalOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -127,6 +127,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
     }
 
     const isPath = item.icon.startsWith('/') || item.icon.includes('.svg');
+    const isLucide = item.isLucideIcon === true;
 
     // If item has visible text, render as a button with icon + text
     if (item.text) {
@@ -141,7 +142,8 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           data-testid={item.testId}
         >
           <Icon
-            ionIcon={isPath ? undefined : item.icon}
+            icon={isLucide ? item.icon : undefined}
+            ionIcon={!isLucide && !isPath ? item.icon : undefined}
             src={isPath ? item.icon : undefined}
             style={item.iconStyle}
           />
@@ -154,7 +156,8 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
       <IconButton
         key={item.id}
         id={item.buttonId}
-        ionIcon={isPath ? undefined : item.icon}
+        icon={isLucide ? item.icon : undefined}
+        ionIcon={!isLucide && !isPath ? item.icon : undefined}
         src={isPath ? item.icon : undefined}
         onClick={item.onClick}
         disabled={item.disabled}
@@ -186,7 +189,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
     return (
       <>
         <IconButton
-          ionIcon={ellipsisHorizontal}
+          ionIcon={ellipsisHorizontalOutline}
           onClick={() => setModalOpen(true)}
           ariaLabel="More options"
           className="eb-overflow-trigger"
@@ -200,6 +203,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           <IonList>
             {overflowItems.map((item) => {
               const isPath = item.icon?.startsWith('/') || item.icon?.includes('.svg');
+              const isLucide = item.isLucideIcon === true;
               return (
                 <IonItem
                   key={item.id}
@@ -213,7 +217,8 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
                 >
                   {item.icon && (
                     <Icon
-                      ionIcon={isPath ? undefined : item.icon}
+                      icon={isLucide ? item.icon : undefined}
+                      ionIcon={!isLucide && !isPath ? item.icon : undefined}
                       src={isPath ? item.icon : undefined}
                       size="1.25rem"
                       style={{ marginRight: '12px', ...item.iconStyle }}

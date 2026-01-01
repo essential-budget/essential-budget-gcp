@@ -9,10 +9,10 @@ import {
   IonButton,
 } from '@ionic/react';
 import {
-  construct,
-  calendar,
-  time,
-  barChart /*pricetag*/,
+  constructOutline,
+  calendarOutline,
+  timeOutline,
+  barChartOutline /*pricetagOutline*/,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { combineLatest } from 'rxjs';
@@ -237,7 +237,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isSetupTabEnabled}
           className={!isSetupTabEnabled ? 'tab-disabled' : ''}
         >
-          <Icon ionIcon={construct} />
+          <Icon ionIcon={constructOutline} />
           <IonLabel>Setup</IonLabel>
         </IonTabButton>
         <IonTabButton
@@ -251,7 +251,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isPlannerTabEnabled}
           className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
         >
-          <Icon ionIcon={calendar} />
+          <Icon ionIcon={calendarOutline} />
           <IonLabel>Planner</IonLabel>
         </IonTabButton>
         <IonTabButton
@@ -260,7 +260,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isHistoryTabEnabled}
           className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
         >
-          <Icon ionIcon={time} />
+          <Icon ionIcon={timeOutline} />
           <IonLabel>History</IonLabel>
         </IonTabButton>
         <IonTabButton
@@ -274,7 +274,7 @@ const TabsContainer: React.FC = () => {
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
-          <Icon ionIcon={barChart} />
+          <Icon ionIcon={barChartOutline} />
           <IonLabel>Reports</IonLabel>
         </IonTabButton>
         {/* <IonTabButton

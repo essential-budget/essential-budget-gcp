@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
 import { useFormState } from '@/core/hooks/useFormState';
@@ -116,6 +116,10 @@ export function useItemForm({
     Record<number, ScheduleValidationErrors>
   >({});
 
+  // Store the original item data when form opens to compare against
+  // This prevents false positives when item prop changes during editing (e.g., from SSE)
+  const originalItemRef = useRef<Item | null>(null);
+
   const {
     formData,
     touched,
@@ -138,6 +142,12 @@ export function useItemForm({
       setIsFormInitialized(false);
       if (item) {
         setIsEditing(true);
+        // Store deep copy of original item for dirty comparison
+        // This prevents false positives if item prop changes during editing
+        originalItemRef.current = {
+          ...item,
+          sch: item.sch ? item.sch.map(s => ({ ...s })) : [],
+        };
         resetForm({
           id: item.id,
           bgt: item.bgt,
@@ -154,6 +164,7 @@ export function useItemForm({
         });
       } else {
         setIsEditing(false);
+        originalItemRef.current = null;
         resetForm(DEFAULT_ITEM_FORM);
       }
       setScheduleValidationErrors({});
@@ -163,6 +174,7 @@ export function useItemForm({
     } else {
       resetTouched();
       setIsDuplicateName(false);
+      originalItemRef.current = null;
       if (justSaved) {
         setJustSaved(false);
       }
@@ -207,47 +219,76 @@ export function useItemForm({
   }, [formData.sch.length, scheduleValidationErrors]);
 
   // Check if form has changes (for edit mode)
+  // Uses originalItemRef to compare against the item at time of opening,
+  // not the current item prop which may have changed from SSE updates
   const hasFieldChanges = useMemo(() => {
     if (!isFormInitialized) return false;
-    if (!isEditing || !item) return true;
+
+    const originalItem = originalItemRef.current;
+    if (!isEditing || !originalItem) return true;
 
     const normalizeString = (val: string | null | undefined): string => val || '';
     const normalizeBool = (val: boolean | null | undefined): boolean => val || false;
 
-    const nameChanged = formData.nm.trim() !== item.nm.trim();
+    const nameChanged = formData.nm.trim() !== originalItem.nm.trim();
     const descChanged =
-      normalizeString(formData.des).trim() !== normalizeString(item.des).trim();
-    const accountChanged = formData.act !== item.act;
-    const categoryChanged = formData.cat !== item.cat;
-    const autoPayChanged = formData.auto !== item.auto;
-    const trackSpendingChanged = normalizeBool(formData.trk) !== normalizeBool(item.trk);
+      normalizeString(formData.des).trim() !== normalizeString(originalItem.des).trim();
+    const accountChanged = formData.act !== originalItem.act;
+    const categoryChanged = formData.cat !== originalItem.cat;
+    const autoPayChanged = formData.auto !== originalItem.auto;
+    const trackSpendingChanged = normalizeBool(formData.trk) !== normalizeBool(originalItem.trk);
     const bankNameChanged =
-      normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
+      normalizeString(formData.bnk).trim() !== normalizeString(originalItem.bnk).trim();
 
+    // Normalize date to YYYY-MM-DD string for comparison (ignores time/timezone differences)
+    const normalizeDate = (d: unknown): string | undefined => {
+      if (!d) return undefined;
+      // Handle Firestore Timestamp
+      if (typeof d === 'object' && d !== null && 'toMillis' in d && typeof (d as { toMillis: unknown }).toMillis === 'function') {
+        const ms = (d as { toMillis: () => number }).toMillis();
+        return new Date(ms).toISOString().split('T')[0];
+      }
+      // Handle Date object
+      if (d instanceof Date) {
+        return d.toISOString().split('T')[0];
+      }
+      // Handle ISO string or date string
+      if (typeof d === 'string') {
+        return d.split('T')[0];
+      }
+      return undefined;
+    };
+
+    // Normalize schedule for comparison - must match ScheduleForm's transformations
+    // ScheduleForm transforms: undefined → false/1/[] on mount, causing false dirty detection
     const serializeSchedule = (sch: ScheduleForItemUpdate[]) => {
       if (!sch || !Array.isArray(sch)) return '[]';
       return JSON.stringify(
-        // Use 'any' to handle Firestore Timestamp objects that may have toMillis()
-        sch.map((s: any) => {
+        sch.map((s) => {
           const normalized: Record<string, unknown> = {};
-          if (s.amt !== undefined) normalized.amt = s.amt;
-          if (s.rep !== undefined) normalized.rep = s.rep;
-          if (s.weekly !== undefined) normalized.weekly = s.weekly;
-          if (s.evy !== undefined) normalized.evy = s.evy;
-          if (s.beg) {
-            normalized.beg = s.beg.toMillis ? s.beg.toMillis() : s.beg;
-          }
-          if (s.end) {
-            normalized.end = s.end.toMillis ? s.end.toMillis() : s.end;
-          }
-          if (s.dts !== undefined) normalized.dts = s.dts;
-          if (s.dys !== undefined) normalized.dys = s.dys;
+          // Always include these fields with normalized defaults
+          normalized.amt = s.amt ?? 0;
+          normalized.rep = s.rep ?? false;
+          // For recurring schedules, normalize weekly/evy/dts/dys
+          // ScheduleForm sets: weekly=false, evy=1, dts=[], dys=[] as defaults
+          normalized.weekly = s.weekly ?? false;
+          normalized.evy = s.evy ?? 1;
+          // Date fields - normalize to YYYY-MM-DD to ignore time/timezone differences
+          const onNorm = normalizeDate(s.on);
+          if (onNorm) normalized.on = onNorm;
+          const begNorm = normalizeDate(s.beg);
+          if (begNorm) normalized.beg = begNorm;
+          const endNorm = normalizeDate(s.end);
+          if (endNorm) normalized.end = endNorm;
+          // Normalize arrays - undefined treated as empty
+          normalized.dts = JSON.stringify(s.dts ?? []);
+          normalized.dys = JSON.stringify(s.dys ?? []);
           return normalized;
         }),
       );
     };
 
-    const schedulesChanged = serializeSchedule(formData.sch) !== serializeSchedule(item.sch);
+    const schedulesChanged = serializeSchedule(formData.sch) !== serializeSchedule(originalItem.sch);
 
     return (
       nameChanged ||
@@ -259,14 +300,14 @@ export function useItemForm({
       bankNameChanged ||
       schedulesChanged
     );
-  }, [isFormInitialized, isEditing, item, formData]);
+  }, [isFormInitialized, isEditing, formData]);
 
   // Track if form has unsaved changes (for canDismiss)
   const isDirty = useMemo(() => {
     if (!isFormInitialized) return false;
 
-    if (isEditing && item) {
-      // For editing, use the detailed field comparison
+    if (isEditing && originalItemRef.current) {
+      // For editing, use the detailed field comparison against original item
       return hasFieldChanges;
     } else {
       // For new items, dirty if user has entered any meaningful data
@@ -277,7 +318,7 @@ export function useItemForm({
         formData.cat.length > 0
       );
     }
-  }, [isFormInitialized, isEditing, item, hasFieldChanges, formData.nm, formData.des, formData.act, formData.cat]);
+  }, [isFormInitialized, isEditing, hasFieldChanges, formData.nm, formData.des, formData.act, formData.cat]);
 
   // Calculate form validity
   const isFormValid = useMemo(() => {

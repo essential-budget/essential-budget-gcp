@@ -1,13 +1,11 @@
 import React, { useMemo } from 'react';
 import {
-  add,
+  addOutline,
   cloudDownloadOutline,
   globeOutline,
-  heart,
   heartOutline,
   openOutline,
-  reorderFourSharp,
-  star,
+  reorderFourOutline,
   starOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -67,7 +65,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     const items: EBToolbarItem[] = [
       {
         id: 'grid-settings',
-        icon: reorderFourSharp,
+        icon: reorderFourOutline,
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
@@ -80,7 +78,9 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       items.push({
         id: 'filter',
         label: 'Filter',
-        render: () => <CommunitySortSelect value={sortBy} onChange={onSortChange} />,
+        render: () => (
+          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
+        ),
       });
     }
 
@@ -93,7 +93,15 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     });
 
     return items;
-  }, [segment, onOpenGridSettings, onDownload, selectedIconSet, rowCount, sortBy, onSortChange]);
+  }, [
+    segment,
+    onOpenGridSettings,
+    onDownload,
+    selectedIconSet,
+    rowCount,
+    sortBy,
+    onSortChange,
+  ]);
 
   const rightItems = useMemo((): EBToolbarItem[] => {
     const items: EBToolbarItem[] = [
@@ -109,14 +117,14 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     if (segment === 'community') {
       items.push({
         id: 'like',
-        icon: isLiked ? heart : heartOutline,
+        icon: heartOutline,
         label: isLiked ? 'Unlike' : 'Like',
         onClick: () => onToggleLike?.(),
         disabled: !selectedIconSet,
       });
       items.push({
         id: 'bookmark',
-        icon: isBookmarked ? star : starOutline,
+        icon: starOutline,
         label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
         onClick: () => onToggleBookmark?.(),
         disabled: !selectedIconSet,
@@ -126,7 +134,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     if (segment === 'my') {
       items.push({
         id: 'create',
-        icon: add,
+        icon: addOutline,
         label: 'New Icon Set',
         onClick: onCreate,
       });
@@ -139,7 +147,8 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       });
       items.push({
         id: 'delete',
-        icon: '/assets/icons/trash.svg',
+        icon: 'Trash',
+        isLucideIcon: true,
         label: isRevoked ? 'Cannot delete revoked icon set' : 'Delete Icon Set',
         onClick: onDelete,
         disabled: !selectedIconSet || isRevoked,
@@ -154,14 +163,33 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       items.push({
         id: 'revoke',
         icon: '/assets/icons/user-lock.svg',
-        label: isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published icon set' : 'Revoke Icon Set',
+        label: isRevoked
+          ? 'Already revoked'
+          : isPublished
+            ? 'Cannot revoke published icon set'
+            : 'Revoke Icon Set',
         onClick: onRevoke,
         disabled: !selectedIconSet || isRevoked || isPublished,
       });
     }
 
     return items;
-  }, [segment, selectedIconSet, isPublished, isRevoked, isLiked, isBookmarked, onOpen, onCreate, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
+  }, [
+    segment,
+    selectedIconSet,
+    isPublished,
+    isRevoked,
+    isLiked,
+    isBookmarked,
+    onOpen,
+    onCreate,
+    onEdit,
+    onDelete,
+    onPublish,
+    onRevoke,
+    onToggleLike,
+    onToggleBookmark,
+  ]);
 
   return <EBToolbar leftItems={leftItems} rightItems={rightItems} />;
 };

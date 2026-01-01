@@ -4,9 +4,9 @@ import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   cloudUploadOutline,
   cloudDownloadOutline,
-  add,
-  close,
-  reorderFourSharp,
+  addOutline,
+  closeOutline,
+  reorderFourOutline,
   openOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -182,7 +182,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const leftToolbarItems: EBToolbarItem[] = [
     {
       id: 'grid-settings',
-      icon: reorderFourSharp,
+      icon: reorderFourOutline,
       label: 'Grid Settings',
       onClick: () => onOpenGridSettings?.(),
       testId: 'grid-settings',
@@ -227,7 +227,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     },
     {
       id: 'add',
-      icon: add,
+      icon: addOutline,
       label: 'Create Budget',
       onClick: handleAdd,
       testId: 'add-budget',
@@ -243,7 +243,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     },
     {
       id: 'delete',
-      icon: '/assets/icons/trash.svg',
+      icon: 'Trash',
       label: 'Delete Budget',
       onClick: handleDelete,
       disabled: !selectedBudget || !canDelete,
@@ -314,7 +314,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           rightItems={[
             {
               id: 'close',
-              icon: close,
+              icon: closeOutline,
               label: 'Close',
               onClick: () => setShowSubscriptionPaywall(false),
             },

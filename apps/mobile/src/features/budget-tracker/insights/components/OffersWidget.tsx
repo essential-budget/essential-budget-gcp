@@ -19,7 +19,7 @@ import {
   IonChip,
   IonProgressBar,
 } from '@ionic/react';
-import { openOutline, checkmarkCircle } from 'ionicons/icons';
+import { openOutline, checkmarkCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import type { OfferResult } from '@/api/offers.api';
 import { affiliateAnalytics } from '@/services/affiliate-analytics.service';
@@ -183,7 +183,7 @@ export const OffersWidget: React.FC<OffersWidgetProps> = ({
         <IonCard>
           <IonCardContent className="empty-state">
             <Icon
-              ionIcon={checkmarkCircle}
+              ionIcon={checkmarkCircleOutline}
               color="var(--ion-color-success)"
               className="empty-icon"
             />

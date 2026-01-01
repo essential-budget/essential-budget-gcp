@@ -5,7 +5,7 @@ import {
   IonLabel,
   IonSearchbar,
 } from '@ionic/react';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -118,7 +118,7 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                 </IonLabel>
                 {(selectedId === clearOption.id || !selectedId) && (
                   <Icon
-                    ionIcon={checkmark}
+                    ionIcon={checkmarkOutline}
                     slot="end"
                     color="var(--ion-color-primary)"
                     className="selection-modal__checkmark"
@@ -156,7 +156,7 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                   </IonLabel>
                   {selectedId === option.id && (
                     <Icon
-                      ionIcon={checkmark}
+                      ionIcon={checkmarkOutline}
                       slot="end"
                       color="var(--ion-color-primary)"
                       className="selection-modal__checkmark"

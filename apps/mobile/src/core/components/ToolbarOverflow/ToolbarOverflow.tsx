@@ -7,7 +7,7 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
-import { ellipsisHorizontal } from 'ionicons/icons';
+import { ellipsisHorizontalOutline } from 'ionicons/icons';
 import './ToolbarOverflow.scss';
 
 export interface ToolbarItem {
@@ -166,7 +166,7 @@ const ToolbarOverflow: React.FC<ToolbarOverflowProps> = ({
             ariaLabel="More options"
             className="toolbar-overflow-button toolbar-overflow-trigger"
             testId="toolbar-overflow-menu"
-            ionIcon={ellipsisHorizontal}
+            ionIcon={ellipsisHorizontalOutline}
           />
 
           <IonPopover

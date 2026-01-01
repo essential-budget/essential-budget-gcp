@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { Icon } from '@/core/components/Icon/Icon';
+import { Icon } from '@/core/components/Icon';
 
 export interface SvgPreviewCellRendererParams {
   svgField?: string;

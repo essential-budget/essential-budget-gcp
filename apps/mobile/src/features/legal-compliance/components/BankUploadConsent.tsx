@@ -7,7 +7,7 @@ import {
   IonLabel,
   IonText,
 } from '@ionic/react';
-import { close } from 'ionicons/icons';
+import { closeOutline } from 'ionicons/icons';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { auth } from '@/core/config/firebase-config';
@@ -69,7 +69,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
   const rightItems = useMemo((): EBToolbarItem[] => [
     {
       id: 'cancel',
-      icon: close,
+      icon: closeOutline,
       label: 'Cancel',
       onClick: onDecline,
     },

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { IonSpinner, IonSelect, IonSelectOption } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
-import { add } from 'ionicons/icons';
+import { addOutline } from 'ionicons/icons';
 import type { IconRowData } from '../utils/icon-row-utils';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -75,40 +75,53 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     </div>
   );
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'add',
-      icon: add,
-      label: 'Add Icon',
-      onClick: onAdd,
-    },
-    {
-      id: 'edit',
-      icon: '/assets/icons/pencil.svg',
-      label: 'Edit Icon',
-      onClick: onEdit,
-      disabled: !selectedIcon,
-    },
-    {
-      id: 'delete',
-      icon: '/assets/icons/trash.svg',
-      label: 'Delete Icon',
-      onClick: onDelete,
-      disabled: !selectedIcon,
-    },
-    {
-      id: 'generate',
-      icon: '/ai-wand.svg',
-      label: selectedCount === 1 ? 'Generate icon' : `Generate ${selectedCount} icons`,
-      onClick: onGenerateSelected,
-      disabled: selectedCount === 0 || generatingBatch,
-    },
-  ], [selectedIcon, selectedCount, generatingBatch, onAdd, onEdit, onDelete, onGenerateSelected]);
+  const rightItems = useMemo(
+    (): EBToolbarItem[] => [
+      {
+        id: 'add',
+        icon: addOutline,
+        label: 'Add Icon',
+        onClick: onAdd,
+      },
+      {
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: 'Edit Icon',
+        onClick: onEdit,
+        disabled: !selectedIcon,
+      },
+      {
+        id: 'delete',
+        icon: 'Trash',
+        isLucideIcon: true,
+        label: 'Delete Icon',
+        onClick: onDelete,
+        disabled: !selectedIcon,
+      },
+      {
+        id: 'generate',
+        icon: '/ai-wand.svg',
+        label:
+          selectedCount === 1
+            ? 'Generate icon'
+            : `Generate ${selectedCount} icons`,
+        onClick: onGenerateSelected,
+        disabled: selectedCount === 0 || generatingBatch,
+      },
+    ],
+    [
+      selectedIcon,
+      selectedCount,
+      generatingBatch,
+      onAdd,
+      onEdit,
+      onDelete,
+      onGenerateSelected,
+    ],
+  );
 
   // Use EBToolbar - overflow will happen automatically on small screens
-  return (
-    <EBToolbar centerContent={leftContent} rightItems={rightItems} />
-  );
+  return <EBToolbar centerContent={leftContent} rightItems={rightItems} />;
 };
 
 export default IconsToolbar;

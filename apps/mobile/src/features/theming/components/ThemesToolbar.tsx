@@ -9,20 +9,20 @@
 
 import React, { useMemo } from 'react';
 import {
-  add,
+  addOutline,
   cloudDownloadOutline,
   cloudUploadOutline,
   eyeOutline,
   globeOutline,
-  heart,
   heartOutline,
-  reorderFourSharp,
-  star,
+  reorderFourOutline,
   starOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
-import CommunitySortSelect, { CommunitySortOption } from './CommunitySortSelect';
+import CommunitySortSelect, {
+  CommunitySortOption,
+} from './CommunitySortSelect';
 import './ThemesToolbar.scss';
 
 type ThemeSegment = 'my' | 'community';
@@ -80,7 +80,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     const items: EBToolbarItem[] = [
       {
         id: 'grid-settings',
-        icon: reorderFourSharp,
+        icon: reorderFourOutline,
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
@@ -93,7 +93,9 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
       items.push({
         id: 'filter',
         label: 'Filter',
-        render: () => <CommunitySortSelect value={sortBy} onChange={onSortChange} />,
+        render: () => (
+          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
+        ),
       });
     }
 
@@ -127,7 +129,17 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     }
 
     return items;
-  }, [segment, selectedTheme, onOpenGridSettings, onBackup, onView, onRestore, rowCount, sortBy, onSortChange]);
+  }, [
+    segment,
+    selectedTheme,
+    onOpenGridSettings,
+    onBackup,
+    onView,
+    onRestore,
+    rowCount,
+    sortBy,
+    onSortChange,
+  ]);
 
   // Build right toolbar items
   const rightItems = useMemo((): EBToolbarItem[] => {
@@ -137,14 +149,14 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     if (segment === 'community') {
       items.push({
         id: 'like',
-        icon: isLiked ? heart : heartOutline,
+        icon: heartOutline,
         label: isLiked ? 'Unlike' : 'Like',
         onClick: () => onToggleLike?.(),
         disabled: !selectedTheme,
       });
       items.push({
         id: 'bookmark',
-        icon: isBookmarked ? star : starOutline,
+        icon: starOutline,
         label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
         onClick: () => onToggleBookmark?.(),
         disabled: !selectedTheme,
@@ -155,7 +167,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     if (segment === 'my') {
       items.push({
         id: 'add',
-        icon: add,
+        icon: addOutline,
         label: 'New Theme',
         onClick: onAddTheme,
       });
@@ -168,7 +180,8 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
       });
       items.push({
         id: 'delete',
-        icon: '/assets/icons/trash.svg',
+        icon: 'Trash',
+        isLucideIcon: true,
         label: isRevoked ? 'Cannot delete revoked theme' : 'Delete Theme',
         onClick: onDelete,
         disabled: !selectedTheme || isRevoked,
@@ -186,7 +199,11 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
         items.push({
           id: 'revoke',
           icon: '/assets/icons/user-lock.svg',
-          label: isRevoked ? 'Already revoked' : isPublished ? 'Cannot revoke published theme' : 'Revoke Theme',
+          label: isRevoked
+            ? 'Already revoked'
+            : isPublished
+              ? 'Cannot revoke published theme'
+              : 'Revoke Theme',
           onClick: onRevoke,
           disabled: !selectedTheme || isRevoked || isPublished,
         });
@@ -194,7 +211,21 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     }
 
     return items;
-  }, [segment, selectedTheme, isPublished, isRevoked, isLiked, isBookmarked, onAddTheme, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
+  }, [
+    segment,
+    selectedTheme,
+    isPublished,
+    isRevoked,
+    isLiked,
+    isBookmarked,
+    onAddTheme,
+    onEdit,
+    onDelete,
+    onPublish,
+    onRevoke,
+    onToggleLike,
+    onToggleBookmark,
+  ]);
 
   return (
     <div className="themes-toolbar-container">

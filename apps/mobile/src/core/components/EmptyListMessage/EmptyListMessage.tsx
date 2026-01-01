@@ -1,6 +1,6 @@
 import React, { useEffect, useState, ReactNode } from 'react';
 import { IonText, IonContent } from '@ionic/react';
-import { add } from 'ionicons/icons';
+import { addOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import './EmptyListMessage.scss';
 
@@ -49,7 +49,7 @@ const DelayedEmptyListMessage: React.FC<DelayedEmptyListMessageProps> = ({
             {userInstructions ?? (
               <>
                 Click the
-                <Icon ionIcon={add} className="icon-sample" />
+                <Icon ionIcon={addOutline} className="icon-sample" />
                 button above to create one.
               </>
             )}

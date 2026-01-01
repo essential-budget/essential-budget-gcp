@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { heart, heartOutline, star, starOutline, arrowForward } from 'ionicons/icons';
+import { heart, heartOutline, star, starOutline, arrowForwardOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 
 export interface CommunityActionsCellRendererProps extends ICellRendererParams {
@@ -71,7 +71,7 @@ const CommunityActionsCellRenderer: React.FC<CommunityActionsCellRendererProps> 
           className="grid-cell-button"
           onClick={handleNavigateClick}
           ariaLabel="View details"
-          ionIcon={arrowForward}
+          ionIcon={arrowForwardOutline}
           iconStyle={{ fontSize: '1.2rem' }}
           style={{ color: 'var(--ion-color-primary)' }}
         />

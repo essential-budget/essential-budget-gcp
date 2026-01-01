@@ -1,7 +1,12 @@
 // src/components/Toolbars/CategoriesToolbar.tsx
-import React, { useState, useImperativeHandle, forwardRef, useMemo } from 'react';
+import React, {
+  useState,
+  useImperativeHandle,
+  forwardRef,
+  useMemo,
+} from 'react';
 import { useIonAlert } from '@ionic/react';
-import { add } from 'ionicons/icons';
+import { addOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -98,9 +103,10 @@ const CategoriesToolbar = forwardRef<
 
       // Set sort for new categories
       if (!category.id) {
-        category.sort = categories.length > 0
-          ? Math.max(...categories.map(c => c.sort ?? 100)) + 1
-          : 100;
+        category.sort =
+          categories.length > 0
+            ? Math.max(...categories.map((c) => c.sort ?? 100)) + 1
+            : 100;
       }
 
       // Close modal immediately
@@ -108,8 +114,9 @@ const CategoriesToolbar = forwardRef<
 
       // Defer save to allow modal to close
       setTimeout(() => {
-        budgetTrackerService.saveCategory(category, true)
-          .catch(error => {
+        budgetTrackerService
+          .saveCategory(category, true)
+          .catch((error) => {
             console.error('Background save category failed:', error);
           })
           .finally(() => {
@@ -122,32 +129,36 @@ const CategoriesToolbar = forwardRef<
     }
   };
 
-  const rightItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'add',
-      icon: add,
-      label: 'Add Category',
-      onClick: handleAdd,
-      disabled: !canEdit,
-      testId: 'add-category',
-    },
-    {
-      id: 'edit',
-      icon: '/assets/icons/pencil.svg',
-      label: 'Edit Category',
-      onClick: handleEdit,
-      disabled: !canEdit || !selectedCategory,
-      testId: 'edit-category',
-    },
-    {
-      id: 'delete',
-      icon: '/assets/icons/trash.svg',
-      label: 'Delete Category',
-      onClick: handleDelete,
-      disabled: !canEdit || !selectedCategory,
-      testId: 'delete-category',
-    },
-  ], [canEdit, selectedCategory]);
+  const rightItems = useMemo(
+    (): EBToolbarItem[] => [
+      {
+        id: 'add',
+        icon: addOutline,
+        label: 'Add Category',
+        onClick: handleAdd,
+        disabled: !canEdit,
+        testId: 'add-category',
+      },
+      {
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: 'Edit Category',
+        onClick: handleEdit,
+        disabled: !canEdit || !selectedCategory,
+        testId: 'edit-category',
+      },
+      {
+        id: 'delete',
+        icon: 'Trash',
+        isLucideIcon: true,
+        label: 'Delete Category',
+        onClick: handleDelete,
+        disabled: !canEdit || !selectedCategory,
+        testId: 'delete-category',
+      },
+    ],
+    [canEdit, selectedCategory],
+  );
 
   return (
     <>

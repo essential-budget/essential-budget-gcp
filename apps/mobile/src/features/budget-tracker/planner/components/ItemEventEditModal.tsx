@@ -12,7 +12,7 @@ import {
   IonText,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { add, lockClosed, trash } from 'ionicons/icons';
+import { addOutline, lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -159,7 +159,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const [originalTransactions, setOriginalTransactions] = useState<
     Transaction[]
   >([]);
-  const [originalFormData, setOriginalFormData] = useState<FormData | null>(null);
+  const [originalFormData, setOriginalFormData] = useState<FormData | null>(
+    null,
+  );
   const isClosingRef = useRef(false);
   const [transactionTouched, setTransactionTouched] = useState({
     amount: false,
@@ -920,7 +922,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 <FieldLabel
                   label="Category"
                   required={false}
-                  icon={lockClosed}
+                  icon={lockClosedOutline}
                 />
                 <div
                   style={{
@@ -1322,7 +1324,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                             }}
                           >
                             <Icon
-                              ionIcon={add}
+                              ionIcon={addOutline}
                               style={{
                                 fontSize: '20px',
                                 color: 'var(--ion-color-medium)',
@@ -1698,7 +1700,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 onClick={handleDeleteEventClick}
                 disabled={isSaving}
               >
-                <Icon ionIcon={trash} slot="start" />
+                <Icon icon="Trash" slot="start" />
                 Delete Event
               </IonButton>
             </div>

@@ -9,7 +9,7 @@ import {
   IonText,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
-import { alertCircle, refresh, arrowBack } from 'ionicons/icons';
+import { alertCircleOutline, refreshOutline, arrowBackOutline } from 'ionicons/icons';
 import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
 
 /**
@@ -218,7 +218,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 <IonCardHeader>
                   <IonCardTitle>
                     <Icon
-                      ionIcon={refresh}
+                      ionIcon={refreshOutline}
                       style={{ marginRight: '8px', verticalAlign: 'middle' }}
                     />
                     Update Available
@@ -239,7 +239,7 @@ export class ErrorBoundary extends Component<Props, State> {
                       expand="block"
                       size="large"
                     >
-                      <Icon ionIcon={refresh} slot="start" />
+                      <Icon ionIcon={refreshOutline} slot="start" />
                       Refresh Now
                     </IonButton>
                   </div>
@@ -258,7 +258,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <IonCardHeader>
                 <IonCardTitle>
                   <Icon
-                    ionIcon={alertCircle}
+                    ionIcon={alertCircleOutline}
                     style={{ marginRight: '8px', verticalAlign: 'middle' }}
                   />
                   Something went wrong
@@ -271,13 +271,13 @@ export class ErrorBoundary extends Component<Props, State> {
 
                 <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
                   <IonButton onClick={this.handleReset} color="light" expand="block">
-                    <Icon ionIcon={refresh} slot="start" />
+                    <Icon ionIcon={refreshOutline} slot="start" />
                     Try Again
                   </IonButton>
 
                   {this.props.showGoBack !== false && (
                     <IonButton onClick={this.handleGoBack} color="light" expand="block">
-                      <Icon ionIcon={arrowBack} slot="start" />
+                      <Icon ionIcon={arrowBackOutline} slot="start" />
                       Go Back
                     </IonButton>
                   )}

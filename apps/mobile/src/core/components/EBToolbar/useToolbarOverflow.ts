@@ -125,8 +125,11 @@ export function useToolbarOverflow({
 
     // Everything fits - no overflow needed
     if (totalNeeded <= availableForButtons) {
-      setLeftVisibleCount(leftItemsRef.current.length);
-      setRightVisibleCount(rightItemsRef.current.length);
+      const newLeftCount = leftItemsRef.current.length;
+      const newRightCount = rightItemsRef.current.length;
+      // Use functional updates to prevent unnecessary re-renders
+      setLeftVisibleCount(prev => prev === newLeftCount ? prev : newLeftCount);
+      setRightVisibleCount(prev => prev === newRightCount ? prev : newRightCount);
       setMeasurementReady(true);
       return;
     }
@@ -157,13 +160,14 @@ export function useToolbarOverflow({
         const remainingWidth =
           availableWidth - totalRightWidth - (totalRightWidth > 0 ? buttonGap : 0);
         const leftFitting = countFitting(leftWidths, remainingWidth);
-        setLeftVisibleCount(leftFitting);
-        setRightVisibleCount(rightItemsRef.current.length);
+        const newRightCount = rightItemsRef.current.length;
+        setLeftVisibleCount(prev => prev === leftFitting ? prev : leftFitting);
+        setRightVisibleCount(prev => prev === newRightCount ? prev : newRightCount);
       } else {
         // Not all right items fit - no left items, fit as many right as possible
         const rightFitting = countFitting(rightWidths, availableWidth);
-        setLeftVisibleCount(0);
-        setRightVisibleCount(rightFitting);
+        setLeftVisibleCount(prev => prev === 0 ? prev : 0);
+        setRightVisibleCount(prev => prev === rightFitting ? prev : rightFitting);
       }
     } else {
       // Default priority: left items stay visible, right items overflow first
@@ -172,17 +176,18 @@ export function useToolbarOverflow({
         const remainingWidth =
           availableWidth - totalLeftWidth - (totalLeftWidth > 0 ? buttonGap : 0);
         const rightFitting = countFitting(rightWidths, remainingWidth);
-        setLeftVisibleCount(leftItemsRef.current.length);
-        setRightVisibleCount(rightFitting);
+        const newLeftCount = leftItemsRef.current.length;
+        setLeftVisibleCount(prev => prev === newLeftCount ? prev : newLeftCount);
+        setRightVisibleCount(prev => prev === rightFitting ? prev : rightFitting);
       } else {
         // Not all left items fit - no right items, fit as many left as possible
         const leftFitting = countFitting(leftWidths, availableWidth);
-        setLeftVisibleCount(leftFitting);
-        setRightVisibleCount(0);
+        setLeftVisibleCount(prev => prev === leftFitting ? prev : leftFitting);
+        setRightVisibleCount(prev => prev === 0 ? prev : 0);
       }
     }
 
-    setMeasurementReady(true);
+    setMeasurementReady(prev => prev ? prev : true);
   }, [toolbarRef, leftButtonsRef, rightButtonsRef, leftContentRef, centerContentRef, rightContentRef, reverseOverflow]);
 
   // Set up ResizeObserver for responsive recalculation

@@ -17,7 +17,6 @@ import {
   personAddOutline,
   personRemoveOutline,
   pencilOutline,
-  trashOutline,
   shieldOutline,
   colorPaletteOutline,
   brushOutline,
@@ -41,19 +40,23 @@ import { useNotifications } from '../contexts/NotificationContext';
 
 /**
  * Get icon for notification type
+ * Returns either ionIcon (ionicons) or icon (Lucide) property
  */
-export function getNotificationIcon(type: NotificationType, isRead: boolean): string {
-  if (type === 'budget_invite') return personAddOutline;
-  if (type === 'budget_updated') return pencilOutline;
-  if (type === 'access_changed') return shieldOutline;
-  if (type === 'access_revoked') return personRemoveOutline;
-  if (type === 'budget_deleted') return trashOutline;
-  if (type === 'user_left') return exitOutline;
-  if (type === 'theme_published') return colorPaletteOutline;
-  if (type === 'icon_set_published') return brushOutline;
-  if (type === 'system') return megaphoneOutline;
-  if (type === 'app_update') return refreshOutline;
-  return isRead ? mailOpenOutline : mailOutline;
+export function getNotificationIcon(
+  type: NotificationType,
+  isRead: boolean,
+): { ionIcon?: string; icon?: string } {
+  if (type === 'budget_invite') return { ionIcon: personAddOutline };
+  if (type === 'budget_updated') return { ionIcon: pencilOutline };
+  if (type === 'access_changed') return { ionIcon: shieldOutline };
+  if (type === 'access_revoked') return { ionIcon: personRemoveOutline };
+  if (type === 'budget_deleted') return { icon: 'Trash' };
+  if (type === 'user_left') return { ionIcon: exitOutline };
+  if (type === 'theme_published') return { ionIcon: colorPaletteOutline };
+  if (type === 'icon_set_published') return { ionIcon: brushOutline };
+  if (type === 'system') return { ionIcon: megaphoneOutline };
+  if (type === 'app_update') return { ionIcon: refreshOutline };
+  return { ionIcon: isRead ? mailOpenOutline : mailOutline };
 }
 
 /**
@@ -172,7 +175,7 @@ interface NotificationItemProps {
     notificationId: string,
     inviteId: string,
     action: 'accept' | 'decline',
-    blockUser?: boolean
+    blockUser?: boolean,
   ) => Promise<void>;
   onMarkAsRead: (notificationId: string) => void;
 }
@@ -237,7 +240,8 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   };
 
   const createdDate = parseTimestamp(notification.createdAt);
-  const isValidDate = createdDate instanceof Date && !isNaN(createdDate.getTime());
+  const isValidDate =
+    createdDate instanceof Date && !isNaN(createdDate.getTime());
   const timeAgo = isValidDate
     ? formatDistanceToNow(createdDate, { addSuffix: true })
     : 'Just now';
@@ -252,7 +256,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
       onClick={!hasActions ? handleClick : undefined}
     >
       <Icon
-        ionIcon={getNotificationIcon(notification.type, isRead)}
+        {...getNotificationIcon(notification.type, isRead)}
         slot="start"
         className="notification-icon"
       />

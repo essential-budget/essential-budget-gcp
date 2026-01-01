@@ -3,7 +3,7 @@ import { IonList, IonItem, IonLabel } from '@ionic/react';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { barChart, settingsOutline } from 'ionicons/icons';
+import { barChartOutline, settingsOutline } from 'ionicons/icons';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
 import { chartTypes } from '../constants/chartTypes';
@@ -53,7 +53,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     const items: EBToolbarItem[] = [
       {
         id: 'chart-select',
-        icon: barChart,
+        icon: barChartOutline,
         label: 'Select Chart Type',
         onClick: () => setIsModalOpen(true),
         testId: 'chart-select-btn',

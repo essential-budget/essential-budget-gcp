@@ -1,6 +1,6 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { sync } from 'ionicons/icons';
+import { syncOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 
 const PlannerAutoPayCellRenderer: React.FC<ICellRendererParams> = (props) => {
@@ -22,7 +22,7 @@ const PlannerAutoPayCellRenderer: React.FC<ICellRendererParams> = (props) => {
   if (data.item?.auto === true) {
     return (
       <div style={wrapperStyle}>
-        <Icon ionIcon={sync} size="24px" />
+        <Icon ionIcon={syncOutline} size="24px" />
       </div>
     );
   }

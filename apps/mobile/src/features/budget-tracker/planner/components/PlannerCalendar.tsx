@@ -23,7 +23,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { IonBadge } from '@ionic/react';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { parseItemName } from '@/utils/itemNameUtils';
 import {
@@ -405,7 +405,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           </div>
           {isPaid && (
             <Icon
-              ionIcon={checkmark}
+              ionIcon={checkmarkOutline}
               style={{
                 flexShrink: 0,
                 marginLeft: '0.25rem',

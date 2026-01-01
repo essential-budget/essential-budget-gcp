@@ -17,7 +17,7 @@ import {
   IonList,
   IonItem,
 } from '@ionic/react';
-import { arrowUp, arrowDown, chevronDown } from 'ionicons/icons';
+import { arrowUpOutline, arrowDownOutline, chevronDownOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 
 // Type guard to check if an item is a header
@@ -244,7 +244,7 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           ref={triggerRef}
         >
           <Icon
-            ionIcon={headerData.diff >= 0 ? arrowUp : arrowDown}
+            ionIcon={headerData.diff >= 0 ? arrowUpOutline : arrowDownOutline}
             color={
               headerData.diff >= 0
                 ? 'var(--ion-color-success)'
@@ -255,7 +255,7 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           />
           <span>Net Flow</span>
           <Icon
-            ionIcon={chevronDown}
+            ionIcon={chevronDownOutline}
             size="16px"
             style={{ marginLeft: '8px', opacity: 0.7 }}
           />

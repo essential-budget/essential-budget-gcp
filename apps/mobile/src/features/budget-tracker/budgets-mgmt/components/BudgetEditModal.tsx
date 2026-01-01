@@ -135,8 +135,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Sharing visibility state (for modal title)
   // Use new acc field with fallback to deprecated flags
-  const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || (budget as any)?.isPub || false;
-  const isShared = budget?.acc === ACCESS_TYPE.SHARED || (budget as any)?.isShr || false;
+  const isPublic =
+    budget?.acc === ACCESS_TYPE.PUBLIC || (budget as any)?.isPub || false;
+  const isShared =
+    budget?.acc === ACCESS_TYPE.SHARED || (budget as any)?.isShr || false;
 
   // Store original theme when modal opens, reset picker state
   const hasStoredOriginalTheme = useRef(false);
@@ -475,7 +477,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 onClick={() => setIconSetPickerOpen(true)}
                 disabled={isSaving}
               >
-                <Icon ionIcon={imagesOutline} slot="start" color="var(--ion-color-primary)" />
+                <Icon
+                  ionIcon={imagesOutline}
+                  slot="start"
+                  color="var(--ion-color-primary)"
+                />
                 <span>Icon Set</span>
                 <IonNote
                   slot="end"
@@ -542,12 +548,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               onClick={handleDeleteBudget}
               disabled={isSaving}
             >
-              <Icon
-                className="lucide-icon"
-                slot="start"
-                src="/assets/icons/trash.svg"
-                color="var(--ion-color-danger)"
-              />
+              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
               Delete Budget
             </IonButton>
           </div>

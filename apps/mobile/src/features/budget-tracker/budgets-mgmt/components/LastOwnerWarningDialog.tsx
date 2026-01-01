@@ -1,5 +1,6 @@
 import React from 'react';
 import { IonContent, IonText, IonButton } from '@ionic/react';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 
@@ -73,10 +74,11 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
 
           <div className="modal-action-buttons">
             <IonButton
-              className="responsive-button"
+              fill="clear"
               color="danger"
               onClick={handleConfirm}
             >
+              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
               Delete Budget
             </IonButton>
           </div>

@@ -17,7 +17,7 @@ import {
 } from '@ionic/react';
 import { addOutline, closeOutline, copyOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
-import { Icon } from '@/core/components/Icon/Icon';
+import { Icon } from '@/core/components/Icon';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { ICON_CATEGORY_NAMES } from '@my-eb-app/shared/schemas/budget-tracker';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { IonItem, IonLabel, IonList } from '@ionic/react';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { FORECAST_OPTIONS } from '@/features/budget-tracker/services/state';
@@ -43,7 +43,7 @@ const ForecastPeriodMenu: React.FC<ForecastPeriodMenuProps> = ({
             <IonLabel>{option.label}</IonLabel>
             {forecastMonths === option.months && (
               <Icon
-                ionIcon={checkmark}
+                ionIcon={checkmarkOutline}
                 slot="end"
                 color="var(--ion-color-primary)"
               />

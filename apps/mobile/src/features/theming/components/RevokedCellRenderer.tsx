@@ -1,5 +1,5 @@
 import React from 'react';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 
 interface RevokedCellRendererProps {
@@ -19,7 +19,7 @@ const RevokedCellRenderer: React.FC<RevokedCellRendererProps> = ({ data }) => {
       }}
     >
       <Icon
-        ionIcon={checkmark}
+        ionIcon={checkmarkOutline}
         size="1.25rem"
         color="var(--ion-text-color)"
       />

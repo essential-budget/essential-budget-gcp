@@ -1,5 +1,5 @@
 import React, { forwardRef, useImperativeHandle, useMemo } from 'react';
-import { eye, reorderFourSharp, arrowUndoOutline, filterOutline } from 'ionicons/icons';
+import { eyeOutline, reorderFourOutline, arrowUndoOutline, filterOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
@@ -33,7 +33,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
     const leftItems = useMemo((): EBToolbarItem[] => [
       {
         id: 'grid-settings',
-        icon: reorderFourSharp,
+        icon: reorderFourOutline,
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
         iconStyle: { transform: 'rotate(90deg)' },
@@ -48,7 +48,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
       },
       {
         id: 'view',
-        icon: eye,
+        icon: eyeOutline,
         label: 'View History Item',
         onClick: handleView,
         disabled: !selectedHistoryItem,

@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { addMonths, addDays } from 'date-fns';
 import {
   IonList,
@@ -599,11 +605,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       amt = 0;
     }
 
-    // Start with a deep copy of the existing schedule to preserve all fields
-    // (including res, del, and any other fields not managed by the form)
-    // Use originalSchedule as the base since 'schedule' may have already lost fields
-    // from previous renders of this useEffect
-    const baseSchedule = originalSchedule || schedule || {};
+    // Start with the original schedule to preserve fields not managed by the form
+    // (id, res, del). For new schedules, originalSchedule is undefined and we
+    // start fresh - new schedules don't have fields to preserve yet.
+    const baseSchedule = originalSchedule || {};
     const newSchedule: ScheduleForItemUpdate = {
       ...baseSchedule,
       // Form-managed fields override the base
@@ -613,8 +618,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     };
 
     // Handle res/del arrays based on timing changes
-    if (hasTimingChanged && originalSchedule &&
-        ((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0)) {
+    if (
+      hasTimingChanged &&
+      originalSchedule &&
+      ((originalSchedule.res?.length || 0) > 0 ||
+        (originalSchedule.del?.length || 0) > 0)
+    ) {
       // When timing changes and there was history, explicitly clear res/del
       // This tells the backend to delete the position records
       newSchedule.res = [];
@@ -675,7 +684,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     }
 
     onChangeRef.current(newSchedule);
-  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule, schedule]);
+  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule]);
 
   // Update validation errors
   useEffect(() => {
@@ -811,9 +820,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               color: 'var(--ion-text-color)',
             }}
           >
-            Schedule timing changed. The {originalSchedule.res?.length || 0} resolved
-            and {originalSchedule.del?.length || 0} deleted counts will be cleared
-            (history is preserved).
+            Schedule timing changed. The {originalSchedule.res?.length || 0}{' '}
+            resolved and {originalSchedule.del?.length || 0} deleted events will
+            be cleared (history is preserved).
           </IonNote>
         ) : (
           /* History counts when no timing change */

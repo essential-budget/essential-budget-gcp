@@ -10,6 +10,8 @@ import './IconButton.scss';
  */
 
 export interface IconButtonProps {
+  /** Lucide icon name (e.g., 'Trash', 'Pencil') */
+  icon?: string;
   /** Ionicon - pass the imported ionicon object */
   ionIcon?: string;
   /** Path to SVG file */
@@ -45,6 +47,7 @@ export interface IconButtonProps {
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(({
+  icon,
   ionIcon,
   src,
   onClick,
@@ -77,6 +80,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(({
       style={style}
     >
       <Icon
+        icon={icon}
         ionIcon={ionIcon}
         src={src}
         style={iconStyle}

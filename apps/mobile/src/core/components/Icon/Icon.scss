@@ -17,8 +17,16 @@
     --ionicon-stroke-color: currentColor;
   }
 
+  // Custom inline SVG (when .eb-icon is a wrapper div containing SVG)
   svg {
     color: currentColor;
     stroke: currentColor;
   }
+}
+
+// Lucide icons render as SVG with .eb-icon class directly on the SVG element
+// Default to primary color (like ionicons), can be overridden by context CSS
+svg.eb-icon {
+  color: var(--ion-color-primary);
+  stroke: currentColor;
 }

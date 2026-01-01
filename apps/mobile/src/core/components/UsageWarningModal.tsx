@@ -18,7 +18,11 @@ import {
   IonContent,
   IonSpinner,
 } from '@ionic/react';
-import { warningOutline, downloadOutline, trashOutline, lockClosedOutline } from 'ionicons/icons';
+import {
+  warningOutline,
+  downloadOutline,
+  lockClosedOutline,
+} from 'ionicons/icons';
 import { Icon } from './Icon';
 import StandardModalLayout from './StandardModalLayout';
 
@@ -78,7 +82,8 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
     onDismiss();
   };
 
-  const capitalizedType = resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+  const capitalizedType =
+    resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
 
   return (
     <StandardModalLayout
@@ -103,14 +108,22 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
           >
             <Icon
               ionIcon={warningOutline}
-              style={{ fontSize: '32px', color: 'var(--ion-color-warning-shade)' }}
+              style={{
+                fontSize: '32px',
+                color: 'var(--ion-color-warning-shade)',
+              }}
             />
             <div>
-              <h3 style={{ margin: 0, color: 'var(--ion-color-warning-shade)' }}>
+              <h3
+                style={{ margin: 0, color: 'var(--ion-color-warning-shade)' }}
+              >
                 Cannot Delete
               </h3>
-              <p style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}>
-                <strong>{resourceName}</strong> is used by {usage.totalBudgets} budget
+              <p
+                style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}
+              >
+                <strong>{resourceName}</strong> is used by {usage.totalBudgets}{' '}
+                budget
                 {usage.totalBudgets !== 1 ? 's' : ''}.
               </p>
             </div>
@@ -119,7 +132,9 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
           {/* Accessible Budgets */}
           {usage.accessibleBudgets.length > 0 && (
             <>
-              <h4 style={{ marginBottom: '8px' }}>Budgets using this {resourceType}:</h4>
+              <h4 style={{ marginBottom: '8px' }}>
+                Budgets using this {resourceType}:
+              </h4>
               <IonList>
                 {usage.accessibleBudgets.map((budget) => (
                   <IonItem
@@ -152,10 +167,14 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                 borderRadius: '8px',
               }}
             >
-              <Icon ionIcon={lockClosedOutline} color="var(--ion-color-medium)" />
+              <Icon
+                ionIcon={lockClosedOutline}
+                color="var(--ion-color-medium)"
+              />
               <IonNote>
-                Plus {usage.inaccessibleCount} budget{usage.inaccessibleCount !== 1 ? 's' : ''} you
-                don&apos;t have access to
+                Plus {usage.inaccessibleCount} budget
+                {usage.inaccessibleCount !== 1 ? 's' : ''} you don&apos;t have
+                access to
               </IonNote>
             </div>
           )}
@@ -165,8 +184,8 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
             <h4 style={{ marginBottom: '12px' }}>Options:</h4>
 
             <IonNote style={{ display: 'block', marginBottom: '16px' }}>
-              You can switch these budgets to a different {resourceType}, or force delete and let
-              them fall back to the default.
+              You can switch these budgets to a different {resourceType}, or
+              force delete and let them fall back to the default.
             </IonNote>
 
             {/* Backup Button */}
@@ -196,7 +215,7 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                 onClick={() => setShowConfirmDelete(true)}
                 disabled={isBackingUp || isDeleting}
               >
-                <Icon ionIcon={trashOutline} slot="start" />
+                <Icon icon="Trash" slot="start" />
                 Delete Anyway...
               </IonButton>
             ) : (
@@ -207,9 +226,15 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                   borderRadius: '8px',
                 }}
               >
-                <p style={{ margin: '0 0 12px 0', color: 'var(--ion-color-danger-shade)' }}>
-                  <strong>Are you sure?</strong> Budgets using this {resourceType} will fall back to
-                  the default. This cannot be undone.
+                <p
+                  style={{
+                    margin: '0 0 12px 0',
+                    color: 'var(--ion-color-danger-shade)',
+                  }}
+                >
+                  <strong>Are you sure?</strong> Budgets using this{' '}
+                  {resourceType} will fall back to the default. This cannot be
+                  undone.
                 </p>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <IonButton
@@ -219,11 +244,18 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
                   >
                     Cancel
                   </IonButton>
-                  <IonButton color="danger" onClick={handleForceDelete} disabled={isDeleting}>
+                  <IonButton
+                    color="danger"
+                    onClick={handleForceDelete}
+                    disabled={isDeleting}
+                  >
                     {isDeleting ? (
-                      <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
+                      <IonSpinner
+                        name="crescent"
+                        style={{ marginRight: '8px' }}
+                      />
                     ) : (
-                      <Icon ionIcon={trashOutline} slot="start" />
+                      <Icon icon="Trash" slot="start" />
                     )}
                     Yes, Delete
                   </IonButton>

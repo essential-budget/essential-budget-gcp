@@ -9,6 +9,7 @@ import {
   IonButton,
 } from '@ionic/react';
 import { firstValueFrom, timeout } from 'rxjs';
+import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Account } from '@my-eb-app/shared/types/budget-tracker';
@@ -204,12 +205,13 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
           {/* Delete button */}
           <div className="modal-action-buttons">
             <IonButton
-              className="responsive-button"
+              fill="clear"
               color="danger"
               onClick={handleConfirm}
               disabled={!canProceed}
             >
-              Confirm Delete
+              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+              Delete Account
             </IonButton>
           </div>
         </div>

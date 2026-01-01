@@ -119,7 +119,9 @@ export const Icon: FC<IconProps> = ({
   }, [icon, ionIcon, src, svg]);
 
   const containerStyle: React.CSSProperties = {
-    color: color || 'var(--ion-color-primary)',
+    // Only set inline color when explicitly provided
+    // Otherwise let CSS handle it via currentColor (Icon.scss)
+    ...(color && { color }),
     transition: 'all 0.2s ease',
     border: border
       ? useCssBorderColor

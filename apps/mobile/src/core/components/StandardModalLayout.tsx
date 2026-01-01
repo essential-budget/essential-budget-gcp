@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { IonContent, IonModal } from '@ionic/react';
-import { close, checkmark, arrowForward, arrowBack, expandOutline } from 'ionicons/icons';
+import { closeOutline, checkmarkOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import './StandardModalLayout.scss';
 
@@ -65,7 +65,7 @@ export default function StandardModalLayout({
     if (onBack) {
       items.push({
         id: 'back',
-        icon: arrowBack,
+        icon: arrowBackOutline,
         label: 'Back',
         onClick: onBack,
       });
@@ -74,7 +74,7 @@ export default function StandardModalLayout({
     if (onNext) {
       items.push({
         id: 'next',
-        icon: arrowForward,
+        icon: arrowForwardOutline,
         label: 'Next',
         onClick: onNext,
         disabled: nextDisabled,
@@ -84,7 +84,7 @@ export default function StandardModalLayout({
     if (onSave && !hideSave) {
       items.push({
         id: 'save',
-        icon: checkmark,
+        icon: checkmarkOutline,
         label: 'Save',
         onClick: onSave,
         disabled: saveDisabled,
@@ -102,7 +102,7 @@ export default function StandardModalLayout({
 
     items.push({
       id: 'close',
-      icon: close,
+      icon: closeOutline,
       label: 'Close',
       onClick: handleClose,
     });

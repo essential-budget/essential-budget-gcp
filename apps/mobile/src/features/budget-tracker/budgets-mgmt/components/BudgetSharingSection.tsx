@@ -53,10 +53,13 @@ function getAccessLevel(budget: Budget): AccessLevel {
   // Prefer new acc field if present
   if (budget.acc !== undefined) {
     switch (budget.acc) {
-      case ACCESS_TYPE.PUBLIC: return 'public';
-      case ACCESS_TYPE.SHARED: return 'shared';
+      case ACCESS_TYPE.PUBLIC:
+        return 'public';
+      case ACCESS_TYPE.SHARED:
+        return 'shared';
       case ACCESS_TYPE.PRIVATE:
-      default: return 'private';
+      default:
+        return 'private';
     }
   }
   // Fallback to deprecated flags
@@ -103,7 +106,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
   // Local access level state for optimistic updates
   // Initialize from budget and sync when budget prop changes
-  const [localAccessLevel, setLocalAccessLevel] = useState<AccessLevel>(() => getAccessLevel(budget));
+  const [localAccessLevel, setLocalAccessLevel] = useState<AccessLevel>(() =>
+    getAccessLevel(budget),
+  );
 
   // Sync local state when budget prop changes (e.g., from SSE updates)
   useEffect(() => {
@@ -148,7 +153,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         );
         // Sort shares alphabetically by email address
         const sortedShares = [...budgetShares].sort((a, b) =>
-          a.shared_with_email.toLowerCase().localeCompare(b.shared_with_email.toLowerCase())
+          a.shared_with_email
+            .toLowerCase()
+            .localeCompare(b.shared_with_email.toLowerCase()),
         );
         setShares(sortedShares);
       } catch (err) {
@@ -185,7 +192,10 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   useEffect(() => {
     if (!budget?.id || !isOwner) return;
 
-    const handleBudgetUpdate = (event: { entityId?: string; operation?: string }) => {
+    const handleBudgetUpdate = (event: {
+      entityId?: string;
+      operation?: string;
+    }) => {
       // Only refresh if this is an update for our budget
       if (event.entityId === budget.id && event.operation === 'updated') {
         // Avoid triggering refresh if we're already loading
@@ -206,7 +216,10 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   }, [budget?.id, isOwner, loadShares]);
 
   // Helper: Execute the share budget operation
-  const executeShareBudget = async (email: string, permission: PermissionLevel) => {
+  const executeShareBudget = async (
+    email: string,
+    permission: PermissionLevel,
+  ) => {
     if (!budget?.id) return;
 
     setIsSavingShare(true);
@@ -359,7 +372,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     if (isDemotingSelf) {
       // Check if there are other owners
       const otherOwners = shares.filter(
-        (s) => s.permission === 'owner' && s.shared_with_user_id !== currentUserId
+        (s) =>
+          s.permission === 'owner' && s.shared_with_user_id !== currentUserId,
       );
 
       if (otherOwners.length === 0) {
@@ -429,7 +443,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
     // For pending shares with no user_id, use email-based revoke
     const isPendingNoUser = !share.shared_with_user_id;
     // For pending shares with user_id but no accepted_at, use user_id-based revoke
-    const isPendingNotAccepted = share.shared_with_user_id && !share.accepted_at;
+    const isPendingNotAccepted =
+      share.shared_with_user_id && !share.accepted_at;
     const isPending = isPendingNoUser || isPendingNotAccepted;
 
     // Build contextual header and message
@@ -566,21 +581,35 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   // Revoke shares first
                   for (const share of nonOwnerShares) {
                     if (share.shared_with_user_id) {
-                      await budgetTrackerService.revokeShare(budget.id, share.shared_with_user_id);
+                      await budgetTrackerService.revokeShare(
+                        budget.id,
+                        share.shared_with_user_id,
+                      );
                     } else {
-                      await budgetTrackerService.revokeShare(budget.id, share.shared_with_email);
+                      await budgetTrackerService.revokeShare(
+                        budget.id,
+                        share.shared_with_email,
+                      );
                     }
                   }
                   await budgetTrackerService.makeBudgetPrivate(budget.id);
                   await budgetTrackerService.reloadSelectedBudget();
                   await budgetTrackerService.reloadAccounts();
                   setShares(shares.filter((s) => s.permission === 'owner'));
-                  presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
+                  presentToast({
+                    message: 'Budget is now private',
+                    duration: 2000,
+                    color: 'success',
+                  });
                 } catch (err: any) {
                   // Revert on error
                   setLocalAccessLevel(accessLevel);
                   setSelectKey((k) => k + 1);
-                  presentToast({ message: err?.message || 'Failed to make private', duration: 3000, color: 'danger' });
+                  presentToast({
+                    message: err?.message || 'Failed to make private',
+                    duration: 3000,
+                    color: 'danger',
+                  });
                 }
               },
             },
@@ -606,11 +635,19 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   await budgetTrackerService.makeBudgetPrivate(budget.id);
                   await budgetTrackerService.reloadSelectedBudget();
                   await budgetTrackerService.reloadAccounts();
-                  presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
+                  presentToast({
+                    message: 'Budget is now private',
+                    duration: 2000,
+                    color: 'success',
+                  });
                 } catch (err: any) {
                   setLocalAccessLevel(accessLevel);
                   setSelectKey((k) => k + 1);
-                  presentToast({ message: err?.message || 'Failed to make private', duration: 3000, color: 'danger' });
+                  presentToast({
+                    message: err?.message || 'Failed to make private',
+                    duration: 3000,
+                    color: 'danger',
+                  });
                 }
               },
             },
@@ -624,12 +661,20 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
           await budgetTrackerService.makeBudgetPrivate(budget.id);
           await budgetTrackerService.reloadSelectedBudget();
           await budgetTrackerService.reloadAccounts();
-          presentToast({ message: 'Budget is now private', duration: 2000, color: 'success' });
+          presentToast({
+            message: 'Budget is now private',
+            duration: 2000,
+            color: 'success',
+          });
         } catch (err: any) {
           // Revert on error
           setLocalAccessLevel(accessLevel);
           setSelectKey((k) => k + 1);
-          presentToast({ message: err?.message || 'Failed to make private', duration: 3000, color: 'danger' });
+          presentToast({
+            message: err?.message || 'Failed to make private',
+            duration: 3000,
+            color: 'danger',
+          });
         }
       }
       return;
@@ -660,11 +705,20 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   if (isOwner) {
                     loadShares();
                   }
-                  presentToast({ message: 'Budget is now shared. You can add users to share with.', duration: 2000, color: 'success' });
+                  presentToast({
+                    message:
+                      'Budget is now shared. You can add users to share with.',
+                    duration: 2000,
+                    color: 'success',
+                  });
                 } catch (err: any) {
                   setLocalAccessLevel(accessLevel);
                   setSelectKey((k) => k + 1);
-                  presentToast({ message: err?.message || 'Failed to change access level', duration: 3000, color: 'danger' });
+                  presentToast({
+                    message: err?.message || 'Failed to change access level',
+                    duration: 3000,
+                    color: 'danger',
+                  });
                 }
               },
             },
@@ -682,12 +736,20 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         if (isOwner) {
           loadShares();
         }
-        presentToast({ message: 'Sharing enabled - you can now add users', duration: 2000, color: 'success' });
+        presentToast({
+          message: 'Sharing enabled - you can now add users',
+          duration: 2000,
+          color: 'success',
+        });
       } catch (err: any) {
         // Revert on error
         setLocalAccessLevel(accessLevel);
         setSelectKey((k) => k + 1);
-        presentToast({ message: err?.message || 'Failed to enable sharing', duration: 3000, color: 'danger' });
+        presentToast({
+          message: err?.message || 'Failed to enable sharing',
+          duration: 3000,
+          color: 'danger',
+        });
       }
       return;
     }
@@ -698,7 +760,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       if ((budget as any).plaid) {
         presentAlert({
           header: 'Cannot Make Public',
-          message: 'This budget contains bank data imported from Plaid and cannot be made public due to legal restrictions.',
+          message:
+            'This budget contains bank data imported from Plaid and cannot be made public due to legal restrictions.',
           buttons: [{ text: 'OK', role: 'cancel' }],
         });
         setSelectKey((k) => k + 1);
@@ -709,10 +772,21 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       if (!hasUsername) {
         presentAlert({
           header: 'Username Required',
-          message: 'To make a budget public, you need to create a username in your profile settings first.',
+          message:
+            'To make a budget public, you need to create a username in your profile settings first.',
           buttons: [
-            { text: 'Cancel', role: 'cancel', handler: () => setSelectKey((k) => k + 1) },
-            { text: 'Create Username', handler: () => { setSelectKey((k) => k + 1); onOpenProfileEdit(); } },
+            {
+              text: 'Cancel',
+              role: 'cancel',
+              handler: () => setSelectKey((k) => k + 1),
+            },
+            {
+              text: 'Create Username',
+              handler: () => {
+                setSelectKey((k) => k + 1);
+                onOpenProfileEdit();
+              },
+            },
           ],
         });
         return;
@@ -738,7 +812,11 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         header: 'Make Budget Public',
         message,
         buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => setSelectKey((k) => k + 1) },
+          {
+            text: 'Cancel',
+            role: 'cancel',
+            handler: () => setSelectKey((k) => k + 1),
+          },
           {
             text: confirmText,
             role: shareCount > 0 ? 'destructive' : undefined,
@@ -758,13 +836,21 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                     color: 'warning',
                   });
                 } else {
-                  presentToast({ message: 'Budget is now public', duration: 2000, color: 'success' });
+                  presentToast({
+                    message: 'Budget is now public',
+                    duration: 2000,
+                    color: 'success',
+                  });
                 }
               } catch (err: any) {
                 // Revert on error
                 setLocalAccessLevel(accessLevel);
                 setSelectKey((k) => k + 1);
-                presentToast({ message: err?.message || 'Failed to make public', duration: 3000, color: 'danger' });
+                presentToast({
+                  message: err?.message || 'Failed to make public',
+                  duration: 3000,
+                  color: 'danger',
+                });
               }
             },
           },
@@ -857,10 +943,12 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                           <strong>Private:</strong> Only you can access
                         </li>
                         <li style={{ margin: '6px 0' }}>
-                          <strong>Shared:</strong> Invite specific users with View, Edit, or Owner permissions
+                          <strong>Shared:</strong> Invite specific users with
+                          View, Edit, or Owner permissions
                         </li>
                         <li style={{ margin: '6px 0' }}>
-                          <strong>Public:</strong> Anyone with the link can view (read-only)
+                          <strong>Public:</strong> Anyone with the link can view
+                          (read-only)
                         </li>
                       </ul>
                     </div>
@@ -885,50 +973,59 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 <IonSelectOption value="private">Private</IonSelectOption>
                 <IonSelectOption value="shared">Shared</IonSelectOption>
                 {/* Disable Public option if budget has Plaid data */}
-                <IonSelectOption value="public" disabled={(budget as any).plaid}>
+                <IonSelectOption
+                  value="public"
+                  disabled={(budget as any).plaid}
+                >
                   Public
                 </IonSelectOption>
               </IonSelect>
             </div>
 
-              {/* Plaid warning - show when trying to go public */}
-              {(budget as any).plaid && accessLevel !== 'public' && (
-                <IonNote color="warning" className="plaid-warning">
-                  This budget contains bank data imported from Plaid and cannot be made public.
-                </IonNote>
-              )}
+            {/* Plaid warning - show when trying to go public */}
+            {(budget as any).plaid && accessLevel !== 'public' && (
+              <IonNote color="warning" className="plaid-warning">
+                This budget contains bank data imported from Plaid and cannot be
+                made public.
+              </IonNote>
+            )}
 
-              {/* Username required warning for public */}
-              {!hasUsername && accessLevel !== 'public' && (
-                <IonNote color="medium" className="username-required-notice">
-                  To make this budget public, first{' '}
-                  <span
-                    onClick={onOpenProfileEdit}
-                    style={{ color: 'var(--ion-color-primary)', cursor: 'pointer', textDecoration: 'underline' }}
-                  >
-                    create a username
+            {/* Username required warning for public */}
+            {!hasUsername && accessLevel !== 'public' && (
+              <IonNote color="medium" className="username-required-notice">
+                To make this budget public, first{' '}
+                <span
+                  onClick={onOpenProfileEdit}
+                  style={{
+                    color: 'var(--ion-color-primary)',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  create a username
+                </span>
+                .
+              </IonNote>
+            )}
+
+            {/* PRIVATE: Simple message */}
+            {accessLevel === 'private' && (
+              <IonNote color="medium" className="private-access-note">
+                Only you can access this budget.
+              </IonNote>
+            )}
+
+            {/* SHARED: User list and controls */}
+            {accessLevel === 'shared' && (
+              <>
+                {/* Share list header with count and add button */}
+                <div className="shares-header-row">
+                  <span className="share-count-badge">
+                    {shares.length} of {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS}
                   </span>
-                  .
-                </IonNote>
-              )}
-
-              {/* PRIVATE: Simple message */}
-              {accessLevel === 'private' && (
-                <IonNote color="medium" className="private-access-note">
-                  Only you can access this budget.
-                </IonNote>
-              )}
-
-              {/* SHARED: User list and controls */}
-              {accessLevel === 'shared' && (
-                <>
-                  {/* Share list header with count and add button */}
-                  <div className="shares-header-row">
-                    <span className="share-count-badge">
-                      {shares.length} of {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS}
-                    </span>
-                    <div style={{ flex: 1 }} />
-                    {shares.length < BUDGET_SHARING_LIMITS.MAX_SHARED_USERS && !isAddingShare && (
+                  <div style={{ flex: 1 }} />
+                  {shares.length < BUDGET_SHARING_LIMITS.MAX_SHARED_USERS &&
+                    !isAddingShare && (
                       <IconButton
                         ionIcon={addOutline}
                         onClick={handleStartAddShare}
@@ -937,203 +1034,241 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                         style={{ color: 'var(--ion-color-primary)' }}
                       />
                     )}
-                  </div>
+                </div>
 
-                  {/* Limit reached notice */}
-                  {shares.length >= BUDGET_SHARING_LIMITS.MAX_SHARED_USERS && (
-                    <div className="limit-reached-notice">
-                      <IonNote color="warning">
-                        You can share with up to {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} users.
-                        To allow unlimited viewers, make this budget public.
+                {/* Limit reached notice */}
+                {shares.length >= BUDGET_SHARING_LIMITS.MAX_SHARED_USERS && (
+                  <div className="limit-reached-notice">
+                    <IonNote color="warning">
+                      You can share with up to{' '}
+                      {BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} users. To allow
+                      unlimited viewers, make this budget public.
+                    </IonNote>
+                  </div>
+                )}
+
+                <div className="shares-scroll-container">
+                  {isLoadingShares ? (
+                    <div className="loading-container">
+                      <IonSpinner />
+                      <p>Loading shares...</p>
+                    </div>
+                  ) : !isAddingShare && shares.length === 0 ? (
+                    <div className="empty-state">
+                      <IonNote>
+                        No one else has access to this budget yet.
                       </IonNote>
                     </div>
-                  )}
+                  ) : (
+                    <div className="shares-list">
+                      {/* Inline add row */}
+                      {isAddingShare && (
+                        <div className="share-row add-share-row">
+                          <IonInput
+                            type="email"
+                            placeholder="user@example.com"
+                            value={newShare.email}
+                            onIonInput={(e) => {
+                              setNewShare({
+                                ...newShare,
+                                email: e.detail.value || '',
+                              });
+                              setShareError(null);
+                            }}
+                            onIonBlur={() => setShareTouched(true)}
+                            disabled={isSavingShare}
+                            className="add-share-email-input"
+                          />
+                          <IonSelect
+                            value={newShare.permission}
+                            onIonChange={(e) =>
+                              setNewShare({
+                                ...newShare,
+                                permission: e.detail.value,
+                              })
+                            }
+                            disabled={isSavingShare}
+                            interface="alert"
+                            interfaceOptions={{ header: 'Permission' }}
+                            className="permission-select"
+                          >
+                            <IonSelectOption value="view">
+                              View Only
+                            </IonSelectOption>
+                            <IonSelectOption value="edit">
+                              Can Edit
+                            </IonSelectOption>
+                            <IonSelectOption value="owner">
+                              Owner
+                            </IonSelectOption>
+                          </IonSelect>
 
-                  <div className="shares-scroll-container">
-                    {isLoadingShares ? (
-                      <div className="loading-container">
-                        <IonSpinner />
-                        <p>Loading shares...</p>
-                      </div>
-                    ) : !isAddingShare && shares.length === 0 ? (
-                      <div className="empty-state">
-                        <IonNote>
-                          No one else has access to this budget yet.
-                        </IonNote>
-                      </div>
-                    ) : (
-                      <div className="shares-list">
-                        {/* Inline add row */}
-                        {isAddingShare && (
-                          <div className="share-row add-share-row">
-                            <IonInput
-                              type="email"
-                              placeholder="user@example.com"
-                              value={newShare.email}
-                              onIonInput={(e) => {
-                                setNewShare({
-                                  ...newShare,
-                                  email: e.detail.value || '',
-                                });
-                                setShareError(null);
-                              }}
-                              onIonBlur={() => setShareTouched(true)}
-                              disabled={isSavingShare}
-                              className="add-share-email-input"
+                          {isSavingShare ? (
+                            <IonSpinner
+                              name="crescent"
+                              className="saving-spinner"
                             />
-                            <IonSelect
-                              value={newShare.permission}
-                              onIonChange={(e) =>
-                                setNewShare({
-                                  ...newShare,
-                                  permission: e.detail.value,
-                                })
-                              }
-                              disabled={isSavingShare}
-                              interface="alert"
-                              interfaceOptions={{ header: 'Permission' }}
-                              className="permission-select"
-                            >
-                              <IonSelectOption value="view">View Only</IonSelectOption>
-                              <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                              <IonSelectOption value="owner">Owner</IonSelectOption>
-                            </IonSelect>
+                          ) : (
+                            <>
+                              <IconButton
+                                ionIcon={checkmarkOutline}
+                                onClick={handleShareBudget}
+                                disabled={!newShare.email.trim()}
+                                ariaLabel="Save share"
+                                className="share-action-btn"
+                              />
+                              <IconButton
+                                ionIcon={closeOutline}
+                                onClick={handleCancelAddShare}
+                                ariaLabel="Cancel"
+                                className="share-action-btn"
+                              />
+                            </>
+                          )}
+                        </div>
+                      )}
 
-                            {isSavingShare ? (
-                              <IonSpinner name="crescent" className="saving-spinner" />
+                      {/* Error message for add row */}
+                      {isAddingShare && shareTouched && shareError && (
+                        <div className="add-share-error">
+                          <FormError message={shareError} />
+                        </div>
+                      )}
+
+                      {/* Existing shares */}
+                      {shares.map((share) => (
+                        <div key={share.id} className="share-row">
+                          <div className="share-user-info">
+                            <h3>{share.shared_with_email}</h3>
+                          </div>
+
+                          <IonSelect
+                            value={share.permission}
+                            onIonChange={(e) =>
+                              handleUpdatePermission(share, e.detail.value)
+                            }
+                            interface="alert"
+                            interfaceOptions={{ header: 'Permission' }}
+                            className="permission-select"
+                            disabled={
+                              !share.shared_with_user_id ||
+                              (share.permission === 'owner' &&
+                                share.shared_with_user_id !== currentUserId)
+                            }
+                          >
+                            <IonSelectOption value="view">
+                              View Only
+                            </IonSelectOption>
+                            <IonSelectOption value="edit">
+                              Can Edit
+                            </IonSelectOption>
+                            <IonSelectOption value="owner">
+                              Owner
+                            </IonSelectOption>
+                          </IonSelect>
+
+                          <div className="share-status">
+                            {share.shared_by_user_id ===
+                            share.shared_with_user_id ? (
+                              <Icon
+                                ionIcon={bulbOutline}
+                                color="var(--ion-color-primary)"
+                                ariaLabel="Creator"
+                              />
+                            ) : share.accepted_at ? (
+                              <Icon
+                                ionIcon={checkmarkCircle}
+                                color="var(--ion-color-success)"
+                                ariaLabel="Accepted"
+                              />
                             ) : (
-                              <>
-                                <IconButton
-                                  ionIcon={checkmarkOutline}
-                                  onClick={handleShareBudget}
-                                  disabled={!newShare.email.trim()}
-                                  ariaLabel="Save share"
-                                  className="share-action-btn"
-                                />
-                                <IconButton
-                                  ionIcon={closeOutline}
-                                  onClick={handleCancelAddShare}
-                                  ariaLabel="Cancel"
-                                  className="share-action-btn"
-                                />
-                              </>
+                              <Icon
+                                ionIcon={timeOutline}
+                                color="var(--ion-color-warning)"
+                                ariaLabel="Pending"
+                              />
                             )}
                           </div>
-                        )}
 
-                        {/* Error message for add row */}
-                        {isAddingShare && shareTouched && shareError && (
-                          <div className="add-share-error">
-                            <FormError message={shareError} />
-                          </div>
-                        )}
-
-                        {/* Existing shares */}
-                        {shares.map((share) => (
-                          <div key={share.id} className="share-row">
-                            <div className="share-user-info">
-                              <h3>{share.shared_with_email}</h3>
-                            </div>
-
-                            <IonSelect
-                              value={share.permission}
-                              onIonChange={(e) =>
-                                handleUpdatePermission(share, e.detail.value)
-                              }
-                              interface="alert"
-                              interfaceOptions={{ header: 'Permission' }}
-                              className="permission-select"
-                              disabled={
-                                !share.shared_with_user_id ||
-                                (share.permission === 'owner' && share.shared_with_user_id !== currentUserId)
-                              }
-                            >
-                              <IonSelectOption value="view">View Only</IonSelectOption>
-                              <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                              <IonSelectOption value="owner">Owner</IonSelectOption>
-                            </IonSelect>
-
-                            <div className="share-status">
-                              {share.shared_by_user_id === share.shared_with_user_id ? (
-                                <Icon ionIcon={bulbOutline} color="var(--ion-color-primary)" ariaLabel="Creator" />
-                              ) : share.accepted_at ? (
-                                <Icon ionIcon={checkmarkCircle} color="var(--ion-color-success)" ariaLabel="Accepted" />
-                              ) : (
-                                <Icon ionIcon={timeOutline} color="var(--ion-color-warning)" ariaLabel="Pending" />
-                              )}
-                            </div>
-
-                            <IconButton
-                              src="/assets/icons/trash.svg"
-                              onClick={() => handleRevokeShare(share)}
-                              ariaLabel="Remove share"
-                              className="share-delete-btn"
-                              disabled={
-                                share.permission === 'owner' &&
-                                share.accepted_at !== null &&
-                                share.accepted_at !== undefined &&
-                                (share.shared_with_user_id !== currentUserId || shareOwnerCount === 1)
-                              }
-                              title={
-                                share.permission === 'owner' &&
-                                share.accepted_at !== null &&
-                                share.accepted_at !== undefined &&
-                                share.shared_with_user_id !== currentUserId
-                                  ? 'Cannot remove other owners'
+                          <IconButton
+                            icon="Trash"
+                            onClick={() => handleRevokeShare(share)}
+                            ariaLabel="Remove share"
+                            className="share-delete-btn"
+                            disabled={
+                              share.permission === 'owner' &&
+                              share.accepted_at !== null &&
+                              share.accepted_at !== undefined &&
+                              (share.shared_with_user_id !== currentUserId ||
+                                shareOwnerCount === 1)
+                            }
+                            title={
+                              share.permission === 'owner' &&
+                              share.accepted_at !== null &&
+                              share.accepted_at !== undefined &&
+                              share.shared_with_user_id !== currentUserId
+                                ? 'Cannot remove other owners'
+                                : share.permission === 'owner' &&
+                                    share.accepted_at !== null &&
+                                    share.accepted_at !== undefined &&
+                                    shareOwnerCount === 1
+                                  ? 'Cannot leave: you are the only owner'
                                   : share.permission === 'owner' &&
-                                      share.accepted_at !== null &&
-                                      share.accepted_at !== undefined &&
-                                      shareOwnerCount === 1
-                                    ? 'Cannot leave: you are the only owner'
-                                    : share.permission === 'owner' && !share.accepted_at
-                                      ? 'Cancel pending owner invitation'
-                                      : undefined
-                              }
-                              style={{ color: 'var(--ion-color-primary)' }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Sharing Visibility Toggle */}
-                  <div className="toggle-row share-visibility-row">
-                    <div className="toggle-label">
-                      <span>Show Full Sharing Details</span>
-                      <InfoPopover
-                        content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
-                        triggerId="share-visibility-info"
-                        iconSize={20}
-                      />
+                                      !share.accepted_at
+                                    ? 'Cancel pending owner invitation'
+                                    : undefined
+                            }
+                            style={{ color: 'var(--ion-color-primary)' }}
+                          />
+                        </div>
+                      ))}
                     </div>
-                    <EBToggle
-                      checked={shareVisibility}
-                      onIonChange={(e) => handleToggleShareVisibility(e.detail.checked)}
-                    />
-                  </div>
-                </>
-              )}
+                  )}
+                </div>
 
-              {/* PUBLIC: Link and moderation notice */}
-              {accessLevel === 'public' && (
-                <>
-                  <IonNote color="medium" className="moderation-info">
-                    Edits to this budget may take longer due to moderation requirements.
-                  </IonNote>
-                  <div className="toggle-row public-link-row">
-                    <Icon
-                      ionIcon={copyOutline}
-                      color="var(--ion-color-primary)"
-                      onClick={handleCopyPublicLink}
-                      className="copy-link-icon"
+                {/* Sharing Visibility Toggle */}
+                <div className="toggle-row share-visibility-row">
+                  <div className="toggle-label">
+                    <span>Show Full Sharing Details</span>
+                    <InfoPopover
+                      content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
+                      triggerId="share-visibility-info"
+                      iconSize={20}
                     />
-                    <span className="public-link-text" onClick={handleCopyPublicLink}>
-                      {`${window.location.origin}/budgets/${budget?.id}/public`}
-                    </span>
                   </div>
-                </>
-              )}
+                  <EBToggle
+                    checked={shareVisibility}
+                    onIonChange={(e) =>
+                      handleToggleShareVisibility(e.detail.checked)
+                    }
+                  />
+                </div>
+              </>
+            )}
+
+            {/* PUBLIC: Link and moderation notice */}
+            {accessLevel === 'public' && (
+              <>
+                <IonNote color="medium" className="moderation-info">
+                  Edits to this budget may take longer due to moderation
+                  requirements.
+                </IonNote>
+                <div className="toggle-row public-link-row">
+                  <Icon
+                    ionIcon={copyOutline}
+                    color="var(--ion-color-primary)"
+                    onClick={handleCopyPublicLink}
+                    className="copy-link-icon"
+                  />
+                  <span
+                    className="public-link-text"
+                    onClick={handleCopyPublicLink}
+                  >
+                    {`${window.location.origin}/budgets/${budget?.id}/public`}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
         )}
 

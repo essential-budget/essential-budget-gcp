@@ -18,7 +18,7 @@ import {
   IonAccordionGroup,
   IonAccordion,
 } from '@ionic/react';
-import { chevronForward } from 'ionicons/icons';
+import { chevronForwardOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { HexColorInput } from './tabs/HexColorInput';
 import { FontSelectionModal } from './FontSelectionModal';
@@ -245,7 +245,7 @@ export function ThemeColorsEditor({
           </h2>
           <p className="font-description">{description}</p>
         </IonLabel>
-        <Icon ionIcon={chevronForward} slot="end" color="var(--ion-color-medium)" />
+        <Icon ionIcon={chevronForwardOutline} slot="end" color="var(--ion-color-medium)" />
       </IonItem>
     );
   };

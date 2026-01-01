@@ -97,7 +97,7 @@ const VALID_ICONS = [
   'Target',
   'Tent',
   'TrainFront',
-  'Trash2',
+  'Trash',
   'Trees',
   'TrendingUp',
   'Trophy',

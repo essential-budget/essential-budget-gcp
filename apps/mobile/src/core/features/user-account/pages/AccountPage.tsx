@@ -1,12 +1,6 @@
 import React from 'react';
-import {
-  IonContent,
-  IonPage,
-  IonButton,
-  IonToast,
-} from '@ionic/react';
+import { IonContent, IonPage, IonButton, IonToast } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
-import { trash } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { SubscriptionManagement } from '@/core/features/subscription/components/SubscriptionManagement';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
@@ -78,7 +72,7 @@ export const AccountPage: React.FC = () => {
               onClick={handleDeleteAccount}
               disabled={isDeleting}
             >
-              <Icon ionIcon={trash} slot="start" color="var(--ion-color-danger)" />
+              <Icon icon="Trash" slot="start" color="var(--ion-color-danger)" />
               {isDeleting ? 'Deleting Account...' : 'Delete Account'}
             </IonButton>
           </div>

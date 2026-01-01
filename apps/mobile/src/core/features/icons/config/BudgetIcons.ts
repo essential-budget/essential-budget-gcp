@@ -268,7 +268,7 @@ export const BudgetIcons: BudgetIcon[] = [
   },
   {
     name: 'Trash',
-    icon: 'Trash2',
+    icon: 'Trash',
     prevIcon: 'bin-2-alternate',
     category: CATEGORIES.UTILITIES,
     synonyms: ['garbage', 'trash', 'waste', 'disposal', 'utility'],

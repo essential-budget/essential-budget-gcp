@@ -42,6 +42,12 @@
     --ionicon-stroke-color: var(--eb-toolbar-icon-color);
   }
 
+  // Lucide icons (rendered as SVG with .eb-icon class directly on SVG element)
+  svg.eb-icon {
+    color: var(--eb-toolbar-icon-color);
+    stroke: var(--eb-toolbar-icon-color);
+  }
+
   // IonButtons inside toolbar also use the toolbar icon color
   ion-button {
     --color: var(--eb-toolbar-icon-color);

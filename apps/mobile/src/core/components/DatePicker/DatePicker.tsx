@@ -4,7 +4,7 @@ import {
   IonModal,
   IonDatetime,
 } from '@ionic/react';
-import { closeCircle } from 'ionicons/icons';
+import { closeCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import './DatePicker.scss';
 
@@ -101,7 +101,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
           }}
         >
           <Icon
-            ionIcon={closeCircle}
+            ionIcon={closeCircleOutline}
             onClick={handleClear}
             className="date-picker-clear"
           />

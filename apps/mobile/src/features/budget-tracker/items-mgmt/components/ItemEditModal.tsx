@@ -1,4 +1,10 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useCallback,
+} from 'react';
 import {
   IonButton,
   IonContent,
@@ -14,7 +20,12 @@ import {
 } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { add, alertCircle, chevronDown, chevronExpand } from 'ionicons/icons';
+import {
+  addOutline,
+  alertCircleOutline,
+  chevronDownOutline,
+  chevronExpandOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
@@ -581,7 +592,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 </span>
                 {!isReadOnly && (
                   <Icon
-                    ionIcon={chevronExpand}
+                    ionIcon={chevronExpandOutline}
                     color="var(--ion-color-medium)"
                   />
                 )}
@@ -635,7 +646,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     </span>
                     {!isReadOnly && (
                       <Icon
-                        ionIcon={chevronExpand}
+                        ionIcon={chevronExpandOutline}
                         color="var(--ion-color-medium)"
                       />
                     )}
@@ -686,7 +697,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     </span>
                     {!isReadOnly && (
                       <Icon
-                        ionIcon={chevronExpand}
+                        ionIcon={chevronExpandOutline}
                         color="var(--ion-color-medium)"
                       />
                     )}
@@ -748,7 +759,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   </span>
                   {!isReadOnly && (
                     <Icon
-                      ionIcon={chevronExpand}
+                      ionIcon={chevronExpandOutline}
                       color="var(--ion-color-medium)"
                     />
                   )}
@@ -887,13 +898,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 }}
               >
                 <Icon
-                  ionIcon={chevronDown}
+                  ionIcon={chevronDownOutline}
                   slot="start"
                   className="ion-accordion-toggle-icon custom-chevron"
                 />
                 {scheduleHasErrors(index) && hasAttemptedSave && (
                   <Icon
-                    ionIcon={alertCircle}
+                    ionIcon={alertCircleOutline}
                     color="var(--ion-color-danger)"
                     slot="start"
                     style={{ marginRight: '8px' }}
@@ -905,7 +916,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 {!isReadOnly && (
                   <IonButtons slot="end">
                     <IconButton
-                      src="/assets/icons/trash.svg"
+                      icon="Trash"
                       onClick={() => handleScheduleDeleteClick(index)}
                       ariaLabel="Delete schedule"
                       style={{ color: 'var(--ion-color-danger)' }}
@@ -940,7 +951,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             onClick={onAddSchedule}
             className="add-schedule-item"
           >
-            <Icon ionIcon={add} slot="start" />
+            <Icon ionIcon={addOutline} slot="start" />
             <IonLabel>Add Schedule</IonLabel>
           </IonItem>
         )}
@@ -954,12 +965,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               onClick={handleDeleteItem}
               disabled={isSaving}
             >
-              <Icon
-                className="lucide-icon"
-                slot="start"
-                src="/assets/icons/trash.svg"
-                color="var(--ion-color-danger)"
-              />
+              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
               Delete Item
             </IonButton>
           </div>

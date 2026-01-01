@@ -21,13 +21,12 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import {
-  settings,
-  mail,
+  settingsOutline,
+  mailOutline,
   timeOutline,
-  accessibility,
+  accessibilityOutline,
   banOutline,
   calendarOutline,
-  trashOutline,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -66,9 +65,14 @@ export const UserSettingsPage: React.FC = () => {
   const [showFontSizeToast, setShowFontSizeToast] = React.useState(false);
   const [blockedUsers, setBlockedUsers] = React.useState<BlockedUser[]>([]);
   const [loadingBlocked, setLoadingBlocked] = React.useState(false);
-  const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(null);
+  const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(
+    null,
+  );
   const [showUnblockToast, setShowUnblockToast] = React.useState(false);
-  const [userToUnblock, setUserToUnblock] = React.useState<{ id: string; name: string } | null>(null);
+  const [userToUnblock, setUserToUnblock] = React.useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [showClearDataAlert, setShowClearDataAlert] = React.useState(false);
   const [clearingData, setClearingData] = React.useState(false);
 
@@ -259,7 +263,9 @@ export const UserSettingsPage: React.FC = () => {
     try {
       setUnblockingUserId(userToUnblock.id);
       await notificationApi.unblockUser(userToUnblock.id);
-      setBlockedUsers((prev) => prev.filter((u) => u.blockedUserId !== userToUnblock.id));
+      setBlockedUsers((prev) =>
+        prev.filter((u) => u.blockedUserId !== userToUnblock.id),
+      );
       setShowUnblockToast(true);
     } catch (error) {
       console.error('Failed to unblock user:', error);
@@ -285,14 +291,19 @@ export const UserSettingsPage: React.FC = () => {
 
   const contentRef = useRef<HTMLIonContentElement>(null);
 
-  const sections = [
-    { id: 'accessibility', label: 'Accessibility', icon: accessibility },
-    { id: 'theme', label: 'Theme Variant', icon: settings },
+  const sections: Array<{
+    id: string;
+    label: string;
+    icon?: string;
+    lucideIcon?: string;
+  }> = [
+    { id: 'accessibility', label: 'Accessibility', icon: accessibilityOutline },
+    { id: 'theme', label: 'Theme Variant', icon: settingsOutline },
     { id: 'timezone', label: 'Timezone', icon: timeOutline },
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
-    { id: 'email', label: 'Email Preferences', icon: mail },
+    { id: 'email', label: 'Email Preferences', icon: mailOutline },
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
-    { id: 'clear-data', label: 'Clear Local Data', icon: trashOutline },
+    { id: 'clear-data', label: 'Clear Local Data', lucideIcon: 'Trash' },
   ];
 
   const scrollToSection = (sectionId: string) => {
@@ -313,7 +324,7 @@ export const UserSettingsPage: React.FC = () => {
               {sections.map((section) => (
                 <li key={section.id}>
                   <button onClick={() => scrollToSection(section.id)}>
-                    <Icon ionIcon={section.icon} />
+                    <Icon ionIcon={section.icon} icon={section.lucideIcon} />
                     <span>{section.label}</span>
                   </button>
                 </li>
@@ -322,354 +333,386 @@ export const UserSettingsPage: React.FC = () => {
           </nav>
           <div className="app-settings-page">
             <IonCard id="accessibility">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={accessibility} />
-                  <span>Accessibility</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Adjust text size for better readability
-              </p>
-              <IonList lines="none">
-                <IonItem>
-                  <IonLabel position="stacked">
-                    Text Size: {Math.round(localFontSize * 100)}%
-                  </IonLabel>
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={accessibilityOutline} />
+                    <span>Accessibility</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Adjust text size for better readability
+                </p>
+                <IonList lines="none">
+                  <IonItem>
+                    <IonLabel position="stacked">
+                      Text Size: {Math.round(localFontSize * 100)}%
+                    </IonLabel>
 
-                  <IonRange
-                    min={0.75}
-                    max={2.0}
-                    step={0.05}
-                    value={localFontSize}
-                    ticks={true}
-                    snaps={true}
-                    onIonInput={(e) =>
-                      handleFontSizeInput(e.detail.value as number)
-                    }
-                    onIonChange={(e) =>
-                      handleFontSizeChange(e.detail.value as number)
-                    }
-                    disabled={savingFontSize}
-                  />
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard id="theme">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={settings} />
-                  <span>Theme Variant</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Each theme has a light and dark variant. Themes can be applied per budget when creating or editing a budget.
-              </p>
-              <IonList lines="none">
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>{isDark ? 'Dark Mode' : 'Light Mode'}</h3>
-                    <IonNote color="medium">Switch between light and dark variants</IonNote>
-                  </IonLabel>
-                  <EBToggle
-                    slot="end"
-                    checked={isDark}
-                    onIonChange={() => toggleTheme()}
-                    aria-label={isDark ? 'Dark Mode' : 'Light Mode'}
-                  />
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard id="timezone">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={timeOutline} />
-                  <span>Timezone</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Set your timezone to ensure dates and times display correctly
-              </p>
-              <IonList lines="none">
-                <IonItem>
-                  <IonLabel>Timezone</IonLabel>
-                  <IonSelect
-                    slot="end"
-                    value={timezone}
-                    placeholder="Select timezone"
-                    onIonChange={(e) => handleTimezoneChange(e.detail.value!)}
-                    disabled={savingTimezone}
-                    interface="alert"
-                    interfaceOptions={{ header: 'Timezone' }}
-                  >
-                    <IonSelectOption value="UTC">UTC</IonSelectOption>
-                    <IonSelectOption value="America/New_York">
-                      Eastern Time (ET)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Chicago">
-                      Central Time (CT)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Denver">
-                      Mountain Time (MT)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Phoenix">
-                      Arizona Time (MST - no DST)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Los_Angeles">
-                      Pacific Time (PT)
-                    </IonSelectOption>
-                    <IonSelectOption value="America/Anchorage">
-                      Alaska Time (AKT)
-                    </IonSelectOption>
-                    <IonSelectOption value="Pacific/Honolulu">
-                      Hawaii Time (HST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Europe/London">
-                      London (GMT/BST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Europe/Paris">
-                      Paris (CET/CEST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Asia/Tokyo">
-                      Tokyo (JST)
-                    </IonSelectOption>
-                    <IonSelectOption value="Australia/Sydney">
-                      Sydney (AEDT/AEST)
-                    </IonSelectOption>
-                  </IonSelect>
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard id="date-format">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={calendarOutline} />
-                  <span>Date Format</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Choose how dates are displayed throughout the app. All formats
-                use your device's locale.
-              </p>
-              <IonList lines="none">
-                <IonItem>
-                  <IonLabel>Date Format</IonLabel>
-                  <IonSelect
-                    slot="end"
-                    value={dateFormat}
-                    placeholder="Select date format"
-                    onIonChange={(e) =>
-                      setDateFormat(e.detail.value! as DateFormatType)
-                    }
-                    disabled={savingDateFormat}
-                    interface="alert"
-                    interfaceOptions={{ header: 'Date Format' }}
-                  >
-                    <IonSelectOption value="short">
-                      Short (1/15/25)
-                    </IonSelectOption>
-                    <IonSelectOption value="medium">
-                      Medium (Jan 15, 2025)
-                    </IonSelectOption>
-                    <IonSelectOption value="long">
-                      Long (January 15, 2025)
-                    </IonSelectOption>
-                  </IonSelect>
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard id="email">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={mail} />
-                  <span>Email Preferences</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p
-                style={{
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              >
-                Toggle these options to stop receiving emails
-              </p>
-              <IonList lines="none">
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>Stop all emails</h3>
-                    <IonNote color="medium">Opt out of all email communications</IonNote>
-                  </IonLabel>
-                  <EBToggle
-                    slot="end"
-                    checked={emailPreferences.optOut}
-                    onIonChange={(e) => handleEmailPreferenceChange('optOut', e.detail.checked)}
-                    disabled={savingPreferences}
-                    aria-label="Stop all emails"
-                  />
-                </IonItem>
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>Stop service updates</h3>
-                    <IonNote color="medium">No emails about service changes or issues</IonNote>
-                  </IonLabel>
-                  <EBToggle
-                    slot="end"
-                    checked={emailPreferences.svcUpdates || emailPreferences.optOut}
-                    onIonChange={(e) => handleEmailPreferenceChange('svcUpdates', e.detail.checked)}
-                    disabled={savingPreferences || emailPreferences.optOut}
-                    aria-label="Stop service updates"
-                  />
-                </IonItem>
-                <IonItem lines="none">
-                  <IonLabel>
-                    <h3>Stop feature announcements</h3>
-                    <IonNote color="medium">No emails about new features and improvements</IonNote>
-                  </IonLabel>
-                  <EBToggle
-                    slot="end"
-                    checked={emailPreferences.features || emailPreferences.optOut}
-                    onIonChange={(e) => handleEmailPreferenceChange('features', e.detail.checked)}
-                    disabled={savingPreferences || emailPreferences.optOut}
-                    aria-label="Stop feature announcements"
-                  />
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          <IonCard id="privacy">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={banOutline} />
-                  <span>Privacy & Blocking</span>
-                  {blockedUsers.length > 0 && (
-                    <span className="count-badge">{blockedUsers.length}</span>
-                  )}
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p className="section-description">
-                Users you've blocked cannot send you budget invites
-              </p>
-              {loadingBlocked ? (
-                <div style={{ textAlign: 'center', padding: '16px' }}>
-                  <IonSpinner name="crescent" />
-                </div>
-              ) : blockedUsers.length === 0 ? (
-                <p className="empty-state">You haven't blocked anyone</p>
-              ) : (
-                <IonList lines="full" className="blocked-users-list">
-                  {blockedUsers.map((blockedUser) => (
-                    <IonItem key={blockedUser.id}>
-                      <IonLabel className="blocked-user-info">
-                        <h2>
-                          {blockedUser.blockedUsername || blockedUser.blockedEmail}
-                        </h2>
-                        {blockedUser.blockedUsername && (
-                          <p>{blockedUser.blockedEmail}</p>
-                        )}
-                      </IonLabel>
-                      <IonButton
-                        slot="end"
-                        fill="outline"
-                        color="danger"
-                        size="small"
-                        className="unblock-button"
-                        onClick={() => confirmUnblock(
-                          blockedUser.blockedUserId,
-                          blockedUser.blockedUsername || blockedUser.blockedEmail
-                        )}
-                        disabled={unblockingUserId === blockedUser.blockedUserId}
-                      >
-                        {unblockingUserId === blockedUser.blockedUserId ? (
-                          <IonSpinner name="crescent" />
-                        ) : (
-                          'Unblock'
-                        )}
-                      </IonButton>
-                    </IonItem>
-                  ))}
+                    <IonRange
+                      min={0.75}
+                      max={2.0}
+                      step={0.05}
+                      value={localFontSize}
+                      ticks={true}
+                      snaps={true}
+                      onIonInput={(e) =>
+                        handleFontSizeInput(e.detail.value as number)
+                      }
+                      onIonChange={(e) =>
+                        handleFontSizeChange(e.detail.value as number)
+                      }
+                      disabled={savingFontSize}
+                    />
+                  </IonItem>
                 </IonList>
-              )}
-            </IonCardContent>
-          </IonCard>
+              </IonCardContent>
+            </IonCard>
 
-          <IonCard id="clear-data">
-            <IonCardHeader>
-              <IonCardTitle>
-                <div className="section-header">
-                  <Icon ionIcon={trashOutline} />
-                  <span>Clear Local Data</span>
-                </div>
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p className="section-description">
-                Clear all locally stored preferences and cached data. This resets settings like column layouts,
-                chart preferences, and theme cache. Your account data and budgets are stored on the server
-                and will not be affected.
-              </p>
-              <IonButton
-                expand="block"
-                color="medium"
-                fill="outline"
-                onClick={() => setShowClearDataAlert(true)}
-                disabled={clearingData}
-                style={{ marginTop: '16px' }}
-              >
-                {clearingData ? (
-                  <IonSpinner name="crescent" />
+            <IonCard id="theme">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={settingsOutline} />
+                    <span>Theme Variant</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Each theme has a light and dark variant. Themes can be applied
+                  per budget when creating or editing a budget.
+                </p>
+                <IonList lines="none">
+                  <IonItem lines="none">
+                    <IonLabel>
+                      <h3>{isDark ? 'Dark Mode' : 'Light Mode'}</h3>
+                      <IonNote color="medium">
+                        Switch between light and dark variants
+                      </IonNote>
+                    </IonLabel>
+                    <EBToggle
+                      slot="end"
+                      checked={isDark}
+                      onIonChange={() => toggleTheme()}
+                      aria-label={isDark ? 'Dark Mode' : 'Light Mode'}
+                    />
+                  </IonItem>
+                </IonList>
+              </IonCardContent>
+            </IonCard>
+
+            <IonCard id="timezone">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={timeOutline} />
+                    <span>Timezone</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Set your timezone to ensure dates and times display correctly
+                </p>
+                <IonList lines="none">
+                  <IonItem>
+                    <IonLabel>Timezone</IonLabel>
+                    <IonSelect
+                      slot="end"
+                      value={timezone}
+                      placeholder="Select timezone"
+                      onIonChange={(e) => handleTimezoneChange(e.detail.value!)}
+                      disabled={savingTimezone}
+                      interface="alert"
+                      interfaceOptions={{ header: 'Timezone' }}
+                    >
+                      <IonSelectOption value="UTC">UTC</IonSelectOption>
+                      <IonSelectOption value="America/New_York">
+                        Eastern Time (ET)
+                      </IonSelectOption>
+                      <IonSelectOption value="America/Chicago">
+                        Central Time (CT)
+                      </IonSelectOption>
+                      <IonSelectOption value="America/Denver">
+                        Mountain Time (MT)
+                      </IonSelectOption>
+                      <IonSelectOption value="America/Phoenix">
+                        Arizona Time (MST - no DST)
+                      </IonSelectOption>
+                      <IonSelectOption value="America/Los_Angeles">
+                        Pacific Time (PT)
+                      </IonSelectOption>
+                      <IonSelectOption value="America/Anchorage">
+                        Alaska Time (AKT)
+                      </IonSelectOption>
+                      <IonSelectOption value="Pacific/Honolulu">
+                        Hawaii Time (HST)
+                      </IonSelectOption>
+                      <IonSelectOption value="Europe/London">
+                        London (GMT/BST)
+                      </IonSelectOption>
+                      <IonSelectOption value="Europe/Paris">
+                        Paris (CET/CEST)
+                      </IonSelectOption>
+                      <IonSelectOption value="Asia/Tokyo">
+                        Tokyo (JST)
+                      </IonSelectOption>
+                      <IonSelectOption value="Australia/Sydney">
+                        Sydney (AEDT/AEST)
+                      </IonSelectOption>
+                    </IonSelect>
+                  </IonItem>
+                </IonList>
+              </IonCardContent>
+            </IonCard>
+
+            <IonCard id="date-format">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={calendarOutline} />
+                    <span>Date Format</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Choose how dates are displayed throughout the app. All formats
+                  use your device's locale.
+                </p>
+                <IonList lines="none">
+                  <IonItem>
+                    <IonLabel>Date Format</IonLabel>
+                    <IonSelect
+                      slot="end"
+                      value={dateFormat}
+                      placeholder="Select date format"
+                      onIonChange={(e) =>
+                        setDateFormat(e.detail.value! as DateFormatType)
+                      }
+                      disabled={savingDateFormat}
+                      interface="alert"
+                      interfaceOptions={{ header: 'Date Format' }}
+                    >
+                      <IonSelectOption value="short">
+                        Short (1/15/25)
+                      </IonSelectOption>
+                      <IonSelectOption value="medium">
+                        Medium (Jan 15, 2025)
+                      </IonSelectOption>
+                      <IonSelectOption value="long">
+                        Long (January 15, 2025)
+                      </IonSelectOption>
+                    </IonSelect>
+                  </IonItem>
+                </IonList>
+              </IonCardContent>
+            </IonCard>
+
+            <IonCard id="email">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={mailOutline} />
+                    <span>Email Preferences</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  Toggle these options to stop receiving emails
+                </p>
+                <IonList lines="none">
+                  <IonItem lines="none">
+                    <IonLabel>
+                      <h3>Stop all emails</h3>
+                      <IonNote color="medium">
+                        Opt out of all email communications
+                      </IonNote>
+                    </IonLabel>
+                    <EBToggle
+                      slot="end"
+                      checked={emailPreferences.optOut}
+                      onIonChange={(e) =>
+                        handleEmailPreferenceChange('optOut', e.detail.checked)
+                      }
+                      disabled={savingPreferences}
+                      aria-label="Stop all emails"
+                    />
+                  </IonItem>
+                  <IonItem lines="none">
+                    <IonLabel>
+                      <h3>Stop service updates</h3>
+                      <IonNote color="medium">
+                        No emails about service changes or issues
+                      </IonNote>
+                    </IonLabel>
+                    <EBToggle
+                      slot="end"
+                      checked={
+                        emailPreferences.svcUpdates || emailPreferences.optOut
+                      }
+                      onIonChange={(e) =>
+                        handleEmailPreferenceChange(
+                          'svcUpdates',
+                          e.detail.checked,
+                        )
+                      }
+                      disabled={savingPreferences || emailPreferences.optOut}
+                      aria-label="Stop service updates"
+                    />
+                  </IonItem>
+                  <IonItem lines="none">
+                    <IonLabel>
+                      <h3>Stop feature announcements</h3>
+                      <IonNote color="medium">
+                        No emails about new features and improvements
+                      </IonNote>
+                    </IonLabel>
+                    <EBToggle
+                      slot="end"
+                      checked={
+                        emailPreferences.features || emailPreferences.optOut
+                      }
+                      onIonChange={(e) =>
+                        handleEmailPreferenceChange(
+                          'features',
+                          e.detail.checked,
+                        )
+                      }
+                      disabled={savingPreferences || emailPreferences.optOut}
+                      aria-label="Stop feature announcements"
+                    />
+                  </IonItem>
+                </IonList>
+              </IonCardContent>
+            </IonCard>
+
+            <IonCard id="privacy">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={banOutline} />
+                    <span>Privacy & Blocking</span>
+                    {blockedUsers.length > 0 && (
+                      <span className="count-badge">{blockedUsers.length}</span>
+                    )}
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p className="section-description">
+                  Users you've blocked cannot send you budget invites
+                </p>
+                {loadingBlocked ? (
+                  <div style={{ textAlign: 'center', padding: '16px' }}>
+                    <IonSpinner name="crescent" />
+                  </div>
+                ) : blockedUsers.length === 0 ? (
+                  <p className="empty-state">You haven't blocked anyone</p>
                 ) : (
-                  'Clear Local Data'
+                  <IonList lines="full" className="blocked-users-list">
+                    {blockedUsers.map((blockedUser) => (
+                      <IonItem key={blockedUser.id}>
+                        <IonLabel className="blocked-user-info">
+                          <h2>
+                            {blockedUser.blockedUsername ||
+                              blockedUser.blockedEmail}
+                          </h2>
+                          {blockedUser.blockedUsername && (
+                            <p>{blockedUser.blockedEmail}</p>
+                          )}
+                        </IonLabel>
+                        <IonButton
+                          slot="end"
+                          fill="outline"
+                          color="danger"
+                          size="small"
+                          className="unblock-button"
+                          onClick={() =>
+                            confirmUnblock(
+                              blockedUser.blockedUserId,
+                              blockedUser.blockedUsername ||
+                                blockedUser.blockedEmail,
+                            )
+                          }
+                          disabled={
+                            unblockingUserId === blockedUser.blockedUserId
+                          }
+                        >
+                          {unblockingUserId === blockedUser.blockedUserId ? (
+                            <IonSpinner name="crescent" />
+                          ) : (
+                            'Unblock'
+                          )}
+                        </IonButton>
+                      </IonItem>
+                    ))}
+                  </IonList>
                 )}
-              </IonButton>
-            </IonCardContent>
-          </IonCard>
+              </IonCardContent>
+            </IonCard>
+
+            <IonCard id="clear-data">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon icon="Trash" />
+                    <span>Clear Local Data</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p className="section-description">
+                  Clear all locally stored preferences and cached data. This
+                  resets settings like column layouts, chart preferences, and
+                  theme cache. Your account data and budgets are stored on the
+                  server and will not be affected.
+                </p>
+                <IonButton
+                  expand="block"
+                  color="medium"
+                  fill="outline"
+                  onClick={() => setShowClearDataAlert(true)}
+                  disabled={clearingData}
+                  style={{ marginTop: '16px' }}
+                >
+                  {clearingData ? (
+                    <IonSpinner name="crescent" />
+                  ) : (
+                    'Clear Local Data'
+                  )}
+                </IonButton>
+              </IonCardContent>
+            </IonCard>
           </div>
         </div>
       </IonContent>

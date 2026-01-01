@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from 'react';
 import {
   IonList,
   IonItem,
@@ -9,7 +15,7 @@ import {
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import { chevronExpand } from 'ionicons/icons';
+import { chevronExpandOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { getCategoryColor } from '@my-eb-app/shared';
@@ -100,7 +106,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
-  const [showParentCategorySelect, setShowParentCategorySelect] = useState(false);
+  const [showParentCategorySelect, setShowParentCategorySelect] =
+    useState(false);
 
   // Refs
   const nameInputRef = useRef<HTMLIonInputElement>(null);
@@ -132,12 +139,18 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       })
       .sort((a, b) => a.nm.localeCompare(b.nm))
       .map((c) => {
-        const categoryForColor = categoriesForColor.find((cf) => cf.id === c.id)!;
+        const categoryForColor = categoriesForColor.find(
+          (cf) => cf.id === c.id,
+        )!;
         return {
           id: c.id,
           label: c.nm,
           icon: c.icn || 'FolderKanban',
-          color: getCategoryColor(categoryForColor, categoriesForColor, context),
+          color: getCategoryColor(
+            categoryForColor,
+            categoriesForColor,
+            context,
+          ),
         };
       });
 
@@ -170,7 +183,15 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     };
 
     return getCategoryColor(tempCategory, categoriesForColor, context);
-  }, [formData.typ, formData.sort, formData.par, category?.id, categories, palette, backgroundColor]);
+  }, [
+    formData.typ,
+    formData.sort,
+    formData.par,
+    category?.id,
+    categories,
+    palette,
+    backgroundColor,
+  ]);
 
   // Focus name input when modal opens
   useEffect(() => {
@@ -231,7 +252,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       };
 
       // Check if type changed and has children - need to cascade
-      const typeChanged = isEditing && category && formData.typ !== category.typ;
+      const typeChanged =
+        isEditing && category && formData.typ !== category.typ;
       if (typeChanged && hasChildren) {
         // Collect all descendants that need type update
         const descendantsToUpdate = getDescendants(category!.id);
@@ -276,7 +298,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     try {
-      await budgetTrackerService.deleteCategory(category!.id, replacementCategoryId);
+      await budgetTrackerService.deleteCategory(
+        category!.id,
+        replacementCategoryId,
+      );
       setShowDeleteConfirmDialog(false);
       markAsClosing();
       onClose();
@@ -465,14 +490,18 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             <div
               className="selection-trigger"
               onClick={() =>
-                !isReadOnly && !isSaving && !hasChildren && setShowParentCategorySelect(true)
+                !isReadOnly &&
+                !isSaving &&
+                !hasChildren &&
+                setShowParentCategorySelect(true)
               }
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
                 padding: '10px 0',
-                cursor: isReadOnly || isSaving || hasChildren ? 'default' : 'pointer',
+                cursor:
+                  isReadOnly || isSaving || hasChildren ? 'default' : 'pointer',
                 opacity: hasChildren ? 0.5 : 1,
               }}
             >
@@ -493,7 +522,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
               </span>
               {!isReadOnly && !hasChildren && (
                 <Icon
-                  ionIcon={chevronExpand}
+                  ionIcon={chevronExpandOutline}
                   color="var(--ion-color-medium)"
                   style={{ fontSize: '1.125rem' }}
                 />
@@ -529,12 +558,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             onClick={handleDeleteCategory}
             disabled={isSaving}
           >
-            <Icon
-              className="lucide-icon"
-              slot="start"
-              src="/assets/icons/trash.svg"
-              color="var(--ion-color-danger)"
-            />
+            <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
             Delete Category
           </IonButton>
         </div>

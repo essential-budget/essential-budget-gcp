@@ -1,6 +1,6 @@
 import React from 'react';
 import { IonItem, IonLabel, IonList } from '@ionic/react';
-import { checkmark } from 'ionicons/icons';
+import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
@@ -52,7 +52,7 @@ const HeaderSelectMenu: React.FC<HeaderSelectMenuProps> = ({
             <IonLabel>{option.label}</IonLabel>
             {selectedHeaderType === option.type && (
               <Icon
-                ionIcon={checkmark}
+                ionIcon={checkmarkOutline}
                 slot="end"
                 color="var(--ion-color-primary)"
               />

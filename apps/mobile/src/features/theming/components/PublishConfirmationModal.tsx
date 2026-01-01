@@ -19,7 +19,13 @@ import {
   IonContent,
   IonSpinner,
 } from '@ionic/react';
-import { globeOutline, openOutline, alertCircleOutline, lockClosedOutline, personOutline, trashOutline } from 'ionicons/icons';
+import {
+  globeOutline,
+  openOutline,
+  alertCircleOutline,
+  lockClosedOutline,
+  personOutline,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Browser } from '@capacitor/browser';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -40,7 +46,9 @@ interface PublishConfirmationModalProps {
 
 const CC0_LICENSE_URL = 'https://creativecommons.org/publicdomain/zero/1.0/';
 
-export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> = ({
+export const PublishConfirmationModal: React.FC<
+  PublishConfirmationModalProps
+> = ({
   isOpen,
   onDismiss,
   resourceType,
@@ -51,7 +59,11 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
 }) => {
   const [isPublishing, setIsPublishing] = useState(false);
   const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
-  const { profile: userProfile, hasUsername, updateProfile: updateUserProfile } = useCurrentUserProfile();
+  const {
+    profile: userProfile,
+    hasUsername,
+    updateProfile: updateUserProfile,
+  } = useCurrentUserProfile();
 
   // Use username from hook for live updates after profile edit
   const username = userProfile?.username ?? null;
@@ -74,7 +86,8 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
     setIsProfileEditOpen(true);
   };
 
-  const capitalizedType = resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+  const capitalizedType =
+    resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
 
   // Username required - show message instead of publish confirmation
   if (!username) {
@@ -104,7 +117,12 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
                 <h3 style={{ margin: 0, color: 'var(--ion-color-primary)' }}>
                   Username Required
                 </h3>
-                <p style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}>
+                <p
+                  style={{
+                    margin: '4px 0 0 0',
+                    color: 'var(--ion-text-color)',
+                  }}
+                >
                   You need to set a username before publishing.
                 </p>
               </div>
@@ -116,9 +134,15 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               for attribution. This lets others know who created the work.
             </p>
 
-            <p style={{ color: 'var(--ion-color-medium)', lineHeight: '1.5', marginTop: '12px' }}>
-              Click the button below to create a username. Usernames must be unique
-              and can include letters, numbers, and hyphens.
+            <p
+              style={{
+                color: 'var(--ion-color-medium)',
+                lineHeight: '1.5',
+                marginTop: '12px',
+              }}
+            >
+              Click the button below to create a username. Usernames must be
+              unique and can include letters, numbers, and hyphens.
             </p>
 
             {/* Actions */}
@@ -169,7 +193,9 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               <h3 style={{ margin: 0, color: 'var(--ion-color-warning)' }}>
                 This Cannot Be Undone
               </h3>
-              <p style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}>
+              <p
+                style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}
+              >
                 Publishing <strong>{resourceName}</strong> is permanent.
               </p>
             </div>
@@ -185,24 +211,35 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
             }}
           >
             <p style={{ margin: 0, color: 'var(--ion-text-color)' }}>
-              This {resourceType} will be published under your username: <strong>@{username}</strong>
+              This {resourceType} will be published under your username:{' '}
+              <strong>@{username}</strong>
             </p>
           </div>
 
           {/* What happens */}
-          <h4 style={{ marginBottom: '12px' }}>What happens when you publish:</h4>
+          <h4 style={{ marginBottom: '12px' }}>
+            What happens when you publish:
+          </h4>
           <IonList>
             <IonItem lines="none">
-              <Icon ionIcon={globeOutline} slot="start" color="var(--ion-color-medium)" />
+              <Icon
+                ionIcon={globeOutline}
+                slot="start"
+                color="var(--ion-color-medium)"
+              />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Released under CC0</strong> - Anyone can use, modify, and share
-                  your {resourceType} freely without restrictions.
+                  <strong>Released under CC0</strong> - Anyone can use, modify,
+                  and share your {resourceType} freely without restrictions.
                 </p>
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <Icon ionIcon={lockClosedOutline} slot="start" color="var(--ion-color-medium)" />
+              <Icon
+                ionIcon={lockClosedOutline}
+                slot="start"
+                color="var(--ion-color-medium)"
+              />
               <IonLabel className="ion-text-wrap">
                 <p>
                   <strong>Revoked</strong> -{' '}
@@ -213,20 +250,25 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <Icon src="/assets/icons/share-2.svg" slot="start" color="var(--ion-color-medium)" />
+              <Icon
+                src="/assets/icons/share-2.svg"
+                slot="start"
+                color="var(--ion-color-medium)"
+              />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Moves to Community</strong> - This {resourceType} will appear
-                  in the Community tab and on your public profile.
+                  <strong>Moves to Community</strong> - This {resourceType} will
+                  appear in the Community tab and on your public profile.
                 </p>
               </IonLabel>
             </IonItem>
             <IonItem lines="none">
-              <Icon ionIcon={trashOutline} slot="start" color="var(--ion-color-medium)" />
+              <Icon icon="Trash" slot="start" color="var(--ion-color-medium)" />
               <IonLabel className="ion-text-wrap">
                 <p>
-                  <strong>Permanent</strong> - If you delete your account, this {resourceType} will
-                  remain in the community as &quot;Unknown User&quot;.
+                  <strong>Permanent</strong> - If you delete your account, this{' '}
+                  {resourceType} will remain in the community as &quot;Unknown
+                  User&quot;.
                 </p>
               </IonLabel>
             </IonItem>
@@ -245,7 +287,11 @@ export const PublishConfirmationModal: React.FC<PublishConfirmationModalProps> =
 
           {/* Actions */}
           <div className="modal-action-buttons" style={{ marginTop: '24px' }}>
-            <IonButton color="warning" onClick={handlePublish} disabled={isPublishing}>
+            <IonButton
+              color="warning"
+              onClick={handlePublish}
+              disabled={isPublishing}
+            >
               {isPublishing ? (
                 <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
               ) : (

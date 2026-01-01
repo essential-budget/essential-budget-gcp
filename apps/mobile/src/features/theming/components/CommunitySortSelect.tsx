@@ -14,7 +14,7 @@ import {
   IonItem,
   IonLabel,
 } from '@ionic/react';
-import { filterOutline, checkmark } from 'ionicons/icons';
+import { filterOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import './CommunitySortSelect.scss';
@@ -80,7 +80,7 @@ const CommunitySortSelect: React.FC<CommunitySortSelectProps> = ({
             >
               <IonLabel>{option.label}</IonLabel>
               {value === option.value && (
-                <Icon slot="end" ionIcon={checkmark} color="var(--ion-color-primary)" />
+                <Icon slot="end" ionIcon={checkmarkOutline} color="var(--ion-color-primary)" />
               )}
             </IonItem>
           ))}

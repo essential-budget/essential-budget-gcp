@@ -1,6 +1,6 @@
 import React from 'react';
 import { IonText, IonTextarea, IonButton } from '@ionic/react';
-import { checkmarkCircle, copy } from 'ionicons/icons';
+import { checkmarkCircleOutline, copyOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import './PasteResponseSection.scss';
 
@@ -93,7 +93,7 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
             onClick={onCopyErrors}
             className="copy-errors-button"
           >
-            <Icon ionIcon={copied ? checkmarkCircle : copy} slot="start" />
+            <Icon ionIcon={copied ? checkmarkCircleOutline : copyOutline} slot="start" />
             {copied ? 'Copied! Now paste this to your AI' : 'Copy All Errors'}
           </IonButton>
         </div>
