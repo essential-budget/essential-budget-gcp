@@ -86,14 +86,24 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
         iconStyle: { transform: 'rotate(90deg)' },
         disabled: rowCount === 0,
       },
-      {
-        id: 'download',
-        icon: cloudDownloadOutline,
-        label: 'Download Theme',
-        onClick: onBackup,
-        disabled: !selectedTheme,
-      },
     ];
+
+    // Community-specific: Filter (sort) button - right after grid settings
+    if (segment === 'community') {
+      items.push({
+        id: 'filter',
+        label: 'Filter',
+        render: () => <CommunitySortSelect value={sortBy} onChange={onSortChange} />,
+      });
+    }
+
+    items.push({
+      id: 'download',
+      icon: cloudDownloadOutline,
+      label: 'Download Theme',
+      onClick: onBackup,
+      disabled: !selectedTheme,
+    });
 
     // Community-specific: View button
     if (segment === 'community' && onView) {
@@ -117,7 +127,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
     }
 
     return items;
-  }, [segment, selectedTheme, onOpenGridSettings, onBackup, onView, onRestore, rowCount]);
+  }, [segment, selectedTheme, onOpenGridSettings, onBackup, onView, onRestore, rowCount, sortBy, onSortChange]);
 
   // Build right toolbar items
   const rightItems = useMemo((): EBToolbarItem[] => {
@@ -188,12 +198,6 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
 
   return (
     <div className="themes-toolbar-container">
-      {/* Community sort selector - outside EBToolbar */}
-      {segment === 'community' && (
-        <div className="themes-toolbar-sort">
-          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
-        </div>
-      )}
       <EBToolbar leftItems={leftItems} rightItems={rightItems} />
     </div>
   );

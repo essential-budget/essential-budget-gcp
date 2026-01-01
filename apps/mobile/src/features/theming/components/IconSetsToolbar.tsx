@@ -63,23 +63,37 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   const isLiked = selectedIconSet?.isLiked ?? false;
   const isBookmarked = selectedIconSet?.isBookmarked ?? false;
 
-  const leftItems = useMemo((): EBToolbarItem[] => [
-    {
-      id: 'grid-settings',
-      icon: reorderFourSharp,
-      label: 'Grid Settings',
-      onClick: () => onOpenGridSettings?.(),
-      iconStyle: { transform: 'rotate(90deg)' },
-      disabled: rowCount === 0,
-    },
-    {
+  const leftItems = useMemo((): EBToolbarItem[] => {
+    const items: EBToolbarItem[] = [
+      {
+        id: 'grid-settings',
+        icon: reorderFourSharp,
+        label: 'Grid Settings',
+        onClick: () => onOpenGridSettings?.(),
+        iconStyle: { transform: 'rotate(90deg)' },
+        disabled: rowCount === 0,
+      },
+    ];
+
+    // Community-specific: Filter (sort) button - right after grid settings
+    if (segment === 'community') {
+      items.push({
+        id: 'filter',
+        label: 'Filter',
+        render: () => <CommunitySortSelect value={sortBy} onChange={onSortChange} />,
+      });
+    }
+
+    items.push({
       id: 'download',
       icon: cloudDownloadOutline,
       label: 'Download Icon Set',
       onClick: onDownload,
       disabled: !selectedIconSet,
-    },
-  ], [onOpenGridSettings, onDownload, selectedIconSet, rowCount]);
+    });
+
+    return items;
+  }, [segment, onOpenGridSettings, onDownload, selectedIconSet, rowCount, sortBy, onSortChange]);
 
   const rightItems = useMemo((): EBToolbarItem[] => {
     const items: EBToolbarItem[] = [
@@ -149,16 +163,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     return items;
   }, [segment, selectedIconSet, isPublished, isRevoked, isLiked, isBookmarked, onOpen, onCreate, onEdit, onDelete, onPublish, onRevoke, onToggleLike, onToggleBookmark]);
 
-  return (
-    <>
-      {segment === 'community' && (
-        <div className="icon-sets-toolbar-sort">
-          <CommunitySortSelect value={sortBy} onChange={onSortChange} />
-        </div>
-      )}
-      <EBToolbar leftItems={leftItems} rightItems={rightItems} />
-    </>
-  );
+  return <EBToolbar leftItems={leftItems} rightItems={rightItems} />;
 };
 
 export default IconSetsToolbar;

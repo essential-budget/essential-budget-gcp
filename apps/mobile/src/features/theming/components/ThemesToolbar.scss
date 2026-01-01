@@ -1,10 +1,4 @@
-// Themes toolbar - container for sort select + EBToolbar
+// Themes toolbar container
 .themes-toolbar-container {
-  .themes-toolbar-sort {
-    display: flex;
-    padding: 0 0.5rem;
-    height: 32px;
-    align-items: center;
-    background: var(--ion-toolbar-background);
-  }
+  // Container for EBToolbar - no additional styling needed
 }
