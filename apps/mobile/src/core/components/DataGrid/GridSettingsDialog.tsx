@@ -85,19 +85,28 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
       <IonList inset={true}>
         <IonRadioGroup
           value={sizingMode}
-          onIonChange={(e) => onSizingModeChange(e.detail.value as GridSizingMode)}
+          onIonChange={(e) =>
+            onSizingModeChange(e.detail.value as GridSizingMode)
+          }
         >
-          <IonItem lines="full">
+          <IonItem lines="full" button onClick={() => onSizingModeChange('flex')}>
             <IonRadio slot="start" value="flex" />
             <IonLabel>Flex Columns</IonLabel>
           </IonItem>
-          <IonItem lines="full">
+          <IonItem lines="full" button onClick={() => onSizingModeChange('autoSize')}>
             <IonRadio slot="start" value="autoSize" />
             <IonLabel>Fixed Width Columns</IonLabel>
           </IonItem>
         </IonRadioGroup>
 
-        <IonItem button onClick={onReAutoSize} detail={false} lines="full">
+        <IonItem
+          button
+          onClick={onReAutoSize}
+          detail={false}
+          lines="full"
+          disabled={sizingMode !== 'autoSize'}
+          style={{ '--padding-start': '56px' } as React.CSSProperties}
+        >
           <Icon slot="start" ionIcon={swapHorizontalOutline} />
           <IonLabel>Auto-Size Columns</IonLabel>
         </IonItem>
@@ -154,7 +163,10 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
           className="ion-text-center"
         >
           <IonLabel color="primary">
-            <Icon ionIcon={refreshOutline} style={{ verticalAlign: 'middle', marginRight: '8px' }} />
+            <Icon
+              ionIcon={refreshOutline}
+              style={{ verticalAlign: 'middle', marginRight: '8px' }}
+            />
             Reset to Defaults
           </IonLabel>
         </IonItem>
