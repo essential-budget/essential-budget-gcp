@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   IonButton,
   IonContent,
@@ -10,6 +10,7 @@ import {
   IonAccordionGroup,
   IonAccordion,
   IonButtons,
+  useIonAlert,
 } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -62,6 +63,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
   const { present: presentToast } = useAppToast();
+  const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [loadedItems, setLoadedItems] = useState<Item[]>([]);
 
@@ -103,6 +105,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     handleAddSchedule,
     handleDeleteSchedule,
     scheduleHasErrors,
+    isDirty,
   } = useItemForm({
     item,
     items: itemsToCheck,
@@ -330,17 +333,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     resetTouched();
     markAsClosing();
+    // Each schedule now manages its own startPos via the form
+    // Just do a normal save - schedules already have their startPos set
+    await budgetTrackerService.saveItem(baseItem, true);
     onClose();
-
-    setTimeout(async () => {
-      try {
-        // Each schedule now manages its own startPos via the form
-        // Just do a normal save - schedules already have their startPos set
-        await budgetTrackerService.saveItem(baseItem, true);
-      } catch (error) {
-        console.error('Background save item failed:', error);
-      }
-    }, 50);
   };
 
   const handleSave = async () => {
@@ -363,18 +359,19 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     try {
       setIsSaving(true);
+      await budgetTrackerService.deleteItem(item!.id);
       setShowDeleteConfirmDialog(false);
       markAsClosing();
       onClose();
-
-      setTimeout(() => {
-        budgetTrackerService.deleteItem(item!.id).catch((error) => {
-          console.error('Background delete item failed:', error);
-        });
-      }, 50);
     } catch (error) {
-      console.error('Error preparing delete item:', error);
+      console.error('Error deleting item:', error);
       setIsSaving(false);
+      await presentToast({
+        message: 'Failed to delete item. Please try again.',
+        color: 'danger',
+        duration: 3000,
+      });
+      // Keep dialog open on error
     }
   };
 
@@ -445,6 +442,27 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     onClose();
   };
 
+  // Confirm discard changes before closing
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (isClosingRef.current || !isDirty) return true;
+
+    return new Promise((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
+        buttons: [
+          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [isDirty, presentAlert, isClosingRef]);
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -452,6 +470,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       title={isEditing ? (isReadOnly ? 'View Item' : 'Edit Item') : 'Add Item'}
       onSave={!isReadOnly ? handleSave : undefined}
       saveDisabled={isSaving || !isFormValid}
+      canDismiss={confirmDiscard}
     >
       <IonContent ref={contentRef} className="item-edit-modal">
         <IonList className="eb-form" inset={true}>

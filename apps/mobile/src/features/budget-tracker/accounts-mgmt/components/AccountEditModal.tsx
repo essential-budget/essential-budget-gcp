@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   IonList,
   IonItem,
@@ -7,6 +7,7 @@ import {
   IonSelect,
   IonSelectOption,
   IonNote,
+  useIonAlert,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -46,6 +47,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   focusField = 'name',
 }) => {
   const { present: presentToast } = useAppToast();
+  const [presentAlert] = useIonAlert();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
 
@@ -73,6 +75,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
     isClosingRef,
     isDuplicateName,
     isFormValid,
+    isDirty,
     setFormData,
     markTouched,
     markAllTouched,
@@ -84,6 +87,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
     isOpen,
     isEditing,
     currency,
+    budgetId: selectedBudget?.id || '',
   });
 
   // Dialog states
@@ -158,19 +162,18 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   const handleDeleteConfirm = async (replacementAccountId?: string) => {
     try {
+      await budgetTrackerService.deleteAccount(account!.id, replacementAccountId);
       setShowDeleteConfirmDialog(false);
       markAsClosing();
       onClose();
-
-      setTimeout(() => {
-        budgetTrackerService
-          .deleteAccount(account!.id, replacementAccountId)
-          .catch((error) => {
-            console.error('Background delete account failed:', error);
-          });
-      }, 50);
     } catch (error) {
-      console.error('Error preparing delete account:', error);
+      console.error('Error deleting account:', error);
+      await presentToast({
+        message: 'Failed to delete account. Please try again.',
+        color: 'danger',
+        duration: 3000,
+      });
+      // Keep dialog open on error
     }
   };
 
@@ -179,6 +182,27 @@ const AccountForm: React.FC<AccountFormProps> = ({
     resetTouched();
     onClose();
   };
+
+  // Confirm discard changes before closing
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (isClosingRef.current || !isDirty) return true;
+
+    return new Promise((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
+        buttons: [
+          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [isDirty, presentAlert, isClosingRef]);
 
   return (
     <StandardModalLayout
@@ -193,6 +217,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       }
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !isFormValid}
+      canDismiss={confirmDiscard}
     >
       <IonList inset={true}>
         <IonItem>

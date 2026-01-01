@@ -78,25 +78,27 @@ export class ColumnStateService {
       this.autoSizedOnceFlags.set(gridId, false);
     }
 
-    await this.saveColumnState(gridId, gridApi);
+    // Save immediately (not debounced) to prevent race condition:
+    // When sizingMode changes, columnDefs recalculates, which triggers a restore.
+    // If the save is debounced, the restore runs first and loads stale data.
+    await this.saveColumnState(gridId, gridApi, true);
   }
 
-  async saveColumnState(gridId: string, gridApi: GridApi): Promise<void> {
+  async saveColumnState(gridId: string, gridApi: GridApi, immediate = false): Promise<void> {
     const pending = this.pendingSaves.get(gridId);
     if (pending) {
       clearTimeout(pending);
+      this.pendingSaves.delete(gridId);
     }
 
-    const timeoutId = setTimeout(async () => {
+    const doSave = async () => {
       try {
         if (gridApi.isDestroyed()) {
-          this.pendingSaves.delete(gridId);
           return;
         }
 
         const visibleState = gridApi.getColumnState();
         if (!visibleState) {
-          this.pendingSaves.delete(gridId);
           return;
         }
 
@@ -180,14 +182,23 @@ export class ColumnStateService {
 
         const key = `grid-state-${gridId}`;
         await StorageUtils.set(key, JSON.stringify(stateV2));
-
-        this.pendingSaves.delete(gridId);
       } catch (error) {
         console.error(`Failed to save column state for grid ${gridId}:`, error);
       }
-    }, 300);
+    };
 
-    this.pendingSaves.set(gridId, timeoutId);
+    if (immediate) {
+      // Save immediately without debouncing
+      await doSave();
+    } else {
+      // Debounce save to prevent excessive writes during rapid changes
+      const timeoutId = setTimeout(async () => {
+        await doSave();
+        this.pendingSaves.delete(gridId);
+      }, 300);
+
+      this.pendingSaves.set(gridId, timeoutId);
+    }
   }
 
   async restoreColumnState(gridId: string, gridApi: GridApi): Promise<RestoreResult> {

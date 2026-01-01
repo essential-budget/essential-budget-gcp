@@ -1,9 +1,9 @@
 name: Deploy Mobile App
 
 on:
-  # Deploy after CI passes on main branch
+  # Deploy after Backend deploys (ensures backend is always first)
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["Deploy Backend to Cloud Run"]
     types:
       - completed
     branches:

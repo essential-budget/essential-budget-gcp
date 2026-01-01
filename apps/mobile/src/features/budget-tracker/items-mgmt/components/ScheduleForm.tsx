@@ -599,26 +599,37 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       amt = 0;
     }
 
-    // Build schedule with form-managed fields
+    // Start with a deep copy of the existing schedule to preserve all fields
+    // (including res, del, and any other fields not managed by the form)
+    // Use originalSchedule as the base since 'schedule' may have already lost fields
+    // from previous renders of this useEffect
+    const baseSchedule = originalSchedule || schedule || {};
     const newSchedule: ScheduleForItemUpdate = {
-      // Preserve id from existing schedule (undefined for new schedules)
-      id: schedule?.id,
-      // startPos is now form-managed (defaults to 1 for new schedules)
+      ...baseSchedule,
+      // Form-managed fields override the base
       startPos: formState.startPos,
-      // Form-managed fields
       amt,
       rep: formState.frequencyType === 'every',
     };
 
-    // When timing changes and there was history, explicitly clear res/del
-    // This tells the backend to delete the position records
+    // Handle res/del arrays based on timing changes
     if (hasTimingChanged && originalSchedule &&
         ((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0)) {
+      // When timing changes and there was history, explicitly clear res/del
+      // This tells the backend to delete the position records
       newSchedule.res = [];
       newSchedule.del = [];
     }
+    // Otherwise res/del are preserved from the spread of baseSchedule
 
     if (formState.frequencyType === 'once') {
+      // Clear recurring-specific fields
+      delete newSchedule.weekly;
+      delete newSchedule.evy;
+      delete newSchedule.beg;
+      delete newSchedule.dts;
+      delete newSchedule.dys;
+
       if (formState.onDate) {
         // Store as noon UTC to avoid timezone issues
         newSchedule.on = DateUtils.toDateAtNoon(formState.onDate);
@@ -627,14 +638,22 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       if (isTracking && formState.endDate) {
         newSchedule.hasEnd = true;
         newSchedule.end = DateUtils.toDateAtNoon(formState.endDate);
+      } else {
+        delete newSchedule.hasEnd;
+        delete newSchedule.end;
       }
     } else {
+      // Clear one-time specific fields
+      delete newSchedule.on;
+
       newSchedule.weekly = formState.periodType === 'week';
       newSchedule.evy = formState.everyCount;
 
       if (formState.startDate) {
         // Store as noon UTC to avoid timezone issues
         newSchedule.beg = DateUtils.toDateAtNoon(formState.startDate);
+      } else {
+        delete newSchedule.beg;
       }
 
       if (formState.endDate) {
@@ -643,17 +662,20 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         newSchedule.end = DateUtils.toDateAtNoon(formState.endDate);
       } else {
         newSchedule.hasEnd = false;
+        delete newSchedule.end;
       }
 
       if (formState.periodType === 'month') {
         newSchedule.dts = formState.selectedDates;
+        delete newSchedule.dys;
       } else if (formState.periodType === 'week') {
         newSchedule.dys = formState.selectedDays;
+        delete newSchedule.dts;
       }
     }
 
     onChangeRef.current(newSchedule);
-  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule]);
+  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule, schedule]);
 
   // Update validation errors
   useEffect(() => {

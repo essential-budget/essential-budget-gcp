@@ -44,6 +44,7 @@ interface UseAccountFormProps {
   isOpen: boolean;
   isEditing: boolean;
   currency: string;
+  budgetId: string;
 }
 
 interface UseAccountFormResult {
@@ -52,6 +53,7 @@ interface UseAccountFormResult {
   isClosingRef: { current: boolean };
   isDuplicateName: boolean;
   isFormValid: boolean;
+  isDirty: boolean;
   setFormData: React.Dispatch<React.SetStateAction<AccountFormData>>;
   markTouched: (field: keyof AccountTouchedFields) => void;
   markAllTouched: () => void;
@@ -69,8 +71,10 @@ export function useAccountForm({
   isOpen,
   isEditing,
   currency,
+  budgetId,
 }: UseAccountFormProps): UseAccountFormResult {
   const [isDuplicateName, setIsDuplicateName] = useState(false);
+  const [originalFormData, setOriginalFormData] = useState<AccountFormData | null>(null);
 
   const {
     formData,
@@ -90,7 +94,7 @@ export function useAccountForm({
       isClosingRef.current = false;
       if (isEditing && account) {
         const bal = NumberUtils.formatCurrency(account.bal, currency);
-        resetForm({
+        const initialData: AccountFormData = {
           id: account.id,
           bgt: account.bgt || '',
           nm: account.nm,
@@ -99,16 +103,24 @@ export function useAccountForm({
           icn: (account.icn as BudgetingIcons) || BudgetingIcons.Landmark,
           sort: account.sort,
           typ: account.typ || 'checking',
-        });
+        };
+        resetForm(initialData);
+        setOriginalFormData(initialData);
       } else {
-        resetForm(DEFAULT_ACCOUNT_FORM);
+        const initialData: AccountFormData = {
+          ...DEFAULT_ACCOUNT_FORM,
+          bgt: budgetId,
+        };
+        resetForm(initialData);
+        setOriginalFormData(initialData);
       }
       setIsDuplicateName(false);
     } else {
       resetTouched();
       setIsDuplicateName(false);
+      setOriginalFormData(null);
     }
-  }, [isOpen, isEditing, account, currency, resetForm, resetTouched, isClosingRef]);
+  }, [isOpen, isEditing, account, currency, budgetId, resetForm, resetTouched, isClosingRef]);
 
   // Check for duplicate name
   useEffect(() => {
@@ -133,12 +145,25 @@ export function useAccountForm({
     return !!formData.nm?.trim() && !!formData.bal?.trim() && !isDuplicateName;
   }, [formData.nm, formData.bal, isDuplicateName]);
 
+  // Track if form has unsaved changes
+  const isDirty = useMemo(() => {
+    if (!originalFormData) return false;
+    return (
+      formData.nm !== originalFormData.nm ||
+      formData.des !== originalFormData.des ||
+      formData.bal !== originalFormData.bal ||
+      formData.icn !== originalFormData.icn ||
+      formData.typ !== originalFormData.typ
+    );
+  }, [formData.nm, formData.des, formData.bal, formData.icn, formData.typ, originalFormData]);
+
   return {
     formData,
     touched,
     isClosingRef,
     isDuplicateName,
     isFormValid,
+    isDirty,
     setFormData,
     markTouched,
     markAllTouched,

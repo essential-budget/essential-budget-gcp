@@ -45,6 +45,7 @@ interface UseCategoryFormProps {
   isOpen: boolean;
   isEditing: boolean;
   isSaving: boolean;
+  budgetId: string;
 }
 
 interface UseCategoryFormResult {
@@ -53,6 +54,7 @@ interface UseCategoryFormResult {
   isClosingRef: { current: boolean };
   isDuplicateName: boolean;
   isFormValid: boolean;
+  isDirty: boolean;
   hasChildren: boolean;
   setFormData: React.Dispatch<React.SetStateAction<CategoryFormData>>;
   markTouched: (field: keyof CategoryTouchedFields) => void;
@@ -73,8 +75,10 @@ export function useCategoryForm({
   isOpen,
   isEditing,
   isSaving,
+  budgetId,
 }: UseCategoryFormProps): UseCategoryFormResult {
   const [isDuplicateName, setIsDuplicateName] = useState(false);
+  const [originalFormData, setOriginalFormData] = useState<CategoryFormData | null>(null);
 
   const {
     formData,
@@ -98,7 +102,7 @@ export function useCategoryForm({
     if (isOpen) {
       isClosingRef.current = false;
       if (isEditing && category) {
-        resetForm({
+        const initialData: CategoryFormData = {
           id: category.id,
           bgt: category.bgt,
           nm: category.nm,
@@ -108,24 +112,30 @@ export function useCategoryForm({
           sort: category.sort ?? 0,
           par: category.par || '',
           upd: category.upd || new Date().toISOString(),
-        });
+        };
+        resetForm(initialData);
+        setOriginalFormData(initialData);
       } else {
         // When adding a new category, set parent based on selection
         let parentId = '';
         if (parentCategory) {
           parentId = parentCategory.par || parentCategory.id;
         }
-        resetForm({
+        const initialData: CategoryFormData = {
           ...DEFAULT_CATEGORY_FORM,
+          bgt: budgetId,
           par: parentId,
-        });
+        };
+        resetForm(initialData);
+        setOriginalFormData(initialData);
       }
       setIsDuplicateName(false);
     } else {
       resetTouched();
       setIsDuplicateName(false);
+      setOriginalFormData(null);
     }
-  }, [isOpen, isEditing, category, category?.nm, parentCategory, resetForm, resetTouched, isClosingRef]);
+  }, [isOpen, isEditing, category, category?.nm, parentCategory, budgetId, resetForm, resetTouched, isClosingRef]);
 
   // Check for duplicate name
   useEffect(() => {
@@ -151,6 +161,18 @@ export function useCategoryForm({
     return !!formData.nm?.trim() && !isDuplicateName;
   }, [formData.nm, isDuplicateName]);
 
+  // Track if form has unsaved changes
+  const isDirty = useMemo(() => {
+    if (!originalFormData) return false;
+    return (
+      formData.nm !== originalFormData.nm ||
+      formData.des !== originalFormData.des ||
+      formData.typ !== originalFormData.typ ||
+      formData.icn !== originalFormData.icn ||
+      formData.par !== originalFormData.par
+    );
+  }, [formData.nm, formData.des, formData.typ, formData.icn, formData.par, originalFormData]);
+
   // Handle type change with proper type assertion
   const handleTypeChange = (value: string) => {
     if (value === 'E' || value === 'I' || value === 'T') {
@@ -167,6 +189,7 @@ export function useCategoryForm({
     isClosingRef,
     isDuplicateName,
     isFormValid,
+    isDirty,
     hasChildren,
     setFormData,
     markTouched,

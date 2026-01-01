@@ -87,11 +87,11 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
           value={sizingMode}
           onIonChange={(e) => onSizingModeChange(e.detail.value as GridSizingMode)}
         >
-          <IonItem lines="full" onClick={() => onSizingModeChange('flex')}>
+          <IonItem lines="full">
             <IonRadio slot="start" value="flex" />
             <IonLabel>Flex Columns</IonLabel>
           </IonItem>
-          <IonItem lines="full" onClick={() => onSizingModeChange('autoSize')}>
+          <IonItem lines="full">
             <IonRadio slot="start" value="autoSize" />
             <IonLabel>Fixed Width Columns</IonLabel>
           </IonItem>

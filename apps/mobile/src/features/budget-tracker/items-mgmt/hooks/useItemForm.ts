@@ -80,6 +80,7 @@ interface UseItemFormResult {
   isEditing: boolean;
   isFormInitialized: boolean;
   isDuplicateName: boolean;
+  isDirty: boolean;
   scheduleValidationErrors: Record<number, ScheduleValidationErrors>;
   isFormValid: boolean;
   isTransferType: boolean;
@@ -260,6 +261,24 @@ export function useItemForm({
     );
   }, [isFormInitialized, isEditing, item, formData]);
 
+  // Track if form has unsaved changes (for canDismiss)
+  const isDirty = useMemo(() => {
+    if (!isFormInitialized) return false;
+
+    if (isEditing && item) {
+      // For editing, use the detailed field comparison
+      return hasFieldChanges;
+    } else {
+      // For new items, dirty if user has entered any meaningful data
+      return (
+        formData.nm.trim().length > 0 ||
+        formData.des.trim().length > 0 ||
+        formData.act.length > 0 ||
+        formData.cat.length > 0
+      );
+    }
+  }, [isFormInitialized, isEditing, item, hasFieldChanges, formData.nm, formData.des, formData.act, formData.cat]);
+
   // Calculate form validity
   const isFormValid = useMemo(() => {
     if (!isFormInitialized) return false;
@@ -364,6 +383,7 @@ export function useItemForm({
     isEditing,
     isFormInitialized,
     isDuplicateName,
+    isDirty,
     scheduleValidationErrors,
     isFormValid,
     isTransferType,

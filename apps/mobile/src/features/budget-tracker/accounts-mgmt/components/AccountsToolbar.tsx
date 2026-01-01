@@ -2,6 +2,7 @@ import { useState, useImperativeHandle, forwardRef, useMemo } from 'react';
 import { useIonAlert } from '@ionic/react';
 import { add, reorderFourSharp } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
@@ -25,6 +26,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const { budgetTrackerService } = useApp();
     const { canEdit } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
+    const { present: presentToast } = useAppToast();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -70,19 +72,19 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       if (!selectedAccount) return;
 
       try {
+        await budgetTrackerService.deleteAccount(
+          selectedAccount.id,
+          replacementAccountId,
+        );
         setIsDeleteDialogOpen(false);
-
-        // Defer deletion to allow dialog to close
-        setTimeout(() => {
-          budgetTrackerService.deleteAccount(
-            selectedAccount.id,
-            replacementAccountId,
-          ).catch(error => {
-            console.error('Background delete account failed:', error);
-          });
-        }, 50);
       } catch (error) {
-        console.error('Error preparing delete account:', error);
+        console.error('Error deleting account:', error);
+        await presentToast({
+          message: 'Failed to delete account. Please try again.',
+          color: 'danger',
+          duration: 3000,
+        });
+        // Keep dialog open on error
       }
     };
 

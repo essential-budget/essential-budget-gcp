@@ -242,20 +242,16 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       };
 
       markAsClosing();
-      // Close without restoring theme (user saved, so keep the new theme)
-      resetTouched();
-      setIsSaving(false);
-      clearForm();
-      onClose();
-
-      setTimeout(() => {
-        onSave(budgetData).catch((error) => {
-          console.error('Background save budget failed:', error);
-        });
-      }, 50);
+      await onSave(budgetData);
+      // Parent (BudgetsPage.handleEditModalSave) closes modal on success
     } catch (error) {
-      console.error('Error preparing save budget:', error);
+      console.error('Error saving budget:', error);
       setIsSaving(false);
+      await presentToast({
+        message: `Error saving budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
     }
   };
 
@@ -299,25 +295,23 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
     try {
       setShowLastOwnerWarning(false);
+      await budgetTrackerService.deleteBudget(budget.id);
+      await presentToast({
+        message: 'Budget deleted successfully',
+        color: 'success',
+        duration: 2000,
+      });
       markAsClosing();
       onClose();
-
-      setTimeout(() => {
-        budgetTrackerService
-          .deleteBudget(budget.id)
-          .then(() => {
-            presentToast({
-              message: 'Budget deleted successfully',
-              color: 'success',
-              duration: 2000,
-            });
-          })
-          .catch((error) => {
-            console.error('Background delete budget failed:', error);
-          });
-      }, 50);
     } catch (error) {
-      console.error('Error preparing delete budget:', error);
+      console.error('Error deleting budget:', error);
+      await presentToast({
+        message: 'Failed to delete budget. Please try again.',
+        color: 'danger',
+        duration: 3000,
+      });
+      // Re-show dialog so user can retry
+      setShowLastOwnerWarning(true);
     }
   };
 

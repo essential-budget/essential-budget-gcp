@@ -159,6 +159,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const [originalTransactions, setOriginalTransactions] = useState<
     Transaction[]
   >([]);
+  const [originalFormData, setOriginalFormData] = useState<FormData | null>(null);
   const isClosingRef = useRef(false);
   const [transactionTouched, setTransactionTouched] = useState({
     amount: false,
@@ -178,7 +179,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
         const xfrValue = itemEvent.change?.xfr ?? itemEvent.item.xfr;
 
-        setFormData({
+        const initialFormData: FormData = {
           nm: itemEvent.nm, // Use effective name (already has changes applied)
           amt: formattedAmt, // Use effective amount (already has changes applied)
           payOn: itemEvent.payOn.toISOString(), // Use effective payOn (already has changes applied)
@@ -187,7 +188,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           sts: itemEvent.sts as any, // Use effective status (already has changes applied)
           des: itemEvent.change?.des ?? itemEvent.item.des ?? '', // Check override first to preserve empty strings
           xfr: xfrValue, // Transfer destination account
-        });
+        };
+        setFormData(initialFormData);
+        setOriginalFormData(initialFormData);
 
         // Load transactions if tracking is enabled
         if (itemEvent.item.trk && itemEvent.change?.txs) {
@@ -209,6 +212,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           des: '',
           xfr: undefined,
         });
+        setOriginalFormData(null);
         setTransactions([]);
         setOriginalTransactions([]);
       }
@@ -479,53 +483,36 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       // Update originalTransactions to match saved state so canDismiss doesn't warn
       setOriginalTransactions([...transactions]);
       isClosingRef.current = true;
-      onClose();
 
-      // Defer heavy lifting to allow modal to close smoothly first
-      setTimeout(() => {
-        if (isResolving) {
-          // If resolving, save any other field changes first, then resolve
-          // Perform these operations in the background
-          const resolvePromise = async () => {
-            try {
-              if (Object.keys(change).length > 0) {
-                // Set required fields for the change
-                change.budgetId = itemEvent.item.bgt;
-                change.itemId = itemEvent.item.id;
-                change.pos = itemEvent.pos;
-                if (itemEvent.change?.id) {
-                  change.id = itemEvent.change.id;
-                }
+      if (isResolving) {
+        // If resolving, save any other field changes first, then resolve
+        if (Object.keys(change).length > 0) {
+          // Set required fields for the change
+          change.budgetId = itemEvent.item.bgt;
+          change.itemId = itemEvent.item.id;
+          change.pos = itemEvent.pos;
+          if (itemEvent.change?.id) {
+            change.id = itemEvent.change.id;
+          }
 
-                // Save other changes first
-                await budgetTrackerService.saveItemEventChange(
-                  itemEvent,
-                  change,
-                );
-              }
-
-              // Now resolve the item event
-              await budgetTrackerService.resolveItemEvent();
-            } catch (error) {
-              console.error('Background resolve failed:', error);
-            }
-          };
-          resolvePromise();
-        } else {
-          // Standard save logic for non-resolving changes
-          // Perform in background
-          handleItemEventChanges(change, itemEvent, budgetTrackerService).catch(
-            (error) => {
-              console.error('Background save failed:', error);
-            },
-          );
+          // Save other changes first
+          await budgetTrackerService.saveItemEventChange(itemEvent, change);
         }
-      }, 50);
+
+        // Now resolve the item event
+        await budgetTrackerService.resolveItemEvent();
+      } else {
+        // Standard save logic for non-resolving changes
+        await handleItemEventChanges(change, itemEvent, budgetTrackerService);
+      }
+
+      onClose();
     } catch (error) {
-      console.error('Error preparing item event save:', error);
+      console.error('Error saving item event:', error);
+      isClosingRef.current = false;
       setIsSaving(false);
       await presentToast({
-        message: `Error preparing save: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        message: `Error saving: ${error instanceof Error ? error.message : 'Unknown error'}`,
         color: 'danger',
         duration: 3000,
       });
@@ -543,19 +530,19 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
     try {
       setIsSaving(true);
+      await budgetTrackerService.deleteItemEvent(itemEvent);
       setShowDeleteConfirm(false);
       isClosingRef.current = true;
       onClose();
-
-      // Perform delete in background with delay to allow modal close
-      setTimeout(() => {
-        budgetTrackerService.deleteItemEvent(itemEvent).catch((error: any) => {
-          console.error('Background delete failed:', error);
-        });
-      }, 50);
     } catch (error) {
       console.error('Error deleting item event:', error);
       setIsSaving(false);
+      await presentToast({
+        message: 'Failed to delete event. Please try again.',
+        color: 'danger',
+        duration: 3000,
+      });
+      // Keep dialog open on error
     }
   };
 
@@ -577,6 +564,22 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       onClose();
       onEditItem(itemEvent.item);
     }
+  };
+
+  // Check if form fields have changed
+  const hasFormChanges = (): boolean => {
+    if (!originalFormData) return false;
+
+    return (
+      formData.nm !== originalFormData.nm ||
+      formData.amt !== originalFormData.amt ||
+      formData.payOn !== originalFormData.payOn ||
+      formData.act !== originalFormData.act ||
+      formData.cat !== originalFormData.cat ||
+      formData.sts !== originalFormData.sts ||
+      formData.des !== originalFormData.des ||
+      formData.xfr !== originalFormData.xfr
+    );
   };
 
   // Check if transactions have changed
@@ -606,13 +609,16 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       return true;
     }
 
-    // Check if there are unsaved transaction changes
-    if (itemEvent?.item.trk && hasTransactionChanges()) {
+    // Check if there are unsaved form or transaction changes
+    const formChanged = hasFormChanges();
+    const transactionsChanged = itemEvent?.item.trk && hasTransactionChanges();
+
+    if (formChanged || transactionsChanged) {
       return new Promise<boolean>((resolve) => {
         presentAlert({
           header: 'Unsaved Changes',
           message:
-            'You have unsaved transaction changes. Are you sure you want to discard them?',
+            'You have unsaved changes. Are you sure you want to discard them?',
           buttons: [
             {
               text: 'Stay',

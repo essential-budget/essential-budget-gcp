@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   IonList,
   IonItem,
@@ -6,6 +6,7 @@ import {
   IonButton,
   IonSelect,
   IonSelectOption,
+  useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { chevronExpand } from 'ionicons/icons';
@@ -56,7 +57,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   isSaving,
 }) => {
   const { present: presentToast } = useAppToast();
-  const { budgetTrackerService } = useApp();
+  const [presentAlert] = useIonAlert();
+  const { budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
 
@@ -76,6 +78,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     isClosingRef,
     isDuplicateName,
     isFormValid,
+    isDirty,
     hasChildren,
     setFormData,
     markTouched,
@@ -90,6 +93,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     isOpen,
     isEditing,
     isSaving,
+    budgetId: selectedBudget?.id || '',
   });
 
   // Dialog states
@@ -238,19 +242,18 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     try {
+      await budgetTrackerService.deleteCategory(category!.id, replacementCategoryId);
       setShowDeleteConfirmDialog(false);
       markAsClosing();
       onClose();
-
-      setTimeout(() => {
-        budgetTrackerService
-          .deleteCategory(category!.id, replacementCategoryId)
-          .catch((error) => {
-            console.error('Background delete category failed:', error);
-          });
-      }, 50);
     } catch (error) {
-      console.error('Error preparing delete category:', error);
+      console.error('Error deleting category:', error);
+      await presentToast({
+        message: 'Failed to delete category. Please try again.',
+        color: 'danger',
+        duration: 3000,
+      });
+      // Keep dialog open on error
     }
   };
 
@@ -259,6 +262,27 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     resetTouched();
     onClose();
   };
+
+  // Confirm discard changes before closing
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (isClosingRef.current || !isDirty) return true;
+
+    return new Promise((resolve) => {
+      presentAlert({
+        header: 'Discard Changes?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
+        buttons: [
+          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
+        ],
+      });
+    });
+  }, [isDirty, presentAlert, isClosingRef]);
 
   return (
     <StandardModalLayout
@@ -273,6 +297,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       }
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !isFormValid}
+      canDismiss={confirmDiscard}
     >
       <IonList inset={true}>
         <IonItem>

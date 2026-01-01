@@ -1,0 +1,478 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import ScheduleForm from './ScheduleForm';
+import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
+
+// Mock the AppContext
+vi.mock('@/core/features/app/contexts/AppContext', () => ({
+  useApp: () => ({
+    currency: 'USD',
+  }),
+}));
+
+// Mock CurrencyInput to simplify testing
+vi.mock('@/core/components/CurrencyInput', () => ({
+  default: ({ value, onIonChange, onIonBlur }: any) => (
+    <input
+      data-testid="currency-input"
+      value={value}
+      onChange={(e) => onIonChange?.({ detail: { value: e.target.value } })}
+      onBlur={() => onIonBlur?.()}
+    />
+  ),
+}));
+
+// Mock DatePicker
+vi.mock('@/core/components/DatePicker', () => ({
+  default: ({ value, onChange }: any) => (
+    <input
+      data-testid="date-picker"
+      type="date"
+      value={value ? new Date(value).toISOString().split('T')[0] : ''}
+      onChange={(e) => onChange?.(new Date(e.target.value).toISOString())}
+    />
+  ),
+}));
+
+// Mock FormError
+vi.mock('@/core/components/FormError', () => ({
+  default: () => null,
+}));
+
+// Mock Ionic components
+vi.mock('@ionic/react', () => ({
+  IonList: ({ children, className }: any) => <div className={className}>{children}</div>,
+  IonItem: ({ children }: any) => <div>{children}</div>,
+  IonLabel: ({ children }: any) => <label>{children}</label>,
+  IonInput: ({ value, onIonInput, type, min }: any) => (
+    <input
+      data-testid={type === 'number' ? 'number-input' : 'text-input'}
+      type={type}
+      min={min}
+      value={value}
+      onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })}
+    />
+  ),
+  IonSelect: ({ children, value, onIonChange, multiple }: any) => (
+    <select
+      data-testid="ion-select"
+      value={multiple ? value : value}
+      multiple={multiple}
+      onChange={(e) => {
+        const selectedOptions = Array.from(e.target.selectedOptions).map((o: any) =>
+          isNaN(Number(o.value)) ? o.value : Number(o.value)
+        );
+        onIonChange?.({ detail: { value: multiple ? selectedOptions : selectedOptions[0] } });
+      }}
+    >
+      {children}
+    </select>
+  ),
+  IonSelectOption: ({ children, value }: any) => <option value={value}>{children}</option>,
+  IonSegment: ({ children, value, onIonChange }: any) => (
+    <div data-testid="ion-segment" data-value={value}>
+      {children}
+    </div>
+  ),
+  IonSegmentButton: ({ children, value }: any) => (
+    <button data-testid={`segment-${value}`} data-value={value}>
+      {children}
+    </button>
+  ),
+  IonText: ({ children }: any) => <span>{children}</span>,
+  IonNote: ({ children }: any) => <span>{children}</span>,
+}));
+
+describe('ScheduleForm - res/del preservation', () => {
+  let onChange: ReturnType<typeof vi.fn>;
+  let onValidationChange: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    onChange = vi.fn();
+    onValidationChange = vi.fn();
+  });
+
+  /**
+   * Tests for the core bug fix:
+   * When editing a schedule (changing amount, etc.), the res and del arrays
+   * must be preserved from the original schedule.
+   */
+  describe('preserves res/del arrays when timing does not change', () => {
+    it('should preserve res array when only amount changes', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-123',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [1, 2, 3], // 3 resolved positions
+        del: [4], // 1 deleted position
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      // Wait for initial render and useEffect
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Get the last call to onChange
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      // Verify res and del are preserved
+      expect(lastCall.res).toEqual([1, 2, 3]);
+      expect(lastCall.del).toEqual([4]);
+    });
+
+    it('should preserve res array when schedule has resolved positions and amount is edited', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-456',
+        amt: 50000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [1],
+        beg: new Date('2025-01-01'),
+        res: [1, 2, 3, 4, 5], // 5 resolved positions
+      };
+
+      const { rerender } = render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      // Clear previous calls
+      onChange.mockClear();
+
+      // Simulate amount change by changing the currency input
+      const currencyInput = screen.getByTestId('currency-input');
+      fireEvent.change(currencyInput, { target: { value: '$600.00' } });
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Get the last call to onChange
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      // res should still be preserved
+      expect(lastCall.res).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('should preserve del array when schedule has deleted positions', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-789',
+        amt: 25000,
+        rep: true,
+        weekly: true,
+        evy: 2,
+        dys: [2, 4], // Mon, Wed
+        beg: new Date('2025-01-06'),
+        del: [1, 3, 5, 7], // 4 deleted positions
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      expect(lastCall.del).toEqual([1, 3, 5, 7]);
+    });
+
+    it('should preserve both res and del when both exist', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-both',
+        amt: 15000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [10, 25],
+        beg: new Date('2025-01-10'),
+        res: [1, 2],
+        del: [3, 4],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      expect(lastCall.res).toEqual([1, 2]);
+      expect(lastCall.del).toEqual([3, 4]);
+    });
+
+    it('should preserve schedule id from original', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'unique-schedule-id',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [1],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      expect(lastCall.id).toBe('unique-schedule-id');
+    });
+  });
+
+  describe('clears res/del arrays when timing changes', () => {
+    it('should clear res/del when schedule timing has changed', async () => {
+      // Original schedule with resolved and deleted positions
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-123',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15], // Monthly on 15th
+        beg: new Date('2025-01-15'),
+        res: [1, 2, 3],
+        del: [4, 5],
+      };
+
+      // Modified schedule with different timing (different dates)
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        dts: [1, 15], // Changed to 1st AND 15th - timing change!
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      // res and del should be cleared to empty arrays (not undefined)
+      // because timing changed
+      expect(lastCall.res).toEqual([]);
+      expect(lastCall.del).toEqual([]);
+    });
+
+    it('should clear res/del when switching from monthly to weekly', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-456',
+        amt: 20000,
+        rep: true,
+        weekly: false, // Monthly
+        evy: 1,
+        dts: [10],
+        beg: new Date('2025-01-10'),
+        res: [1, 2],
+        del: [3],
+      };
+
+      // Changed to weekly
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        weekly: true,
+        dys: [1], // Monday
+        dts: undefined,
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      expect(lastCall.res).toEqual([]);
+      expect(lastCall.del).toEqual([]);
+    });
+
+    it('should clear res/del when frequency interval changes', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-789',
+        amt: 15000,
+        rep: true,
+        weekly: false,
+        evy: 1, // Every month
+        dts: [5],
+        beg: new Date('2025-01-05'),
+        res: [1, 2, 3, 4],
+      };
+
+      // Changed to every 2 months
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        evy: 2,
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      expect(lastCall.res).toEqual([]);
+    });
+  });
+
+  describe('handles new schedules correctly', () => {
+    it('should not fail when originalSchedule is undefined', async () => {
+      const newSchedule: ScheduleForItemUpdate = {
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+      };
+
+      render(
+        <ScheduleForm
+          schedule={newSchedule}
+          originalSchedule={undefined}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should not throw and should work normally
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+      expect(lastCall.amt).toBe(10000);
+      expect(lastCall.res).toBeUndefined();
+      expect(lastCall.del).toBeUndefined();
+    });
+
+    it('should not add res/del to new schedule without originalSchedule', async () => {
+      const newSchedule: ScheduleForItemUpdate = {
+        amt: 5000,
+        rep: false,
+        on: new Date('2025-06-15'),
+      };
+
+      render(
+        <ScheduleForm
+          schedule={newSchedule}
+          originalSchedule={undefined}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      // New schedules should not have res or del
+      expect(lastCall.res).toBeUndefined();
+      expect(lastCall.del).toBeUndefined();
+    });
+  });
+
+  describe('preserves empty arrays correctly', () => {
+    it('should preserve empty res array (not convert to undefined)', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-empty-res',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [], // Explicitly empty
+        del: [1, 2],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+      // Empty array should be preserved, not converted to undefined
+      expect(lastCall.res).toEqual([]);
+      expect(lastCall.del).toEqual([1, 2]);
+    });
+  });
+});

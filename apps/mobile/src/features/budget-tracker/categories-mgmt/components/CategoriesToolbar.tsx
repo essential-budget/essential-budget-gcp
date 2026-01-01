@@ -3,6 +3,7 @@ import React, { useState, useImperativeHandle, forwardRef, useMemo } from 'react
 import { useIonAlert } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -25,6 +26,7 @@ const CategoriesToolbar = forwardRef<
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
+  const { present: presentToast } = useAppToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -73,19 +75,19 @@ const CategoriesToolbar = forwardRef<
     if (!selectedCategory) return;
 
     try {
+      await budgetTrackerService.deleteCategory(
+        selectedCategory.id,
+        replacementCategoryId,
+      );
       setIsDeleteDialogOpen(false);
-      
-      // Defer deletion to allow dialog to close
-      setTimeout(() => {
-        budgetTrackerService.deleteCategory(
-          selectedCategory.id,
-          replacementCategoryId,
-        ).catch(error => {
-          console.error('Background delete category failed:', error);
-        });
-      }, 50);
     } catch (error) {
-      console.error('Error preparing delete category:', error);
+      console.error('Error deleting category:', error);
+      await presentToast({
+        message: 'Failed to delete category. Please try again.',
+        color: 'danger',
+        duration: 3000,
+      });
+      // Keep dialog open on error
     }
   };
 
