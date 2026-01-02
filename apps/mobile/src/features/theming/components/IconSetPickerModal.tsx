@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  IonButton,
   IonContent,
   IonSegment,
   IonSegmentButton,
@@ -23,14 +24,7 @@ import {
   IonPopover,
   IonCheckbox,
 } from '@ionic/react';
-import {
-  heart,
-  heartOutline,
-  star,
-  starOutline,
-  lockClosed,
-  filterOutline,
-} from 'ionicons/icons';
+import { star, starOutline, lockClosed, filterOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -39,6 +33,7 @@ import type {
   IconSetListItem,
   IconSet,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { LikeButton } from './LikeButton';
 
 interface IconSetPickerModalProps {
   isOpen: boolean;
@@ -228,13 +223,27 @@ export function IconSetPickerModal({
 
         {/* Search Bar and Filters (Community only) */}
         {segment === 'community' && (
-          <div style={{ display: 'flex', alignItems: 'center', padding: '0 12px', gap: '8px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              padding: '0 12px',
+              gap: '8px',
+            }}
+          >
             <IonSearchbar
               value={searchQuery}
               onIonInput={(e) => setSearchQuery(e.detail.value || '')}
               placeholder="Search icon sets..."
               debounce={0}
-              style={{ padding: 0, margin: 0, flex: 1, '--box-shadow': 'none' } as React.CSSProperties}
+              style={
+                {
+                  padding: 0,
+                  margin: 0,
+                  flex: 1,
+                  '--box-shadow': 'none',
+                } as React.CSSProperties
+              }
             />
             <IconButton
               id="iconset-filter-button"
@@ -290,7 +299,7 @@ export function IconSetPickerModal({
             <IonSpinner name="crescent" />
           </div>
         ) : (
-          <IonList key={segment}>
+          <IonList key={segment} lines="full" style={{ padding: '0 16px' }}>
             <IonRadioGroup value={selectedId || 'default'}>
               {/* Default Icons Option */}
               <IonItem button onClick={() => handleSelect(null, null)}>
@@ -350,18 +359,15 @@ export function IconSetPickerModal({
                       slot="end"
                       style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
+                        alignItems: 'stretch',
+                        alignSelf: 'stretch',
                       }}
                     >
                       {/* Bookmark toggle */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          cursor: 'pointer',
-                        }}
+                      <IonButton
+                        fill="clear"
                         onClick={(e) => handleToggleBookmark(e, iconSet)}
+                        style={{ width: '50px', margin: 0 }}
                       >
                         <Icon
                           ionIcon={iconSet.isBookmarked ? star : starOutline}
@@ -370,37 +376,14 @@ export function IconSetPickerModal({
                               ? 'var(--ion-color-warning)'
                               : 'var(--ion-color-medium)'
                           }
-                          style={{ fontSize: '1.2em' }}
+                          style={{ fontSize: '22px' }}
                         />
-                      </div>
-                      {/* Like toggle */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          cursor: 'pointer',
-                        }}
+                      </IonButton>
+                      <LikeButton
+                        likeCount={iconSet.likeCnt || 0}
+                        isLiked={iconSet.isLiked || false}
                         onClick={(e) => handleToggleLike(e, iconSet)}
-                      >
-                        <Icon
-                          ionIcon={iconSet.isLiked ? heart : heartOutline}
-                          color={
-                            iconSet.isLiked
-                              ? 'var(--ion-color-danger)'
-                              : 'var(--ion-color-medium)'
-                          }
-                          style={{ fontSize: '1.2em' }}
-                        />
-                        <span
-                          style={{
-                            fontSize: '0.85em',
-                            color: 'var(--ion-color-medium)',
-                          }}
-                        >
-                          {iconSet.likeCnt || 0}
-                        </span>
-                      </div>
+                      />
                     </div>
                   )}
                 </IonItem>

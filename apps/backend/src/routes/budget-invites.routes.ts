@@ -13,6 +13,8 @@ import {
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { validateRequestBody } from '../utils/validation-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import { isSharingError } from '../errors/sharing.errors';
+import { validateOwnerPermission } from '../security/sharing.security';
 
 interface UserContext {
   user: DecodedIdToken;
@@ -92,6 +94,9 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
     }
 
     if (body.action === 'accept') {
+      // Security check: verify user can receive owner permission if applicable
+      await validateOwnerPermission(pgUser.id, invite.permission, options);
+
       // Accept the invite
       await budgetRepo.acceptInvite(inviteId, pgUser.id);
 
@@ -111,7 +116,7 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
 
       // Mark the notification as actioned if notificationId was provided
       if (body.notificationId) {
-        await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+        await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'accepted');
       }
 
       return c.json({
@@ -133,7 +138,7 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
         );
         // Only mark notification as actioned - don't decline the invite
         if (body.notificationId) {
-          await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+          await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined_blocked');
         }
       } else {
         // Normal decline (no blocking) - actually reject the invite
@@ -154,7 +159,7 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
         });
 
         if (body.notificationId) {
-          await notificationRepo.markAsActioned(pgUser.id, body.notificationId);
+          await notificationRepo.markAsActioned(pgUser.id, body.notificationId, 'declined');
         }
       }
 
@@ -170,6 +175,10 @@ budgetInviteRoutes.post('/:inviteId/respond', async (c) => {
     // Re-throw HTTPException so Hono's error handler can return the proper response
     if (error instanceof HTTPException) {
       throw error;
+    }
+    // Handle sharing-related errors with proper status codes
+    if (isSharingError(error)) {
+      return c.json({ error: error.message, code: error.code }, error.statusCode);
     }
     console.error('Error responding to invite:', error);
     return c.json(
@@ -222,6 +231,8 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
         }
 
         if (body.action === 'accept') {
+          // Security check: verify user can receive owner permission if applicable
+          await validateOwnerPermission(pgUser.id, invite.permission, options);
           await budgetRepo.acceptInvite(item.inviteId, pgUser.id);
         } else {
           await budgetRepo.declineInvite(item.inviteId, pgUser.id);
@@ -242,8 +253,9 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
         });
 
         // Mark the notification as actioned if notificationId was provided
+        const responseAction = body.action === 'accept' ? 'accepted' : 'declined';
         if (item.notificationId) {
-          await notificationRepo.markAsActioned(pgUser.id, item.notificationId);
+          await notificationRepo.markAsActioned(pgUser.id, item.notificationId, responseAction);
         }
 
         results.succeeded++;
@@ -262,6 +274,10 @@ budgetInviteRoutes.post('/bulk-respond', async (c) => {
     // Re-throw HTTPException so Hono's error handler can return the proper response
     if (error instanceof HTTPException) {
       throw error;
+    }
+    // Handle sharing-related errors with proper status codes
+    if (isSharingError(error)) {
+      return c.json({ error: error.message, code: error.code }, error.statusCode);
     }
     console.error('Error bulk responding to invites:', error);
     return c.json(

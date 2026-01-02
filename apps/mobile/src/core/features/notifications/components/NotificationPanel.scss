@@ -237,10 +237,18 @@
       gap: 6px;
       margin-top: 8px;
       font-size: 0.8rem;
-      color: var(--ion-color-success);
+      color: var(--ion-color-medium); // Default for legacy "Responded"
 
       ion-icon {
         font-size: 16px;
+      }
+
+      &.accepted {
+        color: var(--ion-color-success);
+      }
+
+      &.declined {
+        color: var(--ion-color-danger);
       }
     }
 

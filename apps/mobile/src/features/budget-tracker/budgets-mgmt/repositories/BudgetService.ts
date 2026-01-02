@@ -27,6 +27,7 @@ import type {
   PermissionLevel,
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
+import type { BudgetPermission } from '@my-eb-app/shared';
 
 export interface BudgetService extends Repository<Budget> {
   /**
@@ -148,7 +149,7 @@ export interface BudgetService extends Repository<Budget> {
    * @param budgetId Budget ID
    * @returns Permission level ('view', 'edit', or 'owner')
    */
-  getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'>;
+  getBudgetPermission(budgetId: string): Promise<BudgetPermission>;
 
   /**
    * Make a budget public (access_type = 3)

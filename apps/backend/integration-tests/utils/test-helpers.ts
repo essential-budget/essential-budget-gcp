@@ -64,6 +64,10 @@ export async function acceptBudgetInvite(
   user: TestUser,
   budgetId: string
 ): Promise<boolean> {
+  // Note: No retries needed. PostgreSQL is ACID - once the share request returns 201,
+  // the invite is committed and immediately visible. If this fails, it indicates
+  // a real bug (share failed, wrong user, etc.) not a timing issue.
+
   // Get pending invites for this user
   const invitesResponse = await apiRequest<{ invites: Array<{ inviteId: string; budgetId: string }> }>({
     method: 'GET',
@@ -557,6 +561,128 @@ export const db = {
       SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
     `;
     return result?.id || null;
+  },
+
+  /**
+   * Delete all budgets owned by a user (for test cleanup)
+   */
+  async deleteAllBudgetsForUser(firebaseUid: string): Promise<number> {
+    const sql = getTestDatabaseConnection();
+    const result = await sql`
+      DELETE FROM budgets
+      WHERE id IN (
+        SELECT ba.budget_id
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE u.firebase_uid = ${firebaseUid}
+          AND ba.permission = 'owner'
+      )
+    `;
+    return result.count;
+  },
+
+  /**
+   * Trigger premium expiration handling for a user
+   * Simulates what happens when a subscription is canceled via the Paddle webhook.
+   *
+   * @param firebaseUid - The Firebase UID of the user whose premium expired
+   * @returns The result of the premium expiration handling
+   */
+  async triggerPremiumExpiration(firebaseUid: string): Promise<{
+    budgetsProcessed: number;
+    ownerDemotions: number;
+    sharesRevoked: number;
+    errors: string[];
+  }> {
+    // Import dynamically to avoid circular dependency issues
+    const { handlePremiumExpiration } = await import('../../src/lib/services/premium-expiration.service');
+
+    // Get the PostgreSQL user ID from Firebase UID
+    const userId = await this.getPostgresUserId(firebaseUid);
+    if (!userId) {
+      throw new Error(`User with firebase_uid ${firebaseUid} not found`);
+    }
+
+    // Call the premium expiration handler
+    return await handlePremiumExpiration(userId, {});
+  },
+
+  /**
+   * Get budget access record for a user
+   */
+  async getBudgetAccess(budgetId: string, firebaseUid: string): Promise<{
+    permission: string;
+    acceptedAt: Date | null;
+  } | null> {
+    const sql = getTestDatabaseConnection();
+    const [result] = await sql<[{
+      permission: string;
+      accepted_at: Date | null;
+    } | undefined]>`
+      SELECT ba.permission, ba.accepted_at
+      FROM budget_access ba
+      INNER JOIN users u ON ba.shared_with_user_id = u.id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND u.firebase_uid = ${firebaseUid}
+    `;
+    if (!result) return null;
+    return {
+      permission: result.permission,
+      acceptedAt: result.accepted_at,
+    };
+  },
+
+  /**
+   * Check if user has access to a budget (any permission level)
+   */
+  async userHasBudgetAccess(budgetId: string, firebaseUid: string): Promise<boolean> {
+    const access = await this.getBudgetAccess(budgetId, firebaseUid);
+    return access !== null && access.acceptedAt !== null;
+  },
+
+  /**
+   * Get all notifications for a user by type
+   */
+  async getNotificationsByType(firebaseUid: string, type: string): Promise<Array<{
+    id: string;
+    type: string;
+    data: Record<string, unknown>;
+    createdAt: Date;
+  }>> {
+    const sql = getTestDatabaseConnection();
+    const results = await sql<Array<{
+      id: string;
+      type: string;
+      data: Record<string, unknown>;
+      created_at: Date;
+    }>>`
+      SELECT n.id, n.type, n.data, n.created_at
+      FROM notifications n
+      INNER JOIN users u ON n.user_id = u.id
+      WHERE u.firebase_uid = ${firebaseUid}
+        AND n.type = ${type}
+      ORDER BY n.created_at DESC
+    `;
+    return results.map(r => ({
+      id: r.id,
+      type: r.type,
+      data: r.data,
+      createdAt: r.created_at,
+    }));
+  },
+
+  /**
+   * Remove all non-owner shares for a budget (for test cleanup).
+   * This removes editors and viewers but preserves owners.
+   */
+  async removeAllSharesForBudget(budgetId: string): Promise<number> {
+    const sql = getTestDatabaseConnection();
+    const result = await sql`
+      DELETE FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND permission != 'owner'
+    `;
+    return result.count;
   },
 };
 

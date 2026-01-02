@@ -33,8 +33,10 @@ describe('User Account Management', () => {
     await setUsernameForTestUser(testUser);
     await setUsernameForTestUser(testUser2);
 
-    // Grant premium to testUser for sharing features
+    // Grant premium to both users for sharing features
+    // (testUser2 needs premium to become a budget owner)
     await db.grantPremiumByFirebaseUid(testUser.uid);
+    await db.grantPremiumByFirebaseUid(testUser2.uid);
   });
 
   afterAll(async () => {

@@ -3,6 +3,8 @@
  * The repository layer will map between these and the database snake_case fields.
  */
 
+import type { BudgetPermission } from '@my-eb-app/shared';
+
 // Re-export all budget tracker types from shared (includes Settings)
 export * from '@my-eb-app/shared/types/budget-tracker';
 
@@ -13,7 +15,7 @@ export interface BudgetShare {
   shared_by_user_id: string;
   shared_with_email: string;
   shared_with_user_id?: string;
-  permission: 'view' | 'edit' | 'owner';
+  permission: BudgetPermission;
   accepted_at?: Date;
   expires_at?: Date;
   created_at: Date;

@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  IonButton,
   IonContent,
   IonSegment,
   IonSegmentButton,
@@ -23,12 +24,13 @@ import {
   IonPopover,
   IonCheckbox,
 } from '@ionic/react';
-import { heart, heartOutline, star, starOutline, filterOutline } from 'ionicons/icons';
+import { star, starOutline, filterOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import { LikeButton } from './LikeButton';
 
 interface ThemePickerModalProps {
   isOpen: boolean;
@@ -246,7 +248,7 @@ export function ThemePickerModal({
             <IonSpinner name="crescent" />
           </div>
         ) : (
-          <IonList key={segment}>
+          <IonList key={segment} lines="full" style={{ padding: '0 16px' }}>
             <IonRadioGroup value={selectedId || 'default'}>
               {/* Default Theme Option */}
               <IonItem button onClick={() => handleSelect(null, null)}>
@@ -274,18 +276,15 @@ export function ThemePickerModal({
                       slot="end"
                       style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
+                        alignItems: 'stretch',
+                        alignSelf: 'stretch',
                       }}
                     >
                       {/* Bookmark toggle */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          cursor: 'pointer',
-                        }}
+                      <IonButton
+                        fill="clear"
                         onClick={(e) => handleToggleBookmark(e, theme)}
+                        style={{ width: '50px', margin: 0 }}
                       >
                         <Icon
                           ionIcon={theme.isBookmarked ? star : starOutline}
@@ -294,37 +293,14 @@ export function ThemePickerModal({
                               ? 'var(--ion-color-warning)'
                               : 'var(--ion-color-medium)'
                           }
-                          style={{ fontSize: '1.2em' }}
+                          style={{ fontSize: '22px' }}
                         />
-                      </div>
-                      {/* Like toggle */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          cursor: 'pointer',
-                        }}
+                      </IonButton>
+                      <LikeButton
+                        likeCount={theme.likeCnt || 0}
+                        isLiked={theme.isLiked || false}
                         onClick={(e) => handleToggleLike(e, theme)}
-                      >
-                        <Icon
-                          ionIcon={theme.isLiked ? heart : heartOutline}
-                          color={
-                            theme.isLiked
-                              ? 'var(--ion-color-danger)'
-                              : 'var(--ion-color-medium)'
-                          }
-                          style={{ fontSize: '1.2em' }}
-                        />
-                        <span
-                          style={{
-                            fontSize: '0.85em',
-                            color: 'var(--ion-color-medium)',
-                          }}
-                        >
-                          {theme.likeCnt || 0}
-                        </span>
-                      </div>
+                      />
                     </div>
                   )}
                 </IonItem>

@@ -18,6 +18,7 @@ export const NotificationTypeSchema = z.enum([
   'access_revoked',
   'budget_deleted',
   'user_left', // User voluntarily left a shared budget
+  'owner_demoted', // Owner demoted to editor due to premium expiration
   'theme_published',
   'icon_set_published',
   'system',
@@ -84,6 +85,15 @@ export const UserLeftDataSchema = z.object({
 
 export type UserLeftData = z.infer<typeof UserLeftDataSchema>;
 
+export const OwnerDemotedDataSchema = z.object({
+  budgetId: z.string().uuid(),
+  budgetName: z.string(),
+  reason: z.enum(['premium_expired']),
+  newPermission: z.enum(['view', 'edit']),
+});
+
+export type OwnerDemotedData = z.infer<typeof OwnerDemotedDataSchema>;
+
 export const ThemePublishedDataSchema = z.object({
   themeId: z.string().uuid(),
   themeName: z.string(),
@@ -118,6 +128,22 @@ export const AppUpdateDataSchema = z.object({
 export type AppUpdateData = z.infer<typeof AppUpdateDataSchema>;
 
 // ============================================================================
+// RESPONSE ACTION SCHEMA
+// ============================================================================
+
+/**
+ * Schema for the action taken on an actionable notification
+ * Used to show specific response text (e.g., "Declined & blocked user")
+ */
+export const NotificationResponseActionSchema = z.enum([
+  'accepted',
+  'declined',
+  'declined_blocked',
+]);
+
+export type NotificationResponseAction = z.infer<typeof NotificationResponseActionSchema>;
+
+// ============================================================================
 // RESPONSE SCHEMAS
 // ============================================================================
 
@@ -130,6 +156,7 @@ export const NotificationSchema = z.object({
   data: z.record(z.string(), z.unknown()),
   readAt: z.string().datetime().nullable(),
   actionedAt: z.string().datetime().nullable(),
+  responseAction: NotificationResponseActionSchema.nullable(),
   createdAt: z.string().datetime(),
 });
 

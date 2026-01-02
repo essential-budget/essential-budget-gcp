@@ -20,6 +20,7 @@ import type {
   PermissionLevel,
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
+import type { BudgetPermission } from '@my-eb-app/shared';
 import {
   ShareBudgetRequestSchema,
   UpdateSharePermissionRequestSchema,
@@ -345,8 +346,8 @@ export class ApiBudgetService implements BudgetService {
    * @param budgetId Budget ID
    * @returns Permission level ('view', 'edit', or 'owner')
    */
-  async getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'> {
-    const response = await this.apiService.request<{ permission: 'view' | 'edit' | 'owner' }>(
+  async getBudgetPermission(budgetId: string): Promise<BudgetPermission> {
+    const response = await this.apiService.request<{ permission: BudgetPermission }>(
       'GET',
       `/api/budgets/${budgetId}/permission`
     );

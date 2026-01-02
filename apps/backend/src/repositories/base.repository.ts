@@ -5,6 +5,7 @@ import { redisService } from '../services/redis';
 import type { QueryConditions } from '../types/repository-types';
 import type { DataChangeEvent } from '../types/events';
 import type postgres from 'postgres';
+import type { BudgetPermission } from '@my-eb-app/shared';
 
 export interface RepositoryOptions {
   eventEmitter?: EventEmitter;
@@ -255,7 +256,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected async checkAccess(
     userId: string,
     budgetId: string,
-    permission: 'view' | 'edit' | 'owner' = 'view',
+    permission: BudgetPermission = 'view',
   ): Promise<boolean> {
     return this.callFunction<boolean>('fn_user_can_access_budget', [
       userId,
@@ -273,7 +274,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
    *
    * @param userId - PostgreSQL user ID (NOT Firebase UID)
    * @param budgetId - Budget UUID
-   * @param permission - Required permission level ('view' | 'edit' | 'owner')
+   * @param permission - Required permission level (BudgetPermission)
    * @param operation - Async function to execute if authorized
    * @returns Result of operation
    * @throws Error if access denied
@@ -297,7 +298,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected async executeWithBudgetAccess<R>(
     userId: string,
     budgetId: string,
-    permission: 'view' | 'edit' | 'owner',
+    permission: BudgetPermission,
     operation: () => Promise<R>,
   ): Promise<R> {
     const hasAccess = await this.checkAccess(userId, budgetId, permission);

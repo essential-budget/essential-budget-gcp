@@ -316,9 +316,17 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
 
         {/* Show actioned status for budget invites */}
         {isBudgetInvite && isActioned && (
-          <div className="notification-actioned">
-            <Icon ionIcon={checkmarkDoneOutline} />
-            <span>Responded</span>
+          <div className={`notification-actioned ${
+            notification.responseAction === 'accepted' ? 'accepted' :
+            notification.responseAction === 'declined' || notification.responseAction === 'declined_blocked' ? 'declined' : ''
+          }`}>
+            <Icon ionIcon={notification.responseAction === 'declined_blocked' ? banOutline : checkmarkDoneOutline} />
+            <span>
+              {notification.responseAction === 'accepted' && 'Accepted'}
+              {notification.responseAction === 'declined' && 'Declined'}
+              {notification.responseAction === 'declined_blocked' && 'Declined & blocked user'}
+              {!notification.responseAction && 'Responded'}
+            </span>
           </div>
         )}
 

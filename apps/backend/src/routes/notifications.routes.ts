@@ -70,6 +70,7 @@ notificationRoutes.get('/', async (c) => {
           },
           readAt: null, // App updates are always "unread" until dismissed
           actionedAt: null,
+          responseAction: null, // App updates don't have response actions
           createdAt: pendingUpdate.createdAt,
         };
 

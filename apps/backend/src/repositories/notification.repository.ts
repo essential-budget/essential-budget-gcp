@@ -3,6 +3,7 @@ import type {
   Notification,
   NotificationType,
   NotificationListResponse,
+  NotificationResponseAction,
 } from '@my-eb-app/shared/schemas';
 import { redisService } from '../services/redis';
 import { createNotificationChangeEvent } from '../types/events';
@@ -17,6 +18,7 @@ interface NotificationRow {
   data: Record<string, unknown>;
   read_at: Date | null;
   actioned_at: Date | null;
+  response_action: NotificationResponseAction | null;
   created_at: Date;
 }
 
@@ -36,6 +38,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
       data: row.data,
       readAt: row.read_at?.toISOString() ?? null,
       actionedAt: row.actioned_at?.toISOString() ?? null,
+      responseAction: row.response_action,
       createdAt: row.created_at.toISOString(),
     };
   }
@@ -45,7 +48,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    */
   async findByUserId(userId: string): Promise<NotificationListResponse> {
     const rows = await this.sqlClient<NotificationRow[]>`
-      SELECT id, user_id, type, data, read_at, actioned_at, created_at
+      SELECT id, user_id, type, data, read_at, actioned_at, response_action, created_at
       FROM notifications
       WHERE user_id = ${userId}
       ORDER BY created_at DESC
@@ -97,11 +100,19 @@ export class NotificationRepository extends BaseRepository<Notification> {
 
   /**
    * Mark a notification as actioned (user took action like accept/decline)
+   * @param responseAction - The specific action taken (accepted, declined, declined_blocked)
    */
-  async markAsActioned(userId: string, notificationId: string): Promise<void> {
+  async markAsActioned(
+    userId: string,
+    notificationId: string,
+    responseAction?: NotificationResponseAction,
+  ): Promise<void> {
     await this.sqlClient`
       UPDATE notifications
-      SET actioned_at = NOW(), read_at = COALESCE(read_at, NOW())
+      SET
+        actioned_at = NOW(),
+        read_at = COALESCE(read_at, NOW()),
+        response_action = ${responseAction ?? null}
       WHERE user_id = ${userId} AND id = ${notificationId}
     `;
   }
@@ -124,7 +135,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     const [row] = await this.sqlClient<[NotificationRow]>`
       INSERT INTO notifications (user_id, type, data)
       VALUES (${pgUserId}, ${type}, ${this.sqlClient.json(data as never)})
-      RETURNING id, user_id, type, data, read_at, actioned_at, created_at
+      RETURNING id, user_id, type, data, read_at, actioned_at, response_action, created_at
     `;
 
     const notification = this.toApiFormat(row);
@@ -172,7 +183,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    */
   async findById(notificationId: string): Promise<Notification | null> {
     const [row] = await this.sqlClient<[NotificationRow | undefined]>`
-      SELECT id, user_id, type, data, read_at, actioned_at, created_at
+      SELECT id, user_id, type, data, read_at, actioned_at, response_action, created_at
       FROM notifications
       WHERE id = ${notificationId}
     `;

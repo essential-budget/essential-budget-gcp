@@ -69,7 +69,7 @@ export function getVerifiedBudgetId(c: Context): string {
  * Layer 1 of defense-in-depth security.
  * Delegates to fn_user_can_access_budget() for authorization logic.
  *
- * @param requiredPermission - 'view' | 'edit' | 'owner' (default: 'view')
+ * @param requiredPermission - BudgetPermission (default: 'view')
  *
  * @example
  * // View access (default)

@@ -1,4 +1,5 @@
 import { BaseRepository, RepositoryOptions } from './base.repository';
+import type { BudgetPermission } from '@my-eb-app/shared';
 
 /**
  * Event types for budget access changes
@@ -18,9 +19,10 @@ export type BudgetAccessEventType =
   | 'public_removed';
 
 /**
- * Permission levels
+ * Permission levels - re-exported from shared for backwards compatibility
+ * @deprecated Use BudgetPermission from @my-eb-app/shared instead
  */
-export type PermissionLevel = 'view' | 'edit' | 'owner';
+export type PermissionLevel = BudgetPermission;
 
 /**
  * Database row type for budget access audit log

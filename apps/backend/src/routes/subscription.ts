@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
 import { createUserRepository } from '../repositories/user.repository';
 import { createSubscriptionService } from '../lib/services/subscription.service';
+import { handlePremiumExpiration } from '../lib/services/premium-expiration.service';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -281,6 +282,16 @@ app.post('/webhook', async (c) => {
           firebaseUid,
           userId: user.id,
           tier: 'free',
+        });
+
+        // Handle premium expiration consequences (demote owners, revoke shares)
+        const expirationResult = await handlePremiumExpiration(user.id, {});
+        console.log(`[${requestId}] 🔄 Premium expiration handled:`, {
+          userId: user.id,
+          budgetsProcessed: expirationResult.budgetsProcessed,
+          ownerDemotions: expirationResult.ownerDemotions,
+          sharesRevoked: expirationResult.sharesRevoked,
+          errors: expirationResult.errors.length > 0 ? expirationResult.errors : undefined,
         });
         break;
       }

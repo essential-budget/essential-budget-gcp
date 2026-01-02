@@ -374,7 +374,7 @@ start_backend_instances() {
         export NODE_ENV=test
         export ENABLE_TRACING=true  # Enable correlation ID tracing
         export TEST_AI_MOCK="$AI_MOCK"
-        export DEV_BYPASS_SUBSCRIPTION=true  # Allow premium features in tests
+        export DEV_BYPASS_SUBSCRIPTION=false  # Tests must explicitly grant premium via db.grantPremiumByFirebaseUid()
 
         cd "$BACKEND_ROOT"
         # Run backend and log to file (no terminal output for clean display)
@@ -383,17 +383,29 @@ start_backend_instances() {
         sleep 1
     done
 
-    # Health check silently
+    # Wait for backends to become healthy (up to 30 seconds each)
+    local all_healthy=true
     for i in 1 2 3; do
         PORT=$((BASE_PORT + i - 1))
-        for j in {1..10}; do
+        local healthy=false
+        for j in {1..30}; do
             if curl -s http://localhost:$PORT/api/sys-check-7f3x9k > /dev/null 2>&1; then
+                healthy=true
                 break
             fi
             sleep 1
         done
+        if [ "$healthy" = false ]; then
+            print_warning "Backend $i (port $PORT) not responding after 30s"
+            all_healthy=false
+        fi
     done
-    print_success "Backend instances started"
+
+    if [ "$all_healthy" = true ]; then
+        print_success "Backend instances started"
+    else
+        print_warning "Some backend instances may not be healthy - proceeding anyway"
+    fi
 }
 
 start_nginx_loadbalancer() {
@@ -462,6 +474,22 @@ EOF
     sleep 2
     print_success "Nginx load balancer started on port $NGINX_PORT"
 }
+
+# ==============================================================================
+# Test Result Tracking
+# ==============================================================================
+
+# Global counters for accurate reporting
+PHASE2_PASSED=0
+PHASE2_FAILED=0
+PHASE3_PASSED=0
+PHASE3_FAILED=0
+PHASE3_FILES_RUN=0
+PHASE3_FILES_FAILED=0
+
+# Minimum expected tests - fail if we run fewer (catches silent failures)
+# Update this when adding/removing test files
+MIN_EXPECTED_TESTS=150
 
 # ==============================================================================
 # Test Functions
@@ -709,13 +737,10 @@ run_integration_tests() {
     export NODE_ENV=test
     export REDIS_HOST="localhost"
     export REDIS_PORT=$REDIS_PORT
-    export DEV_BYPASS_SUBSCRIPTION=true  # Allow premium features in tests
+    export DEV_BYPASS_SUBSCRIPTION=false  # Tests must explicitly grant premium via db.grantPremiumByFirebaseUid()
 
     # Run bun test with detailed output and capture results
     local TEST_OUTPUT_FILE="$LOGS_DIR/integration-test-results.log"
-    local TOTAL_PASSED=0
-    local TOTAL_FAILED=0
-    local TOTAL_SKIPPED=0
     local TEST_EXIT_CODE=0
 
     # Clear the output file
@@ -726,18 +751,30 @@ run_integration_tests() {
     if [ -n "$TEST_FILE" ]; then
         # Single file - use direct path
         print_test_header "$TEST_FILE"
-        bun test "$TEST_PATTERN" --timeout 60000 2>&1 | tee -a "$TEST_OUTPUT_FILE"
-        TEST_EXIT_CODE=${PIPESTATUS[0]}  # Get bun test's exit code, not tee's
-        print_test_result "$TEST_FILE" $TEST_EXIT_CODE
+        local file_output
+        file_output=$(bun test "$TEST_PATTERN" --timeout 60000 2>&1)
+        local file_exit=$?
+        echo "$file_output" | tee -a "$TEST_OUTPUT_FILE"
+        print_test_result "$TEST_FILE" $file_exit
+
+        # Parse this file's results and accumulate
+        parse_and_accumulate_results "$file_output" "$file_exit" "$TEST_FILE"
     else
         # Multiple files - run each with a clear header
         for test_file in integration-tests/*.test.ts; do
             if [ -f "$test_file" ]; then
                 local filename=$(basename "$test_file")
                 print_test_header "$filename"
-                bun test "$test_file" --timeout 60000 2>&1 | tee -a "$TEST_OUTPUT_FILE"
-                local file_exit=${PIPESTATUS[0]}  # Get bun test's exit code, not tee's
+
+                local file_output
+                file_output=$(bun test "$test_file" --timeout 60000 2>&1)
+                local file_exit=$?
+                echo "$file_output" | tee -a "$TEST_OUTPUT_FILE"
                 print_test_result "$filename" $file_exit
+
+                # Parse this file's results and accumulate
+                parse_and_accumulate_results "$file_output" "$file_exit" "$filename"
+
                 if [ $file_exit -ne 0 ]; then
                     TEST_EXIT_CODE=1
                 fi
@@ -749,28 +786,64 @@ run_integration_tests() {
 
     echo ""
 
-    # Extract test counts from output (Bun format: " 91 pass")
-    local PASSED_TESTS=$(grep -oE "[0-9]+ pass" "$TEST_OUTPUT_FILE" | awk '{sum += $1} END {print sum+0}')
-    local FAILED_TESTS=$(grep -oE "[0-9]+ fail" "$TEST_OUTPUT_FILE" | awk '{sum += $1} END {print sum+0}')
-    local SKIPPED_TESTS=$(grep -oE "[0-9]+ skip" "$TEST_OUTPUT_FILE" | awk '{sum += $1} END {print sum+0}')
-    local TOTAL_TESTS=$((PASSED_TESTS + FAILED_TESTS + SKIPPED_TESTS))
-
-    # Check exit code AND failed test count
-    if [ $TEST_EXIT_CODE -eq 0 ] && [ "$FAILED_TESTS" -eq 0 ]; then
-        print_success "All integration tests passed!"
-        echo "  Passed: $PASSED_TESTS tests"
-        [ "$SKIPPED_TESTS" -gt 0 ] && echo "  Skipped: $SKIPPED_TESTS tests"
+    # Return success only if no failures
+    if [ "$PHASE3_FAILED" -eq 0 ] && [ $TEST_EXIT_CODE -eq 0 ]; then
         return 0
     else
-        print_error "Integration tests failed"
-        echo "  Passed: $PASSED_TESTS tests"
-        echo "  Failed: $FAILED_TESTS tests"
-        [ "$SKIPPED_TESTS" -gt 0 ] && echo "  Skipped: $SKIPPED_TESTS tests"
-        echo "  Total: $TOTAL_TESTS tests"
-        echo "  See detailed results in: $TEST_OUTPUT_FILE"
         return 1
     fi
 }
+
+# Parse test output and accumulate results
+# This ensures every test file's results are counted, even if it crashes
+parse_and_accumulate_results() {
+    local output="$1"
+    local exit_code="$2"
+    local filename="$3"
+
+    PHASE3_FILES_RUN=$((PHASE3_FILES_RUN + 1))
+
+    # Extract pass/fail counts from this file's output
+    # Bun format: " X pass" and " Y fail" on separate lines
+    local file_passed=$(echo "$output" | grep -oE "[0-9]+ pass" | awk '{sum += $1} END {print sum+0}')
+    local file_failed=$(echo "$output" | grep -oE "[0-9]+ fail" | awk '{sum += $1} END {print sum+0}')
+    local file_total=$((file_passed + file_failed))
+
+    # FAIL-SAFE: Multiple validation checks
+    local validation_failed=false
+
+    # Check 1: Exit code says failure but we parsed no failures
+    if [ "$exit_code" -ne 0 ] && [ "$file_failed" -eq 0 ]; then
+        print_warning "  $filename: Exit code $exit_code but no failures parsed"
+        validation_failed=true
+    fi
+
+    # Check 2: Exit code says success but we parsed failures
+    if [ "$exit_code" -eq 0 ] && [ "$file_failed" -gt 0 ]; then
+        print_warning "  $filename: Exit code 0 but $file_failed failures parsed"
+        validation_failed=true
+    fi
+
+    # Check 3: No tests found at all (file didn't run properly)
+    if [ "$file_total" -eq 0 ]; then
+        print_warning "  $filename: No test results found in output"
+        validation_failed=true
+    fi
+
+    # FAIL-SAFE: If validation failed, count as failure
+    if [ "$validation_failed" = true ]; then
+        print_error "  $filename: VALIDATION FAILED - counting as 1 failure (fail-safe)"
+        file_failed=$((file_failed + 1))
+        PHASE3_FILES_FAILED=$((PHASE3_FILES_FAILED + 1))
+    elif [ "$exit_code" -ne 0 ]; then
+        PHASE3_FILES_FAILED=$((PHASE3_FILES_FAILED + 1))
+    fi
+
+    # Accumulate into global counters
+    PHASE3_PASSED=$((PHASE3_PASSED + file_passed))
+    PHASE3_FAILED=$((PHASE3_FAILED + file_failed))
+}
+
 
 # ==============================================================================
 # Main Execution
@@ -841,38 +914,71 @@ EOF
     start_nginx_loadbalancer
 
     # Run tests and track failures
-    local FAILURES=0
-
     print_header "Phase 2: Distributed System Tests"
 
     print_test_header "Database Update → Redis → SSE Flow"
     if test_database_update_triggers_sse; then
         print_test_result "Database SSE Flow" 0
+        PHASE2_PASSED=$((PHASE2_PASSED + 1))
     else
         print_test_result "Database SSE Flow" 1
-        FAILURES=$((FAILURES + 1))
+        PHASE2_FAILED=$((PHASE2_FAILED + 1))
     fi
 
     print_test_header "Authorization & Data Isolation"
     if test_authorization_boundaries; then
         print_test_result "Authorization Boundaries" 0
+        PHASE2_PASSED=$((PHASE2_PASSED + 1))
     else
         print_test_result "Authorization Boundaries" 1
-        FAILURES=$((FAILURES + 1))
+        PHASE2_FAILED=$((PHASE2_FAILED + 1))
     fi
 
     print_header "Phase 3: Integration Test Suite"
-    if ! run_integration_tests "$@"; then
-        FAILURES=$((FAILURES + 1))
-    fi
+    run_integration_tests "$@" || true  # Don't exit, we handle failures in summary
+
+    # Calculate totals
+    local TOTAL_PASSED=$((PHASE2_PASSED + PHASE3_PASSED))
+    local TOTAL_FAILED=$((PHASE2_FAILED + PHASE3_FAILED))
+    local TOTAL_TESTS=$((TOTAL_PASSED + TOTAL_FAILED))
 
     # Analysis
     print_header "Test Results Summary"
 
-    if [ $FAILURES -eq 0 ]; then
-        echo -e "${GREEN}✓ All tests passed!${NC}"
+    echo ""
+    echo -e "${BOLD}Phase 2: Distributed System Tests${NC}"
+    echo "  Passed: $PHASE2_PASSED / 2"
+    echo "  Failed: $PHASE2_FAILED"
+    echo ""
+    echo -e "${BOLD}Phase 3: Integration Test Suite${NC}"
+    echo "  Test files run: $PHASE3_FILES_RUN"
+    echo "  Test files failed: $PHASE3_FILES_FAILED"
+    echo "  Individual tests passed: $PHASE3_PASSED"
+    echo "  Individual tests failed: $PHASE3_FAILED"
+    echo ""
+    echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${BOLD}TOTALS${NC}"
+    echo "  Passed: $TOTAL_PASSED"
+    echo "  Failed: $TOTAL_FAILED"
+    echo "  Total:  $TOTAL_TESTS"
+    echo ""
+
+    # FAIL-SAFE: Validate minimum expected tests
+    if [ $TOTAL_TESTS -lt $MIN_EXPECTED_TESTS ]; then
+        echo -e "${RED}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "${RED}${BOLD}⚠ FAIL-SAFE TRIGGERED${NC}"
+        echo -e "${RED}  Only $TOTAL_TESTS tests ran, but expected at least $MIN_EXPECTED_TESTS${NC}"
+        echo -e "${RED}  This suggests tests failed to run properly (infrastructure issue, crash, etc.)${NC}"
+        echo -e "${RED}  Treating this as a FAILURE to prevent deploying untested code.${NC}"
+        echo ""
+        echo "Log files available in: $LOGS_DIR/"
+        exit 1
+    fi
+
+    if [ $TOTAL_FAILED -eq 0 ]; then
+        echo -e "${GREEN}${BOLD}✓ All $TOTAL_TESTS tests passed!${NC}"
     else
-        echo -e "${RED}✗ Some tests failed ($FAILURES test phase(s) failed)${NC}"
+        echo -e "${RED}${BOLD}✗ $TOTAL_FAILED of $TOTAL_TESTS tests failed${NC}"
         echo ""
         echo "Log files available in: $LOGS_DIR/"
         exit 1

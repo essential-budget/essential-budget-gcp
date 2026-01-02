@@ -8550,6 +8550,8 @@ export interface Notifications {
   /** When user took action (accept/decline invite, etc.) */
   actioned_at: Date | null;
   created_at: Date;
+  /** The specific action taken: accepted, declined, or declined_blocked (declined + blocked user) */
+  response_action: string | null;
 }
 /** User notifications. Auto-pruned to keep last 100 per user. */
 export interface NotificationsInput {
@@ -8564,10 +8566,12 @@ export interface NotificationsInput {
   /** When user took action (accept/decline invite, etc.) */
   actioned_at?: Date | null;
   created_at?: Date;
+  /** The specific action taken: accepted, declined, or declined_blocked (declined + blocked user) */
+  response_action?: string | null;
 }
 const notifications = {
   tableName: 'notifications',
-  columns: ['id', 'user_id', 'type', 'data', 'read_at', 'actioned_at', 'created_at'],
+  columns: ['id', 'user_id', 'type', 'data', 'read_at', 'actioned_at', 'created_at', 'response_action'],
   requiredForInsert: ['user_id', 'type'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },

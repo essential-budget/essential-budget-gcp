@@ -39,7 +39,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import { getCurrentVersion, applyUpdate } from '@/core/utils/VersionUtils';
-import type { Notification, InviteAction } from '@my-eb-app/shared/schemas';
+import type { Notification, InviteAction, NotificationResponseAction } from '@my-eb-app/shared/schemas';
 
 interface NotificationContextType {
   /**
@@ -415,6 +415,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         // Pass notificationId so backend can mark the correct notification as actioned
         await notificationApi.respondToInvite(inviteId, action, blockUser, notificationId);
 
+        // Determine the response action for display
+        const responseAction: NotificationResponseAction = action === 'accept'
+          ? 'accepted'
+          : blockUser
+            ? 'declined_blocked'
+            : 'declined';
+
         // Update notification as actioned locally (optimistic update)
         setNotifications((prev) =>
           prev.map((n) =>
@@ -423,6 +430,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
                   ...n,
                   readAt: n.readAt ?? new Date().toISOString(),
                   actionedAt: new Date().toISOString(),
+                  responseAction,
                 }
               : n
           )
@@ -455,6 +463,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
           invites.map((i) => ({ inviteId: i.inviteId, notificationId: i.notificationId }))
         );
 
+        // Determine the response action for display (bulk doesn't support blocking)
+        const responseAction: NotificationResponseAction = action === 'accept' ? 'accepted' : 'declined';
+
         // Update notifications as actioned locally for succeeded ones
         const notificationIds = invites.map((i) => i.notificationId);
         setNotifications((prev) =>
@@ -464,6 +475,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
                   ...n,
                   readAt: n.readAt ?? new Date().toISOString(),
                   actionedAt: new Date().toISOString(),
+                  responseAction,
                 }
               : n
           )

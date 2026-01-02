@@ -37,6 +37,7 @@ import {
   EXPENSE_CATEGORY,
   formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
+import type { BudgetPermission } from '@my-eb-app/shared';
 import {
   ACCESS_TYPE,
   type BudgetShareResponse,
@@ -93,7 +94,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly user$: Observable<User | null>;
   public readonly budgets$: Observable<Budget[] | null>;
   public readonly selectedBudget$: Observable<Budget | null>;
-  public readonly budgetPermission$: Observable<'view' | 'edit' | 'owner'>;
+  public readonly budgetPermission$: Observable<BudgetPermission>;
   public readonly accounts$: Observable<Account[] | null>;
   public readonly selectedAccount$: Observable<Account | null>;
   public readonly categories$: Observable<Category[] | null>;

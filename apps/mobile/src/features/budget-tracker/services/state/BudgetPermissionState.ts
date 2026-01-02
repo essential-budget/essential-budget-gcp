@@ -10,9 +10,12 @@
  */
 
 import { BehaviorSubject, Observable, Subscription } from 'rxjs';
-import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import type { Budget, BudgetPermission } from '@my-eb-app/shared';
 
-export type PermissionLevel = 'view' | 'edit' | 'owner';
+/**
+ * @deprecated Use BudgetPermission from @my-eb-app/shared instead
+ */
+export type PermissionLevel = BudgetPermission;
 
 /**
  * Dependencies required for BudgetPermissionState

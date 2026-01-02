@@ -1,10 +1,11 @@
 import { BaseRepository } from './base.repository';
-import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails, AccessType } from '@my-eb-app/shared';
+import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails, AccessType, type BudgetPermission } from '@my-eb-app/shared';
 import {
   createBudgetChangeEvent,
   createCompositeChangeEvent,
 } from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
+import { createUserRepository } from './user.repository';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -658,6 +659,27 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Get a user's accepted share details for a budget
+   * Returns null if no accepted share exists
+   * Used for permission pre-checks in route handlers
+   */
+  async getAcceptedShare(
+    budgetId: string,
+    userId: string,
+  ): Promise<{ permission: BudgetPermission } | null> {
+    const [share] = await this.sqlClient<
+      Array<{ permission: BudgetPermission }>
+    >`
+      SELECT permission
+      FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id = ${userId}::uuid
+        AND accepted_at IS NOT NULL
+    `;
+    return share ?? null;
+  }
+
+  /**
    * Get list of budgets where user is the sole/last owner
    * Used for account deletion warnings
    */
@@ -732,6 +754,131 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ) as is_owner
     `;
     return result?.is_owner || false;
+  }
+
+  // ============================================================================
+  // PREMIUM EXPIRATION METHODS
+  // ============================================================================
+
+  /**
+   * Get all budgets where user is an accepted owner
+   * Used for premium expiration handling
+   */
+  async getBudgetsWhereUserIsOwner(
+    userId: string,
+  ): Promise<Array<{ id: string; name: string }>> {
+    const budgets = await this.sqlClient<Array<{ id: string; name: string }>>`
+      SELECT b.id, b.name
+      FROM budgets b
+      INNER JOIN budget_access ba ON ba.budget_id = b.id
+      WHERE ba.shared_with_user_id = ${userId}::uuid
+        AND ba.permission = 'owner'
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY b.name
+    `;
+    return budgets;
+  }
+
+  /**
+   * Get other owners of a budget (excluding the specified user)
+   * Used to check if other premium owners exist
+   */
+  async getOtherOwners(
+    budgetId: string,
+    excludeUserId: string,
+  ): Promise<Array<{ userId: string }>> {
+    const owners = await this.sqlClient<Array<{ user_id: string }>>`
+      SELECT shared_with_user_id as user_id
+      FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id != ${excludeUserId}::uuid
+        AND permission = 'owner'
+        AND accepted_at IS NOT NULL
+    `;
+    return owners.map((o) => ({ userId: o.user_id }));
+  }
+
+  /**
+   * Demote an owner to editor
+   * Used when owner's premium expires but other premium owners exist
+   *
+   * NOTE: Sets app.user_id to the user being demoted so the
+   * fn_prevent_owner_modification() trigger recognizes this as a self-demotion.
+   */
+  async demoteOwnerToEditor(budgetId: string, userId: string): Promise<void> {
+    // MUST be a single transaction so set_config persists to the UPDATE statement
+    // The trigger checks if OLD.shared_with_user_id = current_setting('app.user_id')
+    await this.executeInTransaction(async (txClient) => {
+      // Set the user context so the trigger recognizes this as self-demotion
+      // CRITICAL: Must use txClient, not this.sqlClient, for transaction consistency
+      await txClient`SELECT set_config('app.user_id', ${userId}, true)`;
+
+      await txClient`
+        UPDATE budget_access
+        SET permission = 'edit'
+        WHERE budget_id = ${budgetId}::uuid
+          AND shared_with_user_id = ${userId}::uuid
+          AND permission = 'owner'
+          AND accepted_at IS NOT NULL
+      `;
+    });
+
+    // Emit event for SSE (outside transaction - event publishing is idempotent)
+    const userRepo = createUserRepository();
+    const firebaseUid = await userRepo.getFirebaseUid(userId);
+    if (firebaseUid) {
+      this.emit('budget:access-changed', {
+        budgetId,
+        sharedWithUserId: userId,
+        firebaseUid,
+        newPermission: 'edit',
+      });
+    }
+  }
+
+  /**
+   * Revoke all non-owner shares for a budget
+   * Used when no premium owners remain
+   * Returns the list of revoked shares for notification purposes
+   */
+  async revokeAllNonOwnerShares(
+    budgetId: string,
+  ): Promise<Array<{ userId: string; firebaseUid: string | null }>> {
+    // First get the users who will be affected (for notifications)
+    const affectedUsers = await this.sqlClient<
+      Array<{ user_id: string; firebase_uid: string | null }>
+    >`
+      SELECT ba.shared_with_user_id as user_id, u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.permission != 'owner'
+        AND ba.accepted_at IS NOT NULL
+    `;
+
+    // Delete the shares
+    await this.sqlClient`
+      DELETE FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+        AND permission != 'owner'
+        AND accepted_at IS NOT NULL
+    `;
+
+    // Emit events for SSE
+    for (const user of affectedUsers) {
+      if (user.firebase_uid) {
+        this.emit('budget:share-revoked', {
+          budgetId,
+          sharedWithUserId: user.user_id,
+          firebaseUid: user.firebase_uid,
+        });
+      }
+    }
+
+    return affectedUsers.map((u) => ({
+      userId: u.user_id,
+      firebaseUid: u.firebase_uid,
+    }));
   }
 
   /**
@@ -904,7 +1051,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   async canAccess(
     userId: string,
     budgetId: string,
-    permission: 'view' | 'edit' | 'owner' = 'view',
+    permission: BudgetPermission = 'view',
     _userEmail?: string,
   ): Promise<boolean> {
     // Delegate to inherited checkAccess() which calls fn_user_can_access_budget()
@@ -919,7 +1066,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     budgetId: string,
     sharedByUserId: string,
     email: string,
-    permission: 'view' | 'edit' | 'owner' = 'view',
+    permission: BudgetPermission = 'view',
   ) {
     // Check if user exists by email
     // row-security-ignore: User lookup by email for sharing - access verified in shareBudgetWithUser
@@ -946,7 +1093,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     sharedByUserId: string,
     email: string,
     sharedWithUserId: string | null,
-    permission: 'view' | 'edit' | 'owner' = 'view',
+    permission: BudgetPermission = 'view',
   ) {
     // Legal requirement: Public budgets cannot have direct shares (except owners)
     const [budgetStatus] = await this.sqlClient<Array<{ is_public: boolean }>>`
@@ -1069,7 +1216,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   async updateSharePermission(
     budgetId: string,
     sharedWithUserId: string,
-    permission: 'view' | 'edit' | 'owner',
+    permission: BudgetPermission,
     requestingUserId?: string,
   ) {
     // Defense-in-depth: verify requesting user is owner (if provided)
@@ -1080,8 +1227,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
     }
 
-    // Check if this is an owner demoting themselves
-    if (permission !== 'owner' && requestingUserId === sharedWithUserId) {
+    // Check if this is a self-demotion (owner demoting themselves)
+    const isSelfDemotion = permission !== 'owner' && requestingUserId === sharedWithUserId;
+
+    if (isSelfDemotion) {
       // Get current permission of the user being modified
       const [currentShare] = await this.sqlClient<Array<{ permission: string }>>`
         SELECT permission FROM budget_access
@@ -1101,13 +1250,23 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
     }
 
-    const [updated] = await this.sqlClient`
-      UPDATE budget_access
-      SET permission = ${permission}
-      WHERE budget_id = ${budgetId}::uuid
-      AND shared_with_user_id = ${sharedWithUserId}::uuid
-      RETURNING *
-    `;
+    // For self-demotion, set app.user_id so the trigger recognizes it as self-modification
+    // MUST be in same transaction so set_config persists to the UPDATE
+    // CRITICAL: Must use txClient, not this.sqlClient, for transaction consistency
+    const [updated] = await this.executeInTransaction(async (txClient) => {
+      if (isSelfDemotion) {
+        await txClient`SELECT set_config('app.user_id', ${sharedWithUserId}, true)`;
+      }
+
+      const [result] = await txClient`
+        UPDATE budget_access
+        SET permission = ${permission}
+        WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id = ${sharedWithUserId}::uuid
+        RETURNING *
+      `;
+      return [result];
+    });
 
     if (updated) {
       this.emit('budget:share-updated', {
@@ -1269,7 +1428,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     userId: string,
     budgetId: string,
     _userEmail?: string,
-  ): Promise<'view' | 'edit' | 'owner'> {
+  ): Promise<BudgetPermission> {
     // Check permission levels from highest to lowest using shared authorization logic
     // This ensures we use the same logic as canAccess/checkAccess
     if (await this.checkAccess(userId, budgetId, 'owner')) {
@@ -1847,7 +2006,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     inviterUserId: string;
     inviterUsername: string;
     inviterEmail: string;
-    permission: 'view' | 'edit' | 'owner';
+    permission: BudgetPermission;
     createdAt: string;
   }>> {
     const rows = await this.sqlClient<Array<{
@@ -1857,7 +2016,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       inviter_user_id: string;
       inviter_username: string | null;
       inviter_email: string;
-      permission: 'view' | 'edit' | 'owner';
+      permission: BudgetPermission;
       created_at: Date;
     }>>`
       SELECT
@@ -1901,7 +2060,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     inviterUserId: string;
     inviterUsername: string;
     inviterEmail: string;
-    permission: 'view' | 'edit' | 'owner';
+    permission: BudgetPermission;
     createdAt: string;
   }>> {
     const rows = await this.sqlClient<Array<{
@@ -1911,7 +2070,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       inviter_user_id: string;
       inviter_username: string | null;
       inviter_email: string;
-      permission: 'view' | 'edit' | 'owner';
+      permission: BudgetPermission;
       created_at: Date;
     }>>`
       SELECT
@@ -1955,7 +2114,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     budgetName: string;
     inviterUserId: string;
     inviterUsername: string;
-    permission: 'view' | 'edit' | 'owner';
+    permission: BudgetPermission;
   } | null> {
     const [row] = await this.sqlClient<[{
       invite_id: string;
@@ -1963,7 +2122,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       budget_name: string;
       inviter_user_id: string;
       inviter_username: string | null;
-      permission: 'view' | 'edit' | 'owner';
+      permission: BudgetPermission;
     } | undefined]>`
       SELECT
         ba.id as invite_id,

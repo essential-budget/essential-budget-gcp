@@ -9,7 +9,7 @@
  * These tests verify no cross-user or cross-budget data leakage occurs.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import { sql } from '../src/db/config';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser, acceptBudgetInvite, db } from './utils/test-helpers';
@@ -304,18 +304,25 @@ describe('Application-Level Data Filtering Tests', () => {
   });
 
   describe('Budget Sharing Access Control', () => {
+    // Clean up any stale shares before each test to ensure isolation
+    beforeEach(async () => {
+      await db.removeAllSharesForBudget(user1BudgetId);
+    });
+
     it('should allow shared user to view data but not modify', async () => {
 
       // User1 shares budget with user2 (view permission)
-      await apiRequest({
+      const shareResponse = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${user1BudgetId}/share`,
         user: user1,
         body: { email: user2.email, permission: 'view' },
       });
+      expect(shareResponse.status).toBe(201);
 
       // Accept the invite (required for share to be active)
-      await acceptBudgetInvite(user2, user1BudgetId);
+      const accepted = await acceptBudgetInvite(user2, user1BudgetId);
+      expect(accepted).toBe(true);
 
       // User2 can view user1's budget
       const viewResponse = await apiRequest({
@@ -346,15 +353,17 @@ describe('Application-Level Data Filtering Tests', () => {
     it('should allow editor to modify shared budget data', async () => {
 
       // User1 shares budget with user2 (edit permission)
-      await apiRequest({
+      const shareResponse = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${user1BudgetId}/share`,
         user: user1,
         body: { email: user2.email, permission: 'edit' },
       });
+      expect(shareResponse.status).toBe(201);
 
       // Accept the invite (required for share to be active)
-      await acceptBudgetInvite(user2, user1BudgetId);
+      const accepted = await acceptBudgetInvite(user2, user1BudgetId);
+      expect(accepted).toBe(true);
 
       // User2 can modify user1's account
       const response = await apiRequest({
@@ -377,15 +386,17 @@ describe('Application-Level Data Filtering Tests', () => {
     it('should revoke access after share is removed', async () => {
 
       // User1 shares budget with user2
-      await apiRequest({
+      const shareResponse = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${user1BudgetId}/share`,
         user: user1,
         body: { email: user2.email, permission: 'view' },
       });
+      expect(shareResponse.status).toBe(201);
 
       // Accept the invite (required for share to be active)
-      await acceptBudgetInvite(user2, user1BudgetId);
+      const accepted = await acceptBudgetInvite(user2, user1BudgetId);
+      expect(accepted).toBe(true);
 
       // User2 can view
       let response = await apiRequest({

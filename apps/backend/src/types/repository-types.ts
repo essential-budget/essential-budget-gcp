@@ -3,6 +3,8 @@
  * These types provide strong typing for all database operations.
  */
 
+import type { BudgetPermission } from '@my-eb-app/shared';
+
 // These types are defined in frontend-types but not used directly in this file
 // They are referenced for documentation purposes only
 
@@ -126,7 +128,7 @@ export interface DashboardSummaryViewResult {
 export interface UserAccessibleBudgetViewResult extends BudgetViewResult {
   viewer_user_id: string;
   access_type: 'owner' | 'shared';
-  permission: 'view' | 'edit' | 'owner';
+  permission: BudgetPermission;
 }
 
 // Procedure parameter types
@@ -178,7 +180,7 @@ export interface ShareBudgetParams {
   p_user_id: string;
   p_budget_id: string;
   p_share_with_email: string;
-  p_permission: 'view' | 'edit' | 'owner';
+  p_permission: BudgetPermission;
   p_expires_in_days?: number | null;
 }
 
@@ -246,7 +248,7 @@ export interface QueryConditions {
 export interface BudgetShareEvent {
   budgetId: string;
   shareWithEmail: string;
-  permission: 'view' | 'edit' | 'owner';
+  permission: BudgetPermission;
   shareId: string;
 }
 
