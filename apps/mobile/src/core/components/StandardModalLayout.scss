@@ -2,6 +2,13 @@
 // Modal title scales with font preference for readability
 // Modal toolbar buttons stay fixed for consistent touch targets
 .standard-modal-layout {
+  // Disable safe-area padding for modal content
+  // Modals are centered and don't extend to screen edges, so they don't need
+  // safe-area insets. Without this, landscape mode shows unnecessary left/right padding.
+  ion-content {
+    --padding-start: 0;
+    --padding-end: 0;
+  }
   // Base width that scales with font size, but CAPPED at viewport
   // Prevents modal overflow at high font scales (200%)
   --base-width: 600px;

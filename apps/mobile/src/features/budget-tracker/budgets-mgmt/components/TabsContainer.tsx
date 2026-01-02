@@ -233,7 +233,7 @@ const TabsContainer: React.FC = () => {
       <IonTabBar slot="bottom" className="tabs-bar">
         <IonTabButton
           tab="setup"
-          href={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
+          href={ROUTES.BUDGET_TRACKER_SETUP.replace(':budgetId', budgetId)}
           disabled={!isSetupTabEnabled}
           className={!isSetupTabEnabled ? 'tab-disabled' : ''}
         >
