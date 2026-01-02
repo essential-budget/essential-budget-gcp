@@ -5,6 +5,11 @@
   // Disable safe-area padding for modal content
   // Modals are centered and don't extend to screen edges, so they don't need
   // safe-area insets. Without this, landscape mode shows unnecessary left/right padding.
+  // Override the global safe-area variables within the modal scope so IonItem and other
+  // components don't add unnecessary padding.
+  --ion-safe-area-left: 0px;
+  --ion-safe-area-right: 0px;
+
   ion-content {
     --padding-start: 0;
     --padding-end: 0;
