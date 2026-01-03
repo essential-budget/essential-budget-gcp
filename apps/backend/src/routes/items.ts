@@ -478,9 +478,9 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
     // - Creates history record
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history, account]
-    // NOTE: Pass firebaseUid for SSE routing, pgUserId for database operations
+    // NOTE: Pass pgUserId for database operations (repository uses firebaseUid from options for SSE routing)
     const historyId = await historyRepository.createHistoryEntry(
-      firebaseUid!,
+      pgUserId,
       budgetId,
       itemEvent,
       status || ItemEventStatus.Resolved,
@@ -524,8 +524,7 @@ itemsApp.post(
 // Note: Delete operations never affect account balance
 itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('edit'), async (c) => {
   const budgetId = c.req.param('budgetId');
-  const firebaseUser = c.get('user');
-  const firebaseUid = firebaseUser?.uid;
+  const pgUserId = c.get('pgUserId');
 
   try {
     const body = await c.req.json();
@@ -536,18 +535,13 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
       itemId: itemEvent?.item?.id,
       position: itemEvent?.pos,
       budgetId,
-      firebaseUid,
+      pgUserId,
       hasChange: !!itemEvent?.change,
     });
 
     if (!itemEvent) {
       console.error('[DELETE-EVENT] Missing itemEvent in request body');
       return c.json({ error: 'Missing itemEvent in request body' }, 400);
-    }
-
-    if (!firebaseUid) {
-      console.error('[DELETE-EVENT] Missing firebaseUid');
-      return c.json({ error: 'Unauthorized' }, 401);
     }
 
     const options = getRepositoryOptions(c);
@@ -558,9 +552,9 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
     // - Creates history record with status 'D'
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history] (no account since balance not affected)
-    // NOTE: Pass firebaseUid for SSE routing
+    // NOTE: Pass pgUserId for database operations (repository uses firebaseUid from options for SSE routing)
     const historyId = await historyRepository.createHistoryEntry(
-      firebaseUid,
+      pgUserId,
       budgetId,
       itemEvent,
       ItemEventStatus.Deleted, // Status 'D' for deleted
