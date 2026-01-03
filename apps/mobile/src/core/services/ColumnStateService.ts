@@ -236,7 +236,57 @@ export class ColumnStateService {
     }
   }
 
+  /**
+   * Prepares column state for applying to the grid based on sizing mode.
+   * Extracted to allow synchronous application when using cached state.
+   */
+  private prepareStateToApply(columns: ColumnState[], sizingMode: GridSizingMode, gridId: string): ColumnState[] {
+    const shouldRememberWidths = sizingMode === 'autoSize';
+    const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
+
+    return columns.map((col: ColumnState) => {
+      const { flex: _flex, ...restOfCol } = col;
+      const isPinned = col.pinned === 'left' || col.pinned === 'right';
+
+      if (isPinned) {
+        // Pinned columns: no width, no flex - let them auto-size to content
+        const { width: _width, ...withoutWidth } = restOfCol;
+        return withoutWidth;
+      } else if (!shouldRememberWidths) {
+        // Flex mode: remove width, add flex for flex columns (using original flex value)
+        const { width: _width, ...withoutWidth } = restOfCol;
+        if (flexCols.has(col.colId!)) {
+          const originalFlex = flexCols.get(col.colId!) ?? 1;
+          return { ...withoutWidth, flex: originalFlex };
+        }
+        return withoutWidth;
+      } else {
+        // Auto-size mode: preserve saved widths, NEVER add flex
+        // AG Grid prefers flex over width, so any flex would override saved widths.
+        // If no saved width exists, the column will be auto-sized by handleFirstDataRendered().
+        return restOfCol;
+      }
+    });
+  }
+
   async restoreColumnState(gridId: string, gridApi: GridApi): Promise<RestoreResult> {
+    // First check in-memory cache (from previous restore in this session).
+    // This makes subsequent restores synchronous, avoiding race conditions
+    // when columnDefs changes trigger a restore while storage is being read.
+    const cachedColumns = this.completeColumnState.get(gridId);
+    const cachedSizingMode = this.sizingModes.get(gridId);
+    const cachedAutoSizedOnce = this.autoSizedOnceFlags.get(gridId);
+
+    if (cachedColumns && cachedSizingMode !== undefined) {
+      const stateToApply = this.prepareStateToApply(cachedColumns, cachedSizingMode, gridId);
+      gridApi.applyColumnState({
+        state: stateToApply,
+        applyOrder: true,
+      });
+      return { restored: true, sizingMode: cachedSizingMode, autoSizedOnce: cachedAutoSizedOnce ?? false };
+    }
+
+    // No cache - read from storage (first restore for this grid)
     try {
       const key = `grid-state-${gridId}`;
       const savedState = await StorageUtils.get(key);
@@ -254,6 +304,7 @@ export class ColumnStateService {
 
       const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
 
+      // Cache in memory for subsequent restores
       this.completeColumnState.set(gridId, columns);
       this.sizingModes.set(gridId, sizingMode);
       this.autoSizedOnceFlags.set(gridId, autoSizedOnce);
@@ -261,32 +312,7 @@ export class ColumnStateService {
       const columnIds = columns.map((c: ColumnState) => c.colId!);
       this.allColumnIds.set(gridId, columnIds);
 
-      const shouldRememberWidths = sizingMode === 'autoSize';
-      const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
-
-      const stateToApply = columns.map((col: ColumnState) => {
-        const { flex: _flex, ...restOfCol } = col;
-        const isPinned = col.pinned === 'left' || col.pinned === 'right';
-
-        if (isPinned) {
-          // Pinned columns: no width, no flex - let them auto-size to content
-          const { width: _width, ...withoutWidth } = restOfCol;
-          return withoutWidth;
-        } else if (!shouldRememberWidths) {
-          // Flex mode: remove width, add flex for flex columns (using original flex value)
-          const { width: _width, ...withoutWidth } = restOfCol;
-          if (flexCols.has(col.colId!)) {
-            const originalFlex = flexCols.get(col.colId!) ?? 1;
-            return { ...withoutWidth, flex: originalFlex };
-          }
-          return withoutWidth;
-        } else {
-          // Auto-size mode: preserve saved widths, NEVER add flex
-          // AG Grid prefers flex over width, so any flex would override saved widths.
-          // If no saved width exists, the column will be auto-sized by handleFirstDataRendered().
-          return restOfCol;
-        }
-      });
+      const stateToApply = this.prepareStateToApply(columns, sizingMode, gridId);
 
       gridApi.applyColumnState({
         state: stateToApply,

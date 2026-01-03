@@ -1,6 +1,7 @@
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useCallback,
@@ -1158,7 +1159,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Track columnDefs reference to detect changes
   const prevColumnDefsRef = useRef<ColDef[] | null>(null);
 
-  useEffect(() => {
+  // Use useLayoutEffect to restore column state synchronously before browser paint.
+  // This prevents a visual flash where columns briefly show wrong widths when
+  // columnDefs changes (e.g., when sizingMode state is updated after async storage load).
+  useLayoutEffect(() => {
     if (!gridApi || !isGridReady || !columnDefs) return;
 
     const columnDefsChanged = prevColumnDefsRef.current !== columnDefs;
@@ -1168,6 +1172,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     // restore saved column state to preserve visibility/order
     if (columnDefsChanged) {
       columnStateService.registerColumnDefs(gridId, columnDefs);
+      // restoreColumnState is synchronous when using cached state (after initial load)
       columnStateService.restoreColumnState(gridId, gridApi).then(() => {
         setColumnVisibilityRefresh(prev => prev + 1);
       });
