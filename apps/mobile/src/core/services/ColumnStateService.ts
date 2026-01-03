@@ -301,19 +301,43 @@ export class ColumnStateService {
   }
 
   setupAutoSave(gridId: string, gridApi: GridApi): () => void {
-    const handleColumnChange = () => {
+    // Only save on user-initiated changes, not automatic container/flex recalculations
+    const handleColumnMoved = () => {
       this.saveColumnState(gridId, gridApi);
     };
 
-    gridApi.addEventListener('columnMoved', handleColumnChange);
-    gridApi.addEventListener('columnResized', handleColumnChange);
-    gridApi.addEventListener('columnVisible', handleColumnChange);
+    const handleColumnResized = (event: any) => {
+      // AG Grid columnResized event has a 'source' property:
+      // - 'uiColumnDragged': user dragged column edge
+      // - 'uiColumnResized': user double-clicked column edge
+      // - 'autosizeColumns': programmatic autoSize
+      // - 'sizeColumnsToFit': programmatic sizeColumnsToFit
+      // - 'flex': flex columns recalculated (container resize)
+      // - 'api': programmatic via API
+      //
+      // We only save on user-initiated resizes to avoid saving wrong widths
+      // when the container is animating/resizing.
+      const source = event?.source;
+      const isUserInitiated = source === 'uiColumnDragged' || source === 'uiColumnResized';
+
+      if (isUserInitiated) {
+        this.saveColumnState(gridId, gridApi);
+      }
+    };
+
+    const handleColumnVisible = () => {
+      this.saveColumnState(gridId, gridApi);
+    };
+
+    gridApi.addEventListener('columnMoved', handleColumnMoved);
+    gridApi.addEventListener('columnResized', handleColumnResized);
+    gridApi.addEventListener('columnVisible', handleColumnVisible);
 
     return () => {
       if (!gridApi.isDestroyed()) {
-        gridApi.removeEventListener('columnMoved', handleColumnChange);
-        gridApi.removeEventListener('columnResized', handleColumnChange);
-        gridApi.removeEventListener('columnVisible', handleColumnChange);
+        gridApi.removeEventListener('columnMoved', handleColumnMoved);
+        gridApi.removeEventListener('columnResized', handleColumnResized);
+        gridApi.removeEventListener('columnVisible', handleColumnVisible);
       }
 
       // Flush any pending debounced saves to storage before grid is destroyed.

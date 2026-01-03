@@ -304,6 +304,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const { isMobile } = useApp();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
+  // Default to 'flex' - will be overwritten by saved value in loadColumnState if available.
+  // The restoreInProgress flag in ColumnStateService prevents wrong widths from being saved
+  // during the initial render/settle period when the container may be resizing.
   const [sizingMode, setSizingMode] = useState<GridSizingMode>('flex');
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
   // Counter to force refresh of column visibility when grid state changes
@@ -428,6 +431,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       };
     });
     api.applyColumnState({ state: adjustedState });
+
   }, []);
 
   // Handle sizing mode change from dialog
@@ -518,9 +522,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const handleFirstDataRendered = useCallback(() => {
     if (!gridApi) return;
 
-    const shouldAutoSize =
-      sizingMode === 'autoSize' &&
-      !columnStateService.getAutoSizedOnce(gridId);
+    const autoSizedOnce = columnStateService.getAutoSizedOnce(gridId);
+    const shouldAutoSize = sizingMode === 'autoSize' && !autoSizedOnce;
 
     if (shouldAutoSize) {
       setTimeout(() => {
