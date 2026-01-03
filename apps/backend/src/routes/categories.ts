@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
-import { createCategoryRepository } from '../repositories';
+import { createCategoryRepository, createBudgetRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateCategorySchema,
-  UpdateCategorySchema
+  UpdateCategorySchema,
+  ACCESS_TYPE,
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -19,11 +20,24 @@ categoriesApp.use('*', authMiddleware);
 // GET /api/budgets/:budgetId/categories - Get all categories for a budget (with hierarchy)
 categoriesApp.get('/budgets/:budgetId/categories', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
+
+    // Check if budget is public to use correct access method
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.findById(budgetId, pgUserId);
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+
     const categoryRepository = createCategoryRepository(options);
-    const categories = await categoryRepository.findByBudgetId(budgetId);
+
+    // Use different access paths for shared vs public budgets
+    // Legal requirement: Public and shared budgets are distinct concepts
+    const categories = isPublic
+      ? await categoryRepository.findByPublicBudget(pgUserId, budgetId)
+      : await categoryRepository.findByBudgetId(pgUserId, budgetId);
+
     return c.json({ categories });
   } catch (error) {
     console.error('Error fetching categories:', error);
@@ -47,7 +61,7 @@ categoriesApp.post(
 
       // Get current categories to determine sort order if not provided
       if (validated.sort === undefined) {
-        const existingCategories = await categoryRepository.findByBudgetId(budgetId);
+        const existingCategories = await categoryRepository.findByBudgetId(pgUserId, budgetId);
         // If it has a parent, count siblings; otherwise count root categories
         const siblings = validated.par
           ? existingCategories.filter(cat => cat.par === validated.par)

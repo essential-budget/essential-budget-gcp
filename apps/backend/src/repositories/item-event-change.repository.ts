@@ -65,15 +65,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Get all changes for a budget
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findByBudgetId(
+    pgUserId: string,
     budgetId: string,
     includeInHistory = false,
   ): Promise<ItemEventChange[]> {
-    // Use explicit queries to avoid dynamic SQL fragment issues
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const changes = includeInHistory
-      // row-security-ignore: budget_id filter applied via ${budgetId} parameter from authorized route
       ? await this.sqlClient`
           SELECT
             c.id,
@@ -93,10 +93,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             c.in_history,
             c.updated_at
           FROM item_event_changes c
+          INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
           WHERE c.budget_id = ${budgetId}
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
           ORDER BY c.schedule_id, c.position
         `
-      // row-security-ignore: budget_id filter applied via ${budgetId} parameter from authorized route
       : await this.sqlClient`
           SELECT
             c.id,
@@ -116,8 +118,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             c.in_history,
             c.updated_at
           FROM item_event_changes c
+          INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
           WHERE c.budget_id = ${budgetId}
             AND c.in_history = false
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
           ORDER BY c.schedule_id, c.position
         `;
 
@@ -172,9 +177,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Get changes for a specific item (across all its schedules)
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async findByItemId(itemId: string, budgetId: string): Promise<ItemEventChange[]> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  async findByItemId(pgUserId: string, itemId: string, budgetId: string): Promise<ItemEventChange[]> {
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -193,9 +199,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn",
         c.updated_at
       FROM item_event_changes c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.item_id = ${itemId}
         AND c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
       ORDER BY c.schedule_id, c.position
     `;
 
@@ -206,16 +215,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Get a change for a specific schedule position
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    * @param scheduleId - The schedule ID (positions are per-schedule)
    * @param position - The schedule-local position
    */
   async findBySchedulePosition(
+    pgUserId: string,
     scheduleId: string,
     position: number,
     budgetId: string,
   ): Promise<ItemEventChange | null> {
-    // toctou-ignore: Read-only operation returning data to caller; no state modification based on result
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -234,10 +244,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn",
         c.updated_at
       FROM item_event_changes c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.schedule_id = ${scheduleId}
         AND c.position = ${position}
         AND c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     if (!change) return null;
@@ -277,14 +290,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Get a change for a specific item position (DEPRECATED - use findBySchedulePosition)
    * Kept for backwards compatibility during migration
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findByPosition(
+    pgUserId: string,
     itemId: string,
     position: number,
     budgetId: string,
   ): Promise<ItemEventChange | null> {
-    // toctou-ignore: Read-only operation returning data to caller; no state modification based on result
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -303,10 +317,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn",
         c.updated_at
       FROM item_event_changes c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.item_id = ${itemId}
         AND c.position = ${position}
         AND c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     if (!change) return null;
@@ -346,8 +363,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Find multiple changes by schedule ID and position pairs
    * Used for SSE events when tracking items have transactions added
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findBySchedulePositions(
+    pgUserId: string,
     budgetId: string,
     schedulePositions: Array<{ scheduleId: string; position: number }>,
   ): Promise<ItemEventChange[]> {
@@ -357,8 +376,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const scheduleIds = schedulePositions.map((sp) => sp.scheduleId);
     const positions = schedulePositions.map((sp) => sp.position);
 
-    // Query all matching changes
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
+    // toctou-ignore: Read-only query; no mutation follows
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -377,8 +396,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn",
         c.updated_at
       FROM item_event_changes c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
         AND EXISTS (
           SELECT 1 FROM unnest(${scheduleIds}::uuid[], ${positions}::int[]) AS t(schedule_id, position)
           WHERE t.schedule_id = c.schedule_id AND t.position = c.position
@@ -445,8 +467,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Find multiple changes by item ID and position pairs (DEPRECATED - use findBySchedulePositions)
    * Kept for backwards compatibility during migration
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findByItemPositions(
+    pgUserId: string,
     budgetId: string,
     itemPositions: Array<{ itemId: string; position: number }>,
   ): Promise<ItemEventChange[]> {
@@ -456,8 +480,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const itemIds = itemPositions.map((ip) => ip.itemId);
     const positions = itemPositions.map((ip) => ip.position);
 
-    // Query all matching changes
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
+    // toctou-ignore: Read-only query; no mutation follows
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -476,8 +500,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn",
         c.updated_at
       FROM item_event_changes c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
         AND EXISTS (
           SELECT 1 FROM unnest(${itemIds}::uuid[], ${positions}::int[]) AS t(item_id, position)
           WHERE t.item_id = c.item_id AND t.position = c.position
@@ -543,10 +570,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Create or update a change atomically using ON CONFLICT
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    * @param change - Must include schId (schedule ID) since positions are per-schedule
    */
   async upsert(
-    userId: string,
+    pgUserId: string,
     change: Omit<ItemEventChange, 'id'> & { id?: string },
     suppressEvent = false,
   ): Promise<ItemEventChange> {
@@ -557,7 +585,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     try {
       // Use atomic INSERT...ON CONFLICT to prevent race conditions
       // Unique constraint is now on (schedule_id, position, in_history, budget_id)
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
+      // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
       const [result] = await this.sqlClient`
         INSERT INTO item_event_changes (
           budget_id,
@@ -575,7 +604,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           pay_on_date,
           paid_date,
           in_history
-        ) VALUES (
+        )
+        SELECT
           ${change.budgetId},
           ${change.itemId},
           ${change.schId},
@@ -591,6 +621,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ${change.payOn ?? null},
           ${change.pdOn ?? null},
           false
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${change.budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
         )
         ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
           name = EXCLUDED.name,
@@ -606,6 +642,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           updated_at = NOW()
         RETURNING *
       `;
+
+      if (!result) {
+        throw new Error('Access denied: insufficient permission to create/update item event change');
+      }
 
       const transformed = {
         id: result.id,
@@ -675,6 +715,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Publish event (unless suppressed - caller will publish after adding transactions)
       if (!suppressEvent) {
+        if (!this.firebaseUid) {
+          throw new Error('[ITEM-EVENT UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+        }
         await this.publishEvent(
           createItemEventChangeEvent(
             'updated',
@@ -682,7 +725,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             change.budgetId,
             change.itemId,
             transformed,
-            this.firebaseUid || userId, // Use firebaseUid if available, else userId
+            this.firebaseUid,
             sharedUsers,
             this.correlationId,
           ),
@@ -699,9 +742,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Find change by ID
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async findById(changeId: string, budgetId: string): Promise<ItemEventChange | null> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  async findById(pgUserId: string, changeId: string, budgetId: string): Promise<ItemEventChange | null> {
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -720,7 +764,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date,
         c.updated_at
       FROM item_event_changes c
-      WHERE c.id = ${changeId} AND c.budget_id = ${budgetId}
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.id = ${changeId}
+        AND c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     if (!change) return null;
@@ -789,17 +837,27 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Delete a change
+   * Defense-in-depth: RLS via EXISTS budget_access check
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
-  async delete(userId: string, budgetId: string, changeId: string): Promise<void> {
-    // Get change details before deletion
-    // toctou-ignore: Read operation within authorized transaction
-    const change = await this.findById(changeId, budgetId);
+  async delete(pgUserId: string, budgetId: string, changeId: string): Promise<void> {
+    // Get change details before deletion (now with RLS)
+    const change = await this.findById(pgUserId, changeId, budgetId);
     if (!change) return;
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS check embedded in WHERE clause
+    // toctou-ignore: findById is for SSE event data; DELETE with atomic EXISTS is the security boundary
     await this.sqlClient`
-      DELETE FROM item_event_changes
-      WHERE id = ${changeId} AND budget_id = ${budgetId}
+      DELETE FROM item_event_changes iec
+      WHERE iec.id = ${changeId}
+        AND iec.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = iec.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
     `;
 
     this.emit('change:deleted', { changeId });
@@ -808,6 +866,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const sharedUsers = await this.getSharedUserIds(budgetId);
 
     // Publish event
+    if (!this.firebaseUid) {
+      throw new Error('[ITEM-EVENT DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+    }
     await this.publishEvent(
       createItemEventChangeEvent(
         'deleted',
@@ -815,7 +876,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         change.budgetId,
         change.itemId,
         {} as ItemEventChange, // Empty data for deletion
-        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        this.firebaseUid,
         sharedUsers,
         this.correlationId,
       ),
@@ -824,22 +885,33 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Delete changes for an item position
+   * Defense-in-depth: RLS via EXISTS budget_access check
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
   async deleteByPosition(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     itemId: string,
     position: number,
   ): Promise<void> {
-    // Get change details before deletion
-    // toctou-ignore: Read operation within authorized transaction
-    const change = await this.findByPosition(itemId, position, budgetId);
+    // Get change details before deletion (now with RLS)
+    const change = await this.findByPosition(pgUserId, itemId, position, budgetId);
     if (!change) return;
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS check embedded in WHERE clause
+    // toctou-ignore: findByPosition is for SSE event data; DELETE with atomic EXISTS is the security boundary
     await this.sqlClient`
-      DELETE FROM item_event_changes
-      WHERE item_id = ${itemId} AND position = ${position} AND budget_id = ${budgetId}
+      DELETE FROM item_event_changes iec
+      WHERE iec.item_id = ${itemId}
+        AND iec.position = ${position}
+        AND iec.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = iec.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
     `;
 
     this.emit('change:deleted', { itemId, position });
@@ -848,6 +920,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const sharedUsers = await this.getSharedUserIds(budgetId);
 
     // Publish event
+    if (!this.firebaseUid) {
+      throw new Error('[ITEM-EVENT DELETE-BY-POSITION] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+    }
     await this.publishEvent(
       createItemEventChangeEvent(
         'deleted',
@@ -855,7 +930,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         budgetId,
         itemId,
         {} as ItemEventChange, // Empty data for deletion
-        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        this.firebaseUid,
         sharedUsers,
         this.correlationId,
       ),
@@ -864,8 +939,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Add a transaction to a change
+   * Defense-in-depth: RLS via EXISTS budget_access check
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
   async addTransaction(
+    pgUserId: string,
     changeId: string,
     budgetId: string,
     transaction: {
@@ -874,12 +952,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       description?: string;
     },
   ): Promise<void> {
-    // Get change to find schedule_id and position
-    // toctou-ignore: Read operation within authorized transaction
-    const change = await this.findById(changeId, budgetId);
-    if (!change) throw new Error('Change not found');
+    // Get change to find schedule_id and position (now with RLS)
+    const change = await this.findById(pgUserId, changeId, budgetId);
+    if (!change) throw new Error('Change not found or access denied');
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS check embedded in INSERT via WHERE EXISTS
+    // toctou-ignore: findById provides required schId/pos values; INSERT with atomic EXISTS is the security boundary
     await this.sqlClient`
       INSERT INTO transactions (
         budget_id,
@@ -890,7 +968,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         date,
         description,
         source
-      ) VALUES (
+      )
+      SELECT
         ${budgetId},
         ${change.itemId},
         ${change.schId},
@@ -899,6 +978,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ${transaction.date},
         ${transaction.description || null},
         'manual'
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
       )
     `;
 
@@ -908,9 +993,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Update transactions for a change and update item hash registry
    * Uses normalized database structure - transactions in separate table
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
   async updateTransactions(
-    userId: string,
+    pgUserId: string,
     changeId: string,
     budgetId: string,
     itemId: string,
@@ -923,19 +1009,24 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   ): Promise<void> {
     await this.executeInTransaction(async () => {
       // Lock and fetch change inside transaction to prevent TOCTOU race condition
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Defense-in-depth: RLS check embedded in SELECT FOR UPDATE
       const [changeRow] = await this.sqlClient<Array<{
         id: string;
         item_id: string;
         schedule_id: string;
         position: number;
       }>>`
-        SELECT id, item_id, schedule_id, position
-        FROM item_event_changes
-        WHERE id = ${changeId} AND budget_id = ${budgetId}
-        FOR UPDATE
+        SELECT iec.id, iec.item_id, iec.schedule_id, iec.position
+        FROM item_event_changes iec
+        INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
+        WHERE iec.id = ${changeId}
+          AND iec.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        FOR UPDATE OF iec
       `;
-      if (!changeRow) throw new Error('Change not found');
+      if (!changeRow) throw new Error('Change not found or access denied');
 
       // First, get existing hashes for this change's transactions (if any)
       // toctou-ignore: Read operation within authorized transaction
@@ -1028,13 +1119,16 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       count: transactions.length,
     });
 
-    // Get change details for event
-    const change = await this.findById(changeId, budgetId);
+    // Get change details for event (now with RLS)
+    const change = await this.findById(pgUserId, changeId, budgetId);
     if (change) {
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(budgetId);
 
       // Publish event
+      if (!this.firebaseUid) {
+        throw new Error('[ITEM-EVENT UPDATE-TRANSACTIONS] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+      }
       await this.publishEvent(
         createItemEventChangeEvent(
           'updated',
@@ -1042,7 +1136,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           budgetId,
           itemId,
           change,
-          this.firebaseUid || userId, // Use firebaseUid if available, else userId
+          this.firebaseUid,
           sharedUsers,
           this.correlationId,
         ),
@@ -1052,18 +1146,27 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Mark change as in history (when resolved/deleted)
+   * Defense-in-depth: RLS via EXISTS budget_access check
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
-  async markAsInHistory(userId: string, changeId: string, budgetId: string): Promise<void> {
-    // Get change details before updating
-    // toctou-ignore: Read operation within authorized transaction
-    const change = await this.findById(changeId, budgetId);
+  async markAsInHistory(pgUserId: string, changeId: string, budgetId: string): Promise<void> {
+    // Get change details before updating (now with RLS)
+    const change = await this.findById(pgUserId, changeId, budgetId);
     if (!change) return;
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via EXISTS budget_access check
     await this.sqlClient`
-      UPDATE item_event_changes
+      UPDATE item_event_changes iec
       SET in_history = true
-      WHERE id = ${changeId} AND budget_id = ${budgetId}
+      WHERE iec.id = ${changeId}
+        AND iec.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = iec.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
     `;
 
     this.emit('change:in-history', { changeId });
@@ -1072,6 +1175,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const sharedUsers = await this.getSharedUserIds(budgetId);
 
     // Publish event to pub/sub
+    if (!this.firebaseUid) {
+      throw new Error('[ITEM-EVENT MARK-IN-HISTORY] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+    }
     await this.publishEvent(
       createItemEventChangeEvent(
         'updated',
@@ -1079,7 +1185,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         change.budgetId,
         change.itemId,
         change,
-        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        this.firebaseUid,
         sharedUsers,
         this.correlationId,
       ),
@@ -1088,18 +1194,27 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
   /**
    * Restore change from history (undo)
+   * Defense-in-depth: RLS via EXISTS budget_access check
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    */
-  async restoreFromHistory(userId: string, changeId: string, budgetId: string): Promise<void> {
-    // Get change details before updating
-    // toctou-ignore: Read operation within authorized transaction
-    const change = await this.findById(changeId, budgetId);
+  async restoreFromHistory(pgUserId: string, changeId: string, budgetId: string): Promise<void> {
+    // Get change details before updating (now with RLS)
+    const change = await this.findById(pgUserId, changeId, budgetId);
     if (!change) return;
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via EXISTS budget_access check
     await this.sqlClient`
-      UPDATE item_event_changes
+      UPDATE item_event_changes iec
       SET in_history = false
-      WHERE id = ${changeId} AND budget_id = ${budgetId}
+      WHERE iec.id = ${changeId}
+        AND iec.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = iec.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
     `;
 
     this.emit('change:restored', { changeId });
@@ -1108,6 +1223,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const sharedUsers = await this.getSharedUserIds(budgetId);
 
     // Publish event to pub/sub
+    if (!this.firebaseUid) {
+      throw new Error('[ITEM-EVENT RESTORE-FROM-HISTORY] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+    }
     await this.publishEvent(
       createItemEventChangeEvent(
         'updated',
@@ -1115,7 +1233,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         change.budgetId,
         change.itemId,
         change,
-        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        this.firebaseUid,
         sharedUsers,
         this.correlationId,
       ),
@@ -1125,10 +1243,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Bulk upsert multiple changes in a single transaction
    * Only publishes a single bulk SSE event
+   * @param pgUserId - PostgreSQL user ID (NOT used for SSE - firebaseUid from options is used)
    * @param changes - Each change must include schId (schedule ID) since positions are per-schedule
    */
   async bulkUpsert(
-    userId: string,
+    pgUserId: string,
     changes: Array<Omit<ItemEventChange, 'id'> & { id?: string }>,
   ): Promise<ItemEventChange[]> {
     if (changes.length === 0) return [];
@@ -1145,7 +1264,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     await this.executeInTransaction(async () => {
       for (const change of changes) {
-        // row-security-ignore: Called after route-level authorization verifies budget access
+        // Defense-in-depth: RLS via WHERE EXISTS budget_access check
         const [result] = await this.sqlClient`
           INSERT INTO item_event_changes (
             budget_id,
@@ -1163,7 +1282,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             pay_on_date,
             paid_date,
             in_history
-          ) VALUES (
+          )
+          SELECT
             ${change.budgetId},
             ${change.itemId},
             ${change.schId},
@@ -1179,6 +1299,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             ${change.payOn ?? null},
             ${change.pdOn ?? null},
             false
+          WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${change.budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
           )
           ON CONFLICT (schedule_id, position, in_history, budget_id) DO UPDATE SET
             name = EXCLUDED.name,
@@ -1287,13 +1413,16 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const sharedUsers = await this.getSharedUserIds(budgetId);
 
     // Construct the bulk event payload expected by the frontend
+    if (!this.firebaseUid) {
+      throw new Error('[ITEM-EVENT BULK-UPSERT] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+    }
     const bulkPayload: BulkChangeEvent = {
       eventType: 'bulk',
       operation: 'updated',
       budgetId,
       timestamp: new Date().toISOString(),
       correlationId: this.correlationId,
-      userId: this.firebaseUid || userId,
+      userId: this.firebaseUid,
       sharedUserIds: sharedUsers,
       changes: results.map((change) => ({
         entityType: 'item-event' as const,
@@ -1341,13 +1470,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Find a single change record with joined item data (raw DB format)
    * Used by AtomicOperations.resolveItemEvent
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findChangeWithItemDataRaw(
+    pgUserId: string,
     itemId: string,
     position: number,
     budgetId: string,
   ): Promise<typeof this.ChangeWithItemDataType | null> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const [result] = await this.sqlClient`
       SELECT
         c.*,
@@ -1357,9 +1488,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         i.category_id
       FROM item_event_changes c
       JOIN items i ON c.item_id = i.id
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.item_id = ${itemId}
         AND c.position = ${position}
         AND c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     return result || null;
@@ -1368,15 +1502,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Find multiple change records with joined item data (raw DB format)
    * Used by AtomicOperations.batchResolve
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findChangesWithItemDataRaw(
+    pgUserId: string,
     budgetId: string,
     itemIds: string[],
     positions: number[],
   ): Promise<Array<typeof this.ChangeWithItemDataType>> {
     if (itemIds.length === 0) return [];
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient`
       SELECT
         c.*,
@@ -1386,8 +1522,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         i.category_id
       FROM item_event_changes c
       JOIN items i ON c.item_id = i.id
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
         AND (c.item_id, c.position) IN (
           SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
         )
@@ -1430,15 +1569,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Find change records with full details (item, account, category) in raw DB format
    * Used by AtomicOperations.bulkResolveTransactions
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async findChangesWithFullDetailsRaw(
+    pgUserId: string,
     budgetId: string,
     itemIds: string[],
     positions: number[],
   ): Promise<Array<typeof this.ChangeWithFullDetailsType>> {
     if (itemIds.length === 0) return [];
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient`
       SELECT
         c.*,
@@ -1456,8 +1597,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       JOIN items i ON c.item_id = i.id
       LEFT JOIN accounts a ON i.account_id = a.id
       LEFT JOIN categories cat ON i.category_id = cat.id
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.budget_id = ${budgetId}
         AND c.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
         AND (c.item_id, c.position) IN (
           SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
         )
@@ -1467,9 +1611,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Bulk create minimal change records (just budget_id, item_id, schedule_id, position, in_history)
    * Used by AtomicOperations.bulkResolveTransactions for tracking items without existing changes
+   * Defense-in-depth: RLS via WHERE EXISTS budget_access check
    * @param changes - Each change must include scheduleId since positions are per-schedule
    */
   async bulkCreateMinimal(
+    pgUserId: string,
     budgetId: string,
     changes: Array<{ itemId: string; scheduleId: string; position: number }>,
   ): Promise<void> {
@@ -1479,7 +1625,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const scheduleIds = changes.map((c) => c.scheduleId);
     const positions = changes.map((c) => c.position);
 
-    // row-security-ignore: INSERT uses budgetId parameter for budget_id column
+    // Defense-in-depth: RLS via WHERE EXISTS budget_access check
     await this.sqlClient`
       INSERT INTO item_event_changes (budget_id, item_id, schedule_id, position, in_history)
       SELECT
@@ -1488,6 +1634,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         unnest(${scheduleIds}::uuid[]),
         unnest(${positions}::int[]),
         false
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
       ON CONFLICT (schedule_id, position, in_history, budget_id) DO NOTHING
     `;
   }

@@ -1,47 +1,44 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { requireAuth } from '../middleware/auth';
-import type { AuthenticatedUser } from '../middleware/auth';
+import { authMiddleware } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createBackupRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { requireBudgetAccess } from '../utils/access-control';
 import { ensurePostgresUser } from '../utils/user-helpers';
 
 // Type-safe Hono app
 type Variables = {
-  user: AuthenticatedUser | DecodedIdToken;
+  user: DecodedIdToken;
+  pgUserId: string;
+  budgetId: string;
 };
 
 const app = new Hono<{ Variables: Variables }>();
 
 // Apply auth middleware to all routes
-app.use('*', requireAuth);
+app.use('*', authMiddleware);
 
 /**
  * GET /api/backup/budget/:budgetId
  * Export a specific budget with all its data
  */
-app.get('/budget/:budgetId', async (c) => {
-  const user = c.get('user');
-  const firebaseUid = user.uid;
-  const budgetId = c.req.param('budgetId');
+app.get('/budget/:budgetId', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   try {
     console.log(
-      `Starting budget export for user ${firebaseUid}, budget ${budgetId}`,
+      `Starting budget export for user ${pgUserId}, budget ${budgetId}`,
     );
 
     const options = getRepositoryOptions(c);
 
-    // Get or create PostgreSQL user
-    const pgUser = await ensurePostgresUser(firebaseUid, user.email, options);
-    const userId = pgUser.id;
-
     // Use repository for data access
     const backupRepo = createBackupRepository(options);
 
-    // Export budget
-    const backupData = await backupRepo.exportBudget(userId, budgetId);
+    // Export budget (access already verified by requireBudgetAccess middleware)
+    const backupData = await backupRepo.exportBudget(pgUserId, budgetId);
 
     if (!backupData) {
       throw new HTTPException(404, {
@@ -52,7 +49,7 @@ app.get('/budget/:budgetId', async (c) => {
     // Log the export action
     const details = `Exported budget: ${backupData.budget.nm} with ${backupData.accounts.length} accounts, ${backupData.categories.length} categories, ${backupData.items.length} items`;
     await backupRepo.logAuditEvent(
-      userId,
+      pgUserId,
       'budget_export',
       'budget',
       budgetId,

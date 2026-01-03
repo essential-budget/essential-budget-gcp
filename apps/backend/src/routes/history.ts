@@ -70,12 +70,13 @@ historyApp.get('/budgets/:budgetId/history', requireBudgetAccess(), async (c) =>
 // GET /api/budgets/:budgetId/history/item/:itemId - Get history for a specific item
 historyApp.get('/budgets/:budgetId/history/item/:itemId', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId')!;
+  const pgUserId = c.get('pgUserId')!;
   const itemId = c.req.param('itemId');
 
   try {
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
-    const history = await historyRepository.findByItemId(itemId, budgetId);
+    const history = await historyRepository.findByItemId(pgUserId, itemId, budgetId);
     return c.json(history);
   } catch (error) {
     console.error('Error fetching item history:', error);
@@ -85,7 +86,8 @@ historyApp.get('/budgets/:budgetId/history/item/:itemId', requireBudgetAccess(),
 
 // GET /api/budgets/:budgetId/history/chart - Get resolved history for date range (for charts)
 historyApp.get('/budgets/:budgetId/history/chart', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId');
+  const budgetId = c.get('budgetId')!;
+  const pgUserId = c.get('pgUserId')!;
 
   try {
     const { startDate, endDate } = c.req.query();
@@ -98,6 +100,7 @@ historyApp.get('/budgets/:budgetId/history/chart', requireBudgetAccess(), async 
     const historyRepository = createHistoryRepository(options);
 
     const history = await historyRepository.getResolvedForDateRange(
+      pgUserId,
       budgetId,
       new Date(startDate),
       new Date(endDate)
@@ -112,8 +115,8 @@ historyApp.get('/budgets/:budgetId/history/chart', requireBudgetAccess(), async 
 
 // GET /api/budgets/:budgetId/history/status - Get history status (count, limit, warning)
 historyApp.get('/budgets/:budgetId/history/status', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
+  const budgetId = c.get('budgetId')!;
+  const pgUserId = c.get('pgUserId')!;
 
   try {
     const options = getRepositoryOptions(c);
@@ -121,8 +124,8 @@ historyApp.get('/budgets/:budgetId/history/status', requireBudgetAccess(), async
     const userRepository = createUserRepository(options);
     const subscriptionService = createSubscriptionService(options);
 
-    // Get history count for this budget
-    const count = await historyRepository.getHistoryCount(budgetId);
+    // Get history count for this budget (RLS via pgUserId)
+    const count = await historyRepository.getHistoryCount(pgUserId, budgetId);
 
     // Get user's subscription status
     const subscription = await subscriptionService.getUserSubscription(pgUserId);
@@ -207,12 +210,13 @@ historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit
 // DELETE /api/budgets/:budgetId/history/:id - Delete a history entry
 historyApp.delete('/budgets/:budgetId/history/:id', requireBudgetAccess('edit'), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const historyId = c.req.param('id');
 
   try {
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
-    await historyRepository.deleteHistoryEntry(historyId, budgetId);
+    await historyRepository.deleteHistoryEntry(pgUserId, historyId, budgetId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting history entry:', error);

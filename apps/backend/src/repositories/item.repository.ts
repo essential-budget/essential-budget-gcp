@@ -106,11 +106,12 @@ export class ItemRepository extends BaseRepository<Item> {
   }
   /**
    * Find item by ID and return in frontend format
+   * @param pgUserId PostgreSQL user ID for RLS verification
    * @param itemId Item ID to find
    * @param budgetId Optional budget ID for defense-in-depth filtering
    */
-  async findById(itemId: string, budgetId?: string) {
-    const itemWithRelations = await this.getItemWithRelationsHelper(itemId, budgetId);
+  async findById(pgUserId: string, itemId: string, budgetId?: string) {
+    const itemWithRelations = await this.getItemWithRelationsHelper(pgUserId, itemId, budgetId);
     if (!itemWithRelations) return null;
 
     // Transform to frontend format
@@ -118,11 +119,13 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Find items by budget ID and return in frontend format
+   * Find items by budget ID and return in frontend format (shared budget access via budget_access)
    * Uses batched queries for O(1) query complexity regardless of item count.
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID to find items for
    */
-  async findByBudgetId(budgetId: string) {
-    const items = await this.queryFindByBudgetId(budgetId);
+  async findByBudgetId(pgUserId: string, budgetId: string) {
+    const items = await this.queryFindByBudgetId(pgUserId, budgetId);
     if (items.length === 0) return [];
 
     // Get all relations using batched queries (8 queries total vs N*7)
@@ -134,11 +137,14 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Find items by account ID and return in frontend format
-   * Uses batched queries for O(1) query complexity regardless of item count.
+   * Find items for a PUBLIC budget (access via public_budget_users)
+   * Used when a user has added a public budget to their list but doesn't have budget_access
+   * Legal requirement: Public budget data is read-only, bank descriptions will be stripped by caller
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID to find items for
    */
-  async findByAccountId(budgetId: string, accountId: string) {
-    const items = await this.queryFindByAccountId(budgetId, accountId);
+  async findByPublicBudget(pgUserId: string, budgetId: string) {
+    const items = await this.queryFindByPublicBudget(pgUserId, budgetId);
     if (items.length === 0) return [];
 
     // Get all relations using batched queries (8 queries total vs N*7)
@@ -150,11 +156,14 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Find items by category ID and return in frontend format
+   * Find items by account ID and return in frontend format (shared budget access)
    * Uses batched queries for O(1) query complexity regardless of item count.
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID
+   * @param accountId Account ID to find items for
    */
-  async findByCategoryId(budgetId: string, categoryId: string) {
-    const items = await this.queryFindByCategoryId(budgetId, categoryId);
+  async findByAccountId(pgUserId: string, budgetId: string, accountId: string) {
+    const items = await this.queryFindByAccountId(pgUserId, budgetId, accountId);
     if (items.length === 0) return [];
 
     // Get all relations using batched queries (8 queries total vs N*7)
@@ -162,32 +171,95 @@ export class ItemRepository extends BaseRepository<Item> {
       await this.getMultipleItemsWithRelationsBatched(items);
 
     // Transform to frontend format
+    return itemsWithRelations.map((item) => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by account ID for a PUBLIC budget (access via public_budget_users)
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID
+   * @param accountId Account ID to find items for
+   */
+  async findByPublicBudgetAccountId(pgUserId: string, budgetId: string, accountId: string) {
+    const items = await this.queryFindByPublicBudgetAccountId(pgUserId, budgetId, accountId);
+    if (items.length === 0) return [];
+
+    const itemsWithRelations =
+      await this.getMultipleItemsWithRelationsBatched(items);
+
+    return itemsWithRelations.map((item) => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by category ID and return in frontend format (shared budget access)
+   * Uses batched queries for O(1) query complexity regardless of item count.
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID
+   * @param categoryId Category ID to find items for
+   */
+  async findByCategoryId(pgUserId: string, budgetId: string, categoryId: string) {
+    const items = await this.queryFindByCategoryId(pgUserId, budgetId, categoryId);
+    if (items.length === 0) return [];
+
+    // Get all relations using batched queries (8 queries total vs N*7)
+    const itemsWithRelations =
+      await this.getMultipleItemsWithRelationsBatched(items);
+
+    // Transform to frontend format
+    return itemsWithRelations.map((item) => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by category ID for a PUBLIC budget (access via public_budget_users)
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID
+   * @param categoryId Category ID to find items for
+   */
+  async findByPublicBudgetCategoryId(pgUserId: string, budgetId: string, categoryId: string) {
+    const items = await this.queryFindByPublicBudgetCategoryId(pgUserId, budgetId, categoryId);
+    if (items.length === 0) return [];
+
+    const itemsWithRelations =
+      await this.getMultipleItemsWithRelationsBatched(items);
+
     return itemsWithRelations.map((item) => this.transformToFrontend(item));
   }
 
   /**
    * Create a new item with schedules
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async create(userId: string, budgetId: string, data: FrontendItemData) {
+  async create(pgUserId: string, budgetId: string, data: FrontendItemData) {
     return this.executeInTransaction(async () => {
       // Extract schedules from data
       const { sch, ...itemData } = data;
 
-      // Create the item using this.sqlClient to respect transactions
-      // row-security-ignore: INSERT with explicit budget_id parameter
+      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
+      // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
       const [item] = await this.sqlClient`
         INSERT INTO items (
           budget_id, account_id, category_id, transfer_to_account_id, name, description,
           bank_description, track_actuals, auto_pay, sort_order
-        ) VALUES (
+        )
+        SELECT
           ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
           ${itemData.xfr || null},
           ${itemData.nm}, ${itemData.des || null},
           ${itemData.bnk || null}, ${itemData.trk || false},
           ${itemData.auto || false}, ${itemData.sort || 100}
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
         )
         RETURNING *
       `;
+
+      if (!item) {
+        throw new Error('Access denied: insufficient permission to create item');
+      }
 
       // Create schedules if provided and collect them
       const createdSchedules: DbSchedule[] = [];
@@ -311,7 +383,7 @@ export class ItemRepository extends BaseRepository<Item> {
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(
-          `[ITEM CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+          '[ITEM CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
         );
       }
       await this.publishEvent(
@@ -332,8 +404,9 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Update an item
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async update(userId: string, itemId: string, data: UpdateItem) {
+  async update(pgUserId: string, itemId: string, data: UpdateItem) {
     const updateData: Record<string, unknown> = {};
 
     // Map frontend fields to database fields
@@ -351,19 +424,25 @@ export class ItemRepository extends BaseRepository<Item> {
     const schedulesChanged = data.sch !== undefined;
 
     if (Object.keys(updateData).length === 0 && !schedulesChanged) {
-      return this.findById(itemId);
+      return this.findById(pgUserId, itemId);
     }
 
     return this.executeInTransaction(async () => {
-      // Get item's budget_id and lock the row for the duration of the transaction
-      // FOR UPDATE prevents TOCTOU race condition where item could be modified/deleted
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Defense-in-depth: Lock item with RLS check embedded in WHERE clause
       const [existingItem] = await this.sqlClient<Array<{ budget_id: string }>>`
-        SELECT budget_id FROM items WHERE id = ${itemId}
+        SELECT i.budget_id FROM items i
+        WHERE i.id = ${itemId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = i.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
         FOR UPDATE
       `;
       if (!existingItem) {
-        throw new Error('Item not found');
+        throw new Error('Item not found or access denied');
       }
       const budgetId = existingItem.budget_id;
 
@@ -375,31 +454,61 @@ export class ItemRepository extends BaseRepository<Item> {
         );
         
         // Get IDs of changes to be deleted for SSE notification
-        // row-security-ignore: Called after route-level authorization verifies budget access
+        // Defense-in-depth: RLS check via item → budget_access
         const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
-          SELECT id FROM item_event_changes
-          WHERE item_id = ${itemId} AND budget_id = ${budgetId}
+          SELECT iec.id FROM item_event_changes iec
+          INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
+          WHERE iec.item_id = ${itemId}
+            AND iec.budget_id = ${budgetId}
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
         `;
-        
-        // row-security-ignore: transactions constrained by verified item_id
+
         // Only delete active transactions - archived ones are linked to history records
-        // toctou-ignore: Item row is locked with FOR UPDATE above; all deletes are within executeInTransaction() providing ACID guarantees
+        // Defense-in-depth: RLS check via item → budget_access
+        // toctou-ignore: DELETE with atomic EXISTS check embedded
         await this.sqlClient`
-          DELETE FROM transactions
-          WHERE item_id = ${itemId}
-            AND in_history = false
+          DELETE FROM transactions t
+          WHERE t.item_id = ${itemId}
+            AND t.in_history = false
+            AND EXISTS (
+              SELECT 1 FROM items i
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE i.id = t.item_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
         // Clean up transaction hashes so these bank transactions can be re-matched
         // Must be in same transaction to ensure atomicity
-        // row-security-ignore: transaction_hashes constrained by verified item_id
+        // Defense-in-depth: RLS check via item → budget_access
+        // toctou-ignore: DELETE with atomic EXISTS check embedded
         await this.sqlClient`
-          DELETE FROM transaction_hashes
-          WHERE item_id = ${itemId}
+          DELETE FROM transaction_hashes th
+          WHERE th.item_id = ${itemId}
+            AND EXISTS (
+              SELECT 1 FROM items i
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE i.id = th.item_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
-        // row-security-ignore: Called after route-level authorization verifies budget access
+        // Defense-in-depth: RLS check embedded in WHERE clause
+        // toctou-ignore: DELETE with atomic EXISTS check embedded
         await this.sqlClient`
-          DELETE FROM item_event_changes
-          WHERE item_id = ${itemId} AND budget_id = ${budgetId}
+          DELETE FROM item_event_changes iec
+          WHERE iec.item_id = ${itemId}
+            AND iec.budget_id = ${budgetId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = iec.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
 
         // Publish delete event for changes if any were deleted
@@ -424,13 +533,22 @@ export class ItemRepository extends BaseRepository<Item> {
       // Update item fields if any
       if (Object.keys(updateData).length > 0) {
         const { sql } = await import('../db/config');
-        // row-security-ignore: Called after route-level authorization verifies budget access
+        // Defense-in-depth: RLS check embedded in WHERE clause
+        // toctou-ignore: UPDATE with atomic EXISTS check embedded
         const [updated] = await this.sqlClient`
-          UPDATE items
+          UPDATE items i
           SET ${sql(
             updateData,
           )}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
-          WHERE id = ${itemId} AND budget_id = ${budgetId}
+          WHERE i.id = ${itemId}
+            AND i.budget_id = ${budgetId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = i.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
           RETURNING *
         `;
         if (!updated) return null;
@@ -458,7 +576,7 @@ export class ItemRepository extends BaseRepository<Item> {
                 SELECT 1 FROM items i
                 INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
                 WHERE i.id = s.item_id
-                  AND ba.shared_with_user_id = ${userId}::uuid
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
                   AND ba.permission IN ('owner', 'edit')
               )
           `;
@@ -472,7 +590,7 @@ export class ItemRepository extends BaseRepository<Item> {
                 SELECT 1 FROM items i
                 INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
                 WHERE i.id = s.item_id
-                  AND ba.shared_with_user_id = ${userId}::uuid
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
                   AND ba.permission IN ('owner', 'edit')
               )
           `;
@@ -589,7 +707,7 @@ export class ItemRepository extends BaseRepository<Item> {
       }
 
       // Fetch item with all relations using this.sqlClient within transaction
-      const itemWithRelations = await this.getItemWithRelationsHelper(itemId, budgetId);
+      const itemWithRelations = await this.getItemWithRelationsHelper(pgUserId, itemId, budgetId);
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
       // Get shared users for SSE event distribution
@@ -601,7 +719,7 @@ export class ItemRepository extends BaseRepository<Item> {
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(
-          `[ITEM UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+          '[ITEM UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
         );
       }
       await this.publishEvent(
@@ -636,36 +754,50 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Reorder items within a budget
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID
+   * @param itemOrders Array of item ID and sort order pairs
    */
   async reorderItems(
+    pgUserId: string,
     budgetId: string,
     itemOrders: Array<{ id: string; sort: number }>,
   ) {
     if (itemOrders.length === 0) return 0;
 
     // Bulk UPDATE using unnest for performance (1 query instead of N)
-    // row-security-ignore: budget_id verified at route level
     const itemIds = itemOrders.map((o) => o.id);
     const sortOrders = itemOrders.map((o) => o.sort);
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
+    // toctou-ignore: UPDATE with atomic EXISTS check embedded
     const result = await this.sqlClient`
-      UPDATE items
+      UPDATE items i
       SET sort_order = bulk.sort_order, updated_at = NOW()
       FROM (
         SELECT unnest(${itemIds}::uuid[]) AS id, unnest(${sortOrders}::int[]) AS sort_order
       ) AS bulk
-      WHERE items.id = bulk.id AND items.budget_id = ${budgetId}
-      RETURNING items.id
+      WHERE i.id = bulk.id AND i.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      RETURNING i.id
     `;
     const updatedCount = result.length;
 
     // Fetch updated items with full relations using batched queries and send bulk event
     if (updatedCount > 0 && this.firebaseUid) {
-      // Fetch the raw items that were updated
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Fetch the raw items that were updated (with RLS)
       const rawItems = await this.sqlClient<DbItem[]>`
-        SELECT * FROM items WHERE id = ANY(${itemIds}::uuid[])
+        SELECT i.* FROM items i
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE i.id = ANY(${itemIds}::uuid[])
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       // Use batched fetch for all relations (8 queries total vs N*7)
@@ -704,25 +836,40 @@ export class ItemRepository extends BaseRepository<Item> {
    * Uses a single SQL UPDATE for all items (fast!)
    */
   async updateAccountReferences(
+    pgUserId: string,
     budgetId: string,
     oldAccountId: string,
     newAccountId?: string,
   ) {
-    // Bulk update all items with the old account ID in a SINGLE query
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
+    // toctou-ignore: UPDATE with atomic EXISTS check embedded
     const accountUpdated = await this.sqlClient<Array<{ id: string }>>`
-      UPDATE items
+      UPDATE items i
       SET account_id = ${newAccountId || null}, updated_at = NOW()
-      WHERE budget_id = ${budgetId} AND account_id = ${oldAccountId}
+      WHERE i.budget_id = ${budgetId} AND i.account_id = ${oldAccountId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
       RETURNING id
     `;
 
-    // Bulk update items where this account is the transfer destination in a SINGLE query
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
+    // toctou-ignore: UPDATE with atomic EXISTS check embedded
     const transferUpdated = await this.sqlClient<Array<{ id: string }>>`
-      UPDATE items
+      UPDATE items i
       SET transfer_to_account_id = ${newAccountId || null}, updated_at = NOW()
-      WHERE budget_id = ${budgetId} AND transfer_to_account_id = ${oldAccountId}
+      WHERE i.budget_id = ${budgetId} AND i.transfer_to_account_id = ${oldAccountId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
       RETURNING id
     `;
 
@@ -736,10 +883,13 @@ export class ItemRepository extends BaseRepository<Item> {
         ...transferUpdated.map((i) => i.id),
       ];
 
-      // Fetch raw items that were updated
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Fetch raw items that were updated (with RLS)
       const rawItems = await this.sqlClient<DbItem[]>`
-        SELECT * FROM items WHERE id = ANY(${allItemIds}::uuid[])
+        SELECT i.* FROM items i
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE i.id = ANY(${allItemIds}::uuid[])
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       // Use batched fetch for all relations (8 queries total vs N*7)
@@ -778,28 +928,32 @@ export class ItemRepository extends BaseRepository<Item> {
    * Sends a composite delete SSE event
    */
   async bulkDeleteByAccountId(
+    pgUserId: string,
     budgetId: string,
     accountId: string,
   ): Promise<number> {
-    // First, get all item IDs that will be deleted
-    // row-security-ignore: Called after route-level authorization verifies budget access
-    const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
-      SELECT id FROM items
-      WHERE budget_id = ${budgetId} AND (account_id = ${accountId} OR transfer_to_account_id = ${accountId})
+    // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause
+    // Returns deleted IDs for SSE event
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    const deletedItems = await this.sqlClient<Array<{ id: string }>>`
+      DELETE FROM items i
+      WHERE i.budget_id = ${budgetId}
+        AND (i.account_id = ${accountId} OR i.transfer_to_account_id = ${accountId})
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      RETURNING id
     `;
 
-    if (itemsToDelete.length === 0) {
+    if (deletedItems.length === 0) {
       return 0;
     }
 
-    const itemIds = itemsToDelete.map((item) => item.id);
-
-    // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
-    // row-security-ignore: Called after route-level authorization verifies budget access
-    await this.sqlClient`
-      DELETE FROM items
-      WHERE budget_id = ${budgetId} AND (account_id = ${accountId} OR transfer_to_account_id = ${accountId})
-    `;
+    const itemIds = deletedItems.map((item) => item.id);
 
     // Send composite delete event if we have items and firebaseUid
     if (itemIds.length > 0 && this.firebaseUid) {
@@ -829,7 +983,7 @@ export class ItemRepository extends BaseRepository<Item> {
       await this.publishEvent(event);
     }
 
-    return itemsToDelete.length;
+    return deletedItems.length;
   }
 
   /**
@@ -837,28 +991,31 @@ export class ItemRepository extends BaseRepository<Item> {
    * Sends a composite delete SSE event
    */
   async bulkDeleteByCategoryId(
+    pgUserId: string,
     budgetId: string,
     categoryId: string,
   ): Promise<number> {
-    // First, get all item IDs that will be deleted
-    // row-security-ignore: Called after route-level authorization verifies budget access
-    const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
-      SELECT id FROM items
-      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
+    // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause
+    // Returns deleted IDs for SSE event
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    const deletedItems = await this.sqlClient<Array<{ id: string }>>`
+      DELETE FROM items i
+      WHERE i.budget_id = ${budgetId} AND i.category_id = ${categoryId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      RETURNING id
     `;
 
-    if (itemsToDelete.length === 0) {
+    if (deletedItems.length === 0) {
       return 0;
     }
 
-    const itemIds = itemsToDelete.map((item) => item.id);
-
-    // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
-    // row-security-ignore: Called after route-level authorization verifies budget access
-    await this.sqlClient`
-      DELETE FROM items
-      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
-    `;
+    const itemIds = deletedItems.map((item) => item.id);
 
     // Send composite delete event if we have items and firebaseUid
     if (itemIds.length > 0 && this.firebaseUid) {
@@ -888,7 +1045,7 @@ export class ItemRepository extends BaseRepository<Item> {
       await this.publishEvent(event);
     }
 
-    return itemsToDelete.length;
+    return deletedItems.length;
   }
 
   /**
@@ -896,16 +1053,24 @@ export class ItemRepository extends BaseRepository<Item> {
    * Uses a single SQL UPDATE for all items (fast!)
    */
   async updateCategoryReferences(
+    pgUserId: string,
     budgetId: string,
     oldCategoryId: string,
     newCategoryId?: string,
   ) {
-    // Bulk update all items with the old category ID in a SINGLE query
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
+    // toctou-ignore: UPDATE with atomic EXISTS check embedded
     const updated = await this.sqlClient<Array<{ id: string }>>`
-      UPDATE items
+      UPDATE items i
       SET category_id = ${newCategoryId || ''}, updated_at = NOW()
-      WHERE budget_id = ${budgetId} AND category_id = ${oldCategoryId}
+      WHERE i.budget_id = ${budgetId} AND i.category_id = ${oldCategoryId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = i.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
       RETURNING id
     `;
 
@@ -915,10 +1080,13 @@ export class ItemRepository extends BaseRepository<Item> {
     if (updatedCount > 0 && this.firebaseUid) {
       const itemIds = updated.map((i) => i.id);
 
-      // Fetch raw items that were updated
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Fetch raw items that were updated (with RLS)
       const rawItems = await this.sqlClient<DbItem[]>`
-        SELECT * FROM items WHERE id = ANY(${itemIds}::uuid[])
+        SELECT i.* FROM items i
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE i.id = ANY(${itemIds}::uuid[])
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       // Use batched fetch for all relations (8 queries total vs N*7)
@@ -954,22 +1122,40 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Delete an item
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async delete(userId: string, budgetId: string, itemId: string) {
+  async delete(pgUserId: string, budgetId: string, itemId: string) {
     await this.executeInTransaction(async () => {
-      // Lock the item row and verify it belongs to the specified budget
-      // FOR UPDATE prevents TOCTOU race condition
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Defense-in-depth: Lock item with RLS check embedded in WHERE clause
       const [item] = await this.sqlClient`
-        SELECT budget_id FROM items WHERE id = ${itemId} AND budget_id = ${budgetId}
+        SELECT i.budget_id FROM items i
+        WHERE i.id = ${itemId}
+          AND i.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = i.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
         FOR UPDATE
       `;
       if (!item) return;
 
       // Delete the item (CASCADE will handle schedules, monthly_dates, weekdays, etc.)
-      // row-security-ignore: Called after route-level authorization verifies budget access
+      // Defense-in-depth: RLS check embedded in WHERE clause
+      // toctou-ignore: DELETE with atomic EXISTS check; SELECT above uses FOR UPDATE
       await this.sqlClient`
-        DELETE FROM items WHERE id = ${itemId} AND budget_id = ${item.budget_id}
+        DELETE FROM items i
+        WHERE i.id = ${itemId}
+          AND i.budget_id = ${item.budget_id}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = i.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
       `;
 
       this.emit('item:deleted', { itemId });
@@ -981,7 +1167,7 @@ export class ItemRepository extends BaseRepository<Item> {
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(
-          `[ITEM DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+          '[ITEM DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
         );
       }
       await this.publishEvent(
@@ -1001,48 +1187,108 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Private query methods (moved from query-helpers.ts)
    */
-  private async queryFindById(id: string, budgetId?: string) {
-    // When budgetId is provided, filter by it for defense-in-depth
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  private async queryFindById(pgUserId: string, id: string, budgetId?: string) {
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const result = await this.sqlClient`
-      SELECT * FROM items
-      WHERE id = ${id}
-      ${budgetId ? this.sqlClient`AND budget_id = ${budgetId}` : this.sqlClient``}
+      SELECT i.* FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE i.id = ${id}
+        ${budgetId ? this.sqlClient`AND i.budget_id = ${budgetId}` : this.sqlClient``}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
     return result[0] || null;
   }
 
-  private async queryFindByBudgetId(budgetId: string): Promise<DbItem[]> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  private async queryFindByBudgetId(pgUserId: string, budgetId: string): Promise<DbItem[]> {
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient<DbItem[]>`
-      SELECT * FROM items
-      WHERE budget_id = ${budgetId}
-      ORDER BY sort_order, name
+      SELECT i.* FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE i.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY i.sort_order, i.name
+    `;
+  }
+
+  private async queryFindByPublicBudget(pgUserId: string, budgetId: string): Promise<DbItem[]> {
+    // Public budget access: RLS via INNER JOIN public_budget_users
+    return await this.sqlClient<DbItem[]>`
+      SELECT i.* FROM items i
+      INNER JOIN budgets b ON b.id = i.budget_id
+      INNER JOIN public_budget_users pbu ON pbu.budget_id = i.budget_id
+      WHERE i.budget_id = ${budgetId}
+        AND b.is_public = true
+        AND pbu.user_id = ${pgUserId}::uuid
+      ORDER BY i.sort_order, i.name
     `;
   }
 
   private async queryFindByAccountId(
+    pgUserId: string,
     budgetId: string,
     accountId: string,
   ): Promise<DbItem[]> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient<DbItem[]>`
-      SELECT * FROM items
-      WHERE budget_id = ${budgetId} AND account_id = ${accountId}
-      ORDER BY sort_order, name
+      SELECT i.* FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE i.budget_id = ${budgetId} AND i.account_id = ${accountId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY i.sort_order, i.name
     `;
   }
 
   // toctou-ignore: Read-only query for display purposes; callers that need atomicity use executeInTransaction()
   private async queryFindByCategoryId(
+    pgUserId: string,
     budgetId: string,
     categoryId: string,
   ): Promise<DbItem[]> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient<DbItem[]>`
-      SELECT * FROM items
-      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
-      ORDER BY sort_order, name
+      SELECT i.* FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE i.budget_id = ${budgetId} AND i.category_id = ${categoryId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY i.sort_order, i.name
+    `;
+  }
+
+  private async queryFindByPublicBudgetAccountId(
+    pgUserId: string,
+    budgetId: string,
+    accountId: string,
+  ): Promise<DbItem[]> {
+    // Public budget access: RLS via INNER JOIN public_budget_users
+    return await this.sqlClient<DbItem[]>`
+      SELECT i.* FROM items i
+      INNER JOIN budgets b ON b.id = i.budget_id
+      INNER JOIN public_budget_users pbu ON pbu.budget_id = i.budget_id
+      WHERE i.budget_id = ${budgetId} AND i.account_id = ${accountId}
+        AND b.is_public = true
+        AND pbu.user_id = ${pgUserId}::uuid
+      ORDER BY i.sort_order, i.name
+    `;
+  }
+
+  private async queryFindByPublicBudgetCategoryId(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+  ): Promise<DbItem[]> {
+    // Public budget access: RLS via INNER JOIN public_budget_users
+    return await this.sqlClient<DbItem[]>`
+      SELECT i.* FROM items i
+      INNER JOIN budgets b ON b.id = i.budget_id
+      INNER JOIN public_budget_users pbu ON pbu.budget_id = i.budget_id
+      WHERE i.budget_id = ${budgetId} AND i.category_id = ${categoryId}
+        AND b.is_public = true
+        AND pbu.user_id = ${pgUserId}::uuid
+      ORDER BY i.sort_order, i.name
     `;
   }
 
@@ -1357,16 +1603,17 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   private async getItemWithRelationsHelper(
+    pgUserId: string,
     itemId: string,
     budgetId?: string,
   ): Promise<DbItemWithRelations | null> {
-    const item = await this.queryFindById(itemId, budgetId);
+    const item = await this.queryFindById(pgUserId, itemId, budgetId);
     if (!item) return null;
 
     // Use item.budget_id for defense-in-depth on related queries
     const itemBudgetId = budgetId || item.budget_id;
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Related data fetch - categories/accounts already RLS protected via item being RLS verified
     const [
       schedules,
       transactionHashes,
@@ -1376,7 +1623,7 @@ export class ItemRepository extends BaseRepository<Item> {
       this.findSchedulesByItemId(itemId, itemBudgetId),
       this.findTransactionHashesByItemId(itemId, itemBudgetId),
       item.category_id
-        // row-security-ignore: category_id from budget-scoped item; budget_id filter provides defense-in-depth
+        // category_id from RLS-verified item; budget_id filter provides defense-in-depth
         ? this.sqlClient<
             DbCategory[]
           >`SELECT * FROM categories WHERE id = ${item.category_id} AND budget_id = ${itemBudgetId}`.then(
@@ -1384,7 +1631,7 @@ export class ItemRepository extends BaseRepository<Item> {
           )
         : Promise.resolve(null),
       item.account_id
-        // row-security-ignore: account_id from budget-scoped item; budget_id filter provides defense-in-depth
+        // account_id from RLS-verified item; budget_id filter provides defense-in-depth
         ? this.sqlClient<
             DbAccount[]
           >`SELECT * FROM accounts WHERE id = ${item.account_id} AND budget_id = ${itemBudgetId}`.then(
@@ -1521,8 +1768,12 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Find items by IDs with full details (account, category) in raw DB format
    * Used by AtomicOperations.bulkResolveTransactions for items without change records
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param itemIds Item IDs to find
+   * @param budgetId Budget ID
    */
   async findByIdsWithFullDetailsRaw(
+    pgUserId: string,
     itemIds: string[],
     budgetId: string,
   ): Promise<
@@ -1542,7 +1793,7 @@ export class ItemRepository extends BaseRepository<Item> {
   > {
     if (itemIds.length === 0) return [];
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     return await this.sqlClient`
       SELECT
         i.id,
@@ -1557,10 +1808,13 @@ export class ItemRepository extends BaseRepository<Item> {
         cat.type as category_type,
         cat.icon_name
       FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
       LEFT JOIN accounts a ON i.account_id = a.id
       LEFT JOIN categories cat ON i.category_id = cat.id
       WHERE i.id = ANY(${itemIds}::uuid[])
         AND i.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
   }
 
@@ -1590,8 +1844,12 @@ export class ItemRepository extends BaseRepository<Item> {
    * Bulk create items for restore operations
    * Does not emit SSE events - caller handles event publishing
    * Note: Positions (res/del) are stored per-schedule in the schedules JSON
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param budgetId Budget ID
+   * @param items Items to create
    */
   async bulkCreate(
+    pgUserId: string,
     budgetId: string,
     items: Array<{
       accountId: string | null;
@@ -1611,7 +1869,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const trackingModes = items.map((i) => i.trackingMode);
     const sortOrders = items.map((i) => i.sortOrder);
 
-    // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
+    // Defense-in-depth: Atomic INSERT with RLS check
     await this.sqlClient`
       INSERT INTO items (
         budget_id, account_id, category_id, name, schedules,
@@ -1625,28 +1883,42 @@ export class ItemRepository extends BaseRepository<Item> {
         unnest(${schedules}::jsonb[]),
         unnest(${trackingModes}::boolean[]),
         unnest(${sortOrders}::int[])
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
     `;
   }
 
   /**
    * Find schedule amounts for multiple items
    * Returns the first schedule amount for each item (used for tracking item resolution)
+   * @param pgUserId PostgreSQL user ID for RLS verification
+   * @param itemIds Item IDs to find schedule amounts for
    */
   async findScheduleAmountsByItemIds(
+    pgUserId: string,
     itemIds: string[],
   ): Promise<Map<string, number>> {
     if (itemIds.length === 0) return new Map();
 
-    // row-security-ignore: Called after route-level authorization verifies budget access
+    // Defense-in-depth: RLS via INNER JOIN through items → budget_access
     const schedules = await this.sqlClient<
       Array<{ item_id: string; amount: string }>
     >`
-      SELECT DISTINCT ON (item_id)
-        item_id,
-        amount
-      FROM schedules
-      WHERE item_id = ANY(${itemIds}::uuid[])
-      ORDER BY item_id, created_at ASC
+      SELECT DISTINCT ON (s.item_id)
+        s.item_id,
+        s.amount
+      FROM schedules s
+      INNER JOIN items i ON i.id = s.item_id
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE s.item_id = ANY(${itemIds}::uuid[])
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY s.item_id, s.created_at ASC
     `;
 
     const scheduleMap = new Map<string, number>();

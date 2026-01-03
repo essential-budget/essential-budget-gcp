@@ -46,26 +46,66 @@ export class CategoryRepository extends BaseRepository<Category> {
   }
 
   /**
-   * Get all categories for a budget with hierarchy
-   * Returns data in exact frontend format with children populated
+   * Get all categories for a budget with hierarchy (shared budget access via budget_access)
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async findByBudgetId(budgetId: string): Promise<Category[]> {
+  async findByBudgetId(pgUserId: string, budgetId: string): Promise<Category[]> {
     const result = await this.sqlClient<CategoryRow[]>`
       SELECT
-        id,
-        budget_id,
-        parent_id,
-        type,
-        name,
-        description,
-        icon_name,
-        sort_order,
-        updated_at
-      FROM categories
-      WHERE budget_id = ${budgetId}
-      ORDER BY sort_order, name
+        c.id,
+        c.budget_id,
+        c.parent_id,
+        c.type,
+        c.name,
+        c.description,
+        c.icon_name,
+        c.sort_order,
+        c.updated_at
+      FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY c.sort_order, c.name
     `;
 
+    return this.buildCategoryHierarchy(result);
+  }
+
+  /**
+   * Get all categories for a PUBLIC budget (access via public_budget_users)
+   * Used when a user has added a public budget to their list but doesn't have budget_access
+   * Legal requirement: Public budget data is read-only
+   * @param pgUserId - PostgreSQL user ID for RLS verification
+   */
+  async findByPublicBudget(pgUserId: string, budgetId: string): Promise<Category[]> {
+    const result = await this.sqlClient<CategoryRow[]>`
+      SELECT
+        c.id,
+        c.budget_id,
+        c.parent_id,
+        c.type,
+        c.name,
+        c.description,
+        c.icon_name,
+        c.sort_order,
+        c.updated_at
+      FROM categories c
+      INNER JOIN budgets b ON b.id = c.budget_id
+      INNER JOIN public_budget_users pbu ON pbu.budget_id = c.budget_id
+      WHERE c.budget_id = ${budgetId}
+        AND b.is_public = true
+        AND pbu.user_id = ${pgUserId}::uuid
+      ORDER BY c.sort_order, c.name
+    `;
+
+    return this.buildCategoryHierarchy(result);
+  }
+
+  /**
+   * Build category hierarchy from flat database results
+   */
+  private buildCategoryHierarchy(result: CategoryRow[]): Category[] {
     // Transform to frontend format
     const categories = result.map(cat => this.transformToFrontend(cat));
 
@@ -86,32 +126,37 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Find a single category by ID
-   * row-security-ignore: Called after route-level authorization verifies budget access
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async findById(categoryId: string): Promise<Category | null> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  async findById(pgUserId: string, categoryId: string): Promise<Category | null> {
     const [category] = await this.sqlClient<CategoryRow[]>`
       SELECT
-        id,
-        budget_id,
-        parent_id,
-        type,
-        name,
-        description,
-        icon_name,
-        sort_order,
-        updated_at
-      FROM categories
-      WHERE id = ${categoryId}
+        c.id,
+        c.budget_id,
+        c.parent_id,
+        c.type,
+        c.name,
+        c.description,
+        c.icon_name,
+        c.sort_order,
+        c.updated_at
+      FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.id = ${categoryId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     if (!category) return null;
 
-    // row-security-ignore: Fetching children of already-verified category
+    // Fetch children with RLS check
     const children = await this.sqlClient<CategoryRow[]>`
-      SELECT * FROM categories
-      WHERE parent_id = ${categoryId}
-      ORDER BY sort_order, name
+      SELECT c.* FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.parent_id = ${categoryId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY c.sort_order, c.name
     `;
 
     const transformedChildren = children.map(child => this.transformToFrontend(child));
@@ -121,15 +166,16 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Create a new category
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async create(userId: string, category: Omit<Category, 'id' | 'children' | 'upd'>): Promise<Category> {
+  async create(pgUserId: string, category: Omit<Category, 'id' | 'children' | 'upd'>): Promise<Category> {
     // If creating a category with a parent, validate no circular reference would be created
     if (category.par) {
-      await this.validateNoCircularReferenceForBudget(category.bgt, category.par, undefined);
+      await this.validateNoCircularReferenceForBudget(pgUserId, category.bgt, category.par, undefined);
     }
 
     return this.executeInTransaction(async () => {
-      // row-security-ignore: INSERT with explicit budget_id parameter from category.bgt
+      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
       const result = await this.sqlClient`
         INSERT INTO categories (
           budget_id,
@@ -139,7 +185,8 @@ export class CategoryRepository extends BaseRepository<Category> {
           description,
           icon_name,
           sort_order
-        ) VALUES (
+        )
+        SELECT
           ${category.bgt},
           ${category.par || null},
           ${category.typ},
@@ -147,9 +194,19 @@ export class CategoryRepository extends BaseRepository<Category> {
           ${category.des || null},
           ${category.icn || null},
           ${category.sort ?? 0}
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${category.bgt}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
         )
         RETURNING *
       `;
+
+      if (result.length === 0) {
+        throw new Error('Access denied: insufficient permission to create category');
+      }
 
       const created = result[0] as CategoryRow;
       const categoryResult = this.transformToFrontend(created);
@@ -162,7 +219,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[CATEGORY CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error('[CATEGORY CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
       await this.publishEvent(createCategoryEvent('create', this.firebaseUid, category.bgt, created.id, categoryResult, this.correlationId, sharedUsers));
 
@@ -172,8 +229,9 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Update a category
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async update(userId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children' | 'upd'>>): Promise<Category | null> {
+  async update(pgUserId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children' | 'upd'>>): Promise<Category | null> {
     const updateFields: Record<string, unknown> = {};
 
     if (updates.typ !== undefined) updateFields.type = updates.typ;
@@ -185,45 +243,68 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (updates.par !== undefined) updateFields.parent_id = updates.par || null;
 
     if (Object.keys(updateFields).length === 0) {
-      return this.findById(categoryId);
+      return this.findById(pgUserId, categoryId);
     }
 
     return this.executeInTransaction(async () => {
       // If setting a parent, lock and validate inside transaction to prevent TOCTOU
       if (updates.par !== undefined && updates.par !== null) {
-        // row-security-ignore: Uses FOR UPDATE lock, caller verified budget access via route middleware
+        // Defense-in-depth: Lock with RLS check embedded
         const [category] = await this.sqlClient<Array<{ id: string; budget_id: string }>>`
-          SELECT id, budget_id FROM categories WHERE id = ${categoryId} FOR UPDATE
+          SELECT c.id, c.budget_id FROM categories c
+          WHERE c.id = ${categoryId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = c.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
+          FOR UPDATE
         `;
         if (!category) return null;
 
-        // row-security-ignore: Existence check on children of locked category (parent verified above)
+        // Defense-in-depth: budget_id filter ensures we only check children within same budget
         const [hasChildren] = await this.sqlClient<Array<{ has_children: boolean }>>`
-          SELECT EXISTS(SELECT 1 FROM categories WHERE parent_id = ${categoryId}) as has_children
+          SELECT EXISTS(
+            SELECT 1 FROM categories
+            WHERE parent_id = ${categoryId}
+              AND budget_id = ${category.budget_id}
+          ) as has_children
         `;
         if (hasChildren?.has_children) {
           throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
         }
 
         // Validate no circular reference (using locked category's budget_id)
-        await this.validateNoCircularReferenceForBudget(category.budget_id, updates.par, categoryId);
+        await this.validateNoCircularReferenceForBudget(pgUserId, category.budget_id, updates.par, categoryId);
       }
 
-      // row-security-ignore: categoryId verified via route-level authorization
+      // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
       const [updated] = await this.sqlClient<CategoryRow[]>`
-        UPDATE categories
+        UPDATE categories c
         SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
-        WHERE id = ${categoryId}
+        WHERE c.id = ${categoryId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = c.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
         RETURNING *
       `;
 
       if (!updated) return null;
 
-      // row-security-ignore: Fetching children of already-verified category
+      // Fetch children with RLS check
       const children = await this.sqlClient<CategoryRow[]>`
-        SELECT * FROM categories
-        WHERE parent_id = ${categoryId}
-        ORDER BY sort_order, name
+        SELECT c.* FROM categories c
+        INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+        WHERE c.parent_id = ${categoryId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+        ORDER BY c.sort_order, c.name
       `;
 
       const transformedChildren = children.map(child => this.transformToFrontend(child));
@@ -237,7 +318,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[CATEGORY UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error('[CATEGORY UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
       await this.publishEvent(createCategoryEvent('update', this.firebaseUid, updated.budget_id, categoryId, result, this.correlationId, sharedUsers));
 
@@ -249,14 +330,19 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Delete a category and all its children
    * If replacementCategoryId is provided, all items using this category will be updated in bulk
    * If no replacementCategoryId, all items associated with this category will be deleted in bulk
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async delete(userId: string, categoryId: string, replacementCategoryId?: string): Promise<void> {
+  async delete(pgUserId: string, categoryId: string, replacementCategoryId?: string): Promise<void> {
     await this.executeInTransaction(async () => {
-      // row-security-ignore: Uses FOR UPDATE lock, caller verified budget access via route middleware
+      // Defense-in-depth: Lock and fetch category with RLS check
       const [categoryRow] = await this.sqlClient<Array<{ id: string; budget_id: string }>>`
-        SELECT id, budget_id FROM categories
-        WHERE id = ${categoryId}
-        FOR UPDATE
+        SELECT c.id, c.budget_id FROM categories c
+        INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+        WHERE c.id = ${categoryId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        FOR UPDATE OF c
       `;
       if (!categoryRow) return;
 
@@ -275,22 +361,38 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       if (replacementCategoryId) {
         // Replacement category provided - bulk update all items to use the new category
-        await itemRepository.updateCategoryReferences(budgetId, categoryId, replacementCategoryId);
+        await itemRepository.updateCategoryReferences(pgUserId, budgetId, categoryId, replacementCategoryId);
       } else {
         // No replacement category - bulk delete all items associated with this category
-        await itemRepository.bulkDeleteByCategoryId(budgetId, categoryId);
+        await itemRepository.bulkDeleteByCategoryId(pgUserId, budgetId, categoryId);
       }
 
-      // Delete children first
+      // Defense-in-depth: Atomic DELETE children with RLS check in WHERE clause
       await this.sqlClient`
-        DELETE FROM categories
-        WHERE parent_id = ${categoryId} AND budget_id = ${budgetId}
+        DELETE FROM categories c
+        WHERE c.parent_id = ${categoryId}
+          AND c.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = c.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
       `;
 
-      // Delete the category
+      // Defense-in-depth: Atomic DELETE category with RLS check in WHERE clause
       await this.sqlClient`
-        DELETE FROM categories
-        WHERE id = ${categoryId} AND budget_id = ${budgetId}
+        DELETE FROM categories c
+        WHERE c.id = ${categoryId}
+          AND c.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = c.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
       `;
 
       this.emit('category:deleted', { categoryId });
@@ -301,7 +403,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[CATEGORY DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error('[CATEGORY DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
       await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, budgetId, categoryId, {} as Category, this.correlationId, sharedUsers));
     });
@@ -311,33 +413,44 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Validate that setting a parent doesn't create a circular reference
    * Prevents: A -> B -> C -> A (where trying to set A's parent to C)
    * Optimized: Fetches all categories once and validates in memory
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  private async validateNoCircularReference(categoryId: string, newParentId: string): Promise<void> {
-    // row-security-ignore: Internal validation method, categoryId from authorized context
+  private async validateNoCircularReference(pgUserId: string, categoryId: string, newParentId: string): Promise<void> {
     const [category] = await this.sqlClient<Array<{ budget_id: string }>>`
-      SELECT budget_id FROM categories WHERE id = ${categoryId}
+      SELECT c.budget_id FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.id = ${categoryId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
     if (!category) {
       throw new Error('Category not found');
     }
 
-    await this.validateNoCircularReferenceForBudget(category.budget_id, newParentId, categoryId);
+    await this.validateNoCircularReferenceForBudget(pgUserId, category.budget_id, newParentId, categoryId);
   }
 
   /**
    * Validate circular reference for a budget (used by both create and update)
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    * @param budgetId - The budget to check
    * @param newParentId - The proposed parent category ID
    * @param categoryId - The category being updated (undefined for new categories)
    */
   private async validateNoCircularReferenceForBudget(
+    pgUserId: string,
     budgetId: string,
     newParentId: string,
     categoryId?: string,
   ): Promise<void> {
-    // Fetch all categories in the budget once (efficient single query)
+    // toctou-ignore: Validation check for business logic; race would cause false negative or FK constraint error
+    // Fetch all categories in the budget once with RLS check
     const allCategories = await this.sqlClient<Array<{ id: string; parent_id: string | null }>>`
-      SELECT id, parent_id FROM categories WHERE budget_id = ${budgetId}
+      SELECT c.id, c.parent_id FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     // Build parent lookup map for O(1) access
@@ -389,8 +502,10 @@ export class CategoryRepository extends BaseRepository<Category> {
   /**
    * Bulk create categories for restore operations
    * Does not emit SSE events - caller handles event publishing
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async bulkCreate(
+    pgUserId: string,
     budgetId: string,
     categories: Array<{
       name: string;
@@ -404,7 +519,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     const types = categories.map((c) => c.type);
     const sortOrders = categories.map((c) => c.sortOrder);
 
-    // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
+    // Defense-in-depth: Bulk INSERT with RLS check
     await this.sqlClient`
       INSERT INTO categories (budget_id, name, type, sort_order)
       SELECT
@@ -412,18 +527,31 @@ export class CategoryRepository extends BaseRepository<Category> {
         unnest(${names}::text[]),
         unnest(${types}::text[]),
         unnest(${sortOrders}::int[])
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
     `;
   }
 
   /**
    * Find all categories in a budget with just id and name
    * Used for building lookup maps during restore
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findIdNamePairs(
+    pgUserId: string,
     budgetId: string,
   ): Promise<Array<{ id: string; name: string }>> {
     return await this.sqlClient<Array<{ id: string; name: string }>>`
-      SELECT id, name FROM categories WHERE budget_id = ${budgetId}
+      SELECT c.id, c.name FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      WHERE c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
   }
 }

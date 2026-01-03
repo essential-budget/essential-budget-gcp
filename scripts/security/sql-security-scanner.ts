@@ -438,10 +438,34 @@ function hasColumnFilter(
 }
 
 /**
- * Check if query has a JOIN with budget_access table
+ * Check if query has a JOIN with budget_access or public_budget_users table.
+ * Both are valid RLS verification patterns:
+ * - budget_access: for shared budgets (owner/editor/viewer)
+ * - public_budget_users: for public budgets (subscribed viewers)
  */
 function hasBudgetAccessJoin(tables: TableReference[]): boolean {
-  return tables.some((t) => t.tableName === 'budget_access');
+  return tables.some(
+    (t) => t.tableName === 'budget_access' || t.tableName === 'public_budget_users',
+  );
+}
+
+/**
+ * Check if query has an EXISTS subquery checking budget_access or public_budget_users for RLS.
+ * Patterns:
+ * - EXISTS (SELECT 1 FROM budget_access ba WHERE ba.budget_id = ... AND ba.shared_with_user_id = ...)
+ * - EXISTS (SELECT 1 FROM public_budget_users pbu WHERE pbu.budget_id = ... AND pbu.user_id = ...)
+ * Also handles SQL comments between EXISTS and SELECT.
+ */
+function hasExistsBudgetAccessCheck(sql: string): boolean {
+  // Remove SQL comments to simplify pattern matching
+  const sqlNoComments = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  // Match EXISTS subquery with budget_access that checks shared_with_user_id
+  const budgetAccessPattern =
+    /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+budget_access\b.*?\bshared_with_user_id\s*=/is;
+  // Match EXISTS subquery with public_budget_users that checks user_id
+  const publicBudgetPattern =
+    /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+public_budget_users\b.*?\buser_id\s*=/is;
+  return budgetAccessPattern.test(sqlNoComments) || publicBudgetPattern.test(sqlNoComments);
 }
 
 /**
@@ -515,31 +539,34 @@ function reconstructSqlFromTemplate(template: Node): string {
   // Template with expressions: sql`SELECT * FROM ${table}`
   let sql = '';
 
-  const children = templateNode.getChildren();
-  for (const child of children) {
-    const kind = child.getKind();
+  // Process all descendants to handle nested structure
+  // TemplateExpression contains: TemplateHead, SyntaxList (containing TemplateSpans)
+  const processNode = (node: Node): void => {
+    const kind = node.getKind();
 
     if (kind === SyntaxKind.TemplateHead) {
       // `SELECT * FROM ${
-      const text = child.getText();
+      const text = node.getText();
       sql += text.slice(1, -2); // Remove ` and ${
       sql += '${PARAM}';
-    } else if (kind === SyntaxKind.TemplateSpan) {
-      const literal = child.getLastChild();
-      if (literal) {
-        const text = literal.getText();
-        if (text.endsWith('`')) {
-          // }column`
-          sql += text.slice(1, -1); // Remove } and `
-        } else {
-          // }column${
-          sql += text.slice(1, -2); // Remove } and ${
-          sql += '${PARAM}';
-        }
+    } else if (kind === SyntaxKind.TemplateMiddle) {
+      // }...text...${
+      const text = node.getText();
+      sql += text.slice(1, -2); // Remove } and ${
+      sql += '${PARAM}';
+    } else if (kind === SyntaxKind.TemplateTail) {
+      // }...text...`
+      const text = node.getText();
+      sql += text.slice(1, -1); // Remove } and `
+    } else {
+      // Recurse into children (for SyntaxList, TemplateSpan, etc.)
+      for (const child of node.getChildren()) {
+        processNode(child);
       }
     }
-  }
+  };
 
+  processNode(templateNode);
   return sql;
 }
 
@@ -673,7 +700,9 @@ function checkRowLevelSecurity(
     }
 
     const tables = extractTableReferences([stmt]);
-    const hasBudgetAccess = hasBudgetAccessJoin(tables);
+    // Check for budget_access via JOIN or EXISTS subquery
+    const hasBudgetAccess =
+      hasBudgetAccessJoin(tables) || hasExistsBudgetAccessCheck(query.sql);
 
     for (const table of tables) {
       const { tableName, alias } = table;
@@ -688,6 +717,16 @@ function checkRowLevelSecurity(
           ('where' in stmt &&
             hasColumnFilter(stmt.where, 'budget_id', aliasSet)) ||
           hasBudgetAccess;
+
+        // DEBUG: Uncomment to trace false positives
+        // if (query.line === 380 && ctx.filePath.includes('item.repository')) {
+        //   console.log('DEBUG: item.repository.ts:380');
+        //   console.log('  hasBudgetAccess:', hasBudgetAccess);
+        //   console.log('  hasExistsCheck:', hasExistsBudgetAccessCheck(query.sql));
+        //   console.log('  query.sql length:', query.sql.length);
+        //   console.log('  query.sql includes budget_access:', query.sql.includes('budget_access'));
+        //   console.log('  query.sql first 300:', query.sql.slice(0, 300));
+        // }
 
         if (!hasFilter) {
           addVulnerability(ctx, {
@@ -854,7 +893,12 @@ function checkRlsRegexFallback(
 
   // Check budget-scoped tables
   if (CONFIG.budgetScopedTables.has(tableName)) {
-    if (!sql.includes('budget_id') && !sql.includes('budget_access')) {
+    const hasBudgetFilter =
+      sql.includes('budget_id') ||
+      sql.includes('budget_access') ||
+      sql.includes('public_budget_users') ||
+      hasExistsBudgetAccessCheck(sql);
+    if (!hasBudgetFilter) {
       addVulnerability(ctx, {
         line: query.line,
         column: query.column,

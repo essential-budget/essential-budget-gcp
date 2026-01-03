@@ -1522,6 +1522,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private getItemEventByIdAndPosition(
     itemId: string,
     position: number,
+    schId: string,
   ): ItemEvent | null {
     const events = this.itemEventState.getCurrentItemEvents();
 
@@ -1530,19 +1531,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (isHeader) return false;
 
       const evt = event as ItemEvent;
-      return evt.item?.id === itemId && evt.pos === position;
+      // Must match item ID, position, AND schedule ID to uniquely identify the event
+      // An item can have multiple schedules with the same position number
+      return evt.item?.id === itemId && evt.pos === position && evt.schId === schId;
     }) as ItemEvent | undefined;
 
     return itemEvent || null;
   }
 
   /**
-   * Resolves a specific item event by itemId and position
+   * Resolves a specific item event by itemId, position, and scheduleId
    * This is the core resolution logic used by both resolveItemEvent and transaction matching
    */
   async resolveItemByIdAndPosition(
     itemId: string,
     position: number,
+    schId: string,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1550,7 +1554,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Get the actual ItemEvent from the planner grid data
-      const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
+      // Must include schId to uniquely identify the event (item can have multiple schedules)
+      const itemEvent = this.getItemEventByIdAndPosition(itemId, position, schId);
 
       if (!itemEvent) {
         throw new Error(
@@ -1648,10 +1653,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // For non-tracked items: always update balance
       // For tracked items: balance already handled by transactions (safety check prevents update)
-      // Use the shared resolution method
+      // Use the shared resolution method (must include schId to uniquely identify the event)
       await this.resolveItemByIdAndPosition(
         itemEvent.item.id,
         itemEvent.pos,
+        itemEvent.schId,
       );
 
       // Clear the selected item event to prevent duplicate operations

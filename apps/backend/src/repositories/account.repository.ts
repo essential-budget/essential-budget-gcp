@@ -57,48 +57,84 @@ export class AccountRepository extends BaseRepository<Account> {
   }
 
   /**
-   * Get all accounts for a budget
-   * Returns data in exact frontend format
+   * Get all accounts for a budget (shared budget access via budget_access)
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async findByBudgetId(budgetId: string): Promise<Account[]> {
+  async findByBudgetId(pgUserId: string, budgetId: string): Promise<Account[]> {
     const result = await this.sqlClient<AccountRow[]>`
       SELECT
-        id,
-        budget_id,
-        name,
-        description,
-        balance,
-        icon_name,
-        sort_order,
-        type,
-        updated_at
-      FROM accounts
-      WHERE budget_id = ${budgetId}
-      ORDER BY sort_order, name
+        a.id,
+        a.budget_id,
+        a.name,
+        a.description,
+        a.balance,
+        a.icon_name,
+        a.sort_order,
+        a.type,
+        a.updated_at
+      FROM accounts a
+      INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+      WHERE a.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      ORDER BY a.sort_order, a.name
     `;
 
     return result.map(account => this.transformToFrontend(account));
   }
 
   /**
-   * Find a single account by ID (internal use only)
-   * row-security-ignore: Called after route-level authorization verifies budget access
+   * Get all accounts for a PUBLIC budget (access via public_budget_users)
+   * Used when a user has added a public budget to their list but doesn't have budget_access
+   * Legal requirement: Public budget data is read-only, account names will be masked by caller
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async findById(accountId: string): Promise<Account | null> {
-    // row-security-ignore: Called after route-level authorization verifies budget access
+  async findByPublicBudget(pgUserId: string, budgetId: string): Promise<Account[]> {
+    // Verify user has added this public budget to their list
+    const result = await this.sqlClient<AccountRow[]>`
+      SELECT
+        a.id,
+        a.budget_id,
+        a.name,
+        a.description,
+        a.balance,
+        a.icon_name,
+        a.sort_order,
+        a.type,
+        a.updated_at
+      FROM accounts a
+      INNER JOIN budgets b ON b.id = a.budget_id
+      INNER JOIN public_budget_users pbu ON pbu.budget_id = a.budget_id
+      WHERE a.budget_id = ${budgetId}
+        AND b.is_public = true
+        AND pbu.user_id = ${pgUserId}::uuid
+      ORDER BY a.sort_order, a.name
+    `;
+
+    return result.map(account => this.transformToFrontend(account));
+  }
+
+  /**
+   * Find a single account by ID
+   * @param pgUserId - PostgreSQL user ID for RLS verification
+   */
+  async findById(pgUserId: string, accountId: string): Promise<Account | null> {
     const [account] = await this.sqlClient<AccountRow[]>`
       SELECT
-        id,
-        budget_id,
-        name,
-        description,
-        balance,
-        icon_name,
-        sort_order,
-        type,
-        updated_at
-      FROM accounts
-      WHERE id = ${accountId}
+        a.id,
+        a.budget_id,
+        a.name,
+        a.description,
+        a.balance,
+        a.icon_name,
+        a.sort_order,
+        a.type,
+        a.updated_at
+      FROM accounts a
+      INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+      WHERE a.id = ${accountId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     if (!account) return null;
@@ -108,11 +144,13 @@ export class AccountRepository extends BaseRepository<Account> {
 
   /**
    * Create a new account
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async create(userId: string, account: Omit<Account, 'id' | 'upd'>): Promise<Account> {
+  async create(pgUserId: string, account: Omit<Account, 'id' | 'upd'>): Promise<Account> {
     return this.executeInTransaction(async () => {
       const typeInt = ACCOUNT_TYPE_TO_INT[account.typ || 'checking'] || 1;
 
+      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
       const [created] = await this.sqlClient<Array<{
         id: string;
         budget_id: string;
@@ -132,7 +170,8 @@ export class AccountRepository extends BaseRepository<Account> {
           icon_name,
           sort_order,
           type
-        ) VALUES (
+        )
+        SELECT
           ${account.bgt},
           ${account.nm},
           ${account.des || null},
@@ -140,9 +179,19 @@ export class AccountRepository extends BaseRepository<Account> {
           ${account.icn || null},
           ${account.sort},
           ${typeInt}
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${account.bgt}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
         )
         RETURNING *
       `;
+
+      if (!created) {
+        throw new Error('Access denied: insufficient permission to create account');
+      }
 
       const result = this.transformToFrontend(created);
 
@@ -152,7 +201,7 @@ export class AccountRepository extends BaseRepository<Account> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[ACCOUNT CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error('[ACCOUNT CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
       await this.publishEvent(createAccountEvent('create', this.firebaseUid, account.bgt, created.id, result, this.correlationId, sharedUsers));
 
@@ -162,9 +211,10 @@ export class AccountRepository extends BaseRepository<Account> {
 
   /**
    * Update an account
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
   async update(
-    userId: string,
+    pgUserId: string,
     accountId: string,
     updates: Partial<Omit<Account, 'id' | 'bgt' | 'upd'>>,
   ): Promise<Account | null> {
@@ -179,11 +229,12 @@ export class AccountRepository extends BaseRepository<Account> {
     if (updates.typ !== undefined) updateFields.type = ACCOUNT_TYPE_TO_INT[updates.typ] || 1;
 
     if (Object.keys(updateFields).length === 0) {
-      return this.findById(accountId);
+      return this.findById(pgUserId, accountId);
     }
 
     return this.executeInTransaction(async () => {
-      // row-security-ignore: WHERE id = ${accountId} is sufficient - account IDs are globally unique and caller verified budget access
+      // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
+      // Verifies user has edit/owner permission before updating
       const [updated] = await this.sqlClient<Array<{
         id: string;
         budget_id: string;
@@ -195,9 +246,16 @@ export class AccountRepository extends BaseRepository<Account> {
         type: number;
         updated_at: Date;
       }>>`
-        UPDATE accounts
+        UPDATE accounts a
         SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
-        WHERE id = ${accountId}
+        WHERE a.id = ${accountId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = a.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
         RETURNING *
       `;
 
@@ -221,7 +279,7 @@ export class AccountRepository extends BaseRepository<Account> {
       let sseEventData = result;
       if (isPublic) {
         // Load all accounts to compute masked names correctly
-        const allAccounts = await this.findByBudgetId(updated.budget_id);
+        const allAccounts = await this.findByBudgetId(pgUserId, updated.budget_id);
         const maskedAccounts = maskAccountNames(allAccounts);
         const maskedAccount = maskedAccounts.find(a => a.id === accountId);
         if (maskedAccount) {
@@ -232,7 +290,7 @@ export class AccountRepository extends BaseRepository<Account> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[ACCOUNT UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error('[ACCOUNT UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
       await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, sseEventData, this.correlationId, sharedUsers));
 
@@ -244,19 +302,23 @@ export class AccountRepository extends BaseRepository<Account> {
    * Delete an account
    * If replacementAccountId is provided, all items using this account will be updated in bulk
    * If no replacementAccountId, all items associated with this account will be deleted in bulk
+   * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
-  async delete(userId: string, accountId: string, replacementAccountId?: string): Promise<void> {
+  async delete(pgUserId: string, accountId: string, replacementAccountId?: string): Promise<void> {
     await this.executeInTransaction(async () => {
-      // Lock and fetch account inside transaction to prevent TOCTOU race condition
-      // row-security-ignore: Uses FOR UPDATE lock, caller verified budget access via route middleware
+      // Defense-in-depth: Lock and fetch account with RLS check
       const [accountRow] = await this.sqlClient<Array<{
         id: string;
         budget_id: string;
         name: string;
       }>>`
-        SELECT id, budget_id, name FROM accounts
-        WHERE id = ${accountId}
-        FOR UPDATE
+        SELECT a.id, a.budget_id, a.name FROM accounts a
+        INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+        WHERE a.id = ${accountId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        FOR UPDATE OF a
       `;
       if (!accountRow) return;
 
@@ -272,17 +334,28 @@ export class AccountRepository extends BaseRepository<Account> {
 
       if (replacementAccountId) {
         // Replacement account provided - bulk update all items to use the new account
-        await itemRepository.updateAccountReferences(budgetId, accountId, replacementAccountId);
+        await itemRepository.updateAccountReferences(pgUserId, budgetId, accountId, replacementAccountId);
       } else {
         // No replacement account - bulk delete all items associated with this account
-        await itemRepository.bulkDeleteByAccountId(budgetId, accountId);
+        await itemRepository.bulkDeleteByAccountId(pgUserId, budgetId, accountId);
       }
 
-      // Delete the account
-      await this.sqlClient`
-        DELETE FROM accounts
-        WHERE id = ${accountId} AND budget_id = ${budgetId}
+      // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause
+      const result = await this.sqlClient`
+        DELETE FROM accounts a
+        WHERE a.id = ${accountId}
+          AND a.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = a.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
       `;
+
+      // If DELETE affected no rows, user didn't have permission
+      if (result.count === 0) return;
 
       this.emit('account:deleted', { accountId });
 
@@ -292,7 +365,7 @@ export class AccountRepository extends BaseRepository<Account> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[ACCOUNT DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error('[ACCOUNT DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
       await this.publishEvent(createAccountEvent('delete', this.firebaseUid, budgetId, accountId, {} as Account, this.correlationId, sharedUsers));
     });
@@ -324,8 +397,10 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Bulk create accounts for restore operations
    * Does not emit SSE events - caller handles event publishing
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async bulkCreate(
+    pgUserId: string,
     budgetId: string,
     accounts: Array<{
       name: string;
@@ -341,7 +416,7 @@ export class AccountRepository extends BaseRepository<Account> {
     const balances = accounts.map((a) => a.balance);
     const sortOrders = accounts.map((a) => a.sortOrder);
 
-    // row-security-ignore: INSERT with explicit budget_id parameter (verified at route level)
+    // Defense-in-depth: Bulk INSERT with RLS check
     await this.sqlClient`
       INSERT INTO accounts (budget_id, name, type, balance, sort_order)
       SELECT
@@ -350,18 +425,31 @@ export class AccountRepository extends BaseRepository<Account> {
         unnest(${types}::text[]),
         unnest(${balances}::numeric[]),
         unnest(${sortOrders}::int[])
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
     `;
   }
 
   /**
    * Find all accounts in a budget with just id and name
    * Used for building lookup maps during restore
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   async findIdNamePairs(
+    pgUserId: string,
     budgetId: string,
   ): Promise<Array<{ id: string; name: string }>> {
     return await this.sqlClient<Array<{ id: string; name: string }>>`
-      SELECT id, name FROM accounts WHERE budget_id = ${budgetId}
+      SELECT a.id, a.name FROM accounts a
+      INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+      WHERE a.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
   }
 }

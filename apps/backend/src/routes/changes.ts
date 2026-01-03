@@ -25,12 +25,14 @@ changesApp.get(
   async (c) => {
     try {
       const budgetId = c.get('budgetId')!;
+      const pgUserId = c.get('pgUserId')!;
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
       const { includeInHistory } = c.req.query();
       const changes = await itemEventChangeRepository.findByBudgetId(
+        pgUserId,
         budgetId,
         includeInHistory === 'true',
       );
@@ -49,6 +51,7 @@ changesApp.get(
   requireBudgetAccess(),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const itemId = c.req.param('itemId');
 
     try {
@@ -57,6 +60,7 @@ changesApp.get(
         createItemEventChangeRepository(options);
 
       const changes = await itemEventChangeRepository.findByItemId(
+        pgUserId,
         itemId,
         budgetId,
       );
@@ -74,6 +78,7 @@ changesApp.get(
   requireBudgetAccess(),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const itemId = c.req.param('itemId');
     const position = parseInt(c.req.param('position'));
 
@@ -87,6 +92,7 @@ changesApp.get(
         createItemEventChangeRepository(options);
 
       const change = await itemEventChangeRepository.findByPosition(
+        pgUserId,
         itemId,
         position,
         budgetId,
@@ -108,7 +114,7 @@ changesApp.post(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
-    const user = c.get('user');
+    const pgUserId = c.get('pgUserId')!;
 
     let body;
     try {
@@ -125,14 +131,14 @@ changesApp.post(
           '../repositories'
         );
         const categoryRepository = createCategoryRepository(options);
-        const category = await categoryRepository.findById(validated.cat);
+        const category = await categoryRepository.findById(pgUserId, validated.cat);
 
         if (category && category.typ === 'T') {
           // Check if xfr is provided in the change, or if it exists on the item
           if (!validated.xfr) {
             // Need to check if the item already has xfr
             const itemRepository = createItemRepository(options);
-            const item = await itemRepository.findById(validated.itemId);
+            const item = await itemRepository.findById(pgUserId, validated.itemId, budgetId);
 
             if (!item || !item.xfr) {
               return c.json(
@@ -153,9 +159,9 @@ changesApp.post(
       // Determine if we should suppress the upsert event (we'll publish after transactions)
       const suppressEvent = txs !== undefined;
 
-      // Create/update the change (pass Firebase UID for SSE event routing)
+      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
       const change = await itemEventChangeRepository.upsert(
-        user.uid,
+        pgUserId,
         {
           budgetId,
           ...changeData,
@@ -172,7 +178,7 @@ changesApp.post(
           description: tx.description || '',
         }));
         await itemEventChangeRepository.updateTransactions(
-          user.uid,
+          pgUserId,
           change.id,
           budgetId,
           change.itemId,
@@ -201,7 +207,7 @@ changesApp.put(
   async (c) => {
     const changeId = c.req.param('id');
     const budgetId = c.get('budgetId')!;
-    const user = c.get('user');
+    const pgUserId = c.get('pgUserId')!;
 
     try {
       const body = await c.req.json();
@@ -212,6 +218,7 @@ changesApp.put(
         createItemEventChangeRepository(options);
 
       const existingChange = await itemEventChangeRepository.findById(
+        pgUserId,
         changeId,
         budgetId,
       );
@@ -225,9 +232,9 @@ changesApp.put(
       // Determine if we should suppress the upsert event (we'll publish after transactions)
       const suppressEvent = txs !== undefined;
 
-      // Pass Firebase UID for SSE event routing
+      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
       const change = await itemEventChangeRepository.upsert(
-        user.uid,
+        pgUserId,
         {
           id: changeId,
           budgetId,
@@ -248,7 +255,7 @@ changesApp.put(
           description: tx.description || '',
         }));
         await itemEventChangeRepository.updateTransactions(
-          user.uid,
+          pgUserId,
           changeId,
           budgetId,
           existingChange.itemId,
@@ -276,6 +283,7 @@ changesApp.post(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const changeId = c.req.param('id');
 
     try {
@@ -287,6 +295,7 @@ changesApp.post(
         createItemEventChangeRepository(options);
 
       await itemEventChangeRepository.addTransaction(
+        pgUserId,
         changeId,
         budgetId,
         validated,
@@ -308,17 +317,17 @@ changesApp.post(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const changeId = c.req.param('id');
-    const user = c.get('user');
 
     try {
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
-      // Pass Firebase UID for SSE event routing
+      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
       await itemEventChangeRepository.markAsInHistory(
-        user.uid,
+        pgUserId,
         changeId,
         budgetId,
       );
@@ -336,17 +345,17 @@ changesApp.post(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const changeId = c.req.param('id');
-    const user = c.get('user');
 
     try {
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
-      // Pass Firebase UID for SSE event routing
+      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
       await itemEventChangeRepository.restoreFromHistory(
-        user.uid,
+        pgUserId,
         changeId,
         budgetId,
       );
@@ -364,16 +373,16 @@ changesApp.delete(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const changeId = c.req.param('id');
-    const user = c.get('user');
 
     try {
       const options = getRepositoryOptions(c);
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
-      // Pass Firebase UID for SSE event routing
-      await itemEventChangeRepository.delete(user.uid, budgetId, changeId);
+      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
+      await itemEventChangeRepository.delete(pgUserId, budgetId, changeId);
       return c.json({ success: true });
     } catch (error) {
       console.error('Error deleting change:', error);
@@ -388,9 +397,9 @@ changesApp.delete(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const itemId = c.req.param('itemId');
     const position = parseInt(c.req.param('position'));
-    const user = c.get('user');
 
     if (isNaN(position)) {
       return c.json({ error: 'Position must be a number' }, 400);
@@ -401,9 +410,9 @@ changesApp.delete(
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
-      // Pass Firebase UID for SSE event routing
+      // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
       await itemEventChangeRepository.deleteByPosition(
-        user.uid,
+        pgUserId,
         budgetId,
         itemId,
         position,
@@ -422,7 +431,7 @@ changesApp.post(
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
-    const user = c.get('user');
+    const pgUserId = c.get('pgUserId')!;
 
     try {
       const body = await c.req.json();
@@ -441,9 +450,9 @@ changesApp.post(
       const itemEventChangeRepository =
         createItemEventChangeRepository(options);
 
-      // Perform bulk upsert
+      // Perform bulk upsert - pgUserId for RLS, firebaseUid via repository options for SSE
       const result = await itemEventChangeRepository.bulkUpsert(
-        user.uid,
+        pgUserId,
         validatedChanges.map((change) => ({
           budgetId,
           ...change,

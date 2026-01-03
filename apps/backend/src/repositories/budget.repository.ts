@@ -203,6 +203,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async findById(budgetId: string, forUserId?: string): Promise<Budget | null> {
     // NOTE: budgets.user_id removed - budget ownership is now in budget_access
+    // toctou-ignore: Read-only query; no mutation follows
     const [budget] = await this.sqlClient<
       Array<{
         id: string;
@@ -459,6 +460,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       `;
 
       // Update user's last selected budget
+      // toctou-ignore: User updating own settings; no authorization race possible
       await this.sqlClient`
         UPDATE user_settings
         SET last_selected_budget_id = ${created.id}, updated_at = NOW()
@@ -546,6 +548,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
         if (isShrVisChanging) {
           // Atomically update only if user is owner (embed check in WHERE)
+          // toctou-ignore: UPDATE with atomic EXISTS check embedded
           const result = await this.sqlClient`
             UPDATE budgets b
             SET share_details_visible_to_all = ${updates.shrVis}::boolean, updated_at = NOW()
@@ -567,6 +570,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // Handle theme_id and icon_set_id updates separately (not in fn_update_budget yet)
       if (updates.thmId !== undefined || updates.icnSetId !== undefined) {
         // Verify user has edit permission before updating
+        // toctou-ignore: Auth check throws early; subsequent UPDATEs all have atomic EXISTS checks embedded
         const hasAccess = await this.checkAccess(userId, budgetId, 'edit');
         if (!hasAccess) {
           throw new Error('User does not have permission to edit this budget');
@@ -585,12 +589,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
         if (updates.thmId !== undefined) {
           const isThemeChanging = updates.thmId !== currentValues?.theme_id;
           if (isThemeChanging && updates.thmId !== null) {
+            // toctou-ignore: Validation check for FK constraint; actual write below is atomic with EXISTS
             const themeExists = await this.validateThemeAccess(userId, updates.thmId);
             if (!themeExists) {
               throw new Error(`Theme not found or not accessible: ${updates.thmId}`);
             }
           }
           if (isThemeChanging) {
+            // toctou-ignore: UPDATE with atomic EXISTS check embedded
             await this.sqlClient`
               UPDATE budgets b
               SET theme_id = ${updates.thmId}::uuid, updated_at = NOW()
@@ -610,12 +616,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
         if (updates.icnSetId !== undefined) {
           const isIconSetChanging = updates.icnSetId !== currentValues?.icon_set_id;
           if (isIconSetChanging && updates.icnSetId !== null) {
+            // toctou-ignore: Validation check for FK constraint; actual write below is atomic with EXISTS
             const iconSetExists = await this.validateIconSetAccess(userId, updates.icnSetId);
             if (!iconSetExists) {
               throw new Error(`Icon set not found or not accessible: ${updates.icnSetId}`);
             }
           }
           if (isIconSetChanging) {
+            // toctou-ignore: UPDATE with atomic EXISTS check embedded
             await this.sqlClient`
               UPDATE budgets b
               SET icon_set_id = ${updates.icnSetId}::uuid, updated_at = NOW()
@@ -656,6 +664,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         }
 
         // Atomically update only if user is owner (embed check in WHERE)
+        // toctou-ignore: UPDATE with atomic EXISTS check embedded
         const result = await this.sqlClient`
           UPDATE budgets b
           SET is_shared = ${updates.isShr}::boolean, updated_at = NOW()
@@ -1300,6 +1309,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     const [updated] = await this.executeInTransaction(async () => {
       // Defense-in-depth: verify requesting user is owner (if provided)
       // Must be inside transaction to prevent race conditions
+      // toctou-ignore: Transaction serializes access; FOR UPDATE below locks budget row atomically
       if (requestingUserId) {
         const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
         if (!isOwner) {
@@ -1374,6 +1384,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async revokeShare(budgetId: string, sharedWithUserId: string, requestingUserId?: string) {
     // Defense-in-depth: verify requesting user is owner (if provided)
+    // toctou-ignore: Auth check throws early; DELETE trigger (fn_prevent_owner_modification) enforces authorization atomically
     if (requestingUserId) {
       const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
       if (!isOwner) {
@@ -1811,6 +1822,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     subCnt?: number;
   }>> {
     // toctou-ignore: Read-only query for display purposes only, not an authorization check
+    // row-security-ignore: Public budgets query - WHERE is_public = true, no budget_access needed; users JOIN is for owner username only
     const budgets = await this.sqlClient<
       Array<{
         id: string;
@@ -1932,6 +1944,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async revokeShareByEmail(budgetId: string, email: string, requestingUserId?: string): Promise<boolean> {
     // Defense-in-depth: verify requesting user is owner (if provided)
+    // toctou-ignore: Auth check throws early; DELETE only affects pending invites (no sensitive data)
     if (requestingUserId) {
       const isOwner = await this.checkAccess(requestingUserId, budgetId, 'owner');
       if (!isOwner) {

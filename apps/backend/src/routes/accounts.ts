@@ -24,14 +24,20 @@ accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) 
   const options = getRepositoryOptions(c);
 
   try {
-    const accountRepository = createAccountRepository(options);
-    const accounts = await accountRepository.findByBudgetId(budgetId);
-
-    // Check if budget is public - mask account names for ALL users (legal requirement)
+    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    const accountRepository = createAccountRepository(options);
+
+    // Use different access paths for shared vs public budgets
+    // Legal requirement: Public and shared budgets are distinct concepts
+    const accounts = isPublic
+      ? await accountRepository.findByPublicBudget(pgUserId, budgetId)
+      : await accountRepository.findByBudgetId(pgUserId, budgetId);
+
+    // Mask account names for public budgets (legal requirement)
     if (isPublic) {
       return c.json({ accounts: maskAccountNames(accounts) });
     }
@@ -58,7 +64,7 @@ accountsApp.post(
       // Get current accounts to determine sort order if not provided
       if (validated.sort === undefined) {
         const accountRepository = createAccountRepository(options);
-        const existingAccounts = await accountRepository.findByBudgetId(budgetId);
+        const existingAccounts = await accountRepository.findByBudgetId(pgUserId, budgetId);
         validated.sort = existingAccounts.length > 0
           ? Math.max(...existingAccounts.filter(a => a != null).map(a => a.sort)) + 1
           : 100;

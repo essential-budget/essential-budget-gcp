@@ -39,7 +39,7 @@ export class AtomicOperations {
    * 6. Emitting appropriate events
    */
   async resolveItemEvent(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     itemId: string,
     position: number,
@@ -51,12 +51,13 @@ export class AtomicOperations {
     error?: string;
   }> {
     return await transaction(async (tx) => {
-      // 1. Find the change record with all needed data (via repository)
+      // 1. Find the change record with all needed data (via repository with RLS)
       const changeRepository = createItemEventChangeRepository({
         transactionClient: tx,
         correlationId,
       });
       const change = await changeRepository.findChangeWithItemDataRaw(
+        pgUserId,
         itemId,
         position,
         budgetId,
@@ -76,7 +77,7 @@ export class AtomicOperations {
       const itemEventData = buildFromChangeRecord(change as ChangeWithItemData);
 
       await historyRepository.createHistoryEntry(
-        userId,
+        pgUserId,
         budgetId,
         itemEventData,
         ItemEventStatus.Resolved,
@@ -101,7 +102,7 @@ export class AtomicOperations {
    * Expects data in frontend format (with abbreviated field names)
    */
   async bulkRestore(
-    userId: string,
+    pgUserId: string,
     data: {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       budget: any; // Frontend budget format with abbreviated fields
@@ -143,7 +144,7 @@ export class AtomicOperations {
       });
 
       // 1. Create budget - convert from frontend format
-      const budgetId = await budgetRepository.createForRestore(userId, {
+      const budgetId = await budgetRepository.createForRestore(pgUserId, {
         name: data.budget.nm || data.budget.name || 'New Budget',
         currency: data.budget.cur || data.budget.currency || 'USD',
         sortOrder: data.budget.so || data.budget.sortOrder || 0,
@@ -152,6 +153,7 @@ export class AtomicOperations {
       // 2. Create accounts - bulk insert for performance
       if (data.accounts.length > 0) {
         await accountRepository.bulkCreate(
+          pgUserId,
           budgetId,
           data.accounts.map((a) => ({
             name: a.nm || a.name,
@@ -165,6 +167,7 @@ export class AtomicOperations {
       // 3. Create categories - bulk insert for performance
       if (data.categories.length > 0) {
         await categoryRepository.bulkCreate(
+          pgUserId,
           budgetId,
           data.categories.map((c) => ({
             name: c.nm || c.name,
@@ -180,8 +183,8 @@ export class AtomicOperations {
 
       if (data.items.length > 0) {
         const [allAccounts, allCategories] = await Promise.all([
-          accountRepository.findIdNamePairs(budgetId),
-          categoryRepository.findIdNamePairs(budgetId),
+          accountRepository.findIdNamePairs(pgUserId, budgetId),
+          categoryRepository.findIdNamePairs(pgUserId, budgetId),
         ]);
 
         // Map by both id and name (case-insensitive for names)
@@ -228,7 +231,7 @@ export class AtomicOperations {
           };
         });
 
-        await itemRepository.bulkCreate(budgetId, itemsToCreate);
+        await itemRepository.bulkCreate(pgUserId, budgetId, itemsToCreate);
       }
 
       // 6. Update totals
@@ -248,7 +251,7 @@ export class AtomicOperations {
           primaryEntityId: budgetId,
           description: `Restored budget with ${data.accounts.length} accounts, ${data.categories.length} categories, ${data.items.length} items`,
         },
-        userId,
+        pgUserId,
         budgetId,
         undefined,
         correlationId,
@@ -282,7 +285,7 @@ export class AtomicOperations {
    * Batch resolve multiple items in a single transaction
    */
   async batchResolve(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     resolutions: Array<{
       itemId: string;
@@ -303,7 +306,7 @@ export class AtomicOperations {
       let failed = 0;
       const errors: string[] = [];
 
-      // Batch fetch ALL change records in a single query (via repository)
+      // Batch fetch ALL change records in a single query (via repository with RLS)
       const itemIds = resolutions.map((r) => r.itemId);
       const positions = resolutions.map((r) => r.position);
 
@@ -312,6 +315,7 @@ export class AtomicOperations {
         correlationId,
       });
       const allChanges = await changeRepository.findChangesWithItemDataRaw(
+        pgUserId,
         budgetId,
         itemIds,
         positions,
@@ -354,7 +358,7 @@ export class AtomicOperations {
           });
 
           await historyRepository.createHistoryEntry(
-            userId,
+            pgUserId,
             budgetId,
             itemEventData,
             ItemEventStatus.Resolved,
@@ -381,7 +385,7 @@ export class AtomicOperations {
             description: `Batch resolved ${resolved} items, ${failed} failed`,
           },
           budgetId,
-          userId,
+          pgUserId,
           undefined,
           correlationId,
         );
@@ -421,7 +425,7 @@ export class AtomicOperations {
    * - Archives transactions by setting in_history flag for tracked spending display
    */
   async bulkResolveTransactions(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     matches: Array<{
       itemId: string;
@@ -488,12 +492,13 @@ export class AtomicOperations {
       const itemIdArray = allEventKeys.map((k) => k.split('|')[0]);
       const positionArray = allEventKeys.map((k) => parseInt(k.split('|')[1]));
 
-      // 1a. Batch fetch ALL change records (via repository)
+      // 1a. Batch fetch ALL change records (via repository with RLS)
       const changeRepository = createItemEventChangeRepository({
         transactionClient: tx,
         correlationId,
       });
       const allChanges = await changeRepository.findChangesWithFullDetailsRaw(
+        pgUserId,
         budgetId,
         itemIdArray,
         positionArray,
@@ -512,6 +517,7 @@ export class AtomicOperations {
         correlationId,
       });
       const allItems = await itemRepository.findByIdsWithFullDetailsRaw(
+        pgUserId,
         allItemIds,
         budgetId,
       );
@@ -522,7 +528,7 @@ export class AtomicOperations {
       }
 
       // 1c. Batch fetch ALL schedule amounts (1 query instead of N) via repository
-      const scheduleMap = await itemRepository.findScheduleAmountsByItemIds(allItemIds);
+      const scheduleMap = await itemRepository.findScheduleAmountsByItemIds(pgUserId, allItemIds);
 
       // 1d. Batch check ALL transaction hashes (1 query instead of N) via repository
       const transactionRepository = createTransactionRepository({
@@ -533,6 +539,8 @@ export class AtomicOperations {
       const allHashItemIds = matches.map((m) => m.itemId);
 
       const existingHashSet = await transactionRepository.findExistingHashes(
+        pgUserId,
+        budgetId,
         allHashItemIds,
         allHashes,
       );
@@ -600,15 +608,15 @@ export class AtomicOperations {
           description: txDescriptions[i],
           hash: txHashes[i],
         }));
-        await transactionRepository.bulkInsert(budgetId, transactionsToInsert);
+        await transactionRepository.bulkInsert(pgUserId, budgetId, transactionsToInsert);
 
-        // 2b. Batch insert all hashes via repository
+        // 2b. Batch insert all hashes via repository (RLS via pgUserId)
         const hashesToInsert = txItemIds.map((itemId, i) => ({
           itemId,
           hash: txHashes[i],
           date: txDates[i],
         }));
-        await transactionRepository.bulkInsertHashes(hashesToInsert);
+        await transactionRepository.bulkInsertHashes(pgUserId, budgetId, hashesToInsert);
 
         // 2c. Create change records for tracking items that don't have one
         // This ensures transactions are visible in the UI (frontend joins transactions via item_event_changes)
@@ -658,6 +666,7 @@ export class AtomicOperations {
       // ============================================================
 
       const txSumMap = await transactionRepository.getSumsByItemPositions(
+        pgUserId,
         budgetId,
         itemIdArray,
         positionArray,
@@ -787,7 +796,7 @@ export class AtomicOperations {
           );
 
           const historyId = await historyRepository.createHistoryEntry(
-            userId,
+            pgUserId,
             budgetId,
             itemEventData,
             ItemEventStatus.Resolved,
@@ -829,7 +838,7 @@ export class AtomicOperations {
         // This happens inside the transaction so we get the updated res arrays
         const itemRepository = createItemRepository({ transactionClient: tx, correlationId });
         const updatedItems = await Promise.all(
-          affectedItemIds.map(itemId => itemRepository.findById(itemId))
+          affectedItemIds.map(itemId => itemRepository.findById(pgUserId, itemId, budgetId))
         );
         const validItems = updatedItems.filter(Boolean);
 
@@ -842,6 +851,7 @@ export class AtomicOperations {
             return { itemId, position: parseInt(pos, 10) };
           });
           changeRecordsData = await changeRepository.findByItemPositions(
+            pgUserId,
             budgetId,
             changeRecordIds,
           );
@@ -896,7 +906,7 @@ export class AtomicOperations {
 
         // Create composite event with full data
         // IMPORTANT: Use firebaseUid for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
-        const sseUserId = firebaseUid || userId; // Fallback to userId if firebaseUid not provided
+        const sseUserId = firebaseUid || pgUserId; // Fallback to pgUserId if firebaseUid not provided (SSE may not work correctly)
         const event = createCompositeChangeEvent(
           'updated',
           {

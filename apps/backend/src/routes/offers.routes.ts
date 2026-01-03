@@ -143,9 +143,9 @@ router.post('/analyze', async (c) => {
         const categoryRepository = createCategoryRepository(options);
 
         const [items, accounts, categories] = await Promise.all([
-          itemRepository.findByBudgetId(budgetId),
-          accountRepository.findByBudgetId(budgetId),
-          categoryRepository.findByBudgetId(budgetId),
+          itemRepository.findByBudgetId(pgUser.id, budgetId),
+          accountRepository.findByBudgetId(pgUser.id, budgetId),
+          categoryRepository.findByBudgetId(pgUser.id, budgetId),
         ]);
 
         console.log(

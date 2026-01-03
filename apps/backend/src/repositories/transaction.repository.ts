@@ -12,22 +12,30 @@ export class TransactionRepository extends BaseRepository<unknown> {
   /**
    * Find existing transaction hashes for given item/hash combinations
    * Used to detect duplicate transactions
+   * Defense-in-depth: RLS via INNER JOIN through items -> budget_access
    */
   async findExistingHashes(
+    pgUserId: string,
+    budgetId: string,
     itemIds: string[],
     hashes: string[],
   ): Promise<Set<string>> {
     if (itemIds.length === 0) return new Set();
 
-    // row-security-ignore: Caller verifies item ownership via budget access check before calling
+    // Defense-in-depth: RLS via INNER JOIN through items -> budget_access
     const existingHashes = await this.sqlClient<
       Array<{ item_id: string; hash: string }>
     >`
-      SELECT item_id, hash
-      FROM transaction_hashes
-      WHERE (item_id, hash) IN (
+      SELECT th.item_id, th.hash
+      FROM transaction_hashes th
+      INNER JOIN items i ON i.id = th.item_id
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE (th.item_id, th.hash) IN (
         SELECT unnest(${itemIds}::uuid[]), unnest(${hashes}::text[])
       )
+        AND i.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     const hashSet = new Set<string>();
@@ -40,8 +48,10 @@ export class TransactionRepository extends BaseRepository<unknown> {
   /**
    * Bulk insert transactions
    * Requires budget_id for partition routing
+   * Defense-in-depth: RLS via WHERE EXISTS budget_access check
    */
   async bulkInsert(
+    pgUserId: string,
     budgetId: string,
     transactions: Array<{
       itemId: string;
@@ -63,7 +73,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
     const descriptions = transactions.map((t) => t.description);
     const hashes = transactions.map((t) => t.hash);
 
-    // row-security-ignore: Caller verifies budget ownership before calling; budgetId from trusted source
+    // Defense-in-depth: RLS via WHERE EXISTS budget_access check
     await this.sqlClient`
       INSERT INTO transactions (
         budget_id, item_id, schedule_id, position, amount, date, description, source, hash
@@ -78,14 +88,24 @@ export class TransactionRepository extends BaseRepository<unknown> {
         unnest(${descriptions}::text[]),
         'bank-reconciled',
         unnest(${hashes}::text[])
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
     `;
   }
 
   /**
    * Bulk insert transaction hashes
    * Uses ON CONFLICT to ignore duplicates
+   * Defense-in-depth: RLS via WHERE EXISTS through items -> budget_access
    */
   async bulkInsertHashes(
+    pgUserId: string,
+    budgetId: string,
     transactions: Array<{
       itemId: string;
       hash: string;
@@ -98,13 +118,20 @@ export class TransactionRepository extends BaseRepository<unknown> {
     const hashes = transactions.map((t) => t.hash);
     const dates = transactions.map((t) => t.date);
 
-    // row-security-ignore: Caller verifies item ownership via changeMap/itemMap before calling
+    // Defense-in-depth: RLS via WHERE EXISTS through items -> budget_access
     await this.sqlClient`
       INSERT INTO transaction_hashes (item_id, hash, processed_date)
       SELECT
         unnest(${itemIds}::uuid[]),
         unnest(${hashes}::text[]),
         unnest(${dates}::date[])
+      WHERE EXISTS (
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+      )
       ON CONFLICT (item_id, hash) DO NOTHING
     `;
   }
@@ -112,29 +139,34 @@ export class TransactionRepository extends BaseRepository<unknown> {
   /**
    * Get transaction sums by item/position pairs
    * Only counts non-archived transactions (in_history = false)
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async getSumsByItemPositions(
+    pgUserId: string,
     budgetId: string,
     itemIds: string[],
     positions: number[],
   ): Promise<Map<string, number>> {
     if (itemIds.length === 0) return new Map();
 
-    // row-security-ignore: Caller verifies budget access before calling; budgetId from trusted source
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const txSums = await this.sqlClient<
       Array<{ item_id: string; position: number; total_spent: number }>
     >`
       SELECT
-        item_id,
-        position,
-        COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_spent
-      FROM transactions
-      WHERE budget_id = ${budgetId}
-        AND (item_id, position) IN (
+        t.item_id,
+        t.position,
+        COALESCE(SUM(ABS(t.amount)), 0)::INTEGER as total_spent
+      FROM transactions t
+      INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
+      WHERE t.budget_id = ${budgetId}
+        AND (t.item_id, t.position) IN (
           SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
         )
-        AND in_history = false
-      GROUP BY item_id, position
+        AND t.in_history = false
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+      GROUP BY t.item_id, t.position
     `;
 
     const sumMap = new Map<string, number>();

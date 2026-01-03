@@ -154,16 +154,29 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   }
   /**
    * Load history items with search and pagination
+   * @param pgUserId - PostgreSQL user UUID for RLS verification (NOT Firebase UID)
    */
   async loadHistory(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     options?: HistoryOptions,
   ): Promise<HistoryItem[]> {
+    // Defense-in-depth: Verify user has any permission on budget (read operation)
+    // toctou-ignore: Read-only operation; permission revocation during request is not a threat model
+    const [hasAccess] = await this.sqlClient`
+      SELECT 1 FROM budget_access ba
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    `;
+    if (!hasAccess) {
+      throw new Error('Access denied: no permission to read history');
+    }
+
     // Get user's timezone for date normalization
     // toctou-ignore: Read-only lookup of user preferences; no state-dependent action follows
     const [settings] = await this.sqlClient`
-      SELECT timezone FROM user_settings WHERE user_id = ${userId}
+      SELECT timezone FROM user_settings WHERE user_id = ${pgUserId}
     `;
     const timezone = settings?.timezone || 'UTC';
 
@@ -184,7 +197,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       const result = await this.sqlClient`
         SELECT * FROM fn_search_history(
-          ${userId},
+          ${pgUserId},
           ${budgetId},
           ${options.searchText},
           ${timezone},
@@ -198,11 +211,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         return [];
       }
 
-      // Fetch transactions for all history items
+      // Fetch transactions for all history items with RLS
       const historyIds = result.map((r) => r.id);
       let transactions: HistoryTransactionRow[] = [];
       if (historyIds.length > 0) {
-        // row-security-ignore: Query filters by budget_id via function parameter
+        // Defense-in-depth: RLS via INNER JOIN budget_access
         transactions = await this.sqlClient`
           SELECT
             t.history_id,
@@ -214,10 +227,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             t.source
           FROM transactions t
           INNER JOIN history h ON t.history_id = h.id
+          INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
           WHERE t.budget_id = ${budgetId}
             AND t.history_id = ANY(${historyIds})
             AND t.in_history = true
             AND h.budget_id = ${budgetId}
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
           ORDER BY t.date ASC, t.position ASC
         `;
       }
@@ -231,7 +247,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     }
 
     // Standard query without search
-    // row-security-ignore: Query filters by budget_id via function parameter
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     let query = sql`
       SELECT
         h.id,
@@ -272,8 +288,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.paid_date as "chg_pdOn",
         c.sort_order as "chg_sort"
       FROM history h
+      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
       LEFT JOIN item_event_changes c ON h.change_id = c.id
       WHERE h.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
 
     // Add status filter
@@ -310,11 +329,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     const result = await query;
 
-    // Fetch transactions for all history items
+    // Fetch transactions for all history items with RLS
     const historyIds = result.map((r) => r.id);
     let transactions: HistoryTransactionRow[] = [];
     if (historyIds.length > 0) {
-      // row-security-ignore: Query filters by budget_id via function parameter
+      // Defense-in-depth: RLS via INNER JOIN budget_access
       transactions = await this.sqlClient`
         SELECT
           t.history_id,
@@ -326,10 +345,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           t.source
         FROM transactions t
         INNER JOIN history h ON t.history_id = h.id
+        INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
         WHERE t.budget_id = ${budgetId}
           AND t.history_id = ANY(${historyIds})
           AND t.in_history = true
           AND h.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
         ORDER BY t.date ASC, t.position ASC
       `;
     }
@@ -625,9 +647,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Create a history entry when resolving/deleting an item
+   * @param pgUserId - PostgreSQL user UUID (NOT Firebase UID)
    */
   async createHistoryEntry(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     itemEvent: {
       id: string;
@@ -671,29 +694,42 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const scheduleHash = await this.generateScheduleHash(schId, budgetId);
 
       // Get budget currency for formatting (with access verification for defense-in-depth)
-      // row-security-ignore: Internal lookup for budget properties
+      // Defense-in-depth: Verify user has edit/owner permission on budget
+      // toctou-ignore: Auth check throws early; subsequent SELECTs gather data, INSERT has atomic EXISTS check
       const [budget] = await this.sqlClient`
         SELECT b.currency FROM budgets b
         WHERE b.id = ${budgetId}
           AND EXISTS (
             SELECT 1 FROM budget_access ba
             WHERE ba.budget_id = b.id
-              AND ba.shared_with_user_id = ${userId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
               AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
           )
       `;
-      const currency = budget?.currency || 'USD';
+      if (!budget) {
+        throw new Error('Access denied: insufficient permission to create history entry');
+      }
+      const currency = budget.currency || 'USD';
 
-      // Get current account and category info
-      // row-security-ignore: Internal lookup within authorized context
+      // Get current account and category info with RLS join
       const [account] = await this.sqlClient`
-        SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null} AND budget_id = ${budgetId}
+        SELECT a.id, a.name FROM accounts a
+        INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+        WHERE a.id = ${change?.act || item.act || null}
+          AND a.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
-      // row-security-ignore: Internal lookup within authorized context
       const [category] = await this.sqlClient`
-        SELECT id, name, type, icon_name, parent_id, sort_order
-        FROM categories WHERE id = ${change?.cat || item.cat || null} AND budget_id = ${budgetId}
+        SELECT c.id, c.name, c.type, c.icon_name, c.parent_id, c.sort_order
+        FROM categories c
+        INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+        WHERE c.id = ${change?.cat || item.cat || null}
+          AND c.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       // Calculate palette index for themed icon colors
@@ -706,13 +742,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         let topLevelCategoryId = category.id;
 
         if (category.parent_id != null) {
-          // Traverse up to find the top-level parent
+          // Traverse up to find the top-level parent with RLS join
           let currentParentId = category.parent_id;
           while (currentParentId) {
-            // row-security-ignore: Internal lookup within authorized context
             const [parent] = await this.sqlClient`
-              SELECT id, parent_id FROM categories
-              WHERE id = ${currentParentId} AND budget_id = ${budgetId}
+              SELECT c.id, c.parent_id FROM categories c
+              INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+              WHERE c.id = ${currentParentId}
+                AND c.budget_id = ${budgetId}
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
             `;
             if (!parent) break;
             topLevelCategoryId = parent.id;
@@ -720,13 +759,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }
         }
 
-        // Get all top-level E/T categories sorted by sort_order
+        // Get all top-level E/T categories sorted by sort_order with RLS join
         const topLevelCategories = await this.sqlClient`
-          SELECT id, sort_order FROM categories
-          WHERE budget_id = ${budgetId}
-            AND parent_id IS NULL
-            AND type IN ('E', 'T')
-          ORDER BY sort_order ASC
+          SELECT c.id, c.sort_order FROM categories c
+          INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+          WHERE c.budget_id = ${budgetId}
+            AND c.parent_id IS NULL
+            AND c.type IN ('E', 'T')
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+          ORDER BY c.sort_order ASC
         `;
 
         // Find the index of our top-level category
@@ -738,7 +780,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // For Transfer-type categories, also get the destination account
+      // For Transfer-type categories, also get the destination account with RLS join
       let transferToAccount = null;
       if (category?.type === 'T') {
         // Get transfer destination account from change or item
@@ -750,9 +792,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           resolvedTransferToAccountId: transferToAccountId,
         });
         if (transferToAccountId) {
-          // row-security-ignore: Internal lookup within authorized context
           const [toAccount] = await this.sqlClient`
-            SELECT id, name FROM accounts WHERE id = ${transferToAccountId} AND budget_id = ${budgetId}
+            SELECT a.id, a.name FROM accounts a
+            INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+            WHERE a.id = ${transferToAccountId}
+              AND a.budget_id = ${budgetId}
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
           `;
           transferToAccount = toAccount;
           if (!toAccount) {
@@ -770,14 +816,23 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // If there's a change record, mark it as in_history
+      // If there's a change record, mark it as in_history with RLS check
       let changeId = null;
       if (change?.id) {
         changeId = change.id;
+        // toctou-ignore: UPDATE with atomic EXISTS check embedded
         await this.sqlClient`
-          UPDATE item_event_changes
+          UPDATE item_event_changes c
           SET in_history = true
-          WHERE id = ${change.id} AND budget_id = ${budgetId}
+          WHERE c.id = ${change.id}
+            AND c.budget_id = ${budgetId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = c.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
       }
 
@@ -830,7 +885,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         .filter(Boolean)
         .join(' ');
 
-      // row-security-ignore: INSERT with explicit budget_id parameter validated via budgetId param
+      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
+      // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
       const [history] = await this.sqlClient`
         INSERT INTO history (
           budget_id,
@@ -857,7 +913,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           schedule_hash,
           change_id,
           search_text
-        ) VALUES (
+        )
+        SELECT
           ${budgetId},
           ${item.id},
           ${schId},
@@ -882,36 +939,67 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${scheduleHash || null},
           ${changeId},
           ${searchText}
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
         )
         RETURNING id
       `;
 
-      // Update schedule's resolved/deleted positions
+      if (!history) {
+        throw new Error('Access denied: insufficient permission to create history entry');
+      }
+
+      // Update schedule's resolved/deleted positions with RLS check via schedule→item→budget_access
       if (status === ItemEventStatus.Resolved) {
-        // row-security-ignore: Schedule position update within authorized transaction
+        // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
         await this.sqlClient`
           INSERT INTO schedule_resolved_positions (schedule_id, position)
-          VALUES (${schId}, ${itemEvent.pos})
+          SELECT ${schId}, ${itemEvent.pos}
+          WHERE EXISTS (
+            SELECT 1 FROM schedules s
+            INNER JOIN items i ON i.id = s.item_id
+            INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+            WHERE s.id = ${schId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
           ON CONFLICT (schedule_id, position) DO NOTHING
         `;
       } else if (status === ItemEventStatus.Deleted) {
-        // row-security-ignore: Schedule position update within authorized transaction
+        // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
         await this.sqlClient`
           INSERT INTO schedule_deleted_positions (schedule_id, position)
-          VALUES (${schId}, ${itemEvent.pos})
+          SELECT ${schId}, ${itemEvent.pos}
+          WHERE EXISTS (
+            SELECT 1 FROM schedules s
+            INNER JOIN items i ON i.id = s.item_id
+            INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+            WHERE s.id = ${schId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
           ON CONFLICT (schedule_id, position) DO NOTHING
         `;
       }
 
-      // Fetch active transactions BEFORE balance update so we can use transaction sum for tracked items
-      // Filter by schedule_id and position since positions are now per-schedule
-      // row-security-ignore: schedule_id comes from itemEvent.schId validated via requireBudgetAccess middleware
+      // Fetch active transactions with RLS check via schedule→item→budget_access
       const transactions = await this.sqlClient`
-        SELECT id, item_id, schedule_id, position, amount, date, description, source
-        FROM transactions
-        WHERE schedule_id = ${schId}
-          AND position = ${itemEvent.pos}
-          AND in_history = false
+        SELECT t.id, t.item_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source
+        FROM transactions t
+        INNER JOIN schedules s ON s.id = t.schedule_id
+        INNER JOIN items i ON i.id = s.item_id
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE t.schedule_id = ${schId}
+          AND t.position = ${itemEvent.pos}
+          AND t.in_history = false
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       // Calculate the balance amount for account updates
@@ -977,23 +1065,41 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             amount: transferAmount,
           });
 
-          // Debit source account
+          // Debit source account with RLS check
+          // toctou-ignore: UPDATE with atomic EXISTS check embedded
           await this.sqlClient`
-            UPDATE accounts
-            SET balance = balance - ${transferAmount}
-            WHERE id = ${account.id} AND budget_id = ${budgetId}
+            UPDATE accounts a
+            SET balance = a.balance - ${transferAmount}
+            WHERE a.id = ${account.id}
+              AND a.budget_id = ${budgetId}
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = a.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
           `;
 
-          // Credit destination account
+          // Credit destination account with RLS check
+          // toctou-ignore: UPDATE with atomic EXISTS check embedded
           await this.sqlClient`
-            UPDATE accounts
-            SET balance = balance + ${transferAmount}
-            WHERE id = ${transferToAccount.id} AND budget_id = ${budgetId}
+            UPDATE accounts a
+            SET balance = a.balance + ${transferAmount}
+            WHERE a.id = ${transferToAccount.id}
+              AND a.budget_id = ${budgetId}
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = a.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
           `;
 
           console.log('[HISTORY] Transfer accounts updated successfully');
         } else {
-          // INCOME/EXPENSE: Update ONE account
+          // INCOME/EXPENSE: Update ONE account with RLS check
           // balanceChange is already correctly signed
           console.log('[HISTORY] Updating account balance:', {
             accountId: account.id,
@@ -1001,42 +1107,62 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             categoryType: category?.type,
             balanceChange,
           });
+          // toctou-ignore: UPDATE with atomic EXISTS check embedded
           await this.sqlClient`
-            UPDATE accounts
-            SET balance = balance + ${balanceChange}
-            WHERE id = ${account.id} AND budget_id = ${budgetId}
+            UPDATE accounts a
+            SET balance = a.balance + ${balanceChange}
+            WHERE a.id = ${account.id}
+              AND a.budget_id = ${budgetId}
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = a.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
           `;
           console.log('[HISTORY] Account balance updated successfully');
         }
       }
 
-      // Archive transactions: Set in_history flag and link to history record
-      // This preserves transaction data and allows easy restoration on undo
+      // Archive transactions: Set in_history flag and link to history record with RLS check
       if (transactions.length > 0) {
-        // Mark transactions as archived (same pattern as item_event_changes)
+        // toctou-ignore: UPDATE with atomic EXISTS check embedded
         await this.sqlClient`
-          UPDATE transactions
+          UPDATE transactions t
           SET in_history = true, history_id = ${history.id}
-          WHERE item_id = ${item.id}
-            AND position = ${itemEvent.pos}
-            AND in_history = false
+          WHERE t.item_id = ${item.id}
+            AND t.position = ${itemEvent.pos}
+            AND t.in_history = false
+            AND EXISTS (
+              SELECT 1 FROM items i
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE i.id = t.item_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
 
         // Smart hash deletion: Only delete hashes on DELETE (not RESOLVE)
         // and only for bank-reconciled transactions (not manual)
-        // This allows bank transactions to be re-matched to different events
         if (status === ItemEventStatus.Deleted) {
           const bankReconciledTransactions = transactions.filter(
             (t) => t.source === 'bank-reconciled',
           );
 
           if (bankReconciledTransactions.length > 0) {
-            // Delete transaction hashes for bank-reconciled transactions
-            // This allows these bank transactions to be matched to other events
+            // Delete transaction hashes with RLS check
             await this.sqlClient`
-              DELETE FROM transaction_hashes
-              WHERE item_id = ${item.id}
-                AND item_id IN (SELECT id FROM items WHERE budget_id = ${budgetId})
+              DELETE FROM transaction_hashes th
+              USING items i
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE th.item_id = i.id
+                AND th.item_id = ${item.id}
+                AND i.budget_id = ${budgetId}
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
             `;
           }
         }
@@ -1054,9 +1180,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         eventQueue: this.eventQueue,
         suppressEvents: true, // Don't publish events for this read operation
       });
-      const updatedItem = await itemRepository.findById(item.id);
+      const updatedItem = await itemRepository.findById(pgUserId, item.id, budgetId);
 
-      // row-security-ignore: Query filters by budget_id parameter from authorized route context
+      // Defense-in-depth: RLS via INNER JOIN budget_access
       const [historyRecord] = await this.sqlClient`
         SELECT
           h.id,
@@ -1083,7 +1209,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.icon_name as icn,
           h.created_at
         FROM history h
-        WHERE h.id = ${history.id} AND h.budget_id = ${budgetId}
+        INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
+        WHERE h.id = ${history.id}
+          AND h.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       const historyItem = historyRecord ? {
@@ -1125,11 +1255,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           eventQueue: this.eventQueue,
           suppressEvents: true, // Don't publish events for this read operation
         });
-        updatedAccount = await accountRepository.findById(account.id);
+        updatedAccount = await accountRepository.findById(pgUserId, account.id);
 
         // For transfers, also fetch the destination account
         if (category?.type === 'T' && transferToAccount) {
-          updatedTransferToAccount = await accountRepository.findById(transferToAccount.id);
+          updatedTransferToAccount = await accountRepository.findById(pgUserId, transferToAccount.id);
         }
       }
 
@@ -1194,35 +1324,55 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Delete a history entry
    * Note: This is a hard delete that does NOT reverse account balances or restore schedule positions.
    * Use undoHistoryItem() for a full undo operation.
+   * @param pgUserId - PostgreSQL user UUID for RLS verification
    */
-  async deleteHistoryEntry(historyId: string, budgetId: string): Promise<void> {
+  async deleteHistoryEntry(pgUserId: string, historyId: string, budgetId: string): Promise<void> {
     await this.executeInTransaction(async () => {
-      // Lock the history record and get linked change
-      // FOR UPDATE prevents TOCTOU race condition
-      // row-security-ignore: Query filters by budget_id parameter from authorized route context
+      // Lock the history record with RLS check
       const [history] = await this.sqlClient`
-        SELECT change_id FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
-        FOR UPDATE
+        SELECT h.change_id FROM history h
+        INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
+        WHERE h.id = ${historyId}
+          AND h.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        FOR UPDATE OF h
       `;
 
       if (!history) {
-        throw new Error('History item not found');
+        throw new Error('History item not found or access denied');
       }
 
-      // Restore the archived change (set in_history = false) to prevent orphaned records
-      // This is critical: without this, the archived change would block future resolves
-      // for the same (schedule_id, position) combination
+      // Restore the archived change with RLS check
       if (history.change_id) {
         await this.sqlClient`
-          UPDATE item_event_changes
+          UPDATE item_event_changes c
           SET in_history = false
-          WHERE id = ${history.change_id} AND budget_id = ${budgetId}
+          WHERE c.id = ${history.change_id}
+            AND c.budget_id = ${budgetId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = c.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
       }
 
-      // Delete the history entry
+      // Delete the history entry with RLS check
       await this.sqlClient`
-        DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
+        DELETE FROM history h
+        WHERE h.id = ${historyId}
+          AND h.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
       `;
     });
 
@@ -1247,9 +1397,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Undo a history item (restore from resolved/deleted)
+   * @param pgUserId - PostgreSQL user UUID (NOT Firebase UID)
    */
   async undoHistoryItem(
-    userId: string,
+    pgUserId: string,
     budgetId: string,
     historyId: string,
     reverseBalance: boolean = true,
@@ -1262,15 +1413,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     return await this.executeInTransaction(async () => {
       console.log(`>>> [HISTORY-UNDO] Starting undo: historyId=${historyId}, budgetId=${budgetId}, reverseBalance=${reverseBalance}`);
 
-      // Get and LOCK the history record to prevent concurrent modifications
-      // row-security-ignore: Query filters by budget_id parameter from authorized route context
+      // Atomic: Lock history record with RLS check in single query
       const [history] = await this.sqlClient`
-        SELECT * FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
-        FOR UPDATE
+        SELECT h.* FROM history h
+        INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
+        WHERE h.id = ${historyId}
+          AND h.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        FOR UPDATE OF h
       `;
 
       if (!history) {
-        throw new Error('History item not found');
+        throw new Error('History item not found or access denied');
       }
 
       console.log(`>>> [HISTORY-UNDO] Found history: status=${history.status}, itemId=${history.item_id}, pos=${history.position}, changeId=${history.change_id}`);
@@ -1286,11 +1442,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         throw new Error('Only resolved and deleted events can be undone');
       }
 
-      // 2. Item must still exist - LOCK to prevent deletion during undo
-      // row-security-ignore: Query filters by budget_id parameter from authorized route context
+      // 2. Item must still exist - LOCK with RLS join
       const [itemStillExists] = await this.sqlClient`
-        SELECT id FROM items WHERE id = ${history.item_id} AND budget_id = ${budgetId}
-        FOR UPDATE NOWAIT
+        SELECT i.id FROM items i
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE i.id = ${history.item_id}
+          AND i.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+        FOR UPDATE OF i NOWAIT
       `;
 
       if (!itemStillExists) {
@@ -1301,13 +1461,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
-      // 3. Schedule must still exist - LOCK to prevent deletion during undo
-      // Note: schedules table has item_id, not budget_id - must join through items for security
-      // row-security-ignore: Query joins through items table with budget_id filter
+      // 3. Schedule must still exist - LOCK with RLS join through items
       const [scheduleStillExists] = await this.sqlClient`
         SELECT s.id FROM schedules s
-        JOIN items i ON s.item_id = i.id
-        WHERE s.id = ${history.schedule_id} AND i.budget_id = ${budgetId}
+        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+        WHERE s.id = ${history.schedule_id}
+          AND i.budget_id = ${budgetId}
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
         FOR UPDATE OF s NOWAIT
       `;
 
@@ -1319,12 +1481,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
-      // 4. Account must still exist - LOCK to prevent deletion during undo
+      // 4. Account must still exist - LOCK with RLS join
       if (history.account_id) {
-        // row-security-ignore: Query filters by budget_id parameter from authorized route context
         const [accountExists] = await this.sqlClient`
-          SELECT id FROM accounts WHERE id = ${history.account_id} AND budget_id = ${budgetId}
-          FOR UPDATE NOWAIT
+          SELECT a.id FROM accounts a
+          INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+          WHERE a.id = ${history.account_id}
+            AND a.budget_id = ${budgetId}
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+          FOR UPDATE OF a NOWAIT
         `;
         if (!accountExists) {
           console.log(`>>> [HISTORY-UNDO] BLOCKED: Account ${history.account_id} no longer exists`);
@@ -1332,12 +1498,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // 5. Category must still exist - LOCK to prevent deletion during undo
+      // 5. Category must still exist - LOCK with RLS join
       if (history.category_id) {
-        // row-security-ignore: Query filters by budget_id parameter from authorized route context
         const [categoryExists] = await this.sqlClient`
-          SELECT id FROM categories WHERE id = ${history.category_id} AND budget_id = ${budgetId}
-          FOR UPDATE NOWAIT
+          SELECT c.id FROM categories c
+          INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+          WHERE c.id = ${history.category_id}
+            AND c.budget_id = ${budgetId}
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+          FOR UPDATE OF c NOWAIT
         `;
         if (!categoryExists) {
           console.log(`>>> [HISTORY-UNDO] BLOCKED: Category ${history.category_id} no longer exists`);
@@ -1367,29 +1537,54 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // If there's an associated change, mark it as not in history
       if (history.change_id) {
         console.log(`>>> [HISTORY-UNDO] Marking change ${history.change_id} as not in history`);
+        // Defense-in-depth: RLS check embedded in WHERE clause
         await this.sqlClient`
-          UPDATE item_event_changes
+          UPDATE item_event_changes iec
           SET in_history = false
-          WHERE id = ${history.change_id} AND budget_id = ${budgetId}
+          WHERE iec.id = ${history.change_id}
+            AND iec.budget_id = ${budgetId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = iec.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
       }
 
       // Remove from resolved/deleted positions (schedule-level)
       if (history.status === ItemEventStatus.Resolved) {
         console.log(`>>> [HISTORY-UNDO] Removing from schedule resolved positions`);
+        // Defense-in-depth: RLS check via schedule → item → budget_access
         await this.sqlClient`
-          DELETE FROM schedule_resolved_positions
-          WHERE schedule_id = ${history.schedule_id} AND position = ${history.position}
+          DELETE FROM schedule_resolved_positions srp
+          WHERE srp.schedule_id = ${history.schedule_id}
+            AND srp.position = ${history.position}
+            AND EXISTS (
+              SELECT 1 FROM schedules s
+              INNER JOIN items i ON s.item_id = i.id
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE s.id = srp.schedule_id
+                AND i.budget_id = ${budgetId}
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
 
         // Reverse the account balance change (if requested)
         if (reverseBalance && history.account_id) {
           // First, get archived transactions to determine the actual amounts
+          // Defense-in-depth: RLS check via budget_access
           const historyTransactions = await this.sqlClient`
-            SELECT amount, source FROM transactions
-            WHERE budget_id = ${budgetId}
-              AND history_id = ${historyId}
-              AND in_history = true
+            SELECT t.amount, t.source FROM transactions t
+            INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
+            WHERE t.budget_id = ${budgetId}
+              AND t.history_id = ${historyId}
+              AND t.in_history = true
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
           `;
 
           if (history.category_type === 'T') {
@@ -1418,18 +1613,36 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             }
 
             // Reverse the debit (add back to source account)
+            // Defense-in-depth: RLS check embedded in WHERE clause
             await this.sqlClient`
-              UPDATE accounts
-              SET balance = balance + ${transferAmount}
-              WHERE id = ${history.account_id} AND budget_id = ${budgetId}
+              UPDATE accounts a
+              SET balance = a.balance + ${transferAmount}
+              WHERE a.id = ${history.account_id}
+                AND a.budget_id = ${budgetId}
+                AND EXISTS (
+                  SELECT 1 FROM budget_access ba
+                  WHERE ba.budget_id = a.budget_id
+                    AND ba.shared_with_user_id = ${pgUserId}::uuid
+                    AND ba.accepted_at IS NOT NULL
+                    AND ba.permission IN ('edit', 'owner')
+                )
             `;
 
             // Reverse the credit (subtract from destination account)
             if (history.transfer_to_account_id) {
+              // Defense-in-depth: RLS check embedded in WHERE clause
               await this.sqlClient`
-                UPDATE accounts
-                SET balance = balance - ${transferAmount}
-                WHERE id = ${history.transfer_to_account_id} AND budget_id = ${budgetId}
+                UPDATE accounts a
+                SET balance = a.balance - ${transferAmount}
+                WHERE a.id = ${history.transfer_to_account_id}
+                  AND a.budget_id = ${budgetId}
+                  AND EXISTS (
+                    SELECT 1 FROM budget_access ba
+                    WHERE ba.budget_id = a.budget_id
+                      AND ba.shared_with_user_id = ${pgUserId}::uuid
+                      AND ba.accepted_at IS NOT NULL
+                      AND ba.permission IN ('edit', 'owner')
+                  )
               `;
             }
           } else {
@@ -1499,18 +1712,39 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               });
             }
 
+            // Defense-in-depth: RLS check embedded in WHERE clause
             await this.sqlClient`
-              UPDATE accounts
-              SET balance = balance + ${balanceChange}
-              WHERE id = ${history.account_id} AND budget_id = ${budgetId}
+              UPDATE accounts a
+              SET balance = a.balance + ${balanceChange}
+              WHERE a.id = ${history.account_id}
+                AND a.budget_id = ${budgetId}
+                AND EXISTS (
+                  SELECT 1 FROM budget_access ba
+                  WHERE ba.budget_id = a.budget_id
+                    AND ba.shared_with_user_id = ${pgUserId}::uuid
+                    AND ba.accepted_at IS NOT NULL
+                    AND ba.permission IN ('edit', 'owner')
+                )
             `;
           }
         }
       } else if (history.status === ItemEventStatus.Deleted) {
         console.log(`>>> [HISTORY-UNDO] Removing from schedule deleted positions`);
+        // Defense-in-depth: RLS check via schedule → item → budget_access
         await this.sqlClient`
-          DELETE FROM schedule_deleted_positions
-          WHERE schedule_id = ${history.schedule_id} AND position = ${history.position}
+          DELETE FROM schedule_deleted_positions sdp
+          WHERE sdp.schedule_id = ${history.schedule_id}
+            AND sdp.position = ${history.position}
+            AND EXISTS (
+              SELECT 1 FROM schedules s
+              INNER JOIN items i ON s.item_id = i.id
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE s.id = sdp.schedule_id
+                AND i.budget_id = ${budgetId}
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
 
         // Note: Deleted events never affected the balance, so we don't reverse it
@@ -1526,14 +1760,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         console.log(`>>> [HISTORY-UNDO] Processing DELETED event hash restoration`);
 
         // Get archived bank-reconciled transactions with their stored hashes
+        // Defense-in-depth: RLS check via budget_access
         const bankReconciledWithHashes = await this.sqlClient`
-          SELECT hash
-          FROM transactions
-          WHERE budget_id = ${budgetId}
-            AND history_id = ${historyId}
-            AND in_history = true
-            AND source = 'bank-reconciled'
-            AND hash IS NOT NULL
+          SELECT t.hash
+          FROM transactions t
+          INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
+          WHERE t.budget_id = ${budgetId}
+            AND t.history_id = ${historyId}
+            AND t.in_history = true
+            AND t.source = 'bank-reconciled'
+            AND t.hash IS NOT NULL
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
         `;
 
         console.log(`>>> [HISTORY-UNDO] Found ${bankReconciledWithHashes.length} bank-reconciled txs with hashes`);
@@ -1543,14 +1781,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           console.log(`>>> [HISTORY-UNDO] Checking for hash conflicts: ${hashes.map(h => h.slice(0, 12) + '...').join(', ')}`);
 
           // Check if any of these hashes have been re-matched to different items
-          // row-security-ignore: Query joins through items table with budget_id filter
+          // Defense-in-depth: RLS check via items → budget_access
           const conflicts = await this.sqlClient`
             SELECT th.item_id, th.hash
             FROM transaction_hashes th
             INNER JOIN items i ON th.item_id = i.id
+            INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
             WHERE th.hash = ANY(${hashes})
               AND th.item_id != ${history.item_id}
               AND i.budget_id = ${budgetId}
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
           `;
 
           if (conflicts.length > 0) {
@@ -1564,12 +1805,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           console.log(`>>> [HISTORY-UNDO] No conflicts - restoring ${hashes.length} hashes`);
 
           // No conflicts - restore the transaction hashes for this item
-          // row-security-ignore: item_id from budget-scoped history query (fetched with budget_id filter)
+          // Defense-in-depth: RLS check via items → budget_access
           const today = new Date();
           await this.sqlClient`
             INSERT INTO transaction_hashes (item_id, hash, processed_date)
             SELECT ${history.item_id}, unnest(${hashes}::text[]), ${today}
-            WHERE EXISTS (SELECT 1 FROM items WHERE id = ${history.item_id} AND budget_id = ${budgetId})
+            WHERE EXISTS (
+              SELECT 1 FROM items i
+              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+              WHERE i.id = ${history.item_id}
+                AND i.budget_id = ${budgetId}
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
             ON CONFLICT (item_id, hash) DO NOTHING
           `;
 
@@ -1602,13 +1851,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Restore transactions: Clear in_history flag to make them active again
       // This restores the event to its original state with all transaction data
-      // Note: Item existence already verified at start of method
+      // Defense-in-depth: RLS check via budget_access
       const archivedTransactions = await this.sqlClient`
-        SELECT item_id, position, amount, date, description, source, hash
-        FROM transactions
-        WHERE budget_id = ${budgetId}
-          AND history_id = ${historyId}
-          AND in_history = true
+        SELECT t.item_id, t.position, t.amount, t.date, t.description, t.source, t.hash
+        FROM transactions t
+        INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
+        WHERE t.budget_id = ${budgetId}
+          AND t.history_id = ${historyId}
+          AND t.in_history = true
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
       `;
 
       console.log(`>>> [HISTORY-UNDO] Found ${archivedTransactions.length} archived transactions to restore`);
@@ -1627,12 +1879,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Restore transactions by clearing in_history flag
         // IMPORTANT: Must clear history_id BEFORE deleting history record to avoid CASCADE delete
+        // Defense-in-depth: RLS check embedded in WHERE clause
         await this.sqlClient`
-          UPDATE transactions
+          UPDATE transactions t
           SET in_history = false, history_id = NULL
-          WHERE budget_id = ${budgetId}
-            AND history_id = ${historyId}
-            AND in_history = true
+          WHERE t.budget_id = ${budgetId}
+            AND t.history_id = ${historyId}
+            AND t.in_history = true
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = t.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         `;
 
         console.log('[HISTORY UNDO] Transactions restored successfully');
@@ -1642,6 +1902,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // If the event was resolved without a change record (e.g., via AI bulk matching),
         // we need to create one now so transactions are visible in the UI
         // Use atomic INSERT ... WHERE NOT EXISTS to prevent TOCTOU race condition
+        // Defense-in-depth: RLS check embedded in WHERE clause
         if (!history.change_id) {
           const inserted = await this.sqlClient`
             INSERT INTO item_event_changes (
@@ -1655,6 +1916,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 AND position = ${history.position}
                 AND budget_id = ${budgetId}
             )
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = ${budgetId}::uuid
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
           `;
           if (inserted.count > 0) {
             console.log('[HISTORY UNDO] Created item_event_change record for restored transactions');
@@ -1663,9 +1931,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // Delete the history record (transactions already restored above)
+      // Defense-in-depth: RLS check embedded in WHERE clause
       console.log(`>>> [HISTORY-UNDO] Deleting history record ${historyId}`);
       await this.sqlClient`
-        DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
+        DELETE FROM history h
+        WHERE h.id = ${historyId}
+          AND h.budget_id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
       `;
 
       const result = {
@@ -1687,7 +1965,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         eventQueue: this.eventQueue,
         suppressEvents: true,
       });
-      const updatedItem = await itemRepository.findById(history.item_id);
+      const updatedItem = await itemRepository.findById(pgUserId, history.item_id, budgetId);
 
       // Fetch updated Accounts
       let updatedAccount = null;
@@ -1700,10 +1978,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           eventQueue: this.eventQueue,
           suppressEvents: true,
         });
-        updatedAccount = await accountRepository.findById(history.account_id);
+        updatedAccount = await accountRepository.findById(pgUserId, history.account_id);
 
         if (history.category_type === 'T' && history.transfer_to_account_id) {
-          updatedTransferToAccount = await accountRepository.findById(history.transfer_to_account_id);
+          updatedTransferToAccount = await accountRepository.findById(pgUserId, history.transfer_to_account_id);
         }
       }
 
@@ -1766,9 +2044,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Get history items for a specific item
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async findByItemId(itemId: string, budgetId: string): Promise<HistoryItem[]> {
-    // row-security-ignore: Query filters by budget_id parameter from authorized route context
+  async findByItemId(pgUserId: string, itemId: string, budgetId: string): Promise<HistoryItem[]> {
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -1785,7 +2064,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_name as "catNm",
         h.category_type as "catTyp"
       FROM history h
-      WHERE h.item_id = ${itemId} AND h.budget_id = ${budgetId}
+      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
+      WHERE h.item_id = ${itemId}
+        AND h.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
       ORDER BY h.created_at DESC
     `;
 
@@ -1811,13 +2094,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Get resolved history for date range (for charts)
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
   async getResolvedForDateRange(
+    pgUserId: string,
     budgetId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<HistoryItem[]> {
-    // row-security-ignore: Query filters by budget_id parameter from authorized route context
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -1834,10 +2119,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_type as "catTyp",
         h.category_name as "catNm"
       FROM history h
+      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
         AND h.due_date >= ${startDate}
         AND h.due_date < ${endDate}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
       ORDER BY h.due_date ASC
     `;
 
@@ -1863,13 +2151,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Get count of history records for a budget
    * Used for checking history retention limits
+   * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async getHistoryCount(budgetId: string): Promise<number> {
-    // row-security-ignore: Query filters by budget_id parameter from authorized route context
+  async getHistoryCount(pgUserId: string, budgetId: string): Promise<number> {
+    // Defense-in-depth: RLS via INNER JOIN budget_access
     const result = await this.sqlClient`
       SELECT COUNT(*)::INTEGER as count
-      FROM history
-      WHERE budget_id = ${budgetId}
+      FROM history h
+      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
+      WHERE h.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
     `;
     return result[0]?.count || 0;
   }

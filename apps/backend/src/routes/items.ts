@@ -50,14 +50,21 @@ itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
 
   try {
     const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const items = await itemRepository.findByBudgetId(budgetId);
 
-    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    const itemRepository = createItemRepository(options);
+
+    // Use different access paths for shared vs public budgets
+    // Legal requirement: Public and shared budgets are distinct concepts
+    const items = isPublic
+      ? await itemRepository.findByPublicBudget(pgUserId, budgetId)
+      : await itemRepository.findByBudgetId(pgUserId, budgetId);
+
+    // Strip bank fields for public budgets (legal requirement)
     if (isPublic) {
       return c.json({ items: stripBankFields(items) });
     }
@@ -77,14 +84,20 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAcce
 
   try {
     const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const items = await itemRepository.findByAccountId(budgetId, accountId);
 
-    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    const itemRepository = createItemRepository(options);
+
+    // Use different access paths for shared vs public budgets
+    const items = isPublic
+      ? await itemRepository.findByPublicBudgetAccountId(pgUserId, budgetId, accountId)
+      : await itemRepository.findByAccountId(pgUserId, budgetId, accountId);
+
+    // Strip bank fields for public budgets (legal requirement)
     if (isPublic) {
       return c.json(stripBankFields(items));
     }
@@ -104,14 +117,20 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAc
 
   try {
     const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const items = await itemRepository.findByCategoryId(budgetId, categoryId);
 
-    // Check if budget is public - hide bnk field for ALL users (legal requirement)
+    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    const itemRepository = createItemRepository(options);
+
+    // Use different access paths for shared vs public budgets
+    const items = isPublic
+      ? await itemRepository.findByPublicBudgetCategoryId(pgUserId, budgetId, categoryId)
+      : await itemRepository.findByCategoryId(pgUserId, budgetId, categoryId);
+
+    // Strip bank fields for public budgets (legal requirement)
     if (isPublic) {
       return c.json(stripBankFields(items));
     }
@@ -132,12 +151,13 @@ itemsApp.put(
   jsonValidator(ReorderItemsSchema),
   async (c) => {
     const budgetId = c.get('budgetId');
+    const pgUserId = c.get('pgUserId');
     const { items } = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
-      const updatedCount = await itemRepository.reorderItems(budgetId, items);
+      const updatedCount = await itemRepository.reorderItems(pgUserId, budgetId, items);
       return c.json({ success: true, updated: updatedCount });
     } catch (error) {
       console.error('Error reordering items:', error);
@@ -152,13 +172,16 @@ itemsApp.put(
   requireBudgetAccess('edit'),
   jsonValidator(UpdateAccountRefsSchema),
   async (c) => {
-    const budgetId = c.get('budgetId');
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const { oldAccountId, newAccountId } = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
+      // pgUserId for RLS, firebaseUid via repository options for SSE routing
       const updatedCount = await itemRepository.updateAccountReferences(
+        pgUserId,
         budgetId,
         oldAccountId,
         newAccountId
@@ -178,13 +201,15 @@ itemsApp.put(
   requireBudgetAccess('edit'),
   jsonValidator(UpdateCategoryRefsSchema),
   async (c) => {
-    const budgetId = c.get('budgetId');
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
     const { oldCategoryId, newCategoryId } = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
       const updatedCount = await itemRepository.updateCategoryReferences(
+        pgUserId,
         budgetId,
         oldCategoryId,
         newCategoryId
@@ -207,12 +232,8 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
-    const item = await itemRepository.findById(itemId);
+    const item = await itemRepository.findById(pgUserId, itemId, budgetId);
     if (!item) {
-      return c.json({ error: 'Item not found' }, 404);
-    }
-    // Security: Verify item belongs to the budget in the URL
-    if (item.bgt !== budgetId) {
       return c.json({ error: 'Item not found' }, 404);
     }
 
@@ -248,7 +269,7 @@ itemsApp.post(
       // Validate transfer items if category is provided
       if (validated.cat) {
         const categoryRepository = createCategoryRepository(options);
-        const category = await categoryRepository.findById(validated.cat);
+        const category = await categoryRepository.findById(pgUserId!, validated.cat);
 
         if (category && category.typ === 'T') {
           // Transfer category requires destination account
@@ -270,7 +291,7 @@ itemsApp.post(
 
       // Apply defaults for optional fields
       if (validated.sort === undefined) {
-        const existingItems = await itemRepository.findByBudgetId(budgetId);
+        const existingItems = await itemRepository.findByBudgetId(pgUserId, budgetId);
         validated.sort = existingItems.length > 0
           ? Math.max(...existingItems.filter(i => i != null).map(i => i.sort)) + 1
           : 100;
@@ -315,16 +336,16 @@ itemsApp.put(
     try {
       const itemRepository = createItemRepository(options);
 
-      // Security: Verify item belongs to the budget in the URL before updating
-      const existingItem = await itemRepository.findById(itemId);
-      if (!existingItem || existingItem.bgt !== budgetId) {
+      // RLS check built into findById - will return null if user lacks access
+      const existingItem = await itemRepository.findById(pgUserId, itemId, budgetId);
+      if (!existingItem) {
         return c.json({ error: 'Item not found' }, 404);
       }
 
       // Validate transfer items if category is being updated
       if (validated.cat) {
         const categoryRepository = createCategoryRepository(options);
-        const category = await categoryRepository.findById(validated.cat);
+        const category = await categoryRepository.findById(pgUserId, validated.cat);
 
         if (category && category.typ === 'T') {
           // Transfer category requires destination account
@@ -375,16 +396,16 @@ itemsApp.patch(
     try {
       const itemRepository = createItemRepository(options);
 
-      // Security: Verify item belongs to the budget in the URL before updating
-      const existingItem = await itemRepository.findById(itemId);
-      if (!existingItem || existingItem.bgt !== budgetId) {
+      // RLS check built into findById - will return null if user lacks access
+      const existingItem = await itemRepository.findById(pgUserId, itemId, budgetId);
+      if (!existingItem) {
         return c.json({ error: 'Item not found' }, 404);
       }
 
       // Validate transfer items if category is being updated
       if (validated.cat) {
         const categoryRepository = createCategoryRepository(options);
-        const category = await categoryRepository.findById(validated.cat);
+        const category = await categoryRepository.findById(pgUserId, validated.cat);
 
         if (category && category.typ === 'T') {
           // Transfer category requires destination account
@@ -583,9 +604,9 @@ itemsApp.delete('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), asy
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
 
-    // Security: Verify item belongs to the budget in the URL before deleting
-    const item = await itemRepository.findById(itemId);
-    if (!item || item.bgt !== budgetId) {
+    // RLS check built into findById - will return null if user lacks access
+    const item = await itemRepository.findById(pgUserId, itemId, budgetId);
+    if (!item) {
       return c.json({ error: 'Item not found' }, 404);
     }
 

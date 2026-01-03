@@ -353,13 +353,16 @@ export class ItemEventState {
           this.itemEventsSubject.next(events);
 
           // Update selected item event if one is currently selected
+          // Must match on item.id, pos, AND schId to uniquely identify the event
+          // An item can have multiple schedules with the same position number
           const currentSelected = this.selectedItemEventSubject.value;
           if (currentSelected && events) {
             const updatedSelected = events.find(
               (event) =>
                 !event.header &&
                 (event as ItemEvent).item.id === currentSelected.item.id &&
-                (event as ItemEvent).pos === currentSelected.pos,
+                (event as ItemEvent).pos === currentSelected.pos &&
+                (event as ItemEvent).schId === currentSelected.schId,
             ) as ItemEvent | undefined;
             if (updatedSelected) {
               this.selectedItemEventSubject.next(updatedSelected);

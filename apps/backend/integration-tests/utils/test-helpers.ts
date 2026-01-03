@@ -11,7 +11,8 @@ import type {
   Category,
   Item,
   Account,
-  Schedule
+  Schedule,
+  BudgetPermission,
 } from '@my-eb-app/shared';
 
 /**
@@ -23,7 +24,7 @@ import type {
  */
 export async function setUsernameForTestUser(
   user: TestUser,
-  username?: string
+  username?: string,
 ): Promise<boolean> {
   // Generate a unique username if not provided
   // Format: alphanumeric with hyphens only, start/end with letter or number
@@ -48,7 +49,10 @@ export async function setUsernameForTestUser(
   });
 
   if (response.status !== 200) {
-    console.error(`Failed to set username for ${user.email}: ${response.status}`, response.data);
+    console.error(
+      `Failed to set username for ${user.email}: ${response.status}`,
+      response.data,
+    );
   }
 
   return response.status === 200;
@@ -62,14 +66,16 @@ export async function setUsernameForTestUser(
  */
 export async function acceptBudgetInvite(
   user: TestUser,
-  budgetId: string
+  budgetId: string,
 ): Promise<boolean> {
   // Note: No retries needed. PostgreSQL is ACID - once the share request returns 201,
   // the invite is committed and immediately visible. If this fails, it indicates
   // a real bug (share failed, wrong user, etc.) not a timing issue.
 
   // Get pending invites for this user
-  const invitesResponse = await apiRequest<{ invites: Array<{ inviteId: string; budgetId: string }> }>({
+  const invitesResponse = await apiRequest<{
+    invites: Array<{ inviteId: string; budgetId: string }>;
+  }>({
     method: 'GET',
     path: '/api/invites',
     user,
@@ -82,14 +88,19 @@ export async function acceptBudgetInvite(
   }
 
   // Find the invite for this budget
-  const invite = invitesResponse.data.invites?.find(inv => inv.budgetId === budgetId);
+  const invite = invitesResponse.data.invites?.find(
+    (inv) => inv.budgetId === budgetId,
+  );
   if (!invite) {
     console.error(`No pending invite found for budget ${budgetId}`);
     return false;
   }
 
   // Accept the invite
-  const acceptResponse = await apiRequest<{ success?: boolean; error?: string }>({
+  const acceptResponse = await apiRequest<{
+    success?: boolean;
+    error?: string;
+  }>({
     method: 'POST',
     path: `/api/invites/${invite.inviteId}/respond`,
     user,
@@ -98,7 +109,67 @@ export async function acceptBudgetInvite(
   });
 
   if (acceptResponse.status !== 200) {
-    console.error(`Failed to accept invite: ${acceptResponse.status}`, acceptResponse.data);
+    console.error(
+      `Failed to accept invite: ${acceptResponse.status}`,
+      acceptResponse.data,
+    );
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Reject a pending budget invite for a test user
+ *
+ * Must be called after the budget is shared with the user.
+ * Returns true if successful, false otherwise.
+ */
+export async function rejectBudgetInvite(
+  user: TestUser,
+  budgetId: string,
+): Promise<boolean> {
+  // Get pending invites for this user
+  const invitesResponse = await apiRequest<{
+    invites: Array<{ inviteId: string; budgetId: string }>;
+  }>({
+    method: 'GET',
+    path: '/api/invites',
+    user,
+    testName: 'get-pending-invites-for-reject',
+  });
+
+  if (invitesResponse.status !== 200) {
+    console.error(`Failed to get pending invites: ${invitesResponse.status}`);
+    return false;
+  }
+
+  // Find the invite for this budget
+  const invite = invitesResponse.data.invites?.find(
+    (inv) => inv.budgetId === budgetId,
+  );
+  if (!invite) {
+    console.error(`No pending invite found for budget ${budgetId}`);
+    return false;
+  }
+
+  // Reject the invite
+  const rejectResponse = await apiRequest<{
+    success?: boolean;
+    error?: string;
+  }>({
+    method: 'POST',
+    path: `/api/invites/${invite.inviteId}/respond`,
+    user,
+    body: { action: 'reject' },
+    testName: 'reject-invite',
+  });
+
+  if (rejectResponse.status !== 200) {
+    console.error(
+      `Failed to reject invite: ${rejectResponse.status}`,
+      rejectResponse.data,
+    );
     return false;
   }
 
@@ -108,10 +179,12 @@ export async function acceptBudgetInvite(
 import type {
   CreateCategory,
   CreateItem,
-  CreateAccount
+  CreateAccount,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
-export const TEST_BASE_URL = process.env.API_URL || `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
+export const TEST_BASE_URL =
+  process.env.API_URL ||
+  `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
 
 /**
  * Generate a correlation ID for test requests
@@ -119,7 +192,9 @@ export const TEST_BASE_URL = process.env.API_URL || `http://localhost:${process.
 function generateTestCorrelationId(testName?: string): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(7);
-  const prefix = testName ? testName.replace(/\s+/g, '-').toLowerCase() : 'test';
+  const prefix = testName
+    ? testName.replace(/\s+/g, '-').toLowerCase()
+    : 'test';
   return `${prefix}-${timestamp}-${random}`;
 }
 
@@ -143,7 +218,8 @@ export async function apiRequest<T = unknown>(options: {
   const url = `${TEST_BASE_URL}${options.path}`;
 
   // Generate or use provided correlation ID
-  const correlationId = options.correlationId || generateTestCorrelationId(options.testName);
+  const correlationId =
+    options.correlationId || generateTestCorrelationId(options.testName);
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -197,9 +273,7 @@ export const assert = {
    */
   status(actual: number, expected: number, message?: string) {
     if (actual !== expected) {
-      throw new Error(
-        message || `Expected status ${expected}, got ${actual}`
-      );
+      throw new Error(message || `Expected status ${expected}, got ${actual}`);
     }
   },
 
@@ -212,7 +286,8 @@ export const assert = {
 
     if (!dataStr.includes(expectedStr)) {
       throw new Error(
-        message || `Data does not contain expected value.\nData: ${dataStr}\nExpected: ${expectedStr}`
+        message ||
+          `Data does not contain expected value.\nData: ${dataStr}\nExpected: ${expectedStr}`,
       );
     }
   },
@@ -224,9 +299,7 @@ export const assert = {
     const record = obj as Record<string, unknown>;
     for (const prop of properties) {
       if (!(prop in record)) {
-        throw new Error(
-          message || `Object missing property: ${prop}`
-        );
+        throw new Error(message || `Object missing property: ${prop}`);
       }
     }
   },
@@ -237,7 +310,8 @@ export const assert = {
   arrayEquals(actual: unknown[], expected: unknown[], message?: string) {
     if (actual.length !== expected.length) {
       throw new Error(
-        message || `Array length mismatch. Expected ${expected.length}, got ${actual.length}`
+        message ||
+          `Array length mismatch. Expected ${expected.length}, got ${actual.length}`,
       );
     }
 
@@ -245,10 +319,10 @@ export const assert = {
     const sortedExpected = [...expected].sort();
 
     for (let i = 0; i < sortedActual.length; i++) {
-      if (JSON.stringify(sortedActual[i]) !== JSON.stringify(sortedExpected[i])) {
-        throw new Error(
-          message || `Arrays are not equal at index ${i}`
-        );
+      if (
+        JSON.stringify(sortedActual[i]) !== JSON.stringify(sortedExpected[i])
+      ) {
+        throw new Error(message || `Arrays are not equal at index ${i}`);
       }
     }
   },
@@ -264,7 +338,7 @@ export const assert = {
 
     if (expectedMessage && !errorData.error.includes(expectedMessage)) {
       throw new Error(
-        `Error message "${errorData.error}" does not contain "${expectedMessage}"`
+        `Error message "${errorData.error}" does not contain "${expectedMessage}"`,
       );
     }
   },
@@ -300,7 +374,7 @@ export const assert = {
 export async function waitFor(
   condition: () => Promise<boolean>,
   timeout: number = 5000,
-  interval: number = 100
+  interval: number = 100,
 ): Promise<void> {
   const start = Date.now();
 
@@ -308,7 +382,7 @@ export async function waitFor(
     if (await condition()) {
       return;
     }
-    await new Promise(resolve => setTimeout(resolve, interval));
+    await new Promise((resolve) => setTimeout(resolve, interval));
   }
 
   throw new Error('Timeout waiting for condition');
@@ -346,7 +420,7 @@ export const testData = {
       nm: `Item ${timestamp}`,
       des: `Test item ${timestamp}`,
       auto: false,
-      sort: 0
+      sort: 0,
     };
   },
 
@@ -392,7 +466,8 @@ let sqlClient: ReturnType<typeof postgres> | null = null;
 function getTestDatabaseConnection(): ReturnType<typeof postgres> {
   if (!sqlClient) {
     // Use same database as backend (defaults to dev database, not test)
-    const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
+    const databaseUrl =
+      process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
     sqlClient = postgres(databaseUrl);
   }
   return sqlClient;
@@ -411,11 +486,13 @@ export const db = {
   /**
    * Verify database state
    */
-  async verifyDatabaseState(_checks: Array<{
-    table: string;
-    condition: string;
-    expected: number;
-  }>): Promise<void> {
+  async verifyDatabaseState(
+    _checks: Array<{
+      table: string;
+      condition: string;
+      expected: number;
+    }>,
+  ): Promise<void> {
     // This would query the test database directly
     // For now, we'll rely on API responses
     // Database state verification not yet implemented
@@ -497,7 +574,7 @@ export const db = {
   async createNotification(
     firebaseUid: string,
     type: string,
-    data: Record<string, unknown>
+    data: Record<string, unknown>,
   ): Promise<string> {
     const sql = getTestDatabaseConnection();
     // Use sql.json() for proper JSON handling instead of JSON.stringify()
@@ -509,7 +586,9 @@ export const db = {
       RETURNING id
     `;
     if (results.length === 0) {
-      throw new Error(`Cannot create notification: user with firebase_uid ${firebaseUid} not found in database`);
+      throw new Error(
+        `Cannot create notification: user with firebase_uid ${firebaseUid} not found in database`,
+      );
     }
     return results[0].id;
   },
@@ -525,13 +604,18 @@ export const db = {
     read_at: Date | null;
   } | null> {
     const sql = getTestDatabaseConnection();
-    const [result] = await sql<[{
-      id: string;
-      type: string;
-      data: Record<string, unknown>;
-      actioned_at: Date | null;
-      read_at: Date | null;
-    } | undefined]>`
+    const [result] = await sql<
+      [
+        | {
+            id: string;
+            type: string;
+            data: Record<string, unknown>;
+            actioned_at: Date | null;
+            read_at: Date | null;
+          }
+        | undefined,
+      ]
+    >`
       SELECT id, type, data, actioned_at, read_at
       FROM notifications
       WHERE id = ${notificationId}::uuid
@@ -595,7 +679,9 @@ export const db = {
     errors: string[];
   }> {
     // Import dynamically to avoid circular dependency issues
-    const { handlePremiumExpiration } = await import('../../src/lib/services/premium-expiration.service');
+    const { handlePremiumExpiration } = await import(
+      '../../src/lib/services/premium-expiration.service'
+    );
 
     // Get the PostgreSQL user ID from Firebase UID
     const userId = await this.getPostgresUserId(firebaseUid);
@@ -610,15 +696,23 @@ export const db = {
   /**
    * Get budget access record for a user
    */
-  async getBudgetAccess(budgetId: string, firebaseUid: string): Promise<{
+  async getBudgetAccess(
+    budgetId: string,
+    firebaseUid: string,
+  ): Promise<{
     permission: string;
     acceptedAt: Date | null;
   } | null> {
     const sql = getTestDatabaseConnection();
-    const [result] = await sql<[{
-      permission: string;
-      accepted_at: Date | null;
-    } | undefined]>`
+    const [result] = await sql<
+      [
+        | {
+            permission: string;
+            accepted_at: Date | null;
+          }
+        | undefined,
+      ]
+    >`
       SELECT ba.permission, ba.accepted_at
       FROM budget_access ba
       INNER JOIN users u ON ba.shared_with_user_id = u.id
@@ -635,7 +729,10 @@ export const db = {
   /**
    * Check if user has access to a budget (any permission level)
    */
-  async userHasBudgetAccess(budgetId: string, firebaseUid: string): Promise<boolean> {
+  async userHasBudgetAccess(
+    budgetId: string,
+    firebaseUid: string,
+  ): Promise<boolean> {
     const access = await this.getBudgetAccess(budgetId, firebaseUid);
     return access !== null && access.acceptedAt !== null;
   },
@@ -643,19 +740,26 @@ export const db = {
   /**
    * Get all notifications for a user by type
    */
-  async getNotificationsByType(firebaseUid: string, type: string): Promise<Array<{
-    id: string;
-    type: string;
-    data: Record<string, unknown>;
-    createdAt: Date;
-  }>> {
-    const sql = getTestDatabaseConnection();
-    const results = await sql<Array<{
+  async getNotificationsByType(
+    firebaseUid: string,
+    type: string,
+  ): Promise<
+    Array<{
       id: string;
       type: string;
       data: Record<string, unknown>;
-      created_at: Date;
-    }>>`
+      createdAt: Date;
+    }>
+  > {
+    const sql = getTestDatabaseConnection();
+    const results = await sql<
+      Array<{
+        id: string;
+        type: string;
+        data: Record<string, unknown>;
+        created_at: Date;
+      }>
+    >`
       SELECT n.id, n.type, n.data, n.created_at
       FROM notifications n
       INNER JOIN users u ON n.user_id = u.id
@@ -663,7 +767,7 @@ export const db = {
         AND n.type = ${type}
       ORDER BY n.created_at DESC
     `;
-    return results.map(r => ({
+    return results.map((r) => ({
       id: r.id,
       type: r.type,
       data: r.data,
@@ -759,7 +863,12 @@ export const scenarios = {
   /**
    * Share a budget between users
    */
-  async shareBudget(owner: TestUser, budgetId: string, shareWith: TestUser, permission: 'view' | 'edit' | 'admin'): Promise<void> {
+  async shareBudget(
+    owner: TestUser,
+    budgetId: string,
+    shareWith: TestUser,
+    permission: BudgetPermission,
+  ): Promise<void> {
     await apiRequest({
       method: 'POST',
       path: `/api/budgets/${budgetId}/share`,
@@ -795,7 +904,7 @@ export class TestReporter {
   }
 
   recordFailure(name: string, error: Error): void {
-    const existing = this.tests.find(t => t.name === name);
+    const existing = this.tests.find((t) => t.name === name);
     if (existing) {
       existing.status = 'failed';
       existing.error = error.message;
@@ -826,9 +935,9 @@ export class TestReporter {
   } {
     return {
       total: this.tests.length,
-      passed: this.tests.filter(t => t.status === 'passed').length,
-      failed: this.tests.filter(t => t.status === 'failed').length,
-      skipped: this.tests.filter(t => t.status === 'skipped').length,
+      passed: this.tests.filter((t) => t.status === 'passed').length,
+      failed: this.tests.filter((t) => t.status === 'failed').length,
+      skipped: this.tests.filter((t) => t.status === 'skipped').length,
       tests: this.tests,
     };
   }
@@ -845,8 +954,8 @@ export class TestReporter {
     if (summary.failed > 0) {
       console.log('\nFailed Tests:');
       this.tests
-        .filter(t => t.status === 'failed')
-        .forEach(t => {
+        .filter((t) => t.status === 'failed')
+        .forEach((t) => {
           console.log(`  ❌ ${t.name}`);
           if (t.error) {
             console.log(`     Error: ${t.error}`);
@@ -881,10 +990,7 @@ export class SSEEventListener {
   private reader: any = null;
   private buffer = '';
 
-  constructor(
-    private user: TestUser,
-    private baseUrl = TEST_BASE_URL
-  ) {
+  constructor(private user: TestUser, private baseUrl = TEST_BASE_URL) {
     this.controller = new AbortController();
   }
 
@@ -987,7 +1093,7 @@ export class SSEEventListener {
       timeout?: number;
       entityId?: string;
       budgetId?: string;
-    } = {}
+    } = {},
   ): Promise<SSEEvent | null> {
     const timeout = options.timeout || 5000;
     const startTime = Date.now();
@@ -998,7 +1104,7 @@ export class SSEEventListener {
           e.eventType === eventType &&
           e.operation === operation &&
           (!options.entityId || e.entityId === options.entityId) &&
-          (!options.budgetId || e.budgetId === options.budgetId)
+          (!options.budgetId || e.budgetId === options.budgetId),
       );
 
       if (event) {
@@ -1062,6 +1168,7 @@ export default {
   TEST_BASE_URL,
   setUsernameForTestUser,
   acceptBudgetInvite,
+  rejectBudgetInvite,
   createSSEListener,
   SSEEventListener,
 };

@@ -60,8 +60,8 @@ itemEventsApp.put(
             updateData.actDt = update.actualDate;
           }
 
-          // Find the change by ID and update it
-          const existingChange = await itemEventChangeRepository.findById(update.id, budgetId);
+          // Find the change by ID and update it (RLS via pgUserId)
+          const existingChange = await itemEventChangeRepository.findById(pgUserId, update.id, budgetId);
           if (!existingChange) {
             return { id: update.id, error: 'Not found' };
           }
