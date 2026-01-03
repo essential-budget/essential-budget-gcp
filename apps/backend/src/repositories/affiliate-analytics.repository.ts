@@ -185,8 +185,10 @@ export class AffiliateAnalyticsRepository extends BaseRepository<unknown> {
 
   /**
    * Get overall analytics stats (last 30 days)
+   * row-security-ignore: Admin-only method for aggregate stats (no user filter by design)
    */
   async getOverallStats(): Promise<OverallStats> {
+    // row-security-ignore: Aggregate stats for admin analytics, not user-specific
     const [stats] = await this.sqlClient<OverallStats[]>`
       SELECT
         COUNT(*) FILTER (WHERE event_type = 'offer_shown') as total_impressions,

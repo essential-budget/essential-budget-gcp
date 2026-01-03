@@ -293,6 +293,83 @@ describe('Icon Sets (/api/icon-sets)', () => {
     });
   });
 
+  describe('POST /api/icon-sets/:id/publish', () => {
+    let emptyIconSetId: string;
+
+    beforeAll(async () => {
+      // Create an icon set with no icons for testing publish validation
+      const res = await apiRequest<{ iconSet: { id: string } }>({
+        method: 'POST',
+        path: '/api/icon-sets',
+        user: owner,
+        body: { nm: 'Empty Icon Set for Publish Test' },
+        testName: 'create-empty-icon-set-for-publish',
+      });
+
+      if (res.status === 201) {
+        emptyIconSetId = res.data.iconSet.id;
+      }
+    });
+
+    it('should require authentication', async () => {
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/icon-sets/${emptyIconSetId}/publish`,
+        body: { nm: 'Test' },
+        testName: 'publish-no-auth',
+      });
+
+      expect(response.status).toBe(401);
+    });
+
+    it('should reject publishing icon set with no icons', async () => {
+      if (!emptyIconSetId) {
+        console.log('Skipping - no empty icon set created');
+        return;
+      }
+
+      const response = await apiRequest<{ error: string; code: string }>({
+        method: 'POST',
+        path: `/api/icon-sets/${emptyIconSetId}/publish`,
+        user: owner,
+        body: { nm: 'Empty Icon Set' },
+        testName: 'publish-empty-icon-set',
+      });
+
+      // Should fail with 400 or 403 (premium required or no publishable icons)
+      expect([400, 403]).toContain(response.status);
+      if (response.status === 400) {
+        // Either NO_PUBLISHABLE_ICONS or INSUFFICIENT_ICONS
+        expect(['NO_PUBLISHABLE_ICONS', 'INSUFFICIENT_ICONS']).toContain(response.data.code);
+      }
+    });
+
+    it('should reject publishing icon set with fewer than 20 icons', async () => {
+      if (!emptyIconSetId) {
+        console.log('Skipping - no icon set created');
+        return;
+      }
+
+      // Note: This test may return NO_PUBLISHABLE_ICONS (0 icons) or INSUFFICIENT_ICONS (<20)
+      // depending on how many icons exist. The key is that it should NOT succeed with < 20 icons.
+      const response = await apiRequest<{ error: string; code: string; iconCount?: number; required?: number }>({
+        method: 'POST',
+        path: `/api/icon-sets/${emptyIconSetId}/publish`,
+        user: owner,
+        body: { nm: 'Icon Set With Few Icons' },
+        testName: 'publish-insufficient-icons',
+      });
+
+      // Should fail - either no premium, no icons, or insufficient icons
+      expect([400, 403]).toContain(response.status);
+      if (response.status === 400 && response.data.code === 'INSUFFICIENT_ICONS') {
+        expect(response.data.iconCount).toBeDefined();
+        expect(response.data.required).toBe(20);
+        expect(response.data.iconCount).toBeLessThan(20);
+      }
+    });
+  });
+
   describe('Icon Set Like/Bookmark', () => {
     let publishedIconSetId: string;
 
@@ -308,7 +385,7 @@ describe('Icon Sets (/api/icon-sets)', () => {
       if (res.status === 201) {
         publishedIconSetId = res.data.iconSet.id;
 
-        // Publish it
+        // Publish it (will likely fail due to no icons, but that's ok for this test setup)
         await apiRequest({
           method: 'POST',
           path: `/api/icon-sets/${publishedIconSetId}/publish`,

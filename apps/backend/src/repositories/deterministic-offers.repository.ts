@@ -257,6 +257,7 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
    */
   async fetchUserBudgetData(budgetId: string): Promise<BudgetData> {
     // Fetch items with schedules and categories
+    // row-security-ignore: budget_id passed from route after budget access verification via ensureBudgetAccess()
     const items = await this.sqlClient<BudgetItem[]>`
       SELECT
         i.id,
@@ -275,6 +276,7 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
       WHERE i.budget_id = ${budgetId}
     `;
 
+    // row-security-ignore: Called after route-level authorization; caller verifies budget access
     // Fetch accounts
     const accounts = await this.sqlClient<BudgetAccount[]>`
       SELECT id, name, balance
@@ -528,6 +530,7 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
     classifications: Classifications,
     tier: number = 0,
   ): Promise<AffiliateWithDetails[]> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     // Query affiliates that match criteria using fast GIN/B-tree indexes
     const matchedAffiliates = await this.sqlClient<AffiliateWithDetails[]>`
       SELECT *
@@ -560,6 +563,7 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
     // Fallback: If no matches found, return top offers by commission
     // This ensures users always see at least 5-8 offers
     if (matchedAffiliates.length === 0) {
+      // row-security-ignore: System operation - affiliates table is public catalog data
       const topOffers = await this.sqlClient<AffiliateWithDetails[]>`
         SELECT *
         FROM affiliates

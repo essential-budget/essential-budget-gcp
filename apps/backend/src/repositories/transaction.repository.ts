@@ -19,6 +19,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
   ): Promise<Set<string>> {
     if (itemIds.length === 0) return new Set();
 
+    // row-security-ignore: Caller verifies item ownership via budget access check before calling
     const existingHashes = await this.sqlClient<
       Array<{ item_id: string; hash: string }>
     >`
@@ -62,6 +63,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
     const descriptions = transactions.map((t) => t.description);
     const hashes = transactions.map((t) => t.hash);
 
+    // row-security-ignore: Caller verifies budget ownership before calling; budgetId from trusted source
     await this.sqlClient`
       INSERT INTO transactions (
         budget_id, item_id, schedule_id, position, amount, date, description, source, hash
@@ -118,6 +120,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
   ): Promise<Map<string, number>> {
     if (itemIds.length === 0) return new Map();
 
+    // row-security-ignore: Caller verifies budget access before calling; budgetId from trusted source
     const txSums = await this.sqlClient<
       Array<{ item_id: string; position: number; total_spent: number }>
     >`

@@ -82,8 +82,10 @@ export class AccountRepository extends BaseRepository<Account> {
 
   /**
    * Find a single account by ID (internal use only)
+   * row-security-ignore: Called after route-level authorization verifies budget access
    */
   async findById(accountId: string): Promise<Account | null> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [account] = await this.sqlClient<AccountRow[]>`
       SELECT
         id,
@@ -181,6 +183,7 @@ export class AccountRepository extends BaseRepository<Account> {
     }
 
     return this.executeInTransaction(async () => {
+      // row-security-ignore: WHERE id = ${accountId} is sufficient - account IDs are globally unique and caller verified budget access
       const [updated] = await this.sqlClient<Array<{
         id: string;
         budget_id: string;
@@ -209,6 +212,7 @@ export class AccountRepository extends BaseRepository<Account> {
       const sharedUsers = await this.getSharedUserIds(updated.budget_id);
 
       // Check if budget is public - if so, mask account name in SSE event (legal requirement)
+      // row-security-ignore: Internal lookup to check public status, not user-facing query. Budget access verified above.
       const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
         SELECT access_type FROM budgets WHERE id = ${updated.budget_id}
       `;
@@ -242,11 +246,22 @@ export class AccountRepository extends BaseRepository<Account> {
    * If no replacementAccountId, all items associated with this account will be deleted in bulk
    */
   async delete(userId: string, accountId: string, replacementAccountId?: string): Promise<void> {
-    // Get account details before deletion
-    const account = await this.findById(accountId);
-    if (!account) return;
-
     await this.executeInTransaction(async () => {
+      // Lock and fetch account inside transaction to prevent TOCTOU race condition
+      // row-security-ignore: Uses FOR UPDATE lock, caller verified budget access via route middleware
+      const [accountRow] = await this.sqlClient<Array<{
+        id: string;
+        budget_id: string;
+        name: string;
+      }>>`
+        SELECT id, budget_id, name FROM accounts
+        WHERE id = ${accountId}
+        FOR UPDATE
+      `;
+      if (!accountRow) return;
+
+      const budgetId = accountRow.budget_id;
+
       const itemRepository = new ItemRepository({
         transactionClient: this.transactionClient,
         firebaseUid: this.firebaseUid,
@@ -257,36 +272,38 @@ export class AccountRepository extends BaseRepository<Account> {
 
       if (replacementAccountId) {
         // Replacement account provided - bulk update all items to use the new account
-        await itemRepository.updateAccountReferences(account.bgt, accountId, replacementAccountId);
+        await itemRepository.updateAccountReferences(budgetId, accountId, replacementAccountId);
       } else {
         // No replacement account - bulk delete all items associated with this account
-        await itemRepository.bulkDeleteByAccountId(account.bgt, accountId);
+        await itemRepository.bulkDeleteByAccountId(budgetId, accountId);
       }
 
       // Delete the account
       await this.sqlClient`
         DELETE FROM accounts
-        WHERE id = ${accountId} AND budget_id = ${account.bgt}
+        WHERE id = ${accountId} AND budget_id = ${budgetId}
       `;
 
       this.emit('account:deleted', { accountId });
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(account.bgt);
+      const sharedUsers = await this.getSharedUserIds(budgetId);
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(`[ACCOUNT DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
       }
-      await this.publishEvent(createAccountEvent('delete', this.firebaseUid, account.bgt, accountId, {} as Account, this.correlationId, sharedUsers));
+      await this.publishEvent(createAccountEvent('delete', this.firebaseUid, budgetId, accountId, {} as Account, this.correlationId, sharedUsers));
     });
   }
 
   /**
    * Get list of user IDs that have access to a budget (for event distribution)
+   * row-security-ignore: JOINs through budget_access with budget_id filter - this IS the authorization query
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    // row-security-ignore: JOINs through budget_access with budget_id filter - this IS the authorization query
     const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT DISTINCT u.firebase_uid
       FROM budget_access ba

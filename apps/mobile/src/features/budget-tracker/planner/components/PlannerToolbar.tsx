@@ -35,6 +35,7 @@ import {
 import ItemEventEditModal from './ItemEventEditModal';
 import HeaderSelectMenu from './HeaderSelectMenu';
 import { DataGridColumn } from '@/core/components/DataGrid';
+import { columnStateService } from '@/core/services/ColumnStateService';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 import './PlannerToolbar.scss';
@@ -44,7 +45,7 @@ interface PlannerToolbarProps {
   onEditItem?: (item: Item) => void;
   itemEvents?: GridItemEvent[];
   accounts?: Account[];
-  activeColumns?: DataGridColumn[];
+  allColumns?: DataGridColumn[];
   viewMode?: 'grid' | 'calendar';
   onViewModeChange?: (mode: 'grid' | 'calendar') => void;
   onCalendarPrev?: () => void;
@@ -74,7 +75,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onEditItem,
       itemEvents,
       accounts: propsAccounts,
-      activeColumns,
+      allColumns,
       viewMode = 'grid',
       onViewModeChange,
       onCalendarPrev,
@@ -134,11 +135,50 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     // Use props accounts if provided, otherwise use subscribed accounts
     const accountsToUse = propsAccounts || accounts;
 
+    /**
+     * Gets visible columns for export by filtering allColumns based on
+     * the column visibility state from ColumnStateService.
+     */
+    const getVisibleColumnsForExport = async (): Promise<DataGridColumn[]> => {
+      if (!allColumns) return [];
+
+      const visibleIds = await columnStateService.getVisibleColumnIds('planner');
+      if (visibleIds.length === 0) {
+        // No saved state - return all columns
+        return allColumns;
+      }
+
+      // Create a map for ordering and filtering
+      const visibleIdSet = new Set(visibleIds);
+      const columnMap = new Map(allColumns.map((col) => [col.key, col]));
+
+      // Build columns in saved order, only including visible ones
+      const orderedVisibleColumns: DataGridColumn[] = [];
+      for (const colId of visibleIds) {
+        const column = columnMap.get(colId);
+        if (column) {
+          orderedVisibleColumns.push(column);
+        }
+      }
+
+      // Add any new columns not in saved state (they should be visible by default)
+      for (const col of allColumns) {
+        if (!visibleIdSet.has(col.key) && !orderedVisibleColumns.some((c) => c.key === col.key)) {
+          orderedVisibleColumns.push(col);
+        }
+      }
+
+      return orderedVisibleColumns;
+    };
+
     const handleExcelExport = async () => {
       try {
-        if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
+        if (!itemEvents || !allColumns || !budget || !accountsToUse) {
           throw new Error('Missing required data for export');
         }
+
+        const visibleColumns = await getVisibleColumnsForExport();
+
         // Lazy load ExportService only when user triggers export (saves ~940 kB initial bundle)
         const { ExportService } = await import('@/services/ExportService');
         const exportService = ExportService.getInstance();
@@ -146,7 +186,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           itemEvents,
           accountsToUse,
           budget.nm || 'Budget',
-          activeColumns,
+          visibleColumns,
           currency,
           dateFormat,
         );
@@ -161,9 +201,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
     const handleCSVExport = async () => {
       try {
-        if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
+        if (!itemEvents || !allColumns || !budget || !accountsToUse) {
           throw new Error('Missing required data for export');
         }
+
+        const visibleColumns = await getVisibleColumnsForExport();
+
         // Lazy load ExportService only when user triggers export
         const { ExportService } = await import('@/services/ExportService');
         const exportService = ExportService.getInstance();
@@ -171,7 +214,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           itemEvents,
           accountsToUse,
           budget.nm || 'Budget',
-          activeColumns,
+          visibleColumns,
           currency,
           dateFormat,
         );

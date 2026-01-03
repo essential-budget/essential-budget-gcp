@@ -158,6 +158,11 @@ export interface IBudgetTrackerService {
   setHeaderType(headerType: PlannerHeaderType): Promise<void>;
   setForecastMonths(months: number): Promise<void>;
   reorderItemEvent(eventId: string, toIndex: number): void;
+  reorderItemEventToDate(
+    eventId: string,
+    targetDate: Date,
+    insertAfterEventId: string | null,
+  ): Promise<void>;
 
   // History Operations
   getHistoryItemsWithCursor(

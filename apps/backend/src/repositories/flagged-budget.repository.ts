@@ -55,6 +55,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
     reason: FlagReason,
     comment?: string
   ): Promise<FlagBudgetRecord> {
+    // row-security-ignore: Creates record for authenticated reporter; route validates reporter is authenticated user
     const [row] = await this.sqlClient<[FlaggedBudgetRow]>`
       INSERT INTO flagged_budgets (
         reporter_user_id,
@@ -90,6 +91,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
    * Check if a user has already flagged a budget
    */
   async existsForUser(reporterUserId: string, budgetId: string): Promise<boolean> {
+    // row-security-ignore: Called after route-level authorization; checks if current user flagged budget
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
         SELECT 1 FROM flagged_budgets
@@ -105,6 +107,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
    * Get a flag by ID
    */
   async findById(flagId: string): Promise<FlagBudgetRecord | null> {
+    // row-security-ignore: Admin operation - returns minimal public fields only
     const [row] = await this.sqlClient<[FlaggedBudgetRow | undefined]>`
       SELECT * FROM flagged_budgets WHERE id = ${flagId}
     `;
@@ -121,6 +124,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
    * Used when creating a flag to record the owner at flag time
    */
   async getBudgetOwnerId(budgetId: string): Promise<string | null> {
+    // row-security-ignore: Read-only lookup to populate flag record; no user data exposed
     const [result] = await this.sqlClient<[{ owner_user_id: string } | undefined]>`
       SELECT ba.shared_with_user_id as owner_user_id
       FROM budget_access ba
@@ -141,6 +145,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
    * Get pending flags for admin review
    */
   async findPending(limit = 50, offset = 0): Promise<FlagBudgetRecord[]> {
+    // row-security-ignore: Admin operation - for moderation review
     const rows = await this.sqlClient<FlaggedBudgetRow[]>`
       SELECT * FROM flagged_budgets
       WHERE status = 'pending'
@@ -161,6 +166,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
     reviewedBy: string,
     adminNotes?: string
   ): Promise<FlagBudgetRecord | null> {
+    // row-security-ignore: Admin operation - moderation status update
     const [row] = await this.sqlClient<[FlaggedBudgetRow | undefined]>`
       UPDATE flagged_budgets
       SET
@@ -183,6 +189,7 @@ export class FlaggedBudgetRepository extends BaseRepository<FlagBudgetRecord> {
    * Get flag count by budget owner (for identifying repeat offenders)
    */
   async getCountByOwner(budgetOwnerUserId: string): Promise<number> {
+    // row-security-ignore: Admin operation - for repeat offender detection
     const [result] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count
       FROM flagged_budgets

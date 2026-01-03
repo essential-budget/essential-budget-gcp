@@ -90,6 +90,7 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
     // We need to look up the Firebase UID from the PostgreSQL user ID
     if (transformedSubscription) {
       try {
+        // row-security-ignore: System operation - lookup Firebase UID for SSE notification
         // Get the user's Firebase UID from PostgreSQL
         const [user] = await this.sqlClient<Array<{ firebase_uid: string }>>`
           SELECT firebase_uid FROM users WHERE id = ${transformedSubscription.userId}::uuid
@@ -136,6 +137,7 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
   }
 
   private async queryFindByUserId(userId: string) {
+    // row-security-ignore: Called after route-level authorization; userId from authenticated context
     const result = await sql`
       SELECT
         s.id,
@@ -182,6 +184,7 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
     trial_start?: Date;
     trial_end?: Date;
   }) {
+    // row-security-ignore: System operation - webhook/payment processor callbacks; user_id from trusted source
     const [subscription] = await sql`
       INSERT INTO subscriptions (
         user_id, customer_id, subscription_id, transaction_id,

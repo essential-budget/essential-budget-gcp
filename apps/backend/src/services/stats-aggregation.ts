@@ -52,6 +52,7 @@ export class StatsAggregationService {
 
     for (const { action, metricType } of metricsToAggregate) {
       // Count events in the hour
+      // row-security-ignore: Internal service called by cron jobs, aggregating stats across all users
       const result = await sql<[{ count: string; unique_count: string }]>`
         SELECT
           COUNT(*) as count,
@@ -66,6 +67,7 @@ export class StatsAggregationService {
       const uniqueCount = parseInt(result[0]?.unique_count || '0', 10);
 
       // Upsert into stats_aggregates
+      // row-security-ignore: Internal service called by cron jobs, writing to stats_aggregates
       await sql`
         INSERT INTO stats_aggregates (period_type, period_start, metric_type, count, unique_count)
         VALUES ('hourly', ${hourStart.toISOString()}, ${metricType}, ${count}, ${uniqueCount})
@@ -77,6 +79,7 @@ export class StatsAggregationService {
     }
 
     // Clean up old audit_logs (48h retention)
+    // row-security-ignore: Internal service called by cron jobs, cleanup function
     const cleanupResult = await sql<[{ fn_cleanup_old_audit_logs: string }]>`
       SELECT fn_cleanup_old_audit_logs(48)
     `;
@@ -105,6 +108,7 @@ export class StatsAggregationService {
     let metricsAggregated = 0;
 
     for (const metricType of metricTypes) {
+      // row-security-ignore: Internal service called by cron jobs, aggregating stats
       const result = await sql<[{ total_count: string; max_unique: string }]>`
         SELECT
           COALESCE(SUM(count), 0) as total_count,
@@ -119,6 +123,7 @@ export class StatsAggregationService {
       const count = parseInt(result[0]?.total_count || '0', 10);
       const uniqueCount = parseInt(result[0]?.max_unique || '0', 10);
 
+      // row-security-ignore: Internal service called by cron jobs, writing to stats_aggregates
       await sql`
         INSERT INTO stats_aggregates (period_type, period_start, metric_type, count, unique_count)
         VALUES ('daily', ${dayStart.toISOString()}, ${metricType}, ${count}, ${uniqueCount})
@@ -130,6 +135,7 @@ export class StatsAggregationService {
     }
 
     // Clean up old hourly aggregates (> 7 days)
+    // row-security-ignore: Internal service called by cron jobs, cleanup operation
     const cleanupResult = await sql<[{ count: string }]>`
       WITH deleted AS (
         DELETE FROM stats_aggregates
@@ -166,6 +172,7 @@ export class StatsAggregationService {
     let metricsAggregated = 0;
 
     for (const metricType of metricTypes) {
+      // row-security-ignore: Internal service called by cron jobs, aggregating stats
       const result = await sql<[{ total_count: string; max_unique: string }]>`
         SELECT
           COALESCE(SUM(count), 0) as total_count,
@@ -180,6 +187,7 @@ export class StatsAggregationService {
       const count = parseInt(result[0]?.total_count || '0', 10);
       const uniqueCount = parseInt(result[0]?.max_unique || '0', 10);
 
+      // row-security-ignore: Internal service called by cron jobs, writing to stats_aggregates
       await sql`
         INSERT INTO stats_aggregates (period_type, period_start, metric_type, count, unique_count)
         VALUES ('weekly', ${lastMonday.toISOString()}, ${metricType}, ${count}, ${uniqueCount})
@@ -191,6 +199,7 @@ export class StatsAggregationService {
     }
 
     // Clean up old daily aggregates (> 90 days)
+    // row-security-ignore: Internal service called by cron jobs, cleanup operation
     const cleanupResult = await sql<[{ count: string }]>`
       WITH deleted AS (
         DELETE FROM stats_aggregates
@@ -225,6 +234,7 @@ export class StatsAggregationService {
     let metricsAggregated = 0;
 
     for (const metricType of metricTypes) {
+      // row-security-ignore: Internal service called by cron jobs, aggregating stats
       const result = await sql<[{ total_count: string; max_unique: string }]>`
         SELECT
           COALESCE(SUM(count), 0) as total_count,
@@ -239,6 +249,7 @@ export class StatsAggregationService {
       const count = parseInt(result[0]?.total_count || '0', 10);
       const uniqueCount = parseInt(result[0]?.max_unique || '0', 10);
 
+      // row-security-ignore: Internal service called by cron jobs, writing to stats_aggregates
       await sql`
         INSERT INTO stats_aggregates (period_type, period_start, metric_type, count, unique_count)
         VALUES ('monthly', ${monthStart.toISOString()}, ${metricType}, ${count}, ${uniqueCount})
@@ -254,6 +265,7 @@ export class StatsAggregationService {
     const mau = await statsRedisService.getUniqueCount('mau', yearMonth);
     const mab = await statsRedisService.getUniqueCount('mab', yearMonth);
 
+    // row-security-ignore: Internal service called by cron jobs, writing MAU/MAB stats
     await sql`
       INSERT INTO stats_aggregates (period_type, period_start, metric_type, count, unique_count)
       VALUES ('monthly', ${monthStart.toISOString()}, 'mau', ${mau}, ${mau})
@@ -261,6 +273,7 @@ export class StatsAggregationService {
       DO UPDATE SET count = ${mau}, unique_count = ${mau}, updated_at = now()
     `;
 
+    // row-security-ignore: Internal service called by cron jobs, writing MAU/MAB stats
     await sql`
       INSERT INTO stats_aggregates (period_type, period_start, metric_type, count, unique_count)
       VALUES ('monthly', ${monthStart.toISOString()}, 'mab', ${mab}, ${mab})
@@ -271,6 +284,7 @@ export class StatsAggregationService {
     metricsAggregated += 2;
 
     // Clean up old weekly aggregates (> 1 year)
+    // row-security-ignore: Internal service called by cron jobs, cleanup operation
     const cleanupResult = await sql<[{ count: string }]>`
       WITH deleted AS (
         DELETE FROM stats_aggregates
@@ -303,6 +317,7 @@ export class StatsAggregationService {
     const now = new Date();
 
     // Last hour - sum of last 2 hourly aggregates (to ensure we have data)
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const hourResult = await sql<[{ count: string }]>`
       SELECT COALESCE(SUM(count), 0) as count
       FROM stats_aggregates
@@ -312,6 +327,7 @@ export class StatsAggregationService {
     `;
 
     // Last day - sum of hourly or most recent daily
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const dayResult = await sql<[{ count: string }]>`
       SELECT COALESCE(SUM(count), 0) as count
       FROM stats_aggregates
@@ -321,6 +337,7 @@ export class StatsAggregationService {
     `;
 
     // Last week - sum of last 7 daily aggregates
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const weekResult = await sql<[{ count: string }]>`
       SELECT COALESCE(SUM(count), 0) as count
       FROM stats_aggregates
@@ -330,6 +347,7 @@ export class StatsAggregationService {
     `;
 
     // Last month - sum of last 30 daily aggregates
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const monthResult = await sql<[{ count: string }]>`
       SELECT COALESCE(SUM(count), 0) as count
       FROM stats_aggregates
@@ -339,6 +357,7 @@ export class StatsAggregationService {
     `;
 
     // Last year - sum of weekly + remaining daily aggregates
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const yearResult = await sql<[{ count: string }]>`
       SELECT COALESCE(SUM(count), 0) as count
       FROM stats_aggregates
@@ -363,6 +382,7 @@ export class StatsAggregationService {
    * Get monthly active stats for the last N months
    */
   public async getMonthlyStats(metricType: 'mau' | 'mab', months: number = 12): Promise<Array<{ year: number; month: number; count: number }>> {
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const result = await sql<Array<{ period_start: string; count: string }>>`
       SELECT period_start, count
       FROM stats_aggregates
@@ -386,6 +406,7 @@ export class StatsAggregationService {
    * Get weekly totals for errors (last N weeks)
    */
   public async getWeeklyErrorTotals(weeks: number = 4): Promise<Array<{ weekStart: string; count: number }>> {
+    // row-security-ignore: Internal service called by admin stats endpoint, reading aggregated data
     const result = await sql<Array<{ period_start: string; count: string }>>`
       SELECT period_start, count
       FROM stats_aggregates

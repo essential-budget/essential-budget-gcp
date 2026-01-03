@@ -85,101 +85,107 @@ export class ColumnStateService {
   }
 
   async saveColumnState(gridId: string, gridApi: GridApi, immediate = false): Promise<void> {
+    // Cancel any pending debounced save
     const pending = this.pendingSaves.get(gridId);
     if (pending) {
       clearTimeout(pending);
       this.pendingSaves.delete(gridId);
     }
 
-    const doSave = async () => {
+    // IMPORTANT: Capture state immediately from the grid API while it's still valid.
+    // This ensures we have the current state even if the grid is destroyed before
+    // the debounced storage write happens.
+    if (gridApi.isDestroyed()) {
+      return;
+    }
+
+    const visibleState = gridApi.getColumnState();
+    if (!visibleState) {
+      return;
+    }
+
+    const sizingMode = this.sizingModes.get(gridId) ?? 'flex';
+    const shouldRememberWidths = sizingMode === 'autoSize';
+    const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
+
+    const stateToSave = visibleState.map(col => {
+      // Pinned columns should never have flex (they auto-size)
+      const isPinned = col.pinned === 'left' || col.pinned === 'right';
+
+      if (isPinned) {
+        // Pinned columns: strip width and flex, let them auto-size to content
+        const { width: _width, flex: _flex, ...restOfCol } = col;
+        return restOfCol;
+      } else if (!shouldRememberWidths) {
+        // Flex mode: strip widths, keep flex for flex columns
+        const { width: _width, ...restOfCol } = col;
+        if (flexCols.has(col.colId!)) {
+          const originalFlex = flexCols.get(col.colId!) ?? 1;
+          return { ...restOfCol, flex: originalFlex };
+        }
+        return restOfCol;
+      } else {
+        // Auto-size mode: preserve explicit widths (strip flex to avoid conflicts)
+        const { flex: _flex, ...restOfCol } = col;
+        return restOfCol;
+      }
+    });
+
+    const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
+    const visibleIds = new Set(stateToSave.map(col => col.colId));
+    const newCompleteState: ColumnState[] = [];
+    const processedIds = new Set<string>();
+
+    for (const col of stateToSave) {
+      newCompleteState.push(col);
+      processedIds.add(col.colId!);
+    }
+
+    for (const prevCol of previousComplete) {
+      if (!visibleIds.has(prevCol.colId) && !processedIds.has(prevCol.colId!)) {
+        let insertIndex = newCompleteState.length;
+        const prevIndex = previousComplete.indexOf(prevCol);
+
+        for (let i = prevIndex + 1; i < previousComplete.length; i++) {
+          const nextCol = previousComplete[i];
+          const nextIndex = newCompleteState.findIndex(c => c.colId === nextCol.colId);
+          if (nextIndex !== -1) {
+            insertIndex = nextIndex;
+            break;
+          }
+        }
+
+        if (insertIndex === newCompleteState.length) {
+          for (let i = prevIndex - 1; i >= 0; i--) {
+            const beforeCol = previousComplete[i];
+            const beforeIndex = newCompleteState.findIndex(c => c.colId === beforeCol.colId);
+            if (beforeIndex !== -1) {
+              insertIndex = beforeIndex + 1;
+              break;
+            }
+          }
+        }
+
+        newCompleteState.splice(insertIndex, 0, { ...prevCol, hide: true });
+        processedIds.add(prevCol.colId!);
+      }
+    }
+
+    // Update in-memory state immediately (this is the critical fix)
+    const allColumnIds = newCompleteState.map(col => col.colId!);
+    this.allColumnIds.set(gridId, allColumnIds);
+    this.completeColumnState.set(gridId, newCompleteState);
+
+    // Prepare the state to write to storage
+    const stateV2: GridStateV2 = {
+      version: 2,
+      sizingMode,
+      autoSizedOnce: this.autoSizedOnceFlags.get(gridId) ?? false,
+      columns: newCompleteState,
+    };
+
+    const writeToStorage = async () => {
       try {
-        if (gridApi.isDestroyed()) {
-          return;
-        }
-
-        const visibleState = gridApi.getColumnState();
-        if (!visibleState) {
-          return;
-        }
-
-        const sizingMode = this.sizingModes.get(gridId) ?? 'flex';
-        const shouldRememberWidths = sizingMode === 'autoSize';
-        const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
-
-        const stateToSave = visibleState.map(col => {
-          // Pinned columns should never have flex (they auto-size)
-          const isPinned = col.pinned === 'left' || col.pinned === 'right';
-
-          if (isPinned) {
-            // Pinned columns: strip width and flex, let them auto-size to content
-            const { width: _width, flex: _flex, ...restOfCol } = col;
-            return restOfCol;
-          } else if (!shouldRememberWidths) {
-            // Flex mode: strip widths, keep flex for flex columns
-            const { width: _width, ...restOfCol } = col;
-            if (flexCols.has(col.colId!)) {
-              const originalFlex = flexCols.get(col.colId!) ?? 1;
-              return { ...restOfCol, flex: originalFlex };
-            }
-            return restOfCol;
-          } else {
-            // Auto-size mode: preserve explicit widths (strip flex to avoid conflicts)
-            const { flex: _flex, ...restOfCol } = col;
-            return restOfCol;
-          }
-        });
-
-        const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
-        const visibleIds = new Set(stateToSave.map(col => col.colId));
-        const newCompleteState: ColumnState[] = [];
-        const processedIds = new Set<string>();
-
-        for (const col of stateToSave) {
-          newCompleteState.push(col);
-          processedIds.add(col.colId!);
-        }
-
-        for (const prevCol of previousComplete) {
-          if (!visibleIds.has(prevCol.colId) && !processedIds.has(prevCol.colId!)) {
-            let insertIndex = newCompleteState.length;
-            const prevIndex = previousComplete.indexOf(prevCol);
-
-            for (let i = prevIndex + 1; i < previousComplete.length; i++) {
-              const nextCol = previousComplete[i];
-              const nextIndex = newCompleteState.findIndex(c => c.colId === nextCol.colId);
-              if (nextIndex !== -1) {
-                insertIndex = nextIndex;
-                break;
-              }
-            }
-
-            if (insertIndex === newCompleteState.length) {
-              for (let i = prevIndex - 1; i >= 0; i--) {
-                const beforeCol = previousComplete[i];
-                const beforeIndex = newCompleteState.findIndex(c => c.colId === beforeCol.colId);
-                if (beforeIndex !== -1) {
-                  insertIndex = beforeIndex + 1;
-                  break;
-                }
-              }
-            }
-
-            newCompleteState.splice(insertIndex, 0, { ...prevCol, hide: true });
-            processedIds.add(prevCol.colId!);
-          }
-        }
-
-        const allColumnIds = newCompleteState.map(col => col.colId!);
-        this.allColumnIds.set(gridId, allColumnIds);
-        this.completeColumnState.set(gridId, newCompleteState);
-
-        const stateV2: GridStateV2 = {
-          version: 2,
-          sizingMode,
-          autoSizedOnce: this.autoSizedOnceFlags.get(gridId) ?? false,
-          columns: newCompleteState,
-        };
-
         const key = `grid-state-${gridId}`;
         await StorageUtils.set(key, JSON.stringify(stateV2));
       } catch (error) {
@@ -189,15 +195,44 @@ export class ColumnStateService {
 
     if (immediate) {
       // Save immediately without debouncing
-      await doSave();
+      await writeToStorage();
     } else {
-      // Debounce save to prevent excessive writes during rapid changes
+      // Debounce storage write to prevent excessive writes during rapid changes
       const timeoutId = setTimeout(async () => {
-        await doSave();
+        await writeToStorage();
         this.pendingSaves.delete(gridId);
       }, 300);
 
       this.pendingSaves.set(gridId, timeoutId);
+    }
+  }
+
+  /**
+   * Flushes any pending debounced saves for a grid by writing the in-memory state to storage.
+   * Call this before the grid is destroyed to ensure changes are persisted.
+   */
+  async flushPendingSave(gridId: string): Promise<void> {
+    const pending = this.pendingSaves.get(gridId);
+    if (pending) {
+      clearTimeout(pending);
+      this.pendingSaves.delete(gridId);
+
+      // Write the in-memory state to storage
+      const completeState = this.completeColumnState.get(gridId);
+      if (completeState) {
+        try {
+          const stateV2: GridStateV2 = {
+            version: 2,
+            sizingMode: this.sizingModes.get(gridId) ?? 'flex',
+            autoSizedOnce: this.autoSizedOnceFlags.get(gridId) ?? false,
+            columns: completeState,
+          };
+          const key = `grid-state-${gridId}`;
+          await StorageUtils.set(key, JSON.stringify(stateV2));
+        } catch (error) {
+          console.error(`Failed to flush column state for grid ${gridId}:`, error);
+        }
+      }
     }
   }
 
@@ -281,11 +316,9 @@ export class ColumnStateService {
         gridApi.removeEventListener('columnVisible', handleColumnChange);
       }
 
-      const pending = this.pendingSaves.get(gridId);
-      if (pending) {
-        clearTimeout(pending);
-        this.pendingSaves.delete(gridId);
-      }
+      // Flush any pending debounced saves to storage before grid is destroyed.
+      // The in-memory state is already updated, we just need to persist it.
+      this.flushPendingSave(gridId);
     };
   }
 
@@ -341,6 +374,35 @@ export class ColumnStateService {
       }
     } catch (error) {
       console.error(`Failed to get column order for grid ${gridId}:`, error);
+    }
+
+    return [];
+  }
+
+  /**
+   * Gets the IDs of visible columns for a grid, in their current order.
+   * Returns column IDs where hide !== true.
+   */
+  async getVisibleColumnIds(gridId: string): Promise<string[]> {
+    const completeState = this.completeColumnState.get(gridId);
+    if (completeState && completeState.length > 0) {
+      return completeState
+        .filter((col: ColumnState) => col.colId !== 'drag-handle' && !col.hide)
+        .map((col: ColumnState) => col.colId!);
+    }
+
+    try {
+      const key = `grid-state-${gridId}`;
+      const savedState = await StorageUtils.get(key);
+      if (savedState) {
+        const parsed = JSON.parse(savedState);
+        const columns = isLegacyState(parsed) ? parsed : (parsed as GridStateV2).columns;
+        return columns
+          .filter((col: ColumnState) => col.colId !== 'drag-handle' && !col.hide)
+          .map((col: ColumnState) => col.colId!);
+      }
+    } catch (error) {
+      console.error(`Failed to get visible column IDs for grid ${gridId}:`, error);
     }
 
     return [];

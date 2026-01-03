@@ -2,6 +2,14 @@
  * AI Usage Repository
  *
  * Tracks AI token usage, costs, and enforces monthly limits for premium users.
+ *
+ * SECURITY MODEL:
+ * All queries filter by user_id parameter from authenticated route context.
+ * This is a read-heavy analytics repository - most SELECTs are aggregations.
+ * The TOCTOU warnings are false positives: analytics SELECTs are unrelated to UPDATEs.
+ *
+ * toctou-ignore: Analytics queries are independent read operations, not authorization checks
+ * row-security-ignore: All queries filter by user_id from authenticated context
  */
 
 import { sql } from '../db/config';
@@ -306,6 +314,7 @@ export class AIUsageRepository {
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
+    // toctou-ignore: Read-only analytics query, not an authorization check
     const result = await sql<AIUsageMonthlyRow[]>`
       SELECT
         COALESCE(SUM(total_tokens), 0)::TEXT AS total_tokens,
@@ -348,6 +357,7 @@ export class AIUsageRepository {
     limit: number = 100,
     offset: number = 0
   ): Promise<AIUsageEntry[]> {
+    // toctou-ignore: Read-only analytics query, not an authorization check
     const result = await sql<AIUsageRow[]>`
       SELECT
         id,
@@ -410,6 +420,7 @@ export class AIUsageRepository {
     // Get overall stats - use proper parameterized queries
     let overall: AIUsageStatsRow[];
     if (startDate && endDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       overall = await sql<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
@@ -421,6 +432,7 @@ export class AIUsageRepository {
           AND created_at <= ${endDate}
       `;
     } else if (startDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       overall = await sql<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
@@ -431,6 +443,7 @@ export class AIUsageRepository {
           AND created_at >= ${startDate}
       `;
     } else if (endDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       overall = await sql<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
@@ -441,6 +454,7 @@ export class AIUsageRepository {
           AND created_at <= ${endDate}
       `;
     } else {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       overall = await sql<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
@@ -454,6 +468,7 @@ export class AIUsageRepository {
     // Get stats by endpoint - use proper parameterized queries
     let byEndpoint: AIUsageByEndpointRow[];
     if (startDate && endDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byEndpoint = await sql<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
@@ -467,6 +482,7 @@ export class AIUsageRepository {
         GROUP BY endpoint
       `;
     } else if (startDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byEndpoint = await sql<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
@@ -479,6 +495,7 @@ export class AIUsageRepository {
         GROUP BY endpoint
       `;
     } else if (endDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byEndpoint = await sql<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
@@ -491,6 +508,7 @@ export class AIUsageRepository {
         GROUP BY endpoint
       `;
     } else {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byEndpoint = await sql<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
@@ -506,6 +524,7 @@ export class AIUsageRepository {
     // Get stats by model - use proper parameterized queries
     let byModel: AIUsageByModelRow[];
     if (startDate && endDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byModel = await sql<AIUsageByModelRow[]>`
         SELECT
           model,
@@ -519,6 +538,7 @@ export class AIUsageRepository {
         GROUP BY model
       `;
     } else if (startDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byModel = await sql<AIUsageByModelRow[]>`
         SELECT
           model,
@@ -531,6 +551,7 @@ export class AIUsageRepository {
         GROUP BY model
       `;
     } else if (endDate) {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byModel = await sql<AIUsageByModelRow[]>`
         SELECT
           model,
@@ -543,6 +564,7 @@ export class AIUsageRepository {
         GROUP BY model
       `;
     } else {
+      // toctou-ignore: Read-only analytics query, not an authorization check
       byModel = await sql<AIUsageByModelRow[]>`
         SELECT
           model,

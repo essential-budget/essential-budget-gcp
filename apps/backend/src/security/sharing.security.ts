@@ -11,6 +11,24 @@
  * 3. Owners cannot modify other owners (equal rights)
  * 4. Last owner cannot leave or demote themselves
  * 5. Public budgets cannot have direct shares
+ *
+ * DEFENSE-IN-DEPTH ARCHITECTURE:
+ * This module provides early fail-fast validation at the route level.
+ * However, actual enforcement happens at multiple layers:
+ *
+ * 1. Route level (this module): Early validation with user-friendly error messages.
+ *    NOTE: These checks are vulnerable to TOCTOU race conditions.
+ *
+ * 2. Repository level: Atomic enforcement using FOR UPDATE locks.
+ *    - updateSharePermission: Locks budget row before owner count check
+ *    - shareBudgetWithUser: Locks budget row before share limit check
+ *
+ * 3. Database triggers: Final safety net
+ *    - fn_prevent_owner_modification: Prevents removing other accepted owners
+ *    - fn_delete_budget_when_last_owner_removed: Auto-deletes when last owner leaves
+ *
+ * The route-level checks catch most cases with clear error messages.
+ * In rare race conditions, repository/database enforcement catches violations.
  */
 
 import type { RepositoryOptions } from '../repositories/base.repository';

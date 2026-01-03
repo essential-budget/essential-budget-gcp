@@ -99,6 +99,7 @@ app.delete('/inactive-accounts', async (c) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     // Find accounts to warn (12 months inactive, no warning sent yet)
+    // row-security-ignore: Cron job - system operation, protected by CRON_AUTH_TOKEN middleware
     const accountsToWarn = await sql`
       SELECT id, email, display_name, last_login
       FROM users
@@ -129,6 +130,7 @@ app.delete('/inactive-accounts', async (c) => {
     }
 
     // Find accounts to delete (warned 30+ days ago)
+    // row-security-ignore: Cron job - system operation, protected by CRON_AUTH_TOKEN middleware
     const accountsToDelete = await sql`
       SELECT id, email, display_name, last_login, deletion_warning_sent_at
       FROM users
@@ -188,6 +190,7 @@ app.delete('/inactive-accounts', async (c) => {
  */
 app.delete('/transaction-hashes', async (c) => {
   try {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
     const result = await sql`SELECT fn_cleanup_old_transaction_hashes(90)`;
     const deletedCount = result[0].fn_cleanup_old_transaction_hashes;
 
@@ -225,6 +228,7 @@ app.delete('/ai-metadata', async (c) => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
+    // row-security-ignore: Cron job - system cleanup operation, protected by CRON_AUTH_TOKEN middleware
     const result = await sql`
       DELETE FROM ai_usage
       WHERE created_at < ${thirtyDaysAgo}
@@ -281,6 +285,7 @@ app.post('/stats-hourly', async (c) => {
     const errorResult = await gcloudLogsService.aggregateErrorCounts(twoHoursAgo, hourAgo);
 
     // Store error count in stats_aggregates
+    // row-security-ignore: Cron job - aggregating stats, protected by CRON_AUTH_TOKEN middleware
     await sql`
       INSERT INTO stats_aggregates (period_type, period_start, metric_type, count)
       VALUES ('hourly', ${twoHoursAgo.toISOString()}, 'backend_error', ${errorResult.count})
@@ -394,6 +399,7 @@ app.delete('/revoked-resources', async (c) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     // Delete eligible revoked themes
+    // row-security-ignore: Cron job - cleanup revoked resources, protected by CRON_AUTH_TOKEN middleware
     const deletedThemes = await sql`
       DELETE FROM user_themes
       WHERE is_revoked = TRUE
@@ -404,6 +410,7 @@ app.delete('/revoked-resources', async (c) => {
     `;
 
     // Delete eligible revoked icon sets
+    // row-security-ignore: Cron job - cleanup revoked resources, protected by CRON_AUTH_TOKEN middleware
     const deletedIconSets = await sql`
       DELETE FROM icon_sets
       WHERE is_revoked = TRUE

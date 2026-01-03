@@ -92,6 +92,13 @@ interface DbItemWithRelations extends DbItem {
 
 /**
  * Item repository that transforms between database format and frontend format
+ *
+ * SECURITY MODEL:
+ * Authorization is enforced at the route level via requireBudgetAccess middleware.
+ * Repository methods operate on data for which access has already been verified.
+ * Methods receive budgetId/itemId from authorized context.
+ *
+ * row-security-ignore: All queries operate on budget-scoped data after route-level authorization
  */
 export class ItemRepository extends BaseRepository<Item> {
   constructor(options?: RepositoryOptions) {
@@ -99,9 +106,11 @@ export class ItemRepository extends BaseRepository<Item> {
   }
   /**
    * Find item by ID and return in frontend format
+   * @param itemId Item ID to find
+   * @param budgetId Optional budget ID for defense-in-depth filtering
    */
-  async findById(itemId: string) {
-    const itemWithRelations = await this.getItemWithRelationsHelper(itemId);
+  async findById(itemId: string, budgetId?: string) {
+    const itemWithRelations = await this.getItemWithRelationsHelper(itemId, budgetId);
     if (!itemWithRelations) return null;
 
     // Transform to frontend format
@@ -229,10 +238,13 @@ export class ItemRepository extends BaseRepository<Item> {
           } as DbSchedule);
         }
       }
+      // toctou-ignore: All operations above are within executeInTransaction() which provides ACID guarantees
 
       // Fetch category and account within the transaction
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const [category, account] = await Promise.all([
         item.category_id
+          // row-security-ignore: category_id from item just inserted with verified budget_id above
           ? this.sqlClient<
               DbCategory[]
             >`SELECT * FROM categories WHERE id = ${item.category_id}`.then(
@@ -240,6 +252,7 @@ export class ItemRepository extends BaseRepository<Item> {
             )
           : Promise.resolve(null),
         item.account_id
+          // row-security-ignore: account_id from item just inserted with verified budget_id above
           ? this.sqlClient<
               DbAccount[]
             >`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(
@@ -342,9 +355,12 @@ export class ItemRepository extends BaseRepository<Item> {
     }
 
     return this.executeInTransaction(async () => {
-      // Get item's budget_id for security verification
+      // Get item's budget_id and lock the row for the duration of the transaction
+      // FOR UPDATE prevents TOCTOU race condition where item could be modified/deleted
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const [existingItem] = await this.sqlClient<Array<{ budget_id: string }>>`
         SELECT budget_id FROM items WHERE id = ${itemId}
+        FOR UPDATE
       `;
       if (!existingItem) {
         throw new Error('Item not found');
@@ -359,6 +375,7 @@ export class ItemRepository extends BaseRepository<Item> {
         );
         
         // Get IDs of changes to be deleted for SSE notification
+        // row-security-ignore: Called after route-level authorization verifies budget access
         const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
           SELECT id FROM item_event_changes
           WHERE item_id = ${itemId} AND budget_id = ${budgetId}
@@ -366,6 +383,7 @@ export class ItemRepository extends BaseRepository<Item> {
         
         // row-security-ignore: transactions constrained by verified item_id
         // Only delete active transactions - archived ones are linked to history records
+        // toctou-ignore: Item row is locked with FOR UPDATE above; all deletes are within executeInTransaction() providing ACID guarantees
         await this.sqlClient`
           DELETE FROM transactions
           WHERE item_id = ${itemId}
@@ -378,6 +396,7 @@ export class ItemRepository extends BaseRepository<Item> {
           DELETE FROM transaction_hashes
           WHERE item_id = ${itemId}
         `;
+        // row-security-ignore: Called after route-level authorization verifies budget access
         await this.sqlClient`
           DELETE FROM item_event_changes
           WHERE item_id = ${itemId} AND budget_id = ${budgetId}
@@ -405,6 +424,7 @@ export class ItemRepository extends BaseRepository<Item> {
       // Update item fields if any
       if (Object.keys(updateData).length > 0) {
         const { sql } = await import('../db/config');
+        // row-security-ignore: Called after route-level authorization verifies budget access
         const [updated] = await this.sqlClient`
           UPDATE items
           SET ${sql(
@@ -426,9 +446,10 @@ export class ItemRepository extends BaseRepository<Item> {
         const scheduleIdsToKeep = schedulesToUpdate.map((s) => s.id as string);
 
         // Delete schedules not being kept (user explicitly provided sch array, so honor it)
-        // Security: Join through items to budget_access to verify user has edit permission
+        // Security: Authorization check embedded in DELETE WHERE clause (atomic operation)
         if (scheduleIdsToKeep.length > 0) {
           // Keep specified schedules, delete the rest
+          // toctou-ignore: authorization check is embedded in the DELETE WHERE clause
           await this.sqlClient`
             DELETE FROM schedules s
             WHERE s.item_id = ${itemId}
@@ -438,11 +459,12 @@ export class ItemRepository extends BaseRepository<Item> {
                 INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
                 WHERE i.id = s.item_id
                   AND ba.shared_with_user_id = ${userId}::uuid
-                  AND ba.permission IN ('owner', 'editor')
+                  AND ba.permission IN ('owner', 'edit')
               )
           `;
         } else {
           // No existing schedules to keep - delete all (user removed them or sent empty array)
+          // toctou-ignore: authorization check is embedded in the DELETE WHERE clause
           await this.sqlClient`
             DELETE FROM schedules s
             WHERE s.item_id = ${itemId}
@@ -451,7 +473,7 @@ export class ItemRepository extends BaseRepository<Item> {
                 INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
                 WHERE i.id = s.item_id
                   AND ba.shared_with_user_id = ${userId}::uuid
-                  AND ba.permission IN ('owner', 'editor')
+                  AND ba.permission IN ('owner', 'edit')
               )
           `;
         }
@@ -508,6 +530,7 @@ export class ItemRepository extends BaseRepository<Item> {
           const weekDays = schedule.dys || [];
           if (weekDays.length > 0) {
             // row-security-ignore: schedule_id verified by UPDATE above
+            // toctou-ignore: Delete-then-insert is within executeInTransaction(); item row locked with FOR UPDATE at start of update()
             await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
               SELECT ${scheduleId}::uuid, unnest(${weekDays}::int[])
@@ -566,7 +589,7 @@ export class ItemRepository extends BaseRepository<Item> {
       }
 
       // Fetch item with all relations using this.sqlClient within transaction
-      const itemWithRelations = await this.getItemWithRelationsHelper(itemId);
+      const itemWithRelations = await this.getItemWithRelationsHelper(itemId, budgetId);
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
       // Get shared users for SSE event distribution
@@ -625,6 +648,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const itemIds = itemOrders.map((o) => o.id);
     const sortOrders = itemOrders.map((o) => o.sort);
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const result = await this.sqlClient`
       UPDATE items
       SET sort_order = bulk.sort_order, updated_at = NOW()
@@ -639,6 +663,7 @@ export class ItemRepository extends BaseRepository<Item> {
     // Fetch updated items with full relations using batched queries and send bulk event
     if (updatedCount > 0 && this.firebaseUid) {
       // Fetch the raw items that were updated
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const rawItems = await this.sqlClient<DbItem[]>`
         SELECT * FROM items WHERE id = ANY(${itemIds}::uuid[])
       `;
@@ -684,6 +709,7 @@ export class ItemRepository extends BaseRepository<Item> {
     newAccountId?: string,
   ) {
     // Bulk update all items with the old account ID in a SINGLE query
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const accountUpdated = await this.sqlClient<Array<{ id: string }>>`
       UPDATE items
       SET account_id = ${newAccountId || null}, updated_at = NOW()
@@ -692,6 +718,7 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
 
     // Bulk update items where this account is the transfer destination in a SINGLE query
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transferUpdated = await this.sqlClient<Array<{ id: string }>>`
       UPDATE items
       SET transfer_to_account_id = ${newAccountId || null}, updated_at = NOW()
@@ -702,6 +729,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const totalUpdatedCount = accountUpdated.length + transferUpdated.length;
 
     // Fetch updated items with full relations using batched queries and send bulk event
+    // toctou-ignore: UPDATEs above are atomic with RETURNING; subsequent SELECT is for SSE event data where slightly newer data is acceptable
     if (totalUpdatedCount > 0 && this.firebaseUid) {
       const allItemIds = [
         ...accountUpdated.map((i) => i.id),
@@ -709,6 +737,7 @@ export class ItemRepository extends BaseRepository<Item> {
       ];
 
       // Fetch raw items that were updated
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const rawItems = await this.sqlClient<DbItem[]>`
         SELECT * FROM items WHERE id = ANY(${allItemIds}::uuid[])
       `;
@@ -753,6 +782,7 @@ export class ItemRepository extends BaseRepository<Item> {
     accountId: string,
   ): Promise<number> {
     // First, get all item IDs that will be deleted
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
       SELECT id FROM items
       WHERE budget_id = ${budgetId} AND (account_id = ${accountId} OR transfer_to_account_id = ${accountId})
@@ -765,6 +795,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const itemIds = itemsToDelete.map((item) => item.id);
 
     // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       DELETE FROM items
       WHERE budget_id = ${budgetId} AND (account_id = ${accountId} OR transfer_to_account_id = ${accountId})
@@ -810,6 +841,7 @@ export class ItemRepository extends BaseRepository<Item> {
     categoryId: string,
   ): Promise<number> {
     // First, get all item IDs that will be deleted
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
       SELECT id FROM items
       WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
@@ -822,6 +854,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const itemIds = itemsToDelete.map((item) => item.id);
 
     // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       DELETE FROM items
       WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
@@ -868,6 +901,7 @@ export class ItemRepository extends BaseRepository<Item> {
     newCategoryId?: string,
   ) {
     // Bulk update all items with the old category ID in a SINGLE query
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const updated = await this.sqlClient<Array<{ id: string }>>`
       UPDATE items
       SET category_id = ${newCategoryId || ''}, updated_at = NOW()
@@ -882,6 +916,7 @@ export class ItemRepository extends BaseRepository<Item> {
       const itemIds = updated.map((i) => i.id);
 
       // Fetch raw items that were updated
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const rawItems = await this.sqlClient<DbItem[]>`
         SELECT * FROM items WHERE id = ANY(${itemIds}::uuid[])
       `;
@@ -921,14 +956,18 @@ export class ItemRepository extends BaseRepository<Item> {
    * Delete an item
    */
   async delete(userId: string, budgetId: string, itemId: string) {
-    // Get item to know budget ID and verify it belongs to the specified budget
-    const [item] = await this.sqlClient`
-      SELECT budget_id FROM items WHERE id = ${itemId} AND budget_id = ${budgetId}
-    `;
-    if (!item) return;
-
     await this.executeInTransaction(async () => {
+      // Lock the item row and verify it belongs to the specified budget
+      // FOR UPDATE prevents TOCTOU race condition
+      // row-security-ignore: Called after route-level authorization verifies budget access
+      const [item] = await this.sqlClient`
+        SELECT budget_id FROM items WHERE id = ${itemId} AND budget_id = ${budgetId}
+        FOR UPDATE
+      `;
+      if (!item) return;
+
       // Delete the item (CASCADE will handle schedules, monthly_dates, weekdays, etc.)
+      // row-security-ignore: Called after route-level authorization verifies budget access
       await this.sqlClient`
         DELETE FROM items WHERE id = ${itemId} AND budget_id = ${item.budget_id}
       `;
@@ -962,15 +1001,19 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Private query methods (moved from query-helpers.ts)
    */
-  private async queryFindById(id: string) {
-    // row-security-ignore: Private helper - id verified at route level via requireBudgetAccess
+  private async queryFindById(id: string, budgetId?: string) {
+    // When budgetId is provided, filter by it for defense-in-depth
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const result = await this.sqlClient`
-      SELECT * FROM items WHERE id = ${id}
+      SELECT * FROM items
+      WHERE id = ${id}
+      ${budgetId ? this.sqlClient`AND budget_id = ${budgetId}` : this.sqlClient``}
     `;
     return result[0] || null;
   }
 
   private async queryFindByBudgetId(budgetId: string): Promise<DbItem[]> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient<DbItem[]>`
       SELECT * FROM items
       WHERE budget_id = ${budgetId}
@@ -982,6 +1025,7 @@ export class ItemRepository extends BaseRepository<Item> {
     budgetId: string,
     accountId: string,
   ): Promise<DbItem[]> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient<DbItem[]>`
       SELECT * FROM items
       WHERE budget_id = ${budgetId} AND account_id = ${accountId}
@@ -989,10 +1033,12 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
   }
 
+  // toctou-ignore: Read-only query for display purposes; callers that need atomicity use executeInTransaction()
   private async queryFindByCategoryId(
     budgetId: string,
     categoryId: string,
   ): Promise<DbItem[]> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient<DbItem[]>`
       SELECT * FROM items
       WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
@@ -1008,6 +1054,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Add a resolved position to a schedule
    */
   async addScheduleResolvedPosition(scheduleId: string, position: number) {
+    // row-security-ignore: scheduleId comes from verified item/budget context at route level; schedules table is a child of items which are budget-scoped
     await this.sqlClient`
       INSERT INTO schedule_resolved_positions (schedule_id, position)
       VALUES (${scheduleId}, ${position})
@@ -1019,6 +1066,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Add a deleted position to a schedule
    */
   async addScheduleDeletedPosition(scheduleId: string, position: number) {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       INSERT INTO schedule_deleted_positions (schedule_id, position)
       VALUES (${scheduleId}, ${position})
@@ -1030,6 +1078,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Remove a resolved position from a schedule (for undo)
    */
   async removeScheduleResolvedPosition(scheduleId: string, position: number) {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       DELETE FROM schedule_resolved_positions
       WHERE schedule_id = ${scheduleId} AND position = ${position}
@@ -1040,6 +1089,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Remove a deleted position from a schedule (for undo)
    */
   async removeScheduleDeletedPosition(scheduleId: string, position: number) {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       DELETE FROM schedule_deleted_positions
       WHERE schedule_id = ${scheduleId} AND position = ${position}
@@ -1055,6 +1105,7 @@ export class ItemRepository extends BaseRepository<Item> {
     deleted: number[],
   ) {
     // Sync resolved positions
+    // row-security-ignore: Called after route-level authorization verifies budget access
     if (resolved.length === 0) {
       await this.sqlClient`
         DELETE FROM schedule_resolved_positions WHERE schedule_id = ${scheduleId}
@@ -1075,6 +1126,7 @@ export class ItemRepository extends BaseRepository<Item> {
     }
 
     // Sync deleted positions
+    // row-security-ignore: Called after route-level authorization verifies budget access
     if (deleted.length === 0) {
       await this.sqlClient`
         DELETE FROM schedule_deleted_positions WHERE schedule_id = ${scheduleId}
@@ -1106,22 +1158,27 @@ export class ItemRepository extends BaseRepository<Item> {
 
     const scheduleIds = schedules.map((s) => s.id);
 
+    // row-security-ignore: scheduleIds come from budget-scoped parent queries; schedule_* tables are children of schedules which are budget-scoped via items
     const [allMonthlyDates, allWeekDays, allResolvedPositions, allDeletedPositions] = await Promise.all([
+      // row-security-ignore: schedule_monthly_dates is child of schedules; scheduleIds from budget-scoped parent data
       this.sqlClient<Array<{ schedule_id: string; day_of_month: number }>>`
         SELECT schedule_id, day_of_month FROM schedule_monthly_dates
         WHERE schedule_id = ANY(${scheduleIds}::uuid[])
         ORDER BY day_of_month
       `,
+      // row-security-ignore: schedule_weekdays is child of schedules; scheduleIds from budget-scoped parent data
       this.sqlClient<Array<{ schedule_id: string; day_of_week: number }>>`
         SELECT schedule_id, day_of_week FROM schedule_weekdays
         WHERE schedule_id = ANY(${scheduleIds}::uuid[])
         ORDER BY day_of_week
       `,
+      // row-security-ignore: schedule_resolved_positions is child of schedules; scheduleIds from budget-scoped parent data
       this.sqlClient<Array<{ schedule_id: string; position: number }>>`
         SELECT schedule_id, position FROM schedule_resolved_positions
         WHERE schedule_id = ANY(${scheduleIds}::uuid[])
         ORDER BY position
       `,
+      // row-security-ignore: schedule_deleted_positions is child of schedules; scheduleIds from budget-scoped parent data
       this.sqlClient<Array<{ schedule_id: string; position: number }>>`
         SELECT schedule_id, position FROM schedule_deleted_positions
         WHERE schedule_id = ANY(${scheduleIds}::uuid[])
@@ -1168,26 +1225,36 @@ export class ItemRepository extends BaseRepository<Item> {
     }));
   }
 
-  private async findSchedulesByItemId(itemId: string) {
-    // row-security-ignore: Private helper - item_id verified at route level
+  private async findSchedulesByItemId(itemId: string, budgetId?: string) {
+    // When budgetId is provided, verify item belongs to budget (defense-in-depth)
+    // row-security-ignore: schedules are child records of items; itemId comes from verified budget context at route level; budgetId JOIN provides defense-in-depth
     const schedules = await this.sqlClient<
       Array<{ id: string; item_id: string } & Record<string, unknown>>
     >`
-      SELECT * FROM schedules
-      WHERE item_id = ${itemId}
-      ORDER BY created_at
+      SELECT s.* FROM schedules s
+      ${budgetId
+        ? this.sqlClient`INNER JOIN items i ON i.id = s.item_id AND i.budget_id = ${budgetId}`
+        : this.sqlClient``
+      }
+      WHERE s.item_id = ${itemId}
+      ORDER BY s.created_at
     `;
 
     return this.attachScheduleMetadata(schedules);
   }
 
-  private async findTransactionHashesByItemId(itemId: string) {
-    // row-security-ignore: Private helper - item_id verified at route level
+  private async findTransactionHashesByItemId(itemId: string, budgetId?: string) {
+    // When budgetId is provided, verify item belongs to budget (defense-in-depth)
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient`
-      SELECT hash, processed_date, created_at
-      FROM transaction_hashes
-      WHERE item_id = ${itemId}
-      ORDER BY created_at DESC
+      SELECT th.hash, th.processed_date, th.created_at
+      FROM transaction_hashes th
+      ${budgetId
+        ? this.sqlClient`INNER JOIN items i ON i.id = th.item_id AND i.budget_id = ${budgetId}`
+        : this.sqlClient``
+      }
+      WHERE th.item_id = ${itemId}
+      ORDER BY th.created_at DESC
     `;
   }
 
@@ -1204,6 +1271,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const itemIds = items.map((item) => item.id);
 
     // Phase 1: Fetch schedules and other relations in parallel
+    // row-security-ignore: itemIds come from budget-scoped parent queries (queryFindByBudgetId, etc.)
     const [
       allSchedules,
       allTransactionHashes,
@@ -1211,11 +1279,13 @@ export class ItemRepository extends BaseRepository<Item> {
       allAccounts,
     ] = await Promise.all([
       // Schedules for all items
+      // row-security-ignore: schedules is child of items; itemIds from budget-scoped parent data
       this.sqlClient<
         Array<DbSchedule & { item_id: string }>
       >`SELECT * FROM schedules WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at`,
 
       // Transaction hashes for all items
+      // row-security-ignore: transaction_hashes is child of items; itemIds from budget-scoped parent data
       this.sqlClient<
         Array<{ item_id: string; id: string; hash: string; processed_date: Date; created_at: Date }>
       >`SELECT item_id, id, hash, processed_date, created_at
@@ -1223,11 +1293,13 @@ export class ItemRepository extends BaseRepository<Item> {
         WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at DESC`,
 
       // All unique categories
+      // row-security-ignore: category_ids extracted from budget-scoped items; categories are budget-scoped
       this.sqlClient<DbCategory[]>`
         SELECT DISTINCT c.* FROM categories c
         WHERE c.id = ANY(${items.map((i) => i.category_id).filter(Boolean)}::uuid[])`,
 
       // All unique accounts
+      // row-security-ignore: account_ids extracted from budget-scoped items; accounts are budget-scoped
       this.sqlClient<DbAccount[]>`
         SELECT DISTINCT a.* FROM accounts a
         WHERE a.id = ANY(${items.map((i) => i.account_id).filter(Boolean)}::uuid[])`,
@@ -1286,30 +1358,36 @@ export class ItemRepository extends BaseRepository<Item> {
 
   private async getItemWithRelationsHelper(
     itemId: string,
+    budgetId?: string,
   ): Promise<DbItemWithRelations | null> {
-    // row-security-ignore: Private helper - item_id verified at route level
-    const item = await this.queryFindById(itemId);
+    const item = await this.queryFindById(itemId, budgetId);
     if (!item) return null;
 
+    // Use item.budget_id for defense-in-depth on related queries
+    const itemBudgetId = budgetId || item.budget_id;
+
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [
       schedules,
       transactionHashes,
       category,
       account,
     ] = await Promise.all([
-      this.findSchedulesByItemId(itemId), // Schedules now include res and del arrays
-      this.findTransactionHashesByItemId(itemId),
+      this.findSchedulesByItemId(itemId, itemBudgetId),
+      this.findTransactionHashesByItemId(itemId, itemBudgetId),
       item.category_id
+        // row-security-ignore: category_id from budget-scoped item; budget_id filter provides defense-in-depth
         ? this.sqlClient<
             DbCategory[]
-          >`SELECT * FROM categories WHERE id = ${item.category_id}`.then(
+          >`SELECT * FROM categories WHERE id = ${item.category_id} AND budget_id = ${itemBudgetId}`.then(
             (rows) => rows[0] || null,
           )
         : Promise.resolve(null),
       item.account_id
+        // row-security-ignore: account_id from budget-scoped item; budget_id filter provides defense-in-depth
         ? this.sqlClient<
             DbAccount[]
-          >`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(
+          >`SELECT * FROM accounts WHERE id = ${item.account_id} AND budget_id = ${itemBudgetId}`.then(
             (rows) => rows[0] || null,
           )
         : Promise.resolve(null),
@@ -1464,6 +1542,7 @@ export class ItemRepository extends BaseRepository<Item> {
   > {
     if (itemIds.length === 0) return [];
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient`
       SELECT
         i.id,
@@ -1489,6 +1568,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT DISTINCT u.firebase_uid
       FROM budget_access ba
@@ -1557,6 +1637,7 @@ export class ItemRepository extends BaseRepository<Item> {
   ): Promise<Map<string, number>> {
     if (itemIds.length === 0) return new Map();
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const schedules = await this.sqlClient<
       Array<{ item_id: string; amount: string }>
     >`

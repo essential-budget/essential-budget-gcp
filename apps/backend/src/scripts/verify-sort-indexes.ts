@@ -4,6 +4,7 @@
  * Run this after applying migration 004 to confirm index effectiveness
  */
 
+// row-security-ignore: Development/admin script for index verification - not production code
 import { sql } from '../db/config';
 
 interface ExplainResult {
@@ -22,6 +23,7 @@ async function analyzeQuery(
 ): Promise<ExplainResult> {
   try {
     // Run EXPLAIN ANALYZE to get actual execution times
+    // sql-injection-ignore: Development script for index verification - queries are hardcoded in this file
     const planRows = await sql`${sql.unsafe(`EXPLAIN ANALYZE ${query}`)}`;
     const queryPlan = planRows.map((r: unknown) => (r as { 'QUERY PLAN': string })['QUERY PLAN']).join('\n');
 
@@ -69,6 +71,7 @@ async function verifyIndexes() {
   console.log('📊 Setting up test data...\n');
 
   // Ensure we have a test user
+  // row-security-ignore: Test script - creating temporary test user for index verification
   const [testUser] = await sql`
     INSERT INTO users (id, email, firebase_uid)
     VALUES (
@@ -266,6 +269,7 @@ async function verifyIndexes() {
   console.log('\n📈 INDEX USAGE STATISTICS\n');
   console.log('==========================\n');
 
+  // row-security-ignore: Test script - querying pg_catalog for index statistics
   const indexStats = await sql`
     SELECT
       schemaname,
@@ -289,6 +293,7 @@ async function verifyIndexes() {
   }
 
   // CHECK FOR UNUSED INDEXES
+  // row-security-ignore: Test script - querying pg_catalog for unused indexes
   const unusedIndexes = await sql`
     SELECT
       schemaname,
@@ -315,6 +320,7 @@ async function verifyIndexes() {
   console.log('Testing query performance with index hints disabled:\n');
 
   // Disable index scans temporarily for comparison
+  // row-security-ignore: Test script - temporarily disabling indexes for performance comparison
   await sql`SET enable_indexscan = off`;
   await sql`SET enable_indexonlyscan = off`;
 
@@ -325,6 +331,7 @@ async function verifyIndexes() {
   );
 
   // Re-enable index scans
+  // row-security-ignore: Test script - re-enabling indexes after comparison
   await sql`SET enable_indexscan = on`;
   await sql`SET enable_indexonlyscan = on`;
 
@@ -344,6 +351,7 @@ async function verifyIndexes() {
   console.log('\n✅ Sort Index Verification Complete!\n');
 
   // Clean up test data
+  // row-security-ignore: Test script - cleaning up temporary test user
   await sql`DELETE FROM users WHERE id = ${userId}`;
 
   process.exit(0);

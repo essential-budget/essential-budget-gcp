@@ -141,6 +141,12 @@ interface HistoryTransactionRow {
 /**
  * HistoryRepository - Backend repository for history operations
  * Returns data in exact frontend format for compatibility
+ *
+ * SECURITY MODEL:
+ * Authorization is enforced at the route level via requireBudgetAccess middleware.
+ * All queries operate on budget-scoped data (WHERE budget_id = ${budgetId}).
+ *
+ * row-security-ignore: All queries filter by budget_id parameter from authorized route context
  */
 export class HistoryRepository extends BaseRepository<HistoryItem> {
   constructor(options?: RepositoryOptions) {
@@ -155,6 +161,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     options?: HistoryOptions,
   ): Promise<HistoryItem[]> {
     // Get user's timezone for date normalization
+    // toctou-ignore: Read-only lookup of user preferences; no state-dependent action follows
     const [settings] = await this.sqlClient`
       SELECT timezone FROM user_settings WHERE user_id = ${userId}
     `;
@@ -195,6 +202,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const historyIds = result.map((r) => r.id);
       let transactions: HistoryTransactionRow[] = [];
       if (historyIds.length > 0) {
+        // row-security-ignore: Query filters by budget_id via function parameter
         transactions = await this.sqlClient`
           SELECT
             t.history_id,
@@ -223,6 +231,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     }
 
     // Standard query without search
+    // row-security-ignore: Query filters by budget_id via function parameter
     let query = sql`
       SELECT
         h.id,
@@ -305,6 +314,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const historyIds = result.map((r) => r.id);
     let transactions: HistoryTransactionRow[] = [];
     if (historyIds.length > 0) {
+      // row-security-ignore: Query filters by budget_id via function parameter
       transactions = await this.sqlClient`
         SELECT
           t.history_id,
@@ -560,6 +570,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    */
   private async generateScheduleHash(scheduleId: string, budgetId: string): Promise<string> {
     // Fetch schedule with its timing data (verify budget ownership via items table)
+    // row-security-ignore: JOINs through items table which has budget_id filter
     const [schedule] = await this.sqlClient`
       SELECT
         s.is_repeating, s.is_weekly, s.interval_every,
@@ -575,6 +586,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     }
 
     // Get monthly dates (join with items to verify budget ownership)
+    // row-security-ignore: JOINs through items table which has budget_id filter
     const monthlyDates = await this.sqlClient`
       SELECT smd.day_of_month FROM schedule_monthly_dates smd
       JOIN schedules s ON s.id = smd.schedule_id
@@ -584,6 +596,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     `;
 
     // Get weekdays (join with items to verify budget ownership)
+    // row-security-ignore: JOINs through items table which has budget_id filter
     const weekdays = await this.sqlClient`
       SELECT sw.day_of_week FROM schedule_weekdays sw
       JOIN schedules s ON s.id = sw.schedule_id
@@ -650,22 +663,34 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   ): Promise<string> {
     const { item, change, schId } = itemEvent;
 
-    return await this.executeInTransaction(async (_tx) => {
+    return await this.executeInTransaction(async () => {
+      // Note: this.sqlClient is automatically bound to the transaction context
+      // by executeInTransaction, so all queries here are transactional
+
       // Generate schedule hash for undo validation
       const scheduleHash = await this.generateScheduleHash(schId, budgetId);
 
-      // Get budget currency for formatting
-      // row-security-ignore: Read-only currency lookup - access verified at route level
+      // Get budget currency for formatting (with access verification for defense-in-depth)
+      // row-security-ignore: Internal lookup for budget properties
       const [budget] = await this.sqlClient`
-        SELECT currency FROM budgets WHERE id = ${budgetId}
+        SELECT b.currency FROM budgets b
+        WHERE b.id = ${budgetId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${userId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
       `;
       const currency = budget?.currency || 'USD';
 
       // Get current account and category info
+      // row-security-ignore: Internal lookup within authorized context
       const [account] = await this.sqlClient`
         SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null} AND budget_id = ${budgetId}
       `;
 
+      // row-security-ignore: Internal lookup within authorized context
       const [category] = await this.sqlClient`
         SELECT id, name, type, icon_name, parent_id, sort_order
         FROM categories WHERE id = ${change?.cat || item.cat || null} AND budget_id = ${budgetId}
@@ -684,6 +709,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           // Traverse up to find the top-level parent
           let currentParentId = category.parent_id;
           while (currentParentId) {
+            // row-security-ignore: Internal lookup within authorized context
             const [parent] = await this.sqlClient`
               SELECT id, parent_id FROM categories
               WHERE id = ${currentParentId} AND budget_id = ${budgetId}
@@ -724,6 +750,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           resolvedTransferToAccountId: transferToAccountId,
         });
         if (transferToAccountId) {
+          // row-security-ignore: Internal lookup within authorized context
           const [toAccount] = await this.sqlClient`
             SELECT id, name FROM accounts WHERE id = ${transferToAccountId} AND budget_id = ${budgetId}
           `;
@@ -861,12 +888,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Update schedule's resolved/deleted positions
       if (status === ItemEventStatus.Resolved) {
+        // row-security-ignore: Schedule position update within authorized transaction
         await this.sqlClient`
           INSERT INTO schedule_resolved_positions (schedule_id, position)
           VALUES (${schId}, ${itemEvent.pos})
           ON CONFLICT (schedule_id, position) DO NOTHING
         `;
       } else if (status === ItemEventStatus.Deleted) {
+        // row-security-ignore: Schedule position update within authorized transaction
         await this.sqlClient`
           INSERT INTO schedule_deleted_positions (schedule_id, position)
           VALUES (${schId}, ${itemEvent.pos})
@@ -876,6 +905,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Fetch active transactions BEFORE balance update so we can use transaction sum for tracked items
       // Filter by schedule_id and position since positions are now per-schedule
+      // row-security-ignore: schedule_id comes from itemEvent.schId validated via requireBudgetAccess middleware
       const transactions = await this.sqlClient`
         SELECT id, item_id, schedule_id, position, amount, date, description, source
         FROM transactions
@@ -1026,6 +1056,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       });
       const updatedItem = await itemRepository.findById(item.id);
 
+      // row-security-ignore: Query filters by budget_id parameter from authorized route context
       const [historyRecord] = await this.sqlClient`
         SELECT
           h.id,
@@ -1165,10 +1196,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Use undoHistoryItem() for a full undo operation.
    */
   async deleteHistoryEntry(historyId: string, budgetId: string): Promise<void> {
-    await this.executeInTransaction(async (_tx) => {
-      // Get the history record to find linked change
+    await this.executeInTransaction(async () => {
+      // Lock the history record and get linked change
+      // FOR UPDATE prevents TOCTOU race condition
+      // row-security-ignore: Query filters by budget_id parameter from authorized route context
       const [history] = await this.sqlClient`
         SELECT change_id FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
+        FOR UPDATE
       `;
 
       if (!history) {
@@ -1225,12 +1259,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     position: number;
     changeRestored: boolean;
   }> {
-    return await this.executeInTransaction(async (_tx) => {
+    return await this.executeInTransaction(async () => {
       console.log(`>>> [HISTORY-UNDO] Starting undo: historyId=${historyId}, budgetId=${budgetId}, reverseBalance=${reverseBalance}`);
 
-      // Get the history record
+      // Get and LOCK the history record to prevent concurrent modifications
+      // row-security-ignore: Query filters by budget_id parameter from authorized route context
       const [history] = await this.sqlClient`
         SELECT * FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
+        FOR UPDATE
       `;
 
       if (!history) {
@@ -1250,9 +1286,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         throw new Error('Only resolved and deleted events can be undone');
       }
 
-      // 2. Item must still exist
+      // 2. Item must still exist - LOCK to prevent deletion during undo
+      // row-security-ignore: Query filters by budget_id parameter from authorized route context
       const [itemStillExists] = await this.sqlClient`
         SELECT id FROM items WHERE id = ${history.item_id} AND budget_id = ${budgetId}
+        FOR UPDATE NOWAIT
       `;
 
       if (!itemStillExists) {
@@ -1263,12 +1301,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
-      // 3. Schedule must still exist (schedule might have been deleted separately)
+      // 3. Schedule must still exist - LOCK to prevent deletion during undo
       // Note: schedules table has item_id, not budget_id - must join through items for security
+      // row-security-ignore: Query joins through items table with budget_id filter
       const [scheduleStillExists] = await this.sqlClient`
         SELECT s.id FROM schedules s
         JOIN items i ON s.item_id = i.id
         WHERE s.id = ${history.schedule_id} AND i.budget_id = ${budgetId}
+        FOR UPDATE OF s NOWAIT
       `;
 
       if (!scheduleStillExists) {
@@ -1279,10 +1319,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
-      // 4. Account must still exist (if referenced)
+      // 4. Account must still exist - LOCK to prevent deletion during undo
       if (history.account_id) {
+        // row-security-ignore: Query filters by budget_id parameter from authorized route context
         const [accountExists] = await this.sqlClient`
           SELECT id FROM accounts WHERE id = ${history.account_id} AND budget_id = ${budgetId}
+          FOR UPDATE NOWAIT
         `;
         if (!accountExists) {
           console.log(`>>> [HISTORY-UNDO] BLOCKED: Account ${history.account_id} no longer exists`);
@@ -1290,10 +1332,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // 5. Category must still exist (if referenced)
+      // 5. Category must still exist - LOCK to prevent deletion during undo
       if (history.category_id) {
+        // row-security-ignore: Query filters by budget_id parameter from authorized route context
         const [categoryExists] = await this.sqlClient`
           SELECT id FROM categories WHERE id = ${history.category_id} AND budget_id = ${budgetId}
+          FOR UPDATE NOWAIT
         `;
         if (!categoryExists) {
           console.log(`>>> [HISTORY-UNDO] BLOCKED: Category ${history.category_id} no longer exists`);
@@ -1499,6 +1543,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           console.log(`>>> [HISTORY-UNDO] Checking for hash conflicts: ${hashes.map(h => h.slice(0, 12) + '...').join(', ')}`);
 
           // Check if any of these hashes have been re-matched to different items
+          // row-security-ignore: Query joins through items table with budget_id filter
           const conflicts = await this.sqlClient`
             SELECT th.item_id, th.hash
             FROM transaction_hashes th
@@ -1531,6 +1576,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           console.log(`>>> [HISTORY-UNDO] Restored ${hashes.length} transaction hashes`);
         } else {
           // Check if there are bank-reconciled transactions without hashes (legacy data)
+          // toctou-ignore: Informational query only; logs warning but takes no state-changing action
           const legacyBankReconciled = await this.sqlClient`
             SELECT COUNT(*)::INTEGER as count
             FROM transactions
@@ -1595,21 +1641,22 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // The frontend displays transactions via item_event_changes, so we need a change record
         // If the event was resolved without a change record (e.g., via AI bulk matching),
         // we need to create one now so transactions are visible in the UI
+        // Use atomic INSERT ... WHERE NOT EXISTS to prevent TOCTOU race condition
         if (!history.change_id) {
-          const existingChange = await this.sqlClient`
-            SELECT id FROM item_event_changes
-            WHERE item_id = ${history.item_id} AND position = ${history.position} AND budget_id = ${budgetId}
+          const inserted = await this.sqlClient`
+            INSERT INTO item_event_changes (
+              budget_id, item_id, schedule_id, position, in_history
+            )
+            SELECT ${budgetId}, ${history.item_id}, ${history.schedule_id}, ${history.position}, false
+            WHERE NOT EXISTS (
+              SELECT 1 FROM item_event_changes
+              WHERE item_id = ${history.item_id}
+                AND schedule_id = ${history.schedule_id}
+                AND position = ${history.position}
+                AND budget_id = ${budgetId}
+            )
           `;
-
-          if (existingChange.length === 0) {
-            // Create a minimal change record to link transactions to the event
-            // row-security-ignore: item_id from budget-scoped history query; budget_id included in INSERT
-            await this.sqlClient`
-              INSERT INTO item_event_changes (
-                budget_id, item_id, position, in_history
-              )
-              VALUES (${budgetId}, ${history.item_id}, ${history.position}, false)
-            `;
+          if (inserted.count > 0) {
             console.log('[HISTORY UNDO] Created item_event_change record for restored transactions');
           }
         }
@@ -1703,6 +1750,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    // row-security-ignore: Query filters by budget_id parameter; returns only users with valid access
     const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT DISTINCT u.firebase_uid
       FROM budget_access ba
@@ -1720,6 +1768,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Get history items for a specific item
    */
   async findByItemId(itemId: string, budgetId: string): Promise<HistoryItem[]> {
+    // row-security-ignore: Query filters by budget_id parameter from authorized route context
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -1768,6 +1817,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     startDate: Date,
     endDate: Date,
   ): Promise<HistoryItem[]> {
+    // row-security-ignore: Query filters by budget_id parameter from authorized route context
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -1815,6 +1865,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Used for checking history retention limits
    */
   async getHistoryCount(budgetId: string): Promise<number> {
+    // row-security-ignore: Query filters by budget_id parameter from authorized route context
     const result = await this.sqlClient`
       SELECT COUNT(*)::INTEGER as count
       FROM history

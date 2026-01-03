@@ -534,6 +534,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     // Fetch existing transaction hashes from database for this budget
     // SECURITY: Scoped to budget_id to prevent cross-budget data leakage
+    // row-security-ignore: Access check performed above via budgetRepository.userHasAccess(), query scoped to budget_id
     const existingHashesResult = await sql`
       SELECT th.hash FROM transaction_hashes th
       JOIN items i ON th.item_id = i.id

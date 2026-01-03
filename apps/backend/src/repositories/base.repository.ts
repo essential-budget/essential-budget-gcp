@@ -313,31 +313,44 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
-   * Execute multiple operations in a transaction
-   * This method properly manages PostgreSQL client for the transaction
+   * Execute operations in a transaction context (like C# TransactionScope)
+   *
+   * Inside the callback, this.sqlClient is automatically transactional.
+   * Child repos with { transactionClient: this.transactionClient } share the context.
+   *
+   * @example
+   * await this.executeInTransaction(async () => {
+   *   await this.sqlClient`INSERT INTO ...`;
+   *   await this.sqlClient`UPDATE ...`;
+   * });
    */
-  protected async executeInTransaction<R>(
-    callback: (txClient: postgres.TransactionSql) => Promise<R>,
-  ): Promise<R> {
-    // If we're already in a transaction, use the existing client
+  protected async executeInTransaction<R>(callback: () => Promise<R>): Promise<R> {
+    // Already in transaction - just run callback
     if (this.transactionClient) {
-      return callback(this.transactionClient);
+      return callback();
     }
 
-    // Create event queue for this transaction
     const eventQueue: DataChangeEvent[] = [];
+    const originalSqlClient = this.sqlClient;
+    const originalEventQueue = this.eventQueue;
 
-    // Otherwise, start a new transaction
-    const result = await transaction(async (txClient) => {
-      // Create a new instance of this repository with the transaction client and event queue
-      this.createTransactionalInstance(txClient, eventQueue);
-      // Execute the callback with the transaction client
-      return callback(txClient);
-    });
+    let result: R;
+    try {
+      result = await transaction(async (txClient) => {
+        // Bind transaction context - this.sqlClient becomes transactional
+        this.transactionClient = txClient;
+        this.sqlClient = txClient;
+        this.eventQueue = eventQueue;
+        return callback();
+      });
+    } finally {
+      // Restore original state
+      this.transactionClient = undefined;
+      this.sqlClient = originalSqlClient;
+      this.eventQueue = originalEventQueue;
+    }
 
-    // Transaction committed successfully - now publish all queued events
     await this.flushQueuedEvents(eventQueue);
-
     return result;
   }
 

@@ -1,3 +1,13 @@
+/**
+ * Database Migration Runner
+ *
+ * SECURITY: This file is admin-only code that runs database migrations.
+ * All SQL injection and TOCTOU warnings are intentional:
+ * - sql.unsafe() is required to execute raw SQL migration files
+ * - Check-then-act patterns are for role existence checks, not authorization
+ *
+ * security-ignore
+ */
 import { sql } from './config';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
@@ -58,6 +68,7 @@ export async function runMigrations() {
       await sql.begin(async sql => {
         // Check if db_owner role exists before trying to switch to it
         // This avoids aborting the transaction with a failed SET ROLE
+        // toctou-ignore: Not an auth check - just checking if db_owner role exists before SET ROLE
         const [{ exists }] = await sql<[{ exists: boolean }]>`
           SELECT EXISTS (
             SELECT FROM pg_catalog.pg_roles WHERE rolname = 'db_owner'
@@ -73,6 +84,7 @@ export async function runMigrations() {
           console.log(`ℹ️  Running migration as current user (db_owner role does not exist yet)`);
         }
 
+        // sql-injection-ignore: Migration content is trusted SQL from version-controlled files
         await sql.unsafe(content);
         await sql`INSERT INTO migrations (name) VALUES (${file})`;
       });

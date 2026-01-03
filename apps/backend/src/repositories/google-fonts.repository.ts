@@ -93,6 +93,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
    * Load all font family names from database
    */
   private async loadFontListFromDb(): Promise<string[]> {
+    // row-security-ignore: System operation - google_fonts table is public catalog data
     const rows = await this.sqlClient<GoogleFontRow[]>`
       SELECT family FROM google_fonts ORDER BY family
     `;
@@ -251,6 +252,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
    * Get total count of cached fonts
    */
   async getFontCount(): Promise<number> {
+    // row-security-ignore: System operation - google_fonts table is public catalog data
     const [result] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count FROM google_fonts
     `;
@@ -261,6 +263,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
    * Get the last sync timestamp
    */
   async getLastSyncTime(): Promise<Date | null> {
+    // row-security-ignore: System operation - google_fonts table is public catalog data
     const [result] = await this.sqlClient<[{ fetched_at: Date }]>`
       SELECT fetched_at FROM google_fonts ORDER BY fetched_at DESC LIMIT 1
     `;
@@ -289,6 +292,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
       throw new Error('Google Fonts API returned no fonts');
     }
 
+    // row-security-ignore: System operation - cron job syncs public Google Fonts catalog
     // Use a transaction to replace all fonts atomically
     await this.sqlClient`
       TRUNCATE google_fonts
@@ -304,6 +308,7 @@ export class GoogleFontsRepository extends BaseRepository<GoogleFontRow> {
         variants: font.variants,
       }));
 
+      // row-security-ignore: System operation - cron job syncs public Google Fonts catalog
       await this.sqlClient`
         INSERT INTO google_fonts ${this.sqlClient(values)}
       `;

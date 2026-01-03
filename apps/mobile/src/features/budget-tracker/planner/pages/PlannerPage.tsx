@@ -21,7 +21,6 @@ import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
 import '@/features/budget-tracker/planner/styles/PlannerPage.scss';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import { columnStateService } from '@/core/services/ColumnStateService';
 import {
   GridItemEvent,
   ItemEvent,
@@ -54,40 +53,6 @@ const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
   return 'header' in event && event.header === true;
 };
 
-/**
- * Orders columns based on saved column order
- * @param columnOrder Array of column IDs in saved order
- * @param sourceColumns Array of columns to order
- * @returns Ordered array of columns
- */
-function buildOrderedColumns(
-  columnOrder: string[],
-  sourceColumns: DataGridColumn[],
-): DataGridColumn[] {
-  if (columnOrder.length === 0) {
-    return sourceColumns;
-  }
-
-  const columnMap = new Map(sourceColumns.map((col) => [col.key, col]));
-  const orderedColumns: DataGridColumn[] = [];
-
-  // Build columns in saved order
-  columnOrder.forEach((colId) => {
-    const column = columnMap.get(colId);
-    if (column) {
-      orderedColumns.push(column);
-    }
-  });
-
-  // Add any new columns not in saved state
-  sourceColumns.forEach((col) => {
-    if (!orderedColumns.some((orderedCol) => orderedCol.key === col.key)) {
-      orderedColumns.push(col);
-    }
-  });
-
-  return orderedColumns;
-}
 
 /**
  * Finds the nearest non-header ItemEvent from a given index
@@ -139,7 +104,6 @@ const PlannerPage: React.FC = () => {
     null,
   );
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
-  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
@@ -379,38 +343,21 @@ const PlannerPage: React.FC = () => {
     };
   }, []);
 
-  // First load preferences
+  // Load view mode preference (column visibility is managed by DataGrid's ColumnStateService)
   useEffect(() => {
-    const loadPreferences = async () => {
-      if (allColumns?.length === 0) {
-        return;
-      }
-
+    const loadViewMode = async () => {
       try {
-        const [savedColumns, savedViewMode] = await Promise.all([
-          StorageUtils.getVisibleColumns(),
-          StorageUtils.get('plannerViewMode'),
-        ]);
-
-        if (savedColumns) {
-          setVisibleColumns(new Set(savedColumns));
-        } else {
-          // Use column field or a fallback id when field is undefined
-          setVisibleColumns(new Set(allColumns.map((col) => col.key)));
-        }
-
+        const savedViewMode = await StorageUtils.get('plannerViewMode');
         if (savedViewMode === 'calendar' || savedViewMode === 'grid') {
           setViewMode(savedViewMode);
         }
       } catch (error) {
-        console.error('Error loading preferences:', error);
-        // use defaults if preferences can't be loaded
-        setVisibleColumns(new Set(allColumns.map((col) => col.key)));
+        console.error('Error loading view mode preference:', error);
       }
     };
 
-    loadPreferences();
-  }, [allColumns]);
+    loadViewMode();
+  }, []);
 
   /**
    * Synchronizes planner state with itemEvents$ observable stream.
@@ -483,25 +430,6 @@ const PlannerPage: React.FC = () => {
       setFilteredEvents(itemEvents);
     }
   }, [itemEvents, searchQuery]);
-
-  // State for active columns
-  const [activeColumns, setActiveColumns] = useState<DataGridColumn[]>(() => {
-    return allColumns.filter((col) => visibleColumns.has(col.key));
-  });
-
-  // Load column order asynchronously and update active columns
-  useEffect(() => {
-    const loadColumnOrder = async () => {
-      const columnOrder = await columnStateService.getColumnOrder('planner');
-      const visibleCols = allColumns.filter((col) =>
-        visibleColumns.has(col.key),
-      );
-      const orderedColumns = buildOrderedColumns(columnOrder, visibleCols);
-      setActiveColumns(orderedColumns);
-    };
-
-    loadColumnOrder();
-  }, [allColumns, visibleColumns]);
 
   const selectHeaderType = async (headerType: PlannerHeaderType) => {
     await budgetTrackerService.setHeaderType(headerType);
@@ -709,7 +637,7 @@ const PlannerPage: React.FC = () => {
             onEditItem={handleEditItem}
             itemEvents={eventsToDisplay}
             accounts={accounts}
-            activeColumns={activeColumns}
+            allColumns={allColumns}
             viewMode={viewMode}
             onViewModeChange={handleViewModeChange}
             onCalendarPrev={() => calendarRef.current?.prev()}
@@ -756,7 +684,7 @@ const PlannerPage: React.FC = () => {
                       events={eventsToDisplay}
                       categories={categories}
                       selectedItemEvent={selectedItemEvent ?? undefined}
-                      columns={activeColumns}
+                      columns={allColumns}
                       onReorder={canEdit ? handleReorder : undefined}
                       onSelect={handleSelected}
                       onRowDoubleClick={handleRowDoubleClick}
@@ -777,222 +705,12 @@ const PlannerPage: React.FC = () => {
                     onReorder={
                       canEdit
                         ? async (eventId, targetDate, insertAfterEventId) => {
-                            console.log(
-                              'Calendar drop: eventId:',
+                            // Use shared service method - same logic as grid reordering
+                            await budgetTrackerService.reorderItemEventToDate(
                               eventId,
-                              'targetDate:',
-                              targetDate.toLocaleDateString(),
-                              'insertAfterEventId:',
+                              targetDate,
                               insertAfterEventId,
                             );
-
-                            // Find the dragged event
-                            const draggedEvent = eventsToDisplay.find(
-                              (e) =>
-                                !isItemEventHeader(e) &&
-                                (e as ItemEvent).id === eventId,
-                            ) as ItemEvent | undefined;
-
-                            if (!draggedEvent) {
-                              console.error(
-                                'Could not find dragged event:',
-                                eventId,
-                              );
-                              return;
-                            }
-
-                            // Check if dragging within same date
-                            const draggedEventDate = DateUtils.toDateAtNoon(
-                              draggedEvent.payOn,
-                            );
-                            const isDraggingWithinSameDate =
-                              draggedEventDate.getTime() ===
-                              targetDate.getTime();
-
-                            // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
-                            const allEventsOnTargetDate = eventsToDisplay
-                              .filter((event) => {
-                                if (isItemEventHeader(event)) return false;
-                                const itemEvent = event as ItemEvent;
-                                const eventDate = DateUtils.toDateAtNoon(
-                                  itemEvent.payOn,
-                                );
-                                return (
-                                  eventDate.getTime() === targetDate.getTime()
-                                );
-                              })
-                              .map((e) => e as ItemEvent)
-                              .sort((a, b) => a.sort - b.sort);
-
-                            console.log(
-                              `All events on target date (${allEventsOnTargetDate.length} total):`,
-                            );
-                            allEventsOnTargetDate.forEach((e, idx) => {
-                              const isDragged = e.id === eventId;
-                              console.log(
-                                `  [${idx}] ${e.displayName} - sort: ${e.sort}${isDragged ? ' <- DRAGGED' : ''}`,
-                              );
-                            });
-
-                            // Remove dragged event from list for calculation
-                            const eventsExcludingDragged =
-                              allEventsOnTargetDate.filter(
-                                (e) => e.id !== eventId,
-                              );
-
-                            // Calculate sort value based on insertAfterEventId
-                            let newSort: number;
-                            let sortCalcDetails: any;
-
-                            if (eventsExcludingDragged.length === 0) {
-                              // No other events on this date - use 1.0 as default
-                              newSort = 1.0;
-                              sortCalcDetails = { case: 'only event on date' };
-                            } else if (insertAfterEventId === null) {
-                              // Insert at start (before all events)
-                              newSort = eventsExcludingDragged[0].sort - 1.0;
-                              sortCalcDetails = {
-                                case: 'before first',
-                                firstSort: eventsExcludingDragged[0].sort,
-                              };
-                            } else {
-                              // Find the event to insert after in the full sorted list
-                              const insertAfterIndex =
-                                eventsExcludingDragged.findIndex(
-                                  (e) => e.id === insertAfterEventId,
-                                );
-
-                              console.log(
-                                '!!! INDEX CHECK:',
-                                JSON.stringify({
-                                  insertAfterIndex,
-                                  arrayLength: eventsExcludingDragged.length,
-                                  lastIndex: eventsExcludingDragged.length - 1,
-                                  isLastIndex:
-                                    insertAfterIndex ===
-                                    eventsExcludingDragged.length - 1,
-                                  insertAfterEventId,
-                                }),
-                              );
-
-                              if (insertAfterIndex === -1) {
-                                // Event not found - insert at end as fallback
-                                const lastEvent =
-                                  eventsExcludingDragged[
-                                    eventsExcludingDragged.length - 1
-                                  ];
-                                newSort = lastEvent.sort + 1.0;
-                                sortCalcDetails = {
-                                  case: 'after last (fallback)',
-                                  lastSort: lastEvent.sort,
-                                };
-                              } else if (
-                                insertAfterIndex ===
-                                eventsExcludingDragged.length - 1
-                              ) {
-                                // Inserting after the last event
-                                const lastEvent =
-                                  eventsExcludingDragged[insertAfterIndex];
-                                newSort = lastEvent.sort + 1.0;
-                                sortCalcDetails = {
-                                  case: 'after last',
-                                  lastSort: lastEvent.sort,
-                                  afterEventName: lastEvent.displayName,
-                                };
-                              } else {
-                                // Insert between two events - use midpoint
-                                const prevEvent =
-                                  eventsExcludingDragged[insertAfterIndex];
-                                const nextEvent =
-                                  eventsExcludingDragged[insertAfterIndex + 1];
-
-                                // Defensive check: if nextEvent is undefined, treat as "after last"
-                                if (!nextEvent) {
-                                  newSort = prevEvent.sort + 1.0;
-                                  sortCalcDetails = {
-                                    case: 'after last (defensive)',
-                                    lastSort: prevEvent.sort,
-                                    afterEventName: prevEvent.displayName,
-                                  };
-                                } else {
-                                  newSort =
-                                    (prevEvent.sort + nextEvent.sort) / 2;
-                                  sortCalcDetails = {
-                                    case: 'between',
-                                    prevSort: prevEvent.sort,
-                                    nextSort: nextEvent.sort,
-                                    prevName: prevEvent.displayName,
-                                    nextName: nextEvent.displayName,
-                                  };
-                                }
-                              }
-                            }
-
-                            // Check if sort value would actually change
-                            if (
-                              isDraggingWithinSameDate &&
-                              Math.abs(newSort - draggedEvent.sort) < 0.0001
-                            ) {
-                              console.log(
-                                'Sort value unchanged - skipping update:',
-                                {
-                                  eventName: draggedEvent.displayName,
-                                  currentSort: draggedEvent.sort,
-                                  calculatedSort: newSort,
-                                  difference: Math.abs(
-                                    newSort - draggedEvent.sort,
-                                  ),
-                                  change: draggedEvent.change,
-                                },
-                              );
-                              return;
-                            }
-
-                            console.log('Sort calculation:', {
-                              targetDate: targetDate.toLocaleDateString(),
-                              insertAfterEventId,
-                              totalEventsOnDate: allEventsOnTargetDate.length,
-                              newSort,
-                              ...sortCalcDetails,
-                            });
-
-                            // Directly update the payOn date and sort value
-                            // This is different from grid drag-drop which uses reorderItemEvent
-                            // Calendar knows the exact date and sort, so we set them directly
-                            console.log('=== DRAG DROP START ===');
-                            console.log('[DRAG] draggedEvent FULL:', JSON.stringify({
-                              id: draggedEvent.id,
-                              schId: draggedEvent.schId,
-                              itemId: draggedEvent.item.id,
-                              pos: draggedEvent.pos,
-                              displayName: draggedEvent.displayName,
-                              payOn: draggedEvent.payOn,
-                              dueOn: draggedEvent.dueOn,
-                              sort: draggedEvent.sort,
-                              change: draggedEvent.change ? {
-                                id: draggedEvent.change.id,
-                                schId: draggedEvent.change.schId,
-                                itemId: draggedEvent.change.itemId,
-                                pos: draggedEvent.change.pos,
-                                payOn: draggedEvent.change.payOn,
-                                sort: draggedEvent.change.sort,
-                              } : null,
-                            }, null, 2));
-                            console.log('[DRAG] Target:', {
-                              targetDate: targetDate.toISOString(),
-                              newSort,
-                            });
-
-                            await budgetTrackerService.saveItemEventChange(
-                              draggedEvent,
-                              {
-                                payOn: targetDate,
-                                sort: newSort,
-                              },
-                            );
-
-                            console.log('[DRAG] saveItemEventChange completed');
-                            console.log('=== DRAG DROP END ===');
                           }
                         : undefined
                     }

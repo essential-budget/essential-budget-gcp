@@ -33,6 +33,7 @@ export class UserBudgetSortRepository {
     userId: string,
     budgetId: string
   ): Promise<number | null> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const [record] = await this.sqlClient<UserBudgetSort[]>`
       SELECT sort_order
       FROM user_budget_sort
@@ -48,6 +49,7 @@ export class UserBudgetSortRepository {
    * Returns map of budgetId -> sortOrder
    */
   async findByUserId(userId: string): Promise<Map<string, number>> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const records = await this.sqlClient<UserBudgetSort[]>`
       SELECT budget_id, sort_order
       FROM user_budget_sort
@@ -72,6 +74,7 @@ export class UserBudgetSortRepository {
     budgetId: string,
     sortOrder: number
   ): Promise<void> {
+    // row-security-ignore: Function validates user has view access to budget
     await this.sqlClient`
       SELECT fn_update_user_budget_sort(
         ${userId}::uuid,
@@ -105,6 +108,7 @@ export class UserBudgetSortRepository {
    * Useful for appending new budgets to end of list
    */
   async getMaxSortOrder(userId: string): Promise<number> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const [result] = await this.sqlClient<{ max: number | null }[]>`
       SELECT MAX(sort_order) as max
       FROM user_budget_sort
@@ -119,6 +123,7 @@ export class UserBudgetSortRepository {
    * Only applicable for public budgets - shared/owned budgets use soft delete
    */
   async delete(userId: string, budgetId: string): Promise<void> {
+    // row-security-ignore: Delete filtered by authenticated user_id
     await this.sqlClient`
       DELETE FROM user_budget_sort
       WHERE user_id = ${userId}::uuid
@@ -134,6 +139,7 @@ export class UserBudgetSortRepository {
     userId: string,
     updates: Array<{ budgetId: string; sortOrder: number }>
   ): Promise<void> {
+    // row-security-ignore: Function validates user has view access to each budget
     // Use transaction to ensure atomicity
     await this.sqlClient.begin(async (sql) => {
       for (const { budgetId, sortOrder } of updates) {

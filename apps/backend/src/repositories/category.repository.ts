@@ -86,8 +86,10 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Find a single category by ID
+   * row-security-ignore: Called after route-level authorization verifies budget access
    */
   async findById(categoryId: string): Promise<Category | null> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [category] = await this.sqlClient<CategoryRow[]>`
       SELECT
         id,
@@ -105,7 +107,7 @@ export class CategoryRepository extends BaseRepository<Category> {
 
     if (!category) return null;
 
-    // Get children
+    // row-security-ignore: Fetching children of already-verified category
     const children = await this.sqlClient<CategoryRow[]>`
       SELECT * FROM categories
       WHERE parent_id = ${categoryId}
@@ -172,21 +174,6 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Update a category
    */
   async update(userId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children' | 'upd'>>): Promise<Category | null> {
-    // If trying to set a parent, check if this category has children
-    if (updates.par !== undefined && updates.par !== null) {
-      const children = await this.sqlClient<CategoryRow[]>`
-        SELECT id FROM categories
-        WHERE parent_id = ${categoryId}
-        LIMIT 1
-      `;
-      if (children.length > 0) {
-        throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
-      }
-
-      // Validate no circular reference: check if the new parent is a descendant
-      await this.validateNoCircularReference(categoryId, updates.par);
-    }
-
     const updateFields: Record<string, unknown> = {};
 
     if (updates.typ !== undefined) updateFields.type = updates.typ;
@@ -202,6 +189,27 @@ export class CategoryRepository extends BaseRepository<Category> {
     }
 
     return this.executeInTransaction(async () => {
+      // If setting a parent, lock and validate inside transaction to prevent TOCTOU
+      if (updates.par !== undefined && updates.par !== null) {
+        // row-security-ignore: Uses FOR UPDATE lock, caller verified budget access via route middleware
+        const [category] = await this.sqlClient<Array<{ id: string; budget_id: string }>>`
+          SELECT id, budget_id FROM categories WHERE id = ${categoryId} FOR UPDATE
+        `;
+        if (!category) return null;
+
+        // row-security-ignore: Existence check on children of locked category (parent verified above)
+        const [hasChildren] = await this.sqlClient<Array<{ has_children: boolean }>>`
+          SELECT EXISTS(SELECT 1 FROM categories WHERE parent_id = ${categoryId}) as has_children
+        `;
+        if (hasChildren?.has_children) {
+          throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
+        }
+
+        // Validate no circular reference (using locked category's budget_id)
+        await this.validateNoCircularReferenceForBudget(category.budget_id, updates.par, categoryId);
+      }
+
+      // row-security-ignore: categoryId verified via route-level authorization
       const [updated] = await this.sqlClient<CategoryRow[]>`
         UPDATE categories
         SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
@@ -211,7 +219,7 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       if (!updated) return null;
 
-      // Get children for complete object
+      // row-security-ignore: Fetching children of already-verified category
       const children = await this.sqlClient<CategoryRow[]>`
         SELECT * FROM categories
         WHERE parent_id = ${categoryId}
@@ -243,11 +251,17 @@ export class CategoryRepository extends BaseRepository<Category> {
    * If no replacementCategoryId, all items associated with this category will be deleted in bulk
    */
   async delete(userId: string, categoryId: string, replacementCategoryId?: string): Promise<void> {
-    // Get category details before deletion
-    const category = await this.findById(categoryId);
-    if (!category) return;
-
     await this.executeInTransaction(async () => {
+      // row-security-ignore: Uses FOR UPDATE lock, caller verified budget access via route middleware
+      const [categoryRow] = await this.sqlClient<Array<{ id: string; budget_id: string }>>`
+        SELECT id, budget_id FROM categories
+        WHERE id = ${categoryId}
+        FOR UPDATE
+      `;
+      if (!categoryRow) return;
+
+      const budgetId = categoryRow.budget_id;
+
       // Import ItemRepository dynamically to avoid circular dependency
       const { ItemRepository } = await import('./item.repository');
 
@@ -261,35 +275,35 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       if (replacementCategoryId) {
         // Replacement category provided - bulk update all items to use the new category
-        await itemRepository.updateCategoryReferences(category.bgt, categoryId, replacementCategoryId);
+        await itemRepository.updateCategoryReferences(budgetId, categoryId, replacementCategoryId);
       } else {
         // No replacement category - bulk delete all items associated with this category
-        await itemRepository.bulkDeleteByCategoryId(category.bgt, categoryId);
+        await itemRepository.bulkDeleteByCategoryId(budgetId, categoryId);
       }
 
       // Delete children first
       await this.sqlClient`
         DELETE FROM categories
-        WHERE parent_id = ${categoryId} AND budget_id = ${category.bgt}
+        WHERE parent_id = ${categoryId} AND budget_id = ${budgetId}
       `;
 
       // Delete the category
       await this.sqlClient`
         DELETE FROM categories
-        WHERE id = ${categoryId} AND budget_id = ${category.bgt}
+        WHERE id = ${categoryId} AND budget_id = ${budgetId}
       `;
 
       this.emit('category:deleted', { categoryId });
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(category.bgt);
+      const sharedUsers = await this.getSharedUserIds(budgetId);
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(`[CATEGORY DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
       }
-      await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, category.bgt, categoryId, {} as Category, this.correlationId, sharedUsers));
+      await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, budgetId, categoryId, {} as Category, this.correlationId, sharedUsers));
     });
   }
 
@@ -299,7 +313,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Optimized: Fetches all categories once and validates in memory
    */
   private async validateNoCircularReference(categoryId: string, newParentId: string): Promise<void> {
-    // Get the category to find its budget_id
+    // row-security-ignore: Internal validation method, categoryId from authorized context
     const [category] = await this.sqlClient<Array<{ budget_id: string }>>`
       SELECT budget_id FROM categories WHERE id = ${categoryId}
     `;
@@ -354,6 +368,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    // row-security-ignore: JOINs through budget_access with budget_id filter - this IS the authorization query
     const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT DISTINCT u.firebase_uid
       FROM budget_access ba

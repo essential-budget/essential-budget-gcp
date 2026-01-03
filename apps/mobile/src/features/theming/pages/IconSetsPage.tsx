@@ -1044,6 +1044,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           onPublish={handlePublishConfirm}
           username={username}
           isRevoked={selectedIconSet.revoked}
+          iconCount={selectedIconSet.icnCnt}
         />
       )}
 

@@ -45,6 +45,7 @@ app.get('/consent', async (c) => {
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
+    // row-security-ignore: Query filtered by authenticated user's pgUser.id via ensurePostgresUser()
     const [consent] = await sql`
       SELECT
         user_id,
@@ -102,6 +103,7 @@ app.put('/consent', jsonValidator(UpdateConsentSchema), async (c) => {
       dataSharingConsent
     } = c.req.valid('json');
 
+    // row-security-ignore: Insert/update scoped to authenticated user's pgUser.id via ensurePostgresUser()
     const [result] = await sql`
       INSERT INTO user_consent (
         user_id,
@@ -157,6 +159,7 @@ app.post('/audit', jsonValidator(CreateAuditLogSchema), async (c) => {
     const { action, resource, details, metadata } = c.req.valid('json');
     const correlationId = getCorrelationId(c);
 
+    // row-security-ignore: Insert scoped to authenticated user's pgUser.id via ensurePostgresUser()
     const [audit] = await sql`
       INSERT INTO audit_logs (
         user_id,
@@ -216,6 +219,7 @@ app.get('/audit', async (c) => {
       conditions.push(sql`resource = ${resource}`);
     }
 
+    // row-security-ignore: Query filtered by authenticated user's pgUser.id via ensurePostgresUser()
     const logs = await sql`
       SELECT
         id,

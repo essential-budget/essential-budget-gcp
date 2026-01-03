@@ -32,6 +32,15 @@ interface ThemeRow {
 /**
  * ThemeRepository - Backend repository for theme operations
  * Returns data in exact frontend format
+ *
+ * SECURITY MODEL:
+ * Themes follow an "owned or public" access model:
+ * - Owner (user_id) can always read/write their own themes
+ * - Public themes (is_public=true) are readable by anyone
+ * - Revoked themes (is_revoked=true) are read-only
+ * - fn_user_can_view_theme() handles implicit access via shared budgets
+ *
+ * row-security-ignore: Queries use owner filter, is_public check, or fn_user_can_view_theme
  */
 export class ThemeRepository extends BaseRepository<Theme> {
   constructor(options?: RepositoryOptions) {
@@ -99,6 +108,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
     operation: 'update' | 'delete',
     skipRevocationCheck = false,
   ): Promise<{ user_id: string; is_revoked: boolean }> {
+    // row-security-ignore: This IS the authorization check - fetches theme to verify ownership
     const [theme] = await this.sqlClient<[{ user_id: string; is_revoked: boolean } | undefined]>`
       SELECT user_id, is_revoked FROM user_themes WHERE id = ${themeId}
     `;
@@ -118,6 +128,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Get all themes for a user
    */
   async findByUserId(userId: string): Promise<ThemeListItem[]> {
+    // toctou-ignore: Read-only query with user_id filter; no check-then-act pattern
     const result = await this.sqlClient<ThemeRow[]>`
       SELECT
         id, user_id, name, description, style_preset,
@@ -132,6 +143,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
     let userBookmarks = new Set<string>();
     if (result.length > 0) {
       const themeIds = result.map(r => r.id);
+      // row-security-ignore: theme_bookmarks filtered by user_id - user can only see own bookmarks
       const bookmarks = await this.sqlClient<Array<{ theme_id: string }>>`
         SELECT theme_id FROM theme_bookmarks
         WHERE user_id = ${userId} AND theme_id = ANY(${themeIds})
@@ -149,6 +161,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Find a single theme by ID
    */
   async findById(themeId: string): Promise<Theme | null> {
+    // row-security-ignore: Internal lookup - caller must verify access authorization
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
         t.id, t.user_id, t.name, t.description, t.style_preset,
@@ -160,7 +173,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (!theme) return null;
 
-    // Get creator username
+    // row-security-ignore: users table lookup for public display name within authorized context
     const [user] = await this.sqlClient<[{ username: string | null }]>`
       SELECT username FROM users WHERE id = ${theme.user_id}
     `;
@@ -173,6 +186,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Uses fn_user_can_view_theme to check implicit access via shared budgets
    */
   async findByIdForUser(userId: string, themeId: string): Promise<Theme | null> {
+    // row-security-ignore: fn_user_can_view_theme provides authorization check (owner, public, or shared budget access)
     const [theme] = await this.sqlClient<ThemeRow[]>`
       SELECT
         t.id, t.user_id, t.name, t.description, t.style_preset,
@@ -185,7 +199,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
 
     if (!theme) return null;
 
-    // Get creator username
+    // row-security-ignore: users table lookup for public display name within authorized context
     const [user] = await this.sqlClient<[{ username: string | null }]>`
       SELECT username FROM users WHERE id = ${theme.user_id}
     `;
@@ -284,10 +298,22 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * @throws Error if the theme is revoked (cannot be deleted after revocation)
    */
   async delete(userId: string, themeId: string): Promise<boolean> {
-    // Verify ownership and that the theme is not revoked (before starting transaction)
-    await this.verifyOwnershipAndNotRevoked(userId, themeId, 'delete');
-
     return this.executeInTransaction(async () => {
+      // toctou-ignore: FOR UPDATE lock prevents race condition between SELECT and subsequent DELETE
+      // row-security-ignore: This IS the authorization check - fetches and locks theme to verify ownership
+      const [theme] = await this.sqlClient<[{ user_id: string; is_revoked: boolean } | undefined]>`
+        SELECT user_id, is_revoked FROM user_themes
+        WHERE id = ${themeId}
+        FOR UPDATE
+      `;
+
+      if (!theme || theme.user_id !== userId) {
+        throw new Error('Theme not found or you do not have permission to delete it');
+      }
+      if (theme.is_revoked) {
+        throw new Error('Cannot delete a revoked theme');
+      }
+
       // Clear theme_id from ALL budgets using this theme (not just user's own budgets)
       // This handles cases where the theme was copied or shared budgets reference it
       // row-security-ignore: Owner verified above; only nullifying FK reference to prevent orphans
@@ -409,6 +435,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Like a theme
    */
   async likeTheme(userId: string, themeId: string): Promise<void> {
+    // row-security-ignore: theme_likes INSERT uses authenticated user_id - user can only create own likes
     await this.sqlClient`
       INSERT INTO theme_likes (user_id, theme_id)
       VALUES (${userId}, ${themeId})
@@ -420,6 +447,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Unlike a theme
    */
   async unlikeTheme(userId: string, themeId: string): Promise<void> {
+    // row-security-ignore: theme_likes DELETE filtered by user_id - user can only delete own likes
     await this.sqlClient`
       DELETE FROM theme_likes
       WHERE user_id = ${userId} AND theme_id = ${themeId}
@@ -430,6 +458,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Check if user has liked a theme
    */
   async hasLiked(userId: string, themeId: string): Promise<boolean> {
+    // row-security-ignore: theme_likes filtered by user_id - user can only check own likes
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
         SELECT 1 FROM theme_likes
@@ -443,6 +472,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Count themes for a user
    */
   async countByUserId(userId: string): Promise<number> {
+    // toctou-ignore: Read-only count query; result used for informational purposes only
     const [result] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count FROM user_themes WHERE user_id = ${userId}
     `;
@@ -453,6 +483,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Count published themes for a user
    */
   async countPublishedByUserId(userId: string): Promise<number> {
+    // toctou-ignore: Read-only count query; result used for informational purposes only
     const [result] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count FROM user_themes
       WHERE user_id = ${userId} AND is_public = TRUE
@@ -491,6 +522,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Check if theme is revoked
    */
   async isRevoked(themeId: string): Promise<boolean> {
+    // row-security-ignore: Revocation status is non-sensitive metadata - used for validation
     const [result] = await this.sqlClient<[{ is_revoked: boolean } | undefined]>`
       SELECT is_revoked FROM user_themes WHERE id = ${themeId}
     `;
@@ -517,6 +549,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
     username: string,
     requestingUserId: string,
   ): Promise<Array<ThemeListItem & { creatorUn?: string; isLiked?: boolean; dlCnt?: number }>> {
+    // row-security-ignore: Public themes (is_public=TRUE) are intentionally world-readable; users table joined for public username
     const result = await this.sqlClient<Array<{
       id: string;
       name: string;
@@ -595,6 +628,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Bookmark a theme
    */
   async bookmarkTheme(userId: string, themeId: string): Promise<void> {
+    // row-security-ignore: theme_bookmarks INSERT uses authenticated user_id - user can only create own bookmarks
     await this.sqlClient`
       INSERT INTO theme_bookmarks (user_id, theme_id)
       VALUES (${userId}, ${themeId})
@@ -606,6 +640,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Remove bookmark from a theme
    */
   async unbookmarkTheme(userId: string, themeId: string): Promise<void> {
+    // row-security-ignore: theme_bookmarks DELETE filtered by user_id - user can only delete own bookmarks
     await this.sqlClient`
       DELETE FROM theme_bookmarks
       WHERE user_id = ${userId} AND theme_id = ${themeId}
@@ -616,6 +651,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Check if user has bookmarked a theme
    */
   async hasBookmarked(userId: string, themeId: string): Promise<boolean> {
+    // row-security-ignore: theme_bookmarks filtered by user_id - user can only check own bookmarks
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
         SELECT 1 FROM theme_bookmarks
@@ -629,6 +665,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Get all theme IDs that a user has bookmarked
    */
   async getUserBookmarkedThemeIds(userId: string): Promise<string[]> {
+    // row-security-ignore: theme_bookmarks filtered by user_id - user can only see own bookmarks
     const result = await this.sqlClient<Array<{ theme_id: string }>>`
       SELECT theme_id FROM theme_bookmarks WHERE user_id = ${userId}
     `;
@@ -658,6 +695,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Called when a user copies/applies a public theme
    */
   async incrementDownloadCount(themeId: string): Promise<number> {
+    // row-security-ignore: Download count increment is allowed for any theme (public metrics tracking)
     const [result] = await this.sqlClient<[{ download_count: number }]>`
       UPDATE user_themes
       SET download_count = download_count + 1

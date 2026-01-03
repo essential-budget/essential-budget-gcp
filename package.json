@@ -25,7 +25,8 @@
     "find-unused": "node scripts/maintenance/find-unused-code.js",
     "knip": "VITE_FIREBASE_PROJECT_ID=demo-project knip",
     "dev": "./scripts/dev/dev.sh --multi",
-    "security:scan-sql": "bun scripts/security/scan-sql-injection.ts",
+    "security:scan-sql": "bun scripts/security/sql-security-scanner.ts",
+    "security:schema-docs": "bun scripts/security/generate-schema-docs.ts",
     "store-secret": "./scripts/security/secrets/store-secret.sh",
     "setup-secrets": "./scripts/security/secrets/setup-secrets.sh",
     "deploy:frontend": "./scripts/deploy/deploy-frontend.sh",
@@ -45,6 +46,8 @@
     "concurrently": "^9.2.1",
     "eslint-plugin-unused-imports": "^4.3.0",
     "knip": "^5.70.2",
+    "pgsql-ast-parser": "^12.0.1",
+    "ts-morph": "^27.0.2",
     "turbo": "^2.6.0",
     "typescript": "^5.9.3"
   },

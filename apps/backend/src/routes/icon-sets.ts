@@ -606,6 +606,9 @@ iconSetRoutes.post('/:id/use', async (c) => {
 // Rate limited: 5/min at Cloud Armor, 50/month per user at backend
 const ICON_SET_PUBLISH_MONTHLY_LIMIT = 50;
 
+// Minimum icons required to publish an icon set to the community
+const MIN_ICONS_FOR_PUBLISH = 20;
+
 // POST /api/icon-sets/:id/publish - Publish a customized icon set
 // Requires premium subscription (AI moderation uses credits)
 iconSetRoutes.post('/:id/publish', jsonValidator(PublishIconSetSchema), async (c) => {
@@ -697,6 +700,22 @@ iconSetRoutes.post('/:id/publish', jsonValidator(PublishIconSetSchema), async (c
       return c.json({
         error: 'No publishable icons found. Icon sets must contain at least one icon that has passed moderation.',
         code: 'NO_PUBLISHABLE_ICONS',
+      }, 400);
+    }
+
+    // Enforce minimum icon count for publishing
+    if (publishableIcons.length < MIN_ICONS_FOR_PUBLISH) {
+      logger.warn('Icon set has insufficient icons for publishing', {
+        userId: pgUser.id,
+        iconSetId,
+        iconCount: publishableIcons.length,
+        required: MIN_ICONS_FOR_PUBLISH,
+      });
+      return c.json({
+        error: `Icon sets must have at least ${MIN_ICONS_FOR_PUBLISH} publishable icons. This set has ${publishableIcons.length}.`,
+        code: 'INSUFFICIENT_ICONS',
+        iconCount: publishableIcons.length,
+        required: MIN_ICONS_FOR_PUBLISH,
       }, 400);
     }
 

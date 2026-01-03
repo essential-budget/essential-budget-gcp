@@ -140,6 +140,7 @@ app.post('/attest', async (c) => {
     }
 
     // Insert attestation record
+    // row-security-ignore: Unauthenticated pre-login endpoint, stores legal attestation with user-provided attestationId
     await sql`
       INSERT INTO attestations (
         attestation_id,

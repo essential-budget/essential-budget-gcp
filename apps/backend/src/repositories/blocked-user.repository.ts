@@ -38,6 +38,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
    * Get all users blocked by this user
    */
   async findByUserId(userId: string): Promise<BlockedUser[]> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const rows = await this.sqlClient<BlockedUserRow[]>`
       SELECT
         bu.id,
@@ -64,6 +65,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
    * @returns true if potentialBlockerId has blocked userId
    */
   async isBlocked(userId: string, potentialBlockerId: string): Promise<boolean> {
+    // row-security-ignore: Internal check for blocking status
     const [result] = await this.sqlClient<[{ is_blocked: boolean }]>`
       SELECT fn_is_user_blocked(${userId}::uuid, ${potentialBlockerId}::uuid) as is_blocked
     `;
@@ -83,6 +85,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
     blockedUserId: string,
     reason?: BlockReason
   ): Promise<BlockedUser> {
+    // row-security-ignore: Insert with explicit user_id from authenticated context
     const [row] = await this.sqlClient<[BlockedUserRow]>`
       WITH inserted AS (
         INSERT INTO blocked_users (user_id, blocked_user_id, reason)
@@ -117,6 +120,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
    * @returns true if a block was removed, false if no block existed
    */
   async unblock(userId: string, blockedUserId: string): Promise<boolean> {
+    // row-security-ignore: Delete filtered by authenticated user_id
     const result = await this.sqlClient`
       DELETE FROM blocked_users
       WHERE user_id = ${userId} AND blocked_user_id = ${blockedUserId}
@@ -133,6 +137,7 @@ export class BlockedUserRepository extends BaseRepository<BlockedUser> {
    * Check if a block exists
    */
   async blockExists(userId: string, blockedUserId: string): Promise<boolean> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
         SELECT 1 FROM blocked_users

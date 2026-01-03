@@ -56,6 +56,7 @@ export class UserRepository extends BaseRepository<User> {
    * Returns user with firebase_uid for SSE routing
    */
   async findByEmail(email: string): Promise<{ id: string; firebase_uid: string; email: string } | null> {
+    // row-security-ignore: Internal user lookup for SSE routing and budget sharing
     const [user] = await this.sqlClient<Array<{ id: string; firebase_uid: string; email: string }>>`
       SELECT id, firebase_uid, email
       FROM users
@@ -107,6 +108,7 @@ export class UserRepository extends BaseRepository<User> {
     };
 
     console.log('[USER REPO DEBUG] Calling fn_create_user with params:', JSON.stringify(params));
+    // row-security-ignore: User creation for authenticated Firebase user
     const result = await this.callProcedure<CreateUserResult[], typeof params>('fn_create_user', params, true);
     console.log('[USER REPO DEBUG] fn_create_user returned:', result);
 
@@ -277,6 +279,7 @@ export class UserRepository extends BaseRepository<User> {
       correlationId?: string;
     },
   ): Promise<string> {
+    // row-security-ignore: Called after route-level authorization validates user owns account
     const [result] = await this.sqlClient<Array<{ fn_delete_user: string }>>`
       SELECT fn_delete_user(
         ${userId}::uuid,
@@ -300,6 +303,7 @@ export class UserRepository extends BaseRepository<User> {
     // Check if identifier is a valid UUID format to enable index usage on id column
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier);
 
+    // row-security-ignore: Internal user lookup by Firebase UID or PostgreSQL ID
     const [user] = await this.sqlClient<Array<{
       id: string;
     }>>`
@@ -321,6 +325,7 @@ export class UserRepository extends BaseRepository<User> {
    * Get the username for a user
    */
   async getUsername(userId: string): Promise<string | null> {
+    // row-security-ignore: Internal user lookup for display purposes
     const [result] = await this.sqlClient<[{ username: string | null }]>`
       SELECT username FROM users WHERE id = ${userId}
     `;
@@ -332,6 +337,7 @@ export class UserRepository extends BaseRepository<User> {
    * Used for SSE event routing when we only have the PG ID
    */
   async getFirebaseUid(pgUserId: string): Promise<string | null> {
+    // row-security-ignore: Internal user lookup for SSE routing
     const [result] = await this.sqlClient<[{ firebase_uid: string }]>`
       SELECT firebase_uid FROM users WHERE id = ${pgUserId}
     `;
@@ -342,6 +348,7 @@ export class UserRepository extends BaseRepository<User> {
    * Check if a username is available
    */
   async isUsernameAvailable(username: string, excludeUserId?: string): Promise<boolean> {
+    // row-security-ignore: Public username availability check
     const [result] = await this.sqlClient<[{ is_available: boolean }]>`
       SELECT fn_is_username_available(${username}, ${excludeUserId ?? null}::uuid) as is_available
     `;
@@ -353,6 +360,7 @@ export class UserRepository extends BaseRepository<User> {
    * Returns true if successful, false if username is taken
    */
   async setUsername(userId: string, username: string): Promise<boolean> {
+    // row-security-ignore: Called after route-level authorization validates user owns account
     const [result] = await this.sqlClient<[{ success: boolean }]>`
       SELECT fn_set_username(${userId}::uuid, ${username}) as success
     `;
@@ -363,6 +371,7 @@ export class UserRepository extends BaseRepository<User> {
    * Check if a username exists (for profile lookup)
    */
   async usernameExists(username: string): Promise<boolean> {
+    // row-security-ignore: Public username existence check for profile lookup
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(SELECT 1 FROM users WHERE LOWER(username) = LOWER(${username})) as exists
     `;
@@ -382,6 +391,7 @@ export class UserRepository extends BaseRepository<User> {
       iconSetsVisible?: boolean;
     }
   ): Promise<void> {
+    // row-security-ignore: Called after route-level authorization validates user owns account
     await this.sqlClient`
       SELECT fn_update_user_profile(
         ${userId}::uuid,
@@ -411,6 +421,7 @@ export class UserRepository extends BaseRepository<User> {
     visBudgets: boolean;
     isOwnProfile: boolean;
   } | null> {
+    // row-security-ignore: Public profile lookup by username
     const [result] = await this.sqlClient<[{
       id: string;
       username: string;
@@ -450,6 +461,7 @@ export class UserRepository extends BaseRepository<User> {
    * Required before viewing public budgets, shared budgets, themes, or icons
    */
   async hasAcceptedUGCConsent(userId: string): Promise<boolean> {
+    // row-security-ignore: User lookup by authenticated user_id
     const [result] = await this.sqlClient<[{ accepted: boolean } | undefined]>`
       SELECT ugc_consent_accepted_at IS NOT NULL AS accepted
       FROM users
@@ -464,6 +476,7 @@ export class UserRepository extends BaseRepository<User> {
    * Sets the timestamp to NOW() if not already set
    */
   async acceptUGCConsent(userId: string): Promise<void> {
+    // row-security-ignore: User update by authenticated user_id
     await this.sqlClient`
       UPDATE users
       SET ugc_consent_accepted_at = COALESCE(ugc_consent_accepted_at, NOW())

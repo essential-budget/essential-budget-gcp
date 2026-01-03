@@ -25,12 +25,16 @@ import {
   alertCircleOutline,
   lockClosedOutline,
   personOutline,
+  gridOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Browser } from '@capacitor/browser';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
 import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCurrentUserProfile';
+
+/** Minimum number of icons required to publish an icon set */
+const MIN_ICONS_FOR_PUBLISH = 20;
 
 interface PublishConfirmationModalProps {
   isOpen: boolean;
@@ -42,6 +46,8 @@ interface PublishConfirmationModalProps {
   username: string | null;
   /** Whether the resource is already revoked */
   isRevoked?: boolean;
+  /** Number of icons in the icon set (only required for icon sets) */
+  iconCount?: number;
 }
 
 const CC0_LICENSE_URL = 'https://creativecommons.org/publicdomain/zero/1.0/';
@@ -56,6 +62,7 @@ export const PublishConfirmationModal: React.FC<
   onPublish,
   username: _usernameProp, // Unused - we use the hook for live updates
   isRevoked = false,
+  iconCount,
 }) => {
   const [isPublishing, setIsPublishing] = useState(false);
   const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
@@ -88,6 +95,12 @@ export const PublishConfirmationModal: React.FC<
 
   const capitalizedType =
     resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+
+  // Check if icon set has enough icons (only applies to icon sets, not themes)
+  const hasEnoughIcons =
+    resourceType !== 'icon set' ||
+    iconCount === undefined ||
+    iconCount >= MIN_ICONS_FOR_PUBLISH;
 
   // Username required - show message instead of publish confirmation
   if (!username) {
@@ -161,6 +174,70 @@ export const PublishConfirmationModal: React.FC<
               onSave={updateUserProfile}
               isFirstTimeSetup={!hasUsername}
             />
+          </div>
+        </IonContent>
+      </StandardModalLayout>
+    );
+  }
+
+  // Not enough icons - show message requiring minimum icons
+  if (!hasEnoughIcons) {
+    const currentCount = iconCount ?? 0;
+    const remaining = MIN_ICONS_FOR_PUBLISH - currentCount;
+    return (
+      <StandardModalLayout
+        isOpen={isOpen}
+        onClose={onDismiss}
+        title={`Publish ${capitalizedType}`}
+        hideSave
+      >
+        <IonContent>
+          <div style={{ padding: '16px' }}>
+            {/* Info Header */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <Icon
+                ionIcon={gridOutline}
+                style={{ fontSize: '32px', color: 'var(--ion-color-primary)' }}
+              />
+              <div>
+                <h3 style={{ margin: 0, color: 'var(--ion-color-primary)' }}>
+                  More Icons Needed
+                </h3>
+                <p
+                  style={{
+                    margin: '4px 0 0 0',
+                    color: 'var(--ion-text-color)',
+                  }}
+                >
+                  {currentCount} of {MIN_ICONS_FOR_PUBLISH} icons
+                </p>
+              </div>
+            </div>
+
+            {/* Explanation */}
+            <p style={{ color: 'var(--ion-color-medium)', lineHeight: '1.5' }}>
+              Icon sets must have at least {MIN_ICONS_FOR_PUBLISH} icons before
+              they can be published to the community. This ensures that
+              published icon sets provide meaningful value to other users.
+            </p>
+
+            <p
+              style={{
+                color: 'var(--ion-color-medium)',
+                lineHeight: '1.5',
+                marginTop: '12px',
+              }}
+            >
+              Add {remaining} more icon{remaining === 1 ? '' : 's'} to{' '}
+              <strong>{resourceName}</strong> to enable publishing.
+            </p>
           </div>
         </IonContent>
       </StandardModalLayout>

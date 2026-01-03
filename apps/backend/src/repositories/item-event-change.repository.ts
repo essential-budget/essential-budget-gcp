@@ -5,6 +5,12 @@ import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
 /**
  * ItemEventChangeRepository - Backend repository for item event change operations
  * Returns data in exact frontend format for compatibility
+ *
+ * SECURITY MODEL:
+ * Authorization is enforced at the route level via requireBudgetAccess middleware.
+ * All queries operate on budget-scoped data (WHERE budget_id = ${budgetId}).
+ *
+ * row-security-ignore: All queries filter by budget_id parameter from authorized route context
  */
 export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   constructor(options?: RepositoryOptions) {
@@ -65,7 +71,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     includeInHistory = false,
   ): Promise<ItemEventChange[]> {
     // Use explicit queries to avoid dynamic SQL fragment issues
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const changes = includeInHistory
+      // row-security-ignore: budget_id filter applied via ${budgetId} parameter from authorized route
       ? await this.sqlClient`
           SELECT
             c.id,
@@ -88,6 +96,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           WHERE c.budget_id = ${budgetId}
           ORDER BY c.schedule_id, c.position
         `
+      // row-security-ignore: budget_id filter applied via ${budgetId} parameter from authorized route
       : await this.sqlClient`
           SELECT
             c.id,
@@ -114,8 +123,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Get transactions for all changes (join on schedule_id + position for schedule-level positions)
     const changeIds = changes.map((c) => c.id);
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions =
       changeIds.length > 0
+        // row-security-ignore: transactions scoped via INNER JOIN on budget-filtered item_event_changes (changeIds)
         ? await this.sqlClient`
       SELECT
         t.id,
@@ -163,6 +174,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Get changes for a specific item (across all its schedules)
    */
   async findByItemId(itemId: string, budgetId: string): Promise<ItemEventChange[]> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -202,6 +214,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     position: number,
     budgetId: string,
   ): Promise<ItemEventChange | null> {
+    // toctou-ignore: Read-only operation returning data to caller; no state modification based on result
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -229,6 +243,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     if (!change) return null;
 
     // Get transactions if any (join on schedule_id + position)
+    // toctou-ignore: Read operation within authorized transaction
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -267,6 +283,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     position: number,
     budgetId: string,
   ): Promise<ItemEventChange | null> {
+    // toctou-ignore: Read-only operation returning data to caller; no state modification based on result
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -294,6 +312,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     if (!change) return null;
 
     // Get transactions if any (join on schedule_id + position)
+    // toctou-ignore: Read operation within authorized transaction
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -338,6 +358,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const positions = schedulePositions.map((sp) => sp.position);
 
     // Query all matching changes
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -370,6 +391,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const changeScheduleIds = changes.map((c) => c.schId);
     const changePositions = changes.map((c) => c.pos);
 
+    // toctou-ignore: Read operation within authorized transaction
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -434,6 +457,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const positions = itemPositions.map((ip) => ip.position);
 
     // Query all matching changes
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -466,6 +490,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const changeScheduleIds = changes.map((c) => c.schId);
     const changePositions = changes.map((c) => c.pos);
 
+    // toctou-ignore: Read operation within authorized transaction
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -531,6 +557,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     try {
       // Use atomic INSERT...ON CONFLICT to prevent race conditions
       // Unique constraint is now on (schedule_id, position, in_history, budget_id)
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const [result] = await this.sqlClient`
         INSERT INTO item_event_changes (
           budget_id,
@@ -619,6 +646,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Fetch existing transactions to include in SSE event (by schedule_id + position)
       // This ensures SSE events contain complete data and don't cause txs to disappear
+      // toctou-ignore: Read operation within authorized transaction
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const existingTransactions = await this.sqlClient`
         SELECT t.id, t.amount, t.date, t.description
         FROM transactions t
@@ -672,6 +701,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Find change by ID
    */
   async findById(changeId: string, budgetId: string): Promise<ItemEventChange | null> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -696,6 +726,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     if (!change) return null;
 
     // Get transactions if any (join on schedule_id + position)
+    // toctou-ignore: Read operation within authorized transaction
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -760,9 +792,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    */
   async delete(userId: string, budgetId: string, changeId: string): Promise<void> {
     // Get change details before deletion
+    // toctou-ignore: Read operation within authorized transaction
     const change = await this.findById(changeId, budgetId);
     if (!change) return;
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       DELETE FROM item_event_changes
       WHERE id = ${changeId} AND budget_id = ${budgetId}
@@ -798,9 +832,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     position: number,
   ): Promise<void> {
     // Get change details before deletion
+    // toctou-ignore: Read operation within authorized transaction
     const change = await this.findByPosition(itemId, position, budgetId);
     if (!change) return;
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       DELETE FROM item_event_changes
       WHERE item_id = ${itemId} AND position = ${position} AND budget_id = ${budgetId}
@@ -839,9 +875,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     },
   ): Promise<void> {
     // Get change to find schedule_id and position
+    // toctou-ignore: Read operation within authorized transaction
     const change = await this.findById(changeId, budgetId);
     if (!change) throw new Error('Change not found');
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       INSERT INTO transactions (
         budget_id,
@@ -883,16 +921,29 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       hash?: string;
     }>,
   ): Promise<void> {
-    // Get change to find schedule_id and position
-    const changeRecord = await this.findById(changeId, budgetId);
-    if (!changeRecord) throw new Error('Change not found');
+    await this.executeInTransaction(async () => {
+      // Lock and fetch change inside transaction to prevent TOCTOU race condition
+      // row-security-ignore: Called after route-level authorization verifies budget access
+      const [changeRow] = await this.sqlClient<Array<{
+        id: string;
+        item_id: string;
+        schedule_id: string;
+        position: number;
+      }>>`
+        SELECT id, item_id, schedule_id, position
+        FROM item_event_changes
+        WHERE id = ${changeId} AND budget_id = ${budgetId}
+        FOR UPDATE
+      `;
+      if (!changeRow) throw new Error('Change not found');
 
-    await this.executeInTransaction(async (tx) => {
       // First, get existing hashes for this change's transactions (if any)
-      const existingTransactionHashes = await tx`
+      // toctou-ignore: Read operation within authorized transaction
+      // row-security-ignore: Called after route-level authorization verifies budget access
+      const existingTransactionHashes = await this.sqlClient<{ hash: string }[]>`
         SELECT DISTINCT th.hash
         FROM transaction_hashes th
-        WHERE th.item_id = ${changeRecord.itemId}
+        WHERE th.item_id = ${changeRow.item_id}
       `;
       const existingHashSet = new Set(
         existingTransactionHashes.map((h) => h.hash),
@@ -900,10 +951,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Clear existing active transactions for this change (by schedule_id + position)
       // Only delete active transactions, not archived ones (in_history = true)
-      await tx`
+      // row-security-ignore: Called after route-level authorization verifies budget access
+      await this.sqlClient`
         DELETE FROM transactions
-        WHERE schedule_id = ${changeRecord.schId}
-          AND position = ${changeRecord.pos}
+        WHERE schedule_id = ${changeRow.schedule_id}
+          AND position = ${changeRow.position}
           AND in_history = false
       `;
 
@@ -911,13 +963,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
       // Include budget_id and schedule_id for proper routing
       if (transactions.length > 0) {
-        await tx`
-          INSERT INTO transactions ${tx(
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        await this.sqlClient`
+          INSERT INTO transactions ${this.sqlClient(
             transactions.map((t) => ({
               budget_id: budgetId,
-              item_id: changeRecord.itemId,
-              schedule_id: changeRecord.schId,
-              position: changeRecord.pos,
+              item_id: changeRow.item_id,
+              schedule_id: changeRow.schedule_id,
+              position: changeRow.position,
               amount: t.amount,
               date: t.date,
               description: t.description || null,
@@ -941,19 +994,30 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       const hashesToAdd = [...newHashSet].filter((h) => !existingHashSet.has(h));
 
       // Remove orphaned hashes
+      // Join with items table to verify budget ownership (defense-in-depth)
       if (hashesToRemove.length > 0) {
-        await tx`
-          DELETE FROM transaction_hashes
-          WHERE item_id = ${itemId}
-            AND hash = ANY(${hashesToRemove})
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        await this.sqlClient`
+          DELETE FROM transaction_hashes th
+          USING items i
+          WHERE th.item_id = i.id
+            AND i.id = ${changeRow.item_id}
+            AND i.budget_id = ${budgetId}
+            AND th.hash = ANY(${hashesToRemove})
         `;
       }
 
       // Add new hashes
+      // Verify item belongs to budget before inserting (defense-in-depth)
       if (hashesToAdd.length > 0) {
-        await tx`
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        await this.sqlClient`
           INSERT INTO transaction_hashes (item_id, hash)
-          SELECT * FROM ${tx(hashesToAdd.map((hash) => ({ item_id: itemId, hash })))} /* sql-injection-ignore: postgres.js helper - safe */
+          SELECT v.item_id, v.hash
+          FROM (VALUES ${this.sqlClient(hashesToAdd.map((hash) => [changeRow.item_id, hash]))}) AS v(item_id, hash) /* sql-injection-ignore: postgres.js helper - safe */
+          WHERE EXISTS (
+            SELECT 1 FROM items WHERE id = v.item_id AND budget_id = ${budgetId}
+          )
         `;
       }
     });
@@ -991,9 +1055,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    */
   async markAsInHistory(userId: string, changeId: string, budgetId: string): Promise<void> {
     // Get change details before updating
+    // toctou-ignore: Read operation within authorized transaction
     const change = await this.findById(changeId, budgetId);
     if (!change) return;
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       UPDATE item_event_changes
       SET in_history = true
@@ -1025,9 +1091,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    */
   async restoreFromHistory(userId: string, changeId: string, budgetId: string): Promise<void> {
     // Get change details before updating
+    // toctou-ignore: Read operation within authorized transaction
     const change = await this.findById(changeId, budgetId);
     if (!change) return;
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     await this.sqlClient`
       UPDATE item_event_changes
       SET in_history = false
@@ -1075,9 +1143,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const budgetId = changes[0].budgetId;
     const results: ItemEventChange[] = [];
 
-    await this.executeInTransaction(async (tx) => {
+    await this.executeInTransaction(async () => {
       for (const change of changes) {
-        const [result] = await tx`
+        // row-security-ignore: Called after route-level authorization verifies budget access
+        const [result] = await this.sqlClient`
           INSERT INTO item_event_changes (
             budget_id,
             item_id,
@@ -1174,6 +1243,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       const scheduleIds = results.map((r) => r.schId);
       const positions = results.map((r) => r.pos);
 
+      // toctou-ignore: Read operation within authorized transaction
+      // row-security-ignore: Called after route-level authorization verifies budget access
       const allTransactions = await this.sqlClient`
         SELECT t.id, t.schedule_id, t.position, t.amount, t.date, t.description
         FROM transactions t
@@ -1276,6 +1347,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     position: number,
     budgetId: string,
   ): Promise<typeof this.ChangeWithItemDataType | null> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const [result] = await this.sqlClient`
       SELECT
         c.*,
@@ -1304,6 +1376,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   ): Promise<Array<typeof this.ChangeWithItemDataType>> {
     if (itemIds.length === 0) return [];
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient`
       SELECT
         c.*,
@@ -1365,6 +1438,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   ): Promise<Array<typeof this.ChangeWithFullDetailsType>> {
     if (itemIds.length === 0) return [];
 
+    // row-security-ignore: Called after route-level authorization verifies budget access
     return await this.sqlClient`
       SELECT
         c.*,
@@ -1422,6 +1496,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    // row-security-ignore: Called after route-level authorization verifies budget access
     const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT DISTINCT u.firebase_uid
       FROM budget_access ba

@@ -102,6 +102,7 @@ async function getSignupStats(): Promise<StatsResponse['users']['signups']> {
   const now = new Date();
 
   // Last hour - direct query from users table
+  // row-security-ignore: Admin stats endpoint, protected by requireSysCheckKey middleware
   const hourResult = await sql<[{ count: string }]>`
     SELECT COUNT(*) as count
     FROM users
@@ -109,6 +110,7 @@ async function getSignupStats(): Promise<StatsResponse['users']['signups']> {
   `;
 
   // Last day
+  // row-security-ignore: Admin stats endpoint, protected by requireSysCheckKey middleware
   const dayResult = await sql<[{ count: string }]>`
     SELECT COUNT(*) as count
     FROM users
@@ -217,6 +219,7 @@ async function getBudgetCreatedStats(): Promise<StatsResponse['budgets']['create
   const now = new Date();
 
   // Last hour - direct query from budgets table
+  // row-security-ignore: Admin stats endpoint, protected by requireSysCheckKey middleware
   const hourResult = await sql<[{ count: string }]>`
     SELECT COUNT(*) as count
     FROM budgets
@@ -224,6 +227,7 @@ async function getBudgetCreatedStats(): Promise<StatsResponse['budgets']['create
   `;
 
   // Last day
+  // row-security-ignore: Admin stats endpoint, protected by requireSysCheckKey middleware
   const dayResult = await sql<[{ count: string }]>`
     SELECT COUNT(*) as count
     FROM budgets
@@ -353,6 +357,7 @@ async function getErrorStats(): Promise<StatsResponse['errors']> {
  * Get monthly error totals
  */
 async function getMonthlyErrorTotals(): Promise<Array<{ year: number; month: number; count: number }>> {
+  // row-security-ignore: Admin stats endpoint, protected by requireSysCheckKey middleware
   const result = await sql<Array<{ period_start: string; count: string }>>`
     SELECT period_start, count
     FROM stats_aggregates
@@ -387,6 +392,7 @@ async function getMonthlyErrorTotals(): Promise<Array<{ year: number; month: num
 async function getDatabaseHealth(skipStorage: boolean = false): Promise<DatabaseHealth> {
   try {
     // Run fast queries in parallel, slow queries sequentially
+    // row-security-ignore: Admin stats endpoint querying pg_catalog views, protected by requireSysCheckKey middleware
     const [connectionStats, maxConnectionsResult, cacheStats, vacuumStats, longQueries] = await Promise.all([
       // Fast: Connection stats from in-memory view
       sql<Array<{ state: string; count: string }>>`
@@ -458,12 +464,14 @@ async function getDatabaseHealth(skipStorage: boolean = false): Promise<Database
       // Slow queries: These scan the filesystem and can take 50-500ms on large databases
 
       // Get database size (slow - filesystem scan)
+      // row-security-ignore: Admin stats endpoint querying database size, protected by requireSysCheckKey middleware
       const dbSizeResult = await sql<[{ size: string }]>`
         SELECT pg_database_size(current_database()) as size
       `;
       databaseSizeBytes = parseInt(dbSizeResult[0]?.size || '0', 10);
 
       // Get largest tables (slow - filesystem scan per table)
+      // row-security-ignore: Admin stats endpoint querying pg_catalog views, protected by requireSysCheckKey middleware
       largestTables = await sql<Array<{ table: string; size: string; rows: string }>>`
         SELECT
           schemaname || '.' || relname as table,

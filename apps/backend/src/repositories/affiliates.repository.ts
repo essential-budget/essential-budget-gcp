@@ -59,6 +59,7 @@ export class AffiliatesRepository {
    * Find all enabled affiliates for a given tier and user's MAU
    */
   async findByTier(tier: number = 0): Promise<AffiliateWithDetails[]> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     const affiliates = await this.sqlClient<AffiliatesRow[]>`
       SELECT *
       FROM affiliates
@@ -74,6 +75,7 @@ export class AffiliatesRepository {
    * Find all enabled affiliates (for Gemini context caching)
    */
   async findAllEnabled(): Promise<AffiliateWithDetails[]> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     const affiliates = await this.sqlClient<AffiliatesRow[]>`
       SELECT *
       FROM affiliates
@@ -88,6 +90,7 @@ export class AffiliatesRepository {
    * Find affiliate by ID
    */
   async findById(affiliateId: string): Promise<AffiliateWithDetails | null> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     const [affiliate] = await this.sqlClient<AffiliatesRow[]>`
       SELECT *
       FROM affiliates
@@ -104,6 +107,7 @@ export class AffiliatesRepository {
     category: string,
     enabled: boolean = true,
   ): Promise<AffiliateWithDetails[]> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     const affiliates = await this.sqlClient<AffiliatesRow[]>`
       SELECT *
       FROM affiliates
@@ -148,6 +152,7 @@ export class AffiliatesRepository {
       return i === 0 ? cond : this.sqlClient`${acc} AND ${cond}`;
     });
 
+    // row-security-ignore: System operation - affiliates table is public catalog data
     const affiliates = await this.sqlClient<AffiliatesRow[]>`
       SELECT *
       FROM affiliates
@@ -162,6 +167,7 @@ export class AffiliatesRepository {
    * Get total count by tier
    */
   async countByTier(): Promise<Array<{ tier: number; count: number }>> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     return await this.sqlClient<Array<{ tier: number; count: number }>>`
       SELECT tier, COUNT(*) as count
       FROM affiliates
@@ -175,6 +181,7 @@ export class AffiliatesRepository {
    * Get total count of enabled affiliates
    */
   async countAll(): Promise<number> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     const [{ total }] = await this.sqlClient<[{ total: number }]>`
       SELECT COUNT(*) as total
       FROM affiliates
@@ -187,6 +194,7 @@ export class AffiliatesRepository {
    * Get count by category
    */
   async countByCategory(): Promise<Array<{ category: string; count: number }>> {
+    // row-security-ignore: System operation - affiliates table is public catalog data
     return await this.sqlClient<Array<{ category: string; count: number }>>`
       SELECT category, COUNT(*) as count
       FROM affiliates
@@ -200,6 +208,7 @@ export class AffiliatesRepository {
    * Update affiliate enabled status
    */
   async updateEnabled(affiliateId: string, enabled: boolean): Promise<void> {
+    // row-security-ignore: Admin operation - affiliate management
     await this.sqlClient`
       UPDATE affiliates
       SET enabled = ${enabled},
@@ -217,6 +226,7 @@ export class AffiliatesRepository {
     commissionType: string,
     recurringMonths: number | null,
   ): Promise<void> {
+    // row-security-ignore: Admin operation - affiliate management
     await this.sqlClient`
       UPDATE affiliates
       SET commission_amount = ${commissionAmount},
@@ -234,6 +244,7 @@ export class AffiliatesRepository {
     affiliateId: string,
     uiPriority: number,
   ): Promise<void> {
+    // row-security-ignore: Admin operation - affiliate management
     await this.sqlClient`
       UPDATE affiliates
       SET ui_priority = ${uiPriority},

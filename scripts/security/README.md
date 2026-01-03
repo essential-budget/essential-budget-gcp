@@ -8,6 +8,9 @@ Security, secrets management, and configuration verification scripts.
 security/
 ├── secrets/                       # Secrets management
 ├── verification/                  # Security verification
+├── sql-security-scanner.ts        # SQL injection, RLS, TOCTOU detection
+├── schema-analyzer.ts             # Dynamic RLS requirement detection
+├── generate-schema-docs.ts        # Schema documentation generator
 ├── enable-container-scanning.sh   # Enable GCP container vulnerability scanning
 └── reset-backend-app-password.sh  # Database password reset
 ```
@@ -15,10 +18,13 @@ security/
 ## Secrets Management
 
 ### Initial Setup
+
 ```bash
 ./scripts/security/secrets/setup-secrets.sh
 ```
+
 Interactive setup wizard for:
+
 - Paddle API keys
 - Gemini API key
 - Database passwords
@@ -27,37 +33,48 @@ Interactive setup wizard for:
 **When to use**: First-time deployment or new environment setup.
 
 ### Store Individual Secret
+
 ```bash
 ./scripts/security/secrets/store-secret.sh SECRET_NAME "secret-value"
 ```
+
 Stores a single secret in Google Cloud Secret Manager.
 
 Examples:
+
 ```bash
 ./scripts/security/secrets/store-secret.sh PADDLE_API_KEY "pdl_..."
 ./scripts/security/secrets/store-secret.sh GEMINI_API_KEY "AIza..."
 ```
 
 ### Grant Secret Access
+
 ```bash
 ./scripts/security/secrets/grant-secret-access.sh
 ```
+
 Grants the backend service account access to all required secrets.
 
 ### Deploy Production Secrets
+
 ```bash
 ./scripts/security/secrets/set-prod-secrets.sh
 ```
+
 Deploys all secrets to production environment:
+
 - Updates Cloud Run service
 - Mounts secrets from Secret Manager
 - Verifies access permissions
 
 ### Set Production Variables
+
 ```bash
 ./scripts/security/secrets/set-prod-vars.sh
 ```
+
 Updates Cloud Run environment variables without secrets:
+
 - `NODE_ENV=production`
 - `PORT=8080`
 - Other non-sensitive configuration
@@ -67,20 +84,26 @@ Updates Cloud Run environment variables without secrets:
 ## Security Verification
 
 ### Verify Local Secrets
+
 ```bash
 ./scripts/security/verification/verify-local-secrets.sh
 ```
+
 Checks macOS Keychain for:
+
 - ✅ All required secrets present
 - ✅ Correct format (e.g., `pdl_` for Paddle API keys)
 - ✅ No placeholder values
 - ⚠️ Warnings for missing optional secrets
 
 ### Verify Production Config
+
 ```bash
 ./scripts/security/verification/verify-production-config.sh
 ```
+
 Verifies production security configuration:
+
 - ✅ All secrets exist in Secret Manager
 - ✅ Service account has correct permissions
 - ✅ Cloud Run service has secret bindings
@@ -88,72 +111,175 @@ Verifies production security configuration:
 
 ## SQL Security Scanner
 
+Combined AST + regex analysis tool for detecting SQL security vulnerabilities.
+
 ### Scan for SQL Vulnerabilities
+
 ```bash
-# Scan entire backend
-bun scripts/security/scan-sql-injection.ts
+# Scan entire backend (default)
+bun run security:scan-sql
 
 # Scan specific directory
-bun scripts/security/scan-sql-injection.ts --path apps/backend/src/routes
+bun scripts/security/sql-security-scanner.ts apps/backend/src/repositories
+
+# Dynamic mode - auto-detect RLS requirements from database
+bun scripts/security/sql-security-scanner.ts --dynamic
+
+# Combine both
+bun scripts/security/sql-security-scanner.ts --dynamic apps/backend/src/routes
 ```
 
-Detects two types of vulnerabilities:
+### Security Checks
 
 **1. SQL Injection**
+
 - String concatenation in SQL queries
 - Template literals without tagged templates (`sql\`...\``)
 - Dynamic identifiers without validation
 - Improper use of `.unsafe()`
 
-**2. Row-Level Security (Application-Level)**
+**2. Row-Level Security (RLS)**
+
 - Missing `budget_id` filters on budget-scoped tables
 - Missing `user_id` filters on user-scoped tables
 - Budget queries without `budget_access` verification
+- Owned-or-public tables without owner/public filter
 
-**Table Security Scopes:**
-- **Budget-scoped**: `items`, `accounts`, `categories`, `history`, `schedules`
-  - Require: `WHERE budget_id = ${budgetId}` OR `budget_access` JOIN
-- **User-scoped**: `users`, `user_budget_sort`, `user_settings`
-  - Require: `WHERE user_id = ${userId}`
-- **Budget access**: `budgets`
-  - Require: `INNER JOIN budget_access` OR authorization function
+**3. TOCTOU Race Conditions**
 
-**Suppression Comments:**
-```typescript
-// sql-injection-ignore: Using validated identifier
-const column = validateColumn(input);
+- Check-then-act patterns without transactions
+- Missing `FOR UPDATE` locks in transactions
 
-// row-security-ignore: Verified at middleware layer
-const budgetId = c.get('budgetId'); // From requireBudgetAccess()
+### Table Security Models
+
+| Model | Tables | Requirement |
+|-------|--------|-------------|
+| Budget-scoped | `items`, `accounts`, `categories`, `history`, etc. | `WHERE budget_id = ${budgetId}` |
+| User-scoped | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}` |
+| Owned-or-public | `user_themes`, `icon_sets` | Owner check OR `is_public = true` |
+| Inherited | `schedules`, `ai_messages`, `icon_set_items` | Parent FK must be validated |
+
+### Dynamic Mode (`--dynamic`)
+
+Instead of hardcoded table lists, analyzes your local database to auto-detect RLS requirements:
+
+```bash
+# Uses DATABASE_URL or defaults to postgresql://localhost:5432/my_eb_app_dev
+bun scripts/security/sql-security-scanner.ts --dynamic
 ```
 
-**Exit codes:**
+Benefits:
+- No need to update scanner when adding new tables
+- Automatically detects FK inheritance chains
+- Identifies owned-or-public patterns
+
+### Suppression Comments
+
+```typescript
+// sql-injection-ignore: postgres.js helper - safe
+await sql`UPDATE ... SET ${sql(fields)}`;
+
+// row-security-ignore: Verified at route level via requireBudgetAccess()
+const items = await sql`SELECT * FROM items WHERE budget_id = ${budgetId}`;
+
+// toctou-ignore: Atomic operation via RETURNING clause
+const [row] = await sql`UPDATE ... WHERE id = ${id} RETURNING *`;
+```
+
+### Exit Codes
+
 - `0`: No vulnerabilities found ✅
-- `1`: High severity vulnerabilities found ❌
+- `1`: HIGH severity vulnerabilities found ❌
 
-Use in CI/CD to fail builds on security issues.
+---
 
-See [scan-sql-injection.ts](./scan-sql-injection.ts) for implementation details.
+## Schema Analyzer
+
+Dynamically analyzes PostgreSQL schema to determine RLS requirements by traversing FK relationships.
+
+### Usage
+
+```bash
+# Analyze schema and print summary
+bun scripts/security/schema-analyzer.ts
+
+# Output as JSON
+bun scripts/security/schema-analyzer.ts --output json
+
+# Generate scanner CONFIG
+bun scripts/security/schema-analyzer.ts --generate-config
+```
+
+### How It Works
+
+1. Queries `information_schema` for tables, columns, and foreign keys
+2. Builds a relationship graph
+3. Traverses FK chains to find security anchors (`user_id`, `budget_id`)
+4. Classifies each table by security model
+
+### Security Models Detected
+
+| Model | Detection |
+|-------|-----------|
+| Budget-scoped | Has `budget_id` column |
+| User-scoped | Has `user_id`, `creator_id`, etc. |
+| Owned-or-public | Has owner column + `is_public` flag |
+| Inherited | FK chain leads to secured table |
+| Public | System/lookup tables |
+
+---
+
+## Schema Documentation Generator
+
+Generates markdown documentation with Mermaid diagrams showing database relationships.
+
+### Usage
+
+```bash
+# Generate docs (default: docs/core-platform/database/schema-relationships.md)
+bun run security:schema-docs
+
+# Custom output path
+bun scripts/security/generate-schema-docs.ts --output docs/my-schema.md
+```
+
+### Output Includes
+
+- Quick stats table (table counts by security model)
+- Separate Mermaid diagrams for each security scope
+- Tables with security columns and confidence levels
+- Inheritance chain diagram
+- Foreign key reference table
+
+### Generated Documentation
+
+See [docs/core-platform/database/schema-relationships.md](../../docs/core-platform/database/schema-relationships.md)
 
 ## Container Vulnerability Scanning
 
 ### Enable Container Scanning
+
 ```bash
 ./scripts/security/enable-container-scanning.sh
 ```
+
 Enables GCP Container Vulnerability Scanning for Artifact Registry:
+
 - ✅ Enables Container Scanning API
 - ✅ Enables Container Analysis API
 - ✅ Configures automatic scanning on image push
 - ✅ Provides commands to view scan results
 
 **When to use**:
+
 - Initial GCP project setup
 - After creating new Artifact Registry repository
 - To verify scanning is enabled
 
 **How it works**:
+
 1. **Trivy in CI/CD**: Scans images during build (GitHub Actions)
+
    - Fails build if CRITICAL or HIGH vulnerabilities found
    - Results uploaded to GitHub Security tab
    - Fast feedback before deployment
@@ -164,6 +290,7 @@ Enables GCP Container Vulnerability Scanning for Artifact Registry:
    - Results available in GCP Console
 
 **View scan results**:
+
 ```bash
 # List all images with scan status
 gcloud artifacts docker images list us-central1-docker.pkg.dev/your-firebase-app/cloud-run-source-deploy \
@@ -180,16 +307,20 @@ gcloud artifacts docker images describe \
 ## Database Password Management
 
 ### Reset Backend App Password
+
 ```bash
 ./scripts/security/reset-backend-app-password.sh
 ```
+
 Resets the `backend-app` PostgreSQL user password:
+
 1. Generates new secure password
 2. Updates Cloud SQL database
 3. Stores in Secret Manager
 4. Updates Cloud Run service
 
 **When to use**:
+
 - Password compromise suspected
 - Routine security rotation
 - After security incident
@@ -197,10 +328,12 @@ Resets the `backend-app` PostgreSQL user password:
 ## Secret Rotation
 
 Recommended rotation schedule:
+
 - **API keys**: When provider recommends
 - **Paddle keys**: When moving from sandbox to production
 
 ### Rotation Process
+
 ```bash
 # 1. Generate new API key from provider (e.g., Paddle, Gemini)
 
@@ -214,6 +347,7 @@ Recommended rotation schedule:
 ## Environment Variables
 
 Scripts use these GCP settings:
+
 - `PROJECT_ID=your-firebase-app`
 - `REGION=us-central1`
 - `SERVICE=backend`
@@ -221,6 +355,7 @@ Scripts use these GCP settings:
 ## Required Secrets
 
 ### Required for Backend
+
 - `PADDLE_API_KEY` - Paddle API key
 - `PADDLE_WEBHOOK_SECRET` - Paddle webhook signing secret
 - `GEMINI_API_KEY` - Google Gemini AI API key
@@ -228,12 +363,14 @@ Scripts use these GCP settings:
 **Note**: `DATABASE_PASSWORD` is no longer required. The backend uses Cloud SQL IAM authentication (passwordless) via service account. See `docs/deployment/cloud-sql-iam.md` for setup.
 
 ### Optional Secrets
+
 - `SENTRY_DSN` - Error tracking (if using Sentry)
 - `REDIS_URL` - Redis connection (if using Redis)
 
 ## Security Best Practices
 
 ### ✅ Do
+
 - **Backend secrets (local)**: Store in macOS Keychain via `./scripts/security/secrets/store-secret.sh`
 - **Backend secrets (production)**: Store in Google Secret Manager via `./scripts/security/secrets/set-prod-secrets.sh`
 - **Backend non-secrets (local)**: Use `apps/backend/.env.local` for non-sensitive config only (ports, URLs, feature flags)
@@ -245,6 +382,7 @@ Scripts use these GCP settings:
 - Review vulnerability scan results before deploying
 
 ### ❌ Don't
+
 - Put secrets in `.env.local` files (use Keychain for local, Secret Manager for production)
 - Commit secrets to git
 - Share secrets via Slack/email
@@ -255,6 +393,7 @@ Scripts use these GCP settings:
 ## Troubleshooting
 
 ### "Permission denied" accessing secrets
+
 ```bash
 # Grant yourself Secret Manager access
 gcloud projects add-iam-policy-binding your-firebase-app \
@@ -266,6 +405,7 @@ gcloud projects add-iam-policy-binding your-firebase-app \
 ```
 
 ### "Secret not found"
+
 ```bash
 # List all secrets
 gcloud secrets list --project=your-firebase-app
@@ -275,6 +415,7 @@ gcloud secrets list --project=your-firebase-app
 ```
 
 ### "Cloud Run not updating with new secrets"
+
 ```bash
 # Force redeploy
 gcloud run services update backend \
@@ -288,15 +429,18 @@ gcloud run services update backend \
 ## Getting API Keys
 
 ### Paddle
+
 1. Go to Paddle Dashboard → Developer Tools → Authentication
 2. Create API key with required permissions (see docs/subscriptions/PADDLE_SETUP.md)
 3. Use sandbox credentials for development
 4. Use production credentials for production (after account activation)
 
 ### Gemini AI
+
 1. Go to https://makersuite.google.com/app/apikey
 2. Create API key
 3. Enable Gemini API in Google Cloud Console
 
 ### Firebase
+
 Configuration automatically available in Firebase Console.

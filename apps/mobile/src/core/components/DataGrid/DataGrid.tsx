@@ -1152,43 +1152,24 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // No need to manually save/restore on every row change - that was causing issues
   // where column state would reset when selecting rows
 
-  // Track columnDefs reference to detect when AG Grid will reprocess columns
+  // Track columnDefs reference to detect changes
   const prevColumnDefsRef = useRef<ColDef[] | null>(null);
-  const prevColCount = useRef<number>(0);
 
   useEffect(() => {
-    if (gridApi && isGridReady && columnDefs) {
-      const newColCount = columnDefs.length;
-      const isFirstRender = prevColumnDefsRef.current === null;
-      const columnCountChanged = prevColCount.current !== newColCount;
-      const columnDefsChanged = prevColumnDefsRef.current !== columnDefs;
+    if (!gridApi || !isGridReady || !columnDefs) return;
 
-      prevColumnDefsRef.current = columnDefs;
-      prevColCount.current = newColCount;
+    const columnDefsChanged = prevColumnDefsRef.current !== columnDefs;
+    prevColumnDefsRef.current = columnDefs;
 
-      // Skip on first render - column state is handled in handleGridReady
-      if (isFirstRender) {
-        return;
-      }
-
-      if (columnCountChanged) {
-        // Column count changed (columns added/removed) - need to update grid and re-register
-        gridApi.setGridOption('columnDefs', columnDefs);
-        columnStateService.registerColumnDefs(gridId, columnDefs);
-      }
-
-      // When columnDefs reference changes (even if count is same), AG Grid may reset widths
-      // Restore saved column state to preserve user's column widths
-      if (columnDefsChanged) {
-        setTimeout(() => {
-          columnStateService.restoreColumnState(gridId, gridApi).then(() => {
-            // Trigger refresh so useMemo picks up the restored column state
-            setColumnVisibilityRefresh(prev => prev + 1);
-          });
-        }, 0);
-      }
+    // When columns change (or on first render after grid is ready),
+    // restore saved column state to preserve visibility/order
+    if (columnDefsChanged) {
+      columnStateService.registerColumnDefs(gridId, columnDefs);
+      columnStateService.restoreColumnState(gridId, gridApi).then(() => {
+        setColumnVisibilityRefresh(prev => prev + 1);
+      });
     }
-  }, [columnDefs, gridApi, isGridReady, gridId, columns]);
+  }, [columnDefs, gridApi, isGridReady, gridId]);
 
   // Window resize handler - removed as it was overriding saved column widths
   // Users can manually resize columns if needed after window resize

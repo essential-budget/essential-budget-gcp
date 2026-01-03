@@ -1311,6 +1311,127 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  /**
+   * Reorders an item event to a specific date and position.
+   * Used by the calendar view for drag-and-drop operations.
+   * Calculates the sort value based on insertAfterEventId.
+   *
+   * @param eventId ID of the event being moved (format: 'itemId-position')
+   * @param targetDate The date to move the event to
+   * @param insertAfterEventId The event ID to insert after (null = insert at start)
+   * @returns Promise that resolves when the move is complete
+   */
+  async reorderItemEventToDate(
+    eventId: string,
+    targetDate: Date,
+    insertAfterEventId: string | null,
+  ): Promise<void> {
+    try {
+      // Find the dragged event
+      const currentEvents = this.getCurrentItemEvents();
+      const draggedEvent = currentEvents.find(
+        (e) => !('header' in e && e.header === true) && e.id === eventId,
+      ) as ItemEvent | undefined;
+
+      if (!draggedEvent) {
+        console.error('Could not find dragged event:', eventId);
+        return;
+      }
+
+      // Check if dragging within same date
+      const draggedEventDate = DateUtils.toDateAtNoon(draggedEvent.payOn);
+      const isDraggingWithinSameDate =
+        draggedEventDate.getTime() === targetDate.getTime();
+
+      // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
+      const allEventsOnTargetDate = currentEvents
+        .filter((event) => {
+          if ('header' in event && event.header === true) return false;
+          const itemEvent = event as ItemEvent;
+          const eventDate = DateUtils.toDateAtNoon(itemEvent.payOn);
+          return eventDate.getTime() === targetDate.getTime();
+        })
+        .map((e) => e as ItemEvent)
+        .sort((a, b) => a.sort - b.sort);
+
+      // Remove dragged event from list for calculation
+      const eventsExcludingDragged = allEventsOnTargetDate.filter(
+        (e) => e.id !== eventId,
+      );
+
+      // Calculate sort value based on insertAfterEventId
+      let newSort: number;
+
+      if (eventsExcludingDragged.length === 0) {
+        // No other events on this date - use 1.0 as default
+        newSort = 1.0;
+      } else if (insertAfterEventId === null) {
+        // Insert at start (before all events)
+        newSort = eventsExcludingDragged[0].sort - 1.0;
+      } else {
+        // Find the event to insert after in the full sorted list
+        const insertAfterIndex = eventsExcludingDragged.findIndex(
+          (e) => e.id === insertAfterEventId,
+        );
+
+        if (insertAfterIndex === -1) {
+          // Event not found - insert at end as fallback
+          const lastEvent =
+            eventsExcludingDragged[eventsExcludingDragged.length - 1];
+          newSort = lastEvent.sort + 1.0;
+        } else if (insertAfterIndex === eventsExcludingDragged.length - 1) {
+          // Inserting after the last event
+          const lastEvent = eventsExcludingDragged[insertAfterIndex];
+          newSort = lastEvent.sort + 1.0;
+        } else {
+          // Insert between two events - use midpoint
+          const prevEvent = eventsExcludingDragged[insertAfterIndex];
+          const nextEvent = eventsExcludingDragged[insertAfterIndex + 1];
+
+          if (!nextEvent) {
+            newSort = prevEvent.sort + 1.0;
+          } else {
+            newSort = (prevEvent.sort + nextEvent.sort) / 2;
+          }
+        }
+      }
+
+      // Check if sort value would actually change
+      if (
+        isDraggingWithinSameDate &&
+        Math.abs(newSort - draggedEvent.sort) < 0.0001
+      ) {
+        console.log('>>> Sort value unchanged - skipping update');
+        return;
+      }
+
+      // Build the change object - same pattern as reorderItemEvent for consistent optimistic updates
+      const existingChange = this.itemChangeRepository
+        .getCurrentChanges()
+        .find((c) => c.schId === draggedEvent.schId && c.pos === draggedEvent.pos);
+
+      const change: ItemEventChange = {
+        ...existingChange,
+        id: existingChange?.id || this.itemChangeRepository.generateChangeId(),
+        budgetId: draggedEvent.item.bgt,
+        itemId: draggedEvent.item.id,
+        schId: draggedEvent.schId || '',
+        pos: draggedEvent.pos,
+        payOn: targetDate,
+        sort: newSort,
+        upd: new Date().toISOString(),
+      };
+
+      console.log('>>> reorderItemEventToDate - using bulkUpsertChanges for immediate optimistic update');
+
+      // Use bulkUpsertChanges directly for immediate optimistic update (same as grid's reorderItemEvent)
+      await this.itemChangeRepository.bulkUpsertChanges([change]);
+    } catch (error) {
+      console.error('Error reordering item event to date:', error);
+      throw error;
+    }
+  }
+
   getChangesCountForItem(itemId: string): number {
     return this.itemChangeRepository.getChangeCount(itemId);
   }

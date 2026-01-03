@@ -1,0 +1,1318 @@
+#!/usr/bin/env bun
+/**
+ * SQL Security Scanner - Combined AST + Regex Analysis
+ *
+ * A comprehensive security scanner that combines:
+ * - TypeScript AST parsing (ts-morph) for accurate code structure analysis
+ * - SQL AST parsing (pgsql-ast-parser) for query structure understanding
+ * - Regex fallbacks for edge cases and additional pattern detection
+ * - Dynamic schema analysis (optional) to auto-detect RLS requirements
+ *
+ * Security Checks:
+ * 1. SQL Injection - String concatenation, unsafe templates, .unsafe() misuse
+ * 2. Row-Level Security - Missing budget_id/user_id filters, budget_access verification
+ * 3. TOCTOU Race Conditions - Check-then-act without transactions/locks
+ *
+ * Usage:
+ *   bun scripts/security/sql-security-scanner.ts [path]
+ *   bun scripts/security/sql-security-scanner.ts apps/backend/src
+ *   bun scripts/security/sql-security-scanner.ts --dynamic    # Load RLS config from database
+ *   bun scripts/security/sql-security-scanner.ts --help
+ *
+ * @module sql-security-scanner
+ */
+
+import { Project, SyntaxKind, SourceFile, Node } from 'ts-morph';
+import { parse, Statement } from 'pgsql-ast-parser';
+import { relative } from 'path';
+import { analyzeSchema, getSecurityConfig } from './schema-analyzer';
+
+// ============================================================================
+// SECTION 1: TYPE DEFINITIONS
+// ============================================================================
+
+/** Severity levels for vulnerabilities */
+type Severity = 'HIGH' | 'MEDIUM' | 'LOW';
+
+/** Categories of security vulnerabilities */
+type VulnerabilityCategory =
+  | 'SQL_INJECTION'
+  | 'RLS_BYPASS'
+  | 'TOCTOU'
+  | 'UNSAFE_PATTERN';
+
+/** A detected security vulnerability */
+interface Vulnerability {
+  file: string;
+  line: number;
+  column: number;
+  severity: Severity;
+  category: VulnerabilityCategory;
+  rule: string;
+  message: string;
+  code: string;
+  recommendation: string;
+}
+
+/** Context passed to analysis functions */
+interface AnalysisContext {
+  filePath: string;
+  sourceFile: SourceFile;
+  vulnerabilities: Vulnerability[];
+}
+
+/** Extracted SQL query with metadata */
+interface ExtractedQuery {
+  sql: string;
+  line: number;
+  column: number;
+  rawCode: string;
+  hasSuppressionComment: boolean;
+  isInTransaction: boolean;
+}
+
+/** Result of SQL AST parsing */
+interface ParsedSql {
+  ast: Statement[];
+  tables: TableReference[];
+  parseError?: string;
+}
+
+/** A table reference with alias mapping */
+interface TableReference {
+  tableName: string;
+  alias: string;
+  joinType?: 'FROM' | 'JOIN' | 'LEFT_JOIN' | 'RIGHT_JOIN';
+}
+
+// ============================================================================
+// SECTION 2: CONFIGURATION
+// ============================================================================
+
+/**
+ * Table security scope configuration.
+ * Can be loaded dynamically from database with --dynamic flag,
+ * or uses hardcoded defaults below.
+ *
+ * IMPORTANT: When adding new tables to the database, either:
+ * 1. Use --dynamic flag to auto-detect from database schema
+ * 2. Or manually add tables here
+ */
+let CONFIG = {
+  /**
+   * Tables that MUST have budget_id filter or budget_access JOIN.
+   * These contain budget-specific data accessible to all budget members.
+   */
+  budgetScopedTables: new Set([
+    // Core budget data
+    'items',
+    'accounts',
+    'categories',
+    'history',
+    'history_partitioned',
+    // Partitioned tables (active/archived)
+    'transactions',
+    'transactions_active',
+    'transactions_archived',
+    'transactions_partitioned',
+    'item_event_changes',
+    'item_event_changes_partitioned',
+    'changes_active',
+    'changes_archived',
+    // Schedule-related (inherit via item_id → budget_id)
+    'schedules',
+    'schedule_monthly_dates',
+    'schedule_weekdays',
+    'schedule_deleted_positions',
+    'schedule_resolved_positions',
+    // Item position tracking
+    'item_deleted_positions',
+    'item_resolved_positions',
+    // Other budget-scoped
+    'transaction_hashes',
+    'history_transactions',
+    'budget_custom_icons',
+  ]),
+
+  /**
+   * Tables that MUST have user_id filter.
+   * These contain user-specific data not shared with others.
+   */
+  userScopedTables: new Set([
+    // Identity (uses id = userId, not user_id)
+    'users',
+    // User preferences and settings
+    'user_settings',
+    'user_consent',
+    'user_budget_sort',
+    'email_preferences',
+    'user_app_update_dismissals',
+    // Notifications
+    'notifications',
+    'budget_update_notifications', // uses notified_user_id
+    // Subscription/billing
+    'subscriptions',
+    // AI usage tracking
+    'ai_sessions',
+    'ai_usage',
+    // Theme interactions
+    'theme_likes',
+    'theme_bookmarks',
+    'user_theme_list_state',
+    // Icon set interactions
+    'icon_set_likes',
+    'icon_set_bookmarks',
+    'user_icon_overrides',
+    'user_icon_set_cache_state',
+    // Budget interactions
+    'budget_likes',
+    // User blocking
+    'blocked_users',
+    // Analytics/reporting (user's own data)
+    'affiliate_analytics',
+    'frontend_errors',
+    // Reporting (reporter_user_id)
+    'flagged_budgets',
+    // Attestations (when user_id is set)
+    'attestations',
+  ]),
+
+  /** Tables requiring budget_access JOIN for authorization */
+  budgetAccessRequiredTables: new Set(['budgets']),
+
+  /**
+   * Tables with "owned or public" dual-access model:
+   * - Mutations (UPDATE/DELETE): MUST have owner_id filter
+   * - Reads (SELECT): owner_id filter OR is_public check OR auth function
+   *
+   * Security model:
+   * - Owner can always read/write their own content
+   * - Public items (is_public=true) are readable by anyone
+   * - Revoked items (is_revoked=true) are read-only, even for owner
+   */
+  ownedOrPublicTables: new Map<string, { ownerColumn: string; authFunction?: string }>([
+    ['user_themes', { ownerColumn: 'user_id', authFunction: 'fn_user_can_view_theme' }],
+    ['icon_sets', { ownerColumn: 'creator_id', authFunction: 'fn_user_can_view_icon_set' }],
+  ]),
+
+  /**
+   * Tables that inherit security from a parent table via foreign key.
+   * Security is enforced at the parent level; child queries must include FK filter.
+   */
+  inheritedSecurityTables: new Map<string, { parentTable: string; fkColumn: string }>([
+    // Icon set children
+    ['icon_set_items', { parentTable: 'icon_sets', fkColumn: 'icon_set_id' }],
+    // Theme children
+    ['theme_backgrounds', { parentTable: 'user_themes', fkColumn: 'theme_id' }],
+    // AI message children (session has user_id)
+    ['ai_messages', { parentTable: 'ai_sessions', fkColumn: 'session_id' }],
+  ]),
+
+  /**
+   * Tables with no RLS requirements.
+   * These are either:
+   * - System/admin tables (audit logs, stats)
+   * - Public lookup tables (fonts, categories)
+   * - Authorization tables themselves (budget_access)
+   */
+  publicTables: new Set([
+    // Authorization tables (checked differently)
+    'budget_access',
+    'budget_access_audit_log',
+    'public_budget_users',
+    // Audit/system tables
+    'audit_logs',
+    'stats_aggregates',
+    'rate_limit_log',
+    'index_performance_baseline',
+    'account_deletion_log',
+    'ugc_consent_log',
+    // Public lookup tables
+    'app_updates',
+    'google_fonts',
+    'icon_categories',
+    'affiliates',
+    // Feature flags (can be global or per-user, special handling)
+    'feature_flags',
+  ]),
+
+  /** Suppression comment markers */
+  suppressionMarkers: {
+    all: 'security-ignore',
+    sqlInjection: 'sql-injection-ignore',
+    rls: 'row-security-ignore',
+    toctou: 'toctou-ignore',
+  },
+
+  /** File patterns to skip */
+  skipPatterns: [
+    /\.test\./,
+    /\.spec\./,
+    /__tests__/,
+    /node_modules/,
+    /\.d\.ts$/,
+  ],
+} as const;
+
+// ============================================================================
+// SECTION 3: UTILITY FUNCTIONS
+// ============================================================================
+
+/**
+ * Check if a line has a suppression comment
+ */
+function hasSuppression(
+  sourceFile: SourceFile,
+  line: number,
+  marker: string,
+): boolean {
+  const fullText = sourceFile.getFullText();
+  const lines = fullText.split('\n');
+
+  // Check current line and previous line
+  const checkLines = [lines[line - 1], lines[line - 2]].filter(Boolean);
+
+  return checkLines.some(
+    (l) =>
+      l?.includes(marker) || l?.includes(CONFIG.suppressionMarkers.all),
+  );
+}
+
+/**
+ * Get the code snippet for a line
+ */
+function getCodeAtLine(sourceFile: SourceFile, line: number): string {
+  const fullText = sourceFile.getFullText();
+  const lines = fullText.split('\n');
+  return lines[line - 1]?.trim() || '';
+}
+
+/**
+ * Check if node is inside a transaction block
+ */
+function isInsideTransaction(node: Node): boolean {
+  let current: Node | undefined = node;
+
+  while (current) {
+    const text = current.getText();
+
+    // Check for transaction patterns
+    if (
+      text.includes('executeInTransaction') ||
+      text.includes('.transaction(') ||
+      text.includes('BEGIN')
+    ) {
+      return true;
+    }
+
+    current = current.getParent();
+  }
+
+  return false;
+}
+
+/**
+ * Add a vulnerability to the context
+ */
+function addVulnerability(
+  ctx: AnalysisContext,
+  vuln: Omit<Vulnerability, 'file'>,
+): void {
+  ctx.vulnerabilities.push({
+    ...vuln,
+    file: ctx.filePath,
+  });
+}
+
+// ============================================================================
+// SECTION 4: SQL AST PARSER
+// ============================================================================
+
+/**
+ * Parse SQL string into AST and extract table references.
+ * Handles template variable replacement for parsing.
+ */
+function parseSqlQuery(sql: string): ParsedSql {
+  try {
+    // Replace TypeScript template variables with SQL placeholders
+    const parseableSql = sql.replace(/\$\{[^}]+\}/g, '$1');
+
+    const ast = parse(parseableSql);
+    const tables = extractTableReferences(ast);
+
+    return { ast, tables };
+  } catch (error) {
+    return {
+      ast: [],
+      tables: [],
+      parseError: (error as Error).message.split('\n')[0],
+    };
+  }
+}
+
+/**
+ * Extract all table references from SQL AST with alias resolution
+ */
+function extractTableReferences(statements: Statement[]): TableReference[] {
+  const refs: TableReference[] = [];
+
+  const visit = (node: any, joinType?: TableReference['joinType']) => {
+    if (!node) return;
+
+    // Handle table references
+    if (node.type === 'table') {
+      const tableName = node.name?.name?.toLowerCase();
+      if (tableName) {
+        refs.push({
+          tableName,
+          alias: node.alias?.name?.toLowerCase() || tableName,
+          joinType,
+        });
+      }
+    }
+
+    // Traverse common AST properties
+    if (Array.isArray(node.from)) {
+      node.from.forEach((n: any) => visit(n, 'FROM'));
+    }
+    if (Array.isArray(node.join)) {
+      node.join.forEach((n: any) => {
+        visit(n.table, n.type?.toUpperCase() || 'JOIN');
+      });
+    }
+    if (node.left) visit(node.left);
+    if (node.right) visit(node.right);
+  };
+
+  statements.forEach((stmt) => visit(stmt));
+  return refs;
+}
+
+/**
+ * Check if WHERE/ON clause contains a filter for the specified column
+ */
+function hasColumnFilter(
+  whereClause: any,
+  columnName: string,
+  validAliases: Set<string>,
+): boolean {
+  if (!whereClause) return false;
+
+  const checkNode = (node: any): boolean => {
+    if (!node) return false;
+
+    // Binary expression (e.g., budget_id = $1)
+    if (node.type === 'binary') {
+      const isTargetColumn = (n: any): boolean => {
+        if (n?.type === 'ref') {
+          const col = n.name?.toLowerCase();
+          const table = n.table?.name?.toLowerCase();
+
+          // Direct column match (no alias)
+          if (col === columnName && !table) return true;
+
+          // Aliased column match
+          if (col === columnName && table && validAliases.has(table))
+            return true;
+        }
+        return false;
+      };
+
+      // Check for equality or IN comparisons
+      if (['=', 'IN', 'ANY'].includes(node.op)) {
+        if (isTargetColumn(node.left) || isTargetColumn(node.right)) {
+          return true;
+        }
+      }
+
+      // Recurse into AND/OR
+      if (node.op === 'AND' || node.op === 'OR') {
+        return checkNode(node.left) || checkNode(node.right);
+      }
+    }
+
+    return false;
+  };
+
+  return checkNode(whereClause);
+}
+
+/**
+ * Check if query has a JOIN with budget_access table
+ */
+function hasBudgetAccessJoin(tables: TableReference[]): boolean {
+  return tables.some((t) => t.tableName === 'budget_access');
+}
+
+/**
+ * Check if query has FOR UPDATE lock
+ */
+function hasForUpdateLock(sql: string): boolean {
+  return /FOR\s+UPDATE/i.test(sql);
+}
+
+// ============================================================================
+// SECTION 5: TYPESCRIPT AST SCANNER
+// ============================================================================
+
+/**
+ * Extract all SQL queries from a TypeScript source file
+ */
+function extractSqlQueries(ctx: AnalysisContext): ExtractedQuery[] {
+  const queries: ExtractedQuery[] = [];
+  const { sourceFile } = ctx;
+
+  // Find all tagged template expressions
+  const templates = sourceFile.getDescendantsOfKind(
+    SyntaxKind.TaggedTemplateExpression,
+  );
+
+  for (const template of templates) {
+    const tag = template.getTag().getText();
+
+    // Only process sql-tagged templates
+    if (!tag.includes('sql') && !tag.includes('sqlClient')) {
+      continue;
+    }
+
+    const line = template.getStartLineNumber();
+    const column = template.getStart() - template.getStartLinePos();
+    const rawCode = getCodeAtLine(sourceFile, line);
+
+    // Reconstruct the SQL string
+    const sql = reconstructSqlFromTemplate(template);
+
+    queries.push({
+      sql,
+      line,
+      column,
+      rawCode,
+      hasSuppressionComment: hasSuppression(
+        sourceFile,
+        line,
+        CONFIG.suppressionMarkers.all,
+      ),
+      isInTransaction: isInsideTransaction(template),
+    });
+  }
+
+  return queries;
+}
+
+/**
+ * Reconstruct SQL string from a tagged template expression
+ */
+function reconstructSqlFromTemplate(template: Node): string {
+  const templateNode = template.getLastChild();
+  if (!templateNode) return '';
+
+  // No substitution template: sql`SELECT 1`
+  if (templateNode.getKind() === SyntaxKind.NoSubstitutionTemplateLiteral) {
+    const text = templateNode.getText();
+    return text.slice(1, -1); // Remove backticks
+  }
+
+  // Template with expressions: sql`SELECT * FROM ${table}`
+  let sql = '';
+
+  const children = templateNode.getChildren();
+  for (const child of children) {
+    const kind = child.getKind();
+
+    if (kind === SyntaxKind.TemplateHead) {
+      // `SELECT * FROM ${
+      const text = child.getText();
+      sql += text.slice(1, -2); // Remove ` and ${
+      sql += '${PARAM}';
+    } else if (kind === SyntaxKind.TemplateSpan) {
+      const literal = child.getLastChild();
+      if (literal) {
+        const text = literal.getText();
+        if (text.endsWith('`')) {
+          // }column`
+          sql += text.slice(1, -1); // Remove } and `
+        } else {
+          // }column${
+          sql += text.slice(1, -2); // Remove } and ${
+          sql += '${PARAM}';
+        }
+      }
+    }
+  }
+
+  return sql;
+}
+
+// ============================================================================
+// SECTION 6: SECURITY RULES - SQL INJECTION
+// ============================================================================
+
+/**
+ * Regex patterns for SQL injection detection (fallback/supplementary)
+ */
+const SQL_INJECTION_PATTERNS = {
+  /** String concatenation with SQL keywords */
+  stringConcat: [
+    /["'`](?:SELECT|INSERT|UPDATE|DELETE|WHERE)\s+.*["'`]\s*\+/gi,
+    /\+\s*["'`]\s*(?:SELECT|INSERT|UPDATE|DELETE|WHERE|FROM)/gi,
+  ],
+
+  /** Untagged template literals with SQL */
+  unsafeTemplate: [
+    /(?:const|let|var)\s+\w+\s*=\s*`[^`]*(?:SELECT|INSERT|UPDATE|DELETE)[^`]*\$\{/gi,
+  ],
+
+  /** Unsafe method calls */
+  unsafeMethod: [/\.unsafe\s*\(/gi],
+};
+
+/**
+ * Check for SQL injection vulnerabilities using regex (supplementary check)
+ */
+function checkSqlInjectionRegex(ctx: AnalysisContext): void {
+  const lines = ctx.sourceFile.getFullText().split('\n');
+
+  lines.forEach((line, index) => {
+    const lineNum = index + 1;
+    const trimmed = line.trim();
+
+    // Skip comments
+    if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
+
+    // Skip suppressed lines
+    if (hasSuppression(ctx.sourceFile, lineNum, CONFIG.suppressionMarkers.sqlInjection)) {
+      return;
+    }
+
+    // Check string concatenation
+    for (const pattern of SQL_INJECTION_PATTERNS.stringConcat) {
+      if (pattern.test(line)) {
+        addVulnerability(ctx, {
+          line: lineNum,
+          column: 0,
+          severity: 'HIGH',
+          category: 'SQL_INJECTION',
+          rule: 'no-string-concat',
+          message: 'SQL query uses string concatenation',
+          code: trimmed,
+          recommendation:
+            'Use tagged template literals: sql`SELECT * FROM table WHERE id = ${value}`',
+        });
+      }
+    }
+
+    // Check untagged templates
+    for (const pattern of SQL_INJECTION_PATTERNS.unsafeTemplate) {
+      if (pattern.test(line)) {
+        addVulnerability(ctx, {
+          line: lineNum,
+          column: 0,
+          severity: 'HIGH',
+          category: 'SQL_INJECTION',
+          rule: 'no-untagged-template',
+          message: 'SQL in template literal without sql tag',
+          code: trimmed,
+          recommendation: 'Use sql`...` instead of `...`',
+        });
+      }
+    }
+
+    // Check .unsafe() usage
+    if (/\.unsafe\s*\(/.test(line)) {
+      // Check if properly parameterized: .unsafe(`... $1`, [value])
+      const hasPlaceholders = /\$\d+/.test(line);
+      const hasValuesArray = /\.unsafe\s*\([^,]+,\s*\[/.test(line);
+
+      if (!hasPlaceholders || !hasValuesArray) {
+        addVulnerability(ctx, {
+          line: lineNum,
+          column: 0,
+          severity: 'HIGH',
+          category: 'SQL_INJECTION',
+          rule: 'unsafe-method-misuse',
+          message: '.unsafe() without proper parameterization',
+          code: trimmed,
+          recommendation:
+            'Use placeholders with values: sql.unsafe(`SELECT $1`, [value])',
+        });
+      }
+    }
+  });
+}
+
+// ============================================================================
+// SECTION 7: SECURITY RULES - ROW-LEVEL SECURITY
+// ============================================================================
+
+/**
+ * Check RLS compliance for a parsed SQL query
+ */
+function checkRowLevelSecurity(
+  ctx: AnalysisContext,
+  query: ExtractedQuery,
+  parsed: ParsedSql,
+): void {
+  // Skip if suppressed
+  if (
+    query.hasSuppressionComment ||
+    hasSuppression(ctx.sourceFile, query.line, CONFIG.suppressionMarkers.rls)
+  ) {
+    return;
+  }
+
+  // If parsing failed, fall back to regex check
+  if (parsed.parseError) {
+    checkRlsRegexFallback(ctx, query);
+    return;
+  }
+
+  // Check each statement
+  for (const stmt of parsed.ast) {
+    if (!['select', 'update', 'delete', 'insert'].includes(stmt.type)) {
+      continue;
+    }
+
+    const tables = extractTableReferences([stmt]);
+    const hasBudgetAccess = hasBudgetAccessJoin(tables);
+
+    for (const table of tables) {
+      const { tableName, alias } = table;
+      const aliasSet = new Set([alias]);
+
+      // Skip public tables
+      if (CONFIG.publicTables.has(tableName)) continue;
+
+      // Check budget-scoped tables
+      if (CONFIG.budgetScopedTables.has(tableName)) {
+        const hasFilter =
+          ('where' in stmt &&
+            hasColumnFilter(stmt.where, 'budget_id', aliasSet)) ||
+          hasBudgetAccess;
+
+        if (!hasFilter) {
+          addVulnerability(ctx, {
+            line: query.line,
+            column: query.column,
+            severity: 'HIGH',
+            category: 'RLS_BYPASS',
+            rule: 'require-budget-id',
+            message: `Table '${tableName}' (alias: '${alias}') missing budget_id filter`,
+            code: query.rawCode,
+            recommendation:
+              'Add WHERE budget_id = ${budgetId} or JOIN budget_access',
+          });
+        }
+      }
+
+      // Check user-scoped tables
+      if (CONFIG.userScopedTables.has(tableName)) {
+        const hasUserFilter =
+          'where' in stmt &&
+          hasColumnFilter(stmt.where, 'user_id', aliasSet);
+
+        // For 'users' table, WHERE id = ... is also valid
+        const hasIdFilter =
+          tableName === 'users' &&
+          'where' in stmt &&
+          hasColumnFilter(stmt.where, 'id', aliasSet);
+
+        if (!hasUserFilter && !hasIdFilter) {
+          addVulnerability(ctx, {
+            line: query.line,
+            column: query.column,
+            severity: 'HIGH',
+            category: 'RLS_BYPASS',
+            rule: 'require-user-id',
+            message: `Table '${tableName}' missing user_id filter`,
+            code: query.rawCode,
+            recommendation: 'Add WHERE user_id = ${userId}',
+          });
+        }
+      }
+
+      // Check budget_access required tables
+      if (CONFIG.budgetAccessRequiredTables.has(tableName)) {
+        const hasUserFilter =
+          'where' in stmt &&
+          hasColumnFilter(stmt.where, 'user_id', aliasSet);
+
+        if (!hasBudgetAccess && !hasUserFilter) {
+          addVulnerability(ctx, {
+            line: query.line,
+            column: query.column,
+            severity: 'HIGH',
+            category: 'RLS_BYPASS',
+            rule: 'require-budget-access',
+            message: `Table '${tableName}' requires budget_access verification`,
+            code: query.rawCode,
+            recommendation:
+              'JOIN budget_access ba ON ba.budget_id = b.id WHERE ba.shared_with_user_id = ${userId}',
+          });
+        }
+      }
+
+      // Check owned-or-public tables (themes, icon_sets)
+      const ownedConfig = CONFIG.ownedOrPublicTables.get(tableName);
+      if (ownedConfig) {
+        const { ownerColumn, authFunction } = ownedConfig;
+        const isMutation = ['update', 'delete'].includes(stmt.type);
+        const isInsert = stmt.type === 'insert';
+
+        // Check for owner filter
+        const hasOwnerFilter =
+          'where' in stmt &&
+          hasColumnFilter(stmt.where, ownerColumn, aliasSet);
+
+        // Check for is_public filter (only valid for reads)
+        const hasPublicFilter =
+          !isMutation &&
+          'where' in stmt &&
+          hasColumnFilter(stmt.where, 'is_public', aliasSet);
+
+        // Check for auth function in query
+        const hasAuthFunction = authFunction && query.sql.includes(authFunction);
+
+        if (isMutation) {
+          // Mutations MUST have owner filter
+          if (!hasOwnerFilter) {
+            addVulnerability(ctx, {
+              line: query.line,
+              column: query.column,
+              severity: 'HIGH',
+              category: 'RLS_BYPASS',
+              rule: 'require-owner-for-mutation',
+              message: `${stmt.type.toUpperCase()} on '${tableName}' without ${ownerColumn} filter`,
+              code: query.rawCode,
+              recommendation: `Add WHERE ${ownerColumn} = \${userId} to prevent unauthorized modifications`,
+            });
+          }
+        } else if (!isInsert) {
+          // Reads need owner filter OR is_public OR auth function
+          if (!hasOwnerFilter && !hasPublicFilter && !hasAuthFunction) {
+            addVulnerability(ctx, {
+              line: query.line,
+              column: query.column,
+              severity: 'MEDIUM',
+              category: 'RLS_BYPASS',
+              rule: 'require-owner-or-public',
+              message: `SELECT on '${tableName}' without ${ownerColumn}, is_public, or ${authFunction || 'auth function'}`,
+              code: query.rawCode,
+              recommendation: `Add WHERE ${ownerColumn} = \${userId} OR is_public = TRUE, or use ${authFunction || 'authorization function'}`,
+            });
+          }
+        }
+      }
+
+      // Check inherited security tables (icon_set_items inherits from icon_sets)
+      const inheritedConfig = CONFIG.inheritedSecurityTables.get(tableName);
+      if (inheritedConfig) {
+        const { fkColumn } = inheritedConfig;
+        const isMutation = ['update', 'delete', 'insert'].includes(stmt.type);
+
+        // Check if FK column is parameterized (safe) vs missing
+        const hasFkFilter =
+          'where' in stmt && hasColumnFilter(stmt.where, fkColumn, aliasSet);
+
+        // For inherited tables, we check that the FK is present
+        // The actual authorization should be handled by the parent query
+        if (isMutation && !hasFkFilter) {
+          addVulnerability(ctx, {
+            line: query.line,
+            column: query.column,
+            severity: 'MEDIUM',
+            category: 'RLS_BYPASS',
+            rule: 'require-parent-fk',
+            message: `${stmt.type.toUpperCase()} on '${tableName}' without ${fkColumn} filter`,
+            code: query.rawCode,
+            recommendation: `Ensure ${fkColumn} is validated and parent authorization is checked`,
+          });
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Fallback RLS check using regex when SQL parsing fails
+ */
+function checkRlsRegexFallback(
+  ctx: AnalysisContext,
+  query: ExtractedQuery,
+): void {
+  const sql = query.sql.toLowerCase();
+
+  // Extract table name with regex
+  const tableMatch = sql.match(
+    /(?:from|update|into|join)\s+([a-z_]+)/i,
+  );
+  if (!tableMatch) return;
+
+  const tableName = tableMatch[1].toLowerCase();
+
+  // Skip public tables
+  if (CONFIG.publicTables.has(tableName)) return;
+
+  // Check budget-scoped tables
+  if (CONFIG.budgetScopedTables.has(tableName)) {
+    if (!sql.includes('budget_id') && !sql.includes('budget_access')) {
+      addVulnerability(ctx, {
+        line: query.line,
+        column: query.column,
+        severity: 'HIGH',
+        category: 'RLS_BYPASS',
+        rule: 'require-budget-id',
+        message: `Table '${tableName}' appears to be missing budget_id filter (regex check)`,
+        code: query.rawCode,
+        recommendation: 'Add WHERE budget_id = ${budgetId}',
+      });
+    }
+  }
+
+  // Check user-scoped tables
+  if (CONFIG.userScopedTables.has(tableName)) {
+    const hasUserFilter =
+      sql.includes('user_id') ||
+      (tableName === 'users' && /where.*\bid\s*=/.test(sql));
+
+    if (!hasUserFilter) {
+      addVulnerability(ctx, {
+        line: query.line,
+        column: query.column,
+        severity: 'HIGH',
+        category: 'RLS_BYPASS',
+        rule: 'require-user-id',
+        message: `Table '${tableName}' appears to be missing user_id filter (regex check)`,
+        code: query.rawCode,
+        recommendation: 'Add WHERE user_id = ${userId}',
+      });
+    }
+  }
+
+  // Check owned-or-public tables (regex fallback)
+  const ownedConfig = CONFIG.ownedOrPublicTables.get(tableName);
+  if (ownedConfig) {
+    const { ownerColumn, authFunction } = ownedConfig;
+    const isMutation = /\b(update|delete)\b/i.test(sql);
+
+    const hasOwnerFilter = sql.includes(ownerColumn);
+    const hasPublicFilter = sql.includes('is_public');
+    const hasAuthFunction = authFunction && sql.includes(authFunction.toLowerCase());
+
+    if (isMutation && !hasOwnerFilter) {
+      addVulnerability(ctx, {
+        line: query.line,
+        column: query.column,
+        severity: 'HIGH',
+        category: 'RLS_BYPASS',
+        rule: 'require-owner-for-mutation',
+        message: `Mutation on '${tableName}' without ${ownerColumn} filter (regex check)`,
+        code: query.rawCode,
+        recommendation: `Add WHERE ${ownerColumn} = \${userId}`,
+      });
+    } else if (!isMutation && !hasOwnerFilter && !hasPublicFilter && !hasAuthFunction) {
+      addVulnerability(ctx, {
+        line: query.line,
+        column: query.column,
+        severity: 'MEDIUM',
+        category: 'RLS_BYPASS',
+        rule: 'require-owner-or-public',
+        message: `SELECT on '${tableName}' without authorization (regex check)`,
+        code: query.rawCode,
+        recommendation: `Add ${ownerColumn} or is_public filter, or use ${authFunction || 'auth function'}`,
+      });
+    }
+  }
+
+  // Check inherited security tables (regex fallback)
+  const inheritedConfig = CONFIG.inheritedSecurityTables.get(tableName);
+  if (inheritedConfig) {
+    const { fkColumn } = inheritedConfig;
+    const isMutation = /\b(update|delete|insert)\b/i.test(sql);
+
+    if (isMutation && !sql.includes(fkColumn)) {
+      addVulnerability(ctx, {
+        line: query.line,
+        column: query.column,
+        severity: 'MEDIUM',
+        category: 'RLS_BYPASS',
+        rule: 'require-parent-fk',
+        message: `Mutation on '${tableName}' without ${fkColumn} filter (regex check)`,
+        code: query.rawCode,
+        recommendation: `Ensure ${fkColumn} is validated`,
+      });
+    }
+  }
+}
+
+// ============================================================================
+// SECTION 8: SECURITY RULES - TOCTOU
+// ============================================================================
+
+/** Represents a SQL operation in a function for TOCTOU analysis */
+interface SqlOperation {
+  query: ExtractedQuery;
+  type: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
+  isAuthCheck: boolean;
+  hasForUpdate: boolean;
+}
+
+/**
+ * Check for TOCTOU (Time-of-Check to Time-of-Use) vulnerabilities
+ */
+function checkToctou(ctx: AnalysisContext, queries: ExtractedQuery[]): void {
+  // Group queries by their containing function
+  const operations = queries
+    .map((q) => classifySqlOperation(q))
+    .filter((op): op is SqlOperation => op !== null);
+
+  // Find check-then-act patterns
+  for (let i = 0; i < operations.length; i++) {
+    const op = operations[i];
+
+    // Skip if suppressed
+    if (
+      op.query.hasSuppressionComment ||
+      hasSuppression(ctx.sourceFile, op.query.line, CONFIG.suppressionMarkers.toctou)
+    ) {
+      continue;
+    }
+
+    // Look for SELECT auth checks followed by mutations
+    if (op.type !== 'SELECT' || !op.isAuthCheck) continue;
+    if (op.hasForUpdate) continue; // Properly locked
+
+    // Find subsequent mutations
+    for (let j = i + 1; j < operations.length; j++) {
+      const nextOp = operations[j];
+      if (nextOp.type === 'SELECT') continue;
+
+      // Check if in transaction
+      if (op.query.isInTransaction) {
+        // In transaction but no FOR UPDATE
+        addVulnerability(ctx, {
+          line: op.query.line,
+          column: op.query.column,
+          severity: 'MEDIUM',
+          category: 'TOCTOU',
+          rule: 'missing-for-update',
+          message: `SELECT in transaction without FOR UPDATE before ${nextOp.type} at line ${nextOp.query.line}`,
+          code: op.query.rawCode,
+          recommendation: 'Add FOR UPDATE to lock the row: SELECT ... FOR UPDATE',
+        });
+      } else {
+        // Not in transaction at all
+        addVulnerability(ctx, {
+          line: op.query.line,
+          column: op.query.column,
+          severity: 'HIGH',
+          category: 'TOCTOU',
+          rule: 'check-then-act',
+          message: `Auth check followed by ${nextOp.type} (line ${nextOp.query.line}) without transaction`,
+          code: op.query.rawCode,
+          recommendation:
+            'Wrap in executeInTransaction() with FOR UPDATE, or embed check in WHERE clause',
+        });
+      }
+
+      break; // Only report once per check
+    }
+  }
+}
+
+/**
+ * Classify a SQL query into an operation type for TOCTOU analysis
+ */
+function classifySqlOperation(query: ExtractedQuery): SqlOperation | null {
+  const sql = query.sql.toUpperCase();
+
+  let type: SqlOperation['type'];
+  if (sql.includes('SELECT')) type = 'SELECT';
+  else if (sql.includes('INSERT')) type = 'INSERT';
+  else if (sql.includes('UPDATE')) type = 'UPDATE';
+  else if (sql.includes('DELETE')) type = 'DELETE';
+  else return null;
+
+  // Detect authorization checks
+  const authPatterns = [
+    /WHERE\s+.*(?:permission|role|owner|is_owner|can_|has_|access)/i,
+    /WHERE\s+.*(?:user_id|owner_id|created_by)\s*=/i,
+    /SELECT\s+(?:1|count\(\*\)|exists)/i,
+  ];
+
+  const isAuthCheck =
+    type === 'SELECT' && authPatterns.some((p) => p.test(query.sql));
+
+  return {
+    query,
+    type,
+    isAuthCheck,
+    hasForUpdate: hasForUpdateLock(query.sql),
+  };
+}
+
+// ============================================================================
+// SECTION 9: MAIN SCANNER
+// ============================================================================
+
+/**
+ * Scan a single TypeScript file for security vulnerabilities
+ */
+function scanFile(sourceFile: SourceFile): Vulnerability[] {
+  const filePath = relative(process.cwd(), sourceFile.getFilePath());
+
+  // Skip test files and other excluded patterns
+  if (CONFIG.skipPatterns.some((p) => p.test(filePath))) {
+    return [];
+  }
+
+  const ctx: AnalysisContext = {
+    filePath,
+    sourceFile,
+    vulnerabilities: [],
+  };
+
+  // 1. Extract all SQL queries using TypeScript AST
+  const queries = extractSqlQueries(ctx);
+
+  // 2. Analyze each query with SQL AST parser
+  for (const query of queries) {
+    if (query.hasSuppressionComment) continue;
+
+    const parsed = parseSqlQuery(query.sql);
+    checkRowLevelSecurity(ctx, query, parsed);
+  }
+
+  // 3. Check for TOCTOU patterns
+  checkToctou(ctx, queries);
+
+  // 4. Supplementary regex checks for SQL injection
+  checkSqlInjectionRegex(ctx);
+
+  return ctx.vulnerabilities;
+}
+
+/**
+ * Main scanner entry point
+ */
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+
+  if (args.includes('--help') || args.includes('-h')) {
+    printHelp();
+    return;
+  }
+
+  const useDynamic = args.includes('--dynamic');
+  const targetPath = args.find(a => !a.startsWith('-')) || 'apps/backend/src';
+
+  console.log('\n🛡️  SQL Security Scanner');
+  console.log('═'.repeat(60));
+  console.log(`📂 Scanning: ${targetPath}`);
+  console.log(`🔍 Checks: SQL Injection | RLS | TOCTOU`);
+
+  // Load dynamic config from database if requested
+  if (useDynamic) {
+    const dbUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
+    console.log(`🔄 Loading RLS config dynamically from database...`);
+
+    try {
+      const schema = await analyzeSchema(dbUrl);
+      const dynamicConfig = getSecurityConfig(schema);
+
+      // Replace CONFIG values with dynamically loaded ones
+      CONFIG.budgetScopedTables = dynamicConfig.budgetScopedTables;
+      CONFIG.userScopedTables = dynamicConfig.userScopedTables;
+      CONFIG.ownedOrPublicTables = dynamicConfig.ownedOrPublicTables;
+      CONFIG.inheritedSecurityTables = dynamicConfig.inheritedSecurityTables;
+      CONFIG.publicTables = dynamicConfig.publicTables;
+
+      console.log(`   ✓ Budget-scoped tables: ${CONFIG.budgetScopedTables.size}`);
+      console.log(`   ✓ User-scoped tables: ${CONFIG.userScopedTables.size}`);
+      console.log(`   ✓ Owned-or-public tables: ${CONFIG.ownedOrPublicTables.size}`);
+      console.log(`   ✓ Inherited security tables: ${CONFIG.inheritedSecurityTables.size}`);
+      console.log(`   ✓ Public tables: ${CONFIG.publicTables.size}`);
+    } catch (error) {
+      console.error(`\n❌ Failed to load dynamic config: ${error}`);
+      console.log('   Falling back to hardcoded configuration...');
+    }
+  } else {
+    console.log(`📋 Using hardcoded RLS config (use --dynamic for auto-detection)`);
+  }
+  console.log('');
+
+  // Initialize TypeScript project
+  // Try to find tsconfig, but don't require it
+  const project = new Project({
+    skipAddingFilesFromTsConfig: true,
+    compilerOptions: {
+      allowJs: true,
+      target: 99, // ESNext
+      module: 99, // ESNext
+    },
+  });
+
+  // Add source files
+  project.addSourceFilesAtPaths([
+    `${targetPath}/**/*.ts`,
+    `!${targetPath}/**/*.test.ts`,
+    `!${targetPath}/**/*.spec.ts`,
+    `!${targetPath}/**/__tests__/**`,
+  ]);
+
+  const sourceFiles = project.getSourceFiles();
+  console.log(`📄 Found ${sourceFiles.length} files to analyze\n`);
+
+  // Scan all files
+  const allVulnerabilities: Vulnerability[] = [];
+
+  for (const sourceFile of sourceFiles) {
+    const vulns = scanFile(sourceFile);
+    allVulnerabilities.push(...vulns);
+  }
+
+  // Report results
+  printResults(allVulnerabilities);
+
+  // Exit with error if HIGH severity issues found
+  const highCount = allVulnerabilities.filter(
+    (v) => v.severity === 'HIGH',
+  ).length;
+  if (highCount > 0) {
+    process.exit(1);
+  }
+}
+
+// ============================================================================
+// SECTION 10: REPORTING
+// ============================================================================
+
+/**
+ * Print scan results to console
+ */
+function printResults(vulnerabilities: Vulnerability[]): void {
+  if (vulnerabilities.length === 0) {
+    console.log('✅ No security vulnerabilities found!');
+    console.log('   • SQL Injection: ✓');
+    console.log('   • Row-Level Security: ✓');
+    console.log('   • TOCTOU Race Conditions: ✓\n');
+    return;
+  }
+
+  // Group by severity
+  const high = vulnerabilities.filter((v) => v.severity === 'HIGH');
+  const medium = vulnerabilities.filter((v) => v.severity === 'MEDIUM');
+  const low = vulnerabilities.filter((v) => v.severity === 'LOW');
+
+  // Group by category
+  const byCategory = vulnerabilities.reduce(
+    (acc, v) => {
+      acc[v.category] = (acc[v.category] || 0) + 1;
+      return acc;
+    },
+    {} as Record<string, number>,
+  );
+
+  // Summary
+  console.log('📊 Summary');
+  console.log('─'.repeat(60));
+  console.log(`   🔴 HIGH:   ${high.length}`);
+  console.log(`   🟡 MEDIUM: ${medium.length}`);
+  console.log(`   🟢 LOW:    ${low.length}`);
+  console.log(`   Total:    ${vulnerabilities.length}\n`);
+
+  console.log('   By Category:');
+  Object.entries(byCategory).forEach(([cat, count]) => {
+    const icon =
+      cat === 'SQL_INJECTION' ? '💉' : cat === 'RLS_BYPASS' ? '🔓' : '⏱️';
+    console.log(`   ${icon} ${cat}: ${count}`);
+  });
+
+  // Print vulnerabilities by severity
+  const printVulns = (vulns: Vulnerability[], emoji: string, label: string) => {
+    if (vulns.length === 0) return;
+
+    console.log(`\n${'═'.repeat(60)}`);
+    console.log(`${emoji} ${label}`);
+    console.log('═'.repeat(60));
+
+    vulns.forEach((v) => {
+      console.log(`\n${emoji} [${v.rule}] ${v.category}`);
+      console.log(`   File: ${v.file}:${v.line}:${v.column}`);
+      console.log(`   Issue: ${v.message}`);
+      console.log(`   Code: ${v.code}`);
+      console.log(`   Fix: ${v.recommendation}`);
+    });
+  };
+
+  printVulns(high, '🔴', 'HIGH SEVERITY (Fix immediately!)');
+  printVulns(medium, '🟡', 'MEDIUM SEVERITY (Review required)');
+  printVulns(low, '🟢', 'LOW SEVERITY (Verify validation)');
+
+  // Action summary
+  console.log(`\n${'═'.repeat(60)}`);
+  console.log('🎯 Required Actions:');
+  if (high.length > 0) {
+    console.log(`   1. Fix ${high.length} HIGH severity issue(s) immediately`);
+  }
+  if (medium.length > 0) {
+    console.log(`   2. Review ${medium.length} MEDIUM severity issue(s)`);
+  }
+  if (low.length > 0) {
+    console.log(`   3. Verify ${low.length} LOW severity issue(s)`);
+  }
+  console.log('');
+}
+
+/**
+ * Print help message
+ */
+function printHelp(): void {
+  console.log(`
+SQL Security Scanner - Combined AST + Regex Analysis
+
+Usage:
+  bun scripts/security/sql-security-scanner.ts [path] [options]
+
+Arguments:
+  path          Directory to scan (default: apps/backend/src)
+
+Options:
+  -h, --help    Show this help message
+  --dynamic     Load RLS config dynamically from database instead of hardcoded
+                Uses DATABASE_URL env var, or defaults to my_eb_app_dev
+
+Security Checks:
+  1. SQL Injection
+     - String concatenation in SQL
+     - Untagged template literals
+     - Misuse of .unsafe() method
+
+  2. Row-Level Security (RLS)
+     - Missing budget_id filters on budget-scoped tables
+     - Missing user_id filters on user-scoped tables
+     - Missing budget_access verification
+
+  3. TOCTOU Race Conditions
+     - Check-then-act without transactions
+     - Missing FOR UPDATE locks
+
+Suppression Comments:
+  // security-ignore        - Suppress all checks
+  // sql-injection-ignore   - Suppress SQL injection check
+  // row-security-ignore    - Suppress RLS check
+  // toctou-ignore          - Suppress TOCTOU check
+
+Examples:
+  bun scripts/security/sql-security-scanner.ts
+  bun scripts/security/sql-security-scanner.ts apps/backend/src/repositories
+  bun scripts/security/sql-security-scanner.ts --dynamic
+  bun scripts/security/sql-security-scanner.ts --dynamic apps/backend/src/repositories
+  DATABASE_URL=postgres://... bun scripts/security/sql-security-scanner.ts --dynamic
+`);
+}
+
+// Run scanner
+main().catch((error) => {
+  console.error('❌ Scanner error:', error);
+  process.exit(1);
+});

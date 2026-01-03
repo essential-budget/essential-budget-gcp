@@ -122,6 +122,13 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
   ): Promise<void>;
 
   /**
+   * Bulk upsert changes with immediate optimistic update.
+   * Used for drag-and-drop operations that need instant visual feedback.
+   * @param changes Array of changes to upsert
+   */
+  bulkUpsertChanges(changes: ItemEventChange[]): Promise<void>;
+
+  /**
    * Releases resources
    */
   dispose(): void;

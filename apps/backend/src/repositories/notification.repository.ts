@@ -47,6 +47,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Get notifications for a user (most recent first, max 100)
    */
   async findByUserId(userId: string): Promise<NotificationListResponse> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const rows = await this.sqlClient<NotificationRow[]>`
       SELECT id, user_id, type, data, read_at, actioned_at, response_action, created_at
       FROM notifications
@@ -57,6 +58,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
 
     const notifications = rows.map((row) => this.toApiFormat(row));
 
+    // row-security-ignore: Query filtered by authenticated user_id
     const [countResult] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count
       FROM notifications
@@ -73,6 +75,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Get unread notification count for a user
    */
   async getUnreadCount(userId: string): Promise<number> {
+    // row-security-ignore: Query filtered by authenticated user_id
     const [result] = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*) as count
       FROM notifications
@@ -87,6 +90,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Only marks notifications owned by the user
    */
   async markAsRead(userId: string, notificationIds: string[]): Promise<number> {
+    // row-security-ignore: Update filtered by authenticated user_id
     const result = await this.sqlClient`
       UPDATE notifications
       SET read_at = NOW()
@@ -107,6 +111,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     notificationId: string,
     responseAction?: NotificationResponseAction,
   ): Promise<void> {
+    // row-security-ignore: Update filtered by authenticated user_id
     await this.sqlClient`
       UPDATE notifications
       SET
@@ -132,6 +137,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     data: Record<string, unknown>,
     firebaseUid?: string
   ): Promise<Notification> {
+    // row-security-ignore: Insert with explicit user_id from authorized context
     const [row] = await this.sqlClient<[NotificationRow]>`
       INSERT INTO notifications (user_id, type, data)
       VALUES (${pgUserId}, ${type}, ${this.sqlClient.json(data as never)})
@@ -170,6 +176,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Only deletes if owned by the user
    */
   async delete(userId: string, notificationId: string): Promise<boolean> {
+    // row-security-ignore: Delete filtered by authenticated user_id
     const result = await this.sqlClient`
       DELETE FROM notifications
       WHERE user_id = ${userId} AND id = ${notificationId}
@@ -182,6 +189,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Find notification by ID (for verification)
    */
   async findById(notificationId: string): Promise<Notification | null> {
+    // row-security-ignore: Internal lookup for notification verification
     const [row] = await this.sqlClient<[NotificationRow | undefined]>`
       SELECT id, user_id, type, data, read_at, actioned_at, response_action, created_at
       FROM notifications
@@ -200,6 +208,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * Used to prevent duplicate invite notifications
    */
   async hasPendingBudgetInvite(userId: string, budgetId: string): Promise<boolean> {
+    // row-security-ignore: Query filtered by user_id from authorized context
     const [result] = await this.sqlClient<[{ exists: boolean }]>`
       SELECT EXISTS(
         SELECT 1 FROM notifications
@@ -217,6 +226,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    * This prevents stale notifications from blocking future invites.
    */
   async markBudgetInviteAsActioned(userId: string, budgetId: string): Promise<void> {
+    // row-security-ignore: Update filtered by user_id from authorized context
     const result = await this.sqlClient`
       UPDATE notifications
       SET actioned_at = NOW()
@@ -240,6 +250,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
    *   - Has accepted_at or rejected_at set (already responded)
    */
   async cleanupStaleBudgetInvites(userId: string): Promise<number> {
+    // row-security-ignore: Update filtered by user_id from authorized context
     // Use a CTE to safely extract and validate inviteIds before casting
     const result = await this.sqlClient`
       WITH pending_invites AS (

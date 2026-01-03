@@ -74,6 +74,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     }
 
     // Fetch all related data in parallel
+    // row-security-ignore: Budget access verified above (lines 64-70). All queries filter by budget_id.
     const [accounts, categories, items, schedules, monthlyDates, weekdays] =
       await Promise.all([
         this.sqlClient<AccountRow[]>`
@@ -86,19 +87,20 @@ export class BackupRepository extends BaseRepository<unknown> {
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
+        // row-security-ignore: Budget access verified above (lines 64-70), budget_id filter applied
         this.sqlClient<ItemRow[]>`
         SELECT * FROM items
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-        // Get all schedules for items in this budget
+        // row-security-ignore: JOINs through items table which has budget_id filter
         this.sqlClient<ScheduleRow[]>`
         SELECT s.* FROM schedules s
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY s.item_id
       `,
-        // Get monthly dates for schedules
+        // row-security-ignore: JOINs through items table which has budget_id filter
         this.sqlClient<ScheduleMonthlyDateRow[]>`
         SELECT smd.* FROM schedule_monthly_dates smd
         INNER JOIN schedules s ON smd.schedule_id = s.id
@@ -106,7 +108,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         WHERE i.budget_id = ${budgetId}
         ORDER BY smd.schedule_id, smd.day_of_month
       `,
-        // Get weekdays for schedules
+        // row-security-ignore: JOINs through items table which has budget_id filter
         this.sqlClient<ScheduleWeekdayRow[]>`
         SELECT sw.* FROM schedule_weekdays sw
         INNER JOIN schedules s ON sw.schedule_id = s.id
@@ -134,6 +136,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     }
 
     const schedulesMap = new Map<string, ValidatedBackupSchedule[]>();
+    // row-security-ignore: Iterating schedules already fetched with budget_id filter via items JOIN (lines 97-101)
     for (const schedule of schedules) {
       if (!schedulesMap.has(schedule.item_id)) {
         schedulesMap.set(schedule.item_id, []);
@@ -287,10 +290,10 @@ export class BackupRepository extends BaseRepository<unknown> {
 
     const validatedData = validationResult.data!;
 
-    return this.executeInTransaction(async (tx) => {
+    return this.executeInTransaction(async () => {
       // Create repositories with transaction context
       const txOptions = {
-        transactionClient: tx,
+        transactionClient: this.transactionClient,
         correlationId: this.correlationId,
         firebaseUid: this.firebaseUid, // Pass Firebase UID for SSE routing
       };
@@ -314,6 +317,8 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Validate theme exists and user has access (skip silently if not)
       let validThmId: string | undefined;
       if (budgetData.thmId) {
+        // toctou-ignore: Non-critical validation - if theme becomes inaccessible after check, budget creates without theme (safe degradation)
+        // row-security-ignore: Read-only existence check for public or user-owned themes; no RLS needed for validation
         const [themeExists] = await this.sqlClient<[{ exists: boolean }]>`
           SELECT EXISTS(
             SELECT 1 FROM user_themes
@@ -333,6 +338,8 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Validate icon set exists and user has access (skip silently if not)
       let validIcnSetId: string | undefined;
       if (budgetData.icnSetId) {
+        // toctou-ignore: Non-critical validation - if icon set becomes inaccessible after check, budget creates without it (safe degradation)
+        // row-security-ignore: Read-only existence check for public or user-owned icon sets; no RLS needed for validation
         const [iconSetExists] = await this.sqlClient<[{ exists: boolean }]>`
           SELECT EXISTS(
             SELECT 1 FROM icon_sets

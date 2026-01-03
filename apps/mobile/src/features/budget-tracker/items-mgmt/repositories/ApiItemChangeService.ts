@@ -631,6 +631,10 @@ export class ApiItemChangeService implements ItemChangeService {
     await this.apiService.deleteChange(id);
   }
 
+  async bulkUpsertChanges(changes: ItemEventChange[]): Promise<void> {
+    await this.apiService.bulkUpsertChanges(changes);
+  }
+
   dispose(): void {
     // ApiService is a singleton, don't dispose it
   }
