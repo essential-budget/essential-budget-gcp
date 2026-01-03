@@ -1204,7 +1204,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // AG Grid automatically handles updates to columnDefs via the AgGridReact prop
       if (fontSizeChanged) {
         gridApi.setGridOption('columnDefs', columnDefs);
-        gridApi.resetColumnState();
+        // Restore saved column state instead of resetting it.
+        // This fixes a bug on iOS where async font size loading would trigger
+        // resetColumnState() on remount, erasing saved column widths.
+        columnStateService.restoreColumnState(gridId, gridApi);
       }
 
       // Update grid properties for new row height
