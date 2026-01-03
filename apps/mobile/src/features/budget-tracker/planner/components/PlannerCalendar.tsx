@@ -500,29 +500,34 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const handleMouseMove = (e: MouseEvent) => {
         // Early exit if not dragging
         if (!isDragging) return;
-        // Update mirror position
-        const mirror = document.querySelector(
-          '.fc-event-dragging.fc-event-mirror',
-        ) as HTMLElement;
-        if (mirror) {
-          mirror.style.left = `${e.clientX}px`;
-          mirror.style.top = `${e.clientY}px`;
-          mirror.style.transform = 'translate(-50%, -50%)';
-          mirror.style.position = 'fixed';
+
+        // Find FullCalendar's native drop target by looking for the highlight element
+        // FullCalendar adds a highlight div inside the target day cell
+        const fcHighlight = document.querySelector('.fc-highlight') as HTMLElement;
+        let dropContainer: HTMLElement | null = null;
+        let dayCell: HTMLElement | null = null;
+        let popoverBody: HTMLElement | null = null;
+
+        if (fcHighlight) {
+          // Find the day cell that contains the highlight
+          dayCell = fcHighlight.closest('.fc-daygrid-day') as HTMLElement;
+          dropContainer = dayCell;
         }
 
-        // Find which container (day cell or popover) the mouse is over
-        const elementsUnderCursor = document.elementsFromPoint(
-          e.clientX,
-          e.clientY,
-        );
-        const dayCell = elementsUnderCursor.find((el) =>
-          el.classList.contains('fc-daygrid-day'),
-        ) as HTMLElement;
-        const popoverBody = elementsUnderCursor.find((el) =>
-          el.classList.contains('fc-popover-body'),
-        ) as HTMLElement;
-        const dropContainer = popoverBody || dayCell;
+        // Fallback to mouse position if no highlight found (e.g., in popovers)
+        if (!dropContainer) {
+          const elementsUnderCursor = document.elementsFromPoint(
+            e.clientX,
+            e.clientY,
+          );
+          dayCell = elementsUnderCursor.find((el) =>
+            el.classList.contains('fc-daygrid-day'),
+          ) as HTMLElement;
+          popoverBody = elementsUnderCursor.find((el) =>
+            el.classList.contains('fc-popover-body'),
+          ) as HTMLElement;
+          dropContainer = popoverBody || dayCell;
+        }
 
         // If we moved to a different container, clean up previous and update highlight
         if (dropContainer !== lastDayCell) {
