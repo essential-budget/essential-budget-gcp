@@ -20,9 +20,13 @@ import {
 } from '@ionic/react';
 import { chevronForwardOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import FieldLabel from '@/core/components/FieldLabel';
 import { HexColorInput } from './tabs/HexColorInput';
 import { FontSelectionModal } from './FontSelectionModal';
-import type { ThemeData, ColorPalette } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ThemeData,
+  ColorPalette,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { loadGoogleFont } from '../utils/google-fonts-loader';
 import './ThemeColorsEditor.scss';
 
@@ -33,19 +37,43 @@ const COLOR_GROUPS = {
   background: {
     label: 'Background & Surface',
     colors: [
-      { key: 'background', label: 'Page Background', desc: 'Main page background' },
-      { key: 'backgroundAlt', label: 'Background Alt', desc: 'Cards and elevated surfaces' },
-      { key: 'surface', label: 'Toolbar & Header', desc: 'Toolbar and header background' },
-      { key: 'surfaceAlt', label: 'Surface Alt', desc: 'Secondary surface color' },
+      {
+        key: 'background',
+        label: 'Page Background',
+        desc: 'Main page background',
+      },
+      {
+        key: 'backgroundAlt',
+        label: 'Background Alt',
+        desc: 'Cards and elevated surfaces',
+      },
+      {
+        key: 'surface',
+        label: 'Toolbar & Header',
+        desc: 'Toolbar and header background',
+      },
+      {
+        key: 'surfaceAlt',
+        label: 'Surface Alt',
+        desc: 'Secondary surface color',
+      },
     ],
   },
   text: {
     label: 'Text Colors',
     colors: [
       { key: 'text', label: 'Primary Text', desc: 'Main content text' },
-      { key: 'textSecondary', label: 'Secondary Text', desc: 'Less prominent text' },
+      {
+        key: 'textSecondary',
+        label: 'Secondary Text',
+        desc: 'Less prominent text',
+      },
       { key: 'textMuted', label: 'Muted Text', desc: 'Disabled or hint text' },
-      { key: 'textInverse', label: 'Inverse Text', desc: 'Text on dark backgrounds' },
+      {
+        key: 'textInverse',
+        label: 'Inverse Text',
+        desc: 'Text on dark backgrounds',
+      },
     ],
   },
   border: {
@@ -53,41 +81,77 @@ const COLOR_GROUPS = {
     colors: [
       { key: 'border', label: 'Border', desc: 'Standard borders' },
       { key: 'borderLight', label: 'Light Border', desc: 'Subtle dividers' },
-      { key: 'borderFocus', label: 'Focus Ring', desc: 'Input focus indicator' },
+      {
+        key: 'borderFocus',
+        label: 'Focus Ring',
+        desc: 'Input focus indicator',
+      },
     ],
   },
   primary: {
     label: 'Primary Brand',
     colors: [
       { key: 'primary', label: 'Primary', desc: 'Main brand color' },
-      { key: 'primaryContrast', label: 'Primary Text', desc: 'Text on primary color' },
-      { key: 'primaryShade', label: 'Primary Shade', desc: 'Darker variant for hover' },
-      { key: 'primaryTint', label: 'Primary Tint', desc: 'Lighter variant for backgrounds' },
+      {
+        key: 'primaryContrast',
+        label: 'Primary Text',
+        desc: 'Text on primary color',
+      },
+      {
+        key: 'primaryShade',
+        label: 'Primary Shade',
+        desc: 'Darker variant for hover',
+      },
+      {
+        key: 'primaryTint',
+        label: 'Primary Tint',
+        desc: 'Lighter variant for backgrounds',
+      },
     ],
   },
   secondary: {
     label: 'Secondary Brand',
     colors: [
       { key: 'secondary', label: 'Secondary', desc: 'Accent color' },
-      { key: 'secondaryContrast', label: 'Secondary Text', desc: 'Text on secondary color' },
+      {
+        key: 'secondaryContrast',
+        label: 'Secondary Text',
+        desc: 'Text on secondary color',
+      },
     ],
   },
   tertiary: {
     label: 'Tertiary Brand',
     colors: [
       { key: 'tertiary', label: 'Tertiary', desc: 'Additional accent' },
-      { key: 'tertiaryContrast', label: 'Tertiary Text', desc: 'Text on tertiary color' },
+      {
+        key: 'tertiaryContrast',
+        label: 'Tertiary Text',
+        desc: 'Text on tertiary color',
+      },
     ],
   },
   semantic: {
     label: 'Status Colors',
     colors: [
       { key: 'success', label: 'Success', desc: 'Positive actions and income' },
-      { key: 'successContrast', label: 'Success Text', desc: 'Text on success color' },
+      {
+        key: 'successContrast',
+        label: 'Success Text',
+        desc: 'Text on success color',
+      },
       { key: 'warning', label: 'Warning', desc: 'Caution indicators' },
-      { key: 'warningContrast', label: 'Warning Text', desc: 'Text on warning color' },
+      {
+        key: 'warningContrast',
+        label: 'Warning Text',
+        desc: 'Text on warning color',
+      },
       { key: 'danger', label: 'Danger', desc: 'Errors and negative amounts' },
-      { key: 'dangerContrast', label: 'Danger Text', desc: 'Text on danger color' },
+      {
+        key: 'dangerContrast',
+        label: 'Danger Text',
+        desc: 'Text on danger color',
+      },
       { key: 'info', label: 'Info', desc: 'Informational messages' },
       { key: 'infoContrast', label: 'Info Text', desc: 'Text on info color' },
     ],
@@ -97,11 +161,27 @@ const COLOR_GROUPS = {
 // Grid layout color definitions
 const GRID_COLORS = [
   { key: 'row', label: 'Row', desc: 'Default row background' },
-  { key: 'rowAlt', label: 'Alternating Row', desc: 'Every other row background' },
-  { key: 'rowBorder', label: 'Row Border', desc: 'Horizontal lines between rows' },
+  {
+    key: 'rowAlt',
+    label: 'Alternating Row',
+    desc: 'Every other row background',
+  },
+  {
+    key: 'rowBorder',
+    label: 'Row Border',
+    desc: 'Horizontal lines between rows',
+  },
   { key: 'col', label: 'Column', desc: 'Default column background' },
-  { key: 'colAlt', label: 'Alternating Column', desc: 'Every other column background' },
-  { key: 'colBorder', label: 'Column Border', desc: 'Vertical lines between columns' },
+  {
+    key: 'colAlt',
+    label: 'Alternating Column',
+    desc: 'Every other column background',
+  },
+  {
+    key: 'colBorder',
+    label: 'Column Border',
+    desc: 'Vertical lines between columns',
+  },
 ] as const;
 
 interface ThemeColorsEditorProps {
@@ -116,9 +196,18 @@ interface ThemeColorsEditorProps {
 type FontType = 'heading' | 'body';
 
 // Font type labels for display
-const FONT_TYPE_LABELS: Record<FontType, { label: string; description: string }> = {
-  heading: { label: 'Heading Font', description: 'Titles, headers, card titles' },
-  body: { label: 'Body Font', description: 'Labels, descriptions, numbers, grid values' },
+const FONT_TYPE_LABELS: Record<
+  FontType,
+  { label: string; description: string }
+> = {
+  heading: {
+    label: 'Heading Font',
+    description: 'Titles, headers, card titles',
+  },
+  body: {
+    label: 'Body Font',
+    description: 'Labels, descriptions, numbers, grid values',
+  },
 };
 
 export function ThemeColorsEditor({
@@ -235,8 +324,8 @@ export function ThemeColorsEditor({
         detail={false}
         disabled={disabled}
       >
-        <IonLabel>
-          <p className="font-label">{label}</p>
+        <div style={{ width: '100%' }}>
+          <FieldLabel label={label} />
           <h2
             className="font-value"
             style={{ fontFamily: `"${currentFont}", system-ui, sans-serif` }}
@@ -244,8 +333,12 @@ export function ThemeColorsEditor({
             {currentFont}
           </h2>
           <p className="font-description">{description}</p>
-        </IonLabel>
-        <Icon ionIcon={chevronForwardOutline} slot="end" color="var(--ion-color-medium)" />
+        </div>
+        <Icon
+          ionIcon={chevronForwardOutline}
+          slot="end"
+          color="var(--ion-color-medium)"
+        />
       </IonItem>
     );
   };
@@ -253,17 +346,19 @@ export function ThemeColorsEditor({
   return (
     <div className="theme-colors-editor">
       {/* Font Selection */}
-      <IonList className="font-section">
+      <div className="font-section">
         {renderFontSelector('heading')}
         {renderFontSelector('body')}
-      </IonList>
+      </div>
 
       {/* Colors Section */}
       <div className="colors-section">
         {/* Light/Dark mode toggle */}
         <IonSegment
           value={variantMode}
-          onIonChange={(e) => onVariantModeChange(e.detail.value as VariantMode)}
+          onIonChange={(e) =>
+            onVariantModeChange(e.detail.value as VariantMode)
+          }
           className="variant-segment"
         >
           <IonSegmentButton value="light">
@@ -288,7 +383,10 @@ export function ThemeColorsEditor({
                       <HexColorInput
                         label={label}
                         desc={desc}
-                        value={(colors?.[key as keyof ColorPalette] as string) || '#000000'}
+                        value={
+                          (colors?.[key as keyof ColorPalette] as string) ||
+                          '#000000'
+                        }
                         onChange={(value) => handleColorChange(key, value)}
                         disabled={disabled}
                       />
@@ -312,8 +410,9 @@ export function ThemeColorsEditor({
                       label={label}
                       desc={desc}
                       value={
-                        (currentVariant?.grid?.[key as keyof typeof currentVariant.grid] as string) ||
-                        '#000000'
+                        (currentVariant?.grid?.[
+                          key as keyof typeof currentVariant.grid
+                        ] as string) || '#000000'
                       }
                       onChange={(value) => handleGridColorChange(key, value)}
                       disabled={disabled}
@@ -348,7 +447,9 @@ export function ThemeColorsEditor({
                       label={`Palette ${index + 1}`}
                       desc="Category icons, chart segments, account colors"
                       value={color}
-                      onChange={(value) => handlePaletteColorChange(index, value)}
+                      onChange={(value) =>
+                        handlePaletteColorChange(index, value)
+                      }
                       disabled={disabled}
                     />
                   </IonItem>
@@ -363,8 +464,12 @@ export function ThemeColorsEditor({
       <FontSelectionModal
         isOpen={fontModalOpen !== null}
         onClose={() => setFontModalOpen(null)}
-        onSelect={(font) => fontModalOpen && handleFontChange(fontModalOpen, font)}
-        title={fontModalOpen ? FONT_TYPE_LABELS[fontModalOpen].label : 'Select Font'}
+        onSelect={(font) =>
+          fontModalOpen && handleFontChange(fontModalOpen, font)
+        }
+        title={
+          fontModalOpen ? FONT_TYPE_LABELS[fontModalOpen].label : 'Select Font'
+        }
         selectedFont={fontModalOpen ? getFont(fontModalOpen) : undefined}
       />
     </div>

@@ -3,9 +3,11 @@ import {
   addOutline,
   cloudDownloadOutline,
   globeOutline,
+  heart,
   heartOutline,
   openOutline,
   reorderFourOutline,
+  star,
   starOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -117,14 +119,14 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     if (segment === 'community') {
       items.push({
         id: 'like',
-        icon: heartOutline,
+        icon: isLiked ? heart : heartOutline,
         label: isLiked ? 'Unlike' : 'Like',
         onClick: () => onToggleLike?.(),
         disabled: !selectedIconSet,
       });
       items.push({
         id: 'bookmark',
-        icon: starOutline,
+        icon: isBookmarked ? star : starOutline,
         label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
         onClick: () => onToggleBookmark?.(),
         disabled: !selectedIconSet,

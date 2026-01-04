@@ -29,6 +29,7 @@ import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
 import { calculateItemEvents } from '@my-eb-app/shared';
+import { getEffectiveForecastMonths } from '../../services/state';
 import './ChartsPage.scss';
 
 interface RouteParams {
@@ -64,6 +65,7 @@ const ChartsPage: React.FC = () => {
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<(() => void) | null>(null);
+  const [forecastYears, setForecastYears] = useState<number>(1);
 
   useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
@@ -148,9 +150,17 @@ const ChartsPage: React.FC = () => {
         console.error('Error subscribing to selected budget:', error),
     });
 
+    // Subscribe to forecast years for chart calculations
+    const forecastYearsSubscription = budgetTrackerService.forecastYears$.subscribe({
+      next: (years) => setForecastYears(years),
+      error: (error) =>
+        console.error('Error subscribing to forecast years:', error),
+    });
+
     return () => {
       coreDataSubscription.unsubscribe();
       budgetSubscription.unsubscribe();
+      forecastYearsSubscription.unsubscribe();
     };
   }, [budgetTrackerService]);
 
@@ -166,11 +176,14 @@ const ChartsPage: React.FC = () => {
       return [];
     }
 
+    const forecastMonths = getEffectiveForecastMonths(forecastYears);
     console.log('[ChartsPage] Recalculating events with headers for charts', {
       itemsCount: items.length,
       accountsCount: accounts.length,
       categoriesCount: categories.length,
       changesCount: itemChanges.length,
+      forecastYears,
+      forecastMonths,
     });
 
     return calculateItemEvents({
@@ -181,8 +194,9 @@ const ChartsPage: React.FC = () => {
       settings: {
         plnHd: PlannerHeaderType.Week,
       },
+      forecastMonths,
     });
-  }, [items, accounts, categories, itemChanges]);
+  }, [items, accounts, categories, itemChanges, forecastYears]);
 
   // For account balance chart, use independently calculated events with headers
   // For other charts, use itemEvents$ from service and filter out headers

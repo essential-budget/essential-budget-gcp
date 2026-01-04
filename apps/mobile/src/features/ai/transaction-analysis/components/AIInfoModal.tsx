@@ -4,12 +4,6 @@ import {
   IonButton,
   IonText,
 } from '@ionic/react';
-import {
-  informationCircleOutline,
-  checkmarkCircleOutline,
-  alertCircleOutline,
-} from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface AIInfoModalProps {
@@ -27,28 +21,6 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
   type = 'info',
   onClose,
 }) => {
-  const getIcon = () => {
-    switch (type) {
-      case 'success':
-        return checkmarkCircleOutline;
-      case 'warning':
-        return alertCircleOutline;
-      default:
-        return informationCircleOutline;
-    }
-  };
-
-  const getIconColor = () => {
-    switch (type) {
-      case 'success':
-        return 'var(--ion-color-success)';
-      case 'warning':
-        return 'var(--ion-color-warning)';
-      default:
-        return 'var(--ion-color-primary)';
-    }
-  };
-
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -61,23 +33,9 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
           style={{
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '300px',
-            textAlign: 'center',
-            padding: '2rem',
+            padding: '1rem',
           }}
         >
-          {/* Icon */}
-          <Icon
-            ionIcon={getIcon()}
-            style={{
-              fontSize: '4rem',
-              color: getIconColor(),
-              marginBottom: '1.5rem',
-            }}
-          />
-
           {/* Message */}
           <IonText>
             <p style={{

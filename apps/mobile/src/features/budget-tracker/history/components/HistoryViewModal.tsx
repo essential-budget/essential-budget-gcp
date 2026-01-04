@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   IonContent,
   IonList,
@@ -58,6 +58,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   const { isDark, palette, backgroundColor } = useTheme();
 
   const [activeTab, setActiveTab] = useState<'history' | 'item'>('history');
+  // Ref to close parent modal after child confirm dialog finishes animating closed
+  // Using ref instead of state to avoid closure issues in onClose callback
+  const shouldCloseParentRef = useRef(false);
 
   // Convert categories to CategoryForColor format for color resolution
   const categoriesForColor = useMemo(
@@ -112,7 +115,6 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
     reason?: string;
   } | null>(null);
   const [isValidating, setIsValidating] = useState(false);
-  const [isUndoing, setIsUndoing] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
 
   // Validate undo eligibility when modal opens or history item changes
@@ -128,8 +130,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       setActiveTab('history');
       setUndoValidation(null);
       setIsValidating(false);
-      setIsUndoing(false);
       setShowUndoAlert(false);
+      shouldCloseParentRef.current = false;
     }
   }, [isOpen, historyItem]);
 
@@ -154,18 +156,11 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   const handleUndoConfirm = async (reverseBalance: boolean) => {
     if (!historyItem) return;
 
-    setIsUndoing(true);
-    try {
-      await budgetTrackerService.undoHistoryItem(historyItem, reverseBalance);
-      onUndoSuccess?.(); // Notify parent of successful undo
-      onClose(); // Close modal after successful undo
-    } catch (error) {
-      // Error is handled by the service
-      console.error('Undo failed:', error);
-    } finally {
-      setIsUndoing(false);
-      setShowUndoAlert(false);
-    }
+    await budgetTrackerService.undoHistoryItem(historyItem, reverseBalance);
+    onUndoSuccess?.();
+    // Close child dialog first, then parent after animation
+    shouldCloseParentRef.current = true;
+    setShowUndoAlert(false);
   };
 
   if (!historyItem) {
@@ -648,28 +643,12 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   </IonItem>
                 )}
 
-                {!isValidating && undoValidation?.canUndo && isUndoing && (
-                  <IonItem>
-                    <div
-                      style={{
-                        margin: '0 auto',
-                        display: 'block',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <IonSpinner name="crescent" slot="start" />
-                      Undoing...
-                    </div>
-                  </IonItem>
-                )}
-
-                {!isValidating && undoValidation?.canUndo && !isUndoing && (
+                {!isValidating && undoValidation?.canUndo && (
                   <IonButton
                     expand="block"
                     fill="clear"
                     color="danger"
                     onClick={() => setShowUndoAlert(true)}
-                    disabled={isUndoing}
                   >
                     <Icon ionIcon={arrowUndoOutline} slot="start" />
                     {historyItem.sts === 'D'
@@ -849,10 +828,16 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       {/* Undo Confirmation Dialog */}
       <HistoryUndoConfirmDialog
         isOpen={showUndoAlert}
-        onClose={() => setShowUndoAlert(false)}
+        onClose={() => {
+          setShowUndoAlert(false);
+          // If undo succeeded, close parent after child animation completes
+          if (shouldCloseParentRef.current) {
+            shouldCloseParentRef.current = false;
+            onClose();
+          }
+        }}
         onConfirm={handleUndoConfirm}
         historyItem={historyItem}
-        isUndoing={isUndoing}
       />
     </StandardModalLayout>
   );

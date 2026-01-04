@@ -1,8 +1,15 @@
-import React, { useMemo } from 'react';
-import { IonContent, IonModal } from '@ionic/react';
+import React, { useMemo, useState, useCallback } from 'react';
+import { IonContent, IonModal, IonSpinner, IonIcon, useIonToast } from '@ionic/react';
 import { closeOutline, checkmarkOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import './StandardModalLayout.scss';
+
+/** Default timeout for async operations (5 seconds) */
+const DEFAULT_ASYNC_TIMEOUT = 5000;
+
+/** Type of loading indicator to show during async operations */
+export type LoadingIndicatorType = 'spinner' | 'ai-pig';
 
 interface StandardModalLayoutProps {
   isOpen: boolean;
@@ -27,6 +34,14 @@ interface StandardModalLayoutProps {
   extraHeaderButtons?: React.ReactNode;
   /** Additional CSS class name for the modal */
   className?: string;
+  /** Shows a loading overlay and disables all buttons (external control) */
+  isLoading?: boolean;
+  /** Timeout for async save/next operations in ms (default: 5000) */
+  asyncTimeout?: number;
+  /** Type of loading indicator: 'spinner' (default) or 'ai-pig' for AI operations */
+  loadingIndicator?: LoadingIndicatorType;
+  /** Message to display below the loading indicator (only shown with 'ai-pig') */
+  loadingMessage?: string;
 }
 
 export default function StandardModalLayout({
@@ -50,44 +65,107 @@ export default function StandardModalLayout({
   highlightSave: _highlightSave = false,
   extraHeaderButtons: _extraHeaderButtons,
   className,
+  isLoading: externalIsLoading = false,
+  asyncTimeout = DEFAULT_ASYNC_TIMEOUT,
+  loadingIndicator = 'spinner',
+  loadingMessage,
 }: StandardModalLayoutProps) {
-  const handleClose = async () => {
+  const [presentToast] = useIonToast();
+  const [internalIsLoading, setInternalIsLoading] = useState(false);
+  const { palette } = useTheme();
+  const primaryColor = palette.pal[0];
+
+  // Combined loading state: external prop OR internal async operation
+  const isLoading = externalIsLoading || internalIsLoading;
+
+  /**
+   * Wraps an async handler with timeout protection and error handling.
+   * Shows spinner during operation, displays toast on error, and guarantees
+   * the spinner is dismissed even if the operation hangs.
+   */
+  const wrapAsyncHandler = useCallback(
+    (handler: (() => void | Promise<void>) | undefined) => {
+      if (!handler) return undefined;
+
+      return async () => {
+        setInternalIsLoading(true);
+        try {
+          const result = handler();
+          // Only apply timeout if handler returns a promise
+          if (result instanceof Promise) {
+            const timeoutPromise = new Promise<never>((_, reject) =>
+              setTimeout(
+                () => reject(new Error('Operation timed out')),
+                asyncTimeout
+              )
+            );
+            await Promise.race([result, timeoutPromise]);
+          }
+        } catch (error) {
+          console.error('StandardModalLayout async operation error:', error);
+          await presentToast({
+            message:
+              error instanceof Error ? error.message : 'Operation failed',
+            color: 'danger',
+            duration: 4000,
+          });
+        } finally {
+          setInternalIsLoading(false);
+        }
+      };
+    },
+    [asyncTimeout, presentToast]
+  );
+
+  const handleClose = useCallback(async () => {
+    // Always allow closing during loading - the user clicked close intentionally
+    // Only check canDismiss for "discard unsaved changes?" prompts when NOT loading
+    if (isLoading) {
+      onClose();
+      return;
+    }
     const canClose =
       typeof canDismiss === 'function' ? await canDismiss() : canDismiss;
     if (canClose) {
       onClose();
     }
-  };
+  }, [isLoading, canDismiss, onClose]);
+
+  // Wrap async handlers
+  const wrappedOnSave = wrapAsyncHandler(onSave);
+  const wrappedOnNext = wrapAsyncHandler(onNext);
+  const wrappedOnBack = wrapAsyncHandler(onBack);
 
   const rightItems = useMemo((): EBToolbarItem[] => {
     const items: EBToolbarItem[] = [];
 
-    if (onBack) {
+    if (wrappedOnBack) {
       items.push({
         id: 'back',
         icon: arrowBackOutline,
         label: 'Back',
-        onClick: onBack,
+        onClick: wrappedOnBack,
+        disabled: isLoading,
       });
     }
 
-    if (onNext) {
+    if (wrappedOnNext) {
       items.push({
         id: 'next',
         icon: arrowForwardOutline,
         label: 'Next',
-        onClick: onNext,
-        disabled: nextDisabled,
+        onClick: wrappedOnNext,
+        disabled: nextDisabled || isLoading,
       });
     }
 
-    if (onSave && !hideSave) {
+    if (wrappedOnSave && !hideSave) {
       items.push({
         id: 'save',
         icon: checkmarkOutline,
         label: 'Save',
-        onClick: onSave,
-        disabled: saveDisabled,
+        onClick: wrappedOnSave,
+        disabled: saveDisabled || isLoading,
       });
     }
 
@@ -97,6 +175,7 @@ export default function StandardModalLayout({
         icon: expandOutline,
         label: 'Open in full page',
         onClick: onExpand,
+        disabled: isLoading,
       });
     }
 
@@ -105,16 +184,25 @@ export default function StandardModalLayout({
       icon: closeOutline,
       label: 'Close',
       onClick: handleClose,
+      // Close button should always work - don't disable during loading
+      // This allows users to close the modal if an async operation completes
+      // but the modal doesn't auto-close due to timing issues
     });
 
     return items;
-  }, [onBack, onNext, nextDisabled, onSave, hideSave, saveDisabled, onExpand]);
+  }, [wrappedOnBack, wrappedOnNext, nextDisabled, wrappedOnSave, hideSave, saveDisabled, onExpand, isLoading, handleClose]);
+
+  // canDismiss: For AI operations (ai-pig indicator), block dismissal during loading.
+  // For regular operations (spinner), allow dismissal since they complete quickly.
+  // This fixes an issue where setIsModalOpen(false) during loading would not
+  // actually close the modal when canDismiss was false.
+  const shouldBlockDismiss = isLoading && loadingIndicator === 'ai-pig';
 
   return (
     <IonModal
       isOpen={isOpen}
       onDidDismiss={onClose}
-      canDismiss={canDismiss}
+      canDismiss={shouldBlockDismiss ? false : canDismiss}
       breakpoints={breakpoints}
       initialBreakpoint={initialBreakpoint}
       className={`standard-modal-layout ${className || ''}`}
@@ -126,7 +214,42 @@ export default function StandardModalLayout({
         rightItems={rightItems}
         disableOverflow
       />
-      <IonContent>{children}</IonContent>
+      <IonContent>
+        {children}
+        {isLoading && (
+          <div className="standard-modal-layout__loading-overlay">
+            {loadingIndicator === 'ai-pig' ? (
+              <div className="standard-modal-layout__ai-loading">
+                <div className="standard-modal-layout__ai-pig-container">
+                  <IonIcon
+                    src="/eb-pig-animated.svg?v=1"
+                    style={{
+                      width: '120px',
+                      height: '105px',
+                      margin: '22px',
+                      color: primaryColor,
+                    }}
+                  />
+                  <div
+                    className="standard-modal-layout__ai-spinner"
+                    style={{
+                      border: `5px solid ${primaryColor}30`,
+                      borderTopColor: primaryColor,
+                    }}
+                  />
+                </div>
+                {loadingMessage && (
+                  <p className="standard-modal-layout__ai-message">
+                    {loadingMessage}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <IonSpinner name="crescent" />
+            )}
+          </div>
+        )}
+      </IonContent>
       {footer}
     </IonModal>
   );

@@ -1311,13 +1311,18 @@ describe('Item Event Changes Lifecycle', () => {
       const scheduleChanges = getRes.data.filter(c => c.schId === changeScheduleId);
       expect(scheduleChanges.length).toBe(5);
 
-      // Step 2: Delete all changes for this schedule (simulating timing change clearing)
-      for (const change of scheduleChanges) {
-        const deleteRes = await apiRequest<{ success: boolean }>({
-          method: 'DELETE',
-          path: `/api/budgets/${budgetId}/changes/${change.id}`,
-          user: testUser,
-        });
+      // Step 2: Delete all changes for this schedule in parallel (simulating timing change clearing)
+      // Using Promise.all to avoid potential HTTP connection pooling issues with sequential requests
+      const deleteResults = await Promise.all(
+        scheduleChanges.map(change =>
+          apiRequest<{ success: boolean }>({
+            method: 'DELETE',
+            path: `/api/budgets/${budgetId}/changes/${change.id}`,
+            user: testUser,
+          })
+        )
+      );
+      for (const deleteRes of deleteResults) {
         expect(deleteRes.status).toBe(200);
       }
 

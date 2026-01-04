@@ -227,9 +227,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       return;
     }
 
+    setIsSaving(true);
     try {
-      setIsSaving(true);
-
       const budgetData: Budget = {
         id: budget?.id || '',
         nm: formData.name.trim(),
@@ -246,15 +245,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       markAsClosing();
       await onSave(budgetData);
       // Parent (BudgetsPage.handleEditModalSave) closes modal on success
-    } catch (error) {
-      console.error('Error saving budget:', error);
+    } finally {
       setIsSaving(false);
-      await presentToast({
-        message: `Error saving budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
     }
+    // Errors propagate to StandardModalLayout for automatic toast display
   };
 
   const handleDeleteBudget = async () => {

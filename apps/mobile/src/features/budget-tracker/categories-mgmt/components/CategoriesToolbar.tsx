@@ -34,12 +34,10 @@ const CategoriesToolbar = forwardRef<
   const { present: presentToast } = useAppToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   /** Opens category modal for adding */
   const handleAdd = () => {
-    setIsSaving(false);
     setIsEditing(false);
     setIsModalOpen(true);
   };
@@ -54,7 +52,6 @@ const CategoriesToolbar = forwardRef<
       return;
     }
 
-    setIsSaving(false);
     setIsEditing(true);
     setIsModalOpen(true);
   };
@@ -98,35 +95,16 @@ const CategoriesToolbar = forwardRef<
 
   /** Handles saving the category */
   const handleSave = async (category: Category) => {
-    try {
-      setIsSaving(true);
-
-      // Set sort for new categories
-      if (!category.id) {
-        category.sort =
-          categories.length > 0
-            ? Math.max(...categories.map((c) => c.sort ?? 100)) + 1
-            : 100;
-      }
-
-      // Close modal immediately
-      setIsModalOpen(false);
-
-      // Defer save to allow modal to close
-      setTimeout(() => {
-        budgetTrackerService
-          .saveCategory(category, true)
-          .catch((error) => {
-            console.error('Background save category failed:', error);
-          })
-          .finally(() => {
-            setIsSaving(false);
-          });
-      }, 50);
-    } catch (error) {
-      console.error('Error preparing save category:', error);
-      setIsSaving(false);
+    // Set sort for new categories
+    if (!category.id) {
+      category.sort =
+        categories.length > 0
+          ? Math.max(...categories.map((c) => c.sort ?? 100)) + 1
+          : 100;
     }
+
+    await budgetTrackerService.saveCategory(category, true);
+    setIsModalOpen(false);
   };
 
   const rightItems = useMemo(
@@ -171,7 +149,7 @@ const CategoriesToolbar = forwardRef<
         isEditing={isEditing}
         category={isEditing ? selectedCategory : undefined}
         parentCategory={!isEditing ? selectedCategory : undefined}
-        isSaving={isSaving}
+        isSaving={false}
       />
 
       {selectedCategory && (

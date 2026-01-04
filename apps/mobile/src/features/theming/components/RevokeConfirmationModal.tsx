@@ -15,7 +15,6 @@ import {
   IonLabel,
   IonNote,
   IonContent,
-  IonSpinner,
 } from '@ionic/react';
 import { alertCircleOutline, globeOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -55,6 +54,7 @@ export const RevokeConfirmationModal: React.FC<
       onClose={onDismiss}
       title={`Revoke ${capitalizedType}`}
       hideSave
+      isLoading={isRevoking}
     >
       <IonContent>
         <div style={{ padding: '16px' }}>
@@ -140,11 +140,7 @@ export const RevokeConfirmationModal: React.FC<
           {/* Actions */}
           <div className="modal-action-buttons" style={{ marginTop: '24px' }}>
             <IonButton onClick={handleRevoke} disabled={isRevoking}>
-              {isRevoking ? (
-                <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
-              ) : (
-                <Icon src="/assets/icons/user-lock.svg" slot="start" />
-              )}
+              <Icon src="/assets/icons/user-lock.svg" slot="start" />
               Revoke {capitalizedType}
             </IonButton>
           </div>

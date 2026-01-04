@@ -1123,8 +1123,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Check for duplicate item name across all items
-      const existingItems = await this.getItems(this.budgetId);
+      // Check for duplicate item name using cached items (no network request)
+      const existingItems = (await firstValueFrom(this.items$)) || [];
       const duplicateItem = existingItems.find(
         (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
       );
@@ -1182,8 +1182,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Check for duplicate item name across all items
-      const existingItems = await this.getItems(this.budgetId);
+      // Check for duplicate item name using cached items (no network request)
+      const existingItems = (await firstValueFrom(this.items$)) || [];
       const duplicateItem = existingItems.find(
         (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
       );

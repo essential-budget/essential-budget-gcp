@@ -49,12 +49,13 @@
  *
  * @example
  * ```typescript
+ * // Calculate forecast months from years setting using getEffectiveForecastMonths()
  * const events = calculateItemEvents({
  *   items: budgetItems,
  *   accounts: userAccounts,
  *   categories: itemCategories,
  *   settings: { plnHd: PlannerHeaderType.Month },
- *   forecastMonths: 6
+ *   forecastMonths: 12 // 1 year of forecast
  * });
  * ```
  */
@@ -110,7 +111,7 @@ export const calculateItemEvents = ({
   accounts,
   categories,
   settings,
-  forecastMonths = 6,
+  forecastMonths = 12, // Default to 1 year; callers should use getEffectiveForecastMonths(years)
 }: CalculateItemEventsParams): GridItemEvent[] => {
   if (!items?.length) {
     return [];

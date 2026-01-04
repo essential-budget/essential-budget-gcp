@@ -33,8 +33,8 @@ interface IconSetEditModalProps {
   /** If true, modal is read-only (e.g., revoked icon set) */
   readOnly?: boolean;
   onClose: () => void;
-  /** Called when user saves - parent handles API call with optimistic update */
-  onSave: (data: { nm: string; icnStyle: string; lineThk: LineThickness; cornerSmoothing: number }) => void;
+  /** Called when user saves - parent handles API call */
+  onSave: (data: { nm: string; icnStyle: string; lineThk: LineThickness; cornerSmoothing: number }) => Promise<void>;
 }
 
 export function IconSetEditModal({
@@ -133,11 +133,11 @@ export function IconSetEditModal({
     }
   }, [name, description, lineThickness, cornerSmoothing, iconSetId, originalValues]);
 
-  // Save handler - just collect data and call parent
-  const handleSave = useCallback(() => {
+  // Save handler - await parent API call, then close
+  const handleSave = useCallback(async () => {
     if (!name.trim() || !description.trim()) return;
+    await onSave({ nm: name, icnStyle: description, lineThk: lineThickness, cornerSmoothing });
     onClose();
-    onSave({ nm: name, icnStyle: description, lineThk: lineThickness, cornerSmoothing });
   }, [name, description, lineThickness, cornerSmoothing, onClose, onSave]);
 
   const title = iconSetId ? (readOnly ? 'View Icon Set' : 'Edit Icon Set') : 'New Icon Set';

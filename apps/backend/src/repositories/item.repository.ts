@@ -231,7 +231,8 @@ export class ItemRepository extends BaseRepository<Item> {
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
   async create(pgUserId: string, budgetId: string, data: FrontendItemData) {
-    return this.executeInTransaction(async () => {
+    try {
+      return await this.executeInTransaction(async () => {
       // Extract schedules from data
       const { sch, ...itemData } = data;
 
@@ -400,7 +401,19 @@ export class ItemRepository extends BaseRepository<Item> {
       );
 
       return frontendItem;
-    });
+      });
+    } catch (error: unknown) {
+      // Handle unique constraint violation for item name
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new Error(`An item named "${data.nm}" already exists in this budget`);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -428,7 +441,8 @@ export class ItemRepository extends BaseRepository<Item> {
       return this.findById(pgUserId, itemId);
     }
 
-    return this.executeInTransaction(async () => {
+    try {
+      return await this.executeInTransaction(async () => {
       // Defense-in-depth: Lock item with RLS check embedded in WHERE clause
       const [existingItem] = await this.sqlClient<Array<{ budget_id: string }>>`
         SELECT i.budget_id FROM items i
@@ -846,7 +860,19 @@ export class ItemRepository extends BaseRepository<Item> {
       );
 
       return frontendItem;
-    });
+      });
+    } catch (error: unknown) {
+      // Handle unique constraint violation for item name
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new Error(`An item named "${data.nm}" already exists in this budget`);
+      }
+      throw error;
+    }
   }
 
   /**

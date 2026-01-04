@@ -237,9 +237,10 @@ ${cssLinesImportant}
 }
 
 /* Override toggle switches */
+/* Track uses 50% opacity of primary color for visibility */
 .eb-custom-theme ion-toggle {
-  --track-background-checked: ${primaryColor} !important;
-  --handle-background-checked: ${ionicColorOverrides['--ion-color-primary-contrast']} !important;
+  --track-background-checked: color-mix(in srgb, ${primaryColor} 50%, transparent) !important;
+  --handle-background-checked: ${primaryColor} !important;
 }
 
 /* Override segment buttons */

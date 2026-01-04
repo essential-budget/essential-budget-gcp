@@ -119,3 +119,70 @@
   border-radius: 50% !important;
   overflow: hidden;
 }
+
+// Loading overlay - covers modal content with semi-transparent backdrop and spinner
+.standard-modal-layout__loading-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(var(--ion-background-color-rgb, 0, 0, 0), 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+
+  // On tall screens (desktop), position spinner in upper third instead of center
+  @media (min-height: 600px) {
+    align-items: flex-start;
+    padding-top: 20vh;
+  }
+
+  ion-spinner {
+    --color: var(--ion-color-primary);
+    width: 48px;
+    height: 48px;
+  }
+}
+
+// AI Loading animation with eb-pig
+.standard-modal-layout__ai-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: var(--ion-card-background, var(--ion-background-color));
+  padding: 1.5rem 2rem;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+}
+
+.standard-modal-layout__ai-pig-container {
+  position: relative;
+  overflow: visible;
+  margin-top: 0.5rem;
+}
+
+.standard-modal-layout__ai-spinner {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  right: -10px;
+  bottom: -10px;
+  border-radius: 50%;
+  animation: standard-modal-ai-spin 1s linear infinite;
+}
+
+.standard-modal-layout__ai-message {
+  margin-top: 1rem;
+  font-size: 1rem;
+  color: var(--ion-text-color);
+  max-width: 280px;
+}
+
+@keyframes standard-modal-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

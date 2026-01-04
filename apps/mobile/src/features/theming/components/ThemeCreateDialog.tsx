@@ -6,7 +6,13 @@
  * - AI Generated: Integrated AI or BYOAI with style presets
  */
 
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   IonItem,
   IonLabel,
@@ -35,31 +41,134 @@ import { PromptGenerationService } from '@my-eb-app/shared';
 import { ThemeDataSchema } from '@my-eb-app/shared/schemas/budget-tracker';
 import { ThemeColorsEditor } from './ThemeColorsEditor';
 import { getDefaultThemeData } from '../utils/theme-defaults';
-import type { ThemeData, StylePreset } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ThemeData,
+  StylePreset,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import './ThemeCreateDialog.scss';
 
 // Style presets for AI mode
-const STYLE_PRESETS: { value: StylePreset; label: string; description: string }[] = [
-  { value: 'americana', label: 'Americana', description: 'Red, white, and blue, stars and stripes, bold and patriotic' },
-  { value: 'candyPink', label: 'Candy Pink', description: 'Hot pink accents, glamorous, bold and fun with high energy' },
-  { value: 'christmas', label: 'Christmas', description: 'Festive red and green, candy cane stripes, warm and cheerful' },
-  { value: 'classic', label: 'Classic', description: 'Traditional look with warm colors, softer edges, and a timeless feel' },
-  { value: 'easter', label: 'Easter', description: 'Soft pastels, spring greens, lavender and pink, light and fresh' },
-  { value: 'fuchsia', label: 'Fuchsia', description: 'Fuchsia and pastels, soft pinks, playful and whimsical aesthetic' },
-  { value: 'halloween', label: 'Halloween', description: 'Orange and black, spooky purples, eerie greens, dark and mysterious' },
-  { value: 'mechanic', label: 'Mechanic', description: 'Industrial grays, oil black, metallic accents, rugged and tough' },
-  { value: 'minimal', label: 'Minimal', description: 'Monochromatic or near-monochromatic, lots of whitespace, ultra-clean' },
-  { value: 'modern', label: 'Modern', description: 'Clean, minimal design with sharp edges, subtle shadows, and a professional color palette' },
-  { value: 'neon', label: 'Neon', description: 'Electric neon colors, glowing accents, dark backgrounds, retro 80s vibes' },
-  { value: 'newyears', label: 'New Years', description: 'Midnight black, champagne gold, silver sparkles, elegant and celebratory' },
-  { value: 'playful', label: 'Playful', description: 'Vibrant colors, rounded corners, and a fun, energetic appearance' },
-  { value: 'primary', label: 'Primary', description: 'Bold red, blue, and yellow, simple and striking, classic color theory' },
-  { value: 'professional', label: 'Professional', description: 'Corporate feel with muted colors, clean lines, and business-like aesthetics' },
-  { value: 'rustic', label: 'Rustic', description: 'Earthy browns and greens, natural wood tones, warm and organic' },
-  { value: 'thanksgiving', label: 'Thanksgiving', description: 'Harvest oranges, deep reds, golden yellows, warm autumn browns' },
-  { value: 'tropical', label: 'Tropical', description: 'Turquoise waters, palm greens, beige sands, warm sunset hues, bright and breezy' },
-  { value: 'tuxedo', label: 'Tuxedo', description: 'Black and white elegance, high contrast, sophisticated and formal' },
-  { value: 'vibrant', label: 'Vibrant', description: 'Bold, saturated colors with high contrast and visual impact' },
+const STYLE_PRESETS: {
+  value: StylePreset;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'americana',
+    label: 'Americana',
+    description: 'Red, white, and blue, stars and stripes, bold and patriotic',
+  },
+  {
+    value: 'candyPink',
+    label: 'Candy Pink',
+    description: 'Hot pink accents, glamorous, bold and fun with high energy',
+  },
+  {
+    value: 'christmas',
+    label: 'Christmas',
+    description: 'Festive red and green, candy cane stripes, warm and cheerful',
+  },
+  {
+    value: 'classic',
+    label: 'Classic',
+    description:
+      'Traditional look with warm colors, softer edges, and a timeless feel',
+  },
+  {
+    value: 'easter',
+    label: 'Easter',
+    description:
+      'Soft pastels, spring greens, lavender and pink, light and fresh',
+  },
+  {
+    value: 'fuchsia',
+    label: 'Fuchsia',
+    description:
+      'Fuchsia and pastels, soft pinks, playful and whimsical aesthetic',
+  },
+  {
+    value: 'halloween',
+    label: 'Halloween',
+    description:
+      'Orange and black, spooky purples, eerie greens, dark and mysterious',
+  },
+  {
+    value: 'mechanic',
+    label: 'Mechanic',
+    description:
+      'Industrial grays, oil black, metallic accents, rugged and tough',
+  },
+  {
+    value: 'minimal',
+    label: 'Minimal',
+    description:
+      'Monochromatic or near-monochromatic, lots of whitespace, ultra-clean',
+  },
+  {
+    value: 'modern',
+    label: 'Modern',
+    description:
+      'Clean, minimal design with sharp edges, subtle shadows, and a professional color palette',
+  },
+  {
+    value: 'neon',
+    label: 'Neon',
+    description:
+      'Electric neon colors, glowing accents, dark backgrounds, retro 80s vibes',
+  },
+  {
+    value: 'newyears',
+    label: 'New Years',
+    description:
+      'Midnight black, champagne gold, silver sparkles, elegant and celebratory',
+  },
+  {
+    value: 'playful',
+    label: 'Playful',
+    description:
+      'Vibrant colors, rounded corners, and a fun, energetic appearance',
+  },
+  {
+    value: 'primary',
+    label: 'Primary',
+    description:
+      'Bold red, blue, and yellow, simple and striking, classic color theory',
+  },
+  {
+    value: 'professional',
+    label: 'Professional',
+    description:
+      'Corporate feel with muted colors, clean lines, and business-like aesthetics',
+  },
+  {
+    value: 'rustic',
+    label: 'Rustic',
+    description:
+      'Earthy browns and greens, natural wood tones, warm and organic',
+  },
+  {
+    value: 'thanksgiving',
+    label: 'Thanksgiving',
+    description:
+      'Harvest oranges, deep reds, golden yellows, warm autumn browns',
+  },
+  {
+    value: 'tropical',
+    label: 'Tropical',
+    description:
+      'Turquoise waters, palm greens, beige sands, warm sunset hues, bright and breezy',
+  },
+  {
+    value: 'tuxedo',
+    label: 'Tuxedo',
+    description:
+      'Black and white elegance, high contrast, sophisticated and formal',
+  },
+  {
+    value: 'vibrant',
+    label: 'Vibrant',
+    description: 'Bold, saturated colors with high contrast and visual impact',
+  },
 ];
 
 type CreationMode = 'manual' | 'ai';
@@ -70,9 +179,13 @@ interface ThemeCreateDialogProps {
   isOpen: boolean;
   onClose: () => void;
   /** Called when manual theme is saved - parent handles API call */
-  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => void;
+  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => Promise<void>;
   /** Callback when loading state changes (for parent to show AILoadingModal) */
-  onLoadingChange?: (isLoading: boolean, stage?: string, message?: string) => void;
+  onLoadingChange?: (
+    isLoading: boolean,
+    stage?: string,
+    message?: string,
+  ) => void;
   /** Callback when AI theme is successfully created */
   onSuccess?: (themeId: string, themeName: string) => void;
 }
@@ -92,12 +205,16 @@ export function ThemeCreateDialog({
   // Track when intentionally saving to skip discard confirmation
   const isSavingRef = useRef(false);
 
-  // Creation mode
-  const [creationMode, setCreationMode] = useState<CreationMode>('manual');
+  // Creation mode - default to AI for premium users
+  const [creationMode, setCreationMode] = useState<CreationMode>(
+    userIsPremium ? 'ai' : 'manual',
+  );
 
   // AI mode management
   const aiMode = useAIMode(userIsPremium);
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<boolean | null>(null);
+  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
+    boolean | null
+  >(null);
   const useIntegratedAI = localUseIntegratedAI ?? aiMode.useIntegratedAI;
   const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
 
@@ -117,11 +234,13 @@ export function ThemeCreateDialog({
   const [aiResponse, setAiResponse] = useState('');
   const [parseError, setParseError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState('');
 
   // Reset form when modal opens/closes
   useEffect(() => {
     if (isOpen) {
-      setCreationMode('manual');
+      setCreationMode(userIsPremium ? 'ai' : 'manual');
       setName('');
       setDescription('');
       setThemeData(getDefaultThemeData());
@@ -134,9 +253,11 @@ export function ThemeCreateDialog({
       setParseError(null);
       setValidationErrors([]);
       setLocalUseIntegratedAI(null);
+      setIsGenerating(false);
+      setLoadingMessage('');
       isSavingRef.current = false;
     }
-  }, [isOpen]);
+  }, [isOpen, userIsPremium]);
 
   // Handle AI mode toggle
   const handleAIModeToggle = useCallback(
@@ -149,7 +270,8 @@ export function ThemeCreateDialog({
 
   // Check if form is valid
   const canSaveManual = name.trim().length > 0;
-  const canGenerateAI = name.trim().length > 0 && (selectedPreset || description.trim());
+  const canGenerateAI =
+    name.trim().length > 0 && (selectedPreset || description.trim());
 
   // Generate BYOAI prompt
   const byoaiPrompt = useMemo(() => {
@@ -160,52 +282,100 @@ export function ThemeCreateDialog({
   }, [description, selectedPreset]);
 
   // Save theme helper for AI mode
-  const saveAITheme = useCallback(async (aiThemeData: ThemeData): Promise<string | null> => {
-    onLoadingChange?.(true, 'finalizing', 'Saving your theme...');
+  const saveAITheme = useCallback(
+    async (
+      aiThemeData: ThemeData,
+      useBuiltInIndicator: boolean,
+    ): Promise<string | null> => {
+      setLoadingMessage('Saving your theme...');
+      // Only notify parent if not using built-in indicator (BYOAI mode)
+      if (!useBuiltInIndicator) {
+        onLoadingChange?.(true, 'finalizing', 'Saving your theme...');
+      }
 
-    try {
-      const response = await themeApi.create({
-        nm: name.trim(),
-        desc: description.trim() || undefined,
-        stylePreset: selectedPreset || null,
-        data: aiThemeData,
-        ai: true,
-      });
+      try {
+        const response = await themeApi.create({
+          nm: name.trim(),
+          desc: description.trim() || undefined,
+          stylePreset: selectedPreset || null,
+          data: aiThemeData,
+          ai: true,
+        });
 
-      onLoadingChange?.(false);
-      return response.theme.id;
-    } catch (err) {
-      console.error('Error saving theme:', err);
-      onLoadingChange?.(false);
-      presentToast({
-        message: 'Failed to save your theme. Please try again.',
-        duration: 4000,
-        color: 'danger',
-      });
-      return null;
-    }
-  }, [name, description, selectedPreset, themeApi, onLoadingChange, presentToast]);
+        setIsGenerating(false);
+        if (!useBuiltInIndicator) {
+          onLoadingChange?.(false);
+        }
+        return response.theme.id;
+      } catch (err) {
+        console.error('Error saving theme:', err);
+        setIsGenerating(false);
+        if (!useBuiltInIndicator) {
+          onLoadingChange?.(false);
+        }
+        presentToast({
+          message: 'Failed to save your theme. Please try again.',
+          duration: 4000,
+          color: 'danger',
+        });
+        return null;
+      }
+    },
+    [
+      name,
+      description,
+      selectedPreset,
+      themeApi,
+      onLoadingChange,
+      presentToast,
+    ],
+  );
 
-  // Handle manual save
-  const handleManualSave = useCallback(() => {
+  // Handle manual save - await parent API call, then close
+  const handleManualSave = useCallback(async () => {
     if (!canSaveManual) return;
     isSavingRef.current = true;
+    await onSave({
+      nm: name.trim(),
+      desc: description.trim() || undefined,
+      data: themeData,
+    });
     onClose();
-    onSave({ nm: name.trim(), desc: description.trim() || undefined, data: themeData });
   }, [canSaveManual, name, description, themeData, onClose, onSave]);
 
-  // Handle integrated AI generation
+  // Handle integrated AI generation (uses built-in loading indicator)
+  // This handler manages its own timeout to guarantee isGenerating is always reset
   const handleIntegratedGenerate = useCallback(async () => {
     if (!canGenerateAI) return;
 
-    onLoadingChange?.(true, 'analyzing', 'Generating your theme colors...');
+    setIsGenerating(true);
+    setLoadingMessage('Generating your theme colors...');
+
+    // Timeout for AI operations (2 minutes) - we manage this ourselves to guarantee cleanup
+    const AI_TIMEOUT_MS = 120000;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        reject(new Error('Theme generation timed out. Please try again.'));
+      }, AI_TIMEOUT_MS);
+    });
 
     try {
-      const result = await themeApi.generateColors(description.trim(), selectedPreset || undefined);
+      // Race the API call against our timeout
+      const result = await Promise.race([
+        themeApi.generateColors(
+          description.trim(),
+          selectedPreset || undefined,
+        ),
+        timeoutPromise,
+      ]);
+
+      if (timeoutId) clearTimeout(timeoutId);
 
       if (result.error) {
-        onLoadingChange?.(false);
-
         if (result.moderationRejection) {
           await presentAlert({
             header: 'Content Filter',
@@ -223,7 +393,6 @@ export function ThemeCreateDialog({
       }
 
       if (!result.data) {
-        onLoadingChange?.(false);
         await presentAlert({
           header: 'Generation Failed',
           message: 'No theme data was returned. Please try again.',
@@ -232,23 +401,48 @@ export function ThemeCreateDialog({
         return;
       }
 
-      // Auto-save the theme
-      const themeId = await saveAITheme(result.data);
+      // Auto-save the theme (useBuiltInIndicator = true)
+      setLoadingMessage('Saving your theme...');
+      const themeId = await saveAITheme(result.data, true);
       if (themeId) {
         isSavingRef.current = true;
         onSuccess?.(themeId, name.trim());
         onClose();
       }
     } catch (err) {
+      if (timeoutId) clearTimeout(timeoutId);
       console.error('Error generating theme:', err);
-      onLoadingChange?.(false);
-      presentToast({
-        message: 'Failed to generate theme colors. Please try again.',
-        duration: 4000,
-        color: 'danger',
-      });
+
+      // Only show toast if we haven't already (timeout shows its own message)
+      if (!timedOut) {
+        presentToast({
+          message: 'Failed to generate theme colors. Please try again.',
+          duration: 4000,
+          color: 'danger',
+        });
+      } else {
+        presentToast({
+          message: 'Theme generation timed out. Please try again.',
+          duration: 4000,
+          color: 'danger',
+        });
+      }
+    } finally {
+      // ALWAYS reset loading state - guarantees spinner never gets stuck
+      setIsGenerating(false);
     }
-  }, [canGenerateAI, themeApi, description, selectedPreset, onLoadingChange, presentToast, saveAITheme, onSuccess, name, onClose, presentAlert]);
+  }, [
+    canGenerateAI,
+    themeApi,
+    description,
+    selectedPreset,
+    presentToast,
+    saveAITheme,
+    onSuccess,
+    name,
+    onClose,
+    presentAlert,
+  ]);
 
   // Handle BYOAI prompt generation
   const handleGeneratePrompt = useCallback(() => {
@@ -280,7 +474,9 @@ export function ThemeCreateDialog({
     try {
       const jsonMatch = value.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
-        setParseError('No valid JSON found in the response. Make sure you paste the complete JSON object.');
+        setParseError(
+          'No valid JSON found in the response. Make sure you paste the complete JSON object.',
+        );
         return;
       }
 
@@ -288,8 +484,8 @@ export function ThemeCreateDialog({
       const validated = ThemeDataSchema.safeParse(parsed);
 
       if (!validated.success) {
-        const errors = validated.error.issues.map((issue) =>
-          `${issue.path.join('.')}: ${issue.message}`
+        const errors = validated.error.issues.map(
+          (issue) => `${issue.path.join('.')}: ${issue.message}`,
         );
         setValidationErrors(errors.slice(0, 5));
         return;
@@ -298,11 +494,13 @@ export function ThemeCreateDialog({
       setAiResponse(JSON.stringify(validated.data, null, 2));
       setValidationErrors([]);
     } catch {
-      setParseError('Invalid JSON format. Make sure the AI response is valid JSON.');
+      setParseError(
+        'Invalid JSON format. Make sure the AI response is valid JSON.',
+      );
     }
   }, []);
 
-  // Handle apply BYOAI response
+  // Handle apply BYOAI response (uses external loading modal via onLoadingChange)
   const handleApplyResponse = useCallback(async () => {
     if (!aiResponse.trim()) return;
 
@@ -317,14 +515,15 @@ export function ThemeCreateDialog({
       const validated = ThemeDataSchema.safeParse(parsed);
 
       if (!validated.success) {
-        const errors = validated.error.issues.map((issue) =>
-          `${issue.path.join('.')}: ${issue.message}`
+        const errors = validated.error.issues.map(
+          (issue) => `${issue.path.join('.')}: ${issue.message}`,
         );
         setValidationErrors(errors.slice(0, 5));
         return;
       }
 
-      const themeId = await saveAITheme(validated.data);
+      // BYOAI mode - use external loading modal (useBuiltInIndicator = false)
+      const themeId = await saveAITheme(validated.data, false);
       if (themeId) {
         isSavingRef.current = true;
         onSuccess?.(themeId, name.trim());
@@ -366,20 +565,24 @@ export function ThemeCreateDialog({
     }
 
     const hasDirtyManual = creationMode === 'manual' && name.trim().length > 0;
-    const hasDirtyAI = creationMode === 'ai' && (
-      name.trim().length > 0 ||
-      aiResponse.trim().length > 0
-    );
+    const hasDirtyAI =
+      creationMode === 'ai' &&
+      (name.trim().length > 0 || aiResponse.trim().length > 0);
 
     if (!hasDirtyManual && !hasDirtyAI) return true;
 
     return new Promise((resolve) => {
       presentAlert({
         header: 'Discard Changes?',
-        message: 'You have unsaved changes. Are you sure you want to discard them?',
+        message:
+          'You have unsaved changes. Are you sure you want to discard them?',
         buttons: [
           { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          { text: 'Discard', role: 'destructive', handler: () => resolve(true) },
+          {
+            text: 'Discard',
+            role: 'destructive',
+            handler: () => resolve(true),
+          },
         ],
       });
     });
@@ -390,9 +593,14 @@ export function ThemeCreateDialog({
   const showNextButton = creationMode === 'ai' && !effectiveUseIntegratedAI;
   const nextDisabled =
     (step === 'input' && !canGenerateAI) ||
-    (step === 'paste' && (!aiResponse.trim() || validationErrors.length > 0 || !!parseError));
+    (step === 'paste' &&
+      (!aiResponse.trim() || validationErrors.length > 0 || !!parseError));
 
-  const showPremiumGate = creationMode === 'ai' && useIntegratedAI && !userIsPremium;
+  const showPremiumGate =
+    creationMode === 'ai' && useIntegratedAI && !userIsPremium;
+
+  // Determine loading indicator type - use ai-pig when in AI mode with integrated AI
+  const useAIPigIndicator = creationMode === 'ai' && effectiveUseIntegratedAI;
 
   return (
     <StandardModalLayout
@@ -412,6 +620,12 @@ export function ThemeCreateDialog({
       onNext={showNextButton ? handleNext : undefined}
       nextDisabled={nextDisabled}
       onBack={showBackButton ? handleBack : undefined}
+      isLoading={isGenerating}
+      loadingIndicator={useAIPigIndicator ? 'ai-pig' : 'spinner'}
+      loadingMessage={useAIPigIndicator ? loadingMessage : undefined}
+      // For AI mode, we manage timeout ourselves (2 min) so set StandardModalLayout's
+      // timeout higher to prevent double timeout handling. For manual mode, use 5s default.
+      asyncTimeout={useAIPigIndicator ? 150000 : 5000}
     >
       <IonContent className="theme-create-dialog-content">
         {/* Mode Selector */}
@@ -431,32 +645,32 @@ export function ThemeCreateDialog({
         {/* Manual Mode */}
         {creationMode === 'manual' && (
           <div className="manual-mode-content">
-            <IonList>
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel label="Name" stacked />
-                  <IonInput
-                    value={name}
-                    onIonInput={(e) => setName(e.detail.value || '')}
-                    placeholder="My Theme"
-                    maxlength={50}
-                  />
-                </div>
-              </IonItem>
+            {/* <IonList> */}
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Name" />
+                <IonInput
+                  value={name}
+                  onIonInput={(e) => setName(e.detail.value || '')}
+                  placeholder="My Theme"
+                  maxlength={50}
+                />
+              </div>
+            </IonItem>
 
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel label="Description" stacked />
-                  <IonTextarea
-                    value={description}
-                    onIonInput={(e) => setDescription(e.detail.value || '')}
-                    placeholder="A brief description of your theme..."
-                    maxlength={200}
-                    rows={2}
-                  />
-                </div>
-              </IonItem>
-            </IonList>
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Description" />
+                <IonTextarea
+                  value={description}
+                  onIonInput={(e) => setDescription(e.detail.value || '')}
+                  placeholder="A brief description of your theme..."
+                  maxlength={200}
+                  rows={2}
+                />
+              </div>
+            </IonItem>
+            {/* </IonList> */}
 
             {/* Theme Colors Editor */}
             <ThemeColorsEditor
@@ -489,54 +703,82 @@ export function ThemeCreateDialog({
                 {!showPremiumGate && (
                   <IonList>
                     <IonItem>
-                      <IonLabel position="stacked">Theme Name *</IonLabel>
-                      <IonInput
-                        value={name}
-                        onIonInput={(e) => setName(e.detail.value || '')}
-                        placeholder="My Custom Theme"
-                        maxlength={50}
-                      />
+                      <div style={{ width: '100%' }}>
+                        <FieldLabel label="Theme Name" required />
+                        <IonInput
+                          value={name}
+                          onIonInput={(e) => setName(e.detail.value || '')}
+                          placeholder="My Custom Theme"
+                          maxlength={50}
+                        />
+                      </div>
                     </IonItem>
 
                     <IonItem>
-                      <IonLabel position="stacked">Style Preset</IonLabel>
-                      <IonSelect
-                        value={selectedPreset}
-                        onIonChange={(e) => setSelectedPreset(e.detail.value as StylePreset | '')}
-                        placeholder="Select a style preset..."
-                        interface="alert"
-                        interfaceOptions={{ header: 'Style Preset' }}
-                      >
-                        <IonSelectOption value="">Custom (use description)</IonSelectOption>
-                        {STYLE_PRESETS.map((preset) => (
-                          <IonSelectOption key={preset.value} value={preset.value}>
-                            {preset.label}
+                      <div style={{ width: '100%' }}>
+                        <FieldLabel label="Style Preset" />
+                        <IonSelect
+                          value={selectedPreset}
+                          onIonChange={(e) =>
+                            setSelectedPreset(
+                              e.detail.value as StylePreset | '',
+                            )
+                          }
+                          placeholder="Select a style preset..."
+                          interface="alert"
+                          interfaceOptions={{ header: 'Style Preset' }}
+                        >
+                          <IonSelectOption value="">
+                            Custom (use description)
                           </IonSelectOption>
-                        ))}
-                      </IonSelect>
+                          {STYLE_PRESETS.map((preset) => (
+                            <IonSelectOption
+                              key={preset.value}
+                              value={preset.value}
+                            >
+                              {preset.label}
+                            </IonSelectOption>
+                          ))}
+                        </IonSelect>
+                      </div>
                     </IonItem>
 
                     {selectedPreset && (
                       <IonItem lines="none" className="preset-description-item">
                         <p className="preset-description">
-                          {STYLE_PRESETS.find(p => p.value === selectedPreset)?.description}
+                          {
+                            STYLE_PRESETS.find(
+                              (p) => p.value === selectedPreset,
+                            )?.description
+                          }
                         </p>
                       </IonItem>
                     )}
 
                     <IonItem>
-                      <IonLabel position="stacked">
-                        {selectedPreset ? 'Additional Description (optional)' : 'Description *'}
-                      </IonLabel>
-                      <IonTextarea
-                        value={description}
-                        onIonInput={(e) => setDescription(e.detail.value || '')}
-                        placeholder={selectedPreset
-                          ? 'Add any extra details to customize the preset...'
-                          : 'e.g., Tropical island with teal and coral accents...'}
-                        maxlength={200}
-                        rows={3}
-                      />
+                      <div style={{ width: '100%' }}>
+                        <FieldLabel
+                          label={
+                            selectedPreset
+                              ? 'Additional Description'
+                              : 'Description'
+                          }
+                          required={!selectedPreset}
+                        />
+                        <IonTextarea
+                          value={description}
+                          onIonInput={(e) =>
+                            setDescription(e.detail.value || '')
+                          }
+                          placeholder={
+                            selectedPreset
+                              ? 'Add any extra details to customize the preset...'
+                              : 'e.g., Tropical island with teal and coral accents...'
+                          }
+                          maxlength={200}
+                          rows={3}
+                        />
+                      </div>
                     </IonItem>
                   </IonList>
                 )}
@@ -554,7 +796,10 @@ export function ThemeCreateDialog({
                     <div className="step-content">
                       <h3>Copy the AI Prompt</h3>
                       <IonText color="medium">
-                        <p>Copy this prompt and paste it into ChatGPT, Claude, or any AI assistant.</p>
+                        <p>
+                          Copy this prompt and paste it into ChatGPT, Claude, or
+                          any AI assistant.
+                        </p>
                       </IonText>
                       <IonButton
                         fill={copied ? 'solid' : 'outline'}
@@ -562,7 +807,12 @@ export function ThemeCreateDialog({
                         onClick={handleCopyPrompt}
                         color={copied ? 'success' : 'primary'}
                       >
-                        <Icon ionIcon={copied ? checkmarkCircleOutline : clipboardOutline} slot="start" />
+                        <Icon
+                          ionIcon={
+                            copied ? checkmarkCircleOutline : clipboardOutline
+                          }
+                          slot="start"
+                        />
                         {copied ? 'Copied!' : 'Copy Prompt'}
                       </IonButton>
                     </div>
@@ -574,17 +824,26 @@ export function ThemeCreateDialog({
             {/* BYOAI Paste Step */}
             {step === 'paste' && (
               <div className="byoai-step">
-                <div className={`step-card ${aiResponse.trim() && !parseError && validationErrors.length === 0 ? 'active' : ''}`}>
+                <div
+                  className={`step-card ${aiResponse.trim() && !parseError && validationErrors.length === 0 ? 'active' : ''}`}
+                >
                   <div className="step-header">
-                    <div className={`step-number ${aiResponse.trim() ? 'active' : ''}`}>2</div>
+                    <div
+                      className={`step-number ${aiResponse.trim() ? 'active' : ''}`}
+                    >
+                      2
+                    </div>
                     <div className="step-content">
                       <h3>Paste the AI Response</h3>
                       <IonText color="medium">
-                        <p>After the AI generates your theme, paste the JSON response below.</p>
+                        <p>
+                          After the AI generates your theme, paste the JSON
+                          response below.
+                        </p>
                       </IonText>
                       <textarea
                         className="ai-response-input"
-                        placeholder='Paste the JSON response here...'
+                        placeholder="Paste the JSON response here..."
                         value={aiResponse}
                         onChange={(e) => handleAIResponseChange(e.target.value)}
                         rows={12}
@@ -599,7 +858,9 @@ export function ThemeCreateDialog({
                       {validationErrors.length > 0 && (
                         <div className="validation-errors">
                           <IonText color="warning">
-                            <p className="error-title">Almost there! A few adjustments needed:</p>
+                            <p className="error-title">
+                              Almost there! A few adjustments needed:
+                            </p>
                           </IonText>
                           {validationErrors.map((err, index) => (
                             <IonText key={index} color="warning">
@@ -607,7 +868,10 @@ export function ThemeCreateDialog({
                             </IonText>
                           ))}
                           <IonText color="medium">
-                            <p className="error-hint">Ask your AI to fix these issues and paste the corrected response.</p>
+                            <p className="error-hint">
+                              Ask your AI to fix these issues and paste the
+                              corrected response.
+                            </p>
                           </IonText>
                         </div>
                       )}

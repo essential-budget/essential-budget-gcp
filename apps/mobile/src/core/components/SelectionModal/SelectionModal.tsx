@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   IonList,
   IonItem,
@@ -53,6 +53,19 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
   clearOption,
 }) => {
   const [searchText, setSearchText] = useState('');
+  // eslint-disable-next-line no-undef
+  const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
+
+  // Auto-focus search bar when modal opens
+  useEffect(() => {
+    if (isOpen && showSearch && options.length > 5) {
+      // Small delay to ensure modal animation completes
+      const timer = setTimeout(() => {
+        searchbarRef.current?.setFocus();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, showSearch, options.length]);
 
   const filteredOptions = useMemo(() => {
     if (!searchText.trim()) {
@@ -87,6 +100,7 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
       <div className="selection-modal__container">
         {showSearch && options.length > 5 && (
           <IonSearchbar
+            ref={searchbarRef}
             value={searchText}
             onIonInput={(e) => setSearchText(e.detail.value || '')}
             placeholder={searchPlaceholder}

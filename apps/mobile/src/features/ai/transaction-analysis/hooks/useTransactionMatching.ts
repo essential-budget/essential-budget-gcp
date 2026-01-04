@@ -15,11 +15,11 @@ export interface TransactionMatchingResult {
   transactions: any[];
   setTransactions: (transactions: any[]) => void;
   infoMessage: InfoMessage | null;
-  setInfoMessage: (message: InfoMessage | null) => void;
+  infoModalOpen: boolean;
   openMatchReview: (matches: TransactionMatch[], txns: any[]) => void;
   closeMatchReview: () => void;
   showInfo: (title: string, message: string, type?: 'info' | 'success' | 'warning') => void;
-  clearInfo: () => void;
+  closeInfo: () => void;
 }
 
 /**
@@ -31,6 +31,7 @@ export function useTransactionMatching(): TransactionMatchingResult {
   const [aiMatches, setAiMatches] = useState<TransactionMatch[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [infoMessage, setInfoMessage] = useState<InfoMessage | null>(null);
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
 
   const openMatchReview = (matches: TransactionMatch[], txns: any[]) => {
     setAiMatches(matches);
@@ -50,10 +51,12 @@ export function useTransactionMatching(): TransactionMatchingResult {
     type: 'info' | 'success' | 'warning' = 'info',
   ) => {
     setInfoMessage({ title, message, type });
+    setInfoModalOpen(true);
   };
 
-  const clearInfo = () => {
-    setInfoMessage(null);
+  // Close modal without clearing content - content stays visible during close animation
+  const closeInfo = () => {
+    setInfoModalOpen(false);
   };
 
   return {
@@ -64,10 +67,10 @@ export function useTransactionMatching(): TransactionMatchingResult {
     transactions,
     setTransactions,
     infoMessage,
-    setInfoMessage,
+    infoModalOpen,
     openMatchReview,
     closeMatchReview,
     showInfo,
-    clearInfo,
+    closeInfo,
   };
 }

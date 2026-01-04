@@ -269,18 +269,22 @@ const ProfilePage: React.FC = () => {
         }
 
         // Update local state
+        const newIsLiked = !iconSet.isLiked;
+        const newLikeCnt = iconSet.isLiked
+          ? (iconSet.likeCnt || 1) - 1
+          : (iconSet.likeCnt || 0) + 1;
         setIconSets((prev) =>
           prev.map((item) =>
             item.id === iconSet.id
-              ? {
-                  ...item,
-                  isLiked: !item.isLiked,
-                  likeCnt: item.isLiked
-                    ? (item.likeCnt || 1) - 1
-                    : (item.likeCnt || 0) + 1,
-                }
+              ? { ...item, isLiked: newIsLiked, likeCnt: newLikeCnt }
               : item,
           ),
+        );
+        // Update selected icon set if this was the selected one
+        setSelectedIconSet((prev) =>
+          prev && prev.id === iconSet.id
+            ? { ...prev, isLiked: newIsLiked, likeCnt: newLikeCnt }
+            : prev,
         );
       } catch {
         presentToast({
@@ -304,18 +308,22 @@ const ProfilePage: React.FC = () => {
         }
 
         // Update local state
+        const newIsLiked = !theme.isLiked;
+        const newLikeCnt = theme.isLiked
+          ? (theme.likeCnt || 1) - 1
+          : (theme.likeCnt || 0) + 1;
         setThemes((prev) =>
           prev.map((item) =>
             item.id === theme.id
-              ? {
-                  ...item,
-                  isLiked: !item.isLiked,
-                  likeCnt: item.isLiked
-                    ? (item.likeCnt || 1) - 1
-                    : (item.likeCnt || 0) + 1,
-                }
+              ? { ...item, isLiked: newIsLiked, likeCnt: newLikeCnt }
               : item,
           ),
+        );
+        // Update selected theme if this was the selected one
+        setSelectedTheme((prev) =>
+          prev && prev.id === theme.id
+            ? { ...prev, isLiked: newIsLiked, likeCnt: newLikeCnt }
+            : prev,
         );
       } catch {
         presentToast({
@@ -434,18 +442,22 @@ const ProfilePage: React.FC = () => {
         }
 
         // Update local state
+        const newIsLiked = !budget.isLiked;
+        const newLikeCnt = budget.isLiked
+          ? (budget.likeCnt || 1) - 1
+          : (budget.likeCnt || 0) + 1;
         setBudgets((prev) =>
           prev.map((item) =>
             item.id === budget.id
-              ? {
-                  ...item,
-                  isLiked: !item.isLiked,
-                  likeCnt: item.isLiked
-                    ? (item.likeCnt || 1) - 1
-                    : (item.likeCnt || 0) + 1,
-                }
+              ? { ...item, isLiked: newIsLiked, likeCnt: newLikeCnt }
               : item,
           ),
+        );
+        // Update selected budget if this was the selected one
+        setSelectedBudget((prev) =>
+          prev && prev.id === budget.id
+            ? { ...prev, isLiked: newIsLiked, likeCnt: newLikeCnt }
+            : prev,
         );
       } catch {
         presentToast({
@@ -1020,7 +1032,7 @@ const ProfilePage: React.FC = () => {
           themeId={viewingThemeId}
           isOwner={false}
           onClose={() => setViewingThemeId(null)}
-          onSave={() => {}}
+          onSave={async () => {}}
         />
       )}
     </>

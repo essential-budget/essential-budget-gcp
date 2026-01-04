@@ -4,29 +4,25 @@
 
 .theme-colors-editor {
   .font-section {
+    margin-top: 0;
+    padding-top: 0;
     margin-bottom: 16px;
 
     .font-selector-item {
-      --padding-start: 16px;
+      // --padding-start: 16px;
       --inner-padding-end: 8px;
-      --min-height: calc(72px * var(--user-font-scale-factor, 1));
-
-      .font-label {
-        font-size: 0.875rem;
-        color: var(--ion-color-step-600, #666666);
-        margin: 0 0 4px 0;
-      }
+      // --min-height: calc(72px * var(--user-font-scale-factor, 1));
 
       .font-value {
         font-size: 1.125rem;
-        margin: 0 0 4px 0;
+        margin-bottom: 8px;
         line-height: 1.3;
       }
 
       .font-description {
-        font-size: 0.75rem;
+        font-size: 0.85rem;
         color: var(--ion-color-medium);
-        margin: 0;
+        margin-bottom: 16px;
       }
 
       ion-icon {
@@ -47,11 +43,17 @@
   // Uses surface color (toolbar/header background) for consistency
   .theme-accordion-group {
     .accordion-header {
-      --background: var(--ion-toolbar-background, var(--ion-background-color-step-50, #f4f5f8));
+      --background: var(
+        --ion-toolbar-background,
+        var(--ion-background-color-step-50, #f4f5f8)
+      );
       --color: var(--ion-text-color, #000);
 
       &::part(native) {
-        background: var(--ion-toolbar-background, var(--ion-background-color-step-50, #f4f5f8));
+        background: var(
+          --ion-toolbar-background,
+          var(--ion-background-color-step-50, #f4f5f8)
+        );
         color: var(--ion-text-color, #000);
       }
     }

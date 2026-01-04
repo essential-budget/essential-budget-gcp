@@ -381,45 +381,33 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     setEditingThemeId(null);
   }, []);
 
-  // Handle save with optimistic update and rollback on error
+  // Handle save - await API call (modal closes itself on success via onClose)
   const handleSave = useCallback(async (data: { nm: string; desc?: string; data: ThemeData }) => {
     const currentThemeId = editingThemeId;
     const wasCreateDialog = isCreateDialogOpen;
 
-    // Clear modal state
-    setEditingThemeId(null);
-    setIsCreateDialogOpen(false);
-
     if (wasCreateDialog || !currentThemeId) {
       // Creating new theme - add to list on success
-      try {
-        const result = await themeApi.create({
-          nm: data.nm,
-          desc: data.desc,
-          data: data.data,
-          ai: false,
-        });
-        // Add new theme to list
-        const newThemeListItem: ThemeListItem = {
-          id: result.theme.id,
-          nm: result.theme.nm,
-          desc: result.theme.desc,
-          ai: result.theme.ai,
-          pub: result.theme.pub,
-          likeCnt: result.theme.likeCnt,
-          ver: result.theme.ver,
-          crt: result.theme.crt,
-          upd: result.theme.upd,
-        };
-        setThemes((prev) => prev ? [newThemeListItem, ...prev] : [newThemeListItem]);
-      } catch (error) {
-        console.error('Error creating theme:', error);
-        presentToast({
-          message: 'Failed to create theme',
-          duration: 3000,
-          color: 'danger',
-        });
-      }
+      const result = await themeApi.create({
+        nm: data.nm,
+        desc: data.desc,
+        data: data.data,
+        ai: false,
+      });
+      // Add new theme to list
+      const newThemeListItem: ThemeListItem = {
+        id: result.theme.id,
+        nm: result.theme.nm,
+        desc: result.theme.desc,
+        ai: result.theme.ai,
+        pub: result.theme.pub,
+        likeCnt: result.theme.likeCnt,
+        ver: result.theme.ver,
+        crt: result.theme.crt,
+        upd: result.theme.upd,
+      };
+      setThemes((prev) => prev ? [newThemeListItem, ...prev] : [newThemeListItem]);
+      // Don't clear modal state here - let onClose handle it after animation
     } else {
       // Updating existing - optimistic update with rollback
       const previousThemes = themes;
@@ -445,20 +433,15 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
           desc: data.desc,
           data: data.data,
         });
-        // Success - SSE will confirm (no action needed here)
+        // Success - SSE will confirm, don't clear modal state here
       } catch (error) {
-        console.error('Error updating theme:', error);
-        // Revert optimistic update
+        // Revert optimistic update on error
         setThemes(previousThemes);
         setSelectedTheme(previousSelected);
-        presentToast({
-          message: 'Failed to update theme',
-          duration: 3000,
-          color: 'danger',
-        });
+        throw error; // Re-throw so StandardModalLayout shows error toast
       }
     }
-  }, [editingThemeId, isCreateDialogOpen, themes, selectedTheme, themeApi, fetchThemes, presentToast]);
+  }, [editingThemeId, isCreateDialogOpen, themes, selectedTheme, themeApi]);
 
   // AI loading state handler
   const handleAILoadingChange = useCallback((isLoading: boolean, stage?: string, message?: string) => {
@@ -554,28 +537,19 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const handleDeleteConfirm = useCallback(async () => {
     if (!selectedTheme) return;
 
-    try {
-      await themeApi.delete(selectedTheme.id);
-      setIsDeleteDialogOpen(false);
-      setSelectedTheme(null);
-      presentToast({
-        message: 'Theme deleted successfully',
-        duration: 2000,
-        color: 'success',
-      });
-      // Refresh themes list
-      fetchThemes();
-      // Refresh budgets to clear theme_id (backend nulls it on delete)
-      // This triggers useBudgetTheme to clear the custom theme
-      await budgetTrackerService.loadBudgets();
-    } catch (err) {
-      console.error('Error deleting theme:', err);
-      presentToast({
-        message: 'Failed to delete theme',
-        duration: 2000,
-        color: 'danger',
-      });
-    }
+    await themeApi.delete(selectedTheme.id);
+    setSelectedTheme(null);
+    presentToast({
+      message: 'Theme deleted successfully',
+      duration: 2000,
+      color: 'success',
+    });
+    // Refresh themes list
+    fetchThemes();
+    // Refresh budgets to clear theme_id (backend nulls it on delete)
+    // This triggers useBudgetTheme to clear the custom theme
+    await budgetTrackerService.loadBudgets();
+    // Dialog handles closing itself after success
   }, [selectedTheme, themeApi, presentToast, fetchThemes, budgetTrackerService]);
 
   const handleForceDelete = useCallback(async () => {

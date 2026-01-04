@@ -25,7 +25,7 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
     alignItems: 'center',
     gap: '8px',
     fontSize: '0.875rem',
-    color: 'var(--ion-color-step-600, #666666)',
+    color: 'var(--ion-color-primary)',
   };
 
   const horizontalStyles = {
@@ -34,11 +34,12 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
     minWidth: 'calc(130px * var(--user-font-scale-factor, 1))',
     marginRight: '12px',
     marginBottom: '4px',
-    paddingTop: '11px',
+    paddingTop: '8px',
   };
 
   const stackedStyles = {
     width: '100%',
+    paddingTop: '4px',
   };
 
   return (

@@ -365,12 +365,22 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     setEditingIconSetId('new');
   }, []);
 
+  // Track navigation target for after modal closes (used in create flow)
+  const pendingNavigationRef = useRef<string | null>(null);
+
   const handleModalClose = useCallback(() => {
     setEditingIconSetId(null);
     setIsCreating(false);
-  }, []);
+    // Check for pending navigation (from create flow)
+    if (pendingNavigationRef.current) {
+      const navTarget = pendingNavigationRef.current;
+      pendingNavigationRef.current = null;
+      navigate(navTarget);
+    }
+  }, [navigate]);
 
-  // Handle save with optimistic update and rollback on error
+  // Handle save - await API call (modal closes itself on success via onClose)
+
   const handleSave = useCallback(
     async (data: {
       nm: string;
@@ -381,30 +391,16 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       const iconSetId = editingIconSetId;
       const wasCreating = isCreating;
 
-      // Clear modal state
-      setEditingIconSetId(null);
-      setIsCreating(false);
-
       if (wasCreating || !iconSetId) {
-        // Creating new - make API call then navigate
-        try {
-          const result = await iconSetApi.create({
-            nm: data.nm,
-            icnStyle: data.icnStyle,
-            lineThk: data.lineThk,
-            cornerSmoothing: data.cornerSmoothing,
-          });
-          navigate(
-            ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id),
-          );
-        } catch (error) {
-          console.error('Error creating icon set:', error);
-          presentToast({
-            message: 'Failed to create icon set',
-            duration: 3000,
-            color: 'danger',
-          });
-        }
+        // Creating new - make API call, then navigate after modal closes
+        const result = await iconSetApi.create({
+          nm: data.nm,
+          icnStyle: data.icnStyle,
+          lineThk: data.lineThk,
+          cornerSmoothing: data.cornerSmoothing,
+        });
+        // Store navigation target - will navigate after modal animation completes
+        pendingNavigationRef.current = ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id);
       } else {
         // Updating existing - optimistic update with rollback
         const previousIconSets = iconSets;
@@ -444,19 +440,15 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             lineThk: data.lineThk,
             cornerSmoothing: data.cornerSmoothing,
           });
-          // Success - SSE will confirm (no action needed here)
+          // SSE will confirm the update
         } catch (error) {
-          console.error('Error updating icon set:', error);
-          // Revert optimistic update
+          // Revert optimistic update on error
           setIconSets(previousIconSets);
           setSelectedIconSet(previousSelected);
-          presentToast({
-            message: 'Failed to update icon set',
-            duration: 3000,
-            color: 'danger',
-          });
+          throw error; // Re-throw so StandardModalLayout shows error toast
         }
       }
+      // Don't clear modal state here - let onClose handle it after animation
     },
     [
       editingIconSetId,
@@ -464,8 +456,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       iconSets,
       selectedIconSet,
       iconSetApi,
-      navigate,
-      presentToast,
     ],
   );
 

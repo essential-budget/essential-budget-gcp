@@ -17,7 +17,6 @@ import {
   IonItem,
   IonLabel,
   IonContent,
-  IonSpinner,
 } from '@ionic/react';
 import {
   globeOutline,
@@ -250,6 +249,7 @@ export const PublishConfirmationModal: React.FC<
       onClose={onDismiss}
       title={`Publish ${capitalizedType}`}
       hideSave
+      isLoading={isPublishing}
     >
       <IonContent>
         <div style={{ padding: '16px' }}>
@@ -369,11 +369,7 @@ export const PublishConfirmationModal: React.FC<
               onClick={handlePublish}
               disabled={isPublishing}
             >
-              {isPublishing ? (
-                <IonSpinner name="crescent" style={{ marginRight: '8px' }} />
-              ) : (
-                <Icon ionIcon={globeOutline} slot="start" />
-              )}
+              <Icon ionIcon={globeOutline} slot="start" />
               Publish Permanently
             </IonButton>
           </div>

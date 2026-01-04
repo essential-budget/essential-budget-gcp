@@ -159,19 +159,11 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         color: 'success',
       });
       // Close modal after successful backup
-      setTimeout(() => {
-        onDismiss();
-      }, 1000);
-    } catch (error: any) {
-      console.error('Error creating backup:', error);
-      present({
-        message: `Failed to create backup: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-      });
+      onDismiss();
     } finally {
       setIsLoading(false);
     }
+    // Errors propagate to StandardModalLayout for automatic toast display
   };
 
   const groupedItems = categories

@@ -1,8 +1,8 @@
 .selection-modal {
   --width: 90%;
   --max-width: 500px;
-  --height: 70vh;
-  --max-height: 80vh;
+  // Full height minus parent modal's toolbar (61px)
+  --height: calc(100% - 61px);
   --border-radius: 0;
 
   .selection-modal__container {
@@ -122,15 +122,11 @@
 @media (max-width: 576px) {
   .selection-modal {
     --width: 95%;
-    --height: 80vh;
-    --max-height: 90vh;
   }
 }
 
 @media (min-width: 768px) {
   .selection-modal {
     --width: 500px;
-    --height: 60vh;
-    --max-height: 70vh;
   }
 }

@@ -288,20 +288,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const handleFormSave = async () => {
-    try {
-      if (!(await validateForm())) {
-        return;
-      }
-
-      await performSave();
-    } catch (error) {
-      console.error('Error saving item:', error);
-      await presentToast({
-        message: `Error ${isEditing ? 'updating' : 'creating'} item: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+    if (!(await validateForm())) {
+      return;
     }
+    await performSave();
   };
 
   const performSave = async () => {
@@ -345,14 +335,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       .filter((s) => s.id && !currentScheduleIds.has(s.id))
       .map((s) => s.id!);
 
-    // Each schedule now manages its own startPos via the form
-    // Just do a normal save - schedules already have their startPos set
+    // Save item - await to handle errors properly (keeps modal open on failure)
     await budgetTrackerService.saveItem(baseItem, true);
 
-    // Clean up customizations for deleted schedules
+    // Clean up customizations for deleted schedules (fire-and-forget)
     if (removedScheduleIds.length > 0) {
-      // We don't await this to speed up UI response, or we could await if critical
-      // Using Promise.allSettled to ensure one failure doesn't stop others
       Promise.allSettled(
         removedScheduleIds.map((id) =>
           budgetTrackerService.deleteChangesForSchedule(id),
@@ -365,11 +352,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     onClose();
   };
 
+  // StandardModalLayout handles timeout, spinner, and error toasts for async onSave.
+  // We track isSaving locally to disable form inputs during save.
   const handleSave = async () => {
+    setIsSaving(true);
     try {
-      setIsSaving(true);
       await handleFormSave();
-    } catch {
+    } finally {
       setIsSaving(false);
     }
   };
@@ -385,19 +374,22 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     try {
       setIsSaving(true);
-      await budgetTrackerService.deleteItem(item!.id);
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Delete operation timed out')), 5000)
+      );
+      await Promise.race([budgetTrackerService.deleteItem(item!.id), timeoutPromise]);
       setShowDeleteConfirmDialog(false);
       markAsClosing();
       onClose();
     } catch (error) {
       console.error('Error deleting item:', error);
-      setIsSaving(false);
       await presentToast({
-        message: 'Failed to delete item. Please try again.',
+        message: error instanceof Error ? error.message : 'Failed to delete item',
         color: 'danger',
         duration: 3000,
       });
-      // Keep dialog open on error
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -442,6 +434,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       onSave={!isReadOnly ? handleSave : undefined}
       saveDisabled={isSaving || !isFormValid}
       canDismiss={confirmDiscard}
+      isLoading={isSaving}
     >
       <IonContent ref={contentRef} className="item-edit-modal">
         <IonList className="eb-form" inset={true}>

@@ -161,6 +161,7 @@ const AITransactionAnalysisDialog: React.FC<
     setAiMatches,
     transactions,
     infoMessage,
+    infoModalOpen,
   } = matching;
 
   const {
@@ -1167,12 +1168,12 @@ const AITransactionAnalysisDialog: React.FC<
 
             {/* Info Modal for no matches or duplicate messages */}
             <AIInfoModal
-              isOpen={!!infoMessage}
+              isOpen={infoModalOpen}
               title={infoMessage?.title || ''}
               message={infoMessage?.message || ''}
               type={infoMessage?.type}
               onClose={() => {
-                matching.clearInfo();
+                matching.closeInfo();
                 if (onClose) {
                   onClose();
                 }

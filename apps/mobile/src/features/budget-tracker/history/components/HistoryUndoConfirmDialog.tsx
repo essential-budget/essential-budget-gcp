@@ -1,30 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import {
-  IonContent,
   IonText,
   IonItem,
   IonLabel,
   IonList,
   IonNote,
   IonButton,
-  IonSpinner,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
-import {
-  arrowUndoOutline,
-  folderOpen,
-  walletOutline,
-} from 'ionicons/icons';
+import { arrowUndoOutline, folderOpen, walletOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 interface HistoryUndoConfirmDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (reverseBalance: boolean) => void;
+  onConfirm: (reverseBalance: boolean) => Promise<void>;
   historyItem: HistoryItem;
-  isUndoing?: boolean;
 }
 
 const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
@@ -32,22 +25,29 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
   onClose,
   onConfirm,
   historyItem,
-  isUndoing = false,
 }) => {
   const [reverseBalance, setReverseBalance] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
   const isDeleted = historyItem.sts === 'D';
 
-  // Reset toggle when modal opens
+  // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
       setReverseBalance(true);
+      setIsProcessing(false);
     }
   }, [isOpen]);
 
-  const handleConfirm = () => {
-    // For deleted events, never reverse balance (they never affected it)
-    // For resolved events, use the toggle value
-    onConfirm(isDeleted ? false : reverseBalance);
+  const handleUndo = async () => {
+    setIsProcessing(true);
+    try {
+      // For deleted events, never reverse balance (they never affected it)
+      await onConfirm(isDeleted ? false : reverseBalance);
+      // Parent will close us after success
+    } catch {
+      // Error handled by parent, just reset processing state
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -55,97 +55,88 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`${isDeleted ? 'Undo Deletion' : 'Undo Resolution'} of ${historyItem.nm}`}
+      isLoading={isProcessing}
     >
-      <IonContent>
-        <div className="ion-padding">
-          {/* What will happen */}
-          <div style={{ marginBottom: '20px' }}>
-            <IonText color="dark">
-              <h5 style={{ marginBottom: '12px' }}>This action will:</h5>
-            </IonText>
+      <div className="ion-padding">
+        {/* What will happen */}
+        <div style={{ marginBottom: '20px' }}>
+          <IonText color="dark">
+            <h5 style={{ marginBottom: '12px' }}>This action will:</h5>
+          </IonText>
 
-            <IonList lines="none" style={{ background: 'transparent' }}>
+          <IonList lines="none" style={{ background: 'transparent' }}>
+            <IonItem
+              style={{
+                '--background': 'transparent',
+                '--padding-start': '0',
+              }}
+            >
+              <Icon ionIcon={folderOpen} color="var(--ion-color-medium)" slot="start" />
+              <IonLabel>
+                <strong>Restore to Planner</strong>
+                <br />
+                <IonNote>The event will be returned to your planner</IonNote>
+              </IonLabel>
+            </IonItem>
+
+            {!isDeleted && (
               <IonItem
                 style={{
                   '--background': 'transparent',
                   '--padding-start': '0',
                 }}
+                lines="none"
               >
-                <Icon ionIcon={folderOpen} color="var(--ion-color-medium)" slot="start" />
+                <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
                 <IonLabel>
-                  <strong>Restore to Planner</strong>
+                  <strong>Reverse Balance Change</strong>
                   <br />
-                  <IonNote>The event will be returned to your planner</IonNote>
+                  <IonNote>
+                    Adjust your account balance to reverse the transaction
+                  </IonNote>
+                </IonLabel>
+                <EBToggle
+                  slot="end"
+                  checked={reverseBalance}
+                  onIonChange={(e) => setReverseBalance(e.detail.checked)}
+                  disabled={isProcessing}
+                />
+              </IonItem>
+            )}
+
+            {isDeleted && (
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+                lines="none"
+              >
+                <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
+                <IonLabel>
+                  <strong>Account Balance</strong>
+                  <br />
+                  <IonNote>
+                    Your account balance will not be modified
+                  </IonNote>
                 </IonLabel>
               </IonItem>
-
-              {!isDeleted && (
-                <IonItem
-                  style={{
-                    '--background': 'transparent',
-                    '--padding-start': '0',
-                  }}
-                  lines="none"
-                >
-                  <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
-                  <IonLabel>
-                    <strong>Reverse Balance Change</strong>
-                    <br />
-                    <IonNote>
-                      Adjust your account balance to reverse the transaction
-                    </IonNote>
-                  </IonLabel>
-                  <EBToggle
-                    slot="end"
-                    checked={reverseBalance}
-                    onIonChange={(e) => setReverseBalance(e.detail.checked)}
-                    disabled={isUndoing}
-                  />
-                </IonItem>
-              )}
-
-              {isDeleted && (
-                <IonItem
-                  style={{
-                    '--background': 'transparent',
-                    '--padding-start': '0',
-                  }}
-                  lines="none"
-                >
-                  <Icon ionIcon={walletOutline} color="var(--ion-color-medium)" slot="start" />
-                  <IonLabel>
-                    <strong>Account Balance</strong>
-                    <br />
-                    <IonNote>
-                      Your account balance will not be modified
-                    </IonNote>
-                  </IonLabel>
-                </IonItem>
-              )}
-            </IonList>
-          </div>
-
-          {/* Undo Button at Bottom */}
-          <IonButton
-            expand="block"
-            color="primary"
-            onClick={handleConfirm}
-            disabled={isUndoing}
-          >
-            {isUndoing ? (
-              <>
-                <IonSpinner name="crescent" slot="start" />
-                Undoing...
-              </>
-            ) : (
-              <>
-                <Icon ionIcon={arrowUndoOutline} slot="start" />
-                Undo
-              </>
             )}
-          </IonButton>
+          </IonList>
         </div>
-      </IonContent>
+
+        {/* Undo Button */}
+        <IonButton
+          expand="block"
+          fill="clear"
+          color="danger"
+          onClick={handleUndo}
+          disabled={isProcessing}
+        >
+          <Icon ionIcon={arrowUndoOutline} slot="start" />
+          Undo
+        </IonButton>
+      </div>
     </StandardModalLayout>
   );
 };

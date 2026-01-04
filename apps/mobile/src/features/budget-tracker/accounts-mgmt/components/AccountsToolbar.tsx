@@ -29,11 +29,9 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const { present: presentToast } = useAppToast();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
     const handleAdd = () => {
-      setIsSaving(false);
       setIsEditing(false);
       setIsModalOpen(true);
     };
@@ -47,7 +45,6 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         return;
       }
 
-      setIsSaving(false);
       setIsEditing(true);
       setIsModalOpen(true);
     };
@@ -89,27 +86,8 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     };
 
     const handleSave = async (account: Account) => {
-      try {
-        setIsSaving(true);
-
-        // Close modal immediately
-        setIsModalOpen(false);
-
-        // Defer save to allow modal to close
-        setTimeout(() => {
-          budgetTrackerService
-            .saveAccount(account, true)
-            .catch((error) => {
-              console.error('Background save account failed:', error);
-            })
-            .finally(() => {
-              setIsSaving(false);
-            });
-        }, 50);
-      } catch (error) {
-        console.error('Error preparing save account:', error);
-        setIsSaving(false);
-      }
+      await budgetTrackerService.saveAccount(account, true);
+      setIsModalOpen(false);
     };
 
     const leftItems = useMemo(
@@ -171,7 +149,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           onSave={handleSave}
           isEditing={isEditing}
           account={isEditing ? selectedAccount : undefined}
-          isSaving={isSaving}
+          isSaving={false}
         />
 
         {selectedAccount && (

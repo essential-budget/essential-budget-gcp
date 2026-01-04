@@ -158,17 +158,21 @@ export const StorageUtils = {
   /**
    * Retrieves forecast years preference
    * Returns 1 (year) if no preference is stored
+   * Valid values are 1-5 (matching FORECAST_OPTIONS)
    */
   getForecastYears: async (): Promise<number> => {
     try {
       const { value } = await Preferences.get({ key: PLANNER_FORECAST_MONTHS_KEY });
       if (!value) return 1;
       const parsed = parseInt(value, 10);
+      if (isNaN(parsed)) return 1;
       // Migrate old month values to years (12 -> 1, 24 -> 2, etc.)
+      let years = parsed;
       if (parsed >= 12) {
-        return Math.round(parsed / 12);
+        years = Math.round(parsed / 12);
       }
-      return parsed;
+      // Clamp to valid range (1-5)
+      return Math.max(1, Math.min(5, years));
     } catch (error) {
       console.error('Error retrieving forecast years preference:', error);
       return 1;

@@ -117,39 +117,29 @@ const AccountForm: React.FC<AccountFormProps> = ({
   };
 
   const handleFormSave = async () => {
-    try {
-      if (!(await validateForm())) {
-        return;
-      }
-
-      const bal = NumberUtils.currencyToMinorUnits(formData.bal, currency);
-
-      const accountToSave: Account = {
-        id: isEditing ? account!.id : '',
-        bgt: formData.bgt,
-        nm: formData.nm.trim(),
-        des: formData.des.trim(),
-        bal,
-        icn: formData.icn,
-        sort: isEditing
-          ? account!.sort
-          : Math.max(...accounts.map((a) => a.sort), 99) + 1,
-        typ: formData.typ,
-        upd: new Date().toISOString(),
-      };
-
-      markAsClosing();
-      await onSave(accountToSave);
-    } catch (error) {
-      console.error('Error preparing account data:', error);
-      if (!isClosingRef.current) {
-        await presentToast({
-          message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          color: 'danger',
-          duration: 3000,
-        });
-      }
+    if (!(await validateForm())) {
+      return;
     }
+
+    const bal = NumberUtils.currencyToMinorUnits(formData.bal, currency);
+
+    const accountToSave: Account = {
+      id: isEditing ? account!.id : '',
+      bgt: formData.bgt,
+      nm: formData.nm.trim(),
+      des: formData.des.trim(),
+      bal,
+      icn: formData.icn,
+      sort: isEditing
+        ? account!.sort
+        : Math.max(...accounts.map((a) => a.sort), 99) + 1,
+      typ: formData.typ,
+      upd: new Date().toISOString(),
+    };
+
+    markAsClosing();
+    await onSave(accountToSave);
+    // Errors propagate to StandardModalLayout for automatic toast display
   };
 
   const handleDeleteAccount = () => {

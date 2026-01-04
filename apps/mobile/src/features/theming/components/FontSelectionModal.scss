@@ -3,8 +3,8 @@
  */
 
 .font-selection-modal {
-  --height: 80%;
-  --max-height: 600px;
+  // Full height minus parent modal's toolbar (61px)
+  --height: calc(100% - 61px);
   --border-radius: 0;
 
   &__search-toolbar {
@@ -25,6 +25,7 @@
     letter-spacing: 0.5px;
     --padding-top: 12px;
     --padding-bottom: 8px;
+    border-top: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
   }
 
   &__item {
@@ -35,6 +36,12 @@
     &--selected {
       --background: var(--ion-color-primary-tint, rgba(var(--ion-color-primary-rgb), 0.08));
     }
+  }
+
+  // Remove bottom border from last item before each section header
+  ion-list > div ion-item:last-of-type,
+  ion-list > ion-item:has(+ div) {
+    --border-width: 0;
   }
 
   &__font-preview {

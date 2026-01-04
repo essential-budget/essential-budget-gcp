@@ -70,7 +70,6 @@ const HistoryPage: React.FC = () => {
   );
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
-  const [isUndoing, setIsUndoing] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [currentItems, setCurrentItems] = useState<Item[]>([]);
   const [currentAccounts, setCurrentAccounts] = useState<Account[]>([]);
@@ -384,11 +383,12 @@ const HistoryPage: React.FC = () => {
   }, [selectedHistoryItem, budgetTrackerService]);
 
   // Optimistic undo - removes item from local state immediately
+  // Note: Does NOT clear selectedHistoryItem - that's done when dialog closes
+  // to allow the close animation to complete
   const handleUndoSuccess = useCallback((undoneItemId: string) => {
     // Optimistically remove the item from local state (smooth transition like PlannerGrid)
     setHistoryItems((prev) => prev.filter((item) => item.id !== undoneItemId));
     setFilteredItems((prev) => prev.filter((item) => item.id !== undoneItemId));
-    setSelectedHistoryItem(null);
   }, []);
 
   const handleUndoItem = useCallback(() => {
@@ -404,32 +404,17 @@ const HistoryPage: React.FC = () => {
       // Optimistic update - remove item immediately for smooth UX
       handleUndoSuccess(undoneItemId);
 
-      setIsUndoing(true);
       try {
         await budgetTrackerService.undoHistoryItem(selectedHistoryItem, reverseBalance);
-        // Success - item already removed optimistically
-        // SSE will notify other clients via historyItemsRemoved$
+        // Success - close dialog
+        setShowUndoAlert(false);
       } catch (error) {
-        console.error('Undo failed:', error);
         // Revert optimistic update by reloading
         loadHistoryItems();
-
-        const errorMessage =
-          error instanceof Error
-            ? error.message
-            : 'Failed to undo history item. Please try again.';
-
-        present({
-          message: errorMessage,
-          duration: 5000,
-          color: 'danger',
-        });
-      } finally {
-        setIsUndoing(false);
-        setShowUndoAlert(false);
+        throw error;
       }
     },
-    [selectedHistoryItem, budgetTrackerService, handleUndoSuccess, loadHistoryItems, present]
+    [selectedHistoryItem, budgetTrackerService, handleUndoSuccess, loadHistoryItems]
   );
 
   const handleSearch = useCallback((query: string) => {
@@ -592,10 +577,12 @@ const HistoryPage: React.FC = () => {
       {selectedHistoryItem && (
         <HistoryUndoConfirmDialog
           isOpen={showUndoAlert}
-          onClose={() => setShowUndoAlert(false)}
+          onClose={() => {
+            setShowUndoAlert(false);
+            setSelectedHistoryItem(null);
+          }}
           onConfirm={handleUndoConfirm}
           historyItem={selectedHistoryItem}
-          isUndoing={isUndoing}
         />
       )}
 

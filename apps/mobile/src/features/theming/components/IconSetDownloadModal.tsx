@@ -2,14 +2,13 @@
  * IconSetDownloadModal - Modal to confirm and download an icon set
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   IonList,
   IonItem,
   IonLabel,
   IonNote,
   IonItemDivider,
-  IonSpinner,
   IonContent,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -30,7 +29,6 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
   iconSet,
 }) => {
   const { present } = useAppToast();
-  const [isLoading, setIsLoading] = useState(false);
 
   const downloadService = useMemo(() => new IconSetDownloadService(), []);
 
@@ -47,31 +45,16 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
   const handleDownload = async () => {
     if (!iconSet) return;
 
-    setIsLoading(true);
-    try {
-      await downloadService.download(iconSet.id);
+    await downloadService.download(iconSet.id);
 
-      present({
-        message: `Icon set "${iconSet.nm}" downloaded successfully`,
-        duration: 3000,
-        color: 'success',
-      });
+    present({
+      message: `Icon set "${iconSet.nm}" downloaded successfully`,
+      duration: 3000,
+      color: 'success',
+    });
 
-      // Close modal after successful download
-      setTimeout(() => {
-        onDismiss();
-      }, 1000);
-    } catch (error: unknown) {
-      console.error('Error downloading icon set:', error);
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      present({
-        message: `Failed to download: ${message}`,
-        duration: 3000,
-        color: 'danger',
-      });
-    } finally {
-      setIsLoading(false);
-    }
+    // Close modal after successful download
+    onDismiss();
   };
 
   if (!iconSet) return null;
@@ -82,63 +65,50 @@ export const IconSetDownloadModal: React.FC<IconSetDownloadModalProps> = ({
       onClose={onDismiss}
       title="Download Icon Set"
       onSave={handleDownload}
-      saveDisabled={isLoading}
     >
       <IonContent>
-        {isLoading ? (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              padding: '50px',
-            }}
-          >
-            <IonSpinner />
-          </div>
-        ) : (
-          <IonList>
-            <IonItemDivider>
-              <IonLabel>Icon Set Details</IonLabel>
-            </IonItemDivider>
+        <IonList>
+          <IonItemDivider>
+            <IonLabel>Icon Set Details</IonLabel>
+          </IonItemDivider>
 
+          <IonItem>
+            <IonLabel>Name</IonLabel>
+            <IonLabel slot="end" style={{ textAlign: 'right' }}>
+              {iconSet.nm}
+            </IonLabel>
+          </IonItem>
+
+          {iconSet.desc && (
             <IonItem>
-              <IonLabel>Name</IonLabel>
+              <IonLabel>Description</IonLabel>
               <IonLabel slot="end" style={{ textAlign: 'right' }}>
-                {iconSet.nm}
+                {iconSet.desc}
               </IonLabel>
             </IonItem>
+          )}
 
-            {iconSet.desc && (
-              <IonItem>
-                <IonLabel>Description</IonLabel>
-                <IonLabel slot="end" style={{ textAlign: 'right' }}>
-                  {iconSet.desc}
-                </IonLabel>
-              </IonItem>
-            )}
+          <IonItem>
+            <IonLabel>Icons</IonLabel>
+            <IonLabel slot="end" style={{ textAlign: 'right' }}>
+              {iconSet.icnCnt}
+            </IonLabel>
+          </IonItem>
 
-            <IonItem>
-              <IonLabel>Icons</IonLabel>
-              <IonLabel slot="end" style={{ textAlign: 'right' }}>
-                {iconSet.icnCnt}
-              </IonLabel>
-            </IonItem>
+          <IonItem>
+            <IonLabel>Line Thickness</IonLabel>
+            <IonLabel slot="end" style={{ textAlign: 'right' }}>
+              {iconSet.lineThk}
+            </IonLabel>
+          </IonItem>
 
-            <IonItem>
-              <IonLabel>Line Thickness</IonLabel>
-              <IonLabel slot="end" style={{ textAlign: 'right' }}>
-                {iconSet.lineThk}
-              </IonLabel>
-            </IonItem>
-
-            <IonItem lines="none">
-              <IonNote style={{ marginTop: '16px', marginBottom: '16px' }}>
-                This will export your icon set to a ZIP file containing a
-                manifest and all SVG icons. You can use your icons however you'd like.
-              </IonNote>
-            </IonItem>
-          </IonList>
-        )}
+          <IonItem lines="none">
+            <IonNote style={{ marginTop: '16px', marginBottom: '16px' }}>
+              This will export your icon set to a ZIP file containing a
+              manifest and all SVG icons. You can use your icons however you'd like.
+            </IonNote>
+          </IonItem>
+        </IonList>
       </IonContent>
     </StandardModalLayout>
   );

@@ -234,58 +234,47 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   };
 
   const handleFormSave = async () => {
-    try {
-      if (!(await validateForm())) {
-        return;
-      }
-
-      const categoryToSave: Category = {
-        id: isEditing ? category!.id : '',
-        bgt: formData.bgt,
-        nm: formData.nm.trim(),
-        des: formData.des?.trim() ?? '',
-        typ: formData.typ,
-        icn: formData.icn,
-        sort: isEditing ? (category!.sort ?? 100) : 0,
-        par: formData.par || undefined,
-        upd: new Date().toISOString(),
-      };
-
-      // Check if type changed and has children - need to cascade
-      const typeChanged =
-        isEditing && category && formData.typ !== category.typ;
-      if (typeChanged && hasChildren) {
-        // Collect all descendants that need type update
-        const descendantsToUpdate = getDescendants(category!.id);
-
-        // Update all descendants with new type
-        const updates: Category[] = descendantsToUpdate.map((desc) => ({
-          ...desc,
-          typ: formData.typ,
-          upd: new Date().toISOString(),
-        }));
-
-        // Include the parent category
-        updates.unshift(categoryToSave);
-
-        markAsClosing();
-        await budgetTrackerService.updateCategories(updates);
-        onClose();
-      } else {
-        // Normal single category save
-        markAsClosing();
-        await onSave(categoryToSave);
-      }
-    } catch (error) {
-      console.error('Error preparing category data:', error);
-      if (!isClosingRef.current) {
-        await presentToast({
-          message: `Error ${isEditing ? 'updating' : 'creating'} category: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          color: 'danger',
-          duration: 3000,
-        });
-      }
+    if (!(await validateForm())) {
+      return;
     }
+
+    const categoryToSave: Category = {
+      id: isEditing ? category!.id : '',
+      bgt: formData.bgt,
+      nm: formData.nm.trim(),
+      des: formData.des?.trim() ?? '',
+      typ: formData.typ,
+      icn: formData.icn,
+      sort: isEditing ? (category!.sort ?? 100) : 0,
+      par: formData.par || undefined,
+      upd: new Date().toISOString(),
+    };
+
+    // Check if type changed and has children - need to cascade
+    const typeChanged = isEditing && category && formData.typ !== category.typ;
+    if (typeChanged && hasChildren) {
+      // Collect all descendants that need type update
+      const descendantsToUpdate = getDescendants(category!.id);
+
+      // Update all descendants with new type
+      const updates: Category[] = descendantsToUpdate.map((desc) => ({
+        ...desc,
+        typ: formData.typ,
+        upd: new Date().toISOString(),
+      }));
+
+      // Include the parent category
+      updates.unshift(categoryToSave);
+
+      markAsClosing();
+      await budgetTrackerService.updateCategories(updates);
+      onClose();
+    } else {
+      // Normal single category save
+      markAsClosing();
+      await onSave(categoryToSave);
+    }
+    // Errors propagate to StandardModalLayout for automatic toast display
   };
 
   const handleDeleteCategory = () => {

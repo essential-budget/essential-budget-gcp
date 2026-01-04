@@ -16,14 +16,16 @@ import {
   IonTextarea,
   IonContent,
   IonSpinner,
-  IonList,
   useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { ThemeColorsEditor } from './ThemeColorsEditor';
-import type { Theme, ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  Theme,
+  ThemeData,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import { getDefaultThemeData } from '../utils/theme-defaults';
 import './ThemeEditModal.scss';
 
@@ -32,8 +34,8 @@ interface ThemeEditModalProps {
   themeId: string | null; // null = creating new
   isOwner: boolean;
   onClose: () => void;
-  /** Called when user saves - parent handles API call with optimistic update */
-  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => void;
+  /** Called when user saves - parent handles API call */
+  onSave: (data: { nm: string; desc?: string; data: ThemeData }) => Promise<void>;
 }
 
 type VariantMode = 'light' | 'dark';
@@ -119,12 +121,12 @@ export function ThemeEditModal({
     }
   }, [name, description, theme, themeId, themeData]);
 
-  // Save handler - just collect data and call parent
-  const handleSave = useCallback(() => {
+  // Save handler - await parent API call, then close
+  const handleSave = useCallback(async () => {
     if (!name.trim()) return;
     const dataToSave = themeData || getDefaultThemeData();
+    await onSave({ nm: name, desc: description || undefined, data: dataToSave });
     onClose();
-    onSave({ nm: name, desc: description || undefined, data: dataToSave });
   }, [name, description, themeData, onClose, onSave]);
 
   const title = themeId ? (isOwner ? 'Edit Theme' : 'View Theme') : 'New Theme';
@@ -136,7 +138,8 @@ export function ThemeEditModal({
     return new Promise((resolve) => {
       presentAlert({
         header: 'Discard Changes?',
-        message: 'You have unsaved changes. Are you sure you want to close without saving?',
+        message:
+          'You have unsaved changes. Are you sure you want to close without saving?',
         buttons: [
           {
             text: 'Cancel',
@@ -170,34 +173,34 @@ export function ThemeEditModal({
       ) : (
         <IonContent>
           {/* Name and Description */}
-          <IonList>
-            <IonItem>
-              <div style={{ width: '100%' }}>
-                <FieldLabel label="Name" stacked />
-                <IonInput
-                  value={name}
-                  onIonInput={(e) => setName(e.detail.value || '')}
-                  placeholder="My Theme"
-                  disabled={!isOwner}
-                  maxlength={50}
-                />
-              </div>
-            </IonItem>
+          {/* <IonList style={{ padding: 0, margin: 0 }}> */}
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel label="Name" stacked />
+              <IonInput
+                value={name}
+                onIonInput={(e) => setName(e.detail.value || '')}
+                placeholder="My Theme"
+                disabled={!isOwner}
+                maxlength={50}
+              />
+            </div>
+          </IonItem>
 
-            <IonItem>
-              <div style={{ width: '100%' }}>
-                <FieldLabel label="Description" stacked />
-                <IonTextarea
-                  value={description}
-                  onIonInput={(e) => setDescription(e.detail.value || '')}
-                  placeholder="A brief description of your theme..."
-                  disabled={!isOwner}
-                  maxlength={200}
-                  rows={2}
-                />
-              </div>
-            </IonItem>
-          </IonList>
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel label="Description" stacked />
+              <IonTextarea
+                value={description}
+                onIonInput={(e) => setDescription(e.detail.value || '')}
+                placeholder="A brief description of your theme..."
+                disabled={!isOwner}
+                maxlength={200}
+                rows={2}
+              />
+            </div>
+          </IonItem>
+          {/* </IonList> */}
 
           {/* Theme Colors Editor */}
           {themeData && (
