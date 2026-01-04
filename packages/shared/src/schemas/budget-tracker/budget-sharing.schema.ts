@@ -34,7 +34,9 @@ export const UpdateSharePermissionRequestSchema = z.object({
   permission: PermissionLevelSchema,
 });
 
-export type UpdateSharePermissionRequest = z.infer<typeof UpdateSharePermissionRequestSchema>;
+export type UpdateSharePermissionRequest = z.infer<
+  typeof UpdateSharePermissionRequestSchema
+>;
 
 // ============================================================================
 // RESPONSE SCHEMAS
@@ -45,11 +47,11 @@ export type UpdateSharePermissionRequest = z.infer<typeof UpdateSharePermissionR
  * Used in responses from share operations
  */
 export const BudgetShareResponseSchema = z.object({
-  id: z.string().uuid(),
-  budget_id: z.string().uuid(),
-  shared_by_user_id: z.string().uuid(), // Same as shared_with_user_id for budget creator
+  id: z.uuid(),
+  budget_id: z.uuid(),
+  shared_by_user_id: z.uuid(), // Same as shared_with_user_id for budget creator
   shared_with_email: z.string().email(),
-  shared_with_user_id: z.string().uuid().nullable(),
+  shared_with_user_id: z.uuid().nullable(),
   permission: PermissionLevelSchema,
   accepted_at: z.string().datetime().nullable(), // ISO string
   expires_at: z.string().datetime().nullable().optional(), // ISO string
@@ -72,7 +74,9 @@ export const ShareBudgetSuccessResponseSchema = z.object({
   share: BudgetShareResponseSchema,
 });
 
-export type ShareBudgetSuccessResponse = z.infer<typeof ShareBudgetSuccessResponseSchema>;
+export type ShareBudgetSuccessResponse = z.infer<
+  typeof ShareBudgetSuccessResponseSchema
+>;
 
 /**
  * Schema for update share permission response
@@ -83,7 +87,9 @@ export const UpdateSharePermissionResponseSchema = z.object({
   share: BudgetShareResponseSchema,
 });
 
-export type UpdateSharePermissionResponse = z.infer<typeof UpdateSharePermissionResponseSchema>;
+export type UpdateSharePermissionResponse = z.infer<
+  typeof UpdateSharePermissionResponseSchema
+>;
 
 /**
  * Schema for revoke share response
@@ -102,7 +108,9 @@ export type RevokeShareResponse = z.infer<typeof RevokeShareResponseSchema>;
  */
 export const GetBudgetSharesResponseSchema = z.array(BudgetShareResponseSchema);
 
-export type GetBudgetSharesResponse = z.infer<typeof GetBudgetSharesResponseSchema>;
+export type GetBudgetSharesResponse = z.infer<
+  typeof GetBudgetSharesResponseSchema
+>;
 
 // ============================================================================
 // ERROR RESPONSE SCHEMA
@@ -140,7 +148,9 @@ export const MakePublicBudgetRequestSchema = z.object({
   // No body required - budget ID comes from URL param
 });
 
-export type MakePublicBudgetRequest = z.infer<typeof MakePublicBudgetRequestSchema>;
+export type MakePublicBudgetRequest = z.infer<
+  typeof MakePublicBudgetRequestSchema
+>;
 
 /**
  * Schema for make public response
@@ -151,7 +161,9 @@ export const MakePublicBudgetResponseSchema = z.object({
   deletedShareCount: z.number().int().nonnegative(),
 });
 
-export type MakePublicBudgetResponse = z.infer<typeof MakePublicBudgetResponseSchema>;
+export type MakePublicBudgetResponse = z.infer<
+  typeof MakePublicBudgetResponseSchema
+>;
 
 /**
  * Schema for make private response
@@ -161,7 +173,9 @@ export const MakePrivateBudgetResponseSchema = z.object({
   message: z.string(),
 });
 
-export type MakePrivateBudgetResponse = z.infer<typeof MakePrivateBudgetResponseSchema>;
+export type MakePrivateBudgetResponse = z.infer<
+  typeof MakePrivateBudgetResponseSchema
+>;
 
 /**
  * Schema for add public budget response
@@ -170,10 +184,12 @@ export type MakePrivateBudgetResponse = z.infer<typeof MakePrivateBudgetResponse
 export const AddPublicBudgetResponseSchema = z.object({
   success: z.literal(true),
   message: z.string(),
-  id: z.string().uuid(),
+  id: z.uuid(),
 });
 
-export type AddPublicBudgetResponse = z.infer<typeof AddPublicBudgetResponseSchema>;
+export type AddPublicBudgetResponse = z.infer<
+  typeof AddPublicBudgetResponseSchema
+>;
 
 /**
  * Schema for remove public budget response
@@ -184,7 +200,9 @@ export const RemovePublicBudgetResponseSchema = z.object({
   message: z.string(),
 });
 
-export type RemovePublicBudgetResponse = z.infer<typeof RemovePublicBudgetResponseSchema>;
+export type RemovePublicBudgetResponse = z.infer<
+  typeof RemovePublicBudgetResponseSchema
+>;
 
 /**
  * Schema for has added public budget response
@@ -194,7 +212,9 @@ export const HasAddedPublicBudgetResponseSchema = z.object({
   hasAdded: z.boolean(),
 });
 
-export type HasAddedPublicBudgetResponse = z.infer<typeof HasAddedPublicBudgetResponseSchema>;
+export type HasAddedPublicBudgetResponse = z.infer<
+  typeof HasAddedPublicBudgetResponseSchema
+>;
 
 /**
  * Schema for public budget details response
@@ -202,14 +222,14 @@ export type HasAddedPublicBudgetResponse = z.infer<typeof HasAddedPublicBudgetRe
  * Extends Budget with owner information for display
  */
 export const PublicBudgetDetailsSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   nm: z.string(), // Budget name
   cur: z.string(), // Currency code
   ai: z.boolean().optional(), // AI-generated flag
   int: z.boolean().optional(), // Integrated AI flag
   isPub: z.literal(true), // Must be public
-  thmId: z.string().uuid().nullable().optional(), // Theme ID
-  icnSetId: z.string().uuid().nullable().optional(), // Icon Set ID
+  thmId: z.uuid().nullable().optional(), // Theme ID
+  icnSetId: z.uuid().nullable().optional(), // Icon Set ID
   upd: z.string(), // Updated at timestamp
   // Owner/publisher information - username only for privacy
   ownerUsername: z.string().nullable(), // Publisher's public username (null if not set)

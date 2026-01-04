@@ -10,7 +10,7 @@ export * from './backup/backup.schema';
 
 // Database user schema (normalized database version - different from frontend User type)
 export const dbUserSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   firebase_uid: z.string(),
   email: z.string().email(),
   display_name: z.string().nullable().optional(),
@@ -23,8 +23,8 @@ export type DbUser = z.infer<typeof dbUserSchema>;
 
 // Subscription schema
 export const subscriptionSchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
+  id: z.uuid(),
+  user_id: z.uuid(),
   stripe_customer_id: z.string().nullable().optional(),
   stripe_subscription_id: z.string().nullable().optional(),
   status: z
@@ -47,8 +47,8 @@ export type Subscription = z.infer<typeof subscriptionSchema>;
 
 // Database budget schema
 export const dbBudgetSchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
+  id: z.uuid(),
+  user_id: z.uuid(),
   name: z.string(),
   description: z.string().nullable().optional(),
   amount: z.number(),
@@ -68,8 +68,8 @@ export type DbBudget = z.infer<typeof dbBudgetSchema>;
 
 // Database account schema
 export const dbAccountSchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
+  id: z.uuid(),
+  user_id: z.uuid(),
   name: z.string(),
   type: z.enum(['checking', 'savings', 'credit']),
   balance: z.number().optional().default(0),
@@ -87,14 +87,14 @@ export type DbAccount = z.infer<typeof dbAccountSchema>;
 
 // Database category schema
 export const dbCategorySchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
-  budget_id: z.string().uuid().nullable().optional(),
+  id: z.uuid(),
+  user_id: z.uuid(),
+  budget_id: z.uuid().nullable().optional(),
   name: z.string(),
   type: z.enum(['income', 'expense']),
   color: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
-  parent_id: z.string().uuid().nullable().optional(),
+  parent_id: z.uuid().nullable().optional(),
   sort_order: z.number().optional().default(0),
   is_system: z.boolean().optional().default(false),
   created_at: z.date(),
@@ -105,11 +105,11 @@ export type DbCategory = z.infer<typeof dbCategorySchema>;
 
 // Database item schema (transactions/scheduled events) - normalized version
 export const dbItemSchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
-  budget_id: z.string().uuid().nullable().optional(),
-  account_id: z.string().uuid().nullable().optional(),
-  category_id: z.string().uuid().nullable().optional(),
+  id: z.uuid(),
+  user_id: z.uuid(),
+  budget_id: z.uuid().nullable().optional(),
+  account_id: z.uuid().nullable().optional(),
+  category_id: z.uuid().nullable().optional(),
   name: z.string(),
   amount: z.number(),
   type: z.enum(['income', 'expense']),
@@ -130,7 +130,7 @@ export type DbItem = z.infer<typeof dbItemSchema>;
 
 // Tag schema
 export const tagSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   name: z.string().max(50),
   created_at: z.date(),
 });
@@ -139,8 +139,8 @@ export type Tag = z.infer<typeof tagSchema>;
 
 // Item-Tag relationship
 export const itemTagSchema = z.object({
-  item_id: z.string().uuid(),
-  tag_id: z.string().uuid(),
+  item_id: z.uuid(),
+  tag_id: z.uuid(),
   created_at: z.date(),
 });
 
@@ -148,8 +148,8 @@ export type ItemTag = z.infer<typeof itemTagSchema>;
 
 // Attachment schema
 export const attachmentSchema = z.object({
-  id: z.string().uuid(),
-  item_id: z.string().uuid(),
+  id: z.uuid(),
+  item_id: z.uuid(),
   url: z.string(),
   type: z.string().nullable().optional(),
   name: z.string().max(255).nullable().optional(),
@@ -162,8 +162,8 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 
 // Transaction hash schema for deduplication
 export const transactionHashSchema = z.object({
-  id: z.string().uuid(),
-  item_id: z.string().uuid(),
+  id: z.uuid(),
+  item_id: z.uuid(),
   hash: z.string().max(64),
   source: z.string().max(50).nullable().optional(),
   created_at: z.date(),
@@ -182,11 +182,11 @@ export type DbItemWithRelations = z.infer<typeof dbItemWithRelationsSchema>;
 
 // Budget share schema
 export const budgetShareSchema = z.object({
-  id: z.string().uuid(),
-  budget_id: z.string().uuid(),
-  shared_by_user_id: z.string().uuid(),
+  id: z.uuid(),
+  budget_id: z.uuid(),
+  shared_by_user_id: z.uuid(),
   shared_with_email: z.string().email(),
-  shared_with_user_id: z.string().uuid().nullable().optional(),
+  shared_with_user_id: z.uuid().nullable().optional(),
   permission: z.enum(['view', 'edit', 'admin']).default('view'),
   accepted_at: z.date().nullable().optional(),
   expires_at: z.date().nullable().optional(),
@@ -197,11 +197,11 @@ export type BudgetShare = z.infer<typeof budgetShareSchema>;
 
 // Change schema (for real-time updates)
 export const changeSchema = z.object({
-  id: z.string().uuid(),
-  user_id: z.string().uuid(),
+  id: z.uuid(),
+  user_id: z.uuid(),
   table_name: z.string(),
   operation: z.enum(['INSERT', 'UPDATE', 'DELETE']),
-  record_id: z.string().uuid(),
+  record_id: z.uuid(),
   data: z.record(z.string(), z.unknown()).nullable().optional(),
   processed_at: z.date().nullable().optional(),
   created_at: z.date(),

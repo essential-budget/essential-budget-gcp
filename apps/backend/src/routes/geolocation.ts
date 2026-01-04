@@ -68,7 +68,7 @@ const app = new Hono();
 
 // Zod schema for attestation logging
 const AttestationSchema = z.object({
-  attestationId: z.string().uuid(),
+  attestationId: z.uuid(),
   ipCountry: z.string().length(2),
   ipRegion: z.string().nullable().optional(),
   ipCity: z.string().nullable().optional(),

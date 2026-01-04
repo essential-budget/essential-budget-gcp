@@ -16,7 +16,9 @@ import { isValidHtmlColor } from '../../utils/ColorValidationUtils';
 // =====================================================
 
 // Supports hex colors (#RGB, #RRGGBB, #RRGGBBAA) and CSS named colors (transparent, white, etc.)
-const HtmlColorSchema = z.string().refine(isValidHtmlColor, 'Must be valid hex color or CSS color name');
+const HtmlColorSchema = z
+  .string()
+  .refine(isValidHtmlColor, 'Must be valid hex color or CSS color name');
 
 const ColorPaletteSchema = z.object({
   // Primary colors
@@ -136,10 +138,26 @@ export type ThemeData = z.infer<typeof ThemeDataSchema>;
 // =====================================================
 
 export const StylePresetSchema = z.enum([
-  'americana', 'candyPink', 'christmas', 'classic', 'easter', 'fuchsia',
-  'halloween', 'mechanic', 'minimal', 'modern', 'neon', 'newyears',
-  'playful', 'primary', 'professional', 'rustic', 'thanksgiving',
-  'tropical', 'tuxedo', 'vibrant',
+  'americana',
+  'candyPink',
+  'christmas',
+  'classic',
+  'easter',
+  'fuchsia',
+  'halloween',
+  'mechanic',
+  'minimal',
+  'modern',
+  'neon',
+  'newyears',
+  'playful',
+  'primary',
+  'professional',
+  'rustic',
+  'thanksgiving',
+  'tropical',
+  'tuxedo',
+  'vibrant',
 ]);
 
 export type StylePreset = z.infer<typeof StylePresetSchema>;
@@ -167,8 +185,8 @@ export type ThemeBase = z.infer<typeof ThemeBaseSchema>;
 // =====================================================
 
 export const ThemeSchema = ThemeBaseSchema.extend({
-  id: z.string().uuid(),
-  userId: z.string().uuid(),
+  id: z.uuid(),
+  userId: z.uuid(),
   creatorUn: z.string().optional(),
   crt: z.string(),
   upd: z.string(),
@@ -181,7 +199,7 @@ export type Theme = z.infer<typeof ThemeSchema>;
 // =====================================================
 
 export const ThemeListItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   nm: z.string(),
   desc: z.string().optional(),
   ai: z.boolean(),
@@ -383,8 +401,6 @@ export function validateThemeBackup(data: unknown): {
   }
   return {
     success: false,
-    errors: result.error.issues.map(
-      (e) => `${e.path.join('.')}: ${e.message}`
-    ),
+    errors: result.error.issues.map((e) => `${e.path.join('.')}: ${e.message}`),
   };
 }

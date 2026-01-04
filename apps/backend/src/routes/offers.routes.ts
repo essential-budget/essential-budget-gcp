@@ -45,7 +45,7 @@ router.use('*', authMiddleware);
 
 // Validation schemas
 const AnalyzeRequestSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   useAI: z.boolean().optional().default(false),
 });
 

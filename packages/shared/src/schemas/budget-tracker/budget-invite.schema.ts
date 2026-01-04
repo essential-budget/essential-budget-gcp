@@ -27,10 +27,12 @@ export type InviteAction = z.infer<typeof InviteActionSchema>;
 export const RespondToInviteRequestSchema = z.object({
   action: InviteActionSchema,
   blockUser: z.boolean().optional().default(false),
-  notificationId: z.string().uuid().optional(), // ID of the notification to mark as actioned
+  notificationId: z.uuid().optional(), // ID of the notification to mark as actioned
 });
 
-export type RespondToInviteRequest = z.infer<typeof RespondToInviteRequestSchema>;
+export type RespondToInviteRequest = z.infer<
+  typeof RespondToInviteRequestSchema
+>;
 
 // ============================================================================
 // RESPONSE SCHEMAS
@@ -40,10 +42,10 @@ export type RespondToInviteRequest = z.infer<typeof RespondToInviteRequestSchema
  * Schema for a pending invite record
  */
 export const PendingInviteSchema = z.object({
-  inviteId: z.string().uuid(),
-  budgetId: z.string().uuid(),
+  inviteId: z.uuid(),
+  budgetId: z.uuid(),
   budgetName: z.string(),
-  inviterUserId: z.string().uuid(),
+  inviterUserId: z.uuid(),
   inviterUsername: z.string(),
   inviterEmail: z.string().email(),
   permission: PermissionLevelSchema,
@@ -60,7 +62,9 @@ export const GetPendingInvitesResponseSchema = z.object({
   invites: z.array(PendingInviteSchema),
 });
 
-export type GetPendingInvitesResponse = z.infer<typeof GetPendingInvitesResponseSchema>;
+export type GetPendingInvitesResponse = z.infer<
+  typeof GetPendingInvitesResponseSchema
+>;
 
 /**
  * Schema for respond to invite response
@@ -69,11 +73,13 @@ export type GetPendingInvitesResponse = z.infer<typeof GetPendingInvitesResponse
 export const RespondToInviteResponseSchema = z.object({
   success: z.literal(true),
   action: InviteActionSchema,
-  budgetId: z.string().uuid().optional(), // Present when accepted
+  budgetId: z.uuid().optional(), // Present when accepted
   message: z.string(),
 });
 
-export type RespondToInviteResponse = z.infer<typeof RespondToInviteResponseSchema>;
+export type RespondToInviteResponse = z.infer<
+  typeof RespondToInviteResponseSchema
+>;
 
 /**
  * Schema for invite error response
@@ -95,13 +101,20 @@ export type InviteErrorResponse = z.infer<typeof InviteErrorResponseSchema>;
  */
 export const BulkRespondToInvitesRequestSchema = z.object({
   action: InviteActionSchema,
-  invites: z.array(z.object({
-    inviteId: z.string().uuid(),
-    notificationId: z.string().uuid().optional(),
-  })).min(1).max(50),
+  invites: z
+    .array(
+      z.object({
+        inviteId: z.uuid(),
+        notificationId: z.uuid().optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
 });
 
-export type BulkRespondToInvitesRequest = z.infer<typeof BulkRespondToInvitesRequestSchema>;
+export type BulkRespondToInvitesRequest = z.infer<
+  typeof BulkRespondToInvitesRequestSchema
+>;
 
 /**
  * Schema for bulk respond response
@@ -114,4 +127,6 @@ export const BulkRespondToInvitesResponseSchema = z.object({
   errors: z.array(z.string()),
 });
 
-export type BulkRespondToInvitesResponse = z.infer<typeof BulkRespondToInvitesResponseSchema>;
+export type BulkRespondToInvitesResponse = z.infer<
+  typeof BulkRespondToInvitesResponseSchema
+>;

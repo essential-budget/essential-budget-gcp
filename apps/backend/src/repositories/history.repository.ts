@@ -653,7 +653,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     pgUserId: string,
     budgetId: string,
     itemEvent: {
-      id: string;
+      id?: string; // Optional - not actually used, kept for compatibility
       schId: string; // Schedule ID (required for schedule-level positions)
       pos: number;   // Schedule-local position
       dueOn?: Date;

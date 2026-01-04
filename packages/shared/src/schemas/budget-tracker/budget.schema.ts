@@ -43,11 +43,11 @@ export const BudgetBaseSchema = z.object({
   // Budgets with Plaid data cannot be made public due to legal restrictions
   plaid: z.boolean().optional(),
   // Theme ID (optional - reference to user_themes table, null = use default)
-  thmId: z.string().uuid().nullable().optional(),
+  thmId: z.uuid().nullable().optional(),
   // Theme name (denormalized for display without extra API call)
   thmNm: z.string().optional(),
   // Icon Set ID (optional - reference to user_icon_sets table, null = use default)
-  icnSetId: z.string().uuid().nullable().optional(),
+  icnSetId: z.uuid().nullable().optional(),
   // Icon Set name (denormalized for display without extra API call)
   icnSetNm: z.string().optional(),
 });

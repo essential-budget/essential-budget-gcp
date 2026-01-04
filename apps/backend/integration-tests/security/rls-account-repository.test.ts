@@ -133,6 +133,7 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
           bal: 1000,
           sort: 100,
           typ: 'checking',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         expect(account).not.toBeNull();
@@ -162,7 +163,8 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
             bal: 9999,
             sort: 999,
             typ: 'checking',
-          } as any);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any);
         } catch {
           // Expected to throw
         }
@@ -244,6 +246,7 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
           bal: 100,
           sort: 999,
           typ: 'savings',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         const beforeCount = (

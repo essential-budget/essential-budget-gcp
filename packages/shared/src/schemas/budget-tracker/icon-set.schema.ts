@@ -35,7 +35,8 @@ export const ICON_CATEGORIES = {
 /** List of all icon category names for use in prompts and validation */
 export const ICON_CATEGORY_NAMES = Object.values(ICON_CATEGORIES);
 
-export type IconCategory = (typeof ICON_CATEGORIES)[keyof typeof ICON_CATEGORIES];
+export type IconCategory =
+  (typeof ICON_CATEGORIES)[keyof typeof ICON_CATEGORIES];
 
 // =====================================================
 // Imagen Model Quality
@@ -93,7 +94,12 @@ export function cornerSmoothingToAlphaMax(percentage: number): number {
 // Icon Status
 // =====================================================
 
-export const IconStatusSchema = z.enum(['pending', 'generating', 'generated', 'failed']);
+export const IconStatusSchema = z.enum([
+  'pending',
+  'generating',
+  'generated',
+  'failed',
+]);
 export type IconStatus = z.infer<typeof IconStatusSchema>;
 
 // =====================================================
@@ -121,8 +127,8 @@ export const IconItemBaseSchema = z.object({
 export type IconItemBase = z.infer<typeof IconItemBaseSchema>;
 
 export const IconItemSchema = IconItemBaseSchema.extend({
-  id: z.string().uuid(),
-  setId: z.string().uuid(),
+  id: z.uuid(),
+  setId: z.uuid(),
   crt: z.string(),
   creator: z.string().nullable().optional(), // Username of icon creator
 });
@@ -141,8 +147,8 @@ export const EffectiveIconSchema = z.object({
   sts: z.string(),
   isOvr: z.boolean(),
   isAdd: z.boolean(),
-  baseId: z.string().uuid().nullable(),
-  ovrId: z.string().uuid().nullable(),
+  baseId: z.uuid().nullable(),
+  ovrId: z.uuid().nullable(),
   /** AI prompt used for generation */
   aiPmt: z.string().nullable().optional(),
   /** Timestamp when text moderation passed */
@@ -192,9 +198,9 @@ export type IconSetBase = z.infer<typeof IconSetBaseSchema>;
 // =====================================================
 
 export const IconSetSchema = IconSetBaseSchema.extend({
-  id: z.string().uuid(),
+  id: z.uuid(),
   /** Creator ID - null if the creator deleted their account (see migration 065) */
-  creatorId: z.string().uuid().nullable(),
+  creatorId: z.uuid().nullable(),
   creatorUn: z.string().optional(),
   icnUpd: z.string(),
   crt: z.string(),
@@ -210,7 +216,7 @@ export type IconSet = z.infer<typeof IconSetSchema>;
 // =====================================================
 
 export const IconSetListItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   nm: z.string(),
   desc: z.string().optional().nullable(),
   icnStyle: z.string().optional().nullable(),
@@ -250,10 +256,10 @@ export type IconSetWithIcons = z.infer<typeof IconSetWithIconsSchema>;
 // =====================================================
 
 export const IconOverrideSchema = z.object({
-  id: z.string().uuid(),
-  userId: z.string().uuid(),
-  setId: z.string().uuid(),
-  baseId: z.string().uuid().nullable(),
+  id: z.uuid(),
+  userId: z.uuid(),
+  setId: z.uuid(),
+  baseId: z.uuid().nullable(),
   key: z.string(),
   nm: z.string().nullable().optional(),
   desc: z.string().nullable().optional(),
@@ -300,8 +306,14 @@ export type UpdateIconSet = z.infer<typeof UpdateIconSetSchema>;
 // =====================================================
 
 export const CreateIconSchema = z.object({
-  key: z.string().min(1).max(50).regex(/^[A-Z][a-zA-Z0-9]*$/,
-    'Key must be PascalCase (e.g., ShoppingCart)'),
+  key: z
+    .string()
+    .min(1)
+    .max(50)
+    .regex(
+      /^[A-Z][a-zA-Z0-9]*$/,
+      'Key must be PascalCase (e.g., ShoppingCart)',
+    ),
   nm: z.string().min(1).max(50),
   desc: z.string().min(3).max(300),
 });
@@ -347,7 +359,7 @@ export type SaveAIGeneratedIcon = z.infer<typeof SaveAIGeneratedIconSchema>;
 // =====================================================
 
 export const CreateIconOverrideSchema = z.object({
-  baseId: z.string().uuid().optional().nullable(),
+  baseId: z.uuid().optional().nullable(),
   key: z.string().min(1).max(50),
   nm: z.string().max(50).optional(),
   desc: z.string().max(300).optional(),
@@ -401,7 +413,7 @@ export type IconSetSearch = z.infer<typeof IconSetSearchSchema>;
 // =====================================================
 
 export const IconSetLikeSchema = z.object({
-  setId: z.string().uuid(),
+  setId: z.uuid(),
 });
 
 export type IconSetLike = z.infer<typeof IconSetLikeSchema>;

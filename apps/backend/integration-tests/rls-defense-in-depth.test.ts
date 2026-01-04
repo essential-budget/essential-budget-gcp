@@ -317,6 +317,7 @@ describe('RLS Defense-in-Depth Tests', () => {
           act: accountId,
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Create may throw due to RLS violation
@@ -396,6 +397,7 @@ describe('RLS Defense-in-Depth Tests', () => {
           act: accountId, // victim's account
           auto: false,
           sort: 1000,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Create may throw due to RLS violation

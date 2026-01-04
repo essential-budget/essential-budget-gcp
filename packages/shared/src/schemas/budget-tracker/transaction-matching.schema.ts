@@ -15,7 +15,7 @@ export const BulkTransactionDataSchema = z.object({
 
 // Individual match to resolve
 export const BulkResolutionMatchSchema = z.object({
-  itemId: z.string().uuid(),
+  itemId: z.uuid(),
   eventPos: z.number().int().min(0),
   eventDueDate: z.string(), // ISO date string of the scheduled due date
   isTracking: z.boolean(), // Whether item has track_actuals enabled
@@ -37,7 +37,7 @@ export const BulkResolutionMatchSchema = z.object({
 
 // Request body for bulk endpoint
 export const BulkResolveTransactionsSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   matches: z.array(BulkResolutionMatchSchema).min(1).max(100), // Limit to 100 per request
 });
 
@@ -46,15 +46,19 @@ export const BulkResolveResponseSchema = z.object({
   resolvedCount: z.number().int().min(0),
   transactionsAddedCount: z.number().int().min(0),
   failedCount: z.number().int().min(0),
-  failures: z.array(z.object({
-    itemId: z.string(),
-    eventPos: z.number(),
-    error: z.string(),
-  })),
+  failures: z.array(
+    z.object({
+      itemId: z.string(),
+      eventPos: z.number(),
+      error: z.string(),
+    }),
+  ),
 });
 
 // Export types
 export type BulkTransactionData = z.infer<typeof BulkTransactionDataSchema>;
 export type BulkResolutionMatch = z.infer<typeof BulkResolutionMatchSchema>;
-export type BulkResolveTransactionsRequest = z.infer<typeof BulkResolveTransactionsSchema>;
+export type BulkResolveTransactionsRequest = z.infer<
+  typeof BulkResolveTransactionsSchema
+>;
 export type BulkResolveResponse = z.infer<typeof BulkResolveResponseSchema>;

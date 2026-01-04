@@ -15,7 +15,7 @@ const UpdateUserBudgetSortSchema = z.object({
 });
 
 const ReorderBudgetSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   newPosition: z.number(),
 });
 import type { DecodedIdToken } from 'firebase-admin/auth';

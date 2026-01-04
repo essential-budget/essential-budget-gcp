@@ -301,6 +301,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
           bal: 9999,
           sort: 999,
           typ: 'checking',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Expected to throw or silently fail
@@ -346,6 +347,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
           act: fixture.publicAccounts[0].id,
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Expected

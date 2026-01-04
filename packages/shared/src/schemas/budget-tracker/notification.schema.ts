@@ -32,10 +32,10 @@ export type NotificationType = z.infer<typeof NotificationTypeSchema>;
 // ============================================================================
 
 export const BudgetInviteDataSchema = z.object({
-  inviteId: z.string().uuid(), // budget_access record ID for responding to invite
-  budgetId: z.string().uuid(),
+  inviteId: z.uuid(), // budget_access record ID for responding to invite
+  budgetId: z.uuid(),
   budgetName: z.string(),
-  inviterUserId: z.string().uuid(),
+  inviterUserId: z.uuid(),
   inviterUsername: z.string(),
   permission: z.enum(['view', 'edit', 'owner']),
 });
@@ -43,16 +43,16 @@ export const BudgetInviteDataSchema = z.object({
 export type BudgetInviteData = z.infer<typeof BudgetInviteDataSchema>;
 
 export const BudgetUpdatedDataSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   budgetName: z.string(),
-  editorUserId: z.string().uuid(),
+  editorUserId: z.uuid(),
   editorUsername: z.string(),
 });
 
 export type BudgetUpdatedData = z.infer<typeof BudgetUpdatedDataSchema>;
 
 export const AccessChangedDataSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   budgetName: z.string(),
   oldPermission: z.enum(['view', 'edit', 'owner']).optional(),
   newPermission: z.enum(['view', 'edit', 'owner']),
@@ -62,7 +62,7 @@ export const AccessChangedDataSchema = z.object({
 export type AccessChangedData = z.infer<typeof AccessChangedDataSchema>;
 
 export const AccessRevokedDataSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   budgetName: z.string(),
   revokedByUsername: z.string(),
 });
@@ -77,16 +77,16 @@ export const BudgetDeletedDataSchema = z.object({
 export type BudgetDeletedData = z.infer<typeof BudgetDeletedDataSchema>;
 
 export const UserLeftDataSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   budgetName: z.string(),
-  leftByUserId: z.string().uuid(),
+  leftByUserId: z.uuid(),
   leftByUsername: z.string(),
 });
 
 export type UserLeftData = z.infer<typeof UserLeftDataSchema>;
 
 export const OwnerDemotedDataSchema = z.object({
-  budgetId: z.string().uuid(),
+  budgetId: z.uuid(),
   budgetName: z.string(),
   reason: z.enum(['premium_expired']),
   newPermission: z.enum(['view', 'edit']),
@@ -95,18 +95,18 @@ export const OwnerDemotedDataSchema = z.object({
 export type OwnerDemotedData = z.infer<typeof OwnerDemotedDataSchema>;
 
 export const ThemePublishedDataSchema = z.object({
-  themeId: z.string().uuid(),
+  themeId: z.uuid(),
   themeName: z.string(),
-  publisherUserId: z.string().uuid(),
+  publisherUserId: z.uuid(),
   publisherUsername: z.string(),
 });
 
 export type ThemePublishedData = z.infer<typeof ThemePublishedDataSchema>;
 
 export const IconSetPublishedDataSchema = z.object({
-  iconSetId: z.string().uuid(),
+  iconSetId: z.uuid(),
   iconSetName: z.string(),
-  publisherUserId: z.string().uuid(),
+  publisherUserId: z.uuid(),
   publisherUsername: z.string(),
 });
 
@@ -118,7 +118,9 @@ export const SystemNotificationDataSchema = z.object({
   actionUrl: z.string().url().optional(),
 });
 
-export type SystemNotificationData = z.infer<typeof SystemNotificationDataSchema>;
+export type SystemNotificationData = z.infer<
+  typeof SystemNotificationDataSchema
+>;
 
 export const AppUpdateDataSchema = z.object({
   currentVersion: z.string(),
@@ -141,7 +143,9 @@ export const NotificationResponseActionSchema = z.enum([
   'declined_blocked',
 ]);
 
-export type NotificationResponseAction = z.infer<typeof NotificationResponseActionSchema>;
+export type NotificationResponseAction = z.infer<
+  typeof NotificationResponseActionSchema
+>;
 
 // ============================================================================
 // RESPONSE SCHEMAS
@@ -151,7 +155,7 @@ export type NotificationResponseAction = z.infer<typeof NotificationResponseActi
  * Schema for a single notification record
  */
 export const NotificationSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   type: NotificationTypeSchema,
   data: z.record(z.string(), z.unknown()),
   readAt: z.string().datetime().nullable(),
@@ -171,7 +175,9 @@ export const NotificationListResponseSchema = z.object({
   unreadCount: z.number().int().min(0),
 });
 
-export type NotificationListResponse = z.infer<typeof NotificationListResponseSchema>;
+export type NotificationListResponse = z.infer<
+  typeof NotificationListResponseSchema
+>;
 
 /**
  * Schema for unread count response
@@ -192,10 +198,12 @@ export type UnreadCountResponse = z.infer<typeof UnreadCountResponseSchema>;
  * PATCH /api/notifications/read
  */
 export const MarkNotificationsReadRequestSchema = z.object({
-  notificationIds: z.array(z.string().uuid()).min(1).max(100),
+  notificationIds: z.array(z.uuid()).min(1).max(100),
 });
 
-export type MarkNotificationsReadRequest = z.infer<typeof MarkNotificationsReadRequestSchema>;
+export type MarkNotificationsReadRequest = z.infer<
+  typeof MarkNotificationsReadRequestSchema
+>;
 
 /**
  * Schema for mark read response
@@ -205,28 +213,36 @@ export const MarkNotificationsReadResponseSchema = z.object({
   markedCount: z.number().int().min(0),
 });
 
-export type MarkNotificationsReadResponse = z.infer<typeof MarkNotificationsReadResponseSchema>;
+export type MarkNotificationsReadResponse = z.infer<
+  typeof MarkNotificationsReadResponseSchema
+>;
 
 /**
  * Schema for dismissing an app update notification
  * POST /api/notifications/dismiss-app-update
  */
 export const DismissAppUpdateRequestSchema = z.object({
-  appUpdateId: z.string().uuid(),
+  appUpdateId: z.uuid(),
 });
 
-export type DismissAppUpdateRequest = z.infer<typeof DismissAppUpdateRequestSchema>;
+export type DismissAppUpdateRequest = z.infer<
+  typeof DismissAppUpdateRequestSchema
+>;
 
 /**
  * Schema for registering a new app version (CI/CD endpoint)
  * POST /api/notifications/register-version
  */
 export const RegisterAppVersionRequestSchema = z.object({
-  version: z.string().regex(/^\d+\.\d+\.\d+$/, 'Version must be semantic (e.g., 1.2.3)'),
+  version: z
+    .string()
+    .regex(/^\d+\.\d+\.\d+$/, 'Version must be semantic (e.g., 1.2.3)'),
   releaseNotes: z.string().max(5000).optional(),
 });
 
-export type RegisterAppVersionRequest = z.infer<typeof RegisterAppVersionRequestSchema>;
+export type RegisterAppVersionRequest = z.infer<
+  typeof RegisterAppVersionRequestSchema
+>;
 
 // ============================================================================
 // SSE EVENT SCHEMA

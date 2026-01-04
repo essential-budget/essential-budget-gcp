@@ -254,6 +254,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
             },
           ],
           upd: new Date().toISOString(),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         expect(item).not.toBeNull();
@@ -294,7 +295,8 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
               },
             ],
             upd: new Date().toISOString(),
-          } as any);
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any);
         } catch {
           // Expected to throw
         }
@@ -396,6 +398,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           sort: 999,
           sch: [{ amt: 50, rep: false, on: new Date() }],
           upd: new Date().toISOString(),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         const beforeCount = (
@@ -431,6 +434,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           sort: 998,
           sch: [{ amt: 75, rep: false, on: new Date() }],
           upd: new Date().toISOString(),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         const beforeCount = (
@@ -553,6 +557,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           sort: 100,
           sch: [{ amt: 100, rep: false, on: new Date() }],
           upd: new Date().toISOString(),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
 
         // Update references

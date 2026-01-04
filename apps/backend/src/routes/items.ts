@@ -12,19 +12,57 @@ import type { Item } from '@my-eb-app/shared/types/budget-tracker';
 // Inline schemas for bulk operations
 const ReorderItemsSchema = z.object({
   items: z.array(z.object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     sort: z.number(),
   })),
 });
 
 const UpdateAccountRefsSchema = z.object({
-  oldAccountId: z.string().uuid(),
-  newAccountId: z.string().uuid(),
+  oldAccountId: z.uuid(),
+  newAccountId: z.uuid(),
 });
 
 const UpdateCategoryRefsSchema = z.object({
-  oldCategoryId: z.string().uuid(),
-  newCategoryId: z.string().uuid().optional(),
+  oldCategoryId: z.uuid(),
+  newCategoryId: z.uuid().optional(),
+});
+
+// Schema for resolve-event endpoint
+// Validates the itemEvent structure required by createHistoryEntry
+const ResolveEventSchema = z.object({
+  itemEvent: z.object({
+    schId: z.uuid(),
+    pos: z.number().int().min(1, 'pos must be a positive integer'),
+    dueOn: z.string().or(z.date()).transform(val =>
+      typeof val === 'string' ? new Date(val) : val
+    ),
+    amt: z.number().optional(),
+    actualAmount: z.number().optional(),
+    schedule: z.object({
+      amt: z.number().optional(),
+    }).optional(),
+    item: z.object({
+      id: z.uuid(),
+      nm: z.string().optional(),
+      des: z.string().optional(),
+      act: z.uuid().optional(),
+      cat: z.uuid().optional(),
+      xfr: z.uuid().optional(),
+    }),
+    change: z.object({
+      id: z.uuid().optional(),
+      nm: z.string().optional(),
+      des: z.string().optional(),
+      amt: z.number().optional(),
+      act: z.uuid().optional(),
+      cat: z.uuid().optional(),
+      xfr: z.uuid().optional(),
+      pdOn: z.string().or(z.date()).transform(val =>
+        typeof val === 'string' ? new Date(val) : val
+      ).optional(),
+    }).optional(),
+  }),
+  status: z.enum(['R', 'D']).optional(), // Defaults to 'R' (Resolved)
 });
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
@@ -468,19 +506,20 @@ itemsApp.post(
 // 2. Updates account balance
 // 3. Creates history record
 // 4. Marks change record as in_history (if exists)
-itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess('edit'), async (c) => {
-  const _itemId = c.req.param('id');
-  const budgetId = c.req.param('budgetId');
-  const pgUserId = c.get('pgUserId');
-  const firebaseUser = c.get('user');
-  const firebaseUid = firebaseUser?.uid;
+itemsApp.post(
+  '/budgets/:budgetId/items/:id/resolve-event',
+  requireBudgetAccess('edit'),
+  jsonValidator(ResolveEventSchema),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const firebaseUser = c.get('user');
+    const firebaseUid = firebaseUser?.uid;
 
-  try {
-    const body = await c.req.json();
-    // Body contains the full ItemEvent data needed for history creation
-    const { itemEvent, status } = body;
+    const { itemEvent, status } = c.req.valid('json');
 
-    console.log('[RESOLVE-EVENT] Starting resolve operation:', {
+    try {
+      console.log('[RESOLVE-EVENT] Starting resolve operation:', {
       itemId: itemEvent.item.id,
       position: itemEvent.pos,
       amount: itemEvent.amt,
@@ -504,7 +543,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
       pgUserId,
       budgetId,
       itemEvent,
-      status || ItemEventStatus.Resolved,
+      (status || ItemEventStatus.Resolved) as ItemEventStatus.Resolved | ItemEventStatus.Deleted,
     );
 
     console.log('[RESOLVE-EVENT] Resolve operation completed successfully, historyId:', historyId);

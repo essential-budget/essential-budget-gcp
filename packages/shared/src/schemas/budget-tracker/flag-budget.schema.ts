@@ -71,11 +71,13 @@ export const FlagBudgetRequestSchema = z
     comment: z.string().max(1000).optional(),
   })
   .refine(
-    (data) => data.reason !== 'other' || (data.comment && data.comment.trim().length > 0),
+    (data) =>
+      data.reason !== 'other' ||
+      (data.comment && data.comment.trim().length > 0),
     {
       message: 'Comment is required when reason is "other"',
       path: ['comment'],
-    }
+    },
   );
 
 export type FlagBudgetRequest = z.infer<typeof FlagBudgetRequestSchema>;
@@ -88,8 +90,8 @@ export type FlagBudgetRequest = z.infer<typeof FlagBudgetRequestSchema>;
  * Schema for a flag record
  */
 export const FlagBudgetRecordSchema = z.object({
-  id: z.string().uuid(),
-  budgetId: z.string().uuid(),
+  id: z.uuid(),
+  budgetId: z.uuid(),
   reason: FlagReasonSchema,
   comment: z.string().nullable(),
   status: FlagStatusSchema,
@@ -118,4 +120,6 @@ export const FlagBudgetErrorResponseSchema = z.object({
   details: z.string().optional(),
 });
 
-export type FlagBudgetErrorResponse = z.infer<typeof FlagBudgetErrorResponseSchema>;
+export type FlagBudgetErrorResponse = z.infer<
+  typeof FlagBudgetErrorResponseSchema
+>;

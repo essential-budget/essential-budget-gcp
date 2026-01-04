@@ -465,7 +465,7 @@ generationRoutes.get('/icon/fallback', async (c) => {
 // ============================================================================
 
 const GenerateIconSetIconSchema = z.object({
-  iconSetId: z.string().uuid(),
+  iconSetId: z.uuid(),
   key: z.string().min(1).max(100),
   description: z.string().min(3).max(200),
   style: z.string().max(100).optional(),

@@ -1200,4 +1200,239 @@ describe('Item Schedule Updates Tests', () => {
       expect(fetchedItem.sch[0].del).toEqual([]);
     });
   });
+
+  /**
+   * CRITICAL: Multi-Schedule Resolve Isolation Tests
+   *
+   * This test suite was added after a bug where resolving position 1 on schedule A
+   * would accidentally affect schedule B's position 1. The root cause was that the
+   * getItemEventByIdAndPosition() function matched only on item.id and pos, NOT schId.
+   *
+   * Fix: All event matching functions now require THREE criteria:
+   * - item.id (which item)
+   * - pos (which position)
+   * - schId (which schedule)
+   *
+   * These tests ensure that resolving events on one schedule does NOT affect
+   * another schedule, even when both schedules have the same position numbers.
+   */
+  describe('Multi-Schedule Resolve Isolation (CRITICAL)', () => {
+    // Helper to resolve an event via the API
+    async function resolveEvent(
+      itemId: string,
+      scheduleId: string,
+      position: number,
+      amount: number,
+      accountId: string,
+    ): Promise<{ success: boolean; historyId?: string }> {
+      const itemEvent = {
+        item: {
+          id: itemId,
+          act: accountId,
+        },
+        pos: position,
+        schId: scheduleId,
+        amt: amount,
+        dueOn: new Date().toISOString(),
+        header: false,
+      };
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items/${itemId}/resolve-event`,
+        token: testUser.token,
+        body: { itemEvent, status: 'R' },
+        expectedStatus: 200,
+      });
+      return response.data as { success: boolean; historyId?: string };
+    }
+
+    it('should resolve position 1 on one schedule without affecting same position on other schedule', async () => {
+      // Create item with TWO schedules - both will generate position 1
+      const item = await createItem([
+        {
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],  // Monthly on 1st
+          beg: new Date('2025-01-01T12:00:00Z').toISOString(),
+        },
+        {
+          amt: 5000,
+          rep: true,
+          weekly: true,
+          evy: 1,
+          dys: [2],  // Weekly on Monday
+          beg: new Date('2025-01-06T12:00:00Z').toISOString(),
+        },
+      ]);
+
+      expect(item.sch.length).toBe(2);
+      const monthlyScheduleId = item.sch[0].id!;
+      const weeklyScheduleId = item.sch[1].id!;
+      expect(monthlyScheduleId).not.toBe(weeklyScheduleId);
+
+      // Both schedules should start with empty res arrays
+      expect(item.sch[0].res).toEqual([]);
+      expect(item.sch[1].res).toEqual([]);
+
+      // Resolve position 1 on the MONTHLY schedule only
+      const result = await resolveEvent(
+        item.id,
+        monthlyScheduleId,
+        1,  // Position 1
+        10000,
+        accountId,
+      );
+      expect(result.success).toBe(true);
+
+      // Fetch the updated item
+      const fetchedItem = await getItem(item.id);
+
+      // Monthly schedule (index 0) should have position 1 resolved
+      const monthlySchedule = fetchedItem.sch.find(s => s.id === monthlyScheduleId);
+      expect(monthlySchedule).toBeDefined();
+      expect(monthlySchedule!.res).toContain(1);
+
+      // CRITICAL: Weekly schedule (index 1) should NOT have position 1 resolved!
+      const weeklySchedule = fetchedItem.sch.find(s => s.id === weeklyScheduleId);
+      expect(weeklySchedule).toBeDefined();
+      expect(weeklySchedule!.res).toEqual([]);
+    });
+
+    it('should handle resolving same position on both schedules independently', async () => {
+      const item = await createItem([
+        {
+          amt: 15000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15],
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        },
+        {
+          amt: 7500,
+          rep: true,
+          weekly: true,
+          evy: 2,  // Every 2 weeks
+          dys: [4],  // Wednesday
+          beg: new Date('2025-01-08T12:00:00Z').toISOString(),
+        },
+      ]);
+
+      const firstScheduleId = item.sch[0].id!;
+      const secondScheduleId = item.sch[1].id!;
+
+      // Resolve position 1 on FIRST schedule
+      await resolveEvent(item.id, firstScheduleId, 1, 15000, accountId);
+
+      // Verify: Only first schedule has pos 1 resolved
+      let fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch.find(s => s.id === firstScheduleId)!.res).toContain(1);
+      expect(fetchedItem.sch.find(s => s.id === secondScheduleId)!.res).toEqual([]);
+
+      // Now resolve position 1 on SECOND schedule
+      await resolveEvent(item.id, secondScheduleId, 1, 7500, accountId);
+
+      // Verify: Both schedules now have pos 1 resolved (independently)
+      fetchedItem = await getItem(item.id);
+      expect(fetchedItem.sch.find(s => s.id === firstScheduleId)!.res).toContain(1);
+      expect(fetchedItem.sch.find(s => s.id === secondScheduleId)!.res).toContain(1);
+    });
+
+    it('should resolve different positions on different schedules correctly', async () => {
+      const item = await createItem([
+        {
+          amt: 20000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+        },
+        {
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15],
+        },
+      ]);
+
+      const schedule1Id = item.sch[0].id!;
+      const schedule2Id = item.sch[1].id!;
+
+      // Resolve position 1 on first schedule
+      await resolveEvent(item.id, schedule1Id, 1, 20000, accountId);
+
+      // Resolve position 2 on second schedule (NOT position 1)
+      await resolveEvent(item.id, schedule2Id, 2, 10000, accountId);
+
+      // Resolve position 3 on first schedule
+      await resolveEvent(item.id, schedule1Id, 3, 20000, accountId);
+
+      const fetchedItem = await getItem(item.id);
+      const sch1 = fetchedItem.sch.find(s => s.id === schedule1Id)!;
+      const sch2 = fetchedItem.sch.find(s => s.id === schedule2Id)!;
+
+      // Schedule 1 should have positions 1 and 3 resolved
+      expect(sch1.res).toContain(1);
+      expect(sch1.res).toContain(3);
+      expect(sch1.res).not.toContain(2);
+
+      // Schedule 2 should only have position 2 resolved
+      expect(sch2.res).not.toContain(1);
+      expect(sch2.res).toContain(2);
+      expect(sch2.res).not.toContain(3);
+    });
+
+    it('should isolate resolve operations across three schedules', async () => {
+      const item = await createItem([
+        { amt: 1000, rep: true, weekly: false, evy: 1, dts: [1] },
+        { amt: 2000, rep: true, weekly: false, evy: 1, dts: [10] },
+        { amt: 3000, rep: true, weekly: false, evy: 1, dts: [20] },
+      ]);
+
+      expect(item.sch.length).toBe(3);
+      const [sch1Id, sch2Id, sch3Id] = item.sch.map(s => s.id!);
+
+      // Resolve position 1 on the MIDDLE schedule only
+      await resolveEvent(item.id, sch2Id, 1, 2000, accountId);
+
+      const fetchedItem = await getItem(item.id);
+
+      // Only schedule 2 should have position 1 resolved
+      expect(fetchedItem.sch.find(s => s.id === sch1Id)!.res).toEqual([]);
+      expect(fetchedItem.sch.find(s => s.id === sch2Id)!.res).toContain(1);
+      expect(fetchedItem.sch.find(s => s.id === sch3Id)!.res).toEqual([]);
+    });
+
+    it('should not allow resolving without valid schId', async () => {
+      const item = await createItem([
+        { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+        { amt: 5000, rep: true, weekly: true, evy: 1, dys: [2] },
+      ]);
+
+      // Try to resolve with an invalid/non-existent schedule ID
+      const invalidItemEvent = {
+        item: { id: item.id, act: accountId },
+        pos: 1,
+        schId: 'non-existent-schedule-id',
+        amt: 10000,
+        dueOn: new Date().toISOString(),
+        header: false,
+      };
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/items/${item.id}/resolve-event`,
+        token: testUser.token,
+        body: { itemEvent: invalidItemEvent, status: 'R' },
+      });
+
+      // Should fail validation - 'non-existent-schedule-id' is not a valid UUID
+      // Returns 400 (Bad Request) due to Zod schema validation
+      expect(response.status).toBe(400);
+    });
+  });
 });

@@ -99,6 +99,7 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
           act: fixture.accounts[0].id,
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any),
         // Revoke permission immediately
         apiRequest({
@@ -162,6 +163,7 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
           act: fixture.accounts[0].id,
           auto: false,
           sort: 998,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any),
         apiRequest({
           method: 'PATCH',
@@ -279,6 +281,7 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
           act: accountRes.data.id,
           auto: false,
           sort: 1,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any),
         apiRequest({
           method: 'DELETE',
@@ -526,6 +529,7 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
           act: tempAccountId, // This account is being deleted
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any),
         accountRepo.delete(fixture.owner.pgUserId, tempAccountId),
       ]);
@@ -634,7 +638,8 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
             act: fixture.accounts[0].id,
             auto: false,
             sort: 900 + i,
-          } as any),
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any),
         ),
       );
 

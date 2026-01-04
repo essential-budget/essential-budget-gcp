@@ -28,7 +28,7 @@ export type BlockReason = z.infer<typeof BlockReasonSchema>;
  * POST /api/blocked-users
  */
 export const BlockUserRequestSchema = z.object({
-  blockedUserId: z.string().uuid(),
+  blockedUserId: z.uuid(),
   reason: BlockReasonSchema.optional(),
 });
 
@@ -42,8 +42,8 @@ export type BlockUserRequest = z.infer<typeof BlockUserRequestSchema>;
  * Schema for a blocked user record
  */
 export const BlockedUserSchema = z.object({
-  id: z.string().uuid(),
-  blockedUserId: z.string().uuid(),
+  id: z.uuid(),
+  blockedUserId: z.uuid(),
   blockedUsername: z.string().nullable(),
   blockedEmail: z.string().email(),
   reason: BlockReasonSchema.nullable(),
@@ -71,7 +71,9 @@ export const GetBlockedUsersResponseSchema = z.object({
   blockedUsers: z.array(BlockedUserSchema),
 });
 
-export type GetBlockedUsersResponse = z.infer<typeof GetBlockedUsersResponseSchema>;
+export type GetBlockedUsersResponse = z.infer<
+  typeof GetBlockedUsersResponseSchema
+>;
 
 /**
  * Schema for unblock user response

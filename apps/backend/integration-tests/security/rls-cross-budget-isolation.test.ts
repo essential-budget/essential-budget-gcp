@@ -160,6 +160,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
           bal: 9999,
           sort: 99,
           typ: 'checking',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Expected to throw due to RLS violation
@@ -224,6 +225,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
           act: fixtureB.accounts[0].id,
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Expected
@@ -278,6 +280,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
           cat: fixtureA.categories[0].id, // User A's category
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
         // If we get here without throwing, fail the test
         expect(true).toBe(false); // Should have thrown
@@ -306,6 +309,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
           cat: fixtureB.categories[0].id, // User B's category!
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
         expect(true).toBe(false);
       } catch (error) {
@@ -345,6 +349,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
           budgetId: fixtureA.budget.id, // User A's budget
           schId: 'test-schedule-id',
           pos: 1,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
         expect(true).toBe(false);
       } catch (error) {
@@ -385,6 +390,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
             cat: fixtureA.categories[0].id,
             auto: false,
             sort: 100,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
           } as any,
           {
             nm: 'Invalid Item',
@@ -392,6 +398,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
             cat: fixtureA.categories[0].id,
             auto: false,
             sort: 101,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
           } as any,
         ]);
         expect(true).toBe(false);
@@ -444,6 +451,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
           act: fixtureA.accounts[0].id,
           auto: false,
           sort: 999,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any);
       } catch {
         // Expected
