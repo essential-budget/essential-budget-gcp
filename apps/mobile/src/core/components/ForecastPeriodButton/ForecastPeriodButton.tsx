@@ -12,31 +12,31 @@ interface ForecastPeriodButtonProps {
 /**
  * ForecastPeriodButton - Self-contained button for selecting forecast period
  *
- * Subscribes to centralized forecastMonths state from BudgetTrackerService.
+ * Subscribes to centralized forecastYears state from BudgetTrackerService.
  * When changed, triggers ItemEventCalculator to regenerate events.
  */
 export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
   testId,
 }) => {
   const { budgetTrackerService } = useApp();
-  const [forecastMonths, setForecastMonths] = useState(6);
+  const [forecastYears, setForecastYears] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Subscribe to centralized forecast months state
+  // Subscribe to centralized forecast years state
   useEffect(() => {
-    const subscription = budgetTrackerService.forecastMonths$.subscribe(
-      (months) => setForecastMonths(months),
+    const subscription = budgetTrackerService.forecastYears$.subscribe(
+      (years) => setForecastYears(years),
     );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
-  const handleForecastChange = (months: number) => {
-    budgetTrackerService.setForecastMonths(months);
+  const handleForecastChange = (years: number) => {
+    budgetTrackerService.setForecastYears(years);
   };
 
   const label =
-    FORECAST_OPTIONS.find((o) => o.months === forecastMonths)?.shortLabel ||
-    '6M';
+    FORECAST_OPTIONS.find((o) => o.years === forecastYears)?.shortLabel ||
+    '1Y';
 
   return (
     <>
@@ -51,8 +51,8 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
       <ForecastPeriodMenu
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
-        forecastMonths={forecastMonths}
-        onForecastMonthsChange={handleForecastChange}
+        forecastYears={forecastYears}
+        onForecastYearsChange={handleForecastChange}
       />
     </>
   );

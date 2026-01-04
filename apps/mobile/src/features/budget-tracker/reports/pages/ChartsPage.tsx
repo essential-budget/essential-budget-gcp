@@ -106,6 +106,7 @@ const ChartsPage: React.FC = () => {
   // Save chart period type when it changes
   const handlePeriodChange = useCallback((newPeriod: PeriodType) => {
     setSelectedPeriod(newPeriod);
+    setPeriodOffset(0);
     StorageUtils.saveChartsPeriodType(newPeriod);
   }, []);
 
@@ -208,11 +209,6 @@ const ChartsPage: React.FC = () => {
     }
     return '';
   }, [selectedChart]);
-
-  // Reset period offset when period type changes
-  useEffect(() => {
-    setPeriodOffset(0);
-  }, [selectedPeriod]);
 
   // Handle period navigation
   const handlePreviousPeriod = () => {

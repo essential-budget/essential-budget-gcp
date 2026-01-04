@@ -187,11 +187,22 @@ export class ItemApiService {
         },
 
         apiCall: async () => {
-          await this.apiClient.request(
+          // Use the response to get real schedule IDs for new schedules
+          const updatedItem = await this.apiClient.request<Item>(
             'PUT',
             `/api/budgets/${this.stateManager.budgetId}/items/${id}`,
             updates,
           );
+
+          // Update state with the server response to ensure we have real schedule IDs
+          // This is critical for new schedules that don't have IDs until saved
+          const currentItems = this.stateManager.currentItems ?? [];
+          const finalItems = currentItems.map((i) => (i.id === id ? updatedItem : i));
+          this.stateManager.setItems(finalItems);
+
+          if (this.stateManager.currentSelectedItem?.id === id) {
+            this.stateManager.setSelectedItem(updatedItem);
+          }
         },
 
         rollback: () => {

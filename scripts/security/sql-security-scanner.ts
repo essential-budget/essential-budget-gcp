@@ -121,8 +121,6 @@ let CONFIG = {
     'changes_archived',
     // Schedule-related (inherit via item_id → budget_id)
     'schedules',
-    'schedule_monthly_dates',
-    'schedule_weekdays',
     'schedule_deleted_positions',
     'schedule_resolved_positions',
     // Item position tracking
@@ -206,6 +204,9 @@ let CONFIG = {
     ['theme_backgrounds', { parentTable: 'user_themes', fkColumn: 'theme_id' }],
     // AI message children (session has user_id)
     ['ai_messages', { parentTable: 'ai_sessions', fkColumn: 'session_id' }],
+    // Schedule children (inherit security from schedules via schedule_id)
+    ['schedule_monthly_dates', { parentTable: 'schedules', fkColumn: 'schedule_id' }],
+    ['schedule_weekdays', { parentTable: 'schedules', fkColumn: 'schedule_id' }],
   ]),
 
   /**

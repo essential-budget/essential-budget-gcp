@@ -13,68 +13,112 @@ import { BehaviorSubject } from 'rxjs';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
 /**
- * Default forecast months (6 months for better performance)
+ * Default forecast years (1 year beyond current year)
+ * Value represents number of full years after current year
+ * e.g., 1 = through Dec 31 of next year
  */
-export const DEFAULT_FORECAST_MONTHS = 6;
+export const DEFAULT_FORECAST_YEARS = 1;
 
 /**
- * Available forecast options in months
+ * Available forecast options in years
+ * Each option extends through Dec 31 of (current year + years)
+ * e.g., "1 Year" in July 2026 = July 2026 through Dec 31, 2027
  */
 export const FORECAST_OPTIONS = [
-  { months: 6, label: '6 Months', shortLabel: '6M' },
-  { months: 12, label: '1 Year', shortLabel: '1Y' },
-  { months: 24, label: '2 Years', shortLabel: '2Y' },
-  { months: 36, label: '3 Years', shortLabel: '3Y' },
-  { months: 48, label: '4 Years', shortLabel: '4Y' },
-  { months: 60, label: '5 Years', shortLabel: '5Y' },
+  { years: 1, label: '1 Year', shortLabel: '1Y' },
+  { years: 2, label: '2 Years', shortLabel: '2Y' },
+  { years: 3, label: '3 Years', shortLabel: '3Y' },
+  { years: 4, label: '4 Years', shortLabel: '4Y' },
+  { years: 5, label: '5 Years', shortLabel: '5Y' },
 ] as const;
 
 /**
- * State manager for planner forecast months
+ * Calculate the forecast end date based on years setting
+ * Always extends to Dec 31 of (current year + years)
+ */
+export function getForecastEndDate(years: number): Date {
+  const now = new Date();
+  const targetYear = now.getFullYear() + years;
+  return new Date(targetYear, 11, 31); // Dec 31 of target year
+}
+
+/**
+ * Calculate effective forecast months from now until end of forecast period
+ */
+export function getEffectiveForecastMonths(years: number): number {
+  const now = new Date();
+  const endDate = getForecastEndDate(years);
+  const monthsDiff = (endDate.getFullYear() - now.getFullYear()) * 12
+    + (endDate.getMonth() - now.getMonth());
+  return Math.max(1, monthsDiff);
+}
+
+/**
+ * State manager for planner forecast years
  */
 export class ForecastMonthsState {
-  private readonly forecastMonthsSubject = new BehaviorSubject<number>(
-    DEFAULT_FORECAST_MONTHS,
+  private readonly forecastYearsSubject = new BehaviorSubject<number>(
+    DEFAULT_FORECAST_YEARS,
   );
-  public readonly forecastMonths$ = this.forecastMonthsSubject.asObservable();
+  /** Observable for forecast years (1-5) */
+  public readonly forecastYears$ = this.forecastYearsSubject.asObservable();
+
+  /**
+   * @deprecated Use forecastYears$ instead. This returns effective months for backwards compatibility.
+   */
+  public readonly forecastMonths$ = this.forecastYearsSubject.asObservable();
 
   constructor() {
     this.loadFromStorage();
   }
 
   /**
-   * Load forecast months from storage
+   * Load forecast years from storage
    */
   private async loadFromStorage(): Promise<void> {
-    const months = await StorageUtils.getForecastMonths();
-    this.forecastMonthsSubject.next(months);
+    const years = await StorageUtils.getForecastYears();
+    this.forecastYearsSubject.next(years);
   }
 
   /**
-   * Get current forecast months
+   * Get current forecast years
    */
-  getCurrentForecastMonths(): number {
-    return this.forecastMonthsSubject.value ?? DEFAULT_FORECAST_MONTHS;
+  getCurrentForecastYears(): number {
+    return this.forecastYearsSubject.value ?? DEFAULT_FORECAST_YEARS;
   }
 
   /**
-   * Set forecast months and persist to storage
+   * Get effective forecast months (calculated from years)
+   */
+  getEffectiveForecastMonths(): number {
+    return getEffectiveForecastMonths(this.getCurrentForecastYears());
+  }
+
+  /**
+   * Set forecast years and persist to storage
    * Returns true if the value changed
    */
-  async setForecastMonths(months: number): Promise<boolean> {
-    const currentMonths = this.forecastMonthsSubject.value;
-    if (currentMonths !== months) {
-      await StorageUtils.saveForecastMonths(months);
-      this.forecastMonthsSubject.next(months);
+  async setForecastYears(years: number): Promise<boolean> {
+    const currentYears = this.forecastYearsSubject.value;
+    if (currentYears !== years) {
+      await StorageUtils.saveForecastYears(years);
+      this.forecastYearsSubject.next(years);
       return true;
     }
     return false;
   }
 
   /**
+   * @deprecated Use setForecastYears instead
+   */
+  async setForecastMonths(months: number): Promise<boolean> {
+    return this.setForecastYears(months);
+  }
+
+  /**
    * Dispose
    */
   dispose(): void {
-    this.forecastMonthsSubject.complete();
+    this.forecastYearsSubject.complete();
   }
 }

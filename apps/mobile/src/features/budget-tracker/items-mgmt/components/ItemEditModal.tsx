@@ -40,10 +40,8 @@ import { getCategoryColor, getAccountColor } from '@my-eb-app/shared';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
-import ScheduleDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleDeleteConfirmDialog';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
-import type { ScheduleChangeAnalysis } from '@my-eb-app/shared';
 import {
   SelectionModal,
   type SelectionOption,
@@ -117,6 +115,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     handleDeleteSchedule,
     scheduleHasErrors,
     isDirty,
+    scheduleKeys,
   } = useItemForm({
     item,
     items: itemsToCheck,
@@ -131,13 +130,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
-  const [showScheduleDeleteConfirm, setShowScheduleDeleteConfirm] =
-    useState(false);
-  const [pendingScheduleDeleteIndex, setPendingScheduleDeleteIndex] = useState<
-    number | null
-  >(null);
-  const [scheduleDeleteAnalysis, setScheduleDeleteAnalysis] =
-    useState<ScheduleChangeAnalysis | null>(null);
 
   // Helper to check if category is top-level (handles both undefined and empty string)
   const isTopLevel = (c: Category) => !c.par || c.par === '';
@@ -253,14 +245,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Expand first schedule accordion for new items
   useEffect(() => {
-    if (isOpen && !item) {
+    if (isOpen && !item && scheduleKeys.length > 0) {
       setTimeout(() => {
         if (accordionGroup.current) {
-          accordionGroup.current.value = 'schedule-0';
+          accordionGroup.current.value = `schedule-${scheduleKeys[0].key}`;
         }
       }, 100);
     }
-  }, [isOpen, item]);
+  }, [isOpen, item, scheduleKeys]);
 
   // Reset isSaving when modal opens
   useEffect(() => {
@@ -344,9 +336,32 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     resetTouched();
     markAsClosing();
+    
+    // Find removed schedules that had IDs (i.e., existed in DB)
+    // We need to clean up their customizations
+    const originalSchedules = item?.sch || [];
+    const currentScheduleIds = new Set(baseItem.sch.map((s) => s.id).filter(Boolean));
+    const removedScheduleIds = originalSchedules
+      .filter((s) => s.id && !currentScheduleIds.has(s.id))
+      .map((s) => s.id!);
+
     // Each schedule now manages its own startPos via the form
     // Just do a normal save - schedules already have their startPos set
     await budgetTrackerService.saveItem(baseItem, true);
+
+    // Clean up customizations for deleted schedules
+    if (removedScheduleIds.length > 0) {
+      // We don't await this to speed up UI response, or we could await if critical
+      // Using Promise.allSettled to ensure one failure doesn't stop others
+      Promise.allSettled(
+        removedScheduleIds.map((id) =>
+          budgetTrackerService.deleteChangesForSchedule(id),
+        ),
+      ).catch((err) =>
+        console.error('Error cleaning up deleted schedule changes:', err),
+      );
+    }
+
     onClose();
   };
 
@@ -388,63 +403,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Schedule deletion with customization warning
   const handleScheduleDeleteClick = (index: number) => {
-    // Check if this schedule has customizations
-    // For existing schedules (with IDs), check against current changes
-    if (item?.sch?.[index]?.id) {
-      const scheduleId = item.sch[index].id;
-      const changes = budgetTrackerService.getChangesForSchedule(scheduleId);
-
-      if (changes.length > 0) {
-        // Has customizations - show warning
-        const transactionCount = changes.reduce(
-          (sum, c) => sum + (c.txs?.length || 0),
-          0,
-        );
-        const transactionTotal = changes.reduce((sum, c) => {
-          if (!c.txs) return sum;
-          return (
-            sum + c.txs.reduce((txSum, tx) => txSum + Math.abs(tx.amount), 0)
-          );
-        }, 0);
-
-        setScheduleDeleteAnalysis({
-          requiresClearing: true,
-          affectedChanges: changes,
-          transactionCount,
-          transactionTotal,
-          reason: 'Schedule has customizations that will be deleted',
-        });
-        setPendingScheduleDeleteIndex(index);
-        setShowScheduleDeleteConfirm(true);
-        return;
-      }
-    }
-
-    // No customizations - delete directly
+    // No customizations check - delete directly (customizations cleared on save)
     handleDeleteSchedule(index);
-  };
-
-  const handleScheduleDeleteConfirmClose = () => {
-    setShowScheduleDeleteConfirm(false);
-    setPendingScheduleDeleteIndex(null);
-    setScheduleDeleteAnalysis(null);
-  };
-
-  const handleScheduleDeleteConfirm = async () => {
-    if (pendingScheduleDeleteIndex === null) return;
-
-    const schedule = item?.sch?.[pendingScheduleDeleteIndex];
-
-    // Delete customizations for this schedule first
-    if (schedule?.id) {
-      await budgetTrackerService.deleteChangesForSchedule(schedule.id);
-    }
-
-    // Then remove the schedule from the form
-    handleDeleteSchedule(pendingScheduleDeleteIndex);
-
-    // Close the dialog
-    handleScheduleDeleteConfirmClose();
   };
 
   const handleModalClose = () => {
@@ -864,84 +824,84 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           </IonItem>
         </IonList>
 
-        {/* Schedule validation error */}
-        {touched.nm &&
-          touched.cat &&
-          touched.act &&
-          formData.sch.length === 0 && (
-            <div
-              className="ion-padding-horizontal"
-              style={{ marginLeft: '16px', marginBottom: '5px' }}
-            >
-              <FormError
-                message="At least one schedule is required"
-                show={true}
-              />
-            </div>
-          )}
-
         {/* Schedules Section */}
         <IonAccordionGroup ref={accordionGroup}>
-          {formData.sch.map((schedule, index) => (
-            <IonAccordion
-              key={`schedule-${index}`}
-              value={`schedule-${index}`}
-              id={`schedule-${index}`}
-            >
-              <IonItem
-                slot="header"
-                className="schedule-header"
-                color="light"
-                style={{
-                  borderLeft: '4px solid var(--ion-color-primary)',
-                  marginBottom: '2px',
-                }}
-              >
-                <Icon
-                  ionIcon={chevronDownOutline}
-                  slot="start"
-                  className="ion-accordion-toggle-icon custom-chevron"
-                />
-                {scheduleHasErrors(index) && hasAttemptedSave && (
-                  <Icon
-                    ionIcon={alertCircleOutline}
-                    color="var(--ion-color-danger)"
-                    slot="start"
-                    style={{ marginRight: '8px' }}
-                  />
-                )}
-                <IonLabel>
-                  {formatScheduleSummary(schedule as any, currency, index)}
-                </IonLabel>
-                {!isReadOnly && (
-                  <IonButtons slot="end">
-                    <IconButton
-                      icon="Trash"
-                      onClick={() => handleScheduleDeleteClick(index)}
-                      ariaLabel="Delete schedule"
-                      style={{ color: 'var(--ion-color-danger)' }}
-                    />
-                  </IonButtons>
-                )}
-              </IonItem>
+          {formData.sch.map((schedule, index) => {
+            const scheduleKeyInfo = scheduleKeys[index];
+            // Fallback for safety, though keys should always match sch length
+            const key = scheduleKeyInfo?.key || `schedule-${index}`;
+            const originalIndex = scheduleKeyInfo?.originalIndex;
+            const originalSchedule =
+              originalIndex !== null && originalIndex !== undefined
+                ? item?.sch?.[originalIndex]
+                : undefined;
+            // Get count of event changes for this schedule (will be cleared if timing changes)
+            const eventChangesCount = originalSchedule?.id
+              ? budgetTrackerService.getChangesForSchedule(originalSchedule.id).length
+              : 0;
 
-              <div slot="content" className="ion-padding">
-                <ScheduleForm
-                  schedule={schedule}
-                  originalSchedule={item?.sch?.[index]}
-                  onChange={(updatedSchedule) =>
-                    handleScheduleChange(index, updatedSchedule)
-                  }
-                  onValidationChange={(errors) =>
-                    handleScheduleValidationChange(index, errors)
-                  }
-                  validateOnMount={hasAttemptedSave}
-                  disabled={isReadOnly}
-                  isTracking={formData.trk || false}
-                />
-              </div>
-            </IonAccordion>
-          ))}
+            return (
+              <IonAccordion
+                key={`schedule-${key}`}
+                value={`schedule-${key}`}
+                id={`schedule-${key}`}
+              >
+                <IonItem
+                  slot="header"
+                  className="schedule-header"
+                  color="light"
+                  style={{
+                    borderLeft: '4px solid var(--ion-color-primary)',
+                    marginBottom: '2px',
+                  }}
+                >
+                  <Icon
+                    ionIcon={chevronDownOutline}
+                    slot="start"
+                    className="ion-accordion-toggle-icon custom-chevron"
+                  />
+                  {scheduleHasErrors(index) && hasAttemptedSave && (
+                    <Icon
+                      ionIcon={alertCircleOutline}
+                      color="var(--ion-color-danger)"
+                      slot="start"
+                      style={{ marginRight: '8px' }}
+                    />
+                  )}
+                  <IonLabel>
+                    {formatScheduleSummary(schedule as any, currency, index)}
+                  </IonLabel>
+                  {!isReadOnly && (
+                    <IonButtons slot="end">
+                      <IconButton
+                        icon="Trash"
+                        onClick={() => handleScheduleDeleteClick(index)}
+                        ariaLabel="Delete schedule"
+                        style={{ color: 'var(--ion-color-danger)' }}
+                      />
+                    </IonButtons>
+                  )}
+                </IonItem>
+
+                <div slot="content" className="ion-padding">
+                  <ScheduleForm
+                    schedule={schedule}
+                    originalSchedule={originalSchedule}
+                    onChange={(updatedSchedule) =>
+                      handleScheduleChange(index, updatedSchedule)
+                    }
+                    onValidationChange={(errors) =>
+                      handleScheduleValidationChange(index, errors)
+                    }
+                    validateOnMount={hasAttemptedSave}
+                    disabled={isReadOnly}
+                    isTracking={formData.trk || false}
+                    eventChangesCount={eventChangesCount}
+                  />
+                </div>
+              </IonAccordion>
+            );
+          })}
         </IonAccordionGroup>
 
         {!isReadOnly && (
@@ -981,19 +941,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           item={item}
         />
       )}
-
-      {/* Schedule Delete Confirmation Dialog */}
-      {showScheduleDeleteConfirm &&
-        scheduleDeleteAnalysis &&
-        pendingScheduleDeleteIndex !== null && (
-          <ScheduleDeleteConfirmDialog
-            isOpen={showScheduleDeleteConfirm}
-            onClose={handleScheduleDeleteConfirmClose}
-            onConfirm={handleScheduleDeleteConfirm}
-            analysis={scheduleDeleteAnalysis}
-            scheduleIndex={pendingScheduleDeleteIndex}
-          />
-        )}
 
       {/* Category Selection Modal */}
       <SelectionModal

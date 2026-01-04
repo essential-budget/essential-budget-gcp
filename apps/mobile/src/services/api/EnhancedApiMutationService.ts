@@ -10,9 +10,9 @@
  * - Comprehensive logging (debugging)
  *
  * **Flow**:
- * 1. Validate optimistic value (if validator provided)
- * 2. Track optimistic update version
- * 3. Apply optimistic update to UI
+ * 1. Apply optimistic update IMMEDIATELY (before queuing)
+ * 2. Validate optimistic value (if validator provided)
+ * 3. Track optimistic update version
  * 4. Queue and execute API call
  * 5. On success: Confirm update, wait for SSE
  * 6. On failure: Check version, rollback if safe
@@ -185,23 +185,26 @@ export class EnhancedApiMutationService {
     const pendingKey = `${entityType}:${entityId}`;
     this.pendingMutations.add(pendingKey);
 
+    // Step 1: Apply optimistic update IMMEDIATELY (before queuing)
+    // This ensures UI updates instantly regardless of queue state
+    console.log(`[OPTIMISTIC:${operation}] Applying optimistic update`);
+    const optimisticValue = optimisticUpdate();
+
+    // Step 2: Validate (if validator provided)
+    if (validate && !validate(optimisticValue)) {
+      console.error(`[OPTIMISTIC:${operation}] Validation failed - rejecting mutation`);
+      this.pendingMutations.delete(pendingKey);
+      throw new Error('Validation failed');
+    }
+
+    // Step 3: Track version for rollback safety
+    const version = this.tracker.track(entityType, entityId);
+    console.log(`[OPTIMISTIC:${operation}] Tracked version ${version}`);
+
     try {
-      // Queue the mutation to prevent race conditions
+      // Queue the API call to prevent race conditions
+      // (optimistic update already applied, so UI is responsive)
       return await this.queue.enqueue(entityKey, async () => {
-        // Step 1: Apply optimistic update
-        console.log(`[OPTIMISTIC:${operation}] Applying optimistic update`);
-        const optimisticValue = optimisticUpdate();
-
-        // Step 2: Validate (if validator provided)
-        if (validate && !validate(optimisticValue)) {
-          console.error(`[OPTIMISTIC:${operation}] Validation failed - rejecting mutation`);
-          throw new Error('Validation failed');
-        }
-
-        // Step 3: Track version for rollback safety
-        const version = this.tracker.track(entityType, entityId);
-        console.log(`[OPTIMISTIC:${operation}] Tracked version ${version}`);
-
         try {
           // Step 4: Execute API call
           console.log(`[API:${operation}] Executing API call`);

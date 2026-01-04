@@ -1045,66 +1045,67 @@ describe('Item Event Changes Lifecycle', () => {
       deleteSchedule1Id = itemRes.data.sch[0].id;
       deleteSchedule2Id = itemRes.data.sch[1].id;
 
-      // Create changes for both schedules with various customizations
-      // Schedule 1: 3 changes with different attributes
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/changes`,
-        user: testUser,
-        body: {
-          itemId: deleteTestItemId,
-          schId: deleteSchedule1Id,
-          pos: 20270101,
-          amt: 3500,
-        },
-      });
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/changes`,
-        user: testUser,
-        body: {
-          itemId: deleteTestItemId,
-          schId: deleteSchedule1Id,
-          pos: 20270201,
-          amt: 3600,
-          nm: 'Custom Name',
-        },
-      });
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/changes`,
-        user: testUser,
-        body: {
-          itemId: deleteTestItemId,
-          schId: deleteSchedule1Id,
-          pos: 20270301,
-          amt: 3700,
-        },
-      });
-
-      // Schedule 2: 2 changes
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/changes`,
-        user: testUser,
-        body: {
-          itemId: deleteTestItemId,
-          schId: deleteSchedule2Id,
-          pos: 20270101,
-          amt: 4500,
-        },
-      });
-      await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/changes`,
-        user: testUser,
-        body: {
-          itemId: deleteTestItemId,
-          schId: deleteSchedule2Id,
-          pos: 20270201,
-          amt: 4600,
-        },
-      });
+      // Create changes for both schedules in parallel to avoid timeout under load
+      await Promise.all([
+        // Schedule 1: 3 changes with different attributes
+        apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/changes`,
+          user: testUser,
+          body: {
+            itemId: deleteTestItemId,
+            schId: deleteSchedule1Id,
+            pos: 20270101,
+            amt: 3500,
+          },
+        }),
+        apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/changes`,
+          user: testUser,
+          body: {
+            itemId: deleteTestItemId,
+            schId: deleteSchedule1Id,
+            pos: 20270201,
+            amt: 3600,
+            nm: 'Custom Name',
+          },
+        }),
+        apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/changes`,
+          user: testUser,
+          body: {
+            itemId: deleteTestItemId,
+            schId: deleteSchedule1Id,
+            pos: 20270301,
+            amt: 3700,
+          },
+        }),
+        // Schedule 2: 2 changes
+        apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/changes`,
+          user: testUser,
+          body: {
+            itemId: deleteTestItemId,
+            schId: deleteSchedule2Id,
+            pos: 20270101,
+            amt: 4500,
+          },
+        }),
+        apiRequest({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/changes`,
+          user: testUser,
+          body: {
+            itemId: deleteTestItemId,
+            schId: deleteSchedule2Id,
+            pos: 20270201,
+            amt: 4600,
+          },
+        }),
+      ]);
     });
 
     it('should filter changes by schedule ID', async () => {
@@ -1262,9 +1263,9 @@ describe('Item Event Changes Lifecycle', () => {
       changeTestItemId = itemRes.data.id;
       changeScheduleId = itemRes.data.sch[0].id;
 
-      // Create multiple changes to simulate customized events
-      for (let i = 1; i <= 5; i++) {
-        const res = await apiRequest<ItemEventChange>({
+      // Create multiple changes in parallel to avoid timeout under load
+      const changePromises = [1, 2, 3, 4, 5].map(i =>
+        apiRequest<ItemEventChange>({
           method: 'POST',
           path: `/api/budgets/${budgetId}/changes`,
           user: testUser,
@@ -1274,7 +1275,10 @@ describe('Item Event Changes Lifecycle', () => {
             pos: i, // Positions 1-5
             amt: 2000 + (i * 100), // Varying amounts
           },
-        });
+        })
+      );
+      const results = await Promise.all(changePromises);
+      for (const res of results) {
         expect(res.status).toBe(201);
         changeIds.push(res.data.id);
       }

@@ -27,8 +27,13 @@ const UpdateCategoryRefsSchema = z.object({
   newCategoryId: z.uuid().optional(),
 });
 
+// Helper to convert null to undefined (database returns null, but our types expect undefined)
+const nullToUndefined = <T>(schema: z.ZodType<T>) =>
+  z.preprocess((val) => val === null ? undefined : val, schema.optional());
+
 // Schema for resolve-event endpoint
 // Validates the itemEvent structure required by createHistoryEntry
+// Note: Use nullToUndefined() for optional fields that may be null from the database
 const ResolveEventSchema = z.object({
   itemEvent: z.object({
     schId: z.uuid(),
@@ -36,31 +41,31 @@ const ResolveEventSchema = z.object({
     dueOn: z.string().or(z.date()).transform(val =>
       typeof val === 'string' ? new Date(val) : val
     ),
-    amt: z.number().optional(),
-    actualAmount: z.number().optional(),
-    schedule: z.object({
-      amt: z.number().optional(),
-    }).optional(),
+    amt: nullToUndefined(z.number()),
+    actualAmount: nullToUndefined(z.number()),
+    schedule: nullToUndefined(z.object({
+      amt: nullToUndefined(z.number()),
+    })),
     item: z.object({
       id: z.uuid(),
-      nm: z.string().optional(),
-      des: z.string().optional(),
-      act: z.uuid().optional(),
-      cat: z.uuid().optional(),
-      xfr: z.uuid().optional(),
+      nm: nullToUndefined(z.string()),
+      des: nullToUndefined(z.string()),
+      act: nullToUndefined(z.uuid()),
+      cat: nullToUndefined(z.uuid()),
+      xfr: nullToUndefined(z.uuid()),
     }),
-    change: z.object({
-      id: z.uuid().optional(),
-      nm: z.string().optional(),
-      des: z.string().optional(),
-      amt: z.number().optional(),
-      act: z.uuid().optional(),
-      cat: z.uuid().optional(),
-      xfr: z.uuid().optional(),
-      pdOn: z.string().or(z.date()).transform(val =>
+    change: nullToUndefined(z.object({
+      id: nullToUndefined(z.uuid()),
+      nm: nullToUndefined(z.string()),
+      des: nullToUndefined(z.string()),
+      amt: nullToUndefined(z.number()),
+      act: nullToUndefined(z.uuid()),
+      cat: nullToUndefined(z.uuid()),
+      xfr: nullToUndefined(z.uuid()),
+      pdOn: nullToUndefined(z.string().or(z.date()).transform(val =>
         typeof val === 'string' ? new Date(val) : val
-      ).optional(),
-    }).optional(),
+      )),
+    })),
   }),
   status: z.enum(['R', 'D']).optional(), // Defaults to 'R' (Resolved)
 });

@@ -142,30 +142,36 @@ export const StorageUtils = {
   },
 
   /**
-   * Saves forecast months preference
+   * Saves forecast years preference
    */
-  saveForecastMonths: async (months: number): Promise<void> => {
+  saveForecastYears: async (years: number): Promise<void> => {
     try {
       await Preferences.set({
         key: PLANNER_FORECAST_MONTHS_KEY,
-        value: months.toString(),
+        value: years.toString(),
       });
     } catch (error) {
-      console.error('Error saving forecast months preference:', error);
+      console.error('Error saving forecast years preference:', error);
     }
   },
 
   /**
-   * Retrieves forecast months preference
-   * Returns 6 (months) if no preference is stored
+   * Retrieves forecast years preference
+   * Returns 1 (year) if no preference is stored
    */
-  getForecastMonths: async (): Promise<number> => {
+  getForecastYears: async (): Promise<number> => {
     try {
       const { value } = await Preferences.get({ key: PLANNER_FORECAST_MONTHS_KEY });
-      return value ? parseInt(value, 10) : 6;
+      if (!value) return 1;
+      const parsed = parseInt(value, 10);
+      // Migrate old month values to years (12 -> 1, 24 -> 2, etc.)
+      if (parsed >= 12) {
+        return Math.round(parsed / 12);
+      }
+      return parsed;
     } catch (error) {
-      console.error('Error retrieving forecast months preference:', error);
-      return 6;
+      console.error('Error retrieving forecast years preference:', error);
+      return 1;
     }
   },
 

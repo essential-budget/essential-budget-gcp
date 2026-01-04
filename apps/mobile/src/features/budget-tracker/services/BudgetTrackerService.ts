@@ -77,9 +77,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private headerTypeState!: HeaderTypeState;
   private forecastMonthsState!: ForecastMonthsState;
 
-  // Public observables for header type and forecast months
+  // Public observables for header type and forecast years
   public readonly headerType$!: Observable<PlannerHeaderType>;
+  /** @deprecated Use forecastYears$ instead */
   public readonly forecastMonths$!: Observable<number>;
+  public readonly forecastYears$!: Observable<number>;
 
   // Guard to prevent concurrent reorder operations
   private isReordering = false;
@@ -126,7 +128,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     // Initialize ForecastMonthsState (loads from storage automatically)
     this.forecastMonthsState = new ForecastMonthsState();
-    this.forecastMonths$ = this.forecastMonthsState.forecastMonths$;
+    this.forecastMonths$ = this.forecastMonthsState.forecastMonths$; // deprecated
+    this.forecastYears$ = this.forecastMonthsState.forecastYears$;
 
     // Initialize BudgetPermissionState with dependencies
     this.budgetPermissionState = new BudgetPermissionState({
@@ -161,7 +164,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       changes$: this.itemChangeRepository.changes$,
       getBudgetId: () => this.budgetId,
       getHeaderType: () => this.headerTypeState.getCurrentHeaderType(),
-      getForecastMonths: () => this.forecastMonthsState.getCurrentForecastMonths(),
+      getForecastMonths: () => this.forecastMonthsState.getEffectiveForecastMonths(),
       isLoadingBudget: () => this.isLoadingBudget,
     });
     this.itemEvents$ = this.itemEventState.itemEvents$;
@@ -364,17 +367,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     if (changed) {
       await this.recalculateItemEvents(
         headerType,
-        this.forecastMonthsState.getCurrentForecastMonths(),
+        this.forecastMonthsState.getEffectiveForecastMonths(),
       );
     }
   }
 
+  /** @deprecated Use setForecastYears instead */
   public async setForecastMonths(months: number): Promise<void> {
-    const changed = await this.forecastMonthsState.setForecastMonths(months);
+    return this.setForecastYears(months);
+  }
+
+  public async setForecastYears(years: number): Promise<void> {
+    const changed = await this.forecastMonthsState.setForecastYears(years);
     if (changed) {
       await this.recalculateItemEvents(
         this.headerTypeState.getCurrentHeaderType(),
-        months,
+        this.forecastMonthsState.getEffectiveForecastMonths(),
       );
     }
   }
@@ -473,7 +481,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // After all data is loaded, recalculate events
     await this.itemEventState.recalculateItemEvents(
       this.headerTypeState.getCurrentHeaderType(),
-      this.forecastMonthsState.getCurrentForecastMonths(),
+      this.forecastMonthsState.getEffectiveForecastMonths(),
     );
 
     // move into promise.all above when implemented and returns a promise
@@ -2073,7 +2081,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   public recalculateItemEvents(
     headerType: PlannerHeaderType = PlannerHeaderType.PayPeriod,
-    forecastMonths: number = 6,
+    forecastMonths: number = 12,
   ): Promise<void> {
     return this.itemEventState.recalculateItemEvents(headerType, forecastMonths);
   }

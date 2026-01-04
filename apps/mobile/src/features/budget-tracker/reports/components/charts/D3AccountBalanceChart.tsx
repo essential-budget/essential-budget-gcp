@@ -25,7 +25,6 @@ import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
   formatDateRange,
-  canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
 import { getPeriodDisplayName } from '../../utils/periodUtils';
 import {
@@ -110,6 +109,15 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   // Visualization mode - fixed to 'lines' only
   type VisualizationMode = 'lines' | 'area' | 'stacked' | 'glow';
   const vizMode: VisualizationMode = 'lines';
+
+  // Subscribe to forecast years from service
+  const [forecastYears, setForecastYears] = useState(1); // Default to 1 year
+  useEffect(() => {
+    const subscription = budgetTrackerService.forecastYears$.subscribe(
+      (years) => setForecastYears(years)
+    );
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
 
   // Settings state
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -204,32 +212,60 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const canNavigatePrevious = useMemo(() => periodOffset > 0, [periodOffset]);
 
   const canNavigateNext = useMemo(() => {
-    const maxFutureOffset = {
-      daily: 365 * 5,
-      weekly: 52 * 5,
-      monthly: 12 * 5,
-      quarterly: 4 * 5,
-      yearly: 5,
-      payperiod: 26 * 5,
+    // Calculate max offset based on forecast end date (Dec 31 of current year + forecastYears)
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const currentDay = now.getDate();
+    const targetYear = currentYear + forecastYears;
+    const endDate = new Date(targetYear, 11, 31);
+
+    // Calculate precise number of periods from current period to end of forecast
+    const getMaxOffset = (): number => {
+      switch (selectedPeriod) {
+        case 'yearly':
+          return targetYear - currentYear;
+        case 'quarterly': {
+          const currentQuarter = Math.floor(currentMonth / 3);
+          const targetQuarter = 3; // Q4 (index 3)
+          return (targetYear - currentYear) * 4 + (targetQuarter - currentQuarter);
+        }
+        case 'monthly':
+          return (targetYear - currentYear) * 12 + (11 - currentMonth);
+        case 'weekly': {
+          // Calculate exact number of weeks
+          // Get the start of the current week (Sunday)
+          const currentWeekStart = new Date(now);
+          currentWeekStart.setDate(currentDay - now.getDay());
+          currentWeekStart.setHours(0, 0, 0, 0);
+          // Count weeks from current week to end date
+          const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+          return Math.floor((endDate.getTime() - currentWeekStart.getTime()) / msPerWeek);
+        }
+        case 'daily': {
+          // Calculate exact number of days
+          const startOfToday = new Date(currentYear, currentMonth, currentDay);
+          const diffTime = endDate.getTime() - startOfToday.getTime();
+          return Math.floor(diffTime / (24 * 60 * 60 * 1000));
+        }
+        case 'payperiod': {
+          // Calculate exact number of pay periods (14 days each)
+          const startOfToday = new Date(currentYear, currentMonth, currentDay);
+          const diffTime = endDate.getTime() - startOfToday.getTime();
+          return Math.floor(diffTime / (14 * 24 * 60 * 60 * 1000));
+        }
+        default:
+          return 12;
+      }
     };
 
-    if (periodOffset >= maxFutureOffset[selectedPeriod]) {
-      return false;
-    }
+    // Allow navigation up to the forecast period
+    return periodOffset < getMaxOffset();
+  }, [selectedPeriod, periodOffset, forecastYears]);
 
-    return canNavigateToNextPeriod(
-      nonHeaderMergedEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      { dataType: 'all', checkFutureData: true },
-    );
-  }, [nonHeaderMergedEvents, selectedPeriod, periodOffset, categories]);
-
+  // Communicate navigation state to parent
   useEffect(() => {
-    if (onNavigationStateChange) {
-      onNavigationStateChange(canNavigatePrevious, canNavigateNext);
-    }
+    onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   // Process data and track which accounts had transactions on which dates

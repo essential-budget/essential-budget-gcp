@@ -441,6 +441,220 @@ describe('ScheduleForm - res/del preservation', () => {
     });
   });
 
+  describe('eventChangesCount warning display', () => {
+    it('should display event changes count in status when no timing change', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-with-changes',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [1, 2],
+        del: [3],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={5}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should show customization count along with res/del
+      expect(screen.getByText(/5 customizations/i)).toBeInTheDocument();
+      expect(screen.getByText(/2 resolved/i)).toBeInTheDocument();
+      expect(screen.getByText(/1 deleted/i)).toBeInTheDocument();
+    });
+
+    it('should display only event changes count when no res/del', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-only-changes',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [],
+        del: [],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={3}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should show only customization count (no res/del to show)
+      expect(screen.getByText(/3 customizations/i)).toBeInTheDocument();
+    });
+
+    it('should show warning with event changes count when timing changes', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-timing-change',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [],
+        del: [],
+      };
+
+      // Modified schedule with different timing
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        dts: [1, 15], // Changed timing
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={7}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should show warning about timing change with event changes count
+      expect(screen.getByText(/Schedule timing changed/i)).toBeInTheDocument();
+      expect(screen.getByText(/7 event customizations/i)).toBeInTheDocument();
+      expect(screen.getByText(/will be cleared/i)).toBeInTheDocument();
+    });
+
+    it('should show warning with both event changes and res/del when timing changes', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-full-warning',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [1, 2, 3],
+        del: [4, 5],
+      };
+
+      // Modified schedule with different timing
+      const modifiedSchedule: ScheduleForItemUpdate = {
+        ...originalSchedule,
+        evy: 2, // Changed frequency
+      };
+
+      render(
+        <ScheduleForm
+          schedule={modifiedSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={10}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should show warning about timing change with all counts
+      expect(screen.getByText(/Schedule timing changed/i)).toBeInTheDocument();
+      expect(screen.getByText(/10 event customizations/i)).toBeInTheDocument();
+      expect(screen.getByText(/3 resolved/i)).toBeInTheDocument();
+      expect(screen.getByText(/2 deleted/i)).toBeInTheDocument();
+    });
+
+    it('should show singular form for single customization', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-singular',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={1}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should show singular form (no 's' suffix)
+      // The text "1 customization" is rendered as a span - find elements containing it
+      const elements = screen.getAllByText((content, element) => {
+        // Only match span elements to be specific
+        if (element?.tagName !== 'SPAN') return false;
+        const text = element?.textContent || '';
+        return text.includes('1') && text.includes('customization') && !text.includes('customizations');
+      });
+      expect(elements.length).toBeGreaterThan(0);
+    });
+
+    it('should not show warning section when eventChangesCount is 0 and no res/del', async () => {
+      const originalSchedule: ScheduleForItemUpdate = {
+        id: 'schedule-no-warning',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15'),
+        res: [],
+        del: [],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={originalSchedule}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={onValidationChange}
+          eventChangesCount={0}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalled();
+      });
+
+      // Should not show any customization or timing warning
+      expect(screen.queryByText(/customization/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/resolved/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/deleted/i)).not.toBeInTheDocument();
+    });
+  });
+
   describe('preserves empty arrays correctly', () => {
     it('should preserve empty res array (not convert to undefined)', async () => {
       const originalSchedule: ScheduleForItemUpdate = {

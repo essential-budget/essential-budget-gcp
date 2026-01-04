@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { useFormState } from '@/core/hooks/useFormState';
 
@@ -65,6 +65,11 @@ export function useBudgetForm({
 }: UseBudgetFormProps): UseBudgetFormResult {
   const [isAddMode, setIsAddMode] = useState(true);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
+  // Use ref to track original form data - this ensures synchronous updates
+  // and avoids stale closure issues with isDirty callback
+  const originalFormDataRef = useRef<BudgetFormData | null>(null);
+  // Track which budget ID we initialized for - if it changes, we're not dirty
+  const initializedBudgetIdRef = useRef<string | undefined>(undefined);
 
   const {
     formData,
@@ -94,12 +99,24 @@ export function useBudgetForm({
       isClosingRef.current = false;
       const isNew = !budget;
       setIsAddMode(isNew);
-      clearForm();
+      const initialData: BudgetFormData = {
+        name: budget?.nm ?? '',
+        cur: budget?.cur || 'USD',
+        thmId: budget?.thmId ?? null,
+        icnSetId: budget?.icnSetId ?? null,
+      };
+      resetForm(initialData);
+      // Use refs for synchronous updates - avoids stale closure issues
+      originalFormDataRef.current = initialData;
+      initializedBudgetIdRef.current = budget?.id;
+      setIsDuplicateName(false);
     } else {
       resetTouched();
       setIsDuplicateName(false);
+      originalFormDataRef.current = null;
+      initializedBudgetIdRef.current = undefined;
     }
-  }, [budget, clearForm, isOpen, isClosingRef, resetTouched]);
+  }, [budget, isOpen, isClosingRef, resetTouched, resetForm]);
 
   // Check for duplicate name
   useEffect(() => {
@@ -130,18 +147,25 @@ export function useBudgetForm({
   }, [formData.name, formData.cur, isAddMode, isDuplicateName]);
 
   // Track if form has unsaved changes
+  // Note: We intentionally read from refs here. The useMemo will re-run when formData changes,
+  // and the refs will have the current values set synchronously by the effect.
   const isDirty = useMemo(() => {
-    if (isAddMode) {
-      // For new budgets, dirty if name has content
-      return formData.name.trim().length > 0;
-    }
-    // For existing budgets, compare against original
+    const originalFormData = originalFormDataRef.current;
+    const initializedBudgetId = initializedBudgetIdRef.current;
+
+    // No original data means form hasn't been initialized yet - not dirty
+    if (!originalFormData) return false;
+
+    // If we're showing a different budget than we initialized for, not dirty
+    // (this handles the case where budget prop changes before effect runs)
+    if (budget?.id !== initializedBudgetId) return false;
+
     return (
-      formData.name !== (budget?.nm ?? '') ||
-      formData.thmId !== (budget?.thmId ?? null) ||
-      formData.icnSetId !== (budget?.icnSetId ?? null)
+      formData.name !== originalFormData.name ||
+      formData.thmId !== originalFormData.thmId ||
+      formData.icnSetId !== originalFormData.icnSetId
     );
-  }, [formData.name, formData.thmId, formData.icnSetId, budget, isAddMode]);
+  }, [formData.name, formData.thmId, formData.icnSetId, budget?.id]);
 
   return {
     formData,

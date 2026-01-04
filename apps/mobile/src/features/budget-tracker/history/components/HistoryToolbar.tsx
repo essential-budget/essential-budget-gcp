@@ -44,7 +44,6 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
         icon: filterOutline,
         label: 'Filter by Status',
         onClick: () => onOpenFilterModal?.(),
-        disabled: rowCount === 0,
       },
       {
         id: 'view',

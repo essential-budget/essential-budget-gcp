@@ -38,6 +38,8 @@ interface ScheduleFormProps {
   isTracking?: boolean;
   /** Original schedule from the item (for detecting timing changes) */
   originalSchedule?: ScheduleForItemUpdate;
+  /** Number of item_event_changes for this schedule (customizations that will be cleared on timing change) */
+  eventChangesCount?: number;
 }
 
 interface FormState {
@@ -110,6 +112,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   disabled = false,
   isTracking = false,
   originalSchedule,
+  eventChangesCount = 0,
 }) => {
   const { currency } = useApp();
 
@@ -802,11 +805,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         </IonNote>
       )}
 
-      {/* History or timing change warning - only for recurring schedules with history */}
+      {/* History or timing change warning - only for recurring schedules with history or event changes */}
       {formState.frequencyType === 'every' &&
         originalSchedule &&
         ((originalSchedule.res?.length || 0) > 0 ||
-          (originalSchedule.del?.length || 0) > 0) &&
+          (originalSchedule.del?.length || 0) > 0 ||
+          eventChangesCount > 0) &&
         (hasTimingChanged && !disabled ? (
           /* Warning when timing changed */
           <IonNote
@@ -820,9 +824,14 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               color: 'var(--ion-text-color)',
             }}
           >
-            Schedule timing changed. The {originalSchedule.res?.length || 0}{' '}
-            resolved and {originalSchedule.del?.length || 0} deleted events will
-            be cleared (history is preserved).
+            Schedule timing changed.{' '}
+            {eventChangesCount > 0 && (
+              <>{eventChangesCount} event customization{eventChangesCount !== 1 ? 's' : ''}{((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) ? ', ' : ''}</>
+            )}
+            {((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) && (
+              <>{originalSchedule.res?.length || 0} resolved and {originalSchedule.del?.length || 0} deleted event{(originalSchedule.res?.length || 0) + (originalSchedule.del?.length || 0) !== 1 ? 's' : ''}</>
+            )}
+            {' '}will be cleared (history is preserved).
           </IonNote>
         ) : (
           /* History counts when no timing change */
@@ -834,8 +843,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               padding: '8px 0',
             }}
           >
-            {originalSchedule.res?.length || 0} resolved,{' '}
-            {originalSchedule.del?.length || 0} deleted
+            {eventChangesCount > 0 && (
+              <>{eventChangesCount} customization{eventChangesCount !== 1 ? 's' : ''}{((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) ? ', ' : ''}</>
+            )}
+            {((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) && (
+              <>{originalSchedule.res?.length || 0} resolved, {originalSchedule.del?.length || 0} deleted</>
+            )}
           </IonNote>
         ))}
 

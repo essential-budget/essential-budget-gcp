@@ -10,38 +10,41 @@ interface ForecastPeriodMenuProps {
   isOpen: boolean;
   /** Called when the menu should close */
   onClose: () => void;
-  /** Current forecast period in months */
-  forecastMonths: number;
+  /** Current forecast period in years */
+  forecastYears: number;
   /** Called when a forecast period is selected */
-  onForecastMonthsChange: (months: number) => void;
+  onForecastYearsChange: (years: number) => void;
 }
 
 /**
- * ForecastPeriodMenu - Dialog for selecting forecast period (6 months, 1 year, etc.)
+ * ForecastPeriodMenu - Dialog for selecting forecast period (1 year, 2 years, etc.)
  */
 const ForecastPeriodMenu: React.FC<ForecastPeriodMenuProps> = ({
   isOpen,
   onClose,
-  forecastMonths,
-  onForecastMonthsChange,
+  forecastYears,
+  onForecastYearsChange,
 }) => {
-  const handleSelect = (months: number) => {
+  const handleSelect = (years: number) => {
     onClose();
-    onForecastMonthsChange(months);
+    onForecastYearsChange(years);
   };
 
   return (
     <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Forecast Period">
+      <p className="ion-padding-horizontal ion-padding-top" style={{ color: 'var(--ion-color-medium)', fontSize: '0.875rem', margin: 0 }}>
+        Calculates events through December 31st, {forecastYears} {forecastYears === 1 ? 'year' : 'years'} from now. A shorter period improves performance.
+      </p>
       <IonList>
         {FORECAST_OPTIONS.map((option) => (
           <IonItem
-            key={option.months}
+            key={option.years}
             button
-            onClick={() => handleSelect(option.months)}
+            onClick={() => handleSelect(option.years)}
             detail={false}
           >
             <IonLabel>{option.label}</IonLabel>
-            {forecastMonths === option.months && (
+            {forecastYears === option.years && (
               <Icon
                 ionIcon={checkmarkOutline}
                 slot="end"

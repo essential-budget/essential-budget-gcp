@@ -352,6 +352,12 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
     [categories],
   );
 
+  // Build category lookup map for real-time updates (SSE category changes)
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  );
+
   const preparedRows = useMemo(() => {
     const context = { palette, backgroundColor };
 
@@ -365,15 +371,21 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         };
       }
 
+      // Look up current category from props (updated via SSE) instead of
+      // embedded event.item.category which may be stale
+      const embeddedCategory = event.item.category;
+      const currentCategory = embeddedCategory
+        ? categoryMap.get(embeddedCategory.id) || embeddedCategory
+        : null;
+
       // Get dynamic color from theme palette
-      const category = event.item.category;
       let dynamicColor = palette.pal[0]; // Default fallback
-      if (category) {
+      if (currentCategory) {
         const categoryForColor: CategoryForColor & { id: string } = {
-          id: category.id,
-          typ: category.typ,
-          sort: category.sort,
-          ...(category.par !== undefined && { par: category.par }),
+          id: currentCategory.id,
+          typ: currentCategory.typ,
+          sort: currentCategory.sort,
+          ...(currentCategory.par !== undefined && { par: currentCategory.par }),
         };
         dynamicColor = getCategoryColor(
           categoryForColor,
@@ -386,19 +398,19 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         ...event,
         index,
         id: event.id || `event-${index}`,
-        // Icons come from the category (use optional chaining to prevent crashes)
-        icn: event.item.category?.icn || 'FolderKanban',
+        // Use category from props for real-time SSE updates
+        icn: currentCategory?.icn || 'FolderKanban',
         clr: dynamicColor,
         category: {
-          nm: event.item.category?.nm || 'Uncategorized',
-          typ: event.item.category?.typ,
+          nm: currentCategory?.nm || 'Uncategorized',
+          typ: currentCategory?.typ,
         },
         account: {
           nm: event.item.account?.nm || 'No Account',
         },
       };
     });
-  }, [events, categoriesForColor, palette, backgroundColor]);
+  }, [events, categoryMap, categoriesForColor, palette, backgroundColor]);
 
   return (
     <>

@@ -620,25 +620,26 @@ budgetSharingRoutes.delete(
       );
 
       if (sharedPgUser) {
-        // Get target user's current share - explicit permission check BEFORE repository call
+        // Check for accepted share first (for security validation)
         const targetShare = await budgetRepository.getAcceptedShare(
           budgetId,
           sharedPgUser.id,
         );
 
-        if (!targetShare) {
-          return c.json({ error: 'Share not found' }, 404);
+        // For accepted shares, apply security checks
+        // (Owners can't remove other owners, last owner can't leave)
+        if (targetShare) {
+          const securityCtx = { options, budgetId, actorUserId: pgUserId };
+          await validateCanRemoveShare(
+            securityCtx,
+            sharedPgUser.id,
+            targetShare.permission,
+          );
         }
+        // For pending invites (no targetShare), no security checks needed
+        // Owner can always cancel their own invitations
 
-        // Security check - all rules enforced via centralized security module
-        const securityCtx = { options, budgetId, actorUserId: pgUserId };
-        await validateCanRemoveShare(
-          securityCtx,
-          sharedPgUser.id,
-          targetShare.permission,
-        );
-
-        // User exists - delete by user ID (for accepted shares)
+        // Delete by user ID (works for both accepted shares and pending invites)
         const deleted = await budgetRepository.revokeShare(
           budgetId,
           sharedPgUser.id,
@@ -646,20 +647,20 @@ budgetSharingRoutes.delete(
         );
 
         if (!deleted) {
-          // This shouldn't happen since we already checked, but handle gracefully
           return c.json({ error: 'Share not found' }, 404);
         }
 
-        // Log audit event for removal
+        // Log audit event - differentiate between removing accepted share vs canceling pending invite
         const auditRepo = createBudgetAccessAuditRepository(options);
         await auditRepo.logEvent({
           budgetId,
           affectedUserId: sharedPgUser.id,
           actorUserId: pgUserId,
-          eventType: 'removed',
+          eventType: targetShare ? 'removed' : 'revoked',
           details: {
             shareUserIdentifier,
             budgetName: budget?.nm,
+            wasPending: !targetShare,
           },
         });
 
@@ -672,8 +673,9 @@ budgetSharingRoutes.delete(
           budgetId,
         );
 
-        // Send notification to the removed user (if not self-removal and not blocked)
-        if (sharedPgUser.id !== pgUserId && budget && currentUser) {
+        // Send notification only for accepted shares (not pending invites)
+        // Users who never accepted don't need "access revoked" notification
+        if (targetShare && sharedPgUser.id !== pgUserId && budget && currentUser) {
           // Check if the removed user has blocked the actor - skip notification if blocked
           const blockedUserRepo = createBlockedUserRepository(options);
           const isBlockedByRemovedUser = await blockedUserRepo.isBlocked(
@@ -707,7 +709,7 @@ budgetSharingRoutes.delete(
 
         return c.json({
           success: true,
-          message: 'Share revoked successfully',
+          message: targetShare ? 'Share revoked successfully' : 'Invitation cancelled successfully',
         });
       } else {
         // No user found - try deleting by email (for pending shares)

@@ -30,17 +30,19 @@ function arraysEqual(a?: number[], b?: number[]): boolean {
 /**
  * Compares two dates for equality.
  * Handles Date objects, strings, and undefined.
+ * Uses UTC methods to avoid timezone issues when comparing database dates
+ * (stored at midnight UTC) with API dates (which may have different times).
  */
 function datesEqual(a?: Date | string, b?: Date | string): boolean {
   if (!a && !b) return true;
   if (!a || !b) return false;
   const dateA = a instanceof Date ? a : new Date(a);
   const dateB = b instanceof Date ? b : new Date(b);
-  // Compare just the date portion (not time)
+  // Compare just the date portion in UTC (not time) to avoid timezone issues
   return (
-    dateA.getFullYear() === dateB.getFullYear() &&
-    dateA.getMonth() === dateB.getMonth() &&
-    dateA.getDate() === dateB.getDate()
+    dateA.getUTCFullYear() === dateB.getUTCFullYear() &&
+    dateA.getUTCMonth() === dateB.getUTCMonth() &&
+    dateA.getUTCDate() === dateB.getUTCDate()
   );
 }
 

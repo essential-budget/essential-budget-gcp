@@ -21,6 +21,8 @@ export { HeaderTypeState } from './HeaderTypeState';
 
 export {
   ForecastMonthsState,
-  DEFAULT_FORECAST_MONTHS,
+  DEFAULT_FORECAST_YEARS,
   FORECAST_OPTIONS,
+  getForecastEndDate,
+  getEffectiveForecastMonths,
 } from './ForecastMonthsState';

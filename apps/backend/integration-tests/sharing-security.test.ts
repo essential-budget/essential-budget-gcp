@@ -44,15 +44,17 @@ describe('Budget Sharing Security Tests', () => {
   beforeAll(async () => {
     await db.cleanupTestUsers();
 
-    // Create test users
-    premiumOwner = await createTestUser({ displayName: 'Premium Owner 1' });
-    premiumOwner2 = await createTestUser({ displayName: 'Premium Owner 2' });
-    freeUser = await createTestUser({ displayName: 'Free User' });
-    editor = await createTestUser({ displayName: 'Editor User' });
-    viewer = await createTestUser({ displayName: 'Viewer User' });
-    outsider = await createTestUser({ displayName: 'Outsider User' });
+    // Create test users in parallel to avoid timeout under load
+    [premiumOwner, premiumOwner2, freeUser, editor, viewer, outsider] = await Promise.all([
+      createTestUser({ displayName: 'Premium Owner 1' }),
+      createTestUser({ displayName: 'Premium Owner 2' }),
+      createTestUser({ displayName: 'Free User' }),
+      createTestUser({ displayName: 'Editor User' }),
+      createTestUser({ displayName: 'Viewer User' }),
+      createTestUser({ displayName: 'Outsider User' }),
+    ]);
 
-    // Set usernames (required for sharing)
+    // Set usernames (required for sharing) - this also creates PG users via login
     await Promise.all([
       setUsernameForTestUser(premiumOwner),
       setUsernameForTestUser(premiumOwner2),
@@ -62,9 +64,11 @@ describe('Budget Sharing Security Tests', () => {
       setUsernameForTestUser(outsider),
     ]);
 
-    // Grant premium to owners
-    await db.grantPremiumByFirebaseUid(premiumOwner.uid);
-    await db.grantPremiumByFirebaseUid(premiumOwner2.uid);
+    // Grant premium to owners (requires PG users to exist, so must be after setUsername)
+    await Promise.all([
+      db.grantPremiumByFirebaseUid(premiumOwner.uid),
+      db.grantPremiumByFirebaseUid(premiumOwner2.uid),
+    ]);
   });
 
   afterAll(async () => {

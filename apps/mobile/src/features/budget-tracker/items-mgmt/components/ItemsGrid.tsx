@@ -85,6 +85,12 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
     [categories],
   );
 
+  // Build category lookup map for real-time updates (SSE category changes)
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  );
+
   // Prepare rows with category visual properties at top level for DataGrid
   const preparedRows = useMemo(() => {
     const context = { palette, backgroundColor };
@@ -104,12 +110,16 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
         return true;
       })
       .map((item) => {
+        // Look up current category from props (updated via SSE) instead of
+        // embedded item.category which may be stale
+        const currentCategory = categoryMap.get(item.category.id) || item.category;
+
         // Get dynamic color from theme palette
         const categoryForColor = {
-          id: item.category.id,
-          typ: item.category.typ,
-          sort: item.category.sort,
-          par: item.category.par,
+          id: currentCategory.id,
+          typ: currentCategory.typ,
+          sort: currentCategory.sort,
+          par: currentCategory.par,
         };
         const dynamicColor = getCategoryColor(
           categoryForColor,
@@ -119,12 +129,13 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
 
         return {
           ...item,
-          // Icons come from the category (safe to access after filter)
-          icn: item.category.icn,
+          // Use category from props for real-time SSE updates
+          category: currentCategory,
+          icn: currentCategory.icn,
           clr: dynamicColor,
         };
       });
-  }, [items, categoriesForColor, palette, backgroundColor]);
+  }, [items, categoryMap, categoriesForColor, palette, backgroundColor]);
 
   return (
     <DataGrid

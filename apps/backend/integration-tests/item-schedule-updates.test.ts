@@ -1202,6 +1202,455 @@ describe('Item Schedule Updates Tests', () => {
   });
 
   /**
+   * SMART CASCADE: Item Event Changes Preservation Tests
+   *
+   * These tests verify the smart cascade logic that only deletes item_event_changes
+   * when schedule TIMING changes, not for non-timing changes like amount updates.
+   *
+   * The cascade delete should trigger when:
+   * - Schedule timing changes (rep, weekly, evy, dts, dys, on, beg, end moved earlier)
+   * - Schedule is deleted
+   *
+   * The cascade delete should NOT trigger when:
+   * - Only amount changes
+   * - End date is extended (moved later or removed)
+   * - Non-schedule item fields change (name, description, etc.)
+   */
+  describe('Smart Cascade - Item Event Changes Preservation', () => {
+    // Helper to create an item event change directly in DB
+    async function createItemEventChange(
+      itemId: string,
+      scheduleId: string,
+      position: number,
+      options?: { amount?: number; status?: string }
+    ): Promise<string> {
+      const [result] = await sql<[{ id: string }]>`
+        INSERT INTO item_event_changes (
+          budget_id, item_id, schedule_id, position, amount, status
+        ) VALUES (
+          ${budgetId}::uuid, ${itemId}::uuid, ${scheduleId}::uuid,
+          ${position}, ${options?.amount ?? 15000}, ${options?.status ?? 'P'}
+        )
+        RETURNING id
+      `;
+      return result.id;
+    }
+
+    // Helper to check if item_event_change exists
+    async function itemEventChangeExists(changeId: string): Promise<boolean> {
+      const [result] = await sql<[{ count: string }]>`
+        SELECT COUNT(*) as count FROM item_event_changes WHERE id = ${changeId}::uuid
+      `;
+      return parseInt(result.count) > 0;
+    }
+
+    it('should PRESERVE item_event_changes when only amount changes', async () => {
+      // Create item with schedule
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      // Create item_event_changes for this schedule
+      const changeId1 = await createItemEventChange(item.id, scheduleId, 1, { amount: 12000 });
+      const changeId2 = await createItemEventChange(item.id, scheduleId, 2, { status: 'P' });
+
+      // Verify changes exist before update
+      expect(await itemEventChangeExists(changeId1)).toBe(true);
+      expect(await itemEventChangeExists(changeId2)).toBe(true);
+
+      // Update ONLY the amount (no timing change)
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 25000, // Changed amount
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15], // Same timing
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        }],
+      });
+
+      // Item event changes should STILL exist
+      expect(await itemEventChangeExists(changeId1)).toBe(true);
+      expect(await itemEventChangeExists(changeId2)).toBe(true);
+    });
+
+    it('should DELETE item_event_changes when timing changes (dts)', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      // Create item_event_changes
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Change the timing (different day of month)
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1, 15], // TIMING CHANGED - added day 1
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        }],
+      });
+
+      // Item event change should be DELETED
+      expect(await itemEventChangeExists(changeId)).toBe(false);
+    });
+
+    it('should DELETE item_event_changes when timing changes (evy)', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1, // Monthly
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Change frequency from monthly to quarterly
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 3, // TIMING CHANGED - every 3 months
+          dts: [15],
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        }],
+      });
+
+      expect(await itemEventChangeExists(changeId)).toBe(false);
+    });
+
+    it('should DELETE item_event_changes when timing changes (monthly to weekly)', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false, // Monthly
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Change from monthly to weekly
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: true, // TIMING CHANGED
+          evy: 1,
+          dys: [2], // Monday
+          beg: new Date('2025-01-06T12:00:00Z').toISOString(),
+        }],
+      });
+
+      expect(await itemEventChangeExists(changeId)).toBe(false);
+    });
+
+    it('should DELETE item_event_changes when start date changes', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Change start date
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15],
+          beg: new Date('2025-06-15T12:00:00Z').toISOString(), // TIMING CHANGED
+        }],
+      });
+
+      expect(await itemEventChangeExists(changeId)).toBe(false);
+    });
+
+    it('should PRESERVE item_event_changes when end date is EXTENDED (moved later)', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        hasEnd: true,
+        end: new Date('2025-06-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Extend end date (move later - safe operation)
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15],
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+          hasEnd: true,
+          end: new Date('2025-12-15T12:00:00Z').toISOString(), // Extended
+        }],
+      });
+
+      // Changes should be PRESERVED (end date extension is safe)
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+    });
+
+    it('should PRESERVE item_event_changes when end date is REMOVED', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        hasEnd: true,
+        end: new Date('2025-06-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Remove end date (infinite end - safe operation)
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15],
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+          hasEnd: false,
+          // No end date
+        }],
+      });
+
+      // Changes should be PRESERVED
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+    });
+
+    it('should DELETE item_event_changes when end date is moved EARLIER', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+        hasEnd: true,
+        end: new Date('2025-12-15T12:00:00Z').toISOString(),
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Move end date earlier (cuts off events - not safe)
+      await updateItem(item.id, {
+        sch: [{
+          id: scheduleId,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [15],
+          beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+          hasEnd: true,
+          end: new Date('2025-06-15T12:00:00Z').toISOString(), // Moved EARLIER
+        }],
+      });
+
+      // Changes should be DELETED
+      expect(await itemEventChangeExists(changeId)).toBe(false);
+    });
+
+    it('should DELETE item_event_changes when schedule is deleted', async () => {
+      // Create item with TWO schedules
+      const item = await createItem([
+        { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
+        { amt: 5000, rep: true, weekly: false, evy: 1, dts: [15] },
+      ]);
+      const schedule1Id = item.sch[0].id!;
+      const schedule2Id = item.sch[1].id!;
+
+      // Create changes for both schedules
+      const change1 = await createItemEventChange(item.id, schedule1Id, 1);
+      const change2 = await createItemEventChange(item.id, schedule2Id, 1);
+      expect(await itemEventChangeExists(change1)).toBe(true);
+      expect(await itemEventChangeExists(change2)).toBe(true);
+
+      // Delete schedule 2 by omitting it from update
+      await updateItem(item.id, {
+        sch: [{
+          id: schedule1Id,
+          amt: 10000,
+          rep: true,
+          weekly: false,
+          evy: 1,
+          dts: [1],
+        }],
+      });
+
+      // Schedule 1 changes should be PRESERVED (no timing change)
+      expect(await itemEventChangeExists(change1)).toBe(true);
+      // Schedule 2 changes should be DELETED (schedule was deleted)
+      expect(await itemEventChangeExists(change2)).toBe(false);
+    });
+
+    it('should only delete changes for schedules with timing changes in multi-schedule item', async () => {
+      // Create item with TWO schedules
+      const item = await createItem([
+        { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1], beg: new Date('2025-01-01T12:00:00Z').toISOString() },
+        { amt: 5000, rep: true, weekly: false, evy: 1, dts: [15], beg: new Date('2025-01-15T12:00:00Z').toISOString() },
+      ]);
+      const schedule1Id = item.sch[0].id!;
+      const schedule2Id = item.sch[1].id!;
+
+      // Create changes for both schedules
+      const change1 = await createItemEventChange(item.id, schedule1Id, 1);
+      const change2 = await createItemEventChange(item.id, schedule2Id, 1);
+      expect(await itemEventChangeExists(change1)).toBe(true);
+      expect(await itemEventChangeExists(change2)).toBe(true);
+
+      // Update: Change timing on schedule 1 ONLY, amount on schedule 2
+      await updateItem(item.id, {
+        sch: [
+          {
+            id: schedule1Id,
+            amt: 10000,
+            rep: true,
+            weekly: false,
+            evy: 2, // TIMING CHANGED
+            dts: [1],
+            beg: new Date('2025-01-01T12:00:00Z').toISOString(),
+          },
+          {
+            id: schedule2Id,
+            amt: 7500, // Only amount changed
+            rep: true,
+            weekly: false,
+            evy: 1,
+            dts: [15],
+            beg: new Date('2025-01-15T12:00:00Z').toISOString(),
+          },
+        ],
+      });
+
+      // Schedule 1 changes should be DELETED (timing changed)
+      expect(await itemEventChangeExists(change1)).toBe(false);
+      // Schedule 2 changes should be PRESERVED (only amount changed)
+      expect(await itemEventChangeExists(change2)).toBe(true);
+    });
+
+    it('should PRESERVE item_event_changes when updating non-schedule fields', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+      }]);
+      const scheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, scheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Update only item name (no schedule changes)
+      await updateItem(item.id, {
+        nm: 'Updated Item Name Only',
+      });
+
+      // Changes should be PRESERVED
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+    });
+
+    it('should handle new schedules without affecting existing schedule changes', async () => {
+      const item = await createItem([{
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [15],
+      }]);
+      const originalScheduleId = item.sch[0].id!;
+
+      const changeId = await createItemEventChange(item.id, originalScheduleId, 1);
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+
+      // Add a NEW schedule without changing the existing one
+      const updatedItem = await updateItem(item.id, {
+        sch: [
+          {
+            id: originalScheduleId,
+            amt: 10000, // Same
+            rep: true,
+            weekly: false,
+            evy: 1,
+            dts: [15], // Same
+          },
+          {
+            // New schedule (no id)
+            amt: 5000,
+            rep: true,
+            weekly: true,
+            evy: 1,
+            dys: [2],
+          },
+        ],
+      });
+
+      expect(updatedItem.sch.length).toBe(2);
+      // Original schedule changes should be PRESERVED
+      expect(await itemEventChangeExists(changeId)).toBe(true);
+    });
+  });
+
+  /**
    * CRITICAL: Multi-Schedule Resolve Isolation Tests
    *
    * This test suite was added after a bug where resolving position 1 on schedule A

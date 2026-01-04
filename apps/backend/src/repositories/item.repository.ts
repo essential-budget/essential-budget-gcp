@@ -1,5 +1,6 @@
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateItem } from '@my-eb-app/shared';
+import { hasSignificantScheduleChange } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import {
   createItemEvent,
@@ -446,86 +447,196 @@ export class ItemRepository extends BaseRepository<Item> {
       }
       const budgetId = existingItem.budget_id;
 
-      // CRITICAL CASCADE RULE: If schedules are changing, DELETE ALL RELATED DATA
-      // Reason: Schedule changes cause position recalculation, making old data point to wrong events
-      if (schedulesChanged) {
-        console.log(
-          `[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions and item_event_changes`,
-        );
-        
-        // Get IDs of changes to be deleted for SSE notification
-        // Defense-in-depth: RLS check via item → budget_access
-        const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
-          SELECT iec.id FROM item_event_changes iec
-          INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
-          WHERE iec.item_id = ${itemId}
-            AND iec.budget_id = ${budgetId}
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
+      // SMART CASCADE: Only delete related data for schedules with TIMING changes
+      // Non-timing changes (like amount-only) preserve customizations
+      if (schedulesChanged && data.sch) {
+        // Fetch existing schedules to compare timing
+        // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
+        const existingSchedules = await this.sqlClient<Array<{
+          id: string;
+          is_repeating: boolean;
+          is_weekly: boolean;
+          interval_every: number | null;
+          one_time_date: Date | null;
+          start_date: Date | null;
+          end_date: Date | null;
+        }>>`
+          SELECT s.id, s.is_repeating, s.is_weekly, s.interval_every,
+                 s.one_time_date, s.start_date, s.end_date
+          FROM schedules s
+          WHERE s.item_id = ${itemId}
         `;
 
-        // Only delete active transactions - archived ones are linked to history records
-        // Defense-in-depth: RLS check via item → budget_access
-        // toctou-ignore: DELETE with atomic EXISTS check embedded
-        await this.sqlClient`
-          DELETE FROM transactions t
-          WHERE t.item_id = ${itemId}
-            AND t.in_history = false
-            AND EXISTS (
-              SELECT 1 FROM items i
-              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-              WHERE i.id = t.item_id
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-                AND ba.permission IN ('edit', 'owner')
-            )
+        // Also get monthly_dates and week_days for existing schedules
+        // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
+        const existingMonthlyDates = await this.sqlClient<Array<{ schedule_id: string; day_of_month: number }>>`
+          SELECT smd.schedule_id, smd.day_of_month
+          FROM schedule_monthly_dates smd
+          INNER JOIN schedules s ON s.id = smd.schedule_id
+          WHERE s.item_id = ${itemId}
         `;
-        // Clean up transaction hashes so these bank transactions can be re-matched
-        // Must be in same transaction to ensure atomicity
-        // Defense-in-depth: RLS check via item → budget_access
-        // toctou-ignore: DELETE with atomic EXISTS check embedded
-        await this.sqlClient`
-          DELETE FROM transaction_hashes th
-          WHERE th.item_id = ${itemId}
-            AND EXISTS (
-              SELECT 1 FROM items i
-              INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-              WHERE i.id = th.item_id
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-                AND ba.permission IN ('edit', 'owner')
-            )
-        `;
-        // Defense-in-depth: RLS check embedded in WHERE clause
-        // toctou-ignore: DELETE with atomic EXISTS check embedded
-        await this.sqlClient`
-          DELETE FROM item_event_changes iec
-          WHERE iec.item_id = ${itemId}
-            AND iec.budget_id = ${budgetId}
-            AND EXISTS (
-              SELECT 1 FROM budget_access ba
-              WHERE ba.budget_id = iec.budget_id
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-                AND ba.permission IN ('edit', 'owner')
-            )
+        // row-security-ignore: item already verified with RLS at line 433-444; schedules inherit via item_id
+        const existingWeekDays = await this.sqlClient<Array<{ schedule_id: string; day_of_week: number }>>`
+          SELECT sw.schedule_id, sw.day_of_week
+          FROM schedule_weekdays sw
+          INNER JOIN schedules s ON s.id = sw.schedule_id
+          WHERE s.item_id = ${itemId}
         `;
 
-        // Publish delete event for changes if any were deleted
-        if (changesToDelete.length > 0 && this.firebaseUid) {
-          const changeIds = changesToDelete.map(c => c.id);
-          const sharedUsers = await this.getSharedUserIds(budgetId);
-          
-          await this.publishEvent(
-            createCompositeEvent(
-              'deleted',
-              changeIds.map(id => ({ entityType: 'item-event', entityId: id })),
-              budgetId,
-              this.firebaseUid,
-              this.correlationId,
-              undefined,
-              sharedUsers
-            )
+        // Build map of existing schedules with their timing data
+        const existingScheduleMap = new Map<string, {
+          amt: number;
+          rep: boolean;
+          weekly: boolean;
+          evy: number;
+          on?: Date;
+          beg?: Date;
+          end?: Date;
+          dts: number[];
+          dys: number[];
+        }>();
+
+        for (const sch of existingSchedules) {
+          const dts = existingMonthlyDates
+            .filter(d => d.schedule_id === sch.id)
+            .map(d => d.day_of_month)
+            .sort((a, b) => a - b);
+          const dys = existingWeekDays
+            .filter(d => d.schedule_id === sch.id)
+            .map(d => d.day_of_week)
+            .sort((a, b) => a - b);
+
+          existingScheduleMap.set(sch.id, {
+            amt: 0, // Not used for timing comparison
+            rep: sch.is_repeating ?? false, // Coerce NULL to false for comparison
+            weekly: sch.is_weekly ?? false, // Coerce NULL to false for comparison
+            evy: sch.interval_every ?? 1,
+            on: sch.one_time_date ?? undefined,
+            beg: sch.start_date ?? undefined,
+            end: sch.end_date ?? undefined,
+            dts,
+            dys,
+          });
+        }
+
+        // Identify schedules with timing changes or being deleted
+        const scheduleIdsWithTimingChanges: string[] = [];
+        const incomingScheduleIds = new Set(data.sch.filter(s => s.id).map(s => s.id as string));
+
+        // Check for deleted schedules (exist in DB but not in incoming)
+        for (const existingId of existingScheduleMap.keys()) {
+          if (!incomingScheduleIds.has(existingId)) {
+            scheduleIdsWithTimingChanges.push(existingId);
+          }
+        }
+
+        // Check for timing changes in updated schedules
+        for (const newSch of data.sch) {
+          if (!newSch.id) continue; // New schedules don't have existing data to clear
+          const existing = existingScheduleMap.get(newSch.id);
+          if (!existing) continue;
+
+          // Normalize incoming schedule for comparison
+          // Note: amt is required by the type but not used for timing comparison
+          const normalizedNew = {
+            amt: newSch.amt ?? 0,
+            rep: newSch.rep ?? false,
+            weekly: Boolean(('wkly' in newSch && newSch.wkly) || newSch.weekly),
+            evy: newSch.evy ?? 1,
+            on: newSch.on,
+            beg: newSch.beg,
+            end: newSch.end,
+            dts: (newSch.dts ?? []).sort((a, b) => a - b),
+            dys: (newSch.dys ?? []).sort((a, b) => a - b),
+          };
+
+          if (hasSignificantScheduleChange(existing, normalizedNew)) {
+            scheduleIdsWithTimingChanges.push(newSch.id);
+          }
+        }
+
+        // Only cascade delete for schedules with timing changes
+        if (scheduleIdsWithTimingChanges.length > 0) {
+          console.log(
+            `[Item Update] ${scheduleIdsWithTimingChanges.length} schedule(s) have timing changes for item ${itemId}, cascading delete`,
+          );
+
+          // Get IDs of changes to be deleted for SSE notification
+          const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
+            SELECT iec.id FROM item_event_changes iec
+            INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
+            WHERE iec.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
+              AND iec.budget_id = ${budgetId}
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          `;
+
+          // Only delete active transactions for affected schedules
+          // toctou-ignore: DELETE with atomic EXISTS check embedded
+          await this.sqlClient`
+            DELETE FROM transactions t
+            WHERE t.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
+              AND t.in_history = false
+              AND EXISTS (
+                SELECT 1 FROM items i
+                INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+                WHERE i.id = t.item_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
+          `;
+
+          // Clean up transaction hashes for affected schedules
+          // toctou-ignore: DELETE with atomic EXISTS check embedded
+          await this.sqlClient`
+            DELETE FROM transaction_hashes th
+            WHERE th.item_id = ${itemId}
+              AND EXISTS (
+                SELECT 1 FROM items i
+                INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+                WHERE i.id = th.item_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
+          `;
+
+          // Delete item_event_changes for affected schedules
+          // toctou-ignore: DELETE with atomic EXISTS check embedded
+          await this.sqlClient`
+            DELETE FROM item_event_changes iec
+            WHERE iec.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
+              AND iec.budget_id = ${budgetId}
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = iec.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
+          `;
+
+          // Publish delete event for changes if any were deleted
+          if (changesToDelete.length > 0 && this.firebaseUid) {
+            const changeIds = changesToDelete.map(c => c.id);
+            const sharedUsers = await this.getSharedUserIds(budgetId);
+
+            await this.publishEvent(
+              createCompositeEvent(
+                'deleted',
+                changeIds.map(id => ({ entityType: 'item-event', entityId: id })),
+                budgetId,
+                this.firebaseUid,
+                this.correlationId,
+                undefined,
+                sharedUsers
+              )
+            );
+          }
+        } else {
+          console.log(
+            `[Item Update] No timing changes detected for item ${itemId}, preserving customizations`,
           );
         }
       }

@@ -51,9 +51,7 @@ const DEFAULT_ITEM_FORM: ItemFormData = {
   sch: [
     {
       amt: 0,
-      rep: true,
-      weekly: false,
-      evy: 1,
+      rep: false, // Default to one-time (immediately valid with today's date)
     },
   ],
 };
@@ -84,6 +82,7 @@ interface UseItemFormResult {
   scheduleValidationErrors: Record<number, ScheduleValidationErrors>;
   isFormValid: boolean;
   isTransferType: boolean;
+  scheduleKeys: ScheduleKey[];
   setFormData: React.Dispatch<React.SetStateAction<ItemFormData>>;
   setField: <K extends keyof ItemFormData>(field: K, value: ItemFormData[K]) => void;
   markTouched: (field: keyof ItemTouchedFields) => void;
@@ -96,6 +95,48 @@ interface UseItemFormResult {
   handleAddSchedule: () => string;
   handleDeleteSchedule: (index: number) => void;
   scheduleHasErrors: (index: number) => boolean;
+}
+
+export interface ScheduleKey {
+  key: string;
+  originalIndex: number | null;
+}
+
+/** Helper to create a deep copy of an item for comparison */
+function createItemSnapshot(item: Item): Item {
+  return {
+    ...item,
+    sch: item.sch ? item.sch.map(s => ({ ...s })) : [],
+  };
+}
+
+/** Helper to convert item to form data */
+function itemToFormData(item: Item): ItemFormData {
+  return {
+    id: item.id,
+    bgt: item.bgt,
+    nm: item.nm,
+    des: item.des || '',
+    act: item.act,
+    cat: item.cat,
+    xfr: item.xfr,
+    auto: item.auto,
+    sort: item.sort,
+    bnk: item.bnk || '',
+    trk: item.trk || false,
+    sch: item.sch ? [...item.sch] : [],
+  };
+}
+
+/** Helper to create schedule keys from schedules */
+function createScheduleKeys(schedules: ScheduleForItemUpdate[] | undefined): ScheduleKey[] {
+  if (!schedules || schedules.length === 0) {
+    return [{ key: Math.random().toString(36).substring(2, 9), originalIndex: null }];
+  }
+  return schedules.map((_, i) => ({
+    key: Math.random().toString(36).substring(2, 9),
+    originalIndex: i,
+  }));
 }
 
 /**
@@ -111,14 +152,16 @@ export function useItemForm({
   const [isEditing, setIsEditing] = useState(false);
   const [isFormInitialized, setIsFormInitialized] = useState(false);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
+  const [scheduleKeys, setScheduleKeys] = useState<ScheduleKey[]>([]);
   const [scheduleValidationErrors, setScheduleValidationErrors] = useState<
     Record<number, ScheduleValidationErrors>
   >({});
 
-  // Store the original item data when form opens to compare against
-  // This prevents false positives when item prop changes during editing (e.g., from SSE)
+  // Store the original item snapshot when form opens (for dirty comparison)
   const originalItemRef = useRef<Item | null>(null);
+
+  // Track previous isOpen to detect open/close transitions
+  const prevIsOpenRef = useRef(false);
 
   const {
     formData,
@@ -135,71 +178,65 @@ export function useItemForm({
     resetForm,
   } = useFormState<ItemFormData, ItemTouchedFields>(DEFAULT_ITEM_FORM, DEFAULT_TOUCHED);
 
-  // Reset form when modal opens/closes
+  // Initialize form when modal opens, cleanup when it closes
+  // IMPORTANT: Only depends on isOpen - we read item inside but don't react to its changes
   useEffect(() => {
-    if (isOpen) {
+    const justOpened = isOpen && !prevIsOpenRef.current;
+    const justClosed = !isOpen && prevIsOpenRef.current;
+
+    prevIsOpenRef.current = isOpen;
+
+    if (justOpened) {
       isClosingRef.current = false;
       setIsFormInitialized(false);
+
       if (item) {
         setIsEditing(true);
-        // Store deep copy of original item for dirty comparison
-        // This prevents false positives if item prop changes during editing
-        originalItemRef.current = {
-          ...item,
-          sch: item.sch ? item.sch.map(s => ({ ...s })) : [],
-        };
-        resetForm({
-          id: item.id,
-          bgt: item.bgt,
-          nm: item.nm,
-          des: item.des || '',
-          act: item.act,
-          cat: item.cat,
-          xfr: item.xfr,
-          auto: item.auto,
-          sort: item.sort,
-          bnk: item.bnk || '',
-          trk: item.trk || false,
-          sch: item.sch ? [...item.sch] : [],
-        });
+        originalItemRef.current = createItemSnapshot(item);
+        resetForm(itemToFormData(item));
+        setScheduleKeys(createScheduleKeys(item.sch));
       } else {
         setIsEditing(false);
         originalItemRef.current = null;
         resetForm(DEFAULT_ITEM_FORM);
+        setScheduleKeys(createScheduleKeys(undefined));
       }
+
       setScheduleValidationErrors({});
       setIsDuplicateName(false);
-      setJustSaved(false);
-      setTimeout(() => setIsFormInitialized(true), 50);
-    } else {
+
+      // Brief delay to allow React to apply all state updates before enabling dirty detection.
+      // This prevents false positives from comparing old formData with new originalItemRef.
+      setTimeout(() => {
+        setIsFormInitialized(true);
+      }, 50);
+    }
+
+    if (justClosed) {
       resetTouched();
       setIsDuplicateName(false);
       originalItemRef.current = null;
-      if (justSaved) {
-        setJustSaved(false);
-      }
     }
-  }, [item, item?.nm, isOpen, justSaved, resetForm, resetTouched, isClosingRef]);
+  }, [isOpen, item, resetForm, resetTouched, isClosingRef]);
 
   // Check for duplicate name
   useEffect(() => {
-    if (!isOpen || justSaved) {
-      return;
-    }
+    if (!isOpen) return;
 
     if (!formData.nm?.trim()) {
       setIsDuplicateName(false);
       return;
     }
 
+    const originalId = originalItemRef.current?.id;
     const duplicate = items.some((i) => {
-      if (isEditing && i.id === item?.id) return false;
+      if (isEditing && i.id === originalId) return false;
       if (i.id.startsWith('temp-')) return false;
       return i.nm.toLowerCase() === formData.nm.trim().toLowerCase();
     });
 
     setIsDuplicateName(duplicate);
-  }, [formData.nm, items, isEditing, item, justSaved, isOpen]);
+  }, [formData.nm, items, isEditing, isOpen]);
 
   // Determine if selected category is Transfer type
   const isTransferType = useMemo(() => {
@@ -211,8 +248,12 @@ export function useItemForm({
   const allSchedulesValid = useCallback((): boolean => {
     for (let i = 0; i < formData.sch.length; i++) {
       const errors = scheduleValidationErrors[i];
-      if (errors && Object.keys(errors).length > 0) {
-        return false;
+      if (errors) {
+        // Only count fields that have actual error messages
+        const hasRealError = Object.values(errors).some(msg => !!msg);
+        if (hasRealError) {
+          return false;
+        }
       }
     }
     return true;
@@ -222,10 +263,14 @@ export function useItemForm({
   // Uses originalItemRef to compare against the item at time of opening,
   // not the current item prop which may have changed from SSE updates
   const hasFieldChanges = useMemo(() => {
-    if (!isFormInitialized) return false;
+    if (!isFormInitialized) {
+      return false;
+    }
 
     const originalItem = originalItemRef.current;
-    if (!isEditing || !originalItem) return true;
+    if (!isEditing || !originalItem) {
+      return true;
+    }
 
     const normalizeString = (val: string | null | undefined): string => val || '';
     const normalizeBool = (val: boolean | null | undefined): boolean => val || false;
@@ -239,6 +284,8 @@ export function useItemForm({
     const trackSpendingChanged = normalizeBool(formData.trk) !== normalizeBool(originalItem.trk);
     const bankNameChanged =
       normalizeString(formData.bnk).trim() !== normalizeString(originalItem.bnk).trim();
+
+    const countChanged = formData.sch.length !== (originalItem.sch?.length || 0);
 
     // Normalize date to YYYY-MM-DD string for comparison (ignores time/timezone differences)
     const normalizeDate = (d: unknown): string | undefined => {
@@ -259,20 +306,27 @@ export function useItemForm({
       return undefined;
     };
 
-    // Normalize schedule for comparison - must match ScheduleForm's transformations
-    // ScheduleForm transforms: undefined → false/1/[] on mount, causing false dirty detection
+    // Normalize schedule for comparison - includes ALL schedule fields
+    // Normalizes undefined → default values to avoid false dirty detection
     const serializeSchedule = (sch: ScheduleForItemUpdate[]) => {
       if (!sch || !Array.isArray(sch)) return '[]';
       return JSON.stringify(
         sch.map((s) => {
           const normalized: Record<string, unknown> = {};
-          // Always include these fields with normalized defaults
+
+          // ID (optional - new schedules don't have one)
+          if (s.id) normalized.id = s.id;
+
+          // Core fields
           normalized.amt = s.amt ?? 0;
           normalized.rep = s.rep ?? false;
-          // For recurring schedules, normalize weekly/evy/dts/dys
-          // ScheduleForm sets: weekly=false, evy=1, dts=[], dys=[] as defaults
           normalized.weekly = s.weekly ?? false;
           normalized.evy = s.evy ?? 1;
+          normalized.hasEnd = s.hasEnd ?? false;
+
+          // Position tracking
+          if (s.startPos !== undefined) normalized.startPos = s.startPos;
+
           // Date fields - normalize to YYYY-MM-DD to ignore time/timezone differences
           const onNorm = normalizeDate(s.on);
           if (onNorm) normalized.on = onNorm;
@@ -280,9 +334,13 @@ export function useItemForm({
           if (begNorm) normalized.beg = begNorm;
           const endNorm = normalizeDate(s.end);
           if (endNorm) normalized.end = endNorm;
-          // Normalize arrays - undefined treated as empty
-          normalized.dts = JSON.stringify(s.dts ?? []);
-          normalized.dys = JSON.stringify(s.dys ?? []);
+
+          // Arrays - normalize undefined to empty, then stringify for stable comparison
+          normalized.dts = JSON.stringify([...(s.dts ?? [])].sort((a, b) => a - b));
+          normalized.dys = JSON.stringify([...(s.dys ?? [])].sort((a, b) => a - b));
+          normalized.res = JSON.stringify([...(s.res ?? [])].sort((a, b) => a - b));
+          normalized.del = JSON.stringify([...(s.del ?? [])].sort((a, b) => a - b));
+
           return normalized;
         }),
       );
@@ -291,6 +349,7 @@ export function useItemForm({
     const schedulesChanged = serializeSchedule(formData.sch) !== serializeSchedule(originalItem.sch);
 
     return (
+      countChanged ||
       nameChanged ||
       descChanged ||
       accountChanged ||
@@ -322,17 +381,20 @@ export function useItemForm({
 
   // Calculate form validity
   const isFormValid = useMemo(() => {
-    if (!isFormInitialized) return false;
+    const basicFields = !!formData.nm?.trim() && !!formData.act && !!formData.cat;
+    const schedulesValid = allSchedulesValid();
+    const transferValid = !isTransferType || (!!formData.xfr && formData.act !== formData.xfr);
 
+    // Note: We intentionally do NOT require hasSchedules > 0 here.
+    // If user deletes all schedules, that's a valid change that should be saveable.
+    // The save handler can decide what to do (e.g., delete the item, or require at least one).
     return (
-      !!formData.nm?.trim() &&
-      !!formData.act &&
-      !!formData.cat &&
-      formData.sch.length > 0 &&
+      isFormInitialized &&
+      basicFields &&
       !isDuplicateName &&
-      allSchedulesValid() &&
+      schedulesValid &&
       hasFieldChanges &&
-      (!isTransferType || (!!formData.xfr && formData.act !== formData.xfr))
+      transferValid
     );
   }, [
     isFormInitialized,
@@ -375,17 +437,20 @@ export function useItemForm({
       evy: 1,
     };
 
-    const newIndex = formData.sch.length;
+    const newKey = Math.random().toString(36).substring(2, 9);
+    setScheduleKeys((prev) => [...prev, { key: newKey, originalIndex: null }]);
     setFormData((prev) => ({
       ...prev,
       sch: [...prev.sch, newSchedule],
     }));
 
-    return `schedule-${newIndex}`;
-  }, [formData.sch.length, setFormData]);
+    return `schedule-${newKey}`;
+  }, [setFormData]);
 
   const handleDeleteSchedule = useCallback(
     (index: number) => {
+      setScheduleKeys((prev) => prev.filter((_, i) => i !== index));
+
       setFormData((prev) => ({
         ...prev,
         sch: prev.sch.filter((_, i) => i !== index),
@@ -404,14 +469,15 @@ export function useItemForm({
         return newErrors;
       });
     },
-    [setFormData],
+    [setFormData, formData.sch.length],
   );
 
   const scheduleHasErrors = useCallback(
     (index: number): boolean => {
       const errors = scheduleValidationErrors[index];
       if (!errors) return false;
-      return Object.keys(errors).length > 0;
+      // Check if any error message is non-empty (consistent with allSchedulesValid)
+      return Object.values(errors).some(msg => !!msg);
     },
     [scheduleValidationErrors],
   );
@@ -428,6 +494,7 @@ export function useItemForm({
     scheduleValidationErrors,
     isFormValid,
     isTransferType,
+    scheduleKeys,
     setFormData,
     setField,
     markTouched,
