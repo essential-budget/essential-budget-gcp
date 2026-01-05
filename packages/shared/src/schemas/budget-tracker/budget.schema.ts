@@ -50,6 +50,8 @@ export const BudgetBaseSchema = z.object({
   icnSetId: z.uuid().nullable().optional(),
   // Icon Set name (denormalized for display without extra API call)
   icnSetNm: z.string().optional(),
+  // Name of the user who shared this budget (for visual disambiguation)
+  sharedBy: z.string().optional(),
 });
 
 // Runtime budget schema (includes ID and timestamp)

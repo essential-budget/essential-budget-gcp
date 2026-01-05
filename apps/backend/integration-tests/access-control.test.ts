@@ -159,14 +159,16 @@ describe('Comprehensive Access Control Tests', () => {
       expect(response.status).toBe(200);
     });
 
-    it('should allow editor to modify budget', async () => {
+    it('should prevent editor from modifying budget (owner-only)', async () => {
+      // Budget modification requires owner permission
+      // Editors can modify budget content (accounts, categories, items) but not the budget itself
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: editor,
         body: { nm: 'Editor Modified Budget' }
       });
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(403);
     });
 
     it('should prevent viewer from modifying budget', async () => {

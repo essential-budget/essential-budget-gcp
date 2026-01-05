@@ -174,57 +174,70 @@ export class CategoryRepository extends BaseRepository<Category> {
       await this.validateNoCircularReferenceForBudget(pgUserId, category.bgt, category.par, undefined);
     }
 
-    return this.executeInTransaction(async () => {
-      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
-      const result = await this.sqlClient`
-        INSERT INTO categories (
-          budget_id,
-          parent_id,
-          type,
-          name,
-          description,
-          icon_name,
-          sort_order
-        )
-        SELECT
-          ${category.bgt},
-          ${category.par || null},
-          ${category.typ},
-          ${category.nm},
-          ${category.des || null},
-          ${category.icn || null},
-          ${category.sort ?? 0}
-        WHERE EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = ${category.bgt}::uuid
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-        RETURNING *
-      `;
+    try {
+      return await this.executeInTransaction(async () => {
+        // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
+        const result = await this.sqlClient`
+          INSERT INTO categories (
+            budget_id,
+            parent_id,
+            type,
+            name,
+            description,
+            icon_name,
+            sort_order
+          )
+          SELECT
+            ${category.bgt},
+            ${category.par || null},
+            ${category.typ},
+            ${category.nm},
+            ${category.des || null},
+            ${category.icn || null},
+            ${category.sort ?? 0}
+          WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${category.bgt}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          RETURNING *
+        `;
 
-      if (result.length === 0) {
-        throw new Error('Access denied: insufficient permission to create category');
+        if (result.length === 0) {
+          throw new Error('Access denied: insufficient permission to create category');
+        }
+
+        const created = result[0] as CategoryRow;
+        const categoryResult = this.transformToFrontend(created);
+
+        this.emit('category:created', categoryResult);
+
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(category.bgt);
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error('[CATEGORY CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+        }
+        await this.publishEvent(createCategoryEvent('create', this.firebaseUid, category.bgt, created.id, categoryResult, this.correlationId, sharedUsers));
+
+        return categoryResult;
+      });
+    } catch (error: unknown) {
+      // Handle unique constraint violation for category name
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new Error(`A category named "${category.nm}" already exists in this budget`);
       }
-
-      const created = result[0] as CategoryRow;
-      const categoryResult = this.transformToFrontend(created);
-
-      this.emit('category:created', categoryResult);
-
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(category.bgt);
-
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error('[CATEGORY CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
-      }
-      await this.publishEvent(createCategoryEvent('create', this.firebaseUid, category.bgt, created.id, categoryResult, this.correlationId, sharedUsers));
-
-      return categoryResult;
-    });
+      throw error;
+    }
   }
 
   /**
@@ -246,12 +259,48 @@ export class CategoryRepository extends BaseRepository<Category> {
       return this.findById(pgUserId, categoryId);
     }
 
-    return this.executeInTransaction(async () => {
-      // If setting a parent, lock and validate inside transaction to prevent TOCTOU
-      if (updates.par !== undefined && updates.par !== null) {
-        // Defense-in-depth: Lock with RLS check embedded
-        const [category] = await this.sqlClient<Array<{ id: string; budget_id: string }>>`
-          SELECT c.id, c.budget_id FROM categories c
+    try {
+      return await this.executeInTransaction(async () => {
+        // If setting a parent, lock and validate inside transaction to prevent TOCTOU
+        if (updates.par !== undefined && updates.par !== null) {
+          // Defense-in-depth: Lock with RLS check embedded
+          const [category] = await this.sqlClient<Array<{ id: string; budget_id: string }>>`
+            SELECT c.id, c.budget_id FROM categories c
+            WHERE c.id = ${categoryId}
+              AND EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = c.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+                  AND ba.permission IN ('edit', 'owner')
+              )
+            FOR UPDATE
+          `;
+          if (!category) return null;
+
+          // Defense-in-depth: budget_id filter ensures we only check children within same budget
+          // toctou-ignore: This is a business rule check (no deep nesting), not a security check.
+          // The category row is locked above. Worst case: concurrent child insert passes this check,
+          // resulting in slightly deeper nesting than intended - not a security issue.
+          const [hasChildren] = await this.sqlClient<Array<{ has_children: boolean }>>`
+            SELECT EXISTS(
+              SELECT 1 FROM categories
+              WHERE parent_id = ${categoryId}
+                AND budget_id = ${category.budget_id}
+            ) as has_children
+          `;
+          if (hasChildren?.has_children) {
+            throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
+          }
+
+          // Validate no circular reference (using locked category's budget_id)
+          await this.validateNoCircularReferenceForBudget(pgUserId, category.budget_id, updates.par, categoryId);
+        }
+
+        // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
+        const [updated] = await this.sqlClient<CategoryRow[]>`
+          UPDATE categories c
+          SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
           WHERE c.id = ${categoryId}
             AND EXISTS (
               SELECT 1 FROM budget_access ba
@@ -260,70 +309,50 @@ export class CategoryRepository extends BaseRepository<Category> {
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
             )
-          FOR UPDATE
+          RETURNING *
         `;
-        if (!category) return null;
 
-        // Defense-in-depth: budget_id filter ensures we only check children within same budget
-        const [hasChildren] = await this.sqlClient<Array<{ has_children: boolean }>>`
-          SELECT EXISTS(
-            SELECT 1 FROM categories
-            WHERE parent_id = ${categoryId}
-              AND budget_id = ${category.budget_id}
-          ) as has_children
+        if (!updated) return null;
+
+        // Fetch children with RLS check
+        const children = await this.sqlClient<CategoryRow[]>`
+          SELECT c.* FROM categories c
+          INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+          WHERE c.parent_id = ${categoryId}
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+          ORDER BY c.sort_order, c.name
         `;
-        if (hasChildren?.has_children) {
-          throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
+
+        const transformedChildren = children.map(child => this.transformToFrontend(child));
+        const result = this.transformToFrontend(updated, transformedChildren);
+
+        this.emit('category:updated', result);
+
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error('[CATEGORY UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
         }
+        await this.publishEvent(createCategoryEvent('update', this.firebaseUid, updated.budget_id, categoryId, result, this.correlationId, sharedUsers));
 
-        // Validate no circular reference (using locked category's budget_id)
-        await this.validateNoCircularReferenceForBudget(pgUserId, category.budget_id, updates.par, categoryId);
+        return result;
+      });
+    } catch (error: unknown) {
+      // Handle unique constraint violation for category name
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new Error(`A category named "${updates.nm}" already exists in this budget`);
       }
-
-      // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
-      const [updated] = await this.sqlClient<CategoryRow[]>`
-        UPDATE categories c
-        SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
-        WHERE c.id = ${categoryId}
-          AND EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = c.budget_id
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
-          )
-        RETURNING *
-      `;
-
-      if (!updated) return null;
-
-      // Fetch children with RLS check
-      const children = await this.sqlClient<CategoryRow[]>`
-        SELECT c.* FROM categories c
-        INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
-        WHERE c.parent_id = ${categoryId}
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-        ORDER BY c.sort_order, c.name
-      `;
-
-      const transformedChildren = children.map(child => this.transformToFrontend(child));
-      const result = this.transformToFrontend(updated, transformedChildren);
-
-      this.emit('category:updated', result);
-
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
-
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error('[CATEGORY UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
-      }
-      await this.publishEvent(createCategoryEvent('update', this.firebaseUid, updated.budget_id, categoryId, result, this.correlationId, sharedUsers));
-
-      return result;
-    });
+      throw error;
+    }
   }
 
   /**

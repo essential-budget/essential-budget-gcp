@@ -4,13 +4,13 @@ import { createBaseEvent } from '../types/events';
 import type { SubscriptionChangeEvent } from '../types/events';
 
 export interface Subscription {
-  id: string;
-  userId: string;
-  customerId: string;
-  subscriptionId: string;
+  id: string | null;
+  userId: string | null;
+  customerId: string | null;
+  subscriptionId: string | null;
   transactionId?: string;
-  status: string;
-  tier: string;
+  status: string | null;
+  tier: string | null;
   source?: string;
   currentPeriodStart?: Date;
   currentPeriodEnd?: Date;
@@ -23,8 +23,8 @@ export interface Subscription {
   manualPremiumReason?: string;
   manualPremiumSetAt?: Date;
   manualPremiumSetBy?: string;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Date | null;
+  updatedAt: Date | null;
 }
 
 interface SubscriptionData {
@@ -96,7 +96,7 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
           SELECT firebase_uid FROM users WHERE id = ${transformedSubscription.userId}::uuid
         `;
 
-        if (user?.firebase_uid) {
+        if (user?.firebase_uid && transformedSubscription.id) {
           const event: SubscriptionChangeEvent = {
             ...createBaseEvent('subscription', operation, user.firebase_uid, undefined, this.correlationId),
             eventType: 'subscription',
@@ -220,14 +220,20 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
   private transformToFrontend(subscription: Record<string, unknown> | null): Subscription | null {
     if (!subscription) return null;
 
+    // If no subscription record (id is null) and no manual premium override,
+    // this is a standard free user. Do not return a Subscription object.
+    if (!subscription.id && !subscription.manual_premium_override) {
+      return null;
+    }
+
     return {
-      id: subscription.id as string,
-      userId: subscription.user_id as string,
-      customerId: subscription.customer_id as string,
-      subscriptionId: subscription.subscription_id as string,
+      id: (subscription.id as string) || null,
+      userId: (subscription.user_id as string) || null,
+      customerId: (subscription.customer_id as string) || null,
+      subscriptionId: (subscription.subscription_id as string) || null,
       transactionId: subscription.transaction_id as string | undefined,
-      status: subscription.status as string,
-      tier: subscription.tier as string,
+      status: (subscription.status as string) || null,
+      tier: (subscription.tier as string) || null,
       source: subscription.source as string | undefined,
       currentPeriodStart: subscription.current_period_start as Date | undefined,
       currentPeriodEnd: subscription.current_period_end as Date | undefined,
@@ -240,8 +246,8 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
       manualPremiumReason: subscription.manual_premium_reason as string | undefined,
       manualPremiumSetAt: subscription.manual_premium_set_at as Date | undefined,
       manualPremiumSetBy: subscription.manual_premium_set_by as string | undefined,
-      createdAt: subscription.created_at as Date,
-      updatedAt: subscription.updated_at as Date,
+      createdAt: (subscription.created_at as Date) || null,
+      updatedAt: (subscription.updated_at as Date) || null,
     };
   }
 }

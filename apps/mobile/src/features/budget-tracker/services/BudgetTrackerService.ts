@@ -560,17 +560,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   async saveBudget(budget: Budget, select: boolean = false): Promise<void> {
     try {
-      // Check for duplicate name when updating
-      if (budget.id) {
-        const existingBudgets = await this.getBudgets();
-        const duplicateBudget = existingBudgets.find(
-          (b) =>
-            b.nm.toLowerCase() === budget.nm.toLowerCase() &&
-            b.id !== budget.id,
-        );
-        if (duplicateBudget) {
-          throw new Error(`A budget named "${budget.nm}" already exists`);
-        }
+      // Check for duplicate name (create and update)
+      const existingBudgets = await this.getBudgets();
+      const duplicateBudget = existingBudgets.find(
+        (b) =>
+          b.nm.toLowerCase() === budget.nm.toLowerCase() &&
+          b.id !== budget.id, // Exclude self if updating
+      );
+      if (duplicateBudget) {
+        throw new Error(`A budget named "${budget.nm}" already exists in your list`);
       }
 
       await this.budgetRepository.saveBudget(budget, select);
@@ -860,18 +858,17 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         ? existingAccounts.find((a) => a.id === account.id)
         : null;
 
-      // Check for duplicate name when updating
-      if (account.id) {
-        const duplicateAccount = existingAccounts.find(
-          (a) =>
-            a.nm.toLowerCase() === account.nm.toLowerCase() &&
-            a.id !== account.id,
+      // Check for duplicate name (create and update)
+      // Note: Backend also enforces uniqueness, but this provides immediate feedback
+      const duplicateAccount = existingAccounts.find(
+        (a) =>
+          a.nm.toLowerCase() === account.nm.toLowerCase() &&
+          a.id !== account.id, // Exclude self if updating
+      );
+      if (duplicateAccount) {
+        throw new Error(
+          `An account named "${account.nm}" already exists in this budget`,
         );
-        if (duplicateAccount) {
-          throw new Error(
-            `An account named "${account.nm}" already exists in this budget`,
-          );
-        }
       }
 
       await this.accountRepository.saveAccount(account, select);
@@ -947,19 +944,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Check for duplicate name when updating
-      if (category.id) {
-        const existingCategories = await this.getCategories(category.bgt);
-        const duplicateCategory = existingCategories.find(
-          (c) =>
-            c.nm.toLowerCase() === category.nm.toLowerCase() &&
-            c.id !== category.id,
+      // Check for duplicate name (create and update)
+      // Note: Backend also enforces uniqueness, but this provides immediate feedback
+      const existingCategories = await this.getCategories(category.bgt);
+      const duplicateCategory = existingCategories.find(
+        (c) =>
+          c.nm.toLowerCase() === category.nm.toLowerCase() &&
+          c.id !== category.id, // Exclude self if updating
+      );
+      if (duplicateCategory) {
+        throw new Error(
+          `A category named "${category.nm}" already exists in this budget`,
         );
-        if (duplicateCategory) {
-          throw new Error(
-            `A category named "${category.nm}" already exists in this budget`,
-          );
-        }
       }
 
       await this.categoryRepository.saveCategory(category, select);

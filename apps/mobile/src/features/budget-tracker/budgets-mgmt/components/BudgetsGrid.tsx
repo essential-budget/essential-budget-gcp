@@ -230,6 +230,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Budget',
+        cellRenderer: 'BudgetNameCellRenderer',
       },
       {
         key: 'theme',

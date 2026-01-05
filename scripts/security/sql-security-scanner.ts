@@ -210,17 +210,28 @@ let CONFIG = {
   ]),
 
   /**
+   * Authorization tables requiring ownership verification for mutations.
+   * These are the tables that control access to other resources.
+   * Mutations must embed an EXISTS check verifying the actor has owner permission.
+   *
+   * Pattern: INSERT/UPDATE/DELETE must include:
+   *   EXISTS (SELECT 1 FROM budget_access WHERE budget_id = ...
+   *           AND shared_with_user_id = <actor> AND permission = 'owner')
+   */
+  authorizationTables: new Map<string, { budgetIdColumn: string }>([
+    ['budget_access', { budgetIdColumn: 'budget_id' }],
+    ['public_budget_users', { budgetIdColumn: 'budget_id' }],
+  ]),
+
+  /**
    * Tables with no RLS requirements.
    * These are either:
    * - System/admin tables (audit logs, stats)
    * - Public lookup tables (fonts, categories)
-   * - Authorization tables themselves (budget_access)
    */
   publicTables: new Set([
-    // Authorization tables (checked differently)
-    'budget_access',
+    // Audit log for authorization changes (read-only analysis)
     'budget_access_audit_log',
-    'public_budget_users',
     // Audit/system tables
     'audit_logs',
     'stats_aggregates',
@@ -260,7 +271,8 @@ let CONFIG = {
 // ============================================================================
 
 /**
- * Check if a line has a suppression comment
+ * Check if a line has a suppression comment.
+ * Scans up to 10 lines above to handle multi-line comments.
  */
 function hasSuppression(
   sourceFile: SourceFile,
@@ -270,8 +282,10 @@ function hasSuppression(
   const fullText = sourceFile.getFullText();
   const lines = fullText.split('\n');
 
-  // Check current line and previous line
-  const checkLines = [lines[line - 1], lines[line - 2]].filter(Boolean);
+  // Check current line and up to 10 previous lines
+  // This handles multi-line comments that explain the suppression
+  const startLine = Math.max(0, line - 11);
+  const checkLines = lines.slice(startLine, line).filter(Boolean);
 
   return checkLines.some(
     (l) =>
@@ -474,6 +488,44 @@ function hasExistsBudgetAccessCheck(sql: string): boolean {
  */
 function hasForUpdateLock(sql: string): boolean {
   return /FOR\s+UPDATE/i.test(sql);
+}
+
+/**
+ * Check if a mutation on an authorization table has an embedded ownership check.
+ * The pattern should verify the actor has 'owner' permission on the budget.
+ *
+ * Valid patterns:
+ * - EXISTS (SELECT 1 FROM budget_access WHERE ... permission = 'owner' AND shared_with_user_id = ...)
+ * - WHERE ... permission = 'owner' (for direct updates on budget_access)
+ *
+ * Note: Multiple users can be owners, so we check permission = 'owner', not a specific owner_id.
+ */
+function hasOwnershipCheck(sql: string): boolean {
+  const sqlNormalized = sql.replace(/\s+/g, ' ').toLowerCase();
+
+  // Pattern 1: EXISTS subquery checking owner permission on budget_access
+  // Matches: EXISTS (SELECT 1 FROM budget_access ... permission = 'owner' ... shared_with_user_id = ...)
+  const existsOwnerPattern =
+    /exists\s*\(\s*select\s+1\s+from\s+budget_access\b[^)]*permission\s*=\s*'owner'[^)]*shared_with_user_id\s*=/i;
+
+  // Pattern 2: Same but with fields in different order
+  const existsOwnerPattern2 =
+    /exists\s*\(\s*select\s+1\s+from\s+budget_access\b[^)]*shared_with_user_id\s*=[^)]*permission\s*=\s*'owner'/i;
+
+  // Pattern 3: Direct WHERE clause with owner permission (for UPDATE/DELETE on budget_access itself)
+  // This would be used when modifying an existing budget_access row
+  const directOwnerPattern =
+    /where\b[^;]*permission\s*=\s*'owner'[^;]*shared_with_user_id\s*=/i;
+
+  const directOwnerPattern2 =
+    /where\b[^;]*shared_with_user_id\s*=[^;]*permission\s*=\s*'owner'/i;
+
+  return (
+    existsOwnerPattern.test(sql) ||
+    existsOwnerPattern2.test(sql) ||
+    directOwnerPattern.test(sqlNormalized) ||
+    directOwnerPattern2.test(sqlNormalized)
+  );
 }
 
 // ============================================================================
@@ -712,6 +764,33 @@ function checkRowLevelSecurity(
       // Skip public tables
       if (CONFIG.publicTables.has(tableName)) continue;
 
+      // Check authorization tables (budget_access, public_budget_users)
+      // Mutations on these tables require embedded ownership verification
+      const authConfig = CONFIG.authorizationTables.get(tableName);
+      if (authConfig) {
+        const isMutation = ['insert', 'update', 'delete'].includes(stmt.type);
+
+        if (isMutation) {
+          // Mutations MUST have an embedded ownership check
+          // Pattern: EXISTS (SELECT 1 FROM budget_access WHERE permission = 'owner' AND shared_with_user_id = ...)
+          if (!hasOwnershipCheck(query.sql)) {
+            addVulnerability(ctx, {
+              line: query.line,
+              column: query.column,
+              severity: 'HIGH',
+              category: 'RLS_BYPASS',
+              rule: 'require-owner-for-auth-table',
+              message: `${stmt.type.toUpperCase()} on authorization table '${tableName}' without embedded ownership check`,
+              code: query.rawCode,
+              recommendation:
+                "Add EXISTS (SELECT 1 FROM budget_access WHERE budget_id = ... AND shared_with_user_id = ${actorId} AND permission = 'owner')",
+            });
+          }
+        }
+        // SELECTs on authorization tables are allowed (needed for permission checks)
+        continue;
+      }
+
       // Check budget-scoped tables
       if (CONFIG.budgetScopedTables.has(tableName)) {
         const hasFilter =
@@ -892,6 +971,27 @@ function checkRlsRegexFallback(
   // Skip public tables
   if (CONFIG.publicTables.has(tableName)) return;
 
+  // Check authorization tables (regex fallback)
+  const authConfig = CONFIG.authorizationTables.get(tableName);
+  if (authConfig) {
+    const isMutation = /\b(insert|update|delete)\b/i.test(sql);
+
+    if (isMutation && !hasOwnershipCheck(query.sql)) {
+      addVulnerability(ctx, {
+        line: query.line,
+        column: query.column,
+        severity: 'HIGH',
+        category: 'RLS_BYPASS',
+        rule: 'require-owner-for-auth-table',
+        message: `Mutation on authorization table '${tableName}' without ownership check (regex check)`,
+        code: query.rawCode,
+        recommendation:
+          "Add EXISTS (SELECT 1 FROM budget_access WHERE permission = 'owner' AND shared_with_user_id = ...)",
+      });
+    }
+    return;
+  }
+
   // Check budget-scoped tables
   if (CONFIG.budgetScopedTables.has(tableName)) {
     const hasBudgetFilter =
@@ -1065,19 +1165,60 @@ function checkToctou(ctx: AnalysisContext, queries: ExtractedQuery[]): void {
 }
 
 /**
- * Classify a SQL query into an operation type for TOCTOU analysis
+ * Classify a SQL query into an operation type for TOCTOU analysis.
+ * Uses SQL AST when possible for accurate detection, falls back to regex.
  */
 function classifySqlOperation(query: ExtractedQuery): SqlOperation | null {
-  const sql = query.sql.toUpperCase();
+  const parsed = parseSqlQuery(query.sql);
 
-  let type: SqlOperation['type'];
-  if (sql.includes('SELECT')) type = 'SELECT';
-  else if (sql.includes('INSERT')) type = 'INSERT';
-  else if (sql.includes('UPDATE')) type = 'UPDATE';
-  else if (sql.includes('DELETE')) type = 'DELETE';
-  else return null;
+  let type: SqlOperation['type'] | null = null;
 
-  // Detect authorization checks
+  // Use AST if parsing succeeded - this is the most accurate approach
+  if (!parsed.parseError && parsed.ast.length > 0) {
+    // Get the PRIMARY statement type from AST
+    // Note: INSERT...SELECT has type 'insert', not 'select'
+    const stmtType = parsed.ast[0].type;
+    switch (stmtType) {
+      case 'select':
+        type = 'SELECT';
+        break;
+      case 'insert':
+        type = 'INSERT';
+        break;
+      case 'update':
+        type = 'UPDATE';
+        break;
+      case 'delete':
+        type = 'DELETE';
+        break;
+    }
+  }
+
+  // Fall back to regex if AST parsing failed
+  if (!type) {
+    const sql = query.sql.toUpperCase();
+
+    // Check compound statements first (INSERT...SELECT, etc.)
+    if (/INSERT\s+INTO\s+.*\s+SELECT\b/s.test(sql)) {
+      type = 'INSERT';
+    } else if (/UPDATE\s+.*\s+FROM\s+.*\s+SELECT\b/s.test(sql)) {
+      type = 'UPDATE';
+    } else if (/DELETE\s+.*\s+USING\s+.*\s+SELECT\b/s.test(sql)) {
+      type = 'DELETE';
+    } else if (sql.includes('INSERT')) {
+      type = 'INSERT';
+    } else if (sql.includes('UPDATE')) {
+      type = 'UPDATE';
+    } else if (sql.includes('DELETE')) {
+      type = 'DELETE';
+    } else if (sql.includes('SELECT')) {
+      type = 'SELECT';
+    }
+  }
+
+  if (!type) return null;
+
+  // Detect authorization checks (only relevant for pure SELECT statements)
   const authPatterns = [
     /WHERE\s+.*(?:permission|role|owner|is_owner|can_|has_|access)/i,
     /WHERE\s+.*(?:user_id|owner_id|created_by)\s*=/i,

@@ -161,7 +161,7 @@ export async function rejectBudgetInvite(
     method: 'POST',
     path: `/api/invites/${invite.inviteId}/respond`,
     user,
-    body: { action: 'reject' },
+    body: { action: 'decline' },
     testName: 'reject-invite',
   });
 

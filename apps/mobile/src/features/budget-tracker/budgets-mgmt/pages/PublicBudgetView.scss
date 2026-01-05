@@ -71,11 +71,14 @@
 
   // Budget name
   .budget-name {
+    display: block; // Override AppHeader's display: flex
+    width: 100%; // Override AppHeader's width: fit-content
     font-size: 28px;
     font-weight: 700;
     color: var(--ion-text-color);
     margin: 0 0 8px 0;
     line-height: 1.2;
+    text-align: center;
   }
 
   // Metadata row (author + date)

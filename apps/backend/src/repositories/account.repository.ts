@@ -147,66 +147,79 @@ export class AccountRepository extends BaseRepository<Account> {
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
   async create(pgUserId: string, account: Omit<Account, 'id' | 'upd'>): Promise<Account> {
-    return this.executeInTransaction(async () => {
-      const typeInt = ACCOUNT_TYPE_TO_INT[account.typ || 'checking'] || 1;
+    try {
+      return await this.executeInTransaction(async () => {
+        const typeInt = ACCOUNT_TYPE_TO_INT[account.typ || 'checking'] || 1;
 
-      // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
-      const [created] = await this.sqlClient<Array<{
-        id: string;
-        budget_id: string;
-        name: string;
-        description: string | null;
-        balance: string;
-        icon_name: string | null;
-        sort_order: number;
-        type: number;
-        updated_at: Date;
-      }>>`
-        INSERT INTO accounts (
-          budget_id,
-          name,
-          description,
-          balance,
-          icon_name,
-          sort_order,
-          type
-        )
-        SELECT
-          ${account.bgt},
-          ${account.nm},
-          ${account.des || null},
-          ${account.bal},
-          ${account.icn || null},
-          ${account.sort},
-          ${typeInt}
-        WHERE EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = ${account.bgt}::uuid
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-        RETURNING *
-      `;
+        // Atomic INSERT with RLS check - only inserts if user has edit/owner permission
+        const [created] = await this.sqlClient<Array<{
+          id: string;
+          budget_id: string;
+          name: string;
+          description: string | null;
+          balance: string;
+          icon_name: string | null;
+          sort_order: number;
+          type: number;
+          updated_at: Date;
+        }>>`
+          INSERT INTO accounts (
+            budget_id,
+            name,
+            description,
+            balance,
+            icon_name,
+            sort_order,
+            type
+          )
+          SELECT
+            ${account.bgt},
+            ${account.nm},
+            ${account.des || null},
+            ${account.bal},
+            ${account.icn || null},
+            ${account.sort},
+            ${typeInt}
+          WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${account.bgt}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          RETURNING *
+        `;
 
-      if (!created) {
-        throw new Error('Access denied: insufficient permission to create account');
+        if (!created) {
+          throw new Error('Access denied: insufficient permission to create account');
+        }
+
+        const result = this.transformToFrontend(created);
+
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(account.bgt);
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error('[ACCOUNT CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+        }
+        await this.publishEvent(createAccountEvent('create', this.firebaseUid, account.bgt, created.id, result, this.correlationId, sharedUsers));
+
+        return result;
+      });
+    } catch (error: unknown) {
+      // Handle unique constraint violation for account name
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new Error(`An account named "${account.nm}" already exists in this budget`);
       }
-
-      const result = this.transformToFrontend(created);
-
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(account.bgt);
-
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error('[ACCOUNT CREATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
-      }
-      await this.publishEvent(createAccountEvent('create', this.firebaseUid, account.bgt, created.id, result, this.correlationId, sharedUsers));
-
-      return result;
-    });
+      throw error;
+    }
   }
 
   /**
@@ -232,70 +245,83 @@ export class AccountRepository extends BaseRepository<Account> {
       return this.findById(pgUserId, accountId);
     }
 
-    return this.executeInTransaction(async () => {
-      // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
-      // Verifies user has edit/owner permission before updating
-      const [updated] = await this.sqlClient<Array<{
-        id: string;
-        budget_id: string;
-        name: string;
-        description: string | null;
-        balance: string;
-        icon_name: string | null;
-        sort_order: number;
-        type: number;
-        updated_at: Date;
-      }>>`
-        UPDATE accounts a
-        SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
-        WHERE a.id = ${accountId}
-          AND EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = a.budget_id
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
-          )
-        RETURNING *
-      `;
+    try {
+      return await this.executeInTransaction(async () => {
+        // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
+        // Verifies user has edit/owner permission before updating
+        const [updated] = await this.sqlClient<Array<{
+          id: string;
+          budget_id: string;
+          name: string;
+          description: string | null;
+          balance: string;
+          icon_name: string | null;
+          sort_order: number;
+          type: number;
+          updated_at: Date;
+        }>>`
+          UPDATE accounts a
+          SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
+          WHERE a.id = ${accountId}
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = a.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
+          RETURNING *
+        `;
 
-      if (!updated) return null;
+        if (!updated) return null;
 
-      const result = this.transformToFrontend(updated);
+        const result = this.transformToFrontend(updated);
 
-      // Emit event for SSE
-      this.emit('account:updated', result);
+        // Emit event for SSE
+        this.emit('account:updated', result);
 
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(updated.budget_id);
 
-      // Check if budget is public - if so, mask account name in SSE event (legal requirement)
-      // row-security-ignore: Internal lookup to check public status, not user-facing query. Budget access verified above.
-      const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
-        SELECT access_type FROM budgets WHERE id = ${updated.budget_id}
-      `;
-      const isPublic = budget?.access_type === ACCESS_TYPE.PUBLIC;
+        // Check if budget is public - if so, mask account name in SSE event (legal requirement)
+        // row-security-ignore: Internal lookup to check public status, not user-facing query. Budget access verified above.
+        const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+          SELECT access_type FROM budgets WHERE id = ${updated.budget_id}
+        `;
+        const isPublic = budget?.access_type === ACCESS_TYPE.PUBLIC;
 
-      let sseEventData = result;
-      if (isPublic) {
-        // Load all accounts to compute masked names correctly
-        const allAccounts = await this.findByBudgetId(pgUserId, updated.budget_id);
-        const maskedAccounts = maskAccountNames(allAccounts);
-        const maskedAccount = maskedAccounts.find(a => a.id === accountId);
-        if (maskedAccount) {
-          sseEventData = maskedAccount;
+        let sseEventData = result;
+        if (isPublic) {
+          // Load all accounts to compute masked names correctly
+          const allAccounts = await this.findByBudgetId(pgUserId, updated.budget_id);
+          const maskedAccounts = maskAccountNames(allAccounts);
+          const maskedAccount = maskedAccounts.find(a => a.id === accountId);
+          if (maskedAccount) {
+            sseEventData = maskedAccount;
+          }
         }
-      }
 
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error('[ACCOUNT UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
-      }
-      await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, sseEventData, this.correlationId, sharedUsers));
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error('[ACCOUNT UPDATE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
+        }
+        await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, sseEventData, this.correlationId, sharedUsers));
 
-      return result;
-    });
+        return result;
+      });
+    } catch (error: unknown) {
+      // Handle unique constraint violation for account name
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw new Error(`An account named "${updates.nm}" already exists in this budget`);
+      }
+      throw error;
+    }
   }
 
   /**

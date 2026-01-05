@@ -922,13 +922,14 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
   return (
     <div className="budget-sharing-modal">
-      <div className="sharing-container">
-        <IonNote className="autosave-indicator">
-          Changes apply immediately
-        </IonNote>
+      {/* Sharing container - Owner only */}
+      {isOwner && (
+        <div className="sharing-container">
+          <IonNote className="autosave-indicator">
+            Changes apply immediately
+          </IonNote>
 
-        {/* Budget Access Section - Owner only */}
-        {isOwner && (
+          {/* Budget Access Section */}
           <div className="current-shares-section">
             {/* Access Level Selector Row */}
             <div className="access-level-row">
@@ -1270,26 +1271,26 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               </>
             )}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Leave Budget Section - Non-owners only */}
-        {!isOwner && (
-          <div className="leave-budget-section">
-            <IonButton
-              fill="outline"
-              color="warning"
-              expand="block"
-              onClick={handleLeaveBudget}
-            >
-              <Icon slot="start" ionIcon={exitOutline} />
-              Leave Budget
-            </IonButton>
-            <IonNote color="medium" className="leave-budget-note">
-              You will need to be re-invited to rejoin this budget.
-            </IonNote>
-          </div>
-        )}
-      </div>
+      {/* Leave Budget Section - Non-owners only (outside sharing-container) */}
+      {!isOwner && (
+        <div className="leave-budget-section">
+          <IonButton
+            fill="clear"
+            color="warning"
+            className="leave-budget-button"
+            onClick={handleLeaveBudget}
+          >
+            <Icon slot="start" ionIcon={exitOutline} />
+            Leave Budget
+          </IonButton>
+          <IonNote color="medium" className="leave-budget-note">
+            You will need to be re-invited to rejoin this budget.
+          </IonNote>
+        </div>
+      )}
     </div>
   );
 };

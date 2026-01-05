@@ -12,7 +12,6 @@ import {
   IonLabel,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { useAppToast } from '@/core/hooks/useAppToast';
 import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
@@ -48,7 +47,6 @@ const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
   const { dateFormat } = useDateFormatContext();
   const { setConfig } = useAppHeaderConfig();
-  const { present } = useAppToast();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const { historyStatus, showModal, dismissModal, dismissForever } = useHistoryLimitWarning();
 

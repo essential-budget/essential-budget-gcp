@@ -190,14 +190,16 @@ describe('Comprehensive Auth & Security Tests', () => {
       expect(updateResponse.status).toBe(200);
     });
 
-    it('should allow editor to modify budget', async () => {
+    it('should prevent editor from modifying budget (owner-only)', async () => {
+      // Budget modification requires owner permission
+      // Editors can modify budget content (accounts, categories, items) but not the budget itself
       const response = await apiRequest({
         method: 'PATCH',
         path: `/api/budgets/${budgetId}`,
         user: sharedUser,
         body: { nm: 'Modified by Editor' }
       });
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(403);
     });
 
     it('should prevent editor from deleting', async () => {

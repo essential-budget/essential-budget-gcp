@@ -429,11 +429,11 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
   }
 
   // Make the budget public (owner-only operation)
+  // Note: Access level changes use dedicated endpoints, not PUT with acc field
   const makePublicRes = await apiRequest({
-    method: 'PUT',
-    path: `/api/budgets/${publicBudgetId}`,
+    method: 'POST',
+    path: `/api/budgets/${publicBudgetId}/make-public`,
     user: owner,
-    body: { acc: 2 }, // ACCESS_TYPE.PUBLIC = 2
     testName: `${testName}-make-budget-public`,
   });
   if (makePublicRes.status !== 200) {
@@ -443,7 +443,7 @@ export async function createRLSTestFixture(testName: string): Promise<RLSTestFix
   // PublicViewer subscribes to the public budget (adds to public_budget_users)
   const subscribeRes = await apiRequest({
     method: 'POST',
-    path: `/api/budgets/${publicBudgetId}/public/add`,
+    path: `/api/budgets/${publicBudgetId}/add-public`,
     user: publicViewer,
     testName: `${testName}-subscribe-public-budget`,
   });

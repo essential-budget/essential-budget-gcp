@@ -18,6 +18,7 @@ import {
   globeOutline,
   lockClosedOutline,
   peopleOutline,
+  exitOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -62,7 +63,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   // This ensures correct behavior when editing a budget that isn't currently selected
   // Treat undefined perm as owner (newly created budgets may not have perm set yet)
   const isOwner = !budget || !budget.perm || budget.perm === 'owner';
-  const isReadOnly = budget?.perm === 'view';
+  // Only owners can edit the budget itself (name, theme, icon set)
+  // Users with 'edit' permission can only edit budget content (accounts, categories, items)
+  const isReadOnly = !isOwner;
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
   const {
     hasUsername,
@@ -351,6 +354,44 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     onClose();
   };
 
+  // Handle leaving a public budget
+  const handleLeavePublicBudget = () => {
+    if (!budget?.id) return;
+
+    presentAlert({
+      header: 'Leave Budget',
+      message: `Are you sure you want to remove "${budget.nm}" from your list?`,
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: 'Leave',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              await budgetTrackerService.removePublicBudget(budget.id);
+              presentToast({
+                message: 'Budget removed from your list',
+                duration: 2000,
+                color: 'success',
+              });
+              handleClose();
+            } catch (err: any) {
+              console.error('Failed to leave public budget:', err);
+              presentToast({
+                message: err?.message || 'Failed to leave budget',
+                duration: 3000,
+                color: 'danger',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   // Determine the modal title based on sharing status
   const getModalTitle = () => {
     if (isAddMode) return 'Create Budget';
@@ -533,6 +574,27 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               onLeaveBudget={handleClose}
             />
           )}
+
+        {/* Leave Budget Section - Non-owners on public budgets */}
+        {!isAddMode && budget && !isOwner && isPublic && (
+          <div className="budget-sharing-modal">
+            <div className="leave-budget-section">
+              <IonButton
+                fill="clear"
+                color="warning"
+                className="leave-budget-button"
+                onClick={handleLeavePublicBudget}
+              >
+                <Icon slot="start" ionIcon={exitOutline} />
+                Leave Budget
+              </IonButton>
+              <IonNote color="medium" className="leave-budget-note">
+                You can re-add this budget anytime from the public link.
+              </IonNote>
+            </div>
+          </div>
+        )}
+
         {/* Delete Button - only for owners */}
         {!isAddMode && isOwner && (
           <div className="modal-delete-button-container">

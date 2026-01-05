@@ -89,7 +89,7 @@ class SubscriptionService {
    * Map subscription status from database to service format
    */
   private mapStatus(
-    status?: string,
+    status?: string | null,
   ): 'active' | 'canceled' | 'expired' | 'trial' {
     switch (status) {
       case 'active':

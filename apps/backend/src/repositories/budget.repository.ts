@@ -50,6 +50,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           updated_at: Date;
           has_premium_owner: boolean;
           plaid_data_present: boolean;
+          shared_by_name: string | null;
         }
       >
     >`
@@ -69,7 +70,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.theme_id,
           b.icon_set_id,
           b.updated_at,
-          ba.permission::text as user_permission
+          ba.permission::text as user_permission,
+          ba.shared_by_user_id
         FROM budgets b
         INNER JOIN budget_access ba ON b.id = ba.budget_id
         WHERE ba.shared_with_user_id = ${userId}
@@ -92,7 +94,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.theme_id,
           b.icon_set_id,
           b.updated_at,
-          'view'::text as user_permission
+          'view'::text as user_permission,
+          b.made_public_by_user_id as shared_by_user_id
         FROM budgets b
         INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
         WHERE pbu.user_id = ${userId}
@@ -119,11 +122,16 @@ export class BudgetRepository extends BaseRepository<Budget> {
         ) as share_count,
         t.name as theme_name,
         ics.name as icon_set_name,
+        CASE
+          WHEN bl.is_public THEN u_shared.username
+          ELSE u_shared.email
+        END as shared_by_name,
         fn_budget_has_premium_owner(bl.id) as has_premium_owner
       FROM budget_list bl
       LEFT JOIN user_budget_sort ubs ON ubs.budget_id = bl.id AND ubs.user_id = ${userId}
       LEFT JOIN user_themes t ON t.id = bl.theme_id
       LEFT JOIN icon_sets ics ON ics.id = bl.icon_set_id
+      LEFT JOIN users u_shared ON u_shared.id = bl.shared_by_user_id
       ORDER BY sort_order, bl.name
     `;
 
@@ -152,6 +160,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.theme_name && { thmNm: b.theme_name }),
       ...(b.icon_set_id && { icnSetId: b.icon_set_id }),
       ...(b.icon_set_name && { icnSetNm: b.icon_set_name }),
+      // Shared by name (for disambiguation) - only if not owner and name exists
+      ...(b.user_permission !== 'owner' && b.shared_by_name && { sharedBy: b.shared_by_name }),
       upd: b.updated_at.toISOString(),
     }));
 
@@ -224,6 +234,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         share_count?: number;
         user_permission?: string;
         has_premium_owner?: boolean;
+        shared_by_name?: string | null;
       }>
     >`
       SELECT
@@ -263,6 +274,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
             AND ba.accepted_at IS NOT NULL
           LIMIT 1
         ) as user_permission,
+        CASE
+          WHEN b.is_public THEN (
+            SELECT u.username
+            FROM users u
+            WHERE u.id = b.made_public_by_user_id
+          )
+          ELSE (
+            SELECT u.email
+            FROM budget_access ba
+            INNER JOIN users u ON u.id = ba.shared_by_user_id
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${forUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+            LIMIT 1
+          )
+        END as shared_by_name,
         fn_budget_has_premium_owner(b.id) as has_premium_owner`
             // row-security-ignore: Internal use only - callers without forUserId must verify access first
             : this.sqlClient``
@@ -326,6 +353,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.theme_name && { thmNm: budget.theme_name }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       ...(budget.icon_set_name && { icnSetNm: budget.icon_set_name }),
+      // Shared by name (for disambiguation) - only if not owner and name exists
+      ...(forUserId &&
+        budget.user_permission !== 'owner' &&
+        budget.shared_by_name && { sharedBy: budget.shared_by_name }),
       upd: budget.updated_at.toISOString(),
     };
 
@@ -569,11 +600,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Handle theme_id and icon_set_id updates separately (not in fn_update_budget yet)
       if (updates.thmId !== undefined || updates.icnSetId !== undefined) {
-        // Verify user has edit permission before updating
+        // Verify user has owner permission before updating (only owners can edit budget settings)
         // toctou-ignore: Auth check throws early; subsequent UPDATEs all have atomic EXISTS checks embedded
-        const hasAccess = await this.checkAccess(userId, budgetId, 'edit');
+        const hasAccess = await this.checkAccess(userId, budgetId, 'owner');
         if (!hasAccess) {
-          throw new Error('User does not have permission to edit this budget');
+          throw new Error('Only budget owners can edit budget settings');
         }
 
         // Fetch current theme_id and icon_set_id to check if values are actually changing
@@ -605,7 +636,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
                   SELECT 1 FROM budget_access ba
                   WHERE ba.budget_id = b.id
                     AND ba.shared_with_user_id = ${userId}::uuid
-                    AND ba.permission IN ('owner', 'edit')
+                    AND ba.permission = 'owner'
                     AND ba.accepted_at IS NOT NULL
                 )
             `;
@@ -632,7 +663,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
                   SELECT 1 FROM budget_access ba
                   WHERE ba.budget_id = b.id
                     AND ba.shared_with_user_id = ${userId}::uuid
-                    AND ba.permission IN ('owner', 'edit')
+                    AND ba.permission = 'owner'
                     AND ba.accepted_at IS NOT NULL
                 )
             `;
@@ -1195,11 +1226,26 @@ export class BudgetRepository extends BaseRepository<Budget> {
         // Enforce user limit for direct budget sharing
         // For unlimited sharing, use Public Budgets feature instead
         const maxShares = BUDGET_SHARING_LIMITS.MAX_SHARED_USERS;
-        // toctou-ignore: Budget row is locked with FOR UPDATE above (line 1161), so count is accurate
+        // toctou-ignore: Budget row locked with FOR UPDATE above (line 1202) serializes all share
+        // operations for this budget, so count is accurate and no concurrent insert can occur.
+        // Count logic for shares:
+        // - Count non-rejected shares (pending or accepted)
+        // - Count rejected shares ONLY if invitee also blocked the inviter (for privacy:
+        //   without this, inviters could detect when invitees block them)
         const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
           SELECT COUNT(*)::int as count
-          FROM budget_access
-          WHERE budget_id = ${budgetId}::uuid
+          FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND (
+              -- Not rejected (pending or accepted)
+              ba.rejected_at IS NULL
+              -- Or rejected but invitee blocked the inviter (privacy protection)
+              OR EXISTS (
+                SELECT 1 FROM blocked_users bu
+                WHERE bu.user_id = ba.shared_with_user_id
+                  AND bu.blocked_user_id = ba.shared_by_user_id
+              )
+            )
         `;
 
         if (shareCount && shareCount.count >= maxShares) {
@@ -1209,29 +1255,28 @@ export class BudgetRepository extends BaseRepository<Budget> {
         }
       }
 
-      const shareData = {
-        budget_id: budgetId,
-        shared_by_user_id: sharedByUserId,
-        shared_with_email: email,
-        shared_with_user_id: sharedWithUserId,
-        permission,
-        // Always require explicit acceptance via the notification panel
-        // Users must click Accept/Decline to respond to invitations
-        accepted_at: null,
-      };
-
+      // Defense-in-depth: INSERT with atomic RLS check via INSERT...SELECT
+      // Verifies sharedByUserId has 'owner' permission before allowing share
+      // toctou-ignore: This is an atomic INSERT...SELECT, not a separate SELECT then INSERT.
+      // The EXISTS check and INSERT happen in a single statement.
       const [share] = await this.sqlClient`
         INSERT INTO budget_access (
           budget_id, shared_by_user_id, shared_with_email,
           shared_with_user_id, permission, accepted_at
         )
-        VALUES (
-          ${shareData.budget_id}::uuid,
-          ${shareData.shared_by_user_id}::uuid,
-          ${shareData.shared_with_email},
-          ${shareData.shared_with_user_id}::uuid,
-          ${shareData.permission},
-          ${shareData.accepted_at}
+        SELECT
+          ${budgetId}::uuid,
+          ${sharedByUserId}::uuid,
+          ${email},
+          ${sharedWithUserId}::uuid,
+          ${permission},
+          NULL
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${sharedByUserId}::uuid
+            AND ba.permission = 'owner'
+            AND ba.accepted_at IS NOT NULL
         )
         ON CONFLICT (budget_id, shared_with_email)
         DO UPDATE SET
@@ -1240,8 +1285,20 @@ export class BudgetRepository extends BaseRepository<Budget> {
           -- Reset rejected_at and accepted_at when re-inviting - user must accept the new invitation
           rejected_at = NULL,
           accepted_at = NULL
+        -- Defense-in-depth: Also verify permission on UPDATE path
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${sharedByUserId}::uuid
+            AND ba.permission = 'owner'
+            AND ba.accepted_at IS NOT NULL
+        )
         RETURNING *
       `;
+
+      if (!share) {
+        throw new Error('Only budget owners can share budgets');
+      }
 
       return share;
     });
@@ -1722,7 +1779,29 @@ export class BudgetRepository extends BaseRepository<Budget> {
       SELECT fn_remove_public_budget(${userId}::uuid, ${budgetId}::uuid)
     `;
 
-    return result?.fn_remove_public_budget || false;
+    const removed = result?.fn_remove_public_budget || false;
+
+    if (removed) {
+      // Send 'deleted' SSE event to the user so budget disappears from their list
+      if (!this.firebaseUid) {
+        throw new Error(
+          '[REMOVE PUBLIC BUDGET] Missing firebaseUid! Cannot route SSE events.',
+        );
+      }
+
+      await this.publishEvent(
+        createBudgetChangeEvent(
+          'deleted',
+          this.firebaseUid,
+          budgetId,
+          { id: budgetId } as Budget, // Minimal budget info for deletion
+          [this.firebaseUid],
+          this.correlationId,
+        ),
+      );
+    }
+
+    return removed;
   }
 
   /**

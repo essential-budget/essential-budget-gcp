@@ -133,10 +133,10 @@ budgetRoutes.post('/', jsonValidator(CreateBudgetSchema), async (c) => {
   }
 });
 
-// PUT /api/budgets/:id - Update a budget
+// PUT /api/budgets/:id - Update a budget (owner only)
 budgetRoutes.put(
   '/:id',
-  requireBudgetAccess('edit'),
+  requireBudgetAccess('owner'),
   jsonValidator(UpdateBudgetSchema),
   async (c) => {
     const budgetId = c.get('budgetId');
@@ -192,10 +192,10 @@ budgetRoutes.put(
   },
 );
 
-// PATCH /api/budgets/:id - Partially update a budget
+// PATCH /api/budgets/:id - Partially update a budget (owner only)
 budgetRoutes.patch(
   '/:id',
-  requireBudgetAccess('edit'),
+  requireBudgetAccess('owner'),
   jsonValidator(UpdateBudgetSchema),
   async (c) => {
     const budgetId = c.get('budgetId');
@@ -352,8 +352,8 @@ budgetRoutes.post('/reorder', jsonValidator(ReorderBudgetSchema), async (c) => {
   }
 });
 
-// POST /api/budgets/:id/restore - Restore a budget with all entities
-budgetRoutes.post('/:id/restore', requireBudgetAccess('edit'), async (c) => {
+// POST /api/budgets/:id/restore - Restore a budget with all entities (owner only)
+budgetRoutes.post('/:id/restore', requireBudgetAccess('owner'), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
 

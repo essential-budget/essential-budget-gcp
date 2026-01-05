@@ -10,7 +10,7 @@
     // Ensure row height accommodates larger text
     --min-height: calc(44px * var(--user-font-scale-factor, 1));
 
-    ion-icon[slot="start"] {
+    ion-icon[slot='start'] {
       font-size: 1.5em; // Scales with text
       margin-inline-end: 0.75em;
     }
@@ -443,9 +443,13 @@
   }
 
   .leave-budget-section {
-    margin-top: 1.5em;
+    margin-top: 0 !important;
+    padding: 0 calc(16px * var(--user-font-scale-factor, 1));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 
-    ion-button {
+    .leave-budget-button {
       margin: 0 0 0.5em 0;
     }
 
@@ -453,6 +457,12 @@
       display: block;
       text-align: center;
       font-size: 0.8125em;
+    }
+
+    @media (max-width: 576px) {
+      .leave-budget-button {
+        width: 100%;
+      }
     }
   }
 

@@ -49,6 +49,7 @@ import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/compone
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
+import BudgetNameCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/BudgetNameCellRenderer';
 import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
 import ProfileActionsCellRenderer from '@/features/theming/components/ProfileActionsCellRenderer';
 import PublishedCellRenderer from '@/features/theming/components/PublishedCellRenderer';
@@ -708,6 +709,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'ShareIconCellRenderer' && {
           cellRenderer: ShareIconCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'BudgetNameCellRenderer' && {
+          cellRenderer: BudgetNameCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
         ...(col.cellRenderer === 'AmountCellRenderer' && {
