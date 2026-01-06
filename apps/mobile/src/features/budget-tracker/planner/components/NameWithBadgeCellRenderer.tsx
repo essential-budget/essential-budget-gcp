@@ -2,15 +2,25 @@ import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
 import ProgressBar from '@/core/components/ProgressBar';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { parseItemName, formatBadgeText } from '@/utils/itemNameUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 
 const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const displayName = params.value || '';
   const itemEvent = params.data as ItemEvent;
 
-  // Regular expression to match name with parenthetical number
-  // e.g., "Food (1)" -> ["Food", "1"]
-  const match = displayName.match(/^(.+?)\s*\((\d+)\)$/);
+  const { name, number } = parseItemName(displayName);
+
+  // Calculate period days for tracking items
+  let periodDays: number | undefined;
+  if (itemEvent?.periodStart && itemEvent?.periodEnd) {
+    const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
+    const endDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodEnd));
+    periodDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+  }
+
+  const badgeText = formatBadgeText(number, periodDays);
 
   // Check if this item has tracking enabled
   const isTracked = itemEvent?.item?.trk === true;
@@ -39,13 +49,11 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
     ? { success: 100, warning: 1 }  // Income: green at 100%+, yellow below
     : { danger: 100.0001, warning: 100, success: 1 };  // Expense: red over 100%
 
-  const nameElement = match ? (
+  const nameElement = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-      <span>{match[1].trim()}</span>
-      <PositionBadge position={match[2]} />
+      <span>{name}</span>
+      <PositionBadge text={badgeText} />
     </div>
-  ) : (
-    <span>{displayName}</span>
   );
 
   // If tracking spending, show progress bar (even if no transactions yet)

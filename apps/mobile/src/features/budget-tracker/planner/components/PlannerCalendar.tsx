@@ -20,10 +20,11 @@ import {
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { IonBadge, IonSpinner } from '@ionic/react';
+import { IonSpinner } from '@ionic/react';
 import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { parseItemName } from '@/utils/itemNameUtils';
+import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
+import { parseItemName, formatBadgeText } from '@/utils/itemNameUtils';
 import {
   DateUtils,
   getCategoryColor,
@@ -491,6 +492,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const { name, number } = parseItemName(originalEvent.displayName);
       const textColor = eventInfo.event.textColor || '#ffffff';
       const isSaving = eventInfo.event.id === savingEventId;
+      const badgeText = formatBadgeText(number, periodDays);
 
       return (
         <div
@@ -518,63 +520,37 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="fc-event-amount">
-                {isIncome ? '+' : ''}
-                {formattedAmount}
+              <div className="fc-event-amount" style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                <span>
+                  {isIncome ? '+' : ''}
+                  {formattedAmount}
+                </span>
+                <PositionBadge
+                  text={badgeText}
+                  style={{
+                    '--background': 'transparent',
+                    '--color': textColor,
+                    border: `1px solid ${textColor}`,
+                  } as React.CSSProperties}
+                />
               </div>
               <div className="fc-event-title">
                 <span>{name}</span>
               </div>
             </div>
           </div>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'flex-end',
-              gap: '0.125rem',
-              marginLeft: '0.25rem',
-              flexShrink: 0,
-            }}
-          >
-            {periodDays && periodDays > 1 && (
-              <span
-                className="planner-days-indicator"
-                style={{
-                  fontSize: '0.6em',
-                  padding: '0.05rem 0.25rem',
-                  borderRadius: '0.25rem',
-                  backgroundColor: 'transparent',
-                  border: `1px solid ${textColor}`,
-                  color: textColor,
-                  fontWeight: 500,
-                  lineHeight: 1.2,
-                }}
-              >
-                {periodDays}d
-              </span>
-            )}
-            {number && (
-              <IonBadge
-                className="planner-badge"
-                style={{
-                  fontSize: '0.65em',
-                  padding: '0.1rem 0.3rem',
-                }}
-              >
-                {number}
-              </IonBadge>
-            )}
-            {isPaid && (
-              <Icon
-                ionIcon={checkmarkOutline}
-                style={{
-                  fontSize: '0.75rem',
-                  color: textColor,
-                }}
-              />
-            )}
-          </div>
+          {/* Paid checkmark */}
+          {isPaid && (
+            <Icon
+              ionIcon={checkmarkOutline}
+              style={{
+                fontSize: '0.75rem',
+                color: textColor,
+                marginLeft: '0.25rem',
+                flexShrink: 0,
+              }}
+            />
+          )}
         </div>
       );
     };
