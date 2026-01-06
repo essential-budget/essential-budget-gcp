@@ -130,7 +130,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 eventId: savingEventId,
                 rect: eventEl.getBoundingClientRect(),
               };
-              console.log('[FLIP] Captured drop position:', preRecalcPositionRef.current.rect.top);
             }
           });
         } else {
@@ -138,7 +137,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           setSavingEventId(null);
 
           // FLIP animation: animate from drop position to final sorted position
-          console.log('[FLIP] Recalculation arrived, preRecalcPositionRef:', preRecalcPositionRef.current);
           if (preRecalcPositionRef.current) {
             const { eventId, rect: oldRect } = preRecalcPositionRef.current;
             preRecalcPositionRef.current = null;
@@ -146,21 +144,18 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             // Use requestAnimationFrame to ensure DOM has updated
             requestAnimationFrame(() => {
               const eventEl = document.querySelector(`[data-event-id="${eventId}"]`) as HTMLElement;
-              console.log('[FLIP] Looking for element', eventId, 'found:', !!eventEl);
               if (eventEl) {
                 const newRect = eventEl.getBoundingClientRect();
                 const deltaY = oldRect.top - newRect.top;
-                console.log('[FLIP] Drop position:', oldRect.top, 'Final position:', newRect.top, 'Delta:', deltaY);
 
                 // Only animate if position actually changed
                 if (Math.abs(deltaY) > 5) {
-                  console.log('[FLIP] Animating from drop to sorted position!');
                   // Apply inverse transform (move to drop position)
                   eventEl.style.transform = `translateY(${deltaY}px)`;
                   eventEl.style.transition = 'none';
 
                   // Force reflow
-                  eventEl.offsetHeight;
+                  void eventEl.offsetHeight;
 
                   // Animate to final sorted position
                   eventEl.style.transition = 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
@@ -172,8 +167,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                     eventEl.removeEventListener('transitionend', cleanup);
                   };
                   eventEl.addEventListener('transitionend', cleanup);
-                } else {
-                  console.log('[FLIP] Delta too small, not animating');
                 }
               }
             });
@@ -713,7 +706,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         // doesn't update its internal drag tracking after API-triggered view changes.
         // Using elementsFromPoint is more reliable as it always reflects actual cursor position.
         const elementsUnderCursor = document.elementsFromPoint(e.clientX, e.clientY);
-        let dayCell = elementsUnderCursor.find((el) =>
+        const dayCell = elementsUnderCursor.find((el) =>
           el.classList.contains('fc-daygrid-day'),
         ) as HTMLElement | undefined;
         const popoverBody = elementsUnderCursor.find((el) =>
