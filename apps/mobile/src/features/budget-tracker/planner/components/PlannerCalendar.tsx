@@ -150,6 +150,13 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
                 // Only animate if position actually changed
                 if (Math.abs(deltaY) > 5) {
+                  // Elevate the event above others during animation
+                  const harness = eventEl.closest('.fc-daygrid-event-harness') as HTMLElement;
+                  if (harness) {
+                    harness.style.zIndex = '100';
+                    harness.style.position = 'relative';
+                  }
+
                   // Apply inverse transform (move to drop position)
                   eventEl.style.transform = `translateY(${deltaY}px)`;
                   eventEl.style.transition = 'none';
@@ -157,13 +164,17 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                   // Force reflow
                   void eventEl.offsetHeight;
 
-                  // Animate to final sorted position
-                  eventEl.style.transition = 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
+                  // Animate to final sorted position (500ms to match AG Grid row animation)
+                  eventEl.style.transition = 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
                   eventEl.style.transform = '';
 
                   // Clean up after animation
                   const cleanup = () => {
                     eventEl.style.transition = '';
+                    if (harness) {
+                      harness.style.zIndex = '';
+                      harness.style.position = '';
+                    }
                     eventEl.removeEventListener('transitionend', cleanup);
                   };
                   eventEl.addEventListener('transitionend', cleanup);
