@@ -59,7 +59,6 @@ export class ApiUserRepository implements UserRepository {
       // Handle ALL 401 errors by signing out (triggers redirect to login)
       // A 401 means the session is invalid - user must re-authenticate
       if (response.status === 401) {
-        console.log('[ApiUserRepository] Auth failed (401), signing out user');
         // Sign out - this will trigger AuthContext to set user to null
         // which will cause PrivateRoute to redirect to login
         await AuthService.logout();
@@ -75,7 +74,6 @@ export class ApiUserRepository implements UserRepository {
       // Handle 403 geo-blocking errors by signing out and storing error for LoginPage
       if (response.status === 403) {
         if (errorData?.code === 'GEO_BLOCKED_NEW_NON_US') {
-          console.log('[ApiUserRepository] Geo-blocking: New signup from non-US location blocked');
           // Store error in Capacitor Preferences so LoginPage can display it
           await StorageUtils.set('geoBlockingError', JSON.stringify({
             code: 'GEO_BLOCKED_NEW_NON_US',
@@ -85,7 +83,6 @@ export class ApiUserRepository implements UserRepository {
           await AuthService.logout();
           throw new Error('New signups are only available from the United States. Your account has been removed.');
         } else if (errorData?.code === 'GEO_BLOCKED_EXISTING_NON_US') {
-          console.log('[ApiUserRepository] Geo-blocking: Non-US account detected and removed');
           // Store error in Capacitor Preferences so LoginPage can display it
           await StorageUtils.set('geoBlockingError', JSON.stringify({
             code: 'GEO_BLOCKED_EXISTING_NON_US',
@@ -107,10 +104,8 @@ export class ApiUserRepository implements UserRepository {
 
   async setUser(_fbUser: FirebaseUser): Promise<void> {
     try {
-      console.log('[ApiUserRepository] Calling /api/users/login with timezone header');
       // Call backend login endpoint to create/update user
       const user = await this.request<User>('POST', '/api/users/login');
-      console.log('[ApiUserRepository] User logged in:', user.id);
       this.currentUserId = user.id;
       this.userSubject.next(user);
     } catch (error) {

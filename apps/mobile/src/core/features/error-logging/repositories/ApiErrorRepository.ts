@@ -74,16 +74,13 @@ export class ApiErrorRepository implements ErrorRepository {
       if (!response.ok) {
         throw new Error(`Failed to log error: ${response.status} ${response.statusText}`);
       }
-
-      console.log('[ApiErrorRepository] Error logged to backend successfully');
     } catch (sendError) {
       // Don't throw - just log and continue
       console.error('[ApiErrorRepository] Error sending to backend:', sendError);
     }
   }
 
-  async retryOperation(errorId: string): Promise<void> {
-    console.log('[Error] Retry requested for:', errorId);
+  async retryOperation(_errorId: string): Promise<void> {
     // TODO: Implement retry tracking when backend service available
   }
 

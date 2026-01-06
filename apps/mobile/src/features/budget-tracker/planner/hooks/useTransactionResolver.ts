@@ -64,16 +64,6 @@ export function useTransactionResolver() {
       throw new Error('Invalid transaction data');
     }
 
-    console.log('[useTransactionResolver] Sending to backend:',
-      validationResult.data.matches.map(m => ({
-        itemId: m.itemId,
-        eventPos: m.eventPos,
-        isTracking: m.isTracking,
-        matchReason: m.matchReason,
-        transactionAmount: m.transaction.amount,
-      }))
-    );
-
     // Call NEW bulk resolution endpoint (budgetId in URL path)
     const response = await fetchWithAuth(buildApiUrl(`/api/budgets/${budgetId}/bulk-resolve-transactions`), {
       method: 'POST',
@@ -87,13 +77,6 @@ export function useTransactionResolver() {
     }
 
     const result: BulkResolveResponse = await response.json();
-
-    console.log('[useTransactionResolver] Backend response:', {
-      resolvedCount: result.resolvedCount,
-      transactionsAddedCount: result.transactionsAddedCount,
-      failedCount: result.failedCount,
-      failures: result.failures,
-    });
 
     const totalResolved = result.resolvedCount || 0;
     const totalAdded = result.transactionsAddedCount || 0;

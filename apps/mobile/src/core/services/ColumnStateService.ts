@@ -397,8 +397,6 @@ export class ColumnStateService {
       this.allColumnIds.clear();
       this.sizingModes.clear();
       this.autoSizedOnceFlags.clear();
-
-      console.log(`Cleared ${gridStateKeys.length} saved grid column states`);
     } catch (error) {
       console.error('Failed to clear all column states:', error);
     }

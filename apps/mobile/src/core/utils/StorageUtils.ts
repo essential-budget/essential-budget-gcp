@@ -448,8 +448,6 @@ export const StorageUtils = {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.clear();
       }
-
-      console.log('All local storage cleared successfully');
     } catch (error) {
       console.error('Error clearing all local storage:', error);
       throw error;

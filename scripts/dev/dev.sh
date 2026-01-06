@@ -88,7 +88,6 @@ docker rm -f my-eb-app-redis my-eb-app-nginx 2>/dev/null || true
 
 # Kill any leftover processes from previous runs
 pkill -f "stripe listen" 2>/dev/null || true
-pkill -f "remote-debugging-port=9222" 2>/dev/null || true
 
 check_and_kill_port $BACKEND_PORT_1 "backend-1"
 sleep 0.2  # Rate-limit lsof calls to avoid EAGAIN
@@ -137,9 +136,6 @@ cleanup() {
 
     echo ""
     echo -e "${YELLOW}Shutting down development environment...${NC}"
-
-    # Kill Chrome debug instance
-    pkill -f "remote-debugging-port=9222" 2>/dev/null || true
 
     # Store child PIDs before they disappear
     CHILD_PIDS=$(jobs -p 2>/dev/null || true)
@@ -371,29 +367,6 @@ echo -e "${GREEN}Open in browser: https://localhost:4000/${NC}"
 #     echo "  • Stripe Webhook Listener"
 # fi
 echo ""
-
-# Launch Chrome with remote debugging (for Claude Code MCP integration)
-# Runs in background with delay to let services start
-launch_chrome_debug() {
-    echo -e "${CYAN}Launching Chrome with remote debugging...${NC}"
-
-    # Kill any existing Chrome debug instances
-    pkill -f "remote-debugging-port=9222" 2>/dev/null || true
-
-    # Wait for frontend to be ready, then launch Chrome
-    (
-        sleep 3  # Wait for services to initialize
-        /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
-            --remote-debugging-port=9222 \
-            --user-data-dir=/tmp/chrome-debug-profile \
-            "https://localhost:4000" 2>/dev/null &
-    ) &
-
-    echo -e "${GREEN}✓ Chrome will open with debugging on port 9222${NC}"
-    echo ""
-}
-
-launch_chrome_debug
 
 # Add bun to PATH
 export PATH="$HOME/.bun/bin:$PATH"

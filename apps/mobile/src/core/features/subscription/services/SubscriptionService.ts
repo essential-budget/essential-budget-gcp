@@ -289,7 +289,7 @@ export class SubscriptionService {
    * Handle checkout cancellation
    */
   handleCheckoutCanceled(): void {
-    console.log('Checkout was canceled');
+    // Checkout was canceled - no action needed
   }
 }
 

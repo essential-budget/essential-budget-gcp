@@ -56,8 +56,6 @@ const CategoryDeleteConfirmDialog: React.FC<
   useEffect(() => {
     if (!isOpen || !category) return;
 
-    console.log('CategoryDeleteConfirmDialog: Analyzing category', category);
-
     const analyzeImpact = async () => {
       setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
 

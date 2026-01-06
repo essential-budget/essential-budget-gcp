@@ -19,24 +19,48 @@ import {
   filter,
 } from 'rxjs';
 
-import { User as FirebaseUser } from 'firebase/auth';
-import { ColDef } from 'ag-grid-community';
 import {
+
+  User as FirebaseUser } from 'firebase/auth';
+
+import { ColDef } from 'ag-grid-community';
+
+import {
+
   Budget,
+
   Account,
+
   Category,
+
   Item,
+
   ItemEvent,
+
   ItemEventChange,
+
   HistoryItem,
+
   Schedule,
+
   PlannerHeaderType,
+
   GridItemEvent,
+
   User,
+
   ItemEventStatus,
+
   EXPENSE_CATEGORY,
+
   formatItemEventStatus,
+
+  INCOME_CATEGORY,
+
+  TRANSFER_CATEGORY,
+
 } from '@my-eb-app/shared/types/budget-tracker';
+
 import type { BudgetPermission } from '@my-eb-app/shared';
 import {
   ACCESS_TYPE,
@@ -290,10 +314,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Check if schedule timing has been modified since resolution
       const currentScheduleHash = await this.generateScheduleHash(currentSchedule);
 
-      console.log('[UNDO-VALIDATE] Stored schHash:', historyItem.schHash);
-      console.log('[UNDO-VALIDATE] Current schHash:', currentScheduleHash);
-      console.log('[UNDO-VALIDATE] Match:', historyItem.schHash === currentScheduleHash);
-
       if (historyItem.schHash !== currentScheduleHash) {
         return {
           canUndo: false,
@@ -500,7 +520,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
 
     try {
-      console.log('[BudgetTrackerService] Refreshing current budget data...');
       // Pass preserveExistingEvents=true to keep existing data visible while loading
       await this.loadBudgetData(this.budgetId, true);
     } catch (error) {
@@ -1225,11 +1244,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * @returns Promise that resolves when the reordering is complete
    */
   async reorderItemEvent(eventId: string, toIndex: number): Promise<void> {
-    console.log('!!! BudgetTrackerService.reorderItemEvent called !!!', { eventId, toIndex, isReordering: this.isReordering });
-
     // Prevent concurrent reorder operations
     if (this.isReordering) {
-      console.log('!!! BLOCKED - isReordering is true !!!');
       return;
     }
 
@@ -1238,14 +1254,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Get the current events to pass to the repository
       const currentEvents = this.getCurrentItemEvents();
-      console.log('!!! Calling itemChangeRepository.reorderItemEvent with', currentEvents.length, 'events !!!');
       // Call the repository method to handle the reordering logic
       await this.itemChangeRepository.reorderItemEvent(
         eventId,
         toIndex,
         currentEvents,
       );
-      console.log('!!! itemChangeRepository.reorderItemEvent completed !!!');
 
       // No need to manually refresh events - changes to the repository
       // will trigger updates through the changes$ observable
@@ -1342,11 +1356,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         return;
       }
 
-      // Check if dragging within same date
-      const draggedEventDate = DateUtils.toDateAtNoon(draggedEvent.payOn);
-      const isDraggingWithinSameDate =
-        draggedEventDate.getTime() === targetDate.getTime();
-
       // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
       const allEventsOnTargetDate = currentEvents
         .filter((event) => {
@@ -1356,57 +1365,100 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           return eventDate.getTime() === targetDate.getTime();
         })
         .map((e) => e as ItemEvent)
-        .sort((a, b) => a.sort - b.sort);
+        // Sort strictly by the backend logic to ensure our index calculations are correct
+        .sort((a, b) => {
+           // Sort by type: Income (0), Transfer (1), Expense/Other (2)
+           const getPriority = (type: string) => {
+             if (type === INCOME_CATEGORY) return 0;
+             if (type === TRANSFER_CATEGORY) return 1;
+             return 2;
+           };
+           const pA = getPriority(a.item.category.typ || '');
+           const pB = getPriority(b.item.category.typ || '');
+           if (pA !== pB) return pA - pB;
+           
+           // Then sort value
+           return (a.sort ?? 0) - (b.sort ?? 0);
+        });
 
       // Remove dragged event from list for calculation
       const eventsExcludingDragged = allEventsOnTargetDate.filter(
         (e) => e.id !== eventId,
       );
+      
+      // Helper to get priority
+      const getPriority = (type: string) => {
+        if (type === INCOME_CATEGORY) return 0;
+        if (type === TRANSFER_CATEGORY) return 1;
+        return 2;
+      };
+      const movingPriority = getPriority(draggedEvent.item.category?.typ || '');
 
-      // Calculate sort value based on insertAfterEventId
+      // Filter to find neighbors of the SAME priority group
+      const samePriorityEvents = eventsExcludingDragged.filter(
+        e => getPriority(e.item.category?.typ || '') === movingPriority
+      );
+
+      // Determine insertion logic
       let newSort: number;
 
-      if (eventsExcludingDragged.length === 0) {
-        // No other events on this date - use 1.0 as default
-        newSort = 1.0;
-      } else if (insertAfterEventId === null) {
-        // Insert at start (before all events)
-        newSort = eventsExcludingDragged[0].sort - 1.0;
-      } else {
-        // Find the event to insert after in the full sorted list
-        const insertAfterIndex = eventsExcludingDragged.findIndex(
+      // Find the visual insertion point in the mixed list
+      let insertAfterIndexMixed = -1;
+      if (insertAfterEventId !== null) {
+        insertAfterIndexMixed = eventsExcludingDragged.findIndex(
           (e) => e.id === insertAfterEventId,
         );
-
-        if (insertAfterIndex === -1) {
-          // Event not found - insert at end as fallback
-          const lastEvent =
-            eventsExcludingDragged[eventsExcludingDragged.length - 1];
-          newSort = lastEvent.sort + 1.0;
-        } else if (insertAfterIndex === eventsExcludingDragged.length - 1) {
-          // Inserting after the last event
-          const lastEvent = eventsExcludingDragged[insertAfterIndex];
-          newSort = lastEvent.sort + 1.0;
-        } else {
-          // Insert between two events - use midpoint
-          const prevEvent = eventsExcludingDragged[insertAfterIndex];
-          const nextEvent = eventsExcludingDragged[insertAfterIndex + 1];
-
-          if (!nextEvent) {
-            newSort = prevEvent.sort + 1.0;
-          } else {
-            newSort = (prevEvent.sort + nextEvent.sort) / 2;
-          }
-        }
       }
+      
+      // Map the mixed insertion point to a logical insertion point in the same-priority list
+      
+      if (samePriorityEvents.length === 0) {
+        // No other events of this type on this date - use 1.0 as default
+        newSort = 1.0;
+      } else {
+        // Find the nearest Same-Priority neighbors
+        
+        // 1. Scan BACKWARDS from insertion point to find prevSame
+        let prevSame: ItemEvent | undefined;
+        if (insertAfterIndexMixed !== -1) {
+            for (let i = insertAfterIndexMixed; i >= 0; i--) {
+                const event = eventsExcludingDragged[i];
+                if (getPriority(event.item.category?.typ || '') === movingPriority) {
+                    prevSame = event;
+                    break;
+                }
+            }
+        }
 
-      // Check if sort value would actually change
-      if (
-        isDraggingWithinSameDate &&
-        Math.abs(newSort - draggedEvent.sort) < 0.0001
-      ) {
-        console.log('>>> Sort value unchanged - skipping update');
-        return;
+        // 2. Scan FORWARDS from insertion point to find nextSame
+        let nextSame: ItemEvent | undefined;
+        // Start from index + 1 (if index is -1, starts at 0, which is correct)
+        for (let i = insertAfterIndexMixed + 1; i < eventsExcludingDragged.length; i++) {
+            const event = eventsExcludingDragged[i];
+            if (getPriority(event.item.category?.typ || '') === movingPriority) {
+                nextSame = event;
+                break;
+            }
+        }
+
+        // Calculate sort based on neighbors
+        if (prevSame && nextSame) {
+            // Insert between two same-type events
+            newSort = (prevSame.sort + nextSame.sort) / 2;
+        } else if (prevSame) {
+            // Insert after the last same-type event (that we are visually after)
+            newSort = prevSame.sort + 1.0;
+        } else if (nextSame) {
+            // Insert before the first same-type event (that we are visually before)
+            newSort = nextSame.sort - 1.0;
+        } else {
+            // Should be covered by samePriorityEvents.length check, but fallback
+            // This happens if we dropped "between" events of OTHER types but there are 
+            // no same-type events around us? (Impossible if length > 0)
+             // Fallback: append to end of group
+             const last = samePriorityEvents[samePriorityEvents.length - 1];
+             newSort = last.sort + 1.0;
+        }
       }
 
       // Build the change object - same pattern as reorderItemEvent for consistent optimistic updates
@@ -1425,8 +1477,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         sort: newSort,
         upd: new Date().toISOString(),
       };
-
-      console.log('>>> reorderItemEventToDate - using bulkUpsertChanges for immediate optimistic update');
 
       // Use bulkUpsertChanges directly for immediate optimistic update (same as grid's reorderItemEvent)
       await this.itemChangeRepository.bulkUpsertChanges([change]);
@@ -1454,6 +1504,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   selectItemEvent(itemEvent: ItemEvent | null): void {
     this.itemEventState.selectItemEvent(itemEvent);
+  }
+
+  /**
+   * Optimistically move an item event to a new date/position.
+   * Updates the itemEvents$ BehaviorSubject immediately for instant UI feedback.
+   * Used by PlannerCalendar for optimistic updates before calling reorderItemEventToDate.
+   */
+  moveItemEventOptimistic(
+    eventId: string,
+    targetDate: Date,
+    insertAfterEventId: string | null,
+  ): void {
+    this.itemEventState.moveItemEventOptimistic(eventId, targetDate, insertAfterEventId);
   }
 
   async payItemEvent(): Promise<void> {
@@ -1701,22 +1764,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       const existingChange = this.itemChangeRepository
         .getCurrentChanges()
         .find((c) => c.schId === event.schId && c.pos === event.pos);
-
-      console.log('[saveItemEventChange] DEBUG:', {
-        eventItemId: event.item.id,
-        eventSchId: event.schId,
-        eventPos: event.pos,
-        eventPayOn: event.payOn,
-        eventSort: event.sort,
-        existingChange: existingChange ? {
-          id: existingChange.id,
-          schId: existingChange.schId,
-          pos: existingChange.pos,
-          payOn: existingChange.payOn,
-          sort: existingChange.sort,
-        } : null,
-        newEventChange: eventChange,
-      });
 
       // Build a new change object preserving existing fields and overlaying new changes
       // Support two patterns:

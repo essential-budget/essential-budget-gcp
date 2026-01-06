@@ -175,15 +175,7 @@ export class SubscriptionService {
   ): Promise<PurchaseResult> {
     const service = SubscriptionService.getInstance();
 
-    console.log(
-      'SubscriptionService.purchaseSubscription called with:',
-      productId,
-    );
-    console.log('Platform is native:', PlatformService.isNative());
-    console.log('Service initialized:', service.isInitialized);
-
     if (!PlatformService.isNative()) {
-      console.log('Not native platform, returning error');
       const error = service.createError(
         'PLATFORM_NOT_SUPPORTED',
         'Subscriptions not available on web',
@@ -193,7 +185,6 @@ export class SubscriptionService {
     }
 
     if (!service.isInitialized) {
-      console.log('Service not initialized, returning error');
       const error = service.createError(
         'DEVELOPER_ERROR',
         'Subscription service not initialized',
@@ -204,15 +195,7 @@ export class SubscriptionService {
 
     try {
       // Check if cordova plugin is available
-      console.log('Checking CdvPurchase availability...');
-      console.log('window.CdvPurchase exists:', !!window.CdvPurchase);
-      console.log(
-        'window.CdvPurchase.store exists:',
-        !!(window.CdvPurchase && window.CdvPurchase.store),
-      );
-
       if (!window.CdvPurchase || !window.CdvPurchase.store) {
-        console.log('CdvPurchase not available, returning error');
         const error = service.createError(
           'DEVELOPER_ERROR',
           'In-app purchases are not available in the emulator. This feature will work on a real device with Google Play Store.',
@@ -222,15 +205,11 @@ export class SubscriptionService {
       }
 
       const store = window.CdvPurchase.store;
-      console.log('Calling store.order with productId:', productId);
       await store.order(productId);
-
-      console.log('store.order completed successfully');
 
       // In emulator/testing environment, simulate a successful purchase after a delay
       // since the Google Play events won't fire
       setTimeout(() => {
-        console.log('Simulating purchase completion for testing...');
         const mockPurchaseInfo: PurchaseInfo = {
           productId: productId,
           purchaseToken: `mock_token_${Date.now()}`,
@@ -452,7 +431,6 @@ Thank you,`);
     try {
       // Try mailto first, but with a timeout
       const mailtoUrl = `mailto:team@eb.app?subject=${subject}&body=${body}`;
-      console.log('Opening mailto URL:', mailtoUrl);
 
       await Browser.open({
         url: mailtoUrl,

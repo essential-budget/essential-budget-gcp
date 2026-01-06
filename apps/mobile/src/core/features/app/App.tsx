@@ -145,7 +145,6 @@ preconnectGoogleFonts();
 
 // Force subscription service initialization to check status on app load
 // The service constructor sets up auth listener that checks subscription on login
-console.log('[App] Initializing subscription service');
 void subscriptionService;
 
 const THEME_PREFERENCE_KEY = 'budgetAppTheme';

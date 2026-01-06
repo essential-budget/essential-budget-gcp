@@ -50,8 +50,6 @@ export function useAIBudgetCreation() {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minute timeout
 
-      console.log('[AI Budget] Starting fetch request to backend...');
-
       try {
         const response = await fetchWithAuth(
           buildApiUrl('/api/budgets/create-with-ai'),
@@ -68,15 +66,9 @@ export function useAIBudgetCreation() {
           },
         );
 
-        console.log(
-          '[AI Budget] Response received:',
-          response.status,
-          response.statusText,
-        );
         clearTimeout(timeoutId);
 
         if (!response.ok) {
-          console.log('[AI Budget] Response not OK, parsing error...');
           const errorData = await response.json();
           AILogger.logError('ERROR FROM BACKEND', errorData);
 
@@ -95,9 +87,7 @@ export function useAIBudgetCreation() {
           throw new Error(errorData.error || 'Failed to process with AI');
         }
 
-        console.log('[AI Budget] Parsing successful response...');
         const result = await response.json();
-        console.log('[AI Budget] Result received from backend:', result);
 
         if (!result.success || !result.budgetId) {
           throw new Error('Backend failed to create budget');
@@ -115,16 +105,10 @@ export function useAIBudgetCreation() {
         setAiLoadingMessage('Finalizing your budget...');
 
         // Refresh budgets list to include the newly created budget
-        console.log('[AI Budget Creation] Loading budgets list');
         await budgetTrackerService.loadBudgets();
 
         // Select the newly created budget
-        console.log(
-          '[AI Budget Creation] Selecting newly created budget:',
-          result.budgetId,
-        );
         await budgetTrackerService.selectBudget(result.budgetId);
-        console.log('[AI Budget Creation] Budget selection complete');
 
         // Set success data for display
         const successData = {

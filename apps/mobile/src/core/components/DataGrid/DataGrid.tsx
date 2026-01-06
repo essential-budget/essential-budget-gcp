@@ -1128,7 +1128,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
           }
         }, 0);
       } finally {
-        console.log(`[DataGrid ${gridId}] Setting grid ready`);
         setIsGridReady(true);
       }
     };

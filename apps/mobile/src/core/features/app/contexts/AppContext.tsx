@@ -177,7 +177,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Function to reset all user-specific state
   const resetUserState = useCallback(() => {
-    console.log('Resetting all user state to loading states');
     setBudgets(null);
     setSelectedBudget(undefined);
     setSubscriptionInfo(null);
@@ -254,7 +253,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             // Connect to SSE after user login completes
             // This ensures the PostgreSQL user record exists before SSE connects
             if (!dataSyncSSE.isConnected()) {
-              console.log('!!! [SSE] User login complete, establishing SSE connection');
               await dataSyncSSE.connect();
             }
 

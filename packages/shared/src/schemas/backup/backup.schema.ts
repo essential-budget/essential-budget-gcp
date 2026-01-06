@@ -172,11 +172,6 @@ function findNextWeeklyOccurrence(
       if (targetDays.includes(testSchemaDay)) {
         result = testResult;
         resultSchemaDay = testSchemaDay;
-        console.log(
-          `Found matching day after ${daysAhead} days: ${
-            result.toISOString().split('T')[0]
-          } (day ${resultSchemaDay})`,
-        );
         break;
       }
     }
@@ -567,18 +562,6 @@ export function correctScheduleStartDate(
       originalStartDate,
     );
 
-    if (correctedDate.getTime() !== startDate.getTime()) {
-      const originalDay = convertJsDayToSchemaDay(startDate.getDay());
-      const correctedDay = convertJsDayToSchemaDay(correctedDate.getDay());
-      const intervalName = intervalWeeks > 1 ? `Every ${intervalWeeks} weeks` : 'Weekly';
-      console.log(
-        `${logPrefix} ${intervalName} schedule corrected: ${
-          sanitizedSchedule.beg
-        } (day ${originalDay}) -> ${
-          correctedDate.toISOString().split('T')[0]
-        } (day ${correctedDay}), target days: [${dys.join(', ')}], interval: ${intervalWeeks} weeks`,
-      );
-    }
   } else if (sanitizedSchedule.weekly === false) {
     // Monthly schedule
     const dts = sanitizedSchedule.dts;
@@ -602,17 +585,6 @@ export function correctScheduleStartDate(
       originalMonth,
     );
 
-    if (correctedDate.getTime() !== startDate.getTime()) {
-      const intervalName =
-        interval === 12 ? 'Annual' : interval === 3 ? 'Quarterly' : 'Monthly';
-      console.log(
-        `${logPrefix} ${intervalName} schedule corrected: ${
-          sanitizedSchedule.beg
-        } (date ${startDate.getDate()}) -> ${
-          correctedDate.toISOString().split('T')[0]
-        } (date ${correctedDate.getDate()}), target dates: [${dts.join(', ')}], interval: ${interval}`,
-      );
-    }
   } else {
     // Unknown schedule type
     return sanitizedSchedule;

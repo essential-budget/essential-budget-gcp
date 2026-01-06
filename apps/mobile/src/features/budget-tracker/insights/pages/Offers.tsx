@@ -52,10 +52,6 @@ const OffersPage: React.FC = () => {
     setError(null);
 
     try {
-      console.log(
-        '[Offers] Loading deterministic offers for budget:',
-        budgetId,
-      );
       const result = await detectDeterministicOffers(budgetId);
       setOffers(result.offers);
       setSummary(result.summary);
@@ -78,20 +74,10 @@ const OffersPage: React.FC = () => {
     setError(null);
 
     try {
-      console.log('[Offers] Loading AI-enhanced offers for budget:', budgetId);
       const result = await detectAIEnhancedOffers(budgetId);
-      console.log('[Offers] Backend response:', {
-        usedAI: result.usedAI,
-        method: result.method,
-        offersCount: result.offers.length,
-      });
       setOffers(result.offers);
       setSummary(result.summary);
       setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
-      console.log(
-        '[Offers] Mode set to:',
-        result.usedAI ? 'ai-enhanced' : 'deterministic',
-      );
     } catch (err) {
       console.error('Failed to load AI-enhanced offers:', err);
 
@@ -114,16 +100,13 @@ const OffersPage: React.FC = () => {
   const handleAcceptConsent = async (dontAskAgain: boolean) => {
     try {
       // Save consent
-      console.log('[AI Consent] Saving consent...');
       await updateAIConsent(dontAskAgain);
-      console.log('[AI Consent] Consent saved successfully');
       setHasAIConsent(true);
 
       // Close modal
       setShowConsentModal(false);
 
       // Load AI-enhanced offers
-      console.log('[AI Consent] Loading AI-enhanced offers...');
       await loadAIEnhancedOffers();
     } catch (err) {
       console.error('Failed to update consent or load AI offers:', err);

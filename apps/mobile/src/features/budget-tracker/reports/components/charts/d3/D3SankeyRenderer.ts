@@ -117,12 +117,6 @@ function buildSankeyData(
     allExpenseEvents.push(...period.expenseEvents);
   });
 
-  console.log('[Sankey buildData] Events:', {
-    chartDataPoints: chartData.length,
-    totalIncomeEvents: allIncomeEvents.length,
-    totalExpenseEvents: allExpenseEvents.length,
-  });
-
   // Group events by account
   interface AccountData {
     accountId: string;
@@ -725,44 +719,19 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   svg.selectAll('*').remove();
 
   if (chartData.length === 0) {
-    console.log('[Sankey] No chart data');
     return null;
   }
 
   // Build Sankey data
   const sankeyData = buildSankeyData(chartData, categories, displayLevels, palette);
 
-  console.log('[Sankey] Built data:', JSON.stringify({
-    nodeCount: sankeyData.nodes.length,
-    linkCount: sankeyData.links.length,
-    nodes: sankeyData.nodes.map(n => ({ name: n.name, depth: n.depth, id: n.id })),
-    links: sankeyData.links.map(l => ({ source: l.source, target: l.target, value: l.value })),
-  }, null, 2));
-
-  // Debug specific nodes
-  const businessIncomeNode = sankeyData.nodes.find(n => n.name.includes('Business Income'));
-  const ultaNode = sankeyData.nodes.find(n => n.name === 'Ulta');
-  const ultaPaycheckNode = sankeyData.nodes.find(n => n.name === 'Ulta Paycheck');
-
-  console.log('[Sankey] Business Income chain:', JSON.stringify({
-    businessIncome: businessIncomeNode,
-    ulta: ultaNode,
-    ultaPaycheck: ultaPaycheckNode,
-    linksInvolvingThese: sankeyData.links.filter(l =>
-      l.source.includes('Business') || l.source.includes('Ulta') ||
-      l.target.includes('Business') || l.target.includes('Ulta')
-    ),
-  }, null, 2));
-
   // If there are no links (no income AND no expenses), can't show a flow diagram
   if (sankeyData.links.length === 0) {
-    console.log('[Sankey] No links - cannot render');
     return null;
   }
 
   // Sanity check - should always have at least Available Funds node
   if (sankeyData.nodes.length === 0) {
-    console.log('[Sankey] No nodes - cannot render');
     return null;
   }
 

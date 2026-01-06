@@ -33,6 +33,7 @@ import DatePicker from '@/core/components/DatePicker/DatePicker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@my-eb-app/shared';
 import { removeUndefined } from '@/core/utils/ObjectUtils';
+import { formatPeriodLong } from '@/utils/itemNameUtils';
 import ItemEventDeleteConfirmDialog from './ItemEventDeleteConfirmDialog';
 import './ItemEventEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
@@ -810,7 +811,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 className="ion-padding-horizontal occurrence-text"
                 style={{ textAlign: 'center' }}
               >
-                <span>Payment #{itemEvent.pos}</span>
+                <span>
+                  Payment #{itemEvent.pos}
+                  {itemEvent.periodStart && itemEvent.periodEnd && (() => {
+                    const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
+                    const endDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodEnd));
+                    const periodDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+                    return periodDays > 1 ? ` (${formatPeriodLong(periodDays)})` : '';
+                  })()}
+                </span>
               </IonText>
 
               <IonText
@@ -1700,7 +1709,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 onClick={handleDeleteEventClick}
                 disabled={isSaving}
               >
-                <Icon icon="Trash" slot="start" />
+                <Icon icon="Trash" slot="start" color="var(--ion-color-danger)" />
                 Delete Event
               </IonButton>
             </div>
