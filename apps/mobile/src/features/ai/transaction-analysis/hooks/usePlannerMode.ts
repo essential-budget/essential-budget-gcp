@@ -102,10 +102,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
       minTransactionDate = new Date(Math.min(...transactionDates));
       maxTransactionDate = new Date(Math.max(...transactionDates));
 
-      console.log('[generatePlannerPrompt] Transaction date range:', {
-        min: minTransactionDate.toISOString().split('T')[0],
-        max: maxTransactionDate.toISOString().split('T')[0],
-      });
     }
 
     // Helper to get frequency buffer days
@@ -196,9 +192,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
       }
 
       accountItems = selectedItems;
-      console.log(
-        `[generatePlannerPrompt] Account ${accountName}: ${accountItems.length} events selected (${trackingItemOccurrences.size} unique tracking items)`,
-      );
 
       // Transform ItemEvents to the format expected by PromptGenerationService
       const scheduledItems = accountItems.map((event) => {
@@ -345,80 +338,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
             type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
             hash: tx.hash, // Include the pre-generated hash
           };
-          console.log('[usePlannerMode] Transaction with hash:', {
-            date: transaction.date,
-            description: transaction.description.substring(0, 30),
-            amount: transaction.amount,
-            hash: transaction.hash
-              ? `${transaction.hash.substring(0, 8)}...`
-              : 'NO HASH',
-            fullHash: transaction.hash,
-          });
           return transaction;
         });
-
-        // Find the date range of transactions
-        const transactionDates = transactions
-          .map((t) => new Date(t.date).getTime())
-          .filter((d) => !isNaN(d));
-        const baseMinDate =
-          transactionDates.length > 0
-            ? new Date(Math.min(...transactionDates))
-            : new Date();
-        const baseMaxDate =
-          transactionDates.length > 0
-            ? new Date(Math.max(...transactionDates))
-            : new Date();
-
-        // Helper function to detect frequency from item schedule
-        const getItemFrequency = (
-          event: ItemEvent,
-        ):
-          | 'daily'
-          | 'weekly'
-          | 'biweekly'
-          | 'monthly'
-          | 'quarterly'
-          | 'annually'
-          | 'unknown' => {
-          if (!event.item?.sch?.[0]) return 'unknown';
-          const schedule = event.item.sch[0];
-
-          if (schedule.weekly) {
-            if (schedule.evy === 1) return 'weekly';
-            if (schedule.evy === 2) return 'biweekly';
-            return 'weekly'; // Default for other weekly intervals
-          }
-
-          if (schedule.evy === 1) return 'monthly';
-          if (schedule.evy === 3) return 'quarterly';
-          if (schedule.evy === 12) return 'annually';
-
-          // Check for daily patterns
-          if (schedule.dts && schedule.dts.length >= 20) return 'daily';
-
-          return 'monthly'; // Default fallback
-        };
-
-        // Get appropriate buffer based on frequency
-        const getDateBuffer = (frequency: string): number => {
-          switch (frequency) {
-            case 'daily':
-              return 2; // ±2 days
-            case 'weekly':
-              return 4; // ±4 days
-            case 'biweekly':
-              return 7; // ±7 days
-            case 'monthly':
-              return 10; // ±10 days
-            case 'quarterly':
-              return 21; // ±21 days
-            case 'annually':
-              return 30; // ±30 days
-            default:
-              return 10; // Default to monthly buffer
-          }
-        };
 
         // Get the account IDs that have transaction files
         const accountIdsWithTransactions = new Set<string>();
@@ -429,83 +350,21 @@ export function usePlannerMode(config: PlannerModeConfig) {
           }
         });
 
-        // Filter events by account AND dynamic date range
-        const unresolvedEvents = config.plannerItems.filter((event) => {
-          // First check if this item belongs to an account that has transactions
-          if (
-            !event.item?.account?.id ||
-            !accountIdsWithTransactions.has(event.item.account.id)
-          ) {
-            return false;
-          }
-
-          // Then check if event date is within range (if dates are valid)
-          if (event.dueOn && transactionDates.length > 0) {
-            const eventDate = event.dueOn;
-            const frequency = getItemFrequency(event);
-            const bufferDays = getDateBuffer(frequency);
-
-            // Create specific date range for this event based on its frequency
-            const minDate = new Date(baseMinDate);
-            const maxDate = new Date(baseMaxDate);
-            minDate.setDate(minDate.getDate() - bufferDays);
-            maxDate.setDate(maxDate.getDate() + bufferDays);
-
-            if (eventDate < minDate || eventDate > maxDate) {
-              return false;
-            }
-          }
-
-          return true;
-        });
-
         // Collect all existing transaction hashes from items to detect duplicates
         const existingHashes = new Set<string>();
-        let totalExistingHashes = 0;
-        let itemsWithHashes = 0;
-
-        // Debug: Log first few planner items to see structure
-        if (config.plannerItems.length > 0) {
-          console.log('[usePlannerMode] Sample plannerItem structure:', {
-            hasItem: !!config.plannerItems[0].item,
-            itemName: config.plannerItems[0].item?.nm,
-            hasTxHsh: !!config.plannerItems[0].item?.txHsh,
-            txHshLength: config.plannerItems[0].item?.txHsh?.length || 0,
-          });
-        }
 
         // Get all items that might have transaction hashes
         for (const event of config.plannerItems) {
           if (!event.item) {
-            console.log('[usePlannerMode] Event without item:', event);
             continue;
           }
 
           if (event.item.txHsh && Array.isArray(event.item.txHsh)) {
-            itemsWithHashes++;
-            console.log(
-              `[usePlannerMode] Item "${event.item.nm}" has ${event.item.txHsh.length} hashes:`,
-              event.item.txHsh.map(
-                (h: { h: string }) => `${h.h.substring(0, 8)}...`,
-              ),
-            );
             for (const hashEntry of event.item.txHsh) {
               existingHashes.add(hashEntry.h);
-              totalExistingHashes++;
-            }
-          } else {
-            // Log items that should have hashes but don't
-            if (event.item.trk) {
-              console.log(
-                `[usePlannerMode] Tracking item "${event.item.nm}" has NO txHsh array`,
-              );
             }
           }
         }
-
-        console.log(
-          `[usePlannerMode] Found ${totalExistingHashes} existing transaction hashes from ${itemsWithHashes} items (out of ${config.plannerItems.length} total events)`,
-        );
 
         // Filter out duplicate transactions before sending to AI
         const uniqueTransactions = transactions.filter((tx) => {
@@ -523,9 +382,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
         const skippedCount = transactions.length - uniqueTransactions.length;
         if (skippedCount > 0) {
-          console.log(
-            `[usePlannerMode] Filtered out ${skippedCount} duplicate transactions`,
-          );
           setLoadingMessage(
             `Skipped ${skippedCount} transaction${skippedCount > 1 ? 's' : ''} (already processed)`,
           );
@@ -543,26 +399,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
           });
           return;
         }
-
-        const itemEvents = unresolvedEvents.slice(0, 100);
-        const accountNames = Array.from(accountIdsWithTransactions)
-          .map((id) => {
-            const account = config.budgetAccounts?.find((a) => a.id === id);
-            return account?.nm || id;
-          })
-          .join(', ');
-        console.log(
-          `Processing ${uniqueTransactions.length} new transactions (${skippedCount} duplicates skipped) for accounts: ${accountNames}`,
-        );
-        console.log(
-          `Using top ${itemEvents.length} unresolved events out of ${unresolvedEvents.length} filtered (${config.plannerItems.length} total)`,
-        );
-        console.log(
-          `Transaction date range: ${baseMinDate.toISOString().split('T')[0]} to ${baseMaxDate.toISOString().split('T')[0]}`,
-        );
-        console.log(
-          `Applied dynamic date buffers based on payment frequency (daily: ±2d, weekly: ±4d, monthly: ±10d, etc.)`,
-        );
 
         // Filter the PARSED transactions to remove duplicates, keeping parsed format for prompt generation
         const uniqueParsedTxData = parsedTxData.filter((tx: any) => {
@@ -641,13 +477,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
           response: result,
           isRefinement: false,
         });
-
-        // Log the total cost if available
-        if (result.cost !== undefined) {
-          console.log(
-            `[Transaction Matching] Total API Cost: $${result.cost.toFixed(6)}`,
-          );
-        }
 
         // Process the response to convert array format to flat format
         // Backend returns { success, data: [...], tokens, model } where data is the validated array
@@ -807,9 +636,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
           // Create match entry
           const matchReason = event.trk ? 'category_amount' : 'bank_name';
-          console.log(
-            `[usePlannerMode] Creating match for ${event.itmId} pos=${event.pos} trk=${event.trk}`,
-          );
 
           flatMatches.push({
             itemId: event.itmId,

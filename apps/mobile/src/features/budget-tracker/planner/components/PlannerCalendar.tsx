@@ -4,16 +4,13 @@ import React, {
   useRef,
   useImperativeHandle,
   forwardRef,
-  useState,
 } from 'react';
-import { flushSync } from 'react-dom';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import type {
   EventClickArg,
   EventContentArg,
-  DatesSetArg,
   EventDropArg,
 } from '@fullcalendar/core';
 import {
@@ -23,7 +20,7 @@ import {
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { IonBadge } from '@ionic/react';
+import { IonBadge, IonSpinner } from '@ionic/react';
 import { checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { parseItemName } from '@/utils/itemNameUtils';
@@ -106,24 +103,84 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const dropTargetDateRef = useRef<Date | null>(null);
     const dropInsertAfterEventIdRef = useRef<string | null>(null); // Event ID to insert after (null = insert at start)
     const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
-    const optimisticUpdateTimeRef = useRef<number>(0); // Timestamp of last optimistic update
     const edgeScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null); // For edge scroll auto-repeat
     const [isCalendarReady, setIsCalendarReady] = React.useState(false);
 
-    // Local state for immediate optimistic updates
-    // This prevents the "revert flash" when FullCalendar snaps back to the events prop
-    const [localEvents, setLocalEvents] = useState<GridItemEvent[]>(events);
+    // Track event being saved - disables dragging and shows spinner until recalculation completes
+    const [savingEventId, setSavingEventId] = React.useState<string | null>(null);
+    const skipNextEventsUpdateRef = useRef(false);
+    // FLIP animation: store pre-recalculation position for smooth reorder animation
+    const preRecalcPositionRef = useRef<{ eventId: string; rect: DOMRect } | null>(null);
 
-    // Sync local state from props when props change
-    // Skip for 500ms after an optimistic update to prevent overwriting it
+
+    // Clear saving state when events prop updates from recalculation (not optimistic update)
+    // Skip the first update (optimistic) and clear on the second (recalculation)
     React.useEffect(() => {
-      const timeSinceOptimisticUpdate = Date.now() - optimisticUpdateTimeRef.current;
-      if (timeSinceOptimisticUpdate < 500) {
-        // Skip sync - we recently did an optimistic update
-        return;
+      if (savingEventId) {
+        if (skipNextEventsUpdateRef.current) {
+          // This is the optimistic update - capture position AFTER DOM updates
+          // This is where the event appears at the DROP location
+          skipNextEventsUpdateRef.current = false;
+
+          // Wait for FullCalendar to render the event at its new position
+          requestAnimationFrame(() => {
+            const eventEl = document.querySelector(`[data-event-id="${savingEventId}"]`) as HTMLElement;
+            if (eventEl) {
+              preRecalcPositionRef.current = {
+                eventId: savingEventId,
+                rect: eventEl.getBoundingClientRect(),
+              };
+              console.log('[FLIP] Captured drop position:', preRecalcPositionRef.current.rect.top);
+            }
+          });
+        } else {
+          // This is the recalculation - clear saving state and trigger FLIP animation
+          setSavingEventId(null);
+
+          // FLIP animation: animate from drop position to final sorted position
+          console.log('[FLIP] Recalculation arrived, preRecalcPositionRef:', preRecalcPositionRef.current);
+          if (preRecalcPositionRef.current) {
+            const { eventId, rect: oldRect } = preRecalcPositionRef.current;
+            preRecalcPositionRef.current = null;
+
+            // Use requestAnimationFrame to ensure DOM has updated
+            requestAnimationFrame(() => {
+              const eventEl = document.querySelector(`[data-event-id="${eventId}"]`) as HTMLElement;
+              console.log('[FLIP] Looking for element', eventId, 'found:', !!eventEl);
+              if (eventEl) {
+                const newRect = eventEl.getBoundingClientRect();
+                const deltaY = oldRect.top - newRect.top;
+                console.log('[FLIP] Drop position:', oldRect.top, 'Final position:', newRect.top, 'Delta:', deltaY);
+
+                // Only animate if position actually changed
+                if (Math.abs(deltaY) > 5) {
+                  console.log('[FLIP] Animating from drop to sorted position!');
+                  // Apply inverse transform (move to drop position)
+                  eventEl.style.transform = `translateY(${deltaY}px)`;
+                  eventEl.style.transition = 'none';
+
+                  // Force reflow
+                  eventEl.offsetHeight;
+
+                  // Animate to final sorted position
+                  eventEl.style.transition = 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)';
+                  eventEl.style.transform = '';
+
+                  // Clean up after animation
+                  const cleanup = () => {
+                    eventEl.style.transition = '';
+                    eventEl.removeEventListener('transitionend', cleanup);
+                  };
+                  eventEl.addEventListener('transitionend', cleanup);
+                } else {
+                  console.log('[FLIP] Delta too small, not animating');
+                }
+              }
+            });
+          }
+        }
       }
-      setLocalEvents(events);
-    }, [events]);
+    }, [events, savingEventId]);
 
     // Set initial title when calendar mounts or view changes
     React.useEffect(() => {
@@ -133,7 +190,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           if (calendarRef.current) {
             const calendarApi = calendarRef.current.getApi();
             const title = calendarApi.view.title;
-            console.log('PlannerCalendar - Initial title:', title);
             if (title) {
               onTitleChange(title);
             }
@@ -227,50 +283,97 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       [categories],
     );
 
-    // Convert GridItemEvents to FullCalendar events
-    // Uses localEvents for immediate optimistic updates
-    const calendarEvents = useMemo((): CalendarEvent[] => {
-      // Keep track of the original index in the events array
-      const calEvents: CalendarEvent[] = [];
+    // Pre-compute category colors map for O(1) lookup instead of O(n) per event
+    const categoryColorMap = useMemo(() => {
       const context = { palette, backgroundColor };
+      const colorMap = new Map<string, { color: string; textColor: string }>();
 
-      localEvents.forEach((event, originalIndex) => {
-        // Skip header events
-        if ('header' in event && event.header === true) {
+      categoriesForColor.forEach((cat) => {
+        const color = getCategoryColor(cat, categoriesForColor, context);
+        const textColor = isLightBackground(color) ? '#000000' : '#ffffff';
+        colorMap.set(cat.id, { color, textColor });
+      });
+
+      return colorMap;
+    }, [categoriesForColor, palette, backgroundColor]);
+
+    // Cache for calendar events - keyed by event ID for O(1) lookup
+    // This allows incremental updates instead of full recalculation
+    const calendarEventsCacheRef = useRef<Map<string, CalendarEvent>>(new Map());
+    const lastCategoryColorMapRef = useRef<typeof categoryColorMap | null>(null);
+
+    // Convert GridItemEvents to FullCalendar events
+    // Uses caching to avoid O(n) recalculation on every render
+    const calendarEvents = useMemo((): CalendarEvent[] => {
+      const cache = calendarEventsCacheRef.current;
+      const defaultColor = palette.pal[0];
+      const defaultTextColor = isLightBackground(defaultColor) ? '#000000' : '#ffffff';
+
+      // Check if we need a full rebuild (category colors changed)
+      const needsFullRebuild = lastCategoryColorMapRef.current !== categoryColorMap;
+      if (needsFullRebuild) {
+        cache.clear();
+        lastCategoryColorMapRef.current = categoryColorMap;
+      }
+
+      // Track which IDs are still present (for cleanup)
+      const currentIds = new Set<string>();
+
+      // Build a map of event ID to event for quick lookup
+      const eventsById = new Map<string, { event: ItemEvent; index: number }>();
+      events.forEach((event, index) => {
+        if ('header' in event && event.header === true) return;
+        const itemEvent = event as ItemEvent;
+        eventsById.set(itemEvent.id, { event: itemEvent, index });
+      });
+
+      // Process each event
+      eventsById.forEach(({ event: itemEvent, index: originalIndex }, eventId) => {
+        currentIds.add(eventId);
+
+        // Check if we can use cached version
+        // CRITICAL: Must check ALL properties that affect the CalendarEvent output
+        const cached = cache.get(eventId);
+        const isSelected = eventId === selectedItemEvent?.id;
+        const wasSelected = cached?.borderColor === '#fbbf24';
+
+        const needsUpdate = !cached ||
+          needsFullRebuild ||
+          // Core event properties
+          cached.order !== originalIndex ||
+          cached.start.getTime() !== new Date(itemEvent.payOn).setHours(12, 0, 0, 0) ||
+          cached.extendedProps.amount !== Math.abs(itemEvent.amt) ||
+          cached.extendedProps.isPaid !== (itemEvent.sts === ItemEventStatus.Paid) ||
+          // Display properties
+          cached.extendedProps.originalEvent.displayName !== itemEvent.displayName ||
+          // Category properties (affects color and isIncome)
+          cached.extendedProps.originalEvent.item?.category?.id !== itemEvent.item?.category?.id ||
+          cached.extendedProps.originalEvent.item?.category?.typ !== itemEvent.item?.category?.typ ||
+          cached.extendedProps.categoryName !== itemEvent.item?.category?.nm ||
+          // Account properties
+          cached.extendedProps.accountName !== itemEvent.item?.account?.nm ||
+          // Period properties
+          cached.extendedProps.originalEvent.periodStart !== itemEvent.periodStart ||
+          cached.extendedProps.originalEvent.periodEnd !== itemEvent.periodEnd ||
+          // Selection state (affects border color)
+          isSelected !== wasSelected ||
+          // Original index changed (need new object for immutability)
+          cached.extendedProps.originalIndex !== originalIndex;
+
+        if (!needsUpdate && cached) {
           return;
         }
 
-        const itemEvent = event as ItemEvent;
-        // Check if this is income based on category type
+        // Build new calendar event
         const isIncome = itemEvent.item?.category?.typ === 'I';
         const amount = Math.abs(itemEvent.amt);
-
-        // Get dynamic color from theme palette
-        const category = itemEvent.item?.category;
-        let color = palette.pal[0]; // Default fallback
-        if (category) {
-          const categoryForColor: CategoryForColor & { id: string } = {
-            id: category.id,
-            typ: category.typ,
-            sort: category.sort,
-            ...(category.par !== undefined && { par: category.par }),
-          };
-          color = getCategoryColor(
-            categoryForColor,
-            categoriesForColor,
-            context,
-          );
-        }
-
-        // Calculate text color based on background luminance for accessibility
-        const textColor = isLightBackground(color) ? '#000000' : '#ffffff';
-        const borderColor =
-          itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
-
-        // Convert Timestamp to Date
+        const categoryId = itemEvent.item?.category?.id;
+        const colorData = categoryId ? categoryColorMap.get(categoryId) : null;
+        const color = colorData?.color ?? defaultColor;
+        const textColor = colorData?.textColor ?? defaultTextColor;
+        const borderColor = itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
         const payOn = DateUtils.toDateAtNoon(itemEvent.payOn);
 
-        // Calculate period days for tracking items
         let periodDays: number | undefined;
         if (itemEvent.periodStart && itemEvent.periodEnd) {
           const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
@@ -282,14 +385,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           id: itemEvent.id,
           title: `${NumberUtils.formatCurrency(itemEvent.amt, currency)} - ${itemEvent.displayName}`,
           start: payOn,
-          allDay: true, // Treat as all-day events since we don't have specific times
+          allDay: true,
           color: color,
           borderColor: borderColor,
           textColor: textColor,
-          order: originalIndex, // Use original array index to preserve ItemEventCalculator's sort order
+          order: originalIndex, // Use array position from ItemEventCalculator (the single source of truth for sorting)
           extendedProps: {
             originalEvent: itemEvent,
-            originalIndex: originalIndex, // Store the index from the events array
+            originalIndex: originalIndex,
             amount: amount,
             isIncome: isIncome,
             isPaid: itemEvent.sts === ItemEventStatus.Paid,
@@ -299,30 +402,29 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           },
         };
 
-        calEvents.push(calEvent);
+        cache.set(eventId, calEvent);
       });
 
-      // Events are already sorted correctly in localEvents (by date, then by category type/sort)
-      // Just ensure stable order by sorting within date using originalIndex to preserve source order
-      calEvents.sort((a, b) => {
-        const dateCompare = a.start.getTime() - b.start.getTime();
-        if (dateCompare !== 0) return dateCompare;
-        // Preserve the original order from the events array within same date
-        return a.extendedProps.originalIndex - b.extendedProps.originalIndex;
-      });
+      // Remove stale entries from cache
+      for (const cachedId of cache.keys()) {
+        if (!currentIds.has(cachedId)) {
+          cache.delete(cachedId);
+        }
+      }
 
-      // console.log('!!! CREATED CALENDAR EVENTS:', JSON.stringify(
-      //   calEvents
-      //     .filter(e => e.start.toISOString().split('T')[0] === '2025-10-10') // Only events on Oct 10
-      //     .map(e => ({
-      //       id: e.id.split('-').slice(0, 2).join('-'), // Shorten ID
-      //       title: e.title.substring(0, 20),
-      //       order: e.order,
-      //     }))
-      // ));
+      // Build result array in correct order - use eventsById iteration order (which matches events array order)
+      // This is critical because cache.values() returns values in insertion order, which may not match
+      // the current events array order after drag-and-drop reordering
+      const calEvents: CalendarEvent[] = [];
+      eventsById.forEach((_, eventId) => {
+        const calEvent = cache.get(eventId);
+        if (calEvent) {
+          calEvents.push(calEvent);
+        }
+      });
 
       return calEvents;
-    }, [localEvents, currency, selectedItemEvent, categoriesForColor, palette, backgroundColor]);
+    }, [events, currency, selectedItemEvent, categoryColorMap, palette]);
 
     // When calendarEvents changes, clean up any stale drag state immediately
     // This handles the case where FullCalendar reuses the same harness element
@@ -384,6 +486,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const formattedAmount = NumberUtils.formatCurrency(amount, currency);
       const { name, number } = parseItemName(originalEvent.displayName);
       const textColor = eventInfo.event.textColor || '#ffffff';
+      const isSaving = eventInfo.event.id === savingEventId;
 
       return (
         <div
@@ -397,6 +500,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             color: textColor,
           }}
         >
+          {isSaving && (
+            <div className="fc-event-saving-overlay">
+              <IonSpinner name="crescent" />
+            </div>
+          )}
           <div
             style={{
               flex: 1,
@@ -467,23 +575,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       );
     };
 
+    // Add data-event-id attribute to event elements for FLIP animation targeting
+    const handleEventDidMount = useCallback((info: { event: { id: string }; el: HTMLElement }) => {
+      info.el.setAttribute('data-event-id', info.event.id);
+    }, []);
+
     // Handle date navigation
     const handleDatesSet = useCallback(
-      (dateInfo: DatesSetArg) => {
+      () => {
         // Extract and emit the calendar title
         if (onTitleChange && calendarRef.current) {
           const calendarApi = calendarRef.current.getApi();
           const title = calendarApi.view.title;
-          console.log('PlannerCalendar - handleDatesSet title:', title);
           onTitleChange(title);
         }
-        // Could be used to store view preferences
-        console.log(
-          'Calendar view changed:',
-          dateInfo.view.type,
-          dateInfo.start,
-          dateInfo.end,
-        );
       },
       [onTitleChange],
     );
@@ -602,33 +707,19 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           }
         }
 
-        // Find FullCalendar's native drop target by looking for the highlight element
-        // FullCalendar adds a highlight div inside the target day cell
-        const fcHighlight = document.querySelector('.fc-highlight') as HTMLElement;
-        let dropContainer: HTMLElement | null = null;
-        let dayCell: HTMLElement | null = null;
-        let popoverBody: HTMLElement | null = null;
-
-        if (fcHighlight) {
-          // Find the day cell that contains the highlight
-          dayCell = fcHighlight.closest('.fc-daygrid-day') as HTMLElement;
-          dropContainer = dayCell;
-        }
-
-        // Fallback to mouse position if no highlight found (e.g., in popovers)
-        if (!dropContainer) {
-          const elementsUnderCursor = document.elementsFromPoint(
-            e.clientX,
-            e.clientY,
-          );
-          dayCell = elementsUnderCursor.find((el) =>
-            el.classList.contains('fc-daygrid-day'),
-          ) as HTMLElement;
-          popoverBody = elementsUnderCursor.find((el) =>
-            el.classList.contains('fc-popover-body'),
-          ) as HTMLElement;
-          dropContainer = popoverBody || dayCell;
-        }
+        // Find drop target using cursor position (elementsFromPoint)
+        // NOTE: We previously used FullCalendar's .fc-highlight element, but it becomes
+        // stale after programmatic scroll (prev/next API calls) during drag. FullCalendar
+        // doesn't update its internal drag tracking after API-triggered view changes.
+        // Using elementsFromPoint is more reliable as it always reflects actual cursor position.
+        const elementsUnderCursor = document.elementsFromPoint(e.clientX, e.clientY);
+        let dayCell = elementsUnderCursor.find((el) =>
+          el.classList.contains('fc-daygrid-day'),
+        ) as HTMLElement | undefined;
+        const popoverBody = elementsUnderCursor.find((el) =>
+          el.classList.contains('fc-popover-body'),
+        ) as HTMLElement | undefined;
+        const dropContainer: HTMLElement | null = popoverBody || dayCell || null;
 
         // If we moved to a different container, clean up previous and update highlight
         if (dropContainer !== lastDayCell) {
@@ -680,11 +771,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           lastInsertIndex = -1;
         }
 
-        if (!dropContainer) {
-          // Mouse is not over any valid day cell - log this for debugging
-          // This can happen when mouse is in gaps between days or outside calendar
-          console.log('>>> MOUSE NOT OVER VALID CONTAINER');
-        }
 
         if (dropContainer) {
           // Get all event harnesses in this container (not the hidden ones)
@@ -725,46 +811,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               new Date(year, month, dayOfMonth),
             );
 
-            // Log when target date changes
-            if (!dropTargetDateRef.current || dropTargetDateRef.current.getTime() !== newTargetDate.getTime()) {
-              console.log('>>> TARGET DATE CHANGED:', {
-                from: dropTargetDateRef.current?.toISOString(),
-                to: newTargetDate.toISOString(),
-                dateAttr,
-                harnessCount: harnesses.length,
-              });
-            }
-
             dropTargetDateRef.current = newTargetDate;
-          }
-
-          // Log all harnesses for debugging (only when container changes to avoid spam)
-          if (dropContainer !== lastDayCell) {
-            console.log(
-              '>>> CONTAINER CHANGED:',
-              JSON.stringify({
-                dateAttr,
-                harnessCount: harnesses.length,
-                harnesses: harnesses.map((h, idx) => {
-                  const fcEventEl = h?.querySelector(
-                    '.fc-event',
-                  ) as HTMLElement;
-                  const fcSeg = (fcEventEl as any)?.fcSeg;
-                  const fcEvent = fcSeg?.eventRange?.def;
-                  return {
-                    index: idx,
-                    eventId: fcEvent?.publicId,
-                    title: fcEventEl?.textContent?.trim().substring(0, 30),
-                  };
-                }),
-              }),
-            );
           }
 
           if (harnesses.length === 0) {
             // Empty day - insert at start
             dropInsertAfterEventIdRef.current = null;
-            console.log('>>> EMPTY DAY - insert at start, date:', dateAttr);
           } else {
             // Calculate insertion index based on mouse Y position with hysteresis
             const containerRect = dropContainer.getBoundingClientRect();
@@ -807,16 +859,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                   insertAfterEventId = fcSeg.eventRange.def.publicId;
                 }
               }
-
-              console.log(
-                '>>> INSERT AFTER:',
-                JSON.stringify({
-                  insertIndex,
-                  harnessIndex: insertIndex - 1,
-                  extractedEventId: insertAfterEventId,
-                  harnessTitle: fcEventEl?.textContent?.trim(),
-                }),
-              );
 
               dropInsertAfterEventIdRef.current = insertAfterEventId;
             }
@@ -931,10 +973,28 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       cleanupDragRef.current = cleanup;
     }, []);
 
+    // Restore the collapsed harness to its original state
+    // Must be called BEFORE flushSync to prevent visual flash
+    const restoreCollapsedHarness = useCallback(() => {
+      const harness = draggedHarnessRef.current;
+      if (harness) {
+        // Remove all inline styles - let FullCalendar handle sizing
+        harness.style.removeProperty('height');
+        harness.style.removeProperty('margin-top');
+        harness.style.removeProperty('margin-bottom');
+        harness.style.removeProperty('overflow');
+        // Clean up data attributes
+        delete harness.dataset.originalHeight;
+        delete harness.dataset.originalMarginTop;
+        delete harness.dataset.originalMarginBottom;
+        draggedHarnessRef.current = null;
+      }
+    }, []);
+
     // Shared reorder logic - used by both eventDrop and eventDragStop
-    // Uses flushSync to update local state immediately, preventing FullCalendar's revert flash
+    // Optimistic updates now happen at service level via itemEvents$ BehaviorSubject
     const performReorder = useCallback(
-      async (
+      (
         originalEvent: ItemEvent,
         targetDate: Date,
         insertAfterEventId: string | null,
@@ -945,95 +1005,34 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           cleanupDragRef.current = null;
         }
 
-        // Don't restore the collapsed harness - flushSync will cause React to re-render
-        // immediately with the new position, replacing the DOM element
+        // Restore the collapsed harness before triggering reorder
+        restoreCollapsedHarness();
 
-        // Calculate the new sort value locally for immediate optimistic update
-        const targetDateNoon = DateUtils.toDateAtNoon(targetDate);
-        const eventsOnTargetDate = localEvents
-          .filter((e): e is ItemEvent => {
-            if ('header' in e && e.header === true) return false;
-            const eventDate = DateUtils.toDateAtNoon((e as ItemEvent).payOn);
-            return eventDate.getTime() === targetDateNoon.getTime() && (e as ItemEvent).id !== originalEvent.id;
-          })
-          .sort((a, b) => a.sort - b.sort);
+        // Clean up refs
+        draggedEventRef.current = null;
+        dropTargetDateRef.current = null;
+        dropInsertAfterEventIdRef.current = null;
 
-        let newSort: number;
-        if (insertAfterEventId === null) {
-          // Insert at start
-          const firstEvent = eventsOnTargetDate[0];
-          newSort = firstEvent ? firstEvent.sort - 10 : 0;
-        } else {
-          // Insert after the specified event
-          const insertAfterIndex = eventsOnTargetDate.findIndex(e => e.id === insertAfterEventId);
-          if (insertAfterIndex === -1) {
-            // Fallback: insert at end
-            const lastEvent = eventsOnTargetDate[eventsOnTargetDate.length - 1];
-            newSort = lastEvent ? lastEvent.sort + 10 : 0;
-          } else {
-            const insertAfterEvent = eventsOnTargetDate[insertAfterIndex];
-            const nextEvent = eventsOnTargetDate[insertAfterIndex + 1];
-            if (nextEvent) {
-              // Insert between
-              newSort = (insertAfterEvent.sort + nextEvent.sort) / 2;
-            } else {
-              // Insert at end
-              newSort = insertAfterEvent.sort + 10;
-            }
-          }
-        }
+        // Call onReorder - optimistic update happens at service level
+        // before the API call, triggering immediate re-render
+        if (onReorder) {
+          onReorder(originalEvent.id, targetDate, insertAfterEventId);
 
-        // Mark timestamp to skip syncing from props for a short window
-        optimisticUpdateTimeRef.current = Date.now();
-
-        // Update local state immediately with flushSync to prevent revert flash
-        // This forces React to re-render synchronously before FullCalendar reverts
-        flushSync(() => {
-          setLocalEvents(prev => {
-            return prev.map(e => {
-              if ('header' in e && e.header === true) return e;
-              const itemEvent = e as ItemEvent;
-              if (itemEvent.id === originalEvent.id) {
-                return {
-                  ...itemEvent,
-                  sort: newSort,
-                  payOn: targetDate,
-                };
-              }
-              return e;
-            });
-          });
-        });
-
-        // Don't restore harnesses here - let useLayoutEffect handle it after FullCalendar updates
-        draggedHarnessRef.current = null;
-
-        // Call onReorder - service handles the persistent state update
-        try {
-          if (onReorder) {
-            await onReorder(originalEvent.id, targetDate, insertAfterEventId);
-          }
-        } catch (error) {
-          console.error('Error during reorder:', error);
-          // Revert optimistic update on error by syncing from events prop
-          setLocalEvents(events);
-        } finally {
-          draggedEventRef.current = null;
-          dropTargetDateRef.current = null;
-          dropInsertAfterEventIdRef.current = null;
+          // Disable dragging until recalculation completes
+          // Skip the next events update (optimistic) - wait for recalculation
+          skipNextEventsUpdateRef.current = true;
+          setSavingEventId(originalEvent.id);
         }
       },
-      [onReorder, localEvents, events],
+      [onReorder, restoreCollapsedHarness],
     );
 
     // Handle event drop - reorder the event
+    // NOT async - performReorder handles optimistic updates synchronously
     const handleEventDrop = useCallback(
-      async (info: EventDropArg) => {
-        console.log('>>> EVENT DROP fired');
-
+      (info: EventDropArg) => {
         // Check if drag was already handled by handleEventDragStop (for same-date drags)
         if (dropHandledRef.current) {
-          console.log('>>> EVENT DROP - already handled by dragStop, skipping');
           return;
         }
 
@@ -1048,30 +1047,23 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         const fcDate = info.event.start
           ? DateUtils.toDateAtNoon(info.event.start)
           : null;
-        if (!fcDate) return;
-
-        let insertAfterEventId = dropInsertAfterEventIdRef.current;
         const trackedDate = dropTargetDateRef.current;
 
-        console.log('>>> EVENT DROP - processing:', JSON.stringify({
-          event: originalEvent.displayName,
-          fcDate: fcDate.toISOString(),
-          trackedDate: trackedDate?.toISOString(),
-          insertAfterEventId,
-        }));
+        // Use our tracked date (from elementsFromPoint) instead of FullCalendar's date
+        // FullCalendar's internal tracking becomes stale after API-triggered scroll (prev/next)
+        const targetDate = trackedDate || fcDate;
+        if (!targetDate) return;
 
-        // If tracked date differs from FC date, use tracked insertAfterEventId only if dates match
-        if (trackedDate && trackedDate.getTime() !== fcDate.getTime()) {
-          console.log('>>> EVENT DROP - tracked date differs from FC date, resetting insertAfterEventId');
-          insertAfterEventId = null;
-        }
+        // Use our tracked insertAfterEventId - it's tracked using elementsFromPoint
+        // so it's consistent with trackedDate even after API scroll
+        let insertAfterEventId = dropInsertAfterEventIdRef.current;
 
         // Validate insertAfterEventId is on the target date
         const eventsOnTargetDate = calendarEvents
           .filter((e) => {
             const eventDate = DateUtils.toDateAtNoon(e.start);
             return (
-              eventDate.getTime() === fcDate.getTime() &&
+              eventDate.getTime() === targetDate.getTime() &&
               e.id !== originalEvent.id
             );
           })
@@ -1086,90 +1078,51 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               eventsOnTargetDate.length > 0
                 ? eventsOnTargetDate[eventsOnTargetDate.length - 1].id
                 : null;
-            console.log('>>> EVENT DROP - insertAfterEventId not valid, using fallback:', insertAfterEventId);
           }
         }
 
-        console.log('>>> EVENT DROP - calling performReorder:', JSON.stringify({
-          event: originalEvent.displayName,
-          targetDate: fcDate.toISOString(),
-          insertAfterEventId,
-        }));
-
-        await performReorder(originalEvent, fcDate, insertAfterEventId);
+        // Call synchronously - optimistic update happens immediately
+        // flushSync in onReorder ensures React renders before this returns,
+        // so FullCalendar will see the updated events. No need for info.revert().
+        performReorder(originalEvent, targetDate, insertAfterEventId);
       },
       [onReorder, calendarEvents, performReorder],
     );
 
     // Handle drag stop - cleanup and handle same-date reordering
+    // NOT async - performReorder handles optimistic updates synchronously
     const handleEventDragStop = useCallback(
-      async (info: any) => {
+      (info: any) => {
         // Check if this was a same-date drag (eventDrop won't fire for these)
         const originalEvent = info.event.extendedProps
           .originalEvent as ItemEvent;
         const originalDate = DateUtils.toDateAtNoon(originalEvent.payOn);
         const trackedDate = dropTargetDateRef.current;
 
-        console.log(
-          '>>> DRAG STOP:',
-          JSON.stringify({
-            event: info.event.title,
-            originalDate: originalDate.toISOString(),
-            trackedDate: trackedDate?.toISOString(),
-            isSameDate: trackedDate ? originalDate.getTime() === trackedDate.getTime() : false,
-            insertAfter: dropInsertAfterEventIdRef.current,
-          }),
-        );
-
         if (trackedDate && originalDate.getTime() === trackedDate.getTime()) {
           // Same-date drag - mark as handled to prevent eventDrop from also firing
           dropHandledRef.current = true;
 
           const insertAfterEventId = dropInsertAfterEventIdRef.current;
-          console.log(
-            '>>> SAME-DATE DRAG - calling performReorder:',
-            JSON.stringify({
-              event: originalEvent.displayName,
-              date: trackedDate.toISOString(),
-              insertAfter: insertAfterEventId,
-            }),
-          );
 
           if (onReorder) {
-            await performReorder(
+            // Call synchronously - optimistic update happens immediately
+            performReorder(
               originalEvent,
               trackedDate,
               insertAfterEventId,
             );
           }
         } else if (trackedDate && originalDate.getTime() !== trackedDate.getTime()) {
-          // Cross-date drag - let eventDrop handle it (it has the correct date from FullCalendar)
-          console.log(
-            '>>> CROSS-DATE DRAG - letting eventDrop handle:',
-            JSON.stringify({
-              event: originalEvent.displayName,
-              from: originalDate.toISOString(),
-              to: trackedDate.toISOString(),
-            }),
-          );
+          // Cross-date drag - let eventDrop handle it (uses our tracked date, not FullCalendar's)
           // Don't set dropHandledRef.current = true, so eventDrop will fire
         } else if (!trackedDate && draggedHarnessRef.current) {
           // Invalid drop location (e.g., between dates or outside calendar)
           // handleEventDrop won't fire, so restore the collapsed harness
-          const harness = draggedHarnessRef.current;
-          // Remove inline styles entirely - let CSS/FullCalendar handle sizing
-          harness.style.removeProperty('height');
-          harness.style.removeProperty('margin-top');
-          harness.style.removeProperty('margin-bottom');
-          harness.style.removeProperty('overflow');
-          // Clean up data attributes
-          delete harness.dataset.originalHeight;
-          delete harness.dataset.originalMarginTop;
-          delete harness.dataset.originalMarginBottom;
+          restoreCollapsedHarness();
         }
 
         draggedEventRef.current = null;
-        draggedHarnessRef.current = null;
 
         // Clean up if not already done (e.g., if drag was cancelled)
         if (cleanupDragRef.current) {
@@ -1177,18 +1130,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           cleanupDragRef.current = null;
         }
       },
-      [onReorder, performReorder],
+      [onReorder, performReorder, restoreCollapsedHarness],
     );
 
-    // Handle more link click - attempt to make popover events draggable
-    const handleMoreLinkClick = useCallback((info: any) => {
-      console.log('More link clicked:', info);
-
-      // Use default popover behavior but try to enhance it
-      // Note: This is where we'd need to hook into the popover to make events draggable
-      // Unfortunately, FullCalendar doesn't expose the popover DOM easily
-
-      // For now, use the default popover
+    // Handle more link click - use default popover behavior
+    const handleMoreLinkClick = useCallback(() => {
       return 'popover';
     }, []);
 
@@ -1210,13 +1156,15 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             right: '',
           }}
           events={calendarEvents}
-          eventOrder="order" // Sort events by the order property (which uses itemEvent.sort)
+          eventOrder="order" // Sort by originalIndex (array position from ItemEventCalculator)
+          eventOrderStrict={true} // Strictly follow eventOrder (don't reorder for compactness)
           eventClick={handleEventClick}
           eventContent={renderEventContent}
+          eventDidMount={handleEventDidMount}
           datesSet={handleDatesSet}
-          editable={!!onReorder}
+          editable={!!onReorder && !savingEventId}
           eventDurationEditable={false}
-          droppable={!!onReorder}
+          droppable={!!onReorder && !savingEventId}
           eventClassNames={!onReorder ? 'fc-event-disabled' : ''}
           eventDragStart={handleEventDragStart}
           eventDrop={handleEventDrop}

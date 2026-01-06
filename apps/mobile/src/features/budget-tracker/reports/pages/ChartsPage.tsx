@@ -177,14 +177,6 @@ const ChartsPage: React.FC = () => {
     }
 
     const forecastMonths = getEffectiveForecastMonths(forecastYears);
-    console.log('[ChartsPage] Recalculating events with headers for charts', {
-      itemsCount: items.length,
-      accountsCount: accounts.length,
-      categoriesCount: categories.length,
-      changesCount: itemChanges.length,
-      forecastYears,
-      forecastMonths,
-    });
 
     return calculateItemEvents({
       items,

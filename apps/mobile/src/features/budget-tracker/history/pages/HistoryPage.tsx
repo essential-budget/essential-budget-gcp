@@ -224,7 +224,6 @@ const HistoryPage: React.FC = () => {
     const refreshSubscription = budgetTrackerService.historyRefreshTrigger$.subscribe({
       next: (trigger: number) => {
         if (trigger === 0) return;
-        console.log('[HISTORY] Refresh trigger received, reloading');
         loadHistoryItems();
       },
       error: (error: Error) => console.error('Error in history refresh trigger:', error),
@@ -238,7 +237,6 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     const removedSubscription = budgetTrackerService.historyItemsRemoved$.subscribe({
       next: (removedIds: string[]) => {
-        console.log('[HISTORY] SSE: Items removed:', removedIds);
         // Remove items from local state (may already be removed via optimistic update)
         setHistoryItems((prev) => prev.filter((item) => !removedIds.includes(item.id)));
         setFilteredItems((prev) => prev.filter((item) => !removedIds.includes(item.id)));
@@ -254,15 +252,12 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     const addedSubscription = budgetTrackerService.historyItemsAdded$.subscribe({
       next: (newItems: HistoryItem[]) => {
-        console.log('[HISTORY] SSE: Items added:', newItems.length);
-
         // Filter new items based on current status filter
         const statusFiltered = newItems.filter((item) =>
           selectedStatuses.has(item.sts as ItemEventStatus)
         );
 
         if (statusFiltered.length === 0) {
-          console.log('[HISTORY] SSE: No items match current status filter');
           return;
         }
 
@@ -275,11 +270,8 @@ const HistoryPage: React.FC = () => {
           : statusFiltered;
 
         if (searchFiltered.length === 0) {
-          console.log('[HISTORY] SSE: No items match current search filter');
           return;
         }
-
-        console.log('[HISTORY] SSE: Adding', searchFiltered.length, 'items to local state');
 
         // Add to local state (at the beginning since history is sorted by date desc)
         setHistoryItems((prev) => {
@@ -357,17 +349,9 @@ const HistoryPage: React.FC = () => {
 
     // Subscribe to items$ so validation re-runs whenever items are updated via SSE
     const subscription = budgetTrackerService.items$.subscribe({
-      next: async (items) => {
+      next: async () => {
         try {
           const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
-          console.log('[HistoryPage] Undo validation result:', {
-            canUndo: validation.canUndo,
-            reason: validation.reason,
-            historyItemId: selectedHistoryItem.id,
-            historyItemItmId: selectedHistoryItem.itmId,
-            itemsCount: items?.length ?? 0,
-            itemExists: items?.some(i => i.id === selectedHistoryItem.itmId) ?? false,
-          });
           setCanUndo(validation.canUndo);
         } catch (error) {
           console.error('[HistoryPage] Undo validation error:', error);

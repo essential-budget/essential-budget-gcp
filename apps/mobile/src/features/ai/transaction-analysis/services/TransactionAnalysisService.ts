@@ -96,17 +96,11 @@ export class TransactionAnalysisService {
         expectedBudgetName &&
         validatedData.budget.nm !== expectedBudgetName
       ) {
-        console.log(
-          `Correcting budget name from "${validatedData.budget.nm}" to "${expectedBudgetName}"`,
-        );
         validatedData.budget.nm = expectedBudgetName;
       }
 
       // Check and correct currency
       if (expectedCurrency && validatedData.budget.cur !== expectedCurrency) {
-        console.log(
-          `Correcting currency from "${validatedData.budget.cur}" to "${expectedCurrency}"`,
-        );
         validatedData.budget.cur = expectedCurrency;
       }
 
@@ -230,13 +224,8 @@ export class TransactionAnalysisService {
 
         // If items with the same name exist in different accounts, suffix them
         if (uniqueAccounts.size > 1) {
-          console.log(
-            `[TransactionAnalysisService] Found duplicate item name "${originalName}" across ${uniqueAccounts.size} accounts`,
-          );
-
           occurrences.forEach(({ item, accountName }) => {
             const newName = `${originalName} - ${accountName}`;
-            console.log(`  Renaming: "${item.nm}" → "${newName}"`);
             item.nm = newName;
           });
         }

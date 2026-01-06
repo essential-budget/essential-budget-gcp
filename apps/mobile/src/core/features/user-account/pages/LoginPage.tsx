@@ -213,8 +213,6 @@ const LoginPage: React.FC = () => {
     try {
       if (PlatformService.isNative()) {
         // Use AuthService for native platforms
-        console.log('Using AuthService for native platform');
-
         // Store consent for native auth (will be handled after auth completes)
         sessionStorage.setItem('consentAccepted', 'true');
 
@@ -229,14 +227,10 @@ const LoginPage: React.FC = () => {
         }
       } else {
         // Use Firebase Auth popup for web (more reliable for PWAs than redirect)
-        console.log('Using Firebase Auth popup for web platform');
-
         // Open popup IMMEDIATELY on click to avoid popup blockers
         const result = await signInWithPopup(auth, provider);
 
         if (result.user) {
-          console.log('Popup sign-in successful:', result.user.uid);
-
           // Store consent for auth state listener
           sessionStorage.setItem('consentAccepted', 'true');
 

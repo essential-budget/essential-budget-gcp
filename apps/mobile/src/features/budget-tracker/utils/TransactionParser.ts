@@ -53,24 +53,9 @@ export class TransactionParser {
         index: tx.index
       }));
 
-      // Log detection info
+      // Format detection is complete
       if (result.detectedFormat) {
-        console.log('[TransactionParser] Detected format:', {
-          delimiter: result.detectedFormat.delimiter === '\t' ? 'TAB' : result.detectedFormat.delimiter,
-          hasHeaders: result.detectedFormat.hasHeaders,
-          columns: result.detectedFormat.columns,
-          transactionCount: transactions.length
-        });
-
-        // Log sample detection for debugging
-        if (transactions.length > 0) {
-          console.log('[TransactionParser] Sample parsed transaction:', {
-            date: transactions[0].date,
-            description: transactions[0].description.substring(0, 30),
-            amount: transactions[0].amount,
-            hash: `${transactions[0].hash.substring(0, 8)}...`
-          });
-        }
+        // Transactions are now parsed and ready for use
       }
 
       return {

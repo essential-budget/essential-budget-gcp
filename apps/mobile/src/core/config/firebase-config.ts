@@ -18,7 +18,6 @@ const auth = getAuth(app);
 
 // Connect to Firebase Auth Emulator for E2E tests
 if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true') {
-  console.log('[Firebase Config] Connecting to Auth Emulator at localhost:9099');
   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
 }
 

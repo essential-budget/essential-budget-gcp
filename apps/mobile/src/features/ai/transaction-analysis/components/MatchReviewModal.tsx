@@ -219,9 +219,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           // This happens when SSE event updates items with new txHsh after resolution
           const txHash = match.transaction?.hash;
           if (txHash && existingHashes.has(txHash)) {
-            console.log(
-              `[MatchReviewModal] Filtering out already-added transaction: ${match.transaction?.description}`,
-            );
             return false;
           }
 
@@ -426,13 +423,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       const selectedMatches = enhancedMatches
         .filter((match) => selectedMatchIds.has(match.id))
         .map(({ id: _id, itemEvent: _itemEvent, ...match }) => match); // Remove added properties
-
-      console.log('[MatchReviewModal] Preparing to resolve matches:', selectedMatches.map(m => ({
-        itemId: m.itemId,
-        eventPos: m.eventPos,
-        matchReason: m.matchReason,
-        transactionIndex: m.transactionIndex,
-      })));
 
       // Process the batch
       await onConfirm(selectedMatches);

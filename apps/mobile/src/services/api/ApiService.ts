@@ -298,7 +298,6 @@ export class ApiService {
     const result = await this.historyService.undoHistoryEntryApi(historyId, reverseBalance);
 
     // Reload items and changes to reflect the undo
-    console.log('[ApiService:undo-history-entry] Reloading items and changes');
     await Promise.all([
       this.itemService.loadItems(),
       this.changeService.loadChanges(),

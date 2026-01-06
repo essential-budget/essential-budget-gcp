@@ -150,24 +150,20 @@ export class HistoryApiService {
         operation: `create-history-entry`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:create-history-entry] Triggering AG-Grid refresh`);
           this.stateManager.setHistoryRefreshCount(currentRefreshCount + 1);
           return undefined;
         },
 
         apiCall: async () => {
-          console.log(`[API:create-history-entry] Calling backend`);
           const response = await this.apiClient.request<{ id: string }>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/history`,
             entry,
           );
-          console.log(`[API:create-history-entry] Success, ID: ${response.id}`);
           return response.id;
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:create-history-entry] Rolling back AG-Grid refresh`);
           this.stateManager.setHistoryRefreshCount(currentRefreshCount);
         },
       },
@@ -186,22 +182,18 @@ export class HistoryApiService {
         operation: `delete-history-entry:${historyId}`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:delete-history-entry] Triggering AG-Grid refresh`);
           this.stateManager.setHistoryRefreshCount(currentRefreshCount + 1);
           return undefined;
         },
 
         apiCall: async () => {
-          console.log(`[API:delete-history-entry] Calling backend for history ${historyId}`);
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/history/${historyId}`,
           );
-          console.log(`[API:delete-history-entry] Success`);
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:delete-history-entry] Rolling back AG-Grid refresh`);
           this.stateManager.setHistoryRefreshCount(currentRefreshCount);
         },
       },
@@ -234,7 +226,6 @@ export class HistoryApiService {
         optimisticUpdate: () => undefined,
 
         apiCall: async () => {
-          console.log(`[API:undo-history-entry] Calling backend for history ${historyId}`);
           const result = await this.apiClient.request<{
             success: boolean;
             itemId: string;
@@ -246,7 +237,6 @@ export class HistoryApiService {
             { reverseBalance },
           );
 
-          console.log(`[API:undo-history-entry] Success`);
           return result;
         },
 

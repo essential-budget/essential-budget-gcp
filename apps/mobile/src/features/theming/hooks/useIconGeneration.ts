@@ -149,7 +149,6 @@ export function useIconGeneration(
         // Only process events for our icon set
         if (event.iconSetId !== iconSetId) return;
 
-        console.log('[useIconGeneration] SSE progress event:', event.step);
         progressManagerRef.current.markStepComplete(event.step as GenerationStep);
       }
     );

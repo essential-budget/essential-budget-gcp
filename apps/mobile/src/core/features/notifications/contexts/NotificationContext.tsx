@@ -170,13 +170,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       setIsLoading(true);
       const currentVersion = getCurrentVersion();
-      console.log('[NotificationContext] Fetching notifications with version:', currentVersion);
       const response = await notificationApi.getNotifications(currentVersion);
-      console.log('[NotificationContext] Received notifications:', {
-        count: response.notifications.length,
-        unreadCount: response.unreadCount,
-        notifications: response.notifications.map(n => ({ id: n.id, type: n.type, readAt: n.readAt }))
-      });
 
       // Filter out app_update notifications where the user already has the new version
       // This handles the case where browser cache served an old bundle when the notification was created,
@@ -186,7 +180,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         if (n.type === 'app_update') {
           const updateData = n.data as { newVersion?: string };
           if (updateData.newVersion === currentVersion) {
-            console.log('[NotificationContext] Filtering out stale app_update notification - user already has version:', currentVersion);
             return false;
           }
         }
@@ -204,7 +197,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       if (triggerAnimationOnAppUpdate) {
         const hasAppUpdate = filteredNotifications.some(n => n.type === 'app_update');
         if (hasAppUpdate) {
-          console.log('[NotificationContext] App update found, triggering badge animation');
           setShouldAnimateBadge(true);
         }
       }
@@ -288,8 +280,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Subscribe to app-update events from SSE
     // When a new version is deployed, CI/CD registers it and broadcasts via SSE
-    const unsubscribeAppUpdate = dataSyncSSE.subscribe('app-update', async (event: { data: { version: string; releaseNotes?: string | null } }) => {
-      console.log('[NotificationContext] App update event received:', event.data);
+    const unsubscribeAppUpdate = dataSyncSSE.subscribe('app-update', async () => {
       // Refresh notifications to get the app_update notification from the backend
       // This ensures the notification has the proper format for display
       await refreshNotifications(true);
@@ -299,7 +290,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     // When backend deploys, SSE connections drop and reconnect
     // This is our fallback trigger to check for app updates (new version registered by CI/CD)
     const unsubscribeConnected = dataSyncSSE.subscribe('system.connected', async () => {
-      console.log('[NotificationContext] SSE reconnected, refreshing notifications');
       // Pass true to trigger badge animation if app_update is found
       await refreshNotifications(true);
     });
@@ -328,9 +318,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegistered(registration) {
-      console.log('[SW] Service worker registered:', registration?.scope);
-    },
     onRegisterError(error) {
       console.error('[SW] Service worker registration failed:', error);
     },
@@ -341,7 +328,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   // Duplicates are automatically filtered by existing version comparison logic
   useEffect(() => {
     if (needRefresh && user && isUserSynced) {
-      console.log('[SW] New service worker ready, refreshing notifications');
       refreshNotifications(true);
     }
   }, [needRefresh, user, isUserSynced, refreshNotifications]);
@@ -530,13 +516,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
    * will register a fresh SW with the correct new assets.
    */
   const applyAppUpdate = useCallback(async () => {
-    console.log('[NotificationContext] Applying app update...');
-
     // Case 1: New SW is waiting - activate it and reload
     // Note: With registerType='autoUpdate', this is rarely true because
     // skipWaiting causes immediate activation. But we handle it for safety.
     if (needRefresh) {
-      console.log('[NotificationContext] Activating waiting service worker');
       updateServiceWorker(true);
       return;
     }
@@ -547,13 +530,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     // - Fresh index.html from network (not precache)
     // - Fresh JS bundles with new __APP_VERSION__
     // - New SW will register on page load with correct assets
-    console.log('[NotificationContext] Clearing service workers to ensure fresh assets');
 
     try {
       if ('serviceWorker' in navigator) {
         const registrations = await navigator.serviceWorker.getRegistrations();
         if (registrations.length > 0) {
-          console.log(`[NotificationContext] Unregistering ${registrations.length} service worker(s)`);
           await Promise.all(registrations.map(r => r.unregister()));
         }
       }

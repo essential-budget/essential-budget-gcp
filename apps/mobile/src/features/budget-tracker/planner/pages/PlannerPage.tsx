@@ -7,6 +7,7 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { IonContent } from '@ionic/react';
 import PlannerGrid, {
   getColumns,
@@ -451,16 +452,12 @@ const PlannerPage: React.FC = () => {
    * @param toIndex The index where the item was dropped
    */
   const handleReorder = (draggedData: OrderedEntityWithId, toIndex: number) => {
-    console.log('!!! GRID DRAG START !!!', { draggedDataId: draggedData.id, toIndex });
-
     // Don't allow reordering headers
     if ((draggedData as GridItemEvent).header) return;
 
     try {
       // Call the service method to handle the complex reordering logic
-      console.log('!!! Calling budgetTrackerService.reorderItemEvent !!!');
       budgetTrackerService.reorderItemEvent(draggedData.id, toIndex);
-
       // The UI will update automatically through the itemEvents$ subscription
     } catch (error) {
       console.error('Error reordering item event:', error);
@@ -472,15 +469,6 @@ const PlannerPage: React.FC = () => {
   };
 
   const handleEditItem = (item: Item) => {
-    console.log(
-      JSON.stringify({
-        event: 'PlannerPage:openItemEditModal',
-        itemsCount: items.length,
-        itemId: item.id,
-        itemName: item.nm,
-        timestamp: DateUtils.toDateAtNoon(new Date()).toISOString(),
-      }),
-    );
     setSelectedItem(item);
     budgetTrackerService.selectItem(item.id);
     setIsItemEditModalOpen(true);
@@ -704,13 +692,28 @@ const PlannerPage: React.FC = () => {
                     maxEventsPerDay={maxEventsPerDay}
                     onReorder={
                       canEdit
-                        ? async (eventId, targetDate, insertAfterEventId) => {
-                            // Use shared service method - same logic as grid reordering
-                            await budgetTrackerService.reorderItemEventToDate(
-                              eventId,
-                              targetDate,
-                              insertAfterEventId,
-                            );
+                        ? (eventId, targetDate, insertAfterEventId) => {
+                            // 1. Apply optimistic update and force synchronous React render
+                            // flushSync ensures React renders before this returns, so
+                            // PlannerCalendar can call info.revert() with correct state
+                            flushSync(() => {
+                              budgetTrackerService.moveItemEventOptimistic(
+                                eventId,
+                                targetDate,
+                                insertAfterEventId,
+                              );
+                            });
+
+                            // 2. Persist to backend (async, UI already updated)
+                            setTimeout(() => {
+                              budgetTrackerService.reorderItemEventToDate(
+                                eventId,
+                                targetDate,
+                                insertAfterEventId,
+                              ).catch((error) => {
+                                console.error('Error persisting calendar reorder:', error);
+                              });
+                            }, 0);
                           }
                         : undefined
                     }

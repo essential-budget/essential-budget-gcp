@@ -56,7 +56,6 @@ export const useAppLifecycle = () => {
 
       // If we were disconnected due to inactivity, reconnect and refresh
       if (wasInactive && !dataSyncSSE.isConnected() && !document.hidden) {
-        console.log('[Lifecycle] User activity detected after inactivity, reconnecting SSE');
         dataSyncSSE.connect();
         budgetTrackerService.refreshCurrentBudget();
       }
@@ -73,9 +72,6 @@ export const useAppLifecycle = () => {
         dataSyncSSE.isConnected() &&
         !document.hidden
       ) {
-        console.log(
-          `[Lifecycle] User inactive for ${Math.round(inactiveDuration / 1000 / 60)}min, disconnecting SSE`
-        );
         dataSyncSSE.disconnect('inactivity');
       }
     };
@@ -83,10 +79,8 @@ export const useAppLifecycle = () => {
     /**
      * Handle when app/page becomes inactive
      */
-    const handleBecameInactive = (source: 'app' | 'page') => {
+    const handleBecameInactive = () => {
       lastHiddenTime.current = Date.now();
-      const graceSecs = SSE_DISCONNECT_GRACE_PERIOD_MS / 1000;
-      console.log(`[Lifecycle] ${source} inactive, will disconnect SSE in ${graceSecs}s if still inactive...`);
 
       // Clear any existing timeout and schedule new one
       if (disconnectTimeoutRef.current) {
@@ -94,7 +88,6 @@ export const useAppLifecycle = () => {
       }
 
       disconnectTimeoutRef.current = setTimeout(() => {
-        console.log('[Lifecycle] Grace period expired, disconnecting SSE to save costs...');
         dataSyncSSE.disconnect('tab-hidden');
         disconnectTimeoutRef.current = null;
       }, SSE_DISCONNECT_GRACE_PERIOD_MS);
@@ -103,23 +96,18 @@ export const useAppLifecycle = () => {
     /**
      * Handle when app/page becomes active
      */
-    const handleBecameActive = async (source: 'app' | 'page') => {
+    const handleBecameActive = async () => {
       // Cancel pending disconnect
       if (disconnectTimeoutRef.current) {
         clearTimeout(disconnectTimeoutRef.current);
         disconnectTimeoutRef.current = null;
-        console.log(`[Lifecycle] ${source} active, cancelled pending SSE disconnect`);
       }
-
-      const timeSinceHidden = Date.now() - lastHiddenTime.current;
-      console.log(`[Lifecycle] ${source} active (was inactive for ${Math.round(timeSinceHidden / 1000)}s)`);
 
       // Reset activity timestamp
       lastActivityTime.current = Date.now();
 
       // Reconnect SSE if it was disconnected
       if (!dataSyncSSE.isConnected()) {
-        console.log('[Lifecycle] Reconnecting SSE...');
         await dataSyncSSE.connect();
       }
 
@@ -127,7 +115,6 @@ export const useAppLifecycle = () => {
       // This ensures multi-tab sync works even with short grace periods
       // The refresh is fast (<200ms) and ensures user sees latest data
       if (lastHiddenTime.current > 0) {
-        console.log('[Lifecycle] Refreshing data for multi-tab sync...');
         await budgetTrackerService.refreshCurrentBudget();
       }
 
@@ -138,9 +125,9 @@ export const useAppLifecycle = () => {
      */
     const handleAppStateChange = (state: { isActive: boolean }) => {
       if (state.isActive) {
-        handleBecameActive('app');
+        handleBecameActive();
       } else {
-        handleBecameInactive('app');
+        handleBecameInactive();
       }
     };
 
@@ -149,9 +136,9 @@ export const useAppLifecycle = () => {
      */
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        handleBecameInactive('page');
+        handleBecameInactive();
       } else {
-        handleBecameActive('page');
+        handleBecameActive();
       }
     };
 
@@ -159,7 +146,6 @@ export const useAppLifecycle = () => {
      * Handle browser online event
      */
     const handleOnline = () => {
-      console.log('[Lifecycle] Browser back online, attempting to reconnect SSE...');
       if (!dataSyncSSE.isConnected()) {
         dataSyncSSE.connect();
       }
@@ -169,7 +155,6 @@ export const useAppLifecycle = () => {
      * Handle browser offline event
      */
     const handleOffline = () => {
-      console.log('[Lifecycle] Browser offline, disconnecting SSE');
       dataSyncSSE.disconnect('error');
     };
 

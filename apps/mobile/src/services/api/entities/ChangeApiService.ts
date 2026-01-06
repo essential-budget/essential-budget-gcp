@@ -23,14 +23,6 @@ function sanitizeChangePayload(change: ItemEventChange): Record<string, unknown>
     pos: typeof change.pos === 'number' ? change.pos : Number(change.pos),
   };
 
-  console.log('[sanitizeChangePayload] Input change:', {
-    itemId: change.itemId,
-    schId: change.schId,
-    pos: change.pos,
-    payOn: change.payOn,
-    sort: change.sort,
-  });
-
   if (change.nm !== undefined) payload.nm = change.nm;
   if (change.des !== undefined) payload.des = change.des;
   if (change.cat !== undefined) payload.cat = change.cat;
@@ -87,7 +79,6 @@ export class ChangeApiService {
       );
 
       if (this.stateManager.budgetId !== budgetId) {
-        console.log('[ChangeApiService] Ignoring stale loadChanges response - budget changed');
         return;
       }
 
@@ -138,16 +129,6 @@ export class ChangeApiService {
     );
     const isUpdate = existingIndex >= 0;
 
-    console.log('[upsertChange] DEBUG:', {
-      schId: change.schId,
-      itemId: change.itemId,
-      pos: change.pos,
-      payOn: change.payOn,
-      sort: change.sort,
-      existingIndex,
-      isUpdate,
-    });
-
     return await this.enhancedMutationService.executeMutation(
       'change',
       `budget:${this.stateManager.budgetId}:sch:${change.schId}:change:${change.pos}`,
@@ -157,9 +138,6 @@ export class ChangeApiService {
           : `create-change:${change.schId}:${change.pos}`,
 
         optimisticUpdate: () => {
-          console.log(
-            `[OPTIMISTIC:${isUpdate ? 'update' : 'create'}-change] Updating change for schedule ${change.schId} position ${change.pos}`,
-          );
           const updated = [...currentChanges];
           if (isUpdate) {
             updated[existingIndex] = change;
@@ -171,19 +149,15 @@ export class ChangeApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:${isUpdate ? 'update' : 'create'}-change] Calling backend...`);
-
           const created = await this.apiClient.request<ItemEventChange>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/changes`,
             sanitizeChangePayload(change),
           );
-          console.log(`[API:${isUpdate ? 'update' : 'create'}-change] Success:`, created.id);
           return created;
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:${isUpdate ? 'update' : 'create'}-change] Rolling back change`);
           this.stateManager.setChanges(currentChanges);
         },
       },
@@ -202,23 +176,19 @@ export class ChangeApiService {
         operation: `delete-change:${changeId}`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:delete-change] Deleting change ${changeId}`);
           const updated = currentChanges.filter((c) => c.id !== changeId);
           this.stateManager.setChanges(updated);
           return undefined;
         },
 
         apiCall: async () => {
-          console.log(`[API:delete-change] Calling backend for change ${changeId}`);
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/changes/${changeId}`,
           );
-          console.log(`[API:delete-change] Success`);
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:delete-change] Rolling back change ${changeId}`);
           this.stateManager.setChanges(currentChanges);
         },
       },
@@ -237,9 +207,6 @@ export class ChangeApiService {
         operation: `delete-change-by-position:${itemId}:${position}`,
 
         optimisticUpdate: () => {
-          console.log(
-            `[OPTIMISTIC:delete-change-by-position] Deleting change for item ${itemId} position ${position}`,
-          );
           const updated = currentChanges.filter(
             (c) => !(c.itemId === itemId && c.pos === position),
           );
@@ -248,20 +215,13 @@ export class ChangeApiService {
         },
 
         apiCall: async () => {
-          console.log(
-            `[API:delete-change-by-position] Calling backend for item ${itemId} position ${position}`,
-          );
           await this.apiClient.request(
             'DELETE',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/changes/${position}`,
           );
-          console.log(`[API:delete-change-by-position] Success`);
         },
 
         rollback: () => {
-          console.log(
-            `[ROLLBACK:delete-change-by-position] Rolling back item ${itemId} position ${position}`,
-          );
           this.stateManager.setChanges(currentChanges);
         },
       },
@@ -271,14 +231,6 @@ export class ChangeApiService {
   async bulkUpsertChanges(changes: ItemEventChange[]): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
     if (changes.length === 0) return;
-
-    console.log('[bulkUpsertChanges] DEBUG:', changes.map(c => ({
-      schId: c.schId,
-      itemId: c.itemId,
-      pos: c.pos,
-      payOn: c.payOn,
-      sort: c.sort,
-    })));
 
     // Save current state for potential rollback
     const previousChanges = this.stateManager.currentChanges || [];

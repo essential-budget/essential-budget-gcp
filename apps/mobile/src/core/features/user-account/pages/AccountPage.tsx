@@ -32,12 +32,9 @@ export const AccountPage: React.FC = () => {
         throw new Error('No user logged in');
       }
 
-      console.log('Starting account deletion for user:', user.uid);
-
       // Use backend API to delete user and all related data
       await userRepository.hardDelete();
 
-      console.log('Account deletion complete.');
       setShowSuccessDialog(true);
 
       // Automatically logout after 3 seconds and redirect to eb.app

@@ -78,8 +78,6 @@ function shouldAutoRefreshForChunkError(): boolean {
  * Adds a query parameter to bypass cache and prevent loops.
  */
 function performHardRefresh(): void {
-  console.log('[ErrorBoundary] Performing hard refresh to load latest app version');
-
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('force_refresh', Date.now().toString());
@@ -137,13 +135,9 @@ export class ErrorBoundary extends Component<Props, State> {
     const shouldRefresh = shouldAutoRefreshForChunkError();
 
     console.error('[ErrorBoundary] Caught error:', error);
-    console.log(
-      `[ErrorBoundary] Chunk error detection: isChunkError=${chunkError}, shouldRefresh=${shouldRefresh}`
-    );
 
     // Auto-refresh for chunk load errors (stale deployment)
     if (chunkError && shouldRefresh) {
-      console.log('[ErrorBoundary] Detected stale chunk error, auto-refreshing...');
       performHardRefresh();
       return; // Don't update state, we're refreshing
     }

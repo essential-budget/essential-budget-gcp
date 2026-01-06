@@ -48,8 +48,6 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
   // Analyze current item state when dialog opens
   useEffect(() => {
     if (isOpen && item) {
-      console.log('ItemDeleteConfirmDialog: Analyzing item', item);
-
       // Aggregate resolved/deleted positions from all schedules
       const resolvedCount = item.sch?.flatMap(s => s.res || []).length || 0;
       const deletedCount = item.sch?.flatMap(s => s.del || []).length || 0;
@@ -106,10 +104,6 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
             changedAttributes,
           };
 
-          console.log(
-            'ItemDeleteConfirmDialog: Analysis result',
-            analysisResult,
-          );
           setAnalysis(analysisResult);
         },
       );

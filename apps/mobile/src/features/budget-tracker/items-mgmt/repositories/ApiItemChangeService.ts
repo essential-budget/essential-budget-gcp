@@ -8,6 +8,8 @@ import {
   GridItemEvent,
   ItemEvent,
   DateUtils,
+  INCOME_CATEGORY,
+  TRANSFER_CATEGORY,
 } from '@my-eb-app/shared';
 import { Observable } from 'rxjs';
 import { ApiService } from '@/services/api/ApiService';
@@ -213,9 +215,19 @@ export class ApiItemChangeService implements ItemChangeService {
         .filter(e => !e.header && this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0)
         .map(e => e as ItemEvent);
 
-      // Filter to only process events of the same type to avoid "Income Priority" skewing
+      // Helper to get priority (matches ItemEventCalculator and Calendar logic)
+      const getPriority = (type: string | undefined) => {
+        if (type === INCOME_CATEGORY) return 0;
+        if (type === TRANSFER_CATEGORY) return 1;
+        return 2; // Expense and others
+      };
+      
+      const draggedPriority = getPriority(draggedEvent.item.category.typ);
+
+      // Filter to only process events of the same priority group
+      // This prevents "Income Priority" skewing and correctly groups Expenses with other non-Income/Transfer types
       const sameTypeEvents = eventsOnTargetDateInVisualOrder.filter(
-        (e) => e.item.category.typ === draggedEvent.item.category.typ,
+        (e) => getPriority(e.item.category.typ) === draggedPriority,
       );
 
       // Handle collisions and sort distribution for ALL events on the target date
@@ -282,9 +294,9 @@ export class ApiItemChangeService implements ItemChangeService {
               if (e.header) return false;
               if (e.id === draggedEvent.id) return false;
               const evt = e as ItemEvent;
-              // Filter by date AND type
+              // Filter by date AND priority type
               if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0) return false;
-              if (evt.item.category.typ !== draggedEvent.item.category.typ) return false;
+              if (getPriority(evt.item.category.typ) !== draggedPriority) return false;
               return true;
             })
             .map((e) => e as ItemEvent)
@@ -383,14 +395,6 @@ export class ApiItemChangeService implements ItemChangeService {
       (e) => e.id === draggedEventId,
     );
     
-    // Debug logging for sort resolution
-    console.log('[SORT DEBUG]', {
-      draggedEventId,
-      draggedIndex,
-      totalEvents: affectedEvents.length,
-      visualOrder: affectedEvents.map(e => ({ id: e.id, sort: e.sort, nm: e.nm }))
-    });
-
     if (draggedIndex === -1) return newSorts; // Should not happen
 
     const prevEvent = draggedIndex > 0 ? affectedEvents[draggedIndex - 1] : null;
@@ -432,7 +436,6 @@ export class ApiItemChangeService implements ItemChangeService {
 
     // FALLBACK: Heal the list (re-sort everything from scratch)
     // This handles the rare cases of collision, precision loss, or pre-existing bad data
-    console.log('[REORDER] Collision/Precision issue detected or list broken. Healing sort order...');
     
     let currentSortVal = -Infinity;
     

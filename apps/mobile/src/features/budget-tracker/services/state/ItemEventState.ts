@@ -193,6 +193,89 @@ export class ItemEventState {
   }
 
   /**
+   * Optimistically move an item event to a new date/position.
+   * Updates the itemEventsSubject immediately for instant UI feedback.
+   * STRICTLY visual: inserts the event exactly where the user dropped it.
+   * Recalculation happens later when the backend processes the change.
+   *
+   * @param eventId ID of the event to move
+   * @param targetDate The date to move the event to
+   * @param insertAfterEventId The event ID to insert after (null = insert at start of date)
+   */
+  moveItemEventOptimistic(
+    eventId: string,
+    targetDate: Date,
+    insertAfterEventId: string | null,
+  ): void {
+    const currentEvents = this.itemEventsSubject.value;
+    const eventIndex = currentEvents.findIndex(
+      (e) => !('header' in e && e.header === true) && e.id === eventId,
+    );
+
+    if (eventIndex === -1) {
+      return;
+    }
+
+    const eventToMove = currentEvents[eventIndex] as ItemEvent;
+    
+    // Create updated event
+    const updatedEvent: ItemEvent = {
+      ...eventToMove,
+      payOn: targetDate,
+    };
+
+    // Remove the event from its current position
+    const newEvents = [...currentEvents];
+    newEvents.splice(eventIndex, 1);
+
+    // Determine insertion index
+    let insertIndex = -1;
+
+    if (insertAfterEventId) {
+      // Case 1: Dropped after a specific event
+      // We must find the index in the *new* array (after removal)
+      const afterIndex = newEvents.findIndex((e) => e.id === insertAfterEventId);
+      if (afterIndex !== -1) {
+        insertIndex = afterIndex + 1;
+      }
+    } 
+    
+    if (insertIndex === -1) {
+      // Case 2: Dropped at start of day (insertAfterEventId is null)
+      // OR insertAfterEventId was not found (fallback)
+      
+      const targetDateNoon = new Date(targetDate);
+      targetDateNoon.setHours(12, 0, 0, 0);
+
+      // Find the first event on or after the target date to insert before
+      insertIndex = newEvents.findIndex((e) => {
+        // Skip headers? No, we might want to insert after a header if it exists
+        // But headers typically have the date of the group.
+        const eDate = 'header' in e && e.header === true 
+          ? (e as any).payOn 
+          : (e as ItemEvent).payOn;
+          
+        const eTime = new Date(eDate).setHours(12, 0, 0, 0);
+        
+        // If we found an event on the same day (and we are inserting at start),
+        // or an event on a later day, this is our spot.
+        return eTime >= targetDateNoon.getTime();
+      });
+
+      // If no event found after target date, insert at end
+      if (insertIndex === -1) {
+        insertIndex = newEvents.length;
+      }
+    }
+
+    // Insert at the calculated position
+    newEvents.splice(insertIndex, 0, updatedEvent);
+
+    // Update state immediately
+    this.itemEventsSubject.next(newEvents);
+  }
+
+  /**
    * Clear item events (used when switching budgets)
    */
   clearItemEvents(): void {

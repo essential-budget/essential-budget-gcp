@@ -47,8 +47,6 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
   useEffect(() => {
     if (!isOpen || !account) return;
 
-    console.log('AccountDeleteConfirmDialog: Analyzing account', account);
-
     const analyzeImpact = async () => {
       setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
 

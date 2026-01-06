@@ -22,7 +22,6 @@ class PaddleService {
    */
   async initialize(): Promise<void> {
     if (this.initialized) {
-      console.log('[Paddle] Already initialized');
       return;
     }
 
@@ -37,15 +36,12 @@ class PaddleService {
       throw new Error('VITE_PADDLE_ENVIRONMENT must be "sandbox" or "production"');
     }
 
-    console.log(`[Paddle] Initializing in ${environment} mode`);
-
     this.paddle = await initializePaddle({
       environment,
       token: clientToken,
     });
 
     this.initialized = true;
-    console.log('[Paddle] Initialized successfully');
   }
 
   /**
@@ -59,14 +55,6 @@ class PaddleService {
     if (!this.paddle) {
       throw new Error('[Paddle] Not initialized. Call initialize() first.');
     }
-
-    const environment = import.meta.env.VITE_PADDLE_ENVIRONMENT;
-    console.log('[Paddle] Opening checkout with config:', {
-      environment,
-      priceId,
-      userEmail,
-      firebaseUid
-    });
 
     try {
       this.paddle.Checkout.open({

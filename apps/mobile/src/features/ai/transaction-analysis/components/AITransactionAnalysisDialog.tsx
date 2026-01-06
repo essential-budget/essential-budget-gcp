@@ -323,21 +323,13 @@ const AITransactionAnalysisDialog: React.FC<
 
     // Collect existing transaction hashes from planner items
     if (plannerItems) {
-      // console.log('!!! [AITransactionAnalysis] Starting duplicate detection');
       for (const event of plannerItems) {
         if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
-          // console.log(
-          //   `!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
-          //   event.item.txHsh.map((h: { h: string }) => h.h),
-          // );
           for (const hashEntry of event.item.txHsh) {
             existingHashes.add(hashEntry.h);
           }
         }
       }
-      // console.log(
-      //   `!!! Total existing hashes collected: ${existingHashes.size}`,
-      // );
     }
 
     // Build file sections with filtered transactions
@@ -357,40 +349,16 @@ const AITransactionAnalysisDialog: React.FC<
         // Use cached parsed transactions (already have original hashes)
         const allTransactions =
           fileHandling.parsedTransactionsByFile[fileName] || [];
-        // console.log(
-        //   `!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`,
-        // );
 
-        const duplicateTransactions: any[] = [];
         const uniqueTransactions = allTransactions.filter((tx: any) => {
           if (!tx.hash) {
-            console.log('!!! Transaction without hash:', tx);
             return true;
           }
           if (existingHashes.has(tx.hash)) {
-            console.log(
-              `!!! DUPLICATE FOUND in prompt generation: ${tx.description} - hash: ${tx.hash}`,
-            );
-            duplicateTransactions.push(tx);
             return false;
           }
           return true;
         });
-
-        // Log duplicate filtering
-        if (duplicateTransactions.length > 0) {
-          console.log(
-            `!!! [AITransactionAnalysis] Filtered ${duplicateTransactions.length} duplicate(s) from prompt:`,
-          );
-          duplicateTransactions.forEach((tx) => {
-            console.log(
-              `!!!   - ${tx.date} "${tx.description}" ${tx.amount} hash: ${tx.hash}`,
-            );
-          });
-        }
-        console.log(
-          `!!! [AITransactionAnalysis] Keeping ${uniqueTransactions.length} unique transactions for prompt`,
-        );
 
         // Convert unique transactions back to CSV format for the prompt
         // Add header and then the filtered transactions
@@ -404,9 +372,6 @@ const AITransactionAnalysisDialog: React.FC<
         const filteredContent = transactionLines
           ? `${header}\n${transactionLines}`
           : header;
-
-        // console.log('!!! Filtered content for prompt:');
-        // console.log('!!!', filteredContent);
 
         // In planner mode, we show ALL scheduled events (not filtered by account)
         const allItems = plannerItems || [];
@@ -450,9 +415,6 @@ const AITransactionAnalysisDialog: React.FC<
     budgetCurrency: mode === 'planner' ? budgetCurrency : undefined,
     onLoadingChange,
     onSuccess: (result) => {
-      // Handle successful matching
-      console.log('Transaction analysis result:', result);
-
       // Check if the response contains an error (e.g., currency mismatch)
       if (result && typeof result === 'object' && 'error' in result) {
         // Currency mismatch or other AI-detected error
@@ -492,21 +454,6 @@ const AITransactionAnalysisDialog: React.FC<
         const transactionsArray = Array.isArray(result.transactions)
           ? result.transactions
           : [];
-
-        console.log(
-          `Found ${matchesArray.length} matches for ${transactionsArray.length} transactions`,
-        );
-        console.log(
-          '[AITransactionAnalysis] First transaction from backend:',
-          transactionsArray[0],
-        );
-        console.log(
-          '[AITransactionAnalysis] Transaction hashes:',
-          transactionsArray.map((t) => ({
-            desc: t.description?.substring(0, 30),
-            hash: t.hash ? `${t.hash.substring(0, 8)}...` : 'NO HASH',
-          })),
-        );
 
         if (matchesArray.length > 0) {
           setInitialMatchCount(matchesArray.length);
@@ -1107,9 +1054,6 @@ const AITransactionAnalysisDialog: React.FC<
                     if (result && result.errorCount > 0) {
                       // Some matches failed - keep all matches in the list for user to retry
                       // (Can't reliably determine which specific matches failed from error format)
-                      console.log(
-                        `[AITransactionAnalysisDialog] ${result.errorCount} matches failed to resolve`,
-                      );
                       matchesToRemove = [];
                     } else if (result) {
                       // All matches succeeded - remove all selected matches

@@ -173,11 +173,6 @@ export class EnhancedApiMutationService {
       rollback,
     } = options;
 
-    console.log(`[EnhancedApiMutationService] Starting mutation: ${operation}`, {
-      entityType,
-      entityKey,
-    });
-
     // Extract entity ID from key (last part after last colon)
     const entityId = entityKey.split(':').pop() || entityKey;
 
@@ -187,7 +182,6 @@ export class EnhancedApiMutationService {
 
     // Step 1: Apply optimistic update IMMEDIATELY (before queuing)
     // This ensures UI updates instantly regardless of queue state
-    console.log(`[OPTIMISTIC:${operation}] Applying optimistic update`);
     const optimisticValue = optimisticUpdate();
 
     // Step 2: Validate (if validator provided)
@@ -199,7 +193,6 @@ export class EnhancedApiMutationService {
 
     // Step 3: Track version for rollback safety
     const version = this.tracker.track(entityType, entityId);
-    console.log(`[OPTIMISTIC:${operation}] Tracked version ${version}`);
 
     try {
       // Queue the API call to prevent race conditions
@@ -207,13 +200,10 @@ export class EnhancedApiMutationService {
       return await this.queue.enqueue(entityKey, async () => {
         try {
           // Step 4: Execute API call
-          console.log(`[API:${operation}] Executing API call`);
           const result = await apiCall();
-          console.log(`[API:${operation}] API call succeeded`);
 
           // Step 5: Confirm optimistic update (remove from tracking)
           this.tracker.confirm(entityType, entityId);
-          console.log(`[OPTIMISTIC:${operation}] Confirmed - waiting for SSE`);
 
           return result;
         } catch (error) {
@@ -226,7 +216,6 @@ export class EnhancedApiMutationService {
 
           if (canRollback) {
             // Safe to rollback - state hasn't changed since optimistic update
-            console.log(`[ROLLBACK:${operation}] Rolling back optimistic update`);
             rollback();
           } else {
             // Not safe to rollback - state changed by SSE event

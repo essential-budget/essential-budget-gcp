@@ -398,12 +398,9 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
                   {item.alternativeProducts &&
                     item.alternativeProducts.length > 0 && (
                       <IonItemOption
-                        onClick={() =>
-                          console.log(
-                            'Show alternatives',
-                            item.alternativeProducts,
-                          )
-                        }
+                        onClick={() => {
+                          // TODO: Implement show alternatives feature
+                        }}
                       >
                         <Icon ionIcon={swapHorizontalOutline} />
                         Alternatives

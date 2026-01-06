@@ -37,13 +37,6 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   const handleAdd = () => {
-    console.log(
-      JSON.stringify({
-        event: 'ItemsToolbar:openItemEditModal:add',
-        itemsCount: items.length,
-        timestamp: new Date().toISOString(),
-      }),
-    );
     budgetTrackerService.selectItem(null);
     setIsModalOpen(true);
   };
@@ -56,15 +49,6 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       });
       return;
     }
-    console.log(
-      JSON.stringify({
-        event: 'ItemsToolbar:openItemEditModal:edit',
-        itemsCount: items.length,
-        itemId: selectedItem.id,
-        itemName: selectedItem.nm,
-        timestamp: new Date().toISOString(),
-      }),
-    );
     setIsModalOpen(true);
   };
 

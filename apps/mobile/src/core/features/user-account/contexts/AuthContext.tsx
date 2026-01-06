@@ -50,7 +50,6 @@ async function recoverFromStuckAuth(): Promise<void> {
       const deletePromises = databases
         .filter((db) => db.name?.startsWith('firebase'))
         .map((db) => {
-          console.log(`[AuthContext] Deleting IndexedDB: ${db.name}`);
           return new Promise<void>((resolve) => {
             const request = indexedDB.deleteDatabase(db.name!);
             request.onsuccess = () => resolve();
@@ -128,13 +127,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Set up auth state listener
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      console.log('[AuthContext] Auth state changed:', user ? user.uid : 'null');
-
       // Record consent if user just signed in and consent was stored (from popup auth)
       if (user) {
         const storedConsentAccepted = sessionStorage.getItem('consentAccepted') === 'true';
         if (storedConsentAccepted) {
-          console.log('[AuthContext] Recording consent after auth state change...');
           try {
             const { ConsentManager } = await import('@/features/legal-compliance');
             await ConsentManager.recordInitialConsent(
@@ -143,7 +139,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               true, // privacyAccepted
               true, // isOver18
             );
-            console.log('[AuthContext] Consent recorded successfully');
             sessionStorage.removeItem('consentAccepted');
           } catch (error) {
             console.error('[AuthContext] Failed to record consent:', error);

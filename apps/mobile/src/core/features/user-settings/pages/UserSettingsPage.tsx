@@ -121,7 +121,6 @@ export const UserSettingsPage: React.FC = () => {
               await userRepository.updateSettings({
                 tz: timezoneToUse,
               });
-              console.log('Auto-detected and saved timezone:', timezoneToUse);
             } catch (error) {
               console.error('Failed to auto-save timezone:', error);
             }

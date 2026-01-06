@@ -17,7 +17,6 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
   const [successMessage, setSuccessMessage] = useState('');
 
   const restoreBudgetFromBackup = async (backup: ValidatedBackupData) => {
-    console.log('[AI Budget] Starting budget restoration');
     setValidationErrors([]);
 
     try {

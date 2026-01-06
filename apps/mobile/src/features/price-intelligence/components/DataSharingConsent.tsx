@@ -78,7 +78,6 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
 
   const loadPrivacySettings = async () => {
     // TODO: Implement with backend API when price intelligence feature is ready
-    console.log('Privacy settings - future feature, using defaults');
   };
 
   const saveSettings = async () => {

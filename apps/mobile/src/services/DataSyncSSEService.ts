@@ -348,14 +348,12 @@ export class DataSyncSSEService {
     // Skip connection if page is hidden (e.g., Safari bfcache resume)
     // The visibility change handler will connect when page becomes visible
     if (typeof document !== 'undefined' && document.hidden) {
-      console.log('[SSE] Page hidden, skipping connection (will connect on visibility)');
       return;
     }
 
     this.isConnecting = true;
 
     try {
-      console.log('!!! [SSE] Starting connection process...');
 
       const user = auth.currentUser;
       if (!user) {
@@ -371,7 +369,6 @@ export class DataSyncSSEService {
       this.abortController = currentAbortController;
 
       const url = `${this.baseUrl}/api/sse/stream`;
-      console.log('!!! [SSE] Connecting to SSE endpoint:', url);
 
       // Use fetchEventSource with Authorization header
       // Note: fetchEventSource returns a Promise that doesn't resolve until connection closes
@@ -389,14 +386,10 @@ export class DataSyncSSEService {
           // Guard: If abort was called while waiting for response, ignore this callback
           // This prevents a race where disconnect() is called right as the connection succeeds
           if (currentAbortController.signal.aborted) {
-            console.log('!!! [SSE] Connection aborted before onopen completed, ignoring');
             throw new Error('Connection aborted during handshake');
           }
 
           if (response.ok) {
-            console.log(
-              '!!! [SSE] DataSyncSSEService: connection established successfully',
-            );
             // Set flags here since fetchEventSource won't resolve until connection closes
             this.isConnectedFlag = true;
             this.isConnecting = false;
@@ -420,20 +413,16 @@ export class DataSyncSSEService {
             response.status !== 429
           ) {
             // Client error (auth failure, etc.) - don't retry
-            console.error('!!! [SSE] Client error, status:', response.status);
+            console.error('[SSE] Client error, status:', response.status);
             throw new Error(`SSE connection failed: ${response.status}`);
           } else {
             // Server error or rate limit - will retry
-            console.error(
-              '!!! [SSE] Server error, will retry. Status:',
-              response.status,
-            );
+            console.error('[SSE] Server error, will retry. Status:', response.status);
             throw new Error(`SSE server error: ${response.status}`);
           }
         },
 
         onmessage: (msg: EventSourceMessage) => {
-          console.log('!!! [SSE] onmessage received:', { event: msg.event, id: msg.id, data: msg.data?.substring(0, 100) });
           try {
             // Skip heartbeats - they're expected keepalives
             if (msg.event === 'heartbeat') {
@@ -442,28 +431,19 @@ export class DataSyncSSEService {
 
             // Skip empty messages
             if (!msg.data || msg.data.trim() === '') {
-              console.log('!!! [SSE] Skipping empty message');
               return;
             }
 
             const data = JSON.parse(msg.data);
-            console.log('!!! [SSE] Parsed message data:', JSON.stringify(data, null, 2));
 
             // Handle based on event type
             if (msg.event) {
-              console.log('!!! [SSE] Has event type, calling handleEventMessage:', msg.event);
               this.handleEventMessage(msg.event, data);
             } else {
-              console.log('!!! [SSE] No event type, calling handleMessage');
               this.handleMessage(data);
             }
           } catch (error) {
-            console.error(
-              '!!! [SSE] Failed to parse message:',
-              error,
-              'data:',
-              msg.data,
-            );
+            console.error('[SSE] Failed to parse message:', error, 'data:', msg.data);
           }
         },
 
@@ -491,7 +471,6 @@ export class DataSyncSSEService {
         },
 
         onclose: () => {
-          console.log('!!! [SSE] Connection closed by server');
           // Will trigger reconnection
         },
 
@@ -504,7 +483,6 @@ export class DataSyncSSEService {
         // which would incorrectly clobber the new connection's state.
         const isStaleConnection = this.abortController !== currentAbortController;
         if (isStaleConnection) {
-          console.log('!!! [SSE] Ignoring error from stale connection (new connection already exists)');
           return;
         }
 
@@ -537,7 +515,7 @@ export class DataSyncSSEService {
       // fetchEventSource promise doesn't resolve until connection closes
       // Flags are set in onopen callback above
     } catch (error) {
-      console.error('!!! [SSE] Failed to connect to SSE:', error);
+      console.error('[SSE] Failed to connect to SSE:', error);
       this.isConnectedFlag = false;
       this.isConnecting = false;
       this.abortController = null;
@@ -557,33 +535,17 @@ export class DataSyncSSEService {
     // Handle system events - check both SSE event name and data.type
     // Backend sends system events with type:'connected' but SSE event name 'message'
     if (eventType === 'connected' || data.type === 'connected') {
-      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log('[SSE] RECEIVED SYSTEM EVENT: CONNECTED');
-      console.log('[SSE] Connection ID:', data.connectionId || 'N/A');
-      console.log('[SSE] Full Event (JSON):');
-      console.log(JSON.stringify({ type: 'connected', ...data }, null, 2));
-      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-
       this.connectionId = data.connectionId;
       this.notifyListeners('system.connected', data);
       return;
     }
 
     if (eventType === 'heartbeat' || data.type === 'heartbeat') {
-      // Log heartbeat with minimal output to avoid spam
-      console.log('[SSE] Heartbeat received');
       this.notifyListeners('system.heartbeat', {});
       return;
     }
 
     if (eventType === 'shutdown' || data.type === 'shutdown') {
-      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log('[SSE] RECEIVED SYSTEM EVENT: SHUTDOWN');
-      console.log('[SSE] Message:', data.message || 'N/A');
-      console.log('[SSE] Full Event (JSON):');
-      console.log(JSON.stringify({ type: 'shutdown', ...data }, null, 2));
-      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-
       this.notifyListeners('system.shutdown', data);
       this.disconnect();
       return;
@@ -635,25 +597,6 @@ export class DataSyncSSEService {
    * Handle system events
    */
   private handleSystemEvent(event: SystemEvent): void {
-    // Log system events with visual separator (except heartbeat to avoid spam)
-    if (event.type !== 'heartbeat') {
-      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.log(`[SSE] RECEIVED SYSTEM EVENT: ${event.type.toUpperCase()}`);
-      console.log('[SSE] Timestamp:', event.timestamp || 'N/A');
-      if (event.connectionId) {
-        console.log('[SSE] Connection ID:', event.connectionId);
-      }
-      if (event.message) {
-        console.log('[SSE] Message:', event.message);
-      }
-      console.log('[SSE] Full Event (JSON):');
-      console.log(JSON.stringify(event, null, 2));
-      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-    } else {
-      // Log heartbeat with minimal output to avoid spam
-      console.log('[SSE] Heartbeat received');
-    }
-
     switch (event.type) {
       case 'connected':
         this.connectionId = event.connectionId || null;
@@ -671,36 +614,20 @@ export class DataSyncSSEService {
    * Handle data change events
    */
   private handleDataChangeEvent(event: DataChangeEvent): void {
-    // Log complete SSE message as JSON
-    console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-    console.log('[SSE] RECEIVED DATA CHANGE EVENT');
-    console.log('[SSE] Event Type:', event.eventType);
-    console.log('[SSE] Operation:', event.operation);
-    console.log('[SSE] Entity ID:', event.entityId || 'N/A');
-    console.log('[SSE] Timestamp:', event.timestamp);
-    console.log('[SSE] Correlation ID:', event.correlationId || 'N/A');
-    console.log('[SSE] Full Event (JSON):');
-    console.log(JSON.stringify(event, null, 2));
-    console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-
     // Notify general listeners for this event type
-    console.log(`[SSE] Notifying listeners for pattern: ${event.eventType}`);
     this.notifyListeners(event.eventType, event);
 
     // Notify specific listeners for this operation
-    console.log(`[SSE] Notifying listeners for pattern: ${event.eventType}.${event.operation}`);
     this.notifyListeners(`${event.eventType}.${event.operation}`, event);
 
     // For events with entityId, notify entity-specific listeners
     if (event.entityId) {
-      console.log(`[SSE] Notifying listeners for pattern: ${event.eventType}.${event.entityId}`);
       this.notifyListeners(`${event.eventType}.${event.entityId}`, event);
     }
 
     // For budget-related events, also notify budget-specific listeners
     if ('budgetId' in event && (event as any).budgetId) {
       const budgetId = (event as any).budgetId;
-      console.log(`[SSE] Notifying listeners for pattern: budget.${budgetId}.${event.eventType}`);
       this.notifyListeners(`budget.${budgetId}.${event.eventType}`, event);
     }
   }
@@ -743,7 +670,6 @@ export class DataSyncSSEService {
   private notifyListeners(pattern: string, data: any): void {
     const handlers = this.listeners.get(pattern);
     if (handlers && handlers.size > 0) {
-      console.log(`!!! [SSE] Found ${handlers.size} handler(s) for pattern: ${pattern}`);
       handlers.forEach((handler) => {
         try {
           handler(data);
@@ -751,8 +677,6 @@ export class DataSyncSSEService {
           console.error(`Error in SSE listener for ${pattern}:`, error);
         }
       });
-    } else {
-      console.log(`!!! [SSE] No handlers registered for pattern: ${pattern}`);
     }
   }
 
@@ -762,27 +686,23 @@ export class DataSyncSSEService {
   private scheduleReconnect(): void {
     // Clean up any existing connection first
     if (this.abortController) {
-      console.log('!!! [SSE] Cleaning up existing connection before reconnect');
       this.abortController.abort();
       this.abortController = null;
       this.connectionId = null;
     }
 
     if (this.reconnectTimer) {
-      console.log('!!! [SSE] Reconnect already scheduled, skipping');
       return;
     }
 
     // Check if offline
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      console.log('[SSE] Browser offline, will reconnect when back online');
       return;
     }
 
     // Check if page is hidden (Safari bfcache, tab in background)
     // The visibility change handler will reconnect when page becomes visible
     if (typeof document !== 'undefined' && document.hidden) {
-      console.log('[SSE] Page hidden, will reconnect when visible');
       return;
     }
 
@@ -815,14 +735,7 @@ export class DataSyncSSEService {
     const jitter = 0.7 + (Math.random() * 0.6); // 0.7 to 1.3
     const jitteredDelay = Math.floor(this.reconnectDelay * jitter);
 
-    console.log(
-      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts} in ${jitteredDelay}ms (base: ${this.reconnectDelay}ms, reason: ${this.disconnectReason})`,
-    );
-
     this.reconnectTimer = setTimeout(() => {
-      console.log(
-        '!!! [SSE] Reconnect timer fired, attempting to reconnect...',
-      );
       this.reconnectTimer = null;
       this.connect();
     }, jitteredDelay);
@@ -838,8 +751,6 @@ export class DataSyncSSEService {
    * Disconnect from SSE
    */
   disconnect(reason: 'user-action' | 'tab-hidden' | 'inactivity' | 'error' = 'user-action'): void {
-    console.log(`!!! [SSE] Disconnecting (reason: ${reason})...`);
-
     this.disconnectReason = reason;
 
     if (this.abortController) {

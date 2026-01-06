@@ -386,7 +386,6 @@ export class ApiStateManager {
    * Set up SSE listeners for all entity types
    */
   private setupSSEListeners(): void {
-    console.log('[SSE] Setting up SSE listeners');
 
     // Subscribe to system events
     dataSyncSSE.subscribe(
@@ -408,10 +407,6 @@ export class ApiStateManager {
       'icon-generation-progress',
       this.handleIconGenerationProgress.bind(this),
     );
-    console.log(
-      '[SSE] SSE listeners setup complete, isConnected:',
-      dataSyncSSE.isConnected(),
-    );
   }
 
   // ============= SSE HANDLERS =============
@@ -419,15 +414,10 @@ export class ApiStateManager {
   /**
    * Handle SSE reconnection - refetch current budget data
    */
-  private async handleReconnection(data: {
-    connectionId: string;
-  }): Promise<void> {
-    console.log('[SSE] Connection (re)established:', data.connectionId);
-
+  private async handleReconnection(): Promise<void> {
     // Get the currently selected budget
     const currentBudget = this.selectedBudgetSubject.value;
     if (!currentBudget) {
-      console.log('[SSE] No budget selected, skipping reconnection refetch');
       return;
     }
 
@@ -435,8 +425,6 @@ export class ApiStateManager {
       console.warn('[SSE] No entity loader set, cannot refetch');
       return;
     }
-
-    console.log('[SSE] Refetching data for budget:', currentBudget.id);
 
     try {
       // Refetch all core data for the current budget
@@ -447,8 +435,6 @@ export class ApiStateManager {
         this.entityLoader.loadItems(),
         this.entityLoader.loadChanges(),
       ]);
-
-      console.log('[SSE] Reconnection refetch completed successfully');
     } catch (error) {
       console.error('[SSE] Error during reconnection refetch:', error);
       // Don't throw - let the app continue with cached data
@@ -468,7 +454,6 @@ export class ApiStateManager {
     }
 
     this._isRefreshing = true;
-    console.log('[SSE] Refetching all budget data due to out-of-order event');
 
     try {
       // Parallel fetch all data
@@ -482,7 +467,6 @@ export class ApiStateManager {
 
       // Reset timestamp after successful refresh
       this._lastEventTimestamp = Date.now();
-      console.log('[SSE] Budget data refetch complete');
     } catch (error) {
       console.error('[SSE] Refetch failed:', error);
     } finally {
@@ -497,17 +481,15 @@ export class ApiStateManager {
   private shouldProcessEvent(
     eventBudgetId: string | undefined,
     eventTimestamp: string | undefined,
-    eventType: string,
+    _eventType: string,
   ): boolean {
     // CRITICAL: Ignore events for non-selected budgets
     if (eventBudgetId !== this._budgetId) {
-      console.log(`[SSE] Ignoring ${eventType} event - different budget`);
       return false;
     }
 
     // Ignore events during refresh
     if (this._isRefreshing) {
-      console.log('[SSE] Ignoring event - currently refreshing');
       return false;
     }
 
@@ -587,15 +569,6 @@ export class ApiStateManager {
   }
 
   private handleAccountUpdate(event: AccountChangeEvent): void {
-    console.log('[SSE] Account event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      entityId: event.entityId,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     if (!this.shouldProcessEvent(event.budgetId, event.timestamp, 'account')) {
       return;
     }
@@ -635,15 +608,6 @@ export class ApiStateManager {
   }
 
   private handleCategoryUpdate(event: CategoryChangeEvent): void {
-    console.log('[SSE] Category event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      entityId: event.entityId,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     if (!this.shouldProcessEvent(event.budgetId, event.timestamp, 'category')) {
       return;
     }
@@ -661,9 +625,6 @@ export class ApiStateManager {
           const alreadyExists = categories.find((c) => c.id === data.id);
 
           if (hasTempId && !alreadyExists) {
-            console.log(
-              '[SSE] Replacing temp ID with real ID from created event',
-            );
             // Replace the first temp ID category with the real one (with hierarchy rebuild)
             const tempCategory = categories.find((c) =>
               c.id.startsWith('temp-'),
@@ -678,9 +639,6 @@ export class ApiStateManager {
             this.categoriesSubject.next(updated);
           } else if (!alreadyExists) {
             // No temp ID - this is a create from another source, add it with hierarchy rebuild
-            console.log(
-              '[SSE] Adding category from created event (no temp ID)',
-            );
             const updated = [
               ...categories,
               { ...data, children: [] as Category[] },
@@ -748,15 +706,6 @@ export class ApiStateManager {
   }
 
   private handleItemUpdate(event: ItemChangeEvent): void {
-    console.log('[SSE] Item event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      entityId: event.entityId,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     if (!this.shouldProcessEvent(event.budgetId, event.timestamp, 'item')) {
       return;
     }
@@ -796,16 +745,6 @@ export class ApiStateManager {
   }
 
   private handleItemEventUpdate(event: ItemEventChangeEvent): void {
-    console.log('[SSE] Item event change received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      entityId: event.entityId,
-      itemId: event.itemId,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     if (
       !this.shouldProcessEvent(event.budgetId, event.timestamp, 'item-event')
     ) {
@@ -819,15 +758,6 @@ export class ApiStateManager {
 
     // Normalize dates in incoming change data
     const data = normalizeChangeDates(event.data as ItemEventChange);
-
-    console.log('[SSE:item-event] Processing change data:', {
-      schId: data.schId,
-      itemId: data.itemId,
-      pos: data.pos,
-      payOn: data.payOn,
-      sort: data.sort,
-      operation: event.operation,
-    });
 
     // Changes are keyed by schId + pos (schedule-level positions)
     switch (event.operation) {
@@ -846,8 +776,6 @@ export class ApiStateManager {
           (c) => c.schId === data.schId && c.pos === data.pos,
         );
 
-        console.log('[SSE:item-event] existingIndex:', existingIndex);
-
         if (existingIndex >= 0) {
           const existing = changes[existingIndex];
 
@@ -858,13 +786,6 @@ export class ApiStateManager {
             const existingTime = new Date(existing.upd).getTime();
 
             if (incomingTime < existingTime) {
-              console.log('[SSE] Ignoring stale item event update:', {
-                schId: data.schId,
-                pos: data.pos,
-                incomingTime: new Date(incomingTime).toISOString(),
-                existingTime: new Date(existingTime).toISOString(),
-                timeDiff: existingTime - incomingTime,
-              });
               return; // Don't apply stale update
             }
           }
@@ -884,10 +805,6 @@ export class ApiStateManager {
 
       case 'deleted':
         // Remove by schId + position (schedule-level positions)
-        console.log('[SSE:item-event] Deleting change:', {
-          schId: data.schId,
-          pos: data.pos,
-        });
         this.changesSubject.next(
           changes.filter(
             (c) => !(c.schId === data.schId && c.pos === data.pos),
@@ -903,15 +820,6 @@ export class ApiStateManager {
     operation: string;
     entityId: string;
   }): void {
-    console.log('[SSE] History event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      entityId: event.entityId,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     if (!this.shouldProcessEvent(event.budgetId, event.timestamp, 'history')) {
       return;
     }
@@ -942,24 +850,13 @@ export class ApiStateManager {
       itemId?: string;
     }>;
   }): void {
-    console.log('[SSE] Bulk event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      changeCount: event.changes?.length || 0,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     // CRITICAL: Ignore events for non-selected budgets
     if (event.budgetId && event.budgetId !== this._budgetId) {
-      console.log('[SSE] Ignoring bulk event - different budget');
       return;
     }
 
     // Ignore events during refresh
     if (this._isRefreshing) {
-      console.log('[SSE] Ignoring event - currently refreshing');
       return;
     }
 
@@ -1071,20 +968,10 @@ export class ApiStateManager {
               change.data as ItemEventChange,
             );
 
-            console.log('[SSE:bulk] Processing item-event change:', {
-              schId: changeData.schId,
-              itemId: changeData.itemId,
-              pos: changeData.pos,
-              payOn: changeData.payOn,
-              sort: changeData.sort,
-            });
-
             // Upsert: update if exists, add if new (keyed by schId + pos)
             const index = updated.findIndex(
               (c) => c.schId === changeData.schId && c.pos === changeData.pos,
             );
-
-            console.log('[SSE:bulk] Found existing change at index:', index);
 
             if (index >= 0) {
               updated[index] = changeData;
@@ -1093,10 +980,6 @@ export class ApiStateManager {
             }
           } else {
             // Deletion (data is empty/null) - use schId from the event
-            console.log('[SSE:bulk] Deleting change:', {
-              itemId: change.itemId,
-              entityId: change.entityId,
-            });
             updated = updated.filter(
               (c) =>
                 !(
@@ -1132,27 +1015,15 @@ export class ApiStateManager {
       updatedChangeRecords?: ItemEventChange[];
     };
   }): void {
-    console.log('[SSE] Composite event received:', {
-      eventBudgetId: event.budgetId,
-      selectedBudgetId: this._budgetId,
-      operation: event.operation,
-      correlationId: event.correlationId,
-      affectedEntities: event.affectedEntities,
-      timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this._lastEventTimestamp).toISOString(),
-    });
-
     // CRITICAL: Ignore events for non-selected budgets
     // Note: Composite events for budget deletion don't have budgetId set (the budget is being deleted)
     // so we need to handle that case specially
     if (event.budgetId && event.budgetId !== this._budgetId) {
-      console.log('[SSE] Ignoring composite event - different budget');
       return;
     }
 
     // Ignore events during refresh
     if (this._isRefreshing) {
-      console.log('[SSE] Ignoring event - currently refreshing');
       return;
     }
 
@@ -1277,27 +1148,8 @@ export class ApiStateManager {
       event.operation === 'created' ||
       event.operation === 'historyUndone'
     ) {
-      console.log(
-        '[SSE] Composite event - affected entities:',
-        JSON.stringify(
-          {
-            items: itemIds,
-            accounts: accountIds,
-            history: historyIds,
-            categories: categoryIds,
-            budgets: budgetIds,
-            hasData: !!event.data,
-          },
-          null,
-          2,
-        ),
-      );
-
       // If event includes data, update state directly (SCALABILITY: prevents N clients × M requests)
       if (event.data) {
-        console.log(
-          '[SSE] Event includes data, updating state directly without fetching',
-        );
 
         // Update items from event data (for undo operations where items reappear)
         if (event.data.items && event.data.items.length > 0) {
@@ -1321,11 +1173,6 @@ export class ApiStateManager {
           );
 
           this.itemsSubject.next(updated);
-          console.log(
-            '[SSE] Updated/Added',
-            event.data.items.length,
-            'items from event data',
-          );
         }
 
         // Update accounts from event data
@@ -1340,11 +1187,6 @@ export class ApiStateManager {
               return eventAccount ? eventAccount : a;
             });
             this.accountsSubject.next(updated);
-            console.log(
-              '[SSE] Updated',
-              event.data.accounts.length,
-              'accounts from event data',
-            );
           }
         }
 
@@ -1356,7 +1198,6 @@ export class ApiStateManager {
           // IDs in affectedEntities but not in data were removed
           const removedIds = historyIds.filter((id) => !historyDataIds.has(id));
           if (removedIds.length > 0) {
-            console.log('[SSE] History items removed:', removedIds);
             this.historyItemsRemovedSubject.next(removedIds);
           }
 
@@ -1366,10 +1207,6 @@ export class ApiStateManager {
             // Normalize dates in incoming history items
             const incomingHistory = (event.data.history as HistoryItem[]).map(
               normalizeHistoryDates,
-            );
-            console.log(
-              '[SSE] History items added/updated:',
-              incomingHistory.length,
             );
             this.historyItemsAddedSubject.next(incomingHistory);
           }
@@ -1384,11 +1221,6 @@ export class ApiStateManager {
             const keysToRemove = new Set(changeRecordKeys);
             const updated = changes.filter(
               (c) => !keysToRemove.has(`${c.itemId}|${c.pos}`),
-            );
-            console.log(
-              '[SSE] Removed',
-              changes.length - updated.length,
-              'resolved changes from local state',
             );
             this.changesSubject.next(updated);
           }
@@ -1418,20 +1250,11 @@ export class ApiStateManager {
 
           // Convert back to array
           const updated = Array.from(changeMap.values());
-          console.log(
-            '[SSE] Updated',
-            incomingChanges.length,
-            'change records with new transactions',
-          );
           this.changesSubject.next(updated);
         }
         // No loadChanges() call - data is already included in SSE event
       } else {
         // Fallback: event doesn't include data, fetch from API (legacy behavior)
-        console.log(
-          '[SSE] Event does NOT include data, falling back to API fetches',
-        );
-
         if (!this.entityLoader) {
           console.warn('[SSE] No entity loader set, cannot fetch');
           return;
@@ -1441,16 +1264,11 @@ export class ApiStateManager {
 
         // Reload items if affected (e.g., res/del arrays updated)
         if (itemIds && itemIds.length > 0) {
-          console.log('[SSE] Reloading items for composite event');
           reloadPromises.push(this.entityLoader.loadItems());
         }
 
         // Reload accounts if affected (e.g., balance updated)
         if (accountIds && accountIds.length > 0) {
-          console.log(
-            '[SSE] Reloading accounts for composite event, accountIds:',
-            accountIds,
-          );
           reloadPromises.push(this.entityLoader.loadAccounts());
         }
 
@@ -1458,16 +1276,10 @@ export class ApiStateManager {
         // No need to reload history here
 
         // Reload changes (always reload when composite event occurs, as changes may be affected)
-        console.log('[SSE] Reloading changes for composite event');
         reloadPromises.push(this.entityLoader.loadChanges());
 
         // Execute all reloads in parallel
         if (reloadPromises.length > 0) {
-          console.log(
-            '[SSE] Executing',
-            reloadPromises.length,
-            'reload promises',
-          );
           Promise.all(reloadPromises).catch((error) => {
             console.error(
               'Error reloading entities after composite update:',
@@ -1483,7 +1295,7 @@ export class ApiStateManager {
    * Handle AI quota update events from SSE
    * This enables real-time quota sync across multiple browser sessions
    */
-  private handleAiQuotaUpdate(event: {
+  private handleAiQuotaUpdate(_event: {
     data: {
       percentUsed: number;
       usedCents: number;
@@ -1491,7 +1303,6 @@ export class ApiStateManager {
       remainingCents: number;
     };
   }): void {
-    console.log('[SSE] AI quota update received:', event.data);
     // Emit the refresh event to notify subscribers (e.g., HamburgerMenu)
     this.emitAiQuotaRefresh();
   }
@@ -1503,12 +1314,6 @@ export class ApiStateManager {
   private handleIconGenerationProgress(
     event: IconGenerationProgressEvent,
   ): void {
-    console.log('[SSE] Icon generation progress received:', {
-      iconSetId: event.iconSetId,
-      iconKey: event.iconKey,
-      step: event.step,
-      status: event.status,
-    });
     // Emit the progress event to notify subscribers (e.g., useIconGeneration hook)
     this.iconGenerationProgressSubject.next(event);
   }
