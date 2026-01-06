@@ -78,6 +78,7 @@ interface CalendarEvent {
     isPaid: boolean;
     categoryName?: string;
     accountName?: string;
+    periodDays?: number; // Number of days in period for tracking items
   };
 }
 
@@ -106,6 +107,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const dropInsertAfterEventIdRef = useRef<string | null>(null); // Event ID to insert after (null = insert at start)
     const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
     const optimisticUpdateTimeRef = useRef<number>(0); // Timestamp of last optimistic update
+    const edgeScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null); // For edge scroll auto-repeat
     const [isCalendarReady, setIsCalendarReady] = React.useState(false);
 
     // Local state for immediate optimistic updates
@@ -268,6 +270,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         // Convert Timestamp to Date
         const payOn = DateUtils.toDateAtNoon(itemEvent.payOn);
 
+        // Calculate period days for tracking items
+        let periodDays: number | undefined;
+        if (itemEvent.periodStart && itemEvent.periodEnd) {
+          const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
+          const endDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodEnd));
+          periodDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        }
+
         const calEvent: CalendarEvent = {
           id: itemEvent.id,
           title: `${NumberUtils.formatCurrency(itemEvent.amt, currency)} - ${itemEvent.displayName}`,
@@ -276,7 +286,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           color: color,
           borderColor: borderColor,
           textColor: textColor,
-          order: itemEvent.sort, // Use the sort value for FullCalendar's eventOrder
+          order: originalIndex, // Use original array index to preserve ItemEventCalculator's sort order
           extendedProps: {
             originalEvent: itemEvent,
             originalIndex: originalIndex, // Store the index from the events array
@@ -285,17 +295,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             isPaid: itemEvent.sts === ItemEventStatus.Paid,
             categoryName: itemEvent.item?.category?.nm,
             accountName: itemEvent.item?.account?.nm,
+            periodDays,
           },
         };
 
         calEvents.push(calEvent);
       });
 
-      // Sort by date first, then by order (sort value) within each date
+      // Events are already sorted correctly in localEvents (by date, then by category type/sort)
+      // Just ensure stable order by sorting within date using originalIndex to preserve source order
       calEvents.sort((a, b) => {
         const dateCompare = a.start.getTime() - b.start.getTime();
         if (dateCompare !== 0) return dateCompare;
-        return a.order - b.order; // Sort by order within same date
+        // Preserve the original order from the events array within same date
+        return a.extendedProps.originalIndex - b.extendedProps.originalIndex;
       });
 
       // console.log('!!! CREATED CALENDAR EVENTS:', JSON.stringify(
@@ -366,7 +379,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
     // Custom event rendering
     const renderEventContent = (eventInfo: EventContentArg) => {
-      const { isIncome, amount, originalEvent, isPaid } =
+      const { isIncome, amount, originalEvent, isPaid, periodDays } =
         eventInfo.event.extendedProps;
       const formattedAmount = NumberUtils.formatCurrency(amount, currency);
       const { name, number } = parseItemName(originalEvent.displayName);
@@ -393,41 +406,63 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex' }}>
-                <div className="fc-event-amount">
-                  {isIncome ? '+' : ''}
-                  {formattedAmount}
-                </div>
+              <div className="fc-event-amount">
+                {isIncome ? '+' : ''}
+                {formattedAmount}
               </div>
               <div className="fc-event-title">
                 <span>{name}</span>
-                {number && (
-                  <IonBadge
-                    className="planner-badge"
-                    style={{
-                      marginLeft: '0.375rem',
-                      fontSize: '0.75em',
-                      padding: '0.125rem 0.375rem',
-                      verticalAlign: 'middle',
-                    }}
-                  >
-                    {number}
-                  </IonBadge>
-                )}
               </div>
             </div>
           </div>
-          {isPaid && (
-            <Icon
-              ionIcon={checkmarkOutline}
-              style={{
-                flexShrink: 0,
-                marginLeft: '0.25rem',
-                fontSize: '0.875rem',
-                color: textColor,
-              }}
-            />
-          )}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              gap: '0.125rem',
+              marginLeft: '0.25rem',
+              flexShrink: 0,
+            }}
+          >
+            {periodDays && periodDays > 1 && (
+              <span
+                className="planner-days-indicator"
+                style={{
+                  fontSize: '0.6em',
+                  padding: '0.05rem 0.25rem',
+                  borderRadius: '0.25rem',
+                  backgroundColor: 'transparent',
+                  border: `1px solid ${textColor}`,
+                  color: textColor,
+                  fontWeight: 500,
+                  lineHeight: 1.2,
+                }}
+              >
+                {periodDays}d
+              </span>
+            )}
+            {number && (
+              <IonBadge
+                className="planner-badge"
+                style={{
+                  fontSize: '0.65em',
+                  padding: '0.1rem 0.3rem',
+                }}
+              >
+                {number}
+              </IonBadge>
+            )}
+            {isPaid && (
+              <Icon
+                ionIcon={checkmarkOutline}
+                style={{
+                  fontSize: '0.75rem',
+                  color: textColor,
+                }}
+              />
+            )}
+          </div>
         </div>
       );
     };
@@ -496,10 +531,76 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       let lastInsertIndex = -1;
       let isDragging = true;
 
+      // Edge scroll configuration
+      const EDGE_SCROLL_THRESHOLD = 50; // pixels from edge
+      const EDGE_SCROLL_INTERVAL = 500; // ms between scrolls
+      let lastEdgeScrollTime = 0;
+
       // Add global mouse move listener to track position and animate events
       const handleMouseMove = (e: MouseEvent) => {
         // Early exit if not dragging
         if (!isDragging) return;
+
+        // Edge scroll detection - trigger calendar navigation when near screen edges
+        const calendarEl = document.querySelector('.planner-calendar') as HTMLElement | null;
+        if (calendarEl) {
+          const calendarRect = calendarEl.getBoundingClientRect();
+          const now = Date.now();
+
+          // Check if near left or right edge of calendar
+          const nearLeftEdge = e.clientX < calendarRect.left + EDGE_SCROLL_THRESHOLD;
+          const nearRightEdge = e.clientX > calendarRect.right - EDGE_SCROLL_THRESHOLD;
+
+          if ((nearLeftEdge || nearRightEdge) && now - lastEdgeScrollTime > EDGE_SCROLL_INTERVAL) {
+            lastEdgeScrollTime = now;
+
+            // Clear any existing scroll interval
+            if (edgeScrollIntervalRef.current) {
+              clearInterval(edgeScrollIntervalRef.current);
+              edgeScrollIntervalRef.current = null;
+            }
+
+            // Trigger immediate scroll
+            if (nearLeftEdge && calendarRef.current) {
+              calendarRef.current.getApi().prev();
+              if (onTitleChange) {
+                onTitleChange(calendarRef.current.getApi().view.title);
+              }
+            } else if (nearRightEdge && calendarRef.current) {
+              calendarRef.current.getApi().next();
+              if (onTitleChange) {
+                onTitleChange(calendarRef.current.getApi().view.title);
+              }
+            }
+
+            // Set up interval for continued scrolling while at edge
+            edgeScrollIntervalRef.current = setInterval(() => {
+              if (!isDragging) {
+                if (edgeScrollIntervalRef.current) {
+                  clearInterval(edgeScrollIntervalRef.current);
+                  edgeScrollIntervalRef.current = null;
+                }
+                return;
+              }
+
+              if (nearLeftEdge && calendarRef.current) {
+                calendarRef.current.getApi().prev();
+                if (onTitleChange) {
+                  onTitleChange(calendarRef.current.getApi().view.title);
+                }
+              } else if (nearRightEdge && calendarRef.current) {
+                calendarRef.current.getApi().next();
+                if (onTitleChange) {
+                  onTitleChange(calendarRef.current.getApi().view.title);
+                }
+              }
+            }, EDGE_SCROLL_INTERVAL);
+          } else if (!nearLeftEdge && !nearRightEdge && edgeScrollIntervalRef.current) {
+            // Clear interval when moving away from edge
+            clearInterval(edgeScrollIntervalRef.current);
+            edgeScrollIntervalRef.current = null;
+          }
+        }
 
         // Find FullCalendar's native drop target by looking for the highlight element
         // FullCalendar adds a highlight div inside the target day cell
@@ -791,6 +892,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const cleanup = () => {
         isDragging = false;
         document.removeEventListener('mousemove', handleMouseMove);
+
+        // Clear edge scroll interval
+        if (edgeScrollIntervalRef.current) {
+          clearInterval(edgeScrollIntervalRef.current);
+          edgeScrollIntervalRef.current = null;
+        }
 
         // Remove drop target highlight
         document.querySelectorAll('.fc-day-drop-target').forEach((el) => {
@@ -1108,6 +1215,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           eventContent={renderEventContent}
           datesSet={handleDatesSet}
           editable={!!onReorder}
+          eventDurationEditable={false}
           droppable={!!onReorder}
           eventClassNames={!onReorder ? 'fc-event-disabled' : ''}
           eventDragStart={handleEventDragStart}
