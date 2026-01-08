@@ -59,7 +59,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // If tracking spending, show progress bar (even if no transactions yet)
   if (isTracked) {
     return (
-      <div style={{ width: '100%' }}>
+      <div style={{ width: '100%', paddingTop: '4px' }}>
         {nameElement}
         <div
           style={{
