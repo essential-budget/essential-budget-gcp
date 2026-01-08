@@ -115,7 +115,7 @@ CREATE TABLE items (
   name TEXT NOT NULL,
   description TEXT,
   bank_description TEXT, -- How it appears on bank statements (premium)
-  track_actuals BOOLEAN DEFAULT false, -- Track actual spending vs budget
+  track_actuals BOOLEAN DEFAULT false, -- Track actual spending (Transaction Tracking) vs budget
   auto_pay BOOLEAN DEFAULT false,
   sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

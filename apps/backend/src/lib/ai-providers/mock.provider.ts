@@ -121,7 +121,7 @@ const MOCK_RESPONSES: Record<string, string> = {
         cat: 'Subscriptions',
         auto: true,
         bnk: 'STREAMINGCO.COM', // Bank statement pattern for matching
-        trk: true, // Track actual spending
+        trk: true, // Transaction Tracking
         sch: [
           {
             amt: 1599, // $15.99 in cents

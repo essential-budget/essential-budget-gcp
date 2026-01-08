@@ -1,6 +1,14 @@
 import { z } from 'zod';
-import { ScheduleBaseSchema, ScheduleSchema, ScheduleForItemUpdateSchema } from './schedule.schema';
-import { nameSchema, descriptionSchema, sortOrderSchema } from '../validation-helpers';
+import {
+  ScheduleBaseSchema,
+  ScheduleSchema,
+  ScheduleForItemUpdateSchema,
+} from './schedule.schema';
+import {
+  nameSchema,
+  descriptionSchema,
+  sortOrderSchema,
+} from '../validation-helpers';
 
 /**
  * Item Schema - Matches Item interface from budget-tracker.ts
@@ -9,7 +17,7 @@ import { nameSchema, descriptionSchema, sortOrderSchema } from '../validation-he
 // Transaction hash schema
 const TransactionHashSchema = z.object({
   h: z.string(), // SHA256 hash of transaction (date + description + amount)
-  d: z.date().or(z.string().transform(val => new Date(val))), // Date when transaction was processed (for lazy pruning)
+  d: z.date().or(z.string().transform((val) => new Date(val))), // Date when transaction was processed (for lazy pruning)
 });
 
 // Base item schema (for backups - no ID, no bgt)
@@ -30,7 +38,7 @@ export const ItemBaseSchema = z.object({
   sort: sortOrderSchema,
   // Optional: How this item appears on bank statements (Premium feature)
   bnk: z.string().nullish(),
-  // Optional: Track actual spending - allows AI to match transactions and track spending against budget
+  // Optional: Transaction Tracking - allows AI to match transactions and track spending against budget
   trk: z.boolean().nullish(),
   // Transaction hashes for idempotent processing
   // Each hash represents a unique transaction that has been processed
@@ -54,7 +62,13 @@ export const ItemSchema = ItemBaseSchema.extend({
 // Item creation schema (for API)
 // Note: des, auto, sort are optional because the backend provides defaults
 // Note: del and res arrays are now at schedule level, not item level
-export const CreateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true, des: true, auto: true, sort: true }).extend({
+export const CreateItemSchema = ItemBaseSchema.omit({
+  txHsh: true,
+  sch: true,
+  des: true,
+  auto: true,
+  sort: true,
+}).extend({
   des: descriptionSchema.optional(),
   auto: z.boolean().optional(),
   sort: sortOrderSchema.optional(),
@@ -64,9 +78,11 @@ export const CreateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true, de
 // Item update schema (for API)
 // Include sch field to allow schedule updates (positions are now managed at schedule level)
 // Uses ScheduleForItemUpdateSchema which has optional id - existing schedules have id, new ones don't
-export const UpdateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true }).partial().extend({
-  sch: z.array(ScheduleForItemUpdateSchema).optional(),
-});
+export const UpdateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true })
+  .partial()
+  .extend({
+    sch: z.array(ScheduleForItemUpdateSchema).optional(),
+  });
 
 // Position update schemas
 export const MarkPositionSchema = z.object({
