@@ -36,6 +36,8 @@ export class ColumnStateService {
   private allColumnIds = new Map<string, string[]>();
   // Map of gridId -> Map of colId -> flex value (for columns that have flex defined)
   private flexColumnValues = new Map<string, Map<string, number>>();
+  // Set of gridId -> Set of colIds that have explicit fixed width (should NOT get flex)
+  private fixedWidthColumns = new Map<string, Set<string>>();
   private sizingModes = new Map<string, GridSizingMode>();
   private autoSizedOnceFlags = new Map<string, boolean>();
 
@@ -48,15 +50,24 @@ export class ColumnStateService {
     return ColumnStateService.instance;
   }
 
-  registerColumnDefs(gridId: string, columnDefs: { flex?: number | null; colId?: string }[]): void {
+  registerColumnDefs(gridId: string, columnDefs: { flex?: number | null; width?: number; colId?: string; key?: string }[]): void {
     const flexCols = new Map<string, number>();
+    const fixedWidthCols = new Set<string>();
     columnDefs.forEach(col => {
-      // Register ALL columns that have a flex value (not just flex === 1)
-      if (col.flex && col.colId) {
-        flexCols.set(col.colId, col.flex);
+      // DataGridColumn uses 'key', AG Grid uses 'colId' - support both
+      const colId = col.colId || col.key;
+      if (!colId) return;
+      // Track columns with explicit flex value
+      if (col.flex) {
+        flexCols.set(colId, col.flex);
+      }
+      // Track columns with explicit fixed width (these should NOT get flex)
+      if (col.width) {
+        fixedWidthCols.add(colId);
       }
     });
     this.flexColumnValues.set(gridId, flexCols);
+    this.fixedWidthColumns.set(gridId, fixedWidthCols);
   }
 
   getSizingMode(gridId: string): GridSizingMode {
@@ -107,23 +118,29 @@ export class ColumnStateService {
     const sizingMode = this.sizingModes.get(gridId) ?? 'flex';
     const shouldRememberWidths = sizingMode === 'autoSize';
     const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
+    const fixedWidthCols = this.fixedWidthColumns.get(gridId) || new Set<string>();
 
     const stateToSave = visibleState.map(col => {
       // Pinned columns should never have flex (they auto-size)
       const isPinned = col.pinned === 'left' || col.pinned === 'right';
+      // Fixed-width columns (like icon) should keep their width and never get flex
+      const isFixedWidth = fixedWidthCols.has(col.colId!);
 
       if (isPinned) {
         // Pinned columns: strip width and flex, let them auto-size to content
         const { width: _width, flex: _flex, ...restOfCol } = col;
         return restOfCol;
-      } else if (!shouldRememberWidths) {
-        // Flex mode: strip widths, keep flex for flex columns
-        const { width: _width, ...restOfCol } = col;
-        if (flexCols.has(col.colId!)) {
-          const originalFlex = flexCols.get(col.colId!) ?? 1;
-          return { ...restOfCol, flex: originalFlex };
-        }
+      } else if (isFixedWidth) {
+        // Fixed-width columns: preserve width, strip flex
+        const { flex: _flex, ...restOfCol } = col;
         return restOfCol;
+      } else if (!shouldRememberWidths) {
+        // Flex mode: strip widths, add flex for ALL flex columns
+        // Use original flex value if defined, otherwise default to 1
+        // This matches DataGrid.tsx behavior: { flex: col.flex ?? 1 }
+        const { width: _width, flex: _flex, ...restOfCol } = col;
+        const flexValue = flexCols.get(col.colId!) ?? 1;
+        return { ...restOfCol, flex: flexValue };
       } else {
         // Auto-size mode: preserve explicit widths (strip flex to avoid conflicts)
         const { flex: _flex, ...restOfCol } = col;
@@ -243,23 +260,28 @@ export class ColumnStateService {
   private prepareStateToApply(columns: ColumnState[], sizingMode: GridSizingMode, gridId: string): ColumnState[] {
     const shouldRememberWidths = sizingMode === 'autoSize';
     const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
+    const fixedWidthCols = this.fixedWidthColumns.get(gridId) || new Set<string>();
 
     return columns.map((col: ColumnState) => {
       const { flex: _flex, ...restOfCol } = col;
       const isPinned = col.pinned === 'left' || col.pinned === 'right';
+      // Fixed-width columns (like icon) should keep their width and never get flex
+      const isFixedWidth = fixedWidthCols.has(col.colId!);
 
       if (isPinned) {
         // Pinned columns: no width, no flex - let them auto-size to content
         const { width: _width, ...withoutWidth } = restOfCol;
         return withoutWidth;
+      } else if (isFixedWidth) {
+        // Fixed-width columns: preserve width, no flex
+        return restOfCol;
       } else if (!shouldRememberWidths) {
-        // Flex mode: remove width, add flex for flex columns (using original flex value)
+        // Flex mode: remove width, add flex for ALL flex columns
+        // Use original flex value if defined, otherwise default to 1
+        // This matches DataGrid.tsx behavior: { flex: col.flex ?? 1 }
         const { width: _width, ...withoutWidth } = restOfCol;
-        if (flexCols.has(col.colId!)) {
-          const originalFlex = flexCols.get(col.colId!) ?? 1;
-          return { ...withoutWidth, flex: originalFlex };
-        }
-        return withoutWidth;
+        const flexValue = flexCols.get(col.colId!) ?? 1;
+        return { ...withoutWidth, flex: flexValue };
       } else {
         // Auto-size mode: preserve saved widths, NEVER add flex
         // AG Grid prefers flex over width, so any flex would override saved widths.
@@ -381,6 +403,7 @@ export class ColumnStateService {
       this.allColumnIds.delete(gridId);
       this.sizingModes.delete(gridId);
       this.autoSizedOnceFlags.delete(gridId);
+      this.fixedWidthColumns.delete(gridId);
     } catch (error) {
       console.error(`Failed to clear column state for grid ${gridId}:`, error);
     }
@@ -397,6 +420,7 @@ export class ColumnStateService {
       this.allColumnIds.clear();
       this.sizingModes.clear();
       this.autoSizedOnceFlags.clear();
+      this.fixedWidthColumns.clear();
     } catch (error) {
       console.error('Failed to clear all column states:', error);
     }
