@@ -289,8 +289,11 @@ export async function generateSingleIcon(
     const imageModerationUsages: ImageModerationUsage[] = [];
     let textDetectionRetries = 0;
     let pngBase64: string | undefined;
-    let imageModel: string | undefined;
-    let imageModerationResult: Awaited<ReturnType<typeof moderationProvider.moderateImageWithTextDetection>>['moderation'] | undefined;
+    let imageModerationResult:
+      | Awaited<
+          ReturnType<typeof moderationProvider.moderateImageWithTextDetection>
+        >['moderation']
+      | undefined;
 
     // Retry loop: generate image, run combined moderation, retry if text detected
     for (let attempt = 0; attempt <= MAX_TEXT_DETECTION_RETRIES; attempt++) {
@@ -319,7 +322,6 @@ export async function generateSingleIcon(
           responseTimeMs: imageResult.responseTimeMs || 0,
         });
       }
-      imageModel = imageResult.model;
 
       // Check for moderation rejection from Imagen's built-in filter
       const isContentFiltered =
@@ -355,7 +357,8 @@ export async function generateSingleIcon(
           textModerationUsage,
           imageGenerationUsages,
           imageModerationUsages,
-          textDetectionRetries: textDetectionRetries > 0 ? textDetectionRetries : undefined,
+          textDetectionRetries:
+            textDetectionRetries > 0 ? textDetectionRetries : undefined,
         };
       }
 
@@ -370,15 +373,19 @@ export async function generateSingleIcon(
           textModerationUsage,
           imageGenerationUsages,
           imageModerationUsages,
-          textDetectionRetries: textDetectionRetries > 0 ? textDetectionRetries : undefined,
+          textDetectionRetries:
+            textDetectionRetries > 0 ? textDetectionRetries : undefined,
         };
       }
 
       pngBase64 = imageResult.images[0];
 
       // Combined SafeSearch + text detection in a single API call
-      console.log(`[IconGeneration] Running combined moderation (SafeSearch + text detection)...`);
-      const combinedResult = await moderationProvider.moderateImageWithTextDetection(pngBase64);
+      console.log(
+        `[IconGeneration] Running combined moderation (SafeSearch + text detection)...`,
+      );
+      const combinedResult =
+        await moderationProvider.moderateImageWithTextDetection(pngBase64);
       imageModerationResult = combinedResult.moderation;
 
       // Record individual moderation API call (includes both SafeSearch and text detection)
@@ -402,7 +409,9 @@ export async function generateSingleIcon(
         return {
           success: false,
           png: pngBase64,
-          error: combinedResult.moderation.rejectionReason || 'Image moderation failed',
+          error:
+            combinedResult.moderation.rejectionReason ||
+            'Image moderation failed',
           failedStep: 'image-moderation',
           moderationRejection: true,
           moderationDetails: combinedResult.moderation.rejectionDetails,
@@ -410,7 +419,8 @@ export async function generateSingleIcon(
           textModerationUsage,
           imageGenerationUsages,
           imageModerationUsages,
-          textDetectionRetries: textDetectionRetries > 0 ? textDetectionRetries : undefined,
+          textDetectionRetries:
+            textDetectionRetries > 0 ? textDetectionRetries : undefined,
         };
       }
 
@@ -422,7 +432,9 @@ export async function generateSingleIcon(
 
       // Text was detected - retry if we haven't hit the limit
       console.warn(
-        `[IconGeneration] Text detected in generated image: ${combinedResult.textDetection.detectedTexts.join(', ')}`,
+        `[IconGeneration] Text detected in generated image: ${combinedResult.textDetection.detectedTexts.join(
+          ', ',
+        )}`,
       );
 
       if (attempt === MAX_TEXT_DETECTION_RETRIES) {
@@ -433,7 +445,8 @@ export async function generateSingleIcon(
         return {
           success: false,
           png: pngBase64,
-          error: 'The AI kept generating text in the icon. Please try again or use a different description.',
+          error:
+            'The AI kept generating text in the icon. Please try again or use a different description.',
           failedStep: 'image-generation',
           textModeratedAt,
           textModerationUsage,
@@ -488,7 +501,8 @@ export async function generateSingleIcon(
         textModerationUsage,
         imageGenerationUsages,
         imageModerationUsages,
-        textDetectionRetries: textDetectionRetries > 0 ? textDetectionRetries : undefined,
+        textDetectionRetries:
+          textDetectionRetries > 0 ? textDetectionRetries : undefined,
       };
     }
 
@@ -508,7 +522,8 @@ export async function generateSingleIcon(
         textModerationUsage,
         imageGenerationUsages,
         imageModerationUsages,
-        textDetectionRetries: textDetectionRetries > 0 ? textDetectionRetries : undefined,
+        textDetectionRetries:
+          textDetectionRetries > 0 ? textDetectionRetries : undefined,
       };
     }
 
@@ -517,7 +532,9 @@ export async function generateSingleIcon(
     await onProgress?.('svg-conversion');
 
     console.log(
-      `[IconGeneration] Successfully generated icon: "${description}", pngLength=${pngBase64?.length}${textDetectionRetries > 0 ? `, retries=${textDetectionRetries}` : ''}`,
+      `[IconGeneration] Successfully generated icon: "${description}", pngLength=${
+        pngBase64?.length
+      }${textDetectionRetries > 0 ? `, retries=${textDetectionRetries}` : ''}`,
     );
     return {
       success: true,
@@ -529,7 +546,8 @@ export async function generateSingleIcon(
       textModerationUsage,
       imageGenerationUsages,
       imageModerationUsages,
-      textDetectionRetries: textDetectionRetries > 0 ? textDetectionRetries : undefined,
+      textDetectionRetries:
+        textDetectionRetries > 0 ? textDetectionRetries : undefined,
     };
   } catch (error) {
     console.error(
