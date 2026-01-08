@@ -857,7 +857,7 @@ const AITransactionAnalysisDialog: React.FC<
                             resolves the event and moves it to history.
                           </p>
                           <p style={{ margin: '0 0 12px 0' }}>
-                            <strong>Track actual spending:</strong> Transactions
+                            <strong>Transaction Tracking:</strong> Transactions
                             are added to the event. The event resolves and moves
                             to history when the total reaches or exceeds the
                             budgeted amount.
