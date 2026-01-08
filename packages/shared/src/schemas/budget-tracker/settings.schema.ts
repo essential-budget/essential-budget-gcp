@@ -24,6 +24,22 @@ export const EmailPreferencesSchema = z.object({
   features: z.boolean().optional(),
 });
 
+// Onboarding checklist schema - tracks completion of key onboarding steps
+export const OnboardingChecklistSchema = z.object({
+  /** User has created their first budget */
+  createdBudget: z.boolean().optional(),
+  /** User has added at least one account */
+  addedAccount: z.boolean().optional(),
+  /** User has added at least one category */
+  addedCategory: z.boolean().optional(),
+  /** User has added at least one item (bill/income) */
+  addedItem: z.boolean().optional(),
+  /** User has viewed the planner */
+  viewedPlanner: z.boolean().optional(),
+});
+
+export type OnboardingChecklist = z.infer<typeof OnboardingChecklistSchema>;
+
 // Settings schema
 export const SettingsSchema = z.object({
   /** same as the user id */
@@ -49,6 +65,10 @@ export const SettingsSchema = z.object({
   dontAskAiOffers: z.boolean().optional(),
   /** email preferences */
   emlPref: EmailPreferencesSchema.optional(),
+  /** Whether user has completed the welcome modal */
+  welcomeComplete: z.boolean().optional(),
+  /** Onboarding checklist progress */
+  onboarding: OnboardingChecklistSchema.optional(),
 });
 
 // Type exports

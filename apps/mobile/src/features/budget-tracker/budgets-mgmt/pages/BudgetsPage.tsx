@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
   IonButton,
   IonList,
@@ -30,6 +30,8 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useThemeList } from '@/features/theming/hooks/useThemeList';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import { WelcomeModal } from '@/core/features/onboarding';
+import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import './BudgetsPage.scss';
 
 const BudgetsPage: React.FC = () => {
@@ -39,6 +41,9 @@ const BudgetsPage: React.FC = () => {
     setBudgetCreationSuccess,
     budgets,
     selectedBudget,
+    settings,
+    refreshSettings,
+    isUserSynced,
   } = useApp();
   const history = useHistory();
   const isOnline = useOnlineStatus();
@@ -61,6 +66,28 @@ const BudgetsPage: React.FC = () => {
 
   // Grid settings
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+
+  // Welcome modal for first-time users
+  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const welcomeCheckedRef = useRef(false);
+
+  // Show welcome modal if user hasn't completed it and has no budgets
+  // Only check once on initial load to prevent infinite loop when closing
+  useEffect(() => {
+    if (welcomeCheckedRef.current) return;
+    if (isUserSynced && settings && budgets) {
+      welcomeCheckedRef.current = true;
+      const isNewUser = !settings.welcomeComplete && budgets.length === 0;
+      if (isNewUser) {
+        setShowWelcomeModal(true);
+      }
+    }
+  }, [isUserSynced, settings, budgets]);
+
+  // Track page view for analytics
+  useEffect(() => {
+    OnboardingAnalytics.trackPageView('/budgets');
+  }, []);
 
   // Load themes for grid display
   const { themes } = useThemeList({ segment: 'my' });
@@ -190,6 +217,19 @@ const BudgetsPage: React.FC = () => {
     }
   };
 
+  // Handle welcome modal close and sample budget creation
+  const handleWelcomeClose = useCallback(async () => {
+    setShowWelcomeModal(false);
+    await refreshSettings();
+  }, [refreshSettings]);
+
+  const handleSampleBudgetCreated = useCallback(async (budgetId: string) => {
+    setShowWelcomeModal(false);
+    await refreshSettings();
+    // Navigate to the new budget - SSE will refresh the budget list automatically
+    history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId));
+  }, [refreshSettings, history]);
+
   if (!budgets) {
     // Show offline message if we're offline, otherwise show loading spinner
     if (!isOnline) {
@@ -218,10 +258,14 @@ const BudgetsPage: React.FC = () => {
               listName="Results"
               description="No budgets match your search query."
             />
+          ) : showWelcomeModal ? (
+            // Show nothing behind the welcome modal - modal handles onboarding
+            null
           ) : (
+            // Post-onboarding empty state (user dismissed welcome modal without creating budget)
             <EmptyListMessage
               listName="Budgets"
-              description="Click the + button in the toolbar to create your first budget."
+              description="Create a budget to start tracking your finances."
             />
           )
         ) : (
@@ -366,6 +410,14 @@ const BudgetsPage: React.FC = () => {
           </div>
         </IonContent>
       </StandardModalLayout>
+
+      {/* Welcome Modal for First-Time Users */}
+      <WelcomeModal
+        isOpen={showWelcomeModal}
+        onClose={handleWelcomeClose}
+        onBudgetCreated={handleSampleBudgetCreated}
+        onStartFromScratch={handleOpenCreateDialog}
+      />
     </>
   );
 };

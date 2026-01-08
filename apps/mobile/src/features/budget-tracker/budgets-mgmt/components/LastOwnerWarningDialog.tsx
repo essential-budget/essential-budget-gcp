@@ -1,5 +1,5 @@
 import React from 'react';
-import { IonContent, IonText, IonButton } from '@ionic/react';
+import { IonContent, IonText, IonButton, IonSpinner } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -9,58 +9,44 @@ interface LastOwnerWarningDialogProps {
   onClose: () => void;
   onConfirm: () => void;
   budget: Budget;
-  accountCount: number;
-  categoryCount: number;
-  itemCount: number;
+  isDeleting?: boolean;
 }
 
 /**
  * Warning dialog shown when the last owner of a budget is being removed
  * Per ownership rules: Last owner removal triggers budget deletion
- * Shows counts of data that will be deleted to help user make informed decision
  */
 const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
   isOpen,
   onClose,
   onConfirm,
   budget,
-  accountCount,
-  categoryCount,
-  itemCount,
+  isDeleting = false,
 }) => {
-  const handleConfirm = () => {
-    onConfirm();
-  };
-
   return (
     <StandardModalLayout
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={isDeleting ? () => {} : onClose}
       title="Delete Budget"
     >
       <IonContent>
         <div className="ion-padding">
           <IonText color="danger">
             <p style={{ marginBottom: '1rem' }}>
-              <strong>You are the last owner of "{budget.nm}".</strong>
+              <strong>You are the last owner of &quot;{budget.nm}&quot;.</strong>
             </p>
           </IonText>
 
           <IonText>
             <p style={{ marginBottom: '1rem' }}>
-              Removing yourself will permanently delete:
+              Deleting this budget will permanently remove all associated data
+              including:
             </p>
             <ul style={{ marginBottom: '1rem' }}>
-              <li>
-                {accountCount} {accountCount === 1 ? 'account' : 'accounts'}
-              </li>
-              <li>
-                {categoryCount}{' '}
-                {categoryCount === 1 ? 'category' : 'categories'}
-              </li>
-              <li>
-                {itemCount} {itemCount === 1 ? 'item' : 'items'}
-              </li>
+              <li>All accounts and balances</li>
+              <li>All categories</li>
+              <li>All budget items and schedules</li>
+              <li>All transaction history</li>
               <li>All shared access records</li>
             </ul>
             <p>
@@ -76,10 +62,15 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
             <IonButton
               fill="clear"
               color="danger"
-              onClick={handleConfirm}
+              onClick={onConfirm}
+              disabled={isDeleting}
             >
-              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
-              Delete Budget
+              {isDeleting ? (
+                <IonSpinner slot="start" name="crescent" />
+              ) : (
+                <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+              )}
+              {isDeleting ? 'Deleting...' : 'Delete Budget'}
             </IonButton>
           </div>
         </div>

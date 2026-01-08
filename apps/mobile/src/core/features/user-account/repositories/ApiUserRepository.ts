@@ -167,12 +167,14 @@ export class ApiUserRepository implements UserRepository {
   }
 
   async hardDelete(): Promise<void> {
+    console.log('[Account Delete] Starting account deletion request');
     try {
-      await this.request('DELETE', '/api/users/account');
+      const response = await this.request('DELETE', '/api/users/account');
+      console.log('[Account Delete] Request completed successfully:', response);
       this.userSubject.next(null);
       this.currentUserId = null;
     } catch (error) {
-      console.error('Failed to delete user:', error);
+      console.error('[Account Delete] Request failed:', error);
       throw error;
     }
   }

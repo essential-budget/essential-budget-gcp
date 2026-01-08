@@ -1,12 +1,12 @@
 import React from 'react';
-import { IonContent, IonPage, IonButton, IonToast } from '@ionic/react';
+import { IonContent, IonPage, IonButton, IonToast, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { SubscriptionManagement } from '@/core/features/subscription/components/SubscriptionManagement';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { CustomDialog } from '@/core/components/CustomDialog';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import DeleteAccountConfirmDialog from '@/core/features/user-account/components/DeleteAccountConfirmDialog';
 import './AccountPage.scss';
 
@@ -85,28 +85,27 @@ export const AccountPage: React.FC = () => {
       />
 
       {/* Success Dialog */}
-      <CustomDialog
+      <StandardModalLayout
         isOpen={showSuccessDialog}
-        onDidDismiss={() => setShowSuccessDialog(false)}
+        onClose={() => {
+          setShowSuccessDialog(false);
+          window.location.href = 'https://eb.app';
+        }}
         title="Account Deleted Successfully"
-        dialogType="info"
-        showCloseButton={false}
-        body={
-          <div style={{ textAlign: 'left' }}>
-            <p>
-              Your account and all associated data will be permanently deleted
-              within 72 hours. Any active subscription will also be cancelled.
-            </p>
-            <p>You will be redirected in 5 seconds.</p>
+        hideSave
+      >
+        <IonContent>
+          <div className="ion-padding">
+            <IonText>
+              <p style={{ marginBottom: '1rem' }}>
+                Your account and all associated data will be permanently deleted
+                within 72 hours. Any active subscription will also be cancelled.
+              </p>
+              <p>You will be redirected in 5 seconds.</p>
+            </IonText>
           </div>
-        }
-        buttons={[
-          {
-            text: 'OK',
-            role: 'cancel',
-          },
-        ]}
-      />
+        </IonContent>
+      </StandardModalLayout>
 
       {/* Error Toast */}
       <IonToast

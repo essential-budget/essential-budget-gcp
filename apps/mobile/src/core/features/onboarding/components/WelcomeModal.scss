@@ -1,0 +1,245 @@
+.welcome-modal {
+  &__content {
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+
+    &--centered {
+      align-items: center;
+      text-align: center;
+      min-height: 300px;
+      justify-content: center;
+    }
+  }
+
+  &__hero {
+    text-align: center;
+    padding: 20px 0;
+  }
+
+  &__hero-icon {
+    font-size: 64px;
+    color: var(--ion-color-primary);
+    margin-bottom: 16px;
+  }
+
+  &__logo {
+    width: 80px;
+    height: 80px;
+    margin-bottom: 16px;
+  }
+
+  &__title {
+    font-size: 24px;
+    font-weight: 700;
+    margin: 0 0 8px;
+    color: var(--ion-text-color);
+  }
+
+  &__subtitle {
+    font-size: 16px;
+    color: var(--ion-color-medium);
+    margin: 0;
+  }
+
+  &__section-title {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 16px;
+    color: var(--ion-text-color);
+  }
+
+  &__description {
+    font-size: 15px;
+    color: var(--ion-color-medium);
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  &__features {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  &__feature {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
+    background: var(--ion-color-light);
+    border-radius: 12px;
+  }
+
+  &__feature-icon {
+    font-size: 28px;
+    color: var(--ion-color-primary);
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  &__feature-text {
+    strong {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ion-text-color);
+      margin-bottom: 4px;
+    }
+
+    p {
+      font-size: 13px;
+      color: var(--ion-color-medium);
+      margin: 0;
+      line-height: 1.4;
+    }
+  }
+
+  &__choice-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__choice-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 20px 16px;
+    background: var(--ion-color-light);
+    border: 2px solid transparent;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover {
+      background: var(--ion-color-light-shade);
+    }
+
+    &:active {
+      transform: scale(0.98);
+    }
+
+    &--recommended {
+      border-color: var(--ion-color-primary);
+
+      &:hover {
+        background: var(--ion-color-light-shade);
+      }
+    }
+
+    h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 8px 0 6px;
+      color: var(--ion-text-color);
+    }
+
+    p {
+      font-size: 13px;
+      color: var(--ion-color-medium);
+      margin: 0;
+      line-height: 1.4;
+    }
+  }
+
+  &__choice-badge {
+    position: absolute;
+    top: -10px;
+    right: 12px;
+    background: var(--ion-color-primary);
+    color: var(--ion-color-primary-contrast);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  &__choice-icon {
+    font-size: 36px;
+    color: var(--ion-color-primary);
+  }
+
+  &__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  &__primary-btn {
+    --border-radius: 12px;
+    --padding-top: 14px;
+    --padding-bottom: 14px;
+    font-weight: 600;
+  }
+
+  &__back-btn {
+    --color: var(--ion-color-medium);
+  }
+
+  &__error {
+    padding: 12px;
+    border: 1px solid var(--ion-color-danger);
+    border-radius: 8px;
+    text-align: center;
+
+    ion-text {
+      font-size: 14px;
+    }
+  }
+
+  &__spinner {
+    width: 48px;
+    height: 48px;
+    color: var(--ion-color-primary);
+    margin-bottom: 16px;
+  }
+
+  &__success-icon {
+    font-size: 64px;
+    color: var(--ion-color-success);
+    margin-bottom: 16px;
+  }
+
+  &__success-list {
+    list-style: none;
+    padding: 0;
+    margin: 16px 0;
+    text-align: left;
+
+    li {
+      position: relative;
+      padding-left: 24px;
+      margin-bottom: 8px;
+      font-size: 14px;
+      color: var(--ion-color-medium);
+
+      &::before {
+        content: '✓';
+        position: absolute;
+        left: 0;
+        color: var(--ion-color-success);
+        font-weight: 600;
+      }
+    }
+  }
+
+  &__tip {
+    font-size: 13px;
+    color: var(--ion-color-medium);
+    background: var(--ion-color-light);
+    padding: 12px;
+    border-radius: 8px;
+    margin: 8px 0;
+
+    strong {
+      color: var(--ion-color-primary);
+    }
+  }
+}

@@ -11,6 +11,7 @@ import ItemsToolbar from '@/features/budget-tracker/items-mgmt/components/ItemsT
 import { EntityWithId } from '@/core/types';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
+import SetupEmptyState from './SetupEmptyState';
 import { useSearch } from '@/core/hooks/useSearch';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
@@ -161,10 +162,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
                 onOpenGridSettings={openGridSettings ?? undefined}
                 rowCount={itemsToDisplay.length}
               />
-              <EmptyListMessage
-                listName="Items"
-                description="These are your income sources and expenses with one-time or recurring schedules."
-              />
+              <SetupEmptyState entityType="items" />
             </>
           )
         ) : (

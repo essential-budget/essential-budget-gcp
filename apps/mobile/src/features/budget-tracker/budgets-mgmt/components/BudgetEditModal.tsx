@@ -130,11 +130,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [showLastOwnerWarning, setShowLastOwnerWarning] = useState(false);
   const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
   const [ownerCount, setOwnerCount] = useState(0);
-  const [budgetStats, setBudgetStats] = useState({
-    accountCount: 0,
-    categoryCount: 0,
-    itemCount: 0,
-  });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Sharing visibility state (for modal title)
   // Use new acc field with fallback to deprecated flags
@@ -266,18 +262,6 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         return;
       }
 
-      const [accounts, categories, items] = await Promise.all([
-        budgetTrackerService.getAccounts(budget.id),
-        budgetTrackerService.getCategories(budget.id),
-        budgetTrackerService.getItems(budget.id),
-      ]);
-
-      setBudgetStats({
-        accountCount: accounts?.length || 0,
-        categoryCount: categories?.length || 0,
-        itemCount: items?.length || 0,
-      });
-
       setShowLastOwnerWarning(true);
     } catch (error) {
       console.error('Error checking budget ownership:', error);
@@ -292,9 +276,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     if (!budget) return;
 
+    setIsDeleting(true);
     try {
-      setShowLastOwnerWarning(false);
       await budgetTrackerService.deleteBudget(budget.id);
+      setShowLastOwnerWarning(false);
       await presentToast({
         message: 'Budget deleted successfully',
         color: 'success',
@@ -309,8 +294,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         color: 'danger',
         duration: 3000,
       });
-      // Re-show dialog so user can retry
-      setShowLastOwnerWarning(true);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -619,9 +604,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             onClose={handleDeleteCancel}
             onConfirm={handleDeleteConfirm}
             budget={budget}
-            accountCount={budgetStats.accountCount}
-            categoryCount={budgetStats.categoryCount}
-            itemCount={budgetStats.itemCount}
+            isDeleting={isDeleting}
           />
 
           <MultiOwnerDeleteErrorDialog
