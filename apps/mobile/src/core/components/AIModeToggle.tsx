@@ -94,7 +94,7 @@ function AIModeToggleCore({
           marginBottom: '8px',
         }}
       >
-        <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+        <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--ion-color-primary)' }}>
           {sectionLabel || 'AI Mode'}
         </span>
         <EBToggle

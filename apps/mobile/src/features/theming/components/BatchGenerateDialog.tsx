@@ -24,15 +24,24 @@ import { useAIQuota } from '@/core/hooks/useAIQuota';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { IconRowData } from '../utils/icon-row-utils';
 
-// Credit costs per quality level
+// Credit costs per quality level (user-facing abstraction)
 const QUALITY_CREDITS: Record<ImagenQuality, number> = {
   fast: 5,
   standard: 10,
   high: 15,
 };
 
-// Convert cents to credits (1 cent = 1 credit for display purposes)
-const centsToCredits = (cents: number): number => cents;
+/**
+ * Convert cents to credits for user display.
+ * 1 credit = 0.5 cents (so 10 credits = 5 cents for standard quality icon)
+ *
+ * Actual costs per icon (image + text mod + vision combined):
+ * - Fast: ~2.6 cents ≈ 5 credits
+ * - Standard: ~4.6 cents ≈ 10 credits (rounded for UX)
+ * - High: ~6.6 cents ≈ 13 credits (shown as 15 for margin)
+ */
+const CENTS_PER_CREDIT = 0.5;
+const centsToCredits = (cents: number): number => Math.floor(cents / CENTS_PER_CREDIT);
 
 interface BatchGenerateDialogProps {
   isOpen: boolean;

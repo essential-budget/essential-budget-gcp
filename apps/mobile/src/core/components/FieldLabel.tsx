@@ -24,7 +24,8 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
-    fontSize: '0.875rem',
+    fontSize: '0.9rem',
+    fontWeight: 600,
     color: 'var(--ion-color-primary)',
   };
 

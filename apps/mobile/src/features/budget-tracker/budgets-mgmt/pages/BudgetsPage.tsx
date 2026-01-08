@@ -226,9 +226,15 @@ const BudgetsPage: React.FC = () => {
   const handleSampleBudgetCreated = useCallback(async (budgetId: string) => {
     setShowWelcomeModal(false);
     await refreshSettings();
-    // Navigate to the new budget - SSE will refresh the budget list automatically
-    history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId));
-  }, [refreshSettings, history]);
+    // Refresh budget list to include the new sample budget, then select it
+    await budgetTrackerService.loadBudgets();
+    // Navigate to the category chart to show the budget breakdown
+    history.push(
+      ROUTES.BUDGET_TRACKER_REPORTS_CHART
+        .replace(':budgetId', budgetId)
+        .replace(':chartName', 'category')
+    );
+  }, [refreshSettings, budgetTrackerService, history]);
 
   if (!budgets) {
     // Show offline message if we're offline, otherwise show loading spinner

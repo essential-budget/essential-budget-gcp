@@ -288,23 +288,41 @@ generationRoutes.post('/icon', jsonValidator(GenerateIconSchema), async (c) => {
       noPadding: validated.noPadding,
     });
 
-    // Log usage and broadcast SSE event (we still consumed the API call)
-    if (result.model && result.responseTimeMs !== undefined) {
-      const aiUsageRepo = createAIUsageRepository();
-      await aiUsageRepo.recordImageUsageWithQuotaEvent(
-        {
-          userId: pgUser.id,
-          endpoint: 'generate.icon',
-          model: result.model,
-          imageCount: result.imageCount || 0,
-          costCents: result.costCents || 0,
-          responseTimeMs: result.responseTimeMs,
-          correlationId,
-          error: result.error,
-        },
-        MONTHLY_AI_BUDGET_CENTS,
-        user.uid,
-      );
+    // Log each image generation API call individually
+    const aiUsageRepo = createAIUsageRepository();
+    if (result.imageGenerationUsages && result.imageGenerationUsages.length > 0) {
+      const usages = result.imageGenerationUsages;
+      for (let i = 0; i < usages.length; i++) {
+        const usage = usages[i];
+        const isLastUsage = i === usages.length - 1;
+
+        if (isLastUsage) {
+          await aiUsageRepo.recordImageUsageWithQuotaEvent(
+            {
+              userId: pgUser.id,
+              endpoint: 'generate.icon',
+              model: usage.model,
+              imageCount: usage.imageCount,
+              costCents: usage.costCents,
+              responseTimeMs: usage.responseTimeMs,
+              correlationId,
+              error: result.error,
+            },
+            MONTHLY_AI_BUDGET_CENTS,
+            user.uid,
+          );
+        } else {
+          await aiUsageRepo.recordImageUsage({
+            userId: pgUser.id,
+            endpoint: 'generate.icon',
+            model: usage.model,
+            imageCount: usage.imageCount,
+            costCents: usage.costCents,
+            responseTimeMs: usage.responseTimeMs,
+            correlationId,
+          });
+        }
+      }
     }
 
     if (!result.success) {
@@ -383,46 +401,55 @@ generationRoutes.post(
 
       const results = await generateIconBatch(validated.icons);
 
-      // Log usage for each generated icon (record individually, SSE event published once at end)
+      // Log each API call individually (SSE event published once at the very end)
       const aiUsageRepo = createAIUsageRepository();
       let totalCost = 0;
       let totalImages = 0;
-      const resultsArray = Array.from(results.entries());
 
-      for (let i = 0; i < resultsArray.length; i++) {
-        const [_key, result] = resultsArray[i];
-        if (result.model && result.responseTimeMs !== undefined) {
-          const isLast = i === resultsArray.length - 1;
-          // Only publish SSE event on the last record
-          if (isLast) {
-            await aiUsageRepo.recordImageUsageWithQuotaEvent(
-              {
-                userId: pgUser.id,
-                endpoint: 'generate.icons',
-                model: result.model,
-                imageCount: result.imageCount || 0,
-                costCents: result.costCents || 0,
-                responseTimeMs: result.responseTimeMs,
-                correlationId,
-                error: result.error,
-              },
-              MONTHLY_AI_BUDGET_CENTS,
-              user.uid,
-            );
-          } else {
-            await aiUsageRepo.recordImageUsage({
+      // Collect all individual usage records across all results
+      const allImageGenerationUsages: Array<{ model: string; imageCount: number; costCents: number; responseTimeMs: number; error?: string }> = [];
+
+      for (const [_key, result] of results) {
+        if (result.imageGenerationUsages) {
+          for (const usage of result.imageGenerationUsages) {
+            allImageGenerationUsages.push({ ...usage, error: result.error });
+            totalCost += usage.costCents;
+            totalImages += usage.imageCount;
+          }
+        }
+      }
+
+      // Log each usage record, SSE event only on the last one
+      for (let i = 0; i < allImageGenerationUsages.length; i++) {
+        const usage = allImageGenerationUsages[i];
+        const isLast = i === allImageGenerationUsages.length - 1;
+
+        if (isLast) {
+          await aiUsageRepo.recordImageUsageWithQuotaEvent(
+            {
               userId: pgUser.id,
               endpoint: 'generate.icons',
-              model: result.model,
-              imageCount: result.imageCount || 0,
-              costCents: result.costCents || 0,
-              responseTimeMs: result.responseTimeMs,
+              model: usage.model,
+              imageCount: usage.imageCount,
+              costCents: usage.costCents,
+              responseTimeMs: usage.responseTimeMs,
               correlationId,
-              error: result.error,
-            });
-          }
-          totalCost += result.costCents || 0;
-          totalImages += result.imageCount || 0;
+              error: usage.error,
+            },
+            MONTHLY_AI_BUDGET_CENTS,
+            user.uid,
+          );
+        } else {
+          await aiUsageRepo.recordImageUsage({
+            userId: pgUser.id,
+            endpoint: 'generate.icons',
+            model: usage.model,
+            imageCount: usage.imageCount,
+            costCents: usage.costCents,
+            responseTimeMs: usage.responseTimeMs,
+            correlationId,
+            error: usage.error,
+          });
         }
       }
 
@@ -591,41 +618,65 @@ generationRoutes.post(
         });
       }
 
-      // Log image moderation usage (Vision SafeSearch)
-      if (result.imageModerationUsage) {
-        await aiUsageRepo.recordImageUsage({
-          userId: pgUser.id,
-          endpoint: 'generate.iconSetIcon.imageModeration',
-          model: 'vision-safesearch',
-          imageCount: result.imageModerationUsage.imageCount,
-          costCents: result.imageModerationUsage.costCents,
-          responseTimeMs: result.imageModerationUsage.responseTimeMs,
-          correlationId,
-          metadata: {
-            iconSetId: validated.iconSetId,
-            key: validated.key,
-            type: 'image-moderation',
-          },
-        });
+      // Log each image moderation API call individually (Vision SafeSearch + Text Detection)
+      if (result.imageModerationUsages && result.imageModerationUsages.length > 0) {
+        for (const usage of result.imageModerationUsages) {
+          await aiUsageRepo.recordImageUsage({
+            userId: pgUser.id,
+            endpoint: 'generate.iconSetIcon.imageModeration',
+            model: 'vision-safesearch-text-detection',
+            imageCount: usage.imageCount,
+            costCents: usage.costCents,
+            responseTimeMs: usage.responseTimeMs,
+            correlationId,
+            metadata: {
+              iconSetId: validated.iconSetId,
+              key: validated.key,
+              type: 'image-moderation',
+            },
+          });
+        }
       }
 
-      // Log image generation usage (Imagen) and broadcast SSE event
-      if (result.model && result.responseTimeMs !== undefined) {
-        await aiUsageRepo.recordImageUsageWithQuotaEvent(
-          {
-            userId: pgUser.id,
-            endpoint: 'generate.iconSetIcon',
-            model: result.model,
-            imageCount: result.imageCount || 0,
-            costCents: result.costCents || 0,
-            responseTimeMs: result.responseTimeMs,
-            correlationId,
-            error: result.error,
-            metadata: { iconSetId: validated.iconSetId, key: validated.key },
-          },
-          MONTHLY_AI_BUDGET_CENTS,
-          user.uid,
-        );
+      // Log each image generation API call individually (Imagen)
+      // Only the last one broadcasts the SSE quota event
+      if (result.imageGenerationUsages && result.imageGenerationUsages.length > 0) {
+        const usages = result.imageGenerationUsages;
+        for (let i = 0; i < usages.length; i++) {
+          const usage = usages[i];
+          const isLastUsage = i === usages.length - 1;
+
+          if (isLastUsage) {
+            // Last usage record triggers SSE quota event
+            await aiUsageRepo.recordImageUsageWithQuotaEvent(
+              {
+                userId: pgUser.id,
+                endpoint: 'generate.iconSetIcon',
+                model: usage.model,
+                imageCount: usage.imageCount,
+                costCents: usage.costCents,
+                responseTimeMs: usage.responseTimeMs,
+                correlationId,
+                error: result.error,
+                metadata: { iconSetId: validated.iconSetId, key: validated.key },
+              },
+              MONTHLY_AI_BUDGET_CENTS,
+              user.uid,
+            );
+          } else {
+            // Earlier usages don't trigger SSE event
+            await aiUsageRepo.recordImageUsage({
+              userId: pgUser.id,
+              endpoint: 'generate.iconSetIcon',
+              model: usage.model,
+              imageCount: usage.imageCount,
+              costCents: usage.costCents,
+              responseTimeMs: usage.responseTimeMs,
+              correlationId,
+              metadata: { iconSetId: validated.iconSetId, key: validated.key },
+            });
+          }
+        }
       }
 
       if (!result.success || !result.svg) {

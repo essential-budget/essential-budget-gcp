@@ -8,13 +8,7 @@
 
 import React, { useState, useCallback } from 'react';
 import { IonButton, IonIcon, IonText, IonSpinner } from '@ionic/react';
-import {
-  checkmarkCircleOutline,
-  walletOutline,
-  calendarOutline,
-  sparklesOutline,
-  rocketOutline,
-} from 'ionicons/icons';
+import { rocketOutline, sparklesOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { createSampleBudget, completeWelcome } from '@/api/onboarding.api';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
@@ -27,7 +21,7 @@ interface WelcomeModalProps {
   onStartFromScratch?: () => void;
 }
 
-type WelcomeStep = 'intro' | 'features' | 'choice' | 'creating' | 'success';
+type WelcomeStep = 'intro' | 'features' | 'choice' | 'creating';
 
 const WelcomeModal: React.FC<WelcomeModalProps> = ({
   isOpen,
@@ -60,13 +54,16 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
 
       if (result.success && result.budgetId) {
         setCreatedBudgetId(result.budgetId);
-        setCurrentStep('success');
         OnboardingAnalytics.trackOnboardingStep('budget_created', {
           method: 'sample',
           accountCount: result.accountCount,
           categoryCount: result.categoryCount,
           itemCount: result.itemCount,
         });
+        // Complete welcome and navigate immediately
+        await completeWelcome();
+        onBudgetCreated?.(result.budgetId);
+        onClose();
       } else {
         setError(result.error || 'Failed to create sample budget');
         setCurrentStep('choice');
@@ -77,7 +74,7 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     } finally {
       setIsCreating(false);
     }
-  }, []);
+  }, [onBudgetCreated, onClose]);
 
   const handleStartFromScratch = useCallback(async () => {
     await completeWelcome();
@@ -89,14 +86,6 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     onClose();
     onStartFromScratch?.();
   }, [onClose, onStartFromScratch]);
-
-  const handleViewBudget = useCallback(async () => {
-    await completeWelcome();
-    if (createdBudgetId && onBudgetCreated) {
-      onBudgetCreated(createdBudgetId);
-    }
-    onClose();
-  }, [createdBudgetId, onBudgetCreated, onClose]);
 
   const renderIntroStep = () => (
     <div className="welcome-modal__content">
@@ -113,8 +102,8 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
       </div>
 
       <p className="welcome-modal__description">
-        Plan your finances, track your spending, and see your future balances
-        before bills are due.
+        See exactly how much you'll have next week, next month, or next payday.
+        No more surprises, no more overdrafts.
       </p>
 
       <div className="welcome-modal__actions">
@@ -133,45 +122,26 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     <div className="welcome-modal__content">
       <h2 className="welcome-modal__section-title">How it works</h2>
 
-      <div className="welcome-modal__features">
-        <div className="welcome-modal__feature">
-          <IonIcon
-            icon={walletOutline}
-            className="welcome-modal__feature-icon"
-          />
-          <div className="welcome-modal__feature-text">
-            <strong>Track Your Accounts</strong>
-            <p>Add all of your bank accounts to see your complete picture</p>
-          </div>
-        </div>
+      <ul className="welcome-modal__features">
+        <li className="welcome-modal__feature">
+          <strong>Plan</strong>
+          <p>Schedule your income and expenses to see your future cash flow</p>
+        </li>
 
-        <div className="welcome-modal__feature">
-          <IonIcon
-            icon={calendarOutline}
-            className="welcome-modal__feature-icon"
-          />
-          <div className="welcome-modal__feature-text">
-            <strong>Schedule Income &amp; Expenses</strong>
-            <p>
-              Enter one-time or recurring income and expenses to forecast your
-              cash flow
-            </p>
-          </div>
-        </div>
+        <li className="welcome-modal__feature">
+          <strong>Adapt</strong>
+          <p>Adjust your budget as life changes and stay on track</p>
+        </li>
 
-        <div className="welcome-modal__feature">
-          <IonIcon
-            icon={checkmarkCircleOutline}
-            className="welcome-modal__feature-icon"
-          />
-          <div className="welcome-modal__feature-text">
-            <strong>Never Overdraft Again</strong>
-            <p>
-              See your future bank balances and know if you can afford purchases
-            </p>
-          </div>
-        </div>
-      </div>
+        <li className="welcome-modal__feature">
+          <strong>
+            Re
+            <span className="welcome-modal__umbrella" />
+            ax
+          </strong>
+          <p>Know exactly what you can afford before you spend</p>
+        </li>
+      </ul>
 
       <div className="welcome-modal__actions">
         <IonButton
@@ -257,40 +227,6 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     </div>
   );
 
-  const renderSuccessStep = () => (
-    <div className="welcome-modal__content welcome-modal__content--centered">
-      <IonIcon
-        icon={checkmarkCircleOutline}
-        className="welcome-modal__success-icon"
-      />
-      <h2 className="welcome-modal__section-title">You're all set!</h2>
-      <p className="welcome-modal__description">
-        Your sample budget is ready with:
-      </p>
-
-      <ul className="welcome-modal__success-list">
-        <li>3 accounts (Checking, Savings, Credit Card)</li>
-        <li>Common expense categories organized by type</li>
-        <li>Sample bills and income to show you how it works</li>
-      </ul>
-
-      <p className="welcome-modal__tip">
-        <strong>Tip:</strong> Check out the Planner tab to see your projected
-        cash flow!
-      </p>
-
-      <div className="welcome-modal__actions">
-        <IonButton
-          expand="block"
-          onClick={handleViewBudget}
-          className="welcome-modal__primary-btn"
-        >
-          View My Budget
-        </IonButton>
-      </div>
-    </div>
-  );
-
   const renderStep = () => {
     switch (currentStep) {
       case 'intro':
@@ -301,8 +237,6 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
         return renderChoiceStep();
       case 'creating':
         return renderCreatingStep();
-      case 'success':
-        return renderSuccessStep();
       default:
         return renderIntroStep();
     }

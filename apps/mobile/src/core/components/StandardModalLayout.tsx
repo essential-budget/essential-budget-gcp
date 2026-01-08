@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useCallback } from 'react';
-import { IonContent, IonModal, IonSpinner, IonIcon, useIonToast } from '@ionic/react';
+import { IonContent, IonModal, IonSpinner, IonIcon } from '@ionic/react';
 import { closeOutline, checkmarkOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import './StandardModalLayout.scss';
 
 /** Default timeout for async operations (5 seconds) */
@@ -70,7 +71,7 @@ export default function StandardModalLayout({
   loadingIndicator = 'spinner',
   loadingMessage,
 }: StandardModalLayoutProps) {
-  const [presentToast] = useIonToast();
+  const { present: presentToast } = useAppToast();
   const [internalIsLoading, setInternalIsLoading] = useState(false);
   const { palette } = useTheme();
   const primaryColor = palette.pal[0];

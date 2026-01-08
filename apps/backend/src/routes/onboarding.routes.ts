@@ -137,13 +137,6 @@ onboardingRoutes.post('/sample-budget', async (c) => {
       correlationId: options.correlationId,
     });
 
-    // Mark sample budget as created only AFTER successful creation
-    await sql`
-      UPDATE user_settings
-      SET sample_budget_created = TRUE, updated_at = NOW()
-      WHERE user_id = ${pgUser.id}::uuid
-    `;
-
     // Track the event
     const analyticsRepo = createOnboardingAnalyticsRepository(options);
     await analyticsRepo.trackEvent(pgUser.id, {

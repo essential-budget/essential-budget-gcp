@@ -84,7 +84,8 @@ export function getImageGenerationCost(model: string, imageCount: number): numbe
  * Source: https://cloud.google.com/vision/pricing
  */
 export const VISION_PRICING: Record<string, number> = {
-  'vision-safesearch': 0.15,  // $0.0015 per image ($1.50 per 1000)
+  'vision-safesearch': 0.15,      // $0.0015 per image ($1.50 per 1000)
+  'vision-text-detection': 0.15,  // $0.0015 per image ($1.50 per 1000) - same as SafeSearch
 };
 
 /**

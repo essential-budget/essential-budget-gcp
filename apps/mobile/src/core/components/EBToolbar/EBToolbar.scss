@@ -124,6 +124,9 @@
   justify-content: center;
   min-width: 0; // Allow shrinking
   overflow: hidden;
+  // Padding to prevent focus outline clipping (2px outline + 2px offset)
+  padding: 4px;
+  margin: -4px; // Compensate to maintain layout
 }
 
 // Inner wrapper for center content - stays at natural width for measurement

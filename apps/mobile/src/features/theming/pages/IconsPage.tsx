@@ -10,12 +10,16 @@
  * - Add/edit icons via dialog
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams } from 'react-router';
 import {
   IonContent,
   IonButton,
   IonSpinner,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonText,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -32,6 +36,7 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconsToolbar from '../components/IconsToolbar';
 import IconsGrid from '../components/IconsGrid';
 import { IconEditDialog } from '../components/AddIconDialog';
@@ -47,12 +52,18 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconsPage.scss';
 
+/** Failed icon info for display in modal */
+interface FailedIcon {
+  name: string;
+  reason: string;
+}
+
 const IconsPage: React.FC = () => {
   const { iconSetId } = useParams<{ iconSetId: string }>();
   const { setConfig } = useAppHeaderConfig();
   const iconSetApi = IconSetApiService.getInstance();
-  const [presentAlert] = useIonAlert();
   const { present: presentToast } = useAppToast();
+  const [presentAlert] = useIonAlert();
 
   // State
   const [loading, setLoading] = useState(true);
@@ -65,12 +76,20 @@ const IconsPage: React.FC = () => {
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingIcon, setEditingIcon] = useState<IconRowData | null>(null);
   const [showBatchGenerateDialog, setShowBatchGenerateDialog] = useState(false);
+  const [showFailuresModal, setShowFailuresModal] = useState(false);
+  const [generationFailures, setGenerationFailures] = useState<{
+    completed: number;
+    failed: FailedIcon[];
+  } | null>(null);
 
   // Generation state - use Set to allow parallel generation
   const [generatingKeys, setGeneratingKeys] = useState<Set<string>>(new Set());
   const [generatingBatch, setGeneratingBatch] = useState(false);
   const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
   const [imagenQuality, setImagenQuality] = useState<ImagenQuality>('standard');
+
+  // Cancellation ref for batch generation
+  const cancelBatchRef = useRef(false);
 
   // AI quota tracking
   const { hasCredits } = useAIQuota();
@@ -252,16 +271,31 @@ const IconsPage: React.FC = () => {
         return;
       }
 
+      // Reset cancellation flag
+      cancelBatchRef.current = false;
+
       setGeneratingBatch(true);
       const keysToGenerate = Array.from(selectedKeys);
       setBatchProgress({ current: 0, total: keysToGenerate.length });
 
+      let completedCount = 0;
+      const failedIcons: Array<{ name: string; reason: string }> = [];
+
       try {
         for (let i = 0; i < keysToGenerate.length; i++) {
+          // Check for cancellation before starting next icon
+          if (cancelBatchRef.current) {
+            console.log('[IconsPage] Batch generation cancelled by user');
+            break;
+          }
+
           const key = keysToGenerate[i];
           setBatchProgress({ current: i + 1, total: keysToGenerate.length });
           const row = iconRows.find((r) => r.key === key);
-          if (!row) continue;
+          if (!row) {
+            failedIcons.push({ name: key, reason: 'Icon not found' });
+            continue;
+          }
 
           // Add to generating set
           setGeneratingKeys((prev) => new Set(prev).add(key));
@@ -288,6 +322,7 @@ const IconsPage: React.FC = () => {
             );
 
             if (result.success && result.svg) {
+              completedCount++;
               setIconRows((prev) =>
                 prev.map((r) =>
                   r.key === key
@@ -306,9 +341,19 @@ const IconsPage: React.FC = () => {
                 next.delete(key);
                 return next;
               });
+            } else {
+              // Generation failed - track the failure
+              failedIcons.push({
+                name: row.nm,
+                reason: result.error || 'Generation failed',
+              });
             }
           } catch (error) {
             console.error(`Error generating icon ${key}:`, error);
+            failedIcons.push({
+              name: row.nm,
+              reason: error instanceof Error ? error.message : 'Unknown error',
+            });
           } finally {
             // Remove from generating set
             setGeneratingKeys((prev) => {
@@ -319,8 +364,25 @@ const IconsPage: React.FC = () => {
           }
         }
       } finally {
+        const wasCancelled = cancelBatchRef.current;
         setGeneratingBatch(false);
         setBatchProgress({ current: 0, total: 0 });
+        cancelBatchRef.current = false;
+
+        // Show appropriate toast
+        if (wasCancelled) {
+          await presentToast({
+            message: completedCount > 0
+              ? `Generation cancelled. ${completedCount} icon${completedCount !== 1 ? 's' : ''} completed.`
+              : 'Generation cancelled.',
+            color: 'warning',
+            duration: 3000,
+          });
+        } else if (failedIcons.length > 0) {
+          // Show failure details in modal
+          setGenerationFailures({ completed: completedCount, failed: failedIcons });
+          setShowFailuresModal(true);
+        }
         // AI quota update is now handled via SSE events for cross-browser sync
       }
     },
@@ -336,6 +398,13 @@ const IconsPage: React.FC = () => {
       presentToast,
     ],
   );
+
+  // Cancel batch generation
+  const handleCancelBatchGenerate = useCallback(() => {
+    if (generatingBatch) {
+      cancelBatchRef.current = true;
+    }
+  }, [generatingBatch]);
 
   // Row selection handler
   const handleRowClick = useCallback((icon: IconRowData) => {
@@ -641,7 +710,7 @@ const IconsPage: React.FC = () => {
             </div>
           )}
 
-          {/* Generating indicator */}
+          {/* Generating indicator with cancel button */}
           {generatingKeys.size > 0 && (
             <div className="generating-indicator">
               <IonSpinner name="crescent" />
@@ -650,6 +719,16 @@ const IconsPage: React.FC = () => {
                   ? `Generating ${batchProgress.current} of ${batchProgress.total} icons...`
                   : `Generating ${generatingKeys.size} icon${generatingKeys.size > 1 ? 's' : ''}...`}
               </span>
+              {batchProgress.total > 1 && (
+                <IonButton
+                  fill="clear"
+                  size="small"
+                  color="medium"
+                  onClick={handleCancelBatchGenerate}
+                >
+                  Cancel
+                </IonButton>
+              )}
             </div>
           )}
         </div>
@@ -677,6 +756,47 @@ const IconsPage: React.FC = () => {
         onConfirm={handleBatchGenerate}
         onQualityChange={handleQualityChange}
       />
+
+      {/* Generation Failures Modal */}
+      <StandardModalLayout
+        isOpen={showFailuresModal}
+        onClose={() => setShowFailuresModal(false)}
+        title="Some Icons Failed"
+        hideSave
+      >
+        {generationFailures && (
+          <IonList>
+            <IonItem lines="none">
+              <IonLabel>
+                <p>
+                  <strong>{generationFailures.completed}</strong> generated,{' '}
+                  <strong>{generationFailures.failed.length}</strong> failed
+                </p>
+              </IonLabel>
+            </IonItem>
+
+            {generationFailures.failed.map((failure, index) => (
+              <IonItem key={index} lines="full">
+                <IonLabel className="ion-text-wrap">
+                  <h3>{failure.name}</h3>
+                  <p style={{ color: 'var(--ion-color-danger)' }}>
+                    {failure.reason}
+                  </p>
+                </IonLabel>
+              </IonItem>
+            ))}
+
+            <IonItem lines="none">
+              <IonText color="medium">
+                <p style={{ fontSize: '0.875rem', marginTop: '8px' }}>
+                  Failed icons remain selected. Double-tap an icon to edit its
+                  description, then try generating again.
+                </p>
+              </IonText>
+            </IonItem>
+          </IonList>
+        )}
+      </StandardModalLayout>
     </>
   );
 };
