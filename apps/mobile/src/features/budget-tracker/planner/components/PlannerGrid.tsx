@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useRef } from 'react';
-import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
+import { DataGrid, DataGridColumn, GridSettingsTab } from '@/core/components/DataGrid';
 import {
   GridItemEvent,
   ItemEvent,
@@ -307,6 +307,8 @@ interface PlannerGridProps {
   disableDragging: boolean;
   scrollToSelection?: boolean;
   onSettingsReady?: (openSettings: () => void) => void;
+  /** Additional tabs to show in the Grid Settings dialog */
+  settingsAdditionalTabs?: GridSettingsTab[];
 }
 
 const PlannerGrid: React.FC<PlannerGridProps> = ({
@@ -321,6 +323,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   disableDragging = false,
   scrollToSelection = false,
   onSettingsReady,
+  settingsAdditionalTabs,
 }) => {
   const { currency } = useApp();
   const { palette, backgroundColor } = useTheme();
@@ -427,6 +430,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         gridId="planner"
         scrollToSelection={scrollToSelection}
         onSettingsReady={onSettingsReady}
+        settingsAdditionalTabs={settingsAdditionalTabs}
       />
       <IonPopover
         isOpen={!!popoverData.headerData}

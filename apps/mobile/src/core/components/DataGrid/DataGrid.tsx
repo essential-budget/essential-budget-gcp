@@ -29,7 +29,7 @@ import {
   getDefaultIconColor,
 } from '@my-eb-app/shared';
 import { columnStateService, GridSizingMode } from '@/core/services/ColumnStateService';
-import { GridSettingsDialog, ColumnVisibility } from './GridSettingsDialog';
+import { GridSettingsDialog, ColumnVisibility, GridSettingsTab } from './GridSettingsDialog';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';
 import './DataGrid.scss';
@@ -178,6 +178,8 @@ export interface DataGridProps {
   onSettingsReady?: (openSettings: () => void) => void;
   /** Force showing icon column even when dragging is disabled (for grids that show icons without drag) */
   showIconColumn?: boolean;
+  /** Additional tabs to show in the Grid Settings dialog */
+  settingsAdditionalTabs?: GridSettingsTab[];
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = memo((props) => {
@@ -299,6 +301,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   allowCrossHeaderDrag = true,
   onSettingsReady,
   showIconColumn = false,
+  settingsAdditionalTabs,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -1292,6 +1295,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         columns={columnVisibility}
         onColumnVisibilityChange={handleColumnVisibilityChange}
         onColumnReorder={handleColumnReorder}
+        additionalTabs={settingsAdditionalTabs}
       />
     </>
   );

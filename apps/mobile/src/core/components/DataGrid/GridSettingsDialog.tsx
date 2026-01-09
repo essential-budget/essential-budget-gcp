@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, ReactNode } from 'react';
 import {
   IonList,
   IonItem,
@@ -8,6 +8,8 @@ import {
   IonRadio,
   IonReorderGroup,
   IonReorder,
+  IonSegment,
+  IonSegmentButton,
   ItemReorderEventDetail,
 } from '@ionic/react';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
@@ -24,6 +26,12 @@ export interface ColumnVisibility {
   visible: boolean;
 }
 
+export interface GridSettingsTab {
+  id: string;
+  label: string;
+  content: ReactNode;
+}
+
 interface GridSettingsDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -34,6 +42,8 @@ interface GridSettingsDialogProps {
   columns: ColumnVisibility[];
   onColumnVisibilityChange: (colId: string, visible: boolean) => void;
   onColumnReorder: (fromIndex: number, toIndex: number) => void;
+  /** Additional tabs to render after the Columns tab */
+  additionalTabs?: GridSettingsTab[];
 }
 
 export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
@@ -46,7 +56,11 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
   columns,
   onColumnVisibilityChange,
   onColumnReorder,
+  additionalTabs = [],
 }) => {
+  const [activeTab, setActiveTab] = useState('columns');
+  const hasTabs = additionalTabs.length > 0;
+
   // Track when dragging to prevent click from toggling checkbox
   const isDragging = useRef(false);
 
@@ -75,6 +89,98 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
     event.detail.complete();
   };
 
+  const columnsContent = (
+    <IonList inset={true}>
+      <IonRadioGroup
+        value={sizingMode}
+        onIonChange={(e) =>
+          onSizingModeChange(e.detail.value as GridSizingMode)
+        }
+      >
+        <IonItem lines="full" button onClick={() => onSizingModeChange('flex')}>
+          <IonRadio slot="start" value="flex" />
+          <IonLabel>Flex Columns</IonLabel>
+        </IonItem>
+        <IonItem lines="full" button onClick={() => onSizingModeChange('autoSize')}>
+          <IonRadio slot="start" value="autoSize" />
+          <IonLabel>Fixed Width Columns</IonLabel>
+        </IonItem>
+      </IonRadioGroup>
+
+      <IonItem
+        button
+        onClick={onReAutoSize}
+        detail={false}
+        lines="full"
+        disabled={sizingMode !== 'autoSize'}
+        style={{ '--padding-start': '56px' } as React.CSSProperties}
+      >
+        <Icon slot="start" ionIcon={swapHorizontalOutline} />
+        <IonLabel>Auto-Size Columns</IonLabel>
+      </IonItem>
+
+      <IonListHeader>
+        <IonLabel>Visible Columns</IonLabel>
+      </IonListHeader>
+
+      <IonReorderGroup disabled={false} onIonItemReorder={handleReorder}>
+        {columns.map((col) => (
+          <IonItem
+            key={col.colId}
+            lines="full"
+            onClick={(e) => {
+              // Don't toggle if we're dragging or just finished dragging
+              if (isDragging.current) return;
+              // Don't toggle if clicked on checkbox (it handles itself)
+              if ((e.target as HTMLElement).closest('ion-checkbox')) return;
+              // Don't toggle if clicked on or released over reorder handle
+              if ((e.target as HTMLElement).closest('ion-reorder')) return;
+              onColumnVisibilityChange(col.colId, !col.visible);
+            }}
+          >
+            <IonReorder slot="start">
+              <div
+                onMouseDown={handleDragStart}
+                onTouchStart={handleDragStart}
+              >
+                <GripHorizontal
+                  className="grip-handle"
+                  style={{ color: 'var(--ion-color-medium)' }}
+                />
+              </div>
+            </IonReorder>
+            <EBCheckbox
+              slot="start"
+              checked={col.visible}
+              onIonChange={(e) => {
+                onColumnVisibilityChange(col.colId, e.detail.checked);
+              }}
+            />
+            <IonLabel>{col.headerName}</IonLabel>
+          </IonItem>
+        ))}
+      </IonReorderGroup>
+
+      <IonItem lines="none" />
+
+      <IonItem
+        button
+        onClick={onResetToDefaults}
+        detail={false}
+        lines="none"
+        className="ion-text-center"
+      >
+        <IonLabel color="primary">
+          <Icon
+            ionIcon={refreshOutline}
+            style={{ verticalAlign: 'middle', marginRight: '8px' }}
+          />
+          Reset to Defaults
+        </IonLabel>
+      </IonItem>
+    </IonList>
+  );
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -82,95 +188,27 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
       title="Grid Settings"
       className="grid-settings-dialog"
     >
-      <IonList inset={true}>
-        <IonRadioGroup
-          value={sizingMode}
-          onIonChange={(e) =>
-            onSizingModeChange(e.detail.value as GridSizingMode)
-          }
+      {hasTabs && (
+        <IonSegment
+          value={activeTab}
+          onIonChange={(e) => setActiveTab(e.detail.value as string)}
+          className="grid-settings-tabs"
         >
-          <IonItem lines="full" button onClick={() => onSizingModeChange('flex')}>
-            <IonRadio slot="start" value="flex" />
-            <IonLabel>Flex Columns</IonLabel>
-          </IonItem>
-          <IonItem lines="full" button onClick={() => onSizingModeChange('autoSize')}>
-            <IonRadio slot="start" value="autoSize" />
-            <IonLabel>Fixed Width Columns</IonLabel>
-          </IonItem>
-        </IonRadioGroup>
-
-        <IonItem
-          button
-          onClick={onReAutoSize}
-          detail={false}
-          lines="full"
-          disabled={sizingMode !== 'autoSize'}
-          style={{ '--padding-start': '56px' } as React.CSSProperties}
-        >
-          <Icon slot="start" ionIcon={swapHorizontalOutline} />
-          <IonLabel>Auto-Size Columns</IonLabel>
-        </IonItem>
-
-        <IonListHeader>
-          <IonLabel>Visible Columns</IonLabel>
-        </IonListHeader>
-
-        <IonReorderGroup disabled={false} onIonItemReorder={handleReorder}>
-          {columns.map((col) => (
-            <IonItem
-              key={col.colId}
-              lines="full"
-              onClick={(e) => {
-                // Don't toggle if we're dragging or just finished dragging
-                if (isDragging.current) return;
-                // Don't toggle if clicked on checkbox (it handles itself)
-                if ((e.target as HTMLElement).closest('ion-checkbox')) return;
-                // Don't toggle if clicked on or released over reorder handle
-                if ((e.target as HTMLElement).closest('ion-reorder')) return;
-                onColumnVisibilityChange(col.colId, !col.visible);
-              }}
-            >
-              <IonReorder slot="start">
-                <div
-                  onMouseDown={handleDragStart}
-                  onTouchStart={handleDragStart}
-                >
-                  <GripHorizontal
-                    className="grip-handle"
-                    style={{ color: 'var(--ion-color-medium)' }}
-                  />
-                </div>
-              </IonReorder>
-              <EBCheckbox
-                slot="start"
-                checked={col.visible}
-                onIonChange={(e) => {
-                  onColumnVisibilityChange(col.colId, e.detail.checked);
-                }}
-              />
-              <IonLabel>{col.headerName}</IonLabel>
-            </IonItem>
+          <IonSegmentButton value="columns">
+            <IonLabel>Columns</IonLabel>
+          </IonSegmentButton>
+          {additionalTabs.map((tab) => (
+            <IonSegmentButton key={tab.id} value={tab.id}>
+              <IonLabel>{tab.label}</IonLabel>
+            </IonSegmentButton>
           ))}
-        </IonReorderGroup>
+        </IonSegment>
+      )}
 
-        <IonItem lines="none" />
-
-        <IonItem
-          button
-          onClick={onResetToDefaults}
-          detail={false}
-          lines="none"
-          className="ion-text-center"
-        >
-          <IonLabel color="primary">
-            <Icon
-              ionIcon={refreshOutline}
-              style={{ verticalAlign: 'middle', marginRight: '8px' }}
-            />
-            Reset to Defaults
-          </IonLabel>
-        </IonItem>
-      </IonList>
+      {activeTab === 'columns' && columnsContent}
+      {additionalTabs.map(
+        (tab) => activeTab === tab.id && <div key={tab.id}>{tab.content}</div>,
+      )}
     </StandardModalLayout>
   );
 };
