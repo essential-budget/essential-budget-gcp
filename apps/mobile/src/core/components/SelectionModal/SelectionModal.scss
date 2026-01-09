@@ -30,10 +30,26 @@
     --border-width: 0;
   }
 
+  .selection-modal__search-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 0;
+  }
+
   .selection-modal__search {
     --background: var(--ion-color-light);
     --border-radius: 8px;
     padding: 0 8px;
+    flex: 1;
+  }
+
+  .selection-modal__add-button {
+    flex-shrink: 0;
+    --padding-start: 8px;
+    --padding-end: 8px;
+    font-size: 1.5rem;
+    color: var(--ion-color-primary);
   }
 
   .selection-modal__list {

@@ -1,7 +1,6 @@
 import React, {
   useState,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useCallback,
@@ -309,13 +308,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const { isMobile } = useApp();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
-  // Initialize sizing mode from cache (persists across tab switches) or device default.
-  // This prevents a flash where mobile grids render with flex columns before async
-  // loadColumnState sets the correct autoSize mode.
+  // Initialize sizing mode synchronously from localStorage to prevent flash.
+  // This loads the full column state into cache so it's available immediately
+  // when the grid is ready.
   const [sizingMode, setSizingMode] = useState<GridSizingMode>(() => {
-    const cached = columnStateService.getCachedSizingMode(gridId);
-    if (cached !== undefined) {
-      return cached;
+    // Load column state synchronously - this populates the cache
+    const loaded = columnStateService.loadColumnStateSync(gridId);
+    if (loaded) {
+      return loaded.sizingMode;
     }
     return isMobile ? 'autoSize' : 'flex';
   });
@@ -779,8 +779,21 @@ export const DataGrid: React.FC<DataGridProps> = ({
       };
     });
 
+    // Sort dataColumns based on saved column order (if any)
+    const savedOrder = columnStateService.getSavedColumnOrder(gridId);
+    if (savedOrder) {
+      dataColumns.sort((a, b) => {
+        const indexA = savedOrder.indexOf(a.colId!);
+        const indexB = savedOrder.indexOf(b.colId!);
+        // Columns not in saved order go to the end
+        const posA = indexA === -1 ? savedOrder.length : indexA;
+        const posB = indexB === -1 ? savedOrder.length : indexB;
+        return posA - posB;
+      });
+    }
+
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode]);
+  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, gridId]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {
@@ -1072,76 +1085,40 @@ export const DataGrid: React.FC<DataGridProps> = ({
       };
     }
 
-    const loadColumnState = async () => {
-      try {
-        // Register column definitions so the service knows which columns have flex
-        columnStateService.registerColumnDefs(gridId, columnDefs);
+    // Register column definitions so the service knows which columns have flex
+    columnStateService.registerColumnDefs(gridId, columnDefs);
 
-        const { restored, sizingMode: savedMode } =
-          await columnStateService.restoreColumnState(gridId, params.api);
+    // Setup auto-save for column state changes
+    const cleanup = columnStateService.setupAutoSave(gridId, params.api);
 
-        if (restored) {
-          setSizingMode(savedMode);
-        } else {
-          // No saved state - use device-appropriate defaults
-          const defaultMode = isMobile ? 'autoSize' : 'flex';
-          setSizingMode(defaultMode);
-          columnStateService.setSizingMode(gridId, defaultMode, params.api);
-
-          if (defaultMode === 'flex') {
-            // Size columns to fit on first load
-            setTimeout(() => {
-              try {
-                const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
-                if (gridElement && gridElement.offsetWidth > 0) {
-                  params.api.sizeColumnsToFit();
-                }
-              } catch {
-                console.debug(`[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`);
-              }
-            }, 0);
-          } else {
-            // autoSize mode - trigger auto-sizing after data renders
-            // We do this here instead of onFirstDataRendered because that callback
-            // may fire before this async loadColumnState completes
-            setTimeout(() => {
-              handleAutoSizeColumns(params.api);
-              columnStateService.setAutoSizedOnce(gridId, true);
-              columnStateService.saveColumnState(gridId, params.api);
-            }, 100);
-          }
-        }
-
-        // Column visibility is automatically computed via useMemo when isGridReady becomes true
-
-        // Setup auto-save for column state changes
-        const cleanup = columnStateService.setupAutoSave(gridId, params.api);
-
-        // Update cleanup function
-        const existingCleanup = clickListenerCleanup.current;
-        clickListenerCleanup.current = () => {
-          cleanup();
-          existingCleanup?.();
-        };
-      } catch (error) {
-        console.error(`[DataGrid ${gridId}] Error loading column state:`, error);
-        // Even if column state fails, size columns to fit
-        setTimeout(() => {
-          try {
-            const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
-            if (gridElement && gridElement.offsetWidth > 0) {
-              params.api.sizeColumnsToFit();
-            }
-          } catch (sizeError) {
-            console.error(`[DataGrid ${gridId}] Error sizing columns:`, sizeError);
-          }
-        }, 0);
-      } finally {
-        setIsGridReady(true);
-      }
+    // Update cleanup function
+    const existingCleanup = clickListenerCleanup.current;
+    clickListenerCleanup.current = () => {
+      cleanup();
+      existingCleanup?.();
     };
 
-    loadColumnState();
+    // Apply column state after AG Grid finishes its initialization.
+    // Without setTimeout, AG Grid may reset columns after our restore.
+    setTimeout(() => {
+      const { restored } = columnStateService.restoreColumnStateSync(gridId, params.api);
+
+      if (!restored) {
+        // No saved state - apply device-appropriate defaults
+        const defaultMode = isMobile ? 'autoSize' : 'flex';
+        columnStateService.setSizingMode(gridId, defaultMode, params.api);
+
+        if (defaultMode === 'flex') {
+          params.api.sizeColumnsToFit();
+        } else {
+          handleAutoSizeColumns(params.api);
+          columnStateService.setAutoSizedOnce(gridId, true);
+          columnStateService.saveColumnState(gridId, params.api);
+        }
+      }
+
+      setIsGridReady(true);
+    }, 0);
   };
 
   // Theme change cell refresh
@@ -1172,23 +1149,26 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Track columnDefs reference to detect changes
   const prevColumnDefsRef = useRef<ColDef[] | null>(null);
 
-  // Use useLayoutEffect to restore column state synchronously before browser paint.
-  // This prevents a visual flash where columns briefly show wrong widths when
-  // columnDefs changes (e.g., when sizingMode state is updated after async storage load).
-  useLayoutEffect(() => {
+  // Handle columnDefs changes after initial load (e.g., font size changes).
+  // Re-applies cached column state after AG Grid processes new columnDefs.
+  useEffect(() => {
     if (!gridApi || !isGridReady || !columnDefs) return;
 
+    const isInitialRender = prevColumnDefsRef.current === null;
     const columnDefsChanged = prevColumnDefsRef.current !== columnDefs;
     prevColumnDefsRef.current = columnDefs;
 
-    // When columns change (or on first render after grid is ready),
-    // restore saved column state to preserve visibility/order
+    // Skip initial render - handleGridReady already applied the state
+    if (isInitialRender) return;
+
+    // When columns change, re-register and restore state
     if (columnDefsChanged) {
       columnStateService.registerColumnDefs(gridId, columnDefs);
-      // restoreColumnState is synchronous when using cached state (after initial load)
-      columnStateService.restoreColumnState(gridId, gridApi).then(() => {
+      // Use setTimeout(0) to ensure AG Grid has finished processing the new columnDefs
+      setTimeout(() => {
+        columnStateService.restoreColumnStateSync(gridId, gridApi);
         setColumnVisibilityRefresh(prev => prev + 1);
-      });
+      }, 0);
     }
   }, [columnDefs, gridApi, isGridReady, gridId]);
 

@@ -197,10 +197,21 @@ export function useCategoryForm({
   // Handle type change with proper type assertion
   const handleTypeChange = (value: string) => {
     if (value === 'E' || value === 'I' || value === 'T') {
-      setFormData((prev) => ({
-        ...prev,
-        typ: value,
-      }));
+      setFormData((prev) => {
+        // Clear parent if it doesn't match the new type
+        let newPar = prev.par;
+        if (newPar) {
+          const parent = categories.find((c) => c.id === newPar);
+          if (parent && parent.typ !== value) {
+            newPar = '';
+          }
+        }
+        return {
+          ...prev,
+          typ: value,
+          par: newPar,
+        };
+      });
     }
   };
 

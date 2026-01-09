@@ -46,6 +46,8 @@ import {
   SelectionModal,
   type SelectionOption,
 } from '@/core/components/SelectionModal';
+import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
+import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import './ItemEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
@@ -82,6 +84,27 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const [showAccountSelect, setShowAccountSelect] = useState(false);
   const [showFromAccountSelect, setShowFromAccountSelect] = useState(false);
   const [showToAccountSelect, setShowToAccountSelect] = useState(false);
+
+  // Create modal states
+  const [showCreateCategory, setShowCreateCategory] = useState(false);
+  const [showCreateAccount, setShowCreateAccount] = useState(false);
+
+  // Subscribe to categories/accounts from service for live updates after creation
+  const [liveCategories, setLiveCategories] = useState<Category[]>(categories);
+  const [liveAccounts, setLiveAccounts] = useState<Account[]>(accounts);
+
+  useEffect(() => {
+    const catSub = budgetTrackerService.categories$.subscribe((cats) => {
+      setLiveCategories(cats || []);
+    });
+    const accSub = budgetTrackerService.accounts$.subscribe((accs) => {
+      setLiveAccounts(accs || []);
+    });
+    return () => {
+      catSub.unsubscribe();
+      accSub.unsubscribe();
+    };
+  }, [budgetTrackerService]);
 
   // Subscribe to items directly from service
   useEffect(() => {
@@ -137,7 +160,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Memoized selection options (nested by parent, sorted alphabetically)
   const categoryOptions: SelectionOption[] = useMemo(() => {
-    const categoriesForColor = categories.map((c) => ({
+    const categoriesForColor = liveCategories.map((c) => ({
       typ: c.typ,
       sort: c.sort,
       par: c.par,
@@ -146,7 +169,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     const context = { palette, backgroundColor };
 
     // Get top-level categories sorted alphabetically
-    const topLevel = categories
+    const topLevel = liveCategories
       .filter(isTopLevel)
       .sort((a, b) => a.nm.localeCompare(b.nm));
 
@@ -164,7 +187,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       });
 
       // Add subcategories nested under parent, sorted alphabetically
-      const children = categories
+      const children = liveCategories
         .filter((c) => c.par === parent.id)
         .sort((a, b) => a.nm.localeCompare(b.nm));
 
@@ -184,13 +207,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
 
     return result;
-  }, [categories, palette, backgroundColor]);
+  }, [liveCategories, palette, backgroundColor]);
 
   const accountOptions: SelectionOption[] = useMemo(() => {
-    const sortedAccounts = [...accounts].sort((a, b) => a.sort - b.sort);
+    const sortedAccounts = [...liveAccounts].sort((a, b) => a.sort - b.sort);
     const context = { palette, backgroundColor };
 
-    return [...accounts]
+    return [...liveAccounts]
       .sort((a, b) => a.nm.localeCompare(b.nm))
       .map((a) => {
         const accountIndex = sortedAccounts.findIndex((acc) => acc.id === a.id);
@@ -201,7 +224,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           color: getAccountColor(accountIndex >= 0 ? accountIndex : 0, context),
         };
       });
-  }, [accounts, palette, backgroundColor]);
+  }, [liveAccounts, palette, backgroundColor]);
 
   const fromAccountOptions: SelectionOption[] = useMemo(
     () => accountOptions.filter((a) => !formData.xfr || a.id !== formData.xfr),
@@ -296,8 +319,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const performSave = async () => {
-    const account = accounts.find((a) => a.id === formData.act);
-    const category = categories.find((c) => c.id === formData.cat);
+    const account = liveAccounts.find((a) => a.id === formData.act);
+    const category = liveCategories.find((c) => c.id === formData.cat);
 
     if (!account || !category) {
       throw new Error('Invalid account or category selected');
@@ -409,6 +432,35 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     markAsClosing();
     resetTouched();
     onClose();
+  };
+
+  // Handle adding new category
+  const handleAddCategory = () => {
+    setShowCreateCategory(true);
+  };
+
+  const handleSaveCategory = async (category: Category) => {
+    // Set sort for new categories
+    if (!category.id) {
+      category.sort =
+        liveCategories.length > 0
+          ? Math.max(...liveCategories.map((c) => c.sort ?? 100)) + 1
+          : 100;
+    }
+    await budgetTrackerService.saveCategory(category, true);
+    // Close create modal but keep selection modal open so user can select the new category
+    setShowCreateCategory(false);
+  };
+
+  // Handle adding new account
+  const handleAddAccount = () => {
+    setShowCreateAccount(true);
+  };
+
+  const handleSaveAccount = async (account: Account) => {
+    await budgetTrackerService.saveAccount(account, true);
+    // Close create modal but keep selection modal open so user can select the new account
+    setShowCreateAccount(false);
   };
 
   // Confirm discard changes before closing
@@ -536,17 +588,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 }}
               >
                 {formData.cat &&
-                  categories.find((c) => c.id === formData.cat) && (
+                  liveCategories.find((c) => c.id === formData.cat) && (
                     <BudgetIcon
                       icon={
-                        categories.find((c) => c.id === formData.cat)?.icn ||
+                        liveCategories.find((c) => c.id === formData.cat)?.icn ||
                         'FolderKanban'
                       }
                       color={selectedCategoryColor}
                     />
                   )}
                 <span style={{ fontSize: '1rem', flex: 1 }}>
-                  {categories.find((c) => c.id === formData.cat)?.nm ||
+                  {liveCategories.find((c) => c.id === formData.cat)?.nm ||
                     (isReadOnly ? 'N/A' : 'Select category')}
                 </span>
                 {!isReadOnly && (
@@ -590,17 +642,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     }}
                   >
                     {formData.act &&
-                      accounts.find((a) => a.id === formData.act) && (
+                      liveAccounts.find((a) => a.id === formData.act) && (
                         <BudgetIcon
                           icon={
-                            accounts.find((a) => a.id === formData.act)?.icn ||
+                            liveAccounts.find((a) => a.id === formData.act)?.icn ||
                             'Wallet'
                           }
                           color={selectedAccountColor}
                         />
                       )}
                     <span style={{ fontSize: '1rem', flex: 1 }}>
-                      {accounts.find((a) => a.id === formData.act)?.nm ||
+                      {liveAccounts.find((a) => a.id === formData.act)?.nm ||
                         (isReadOnly ? 'N/A' : 'Select source account')}
                     </span>
                     {!isReadOnly && (
@@ -641,17 +693,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     }}
                   >
                     {formData.xfr &&
-                      accounts.find((a) => a.id === formData.xfr) && (
+                      liveAccounts.find((a) => a.id === formData.xfr) && (
                         <BudgetIcon
                           icon={
-                            accounts.find((a) => a.id === formData.xfr)?.icn ||
+                            liveAccounts.find((a) => a.id === formData.xfr)?.icn ||
                             'Wallet'
                           }
                           color={selectedTransferAccountColor}
                         />
                       )}
                     <span style={{ fontSize: '1rem', flex: 1 }}>
-                      {accounts.find((a) => a.id === formData.xfr)?.nm ||
+                      {liveAccounts.find((a) => a.id === formData.xfr)?.nm ||
                         (isReadOnly ? 'N/A' : 'Select destination account')}
                     </span>
                     {!isReadOnly && (
@@ -703,17 +755,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   }}
                 >
                   {formData.act &&
-                    accounts.find((a) => a.id === formData.act) && (
+                    liveAccounts.find((a) => a.id === formData.act) && (
                       <BudgetIcon
                         icon={
-                          accounts.find((a) => a.id === formData.act)?.icn ||
+                          liveAccounts.find((a) => a.id === formData.act)?.icn ||
                           'Wallet'
                         }
                         color={selectedAccountColor}
                       />
                     )}
                   <span style={{ fontSize: '1rem', flex: 1 }}>
-                    {accounts.find((a) => a.id === formData.act)?.nm ||
+                    {liveAccounts.find((a) => a.id === formData.act)?.nm ||
                       (isReadOnly ? 'N/A' : 'Select account')}
                   </span>
                   {!isReadOnly && (
@@ -946,7 +998,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         isOpen={showCategorySelect}
         onClose={() => setShowCategorySelect(false)}
         onSelect={(id) => {
-          const selectedCategory = categories.find((c) => c.id === id);
+          const selectedCategory = liveCategories.find((c) => c.id === id);
           const isTransfer = selectedCategory?.typ === 'T';
           setFormData((prev) => ({
             ...prev,
@@ -963,6 +1015,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         iconColor={palette.pal[0]}
         searchPlaceholder="Search categories..."
         emptyMessage="No categories available"
+        onAdd={!isReadOnly ? handleAddCategory : undefined}
       />
 
       {/* Account Selection Modal (non-transfer) */}
@@ -979,6 +1032,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         iconColor={palette.pal[0]}
         searchPlaceholder="Search accounts..."
         emptyMessage="No accounts available"
+        onAdd={!isReadOnly ? handleAddAccount : undefined}
       />
 
       {/* From Account Selection Modal (transfer) */}
@@ -986,10 +1040,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         isOpen={showFromAccountSelect}
         onClose={() => setShowFromAccountSelect(false)}
         onSelect={(id) => {
-          setFormData((prev) => ({
-            ...prev,
-            act: id === '__none__' ? '' : id,
-          }));
+          setFormData((prev) => ({ ...prev, act: id }));
           markTouched('act');
         }}
         title="Select Source Account"
@@ -998,7 +1049,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         iconColor={palette.pal[0]}
         searchPlaceholder="Search accounts..."
         emptyMessage="No accounts available"
-        clearOption={{ id: '__none__', label: 'None', icon: 'CircleSlash' }}
+        onAdd={!isReadOnly ? handleAddAccount : undefined}
       />
 
       {/* To Account Selection Modal (transfer) */}
@@ -1006,10 +1057,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         isOpen={showToAccountSelect}
         onClose={() => setShowToAccountSelect(false)}
         onSelect={(id) => {
-          setFormData((prev) => ({
-            ...prev,
-            xfr: id === '__none__' ? undefined : id,
-          }));
+          setFormData((prev) => ({ ...prev, xfr: id }));
           markTouched('xfr');
         }}
         title="Select Destination Account"
@@ -1018,7 +1066,27 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         iconColor={palette.pal[0]}
         searchPlaceholder="Search accounts..."
         emptyMessage="No accounts available"
-        clearOption={{ id: '__none__', label: 'None', icon: 'CircleSlash' }}
+        onAdd={!isReadOnly ? handleAddAccount : undefined}
+      />
+
+      {/* Category Create Modal */}
+      <CategoryEditModal
+        isOpen={showCreateCategory}
+        onClose={() => setShowCreateCategory(false)}
+        onSave={handleSaveCategory}
+        isEditing={false}
+        isSaving={false}
+        className="selection-modal"
+      />
+
+      {/* Account Create Modal */}
+      <AccountEditModal
+        isOpen={showCreateAccount}
+        onClose={() => setShowCreateAccount(false)}
+        onSave={handleSaveAccount}
+        isEditing={false}
+        isSaving={false}
+        className="selection-modal"
       />
     </StandardModalLayout>
   );

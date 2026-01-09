@@ -74,15 +74,6 @@ export class ColumnStateService {
     return this.sizingModes.get(gridId) ?? 'flex';
   }
 
-  /**
-   * Returns the cached sizing mode if available, undefined otherwise.
-   * Use this to check for cached state without fallback, allowing distinction
-   * between "no cache" and "cached as flex".
-   */
-  getCachedSizingMode(gridId: string): GridSizingMode | undefined {
-    return this.sizingModes.get(gridId);
-  }
-
   getAutoSizedOnce(gridId: string): boolean {
     return this.autoSizedOnceFlags.get(gridId) ?? false;
   }
@@ -300,10 +291,87 @@ export class ColumnStateService {
     });
   }
 
+  /**
+   * Synchronously loads column state from localStorage into memory cache.
+   * Use this for initial state to prevent flash of default column order.
+   * Capacitor Preferences stores values in localStorage with 'CapacitorStorage.' prefix on web.
+   */
+  loadColumnStateSync(gridId: string): { sizingMode: GridSizingMode; autoSizedOnce: boolean } | null {
+    // Check if already cached
+    const cachedSizingMode = this.sizingModes.get(gridId);
+    if (cachedSizingMode !== undefined) {
+      return {
+        sizingMode: cachedSizingMode,
+        autoSizedOnce: this.autoSizedOnceFlags.get(gridId) ?? false,
+      };
+    }
+
+    // Load from localStorage synchronously
+    try {
+      const key = `grid-state-${gridId}`;
+      const savedState = StorageUtils.getSync(key);
+
+      if (!savedState) {
+        return null;
+      }
+
+      let parsed = JSON.parse(savedState);
+
+      // Handle legacy state format (just migrate in memory, async save will happen on next change)
+      if (isLegacyState(parsed)) {
+        parsed = migrateToV2(parsed);
+      }
+
+      const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
+
+      // Cache in memory for subsequent restores
+      this.completeColumnState.set(gridId, columns);
+      this.sizingModes.set(gridId, sizingMode);
+      this.autoSizedOnceFlags.set(gridId, autoSizedOnce);
+
+      const columnIds = columns.map((c: ColumnState) => c.colId!);
+      this.allColumnIds.set(gridId, columnIds);
+
+      return { sizingMode, autoSizedOnce };
+    } catch (error) {
+      console.error(`Failed to load column state sync for grid ${gridId}:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Returns the saved column order from cache (call loadColumnStateSync first).
+   * Returns null if no saved state exists.
+   */
+  getSavedColumnOrder(gridId: string): string[] | null {
+    const cachedColumns = this.completeColumnState.get(gridId);
+    if (!cachedColumns) return null;
+    return cachedColumns.map(c => c.colId!);
+  }
+
+  /**
+   * Synchronously restores column state from cache to the grid.
+   * Call loadColumnStateSync first to populate the cache.
+   */
+  restoreColumnStateSync(gridId: string, gridApi: GridApi): RestoreResult {
+    const cachedColumns = this.completeColumnState.get(gridId);
+    const cachedSizingMode = this.sizingModes.get(gridId);
+    const cachedAutoSizedOnce = this.autoSizedOnceFlags.get(gridId);
+
+    if (cachedColumns && cachedSizingMode !== undefined) {
+      const stateToApply = this.prepareStateToApply(cachedColumns, cachedSizingMode, gridId);
+      gridApi.applyColumnState({
+        state: stateToApply,
+        applyOrder: true,
+      });
+      return { restored: true, sizingMode: cachedSizingMode, autoSizedOnce: cachedAutoSizedOnce ?? false };
+    }
+
+    return { restored: false, sizingMode: 'flex', autoSizedOnce: false };
+  }
+
   async restoreColumnState(gridId: string, gridApi: GridApi): Promise<RestoreResult> {
     // First check in-memory cache (from previous restore in this session).
-    // This makes subsequent restores synchronous, avoiding race conditions
-    // when columnDefs changes trigger a restore while storage is being read.
     const cachedColumns = this.completeColumnState.get(gridId);
     const cachedSizingMode = this.sizingModes.get(gridId);
     const cachedAutoSizedOnce = this.autoSizedOnceFlags.get(gridId);
@@ -344,7 +412,6 @@ export class ColumnStateService {
       this.allColumnIds.set(gridId, columnIds);
 
       const stateToApply = this.prepareStateToApply(columns, sizingMode, gridId);
-
       gridApi.applyColumnState({
         state: stateToApply,
         applyOrder: true,
@@ -358,9 +425,14 @@ export class ColumnStateService {
   }
 
   setupAutoSave(gridId: string, gridApi: GridApi): () => void {
-    // Only save on user-initiated changes, not automatic container/flex recalculations
-    const handleColumnMoved = () => {
-      this.saveColumnState(gridId, gridApi);
+    // Only save on user-initiated column moves, not programmatic reordering
+    const handleColumnMoved = (event: any) => {
+      // AG Grid columnMoved event 'source' property:
+      // - 'uiColumnMoved': user dragged column header (save)
+      // - 'gridOptionsChanged', 'api': programmatic (ignore)
+      if (event?.source === 'uiColumnMoved') {
+        this.saveColumnState(gridId, gridApi, true);
+      }
     };
 
     const handleColumnResized = (event: any) => {
@@ -383,7 +455,8 @@ export class ColumnStateService {
     };
 
     const handleColumnVisible = () => {
-      this.saveColumnState(gridId, gridApi);
+      // Save immediately for visibility changes (infrequent user action)
+      this.saveColumnState(gridId, gridApi, true);
     };
 
     gridApi.addEventListener('columnMoved', handleColumnMoved);
