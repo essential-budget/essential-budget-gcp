@@ -74,6 +74,15 @@ export class ColumnStateService {
     return this.sizingModes.get(gridId) ?? 'flex';
   }
 
+  /**
+   * Returns the cached sizing mode if available, undefined otherwise.
+   * Use this to check for cached state without fallback, allowing distinction
+   * between "no cache" and "cached as flex".
+   */
+  getCachedSizingMode(gridId: string): GridSizingMode | undefined {
+    return this.sizingModes.get(gridId);
+  }
+
   getAutoSizedOnce(gridId: string): boolean {
     return this.autoSizedOnceFlags.get(gridId) ?? false;
   }

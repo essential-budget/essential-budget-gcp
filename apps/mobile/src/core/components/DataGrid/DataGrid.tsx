@@ -306,10 +306,16 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const { isMobile } = useApp();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
-  // Default to 'flex' - will be overwritten by saved value in loadColumnState if available.
-  // The restoreInProgress flag in ColumnStateService prevents wrong widths from being saved
-  // during the initial render/settle period when the container may be resizing.
-  const [sizingMode, setSizingMode] = useState<GridSizingMode>('flex');
+  // Initialize sizing mode from cache (persists across tab switches) or device default.
+  // This prevents a flash where mobile grids render with flex columns before async
+  // loadColumnState sets the correct autoSize mode.
+  const [sizingMode, setSizingMode] = useState<GridSizingMode>(() => {
+    const cached = columnStateService.getCachedSizingMode(gridId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    return isMobile ? 'autoSize' : 'flex';
+  });
   const [isSettingsDialogOpen, setIsSettingsDialogOpen] = useState(false);
   // Counter to force refresh of column visibility when grid state changes
   const [columnVisibilityRefresh, setColumnVisibilityRefresh] = useState(0);
@@ -1216,10 +1222,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // AG Grid automatically handles updates to columnDefs via the AgGridReact prop
       if (fontSizeChanged) {
         gridApi.setGridOption('columnDefs', columnDefs);
-        // Restore saved column state instead of resetting it.
+        // Restore saved column state after AG Grid processes the new columnDefs.
+        // Using setTimeout(0) ensures AG Grid's internal processing completes first.
         // This fixes a bug on iOS where async font size loading would trigger
-        // resetColumnState() on remount, erasing saved column widths.
-        columnStateService.restoreColumnState(gridId, gridApi);
+        // columnDefs update, and the subsequent restoreColumnState would be
+        // overwritten when AG Grid finishes applying the new columnDefs.
+        setTimeout(() => {
+          columnStateService.restoreColumnState(gridId, gridApi);
+        }, 0);
       }
 
       // Update grid properties for new row height
