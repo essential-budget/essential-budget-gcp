@@ -4,7 +4,7 @@ import {
   add,
   cloudDownloadOutline,
   eyeOutline,
-  reorderFourSharp,
+  settingsOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { IconRowData } from '../utils/icon-row-utils';
@@ -45,14 +45,6 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   const leftItems = useMemo((): EBToolbarItem[] => {
     const items: EBToolbarItem[] = [
       {
-        id: 'grid-settings',
-        icon: reorderFourSharp,
-        label: 'Grid Settings',
-        onClick: () => onOpenGridSettings?.(),
-        iconStyle: { transform: 'rotate(90deg)' },
-        disabled: rowCount === 0,
-      },
-      {
         id: 'download',
         icon: cloudDownloadOutline,
         label: 'Download Icon Set',
@@ -70,6 +62,15 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
         disabled: !selectedIcon,
       });
     }
+
+    // Grid settings always last on left side
+    items.push({
+      id: 'grid-settings',
+      icon: settingsOutline,
+      label: 'Grid Settings',
+      onClick: () => onOpenGridSettings?.(),
+      disabled: rowCount === 0,
+    });
 
     return items;
   }, [

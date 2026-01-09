@@ -6,7 +6,7 @@ import {
   cloudDownloadOutline,
   addOutline,
   closeOutline,
-  reorderFourOutline,
+  settingsOutline,
   openOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -173,15 +173,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   // Build toolbar items for the start slot
   const leftToolbarItems: EBToolbarItem[] = [
     {
-      id: 'grid-settings',
-      icon: reorderFourOutline,
-      label: 'Grid Settings',
-      onClick: () => onOpenGridSettings?.(),
-      testId: 'grid-settings',
-      iconStyle: { transform: 'rotate(90deg)' },
-      disabled: rowCount === 0,
-    },
-    {
       id: 'backup',
       icon: cloudDownloadOutline,
       label: 'Create Backup',
@@ -204,6 +195,14 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       label: 'Restore',
       onClick: () => setShowRestoreModal(true),
       testId: 'restore-budget',
+    },
+    {
+      id: 'grid-settings',
+      icon: settingsOutline,
+      label: 'Grid Settings',
+      onClick: () => onOpenGridSettings?.(),
+      testId: 'grid-settings',
+      disabled: rowCount === 0,
     },
   ];
 

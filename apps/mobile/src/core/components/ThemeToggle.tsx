@@ -7,7 +7,7 @@ export const ThemeToggle: React.FC = () => {
 
   return (
     <IconButton
-      ionIcon={isDark ? sunny : moon}
+      ionIcon={isDark ? moon : sunny}
       onClick={toggleTheme}
       ariaLabel={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
     />
