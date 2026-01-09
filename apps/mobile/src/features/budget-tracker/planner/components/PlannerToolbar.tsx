@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import {
+  addOutline,
   checkmarkOutline,
   shuffleOutline,
   calendarOutline,
@@ -32,6 +33,7 @@ import {
   Item,
 } from '@my-eb-app/shared/types/budget-tracker';
 import ItemEventEditModal from './ItemEventEditModal';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import { setToastHandler } from '@/utils/fileSaver';
@@ -89,6 +91,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { dateFormat } = useDateFormatContext();
     const { canEdit } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -228,6 +231,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
     };
 
+    const handleAddItem = () => {
+      budgetTrackerService.selectItem(null);
+      setIsAddItemModalOpen(true);
+    };
+
     useImperativeHandle(ref, () => ({
       handleEdit,
     }));
@@ -316,6 +324,15 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       const items: EBToolbarItem[] = [];
       const hasRows = itemEvents && itemEvents.length > 0;
 
+      // Add Item
+      items.push({
+        id: 'add-item',
+        icon: addOutline,
+        label: 'Add Item',
+        onClick: handleAddItem,
+        disabled: !canEdit,
+      });
+
       // Import Transactions with AI (Premium feature)
       if (onImportTransactions) {
         items.push({
@@ -388,6 +405,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     }, [
       selectedItemEvent,
       canEdit,
+      handleAddItem,
       onImportTransactions,
       budgetTrackerService,
       handleEdit,
@@ -477,6 +495,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           accounts={accounts}
           categories={categories}
           onEditItem={onEditItem}
+        />
+
+        <ItemEditModal
+          isOpen={isAddItemModalOpen}
+          onClose={() => setIsAddItemModalOpen(false)}
+          item={undefined}
+          accounts={accounts}
+          categories={categories}
         />
 
         {/* Export menu */}
