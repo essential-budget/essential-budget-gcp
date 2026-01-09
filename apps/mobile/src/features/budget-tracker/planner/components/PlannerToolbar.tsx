@@ -7,14 +7,15 @@ import React, {
 } from 'react';
 import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import {
+  addOutline,
   checkmarkOutline,
   shuffleOutline,
-  reorderFourOutline,
   calendarOutline,
   chevronBackOutline,
   chevronForwardOutline,
   chevronDownOutline,
   eyeOutline,
+  settingsOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
@@ -30,10 +31,9 @@ import {
   Account,
   Category,
   Item,
-  PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
 import ItemEventEditModal from './ItemEventEditModal';
-import HeaderSelectMenu from './HeaderSelectMenu';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import { setToastHandler } from '@/utils/fileSaver';
@@ -58,10 +58,6 @@ interface PlannerToolbarProps {
   onMaxEventsPerDayChange?: (value: number | null) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
   onOpenGridSettings?: () => void;
-  /** Currently selected header type */
-  selectedHeaderType?: PlannerHeaderType;
-  /** Called when header type changes */
-  onHeaderTypeChange?: (headerType: PlannerHeaderType) => void;
 }
 
 export interface PlannerToolbarRef {
@@ -88,8 +84,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onMaxEventsPerDayChange,
       onImportTransactions,
       onOpenGridSettings,
-      selectedHeaderType,
-      onHeaderTypeChange,
     },
     ref,
   ) => {
@@ -97,8 +91,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { dateFormat } = useDateFormatContext();
     const { canEdit } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
-    const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
@@ -142,7 +136,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const getVisibleColumnsForExport = async (): Promise<DataGridColumn[]> => {
       if (!allColumns) return [];
 
-      const visibleIds = await columnStateService.getVisibleColumnIds('planner');
+      const visibleIds =
+        await columnStateService.getVisibleColumnIds('planner');
       if (visibleIds.length === 0) {
         // No saved state - return all columns
         return allColumns;
@@ -163,7 +158,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
       // Add any new columns not in saved state (they should be visible by default)
       for (const col of allColumns) {
-        if (!visibleIdSet.has(col.key) && !orderedVisibleColumns.some((c) => c.key === col.key)) {
+        if (
+          !visibleIdSet.has(col.key) &&
+          !orderedVisibleColumns.some((c) => c.key === col.key)
+        ) {
           orderedVisibleColumns.push(col);
         }
       }
@@ -233,6 +231,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
     };
 
+    const handleAddItem = () => {
+      budgetTrackerService.selectItem(null);
+      setIsAddItemModalOpen(true);
+    };
+
     useImperativeHandle(ref, () => ({
       handleEdit,
     }));
@@ -265,25 +268,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       if (viewMode === 'grid') {
         const hasRows = itemEvents && itemEvents.length > 0;
         items.push({
-          id: 'grid-settings',
-          icon: reorderFourOutline,
-          label: 'Grid Settings',
-          onClick: () => onOpenGridSettings?.(),
-          iconStyle: { transform: 'rotate(90deg)' },
-          disabled: !hasRows,
-        });
-        items.push({
-          id: 'header-select',
-          icon: reorderFourOutline,
-          label: 'Select Header Type',
-          onClick: () => setHeaderMenuOpen(true),
-          disabled: !hasRows,
-        });
-        items.push({
           id: 'download',
           icon: '/assets/icons/file-down.svg',
           label: 'Export to Excel or CSV',
           onClick: () => setDownloadMenuOpen(true),
+          disabled: !hasRows,
+        });
+        items.push({
+          id: 'grid-settings',
+          icon: settingsOutline,
+          label: 'Grid Settings',
+          onClick: () => onOpenGridSettings?.(),
           disabled: !hasRows,
         });
       }
@@ -328,6 +323,15 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const rightItems = useMemo((): EBToolbarItem[] => {
       const items: EBToolbarItem[] = [];
       const hasRows = itemEvents && itemEvents.length > 0;
+
+      // Add Item
+      items.push({
+        id: 'add-item',
+        icon: addOutline,
+        label: 'Add Item',
+        onClick: handleAddItem,
+        disabled: !canEdit,
+      });
 
       // Import Transactions with AI (Premium feature)
       if (onImportTransactions) {
@@ -401,6 +405,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     }, [
       selectedItemEvent,
       canEdit,
+      handleAddItem,
       onImportTransactions,
       budgetTrackerService,
       handleEdit,
@@ -492,6 +497,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           onEditItem={onEditItem}
         />
 
+        <ItemEditModal
+          isOpen={isAddItemModalOpen}
+          onClose={() => setIsAddItemModalOpen(false)}
+          item={undefined}
+          accounts={accounts}
+          categories={categories}
+        />
+
         {/* Export menu */}
         {viewMode === 'grid' && (
           <ExportMenu
@@ -499,16 +512,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             onClose={() => setDownloadMenuOpen(false)}
             onExcelExport={handleExcelExport}
             onCSVExport={handleCSVExport}
-          />
-        )}
-
-        {/* Header Select Menu */}
-        {viewMode === 'grid' && onHeaderTypeChange && (
-          <HeaderSelectMenu
-            isOpen={headerMenuOpen}
-            onClose={() => setHeaderMenuOpen(false)}
-            selectedHeaderType={selectedHeaderType}
-            onHeaderTypeChange={onHeaderTypeChange}
           />
         )}
 

@@ -52,6 +52,7 @@
 
   // Header cells use heading font for visual hierarchy
   .ag-header-cell-text {
+    margin-top: -2px; // Offset for visual centering (line-clamp quirk)
     font-family: var(
       --eb-theme-font-heading,
       var(--ion-font-family, system-ui, sans-serif)
@@ -127,6 +128,21 @@
 
             // Vertically center header content
             .ag-header-cell-comp-wrapper {
+              display: flex;
+              align-items: center;
+              height: 100%;
+            }
+
+            .ag-cell-label-container {
+              padding: 0;
+              display: flex;
+              align-items: center;
+              height: 100%;
+            }
+
+            .ag-header-cell-label {
+              padding: 0;
+              margin: 0;
               display: flex;
               align-items: center;
               height: 100%;

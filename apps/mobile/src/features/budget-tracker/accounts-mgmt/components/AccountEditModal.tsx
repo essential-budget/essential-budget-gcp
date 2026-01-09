@@ -35,6 +35,8 @@ interface AccountFormProps {
   account?: Account;
   isSaving: boolean;
   focusField?: 'name' | 'balance';
+  /** Additional CSS class name for the modal */
+  className?: string;
 }
 
 const AccountForm: React.FC<AccountFormProps> = ({
@@ -45,6 +47,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   account,
   isSaving,
   focusField = 'name',
+  className,
 }) => {
   const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
@@ -211,6 +214,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !isFormValid}
       canDismiss={confirmDiscard}
+      className={className}
     >
       <IonList inset={true}>
         <IonItem>

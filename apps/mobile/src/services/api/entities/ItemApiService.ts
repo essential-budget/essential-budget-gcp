@@ -11,7 +11,6 @@
 import { ApiClient } from '../ApiClient';
 import { ApiStateManager } from '../ApiStateManager';
 import { EnhancedApiMutationService } from '../EnhancedApiMutationService';
-import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import {
   ItemSchema,
@@ -91,60 +90,25 @@ export class ItemApiService {
   async createItem(item: Item): Promise<Item> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
-    const tempId = `temp-${uuidv4()}`;
-    const optimisticItem = { ...item, id: tempId };
-    const currentItems = this.stateManager.currentItems ?? [];
+    // Validate before making API call
+    const createItemValidationSchema = ItemSchema.omit({ sch: true })
+      .extend({ sch: z.array(ScheduleBaseSchema) })
+      .partial({ id: true, bgt: true, upd: true });
 
-    return this.enhancedMutationService.executeMutation(
-      'item',
-      `budget:${this.stateManager.budgetId}:item:${tempId}`,
-      {
-        operation: `create-item:${item.nm}`,
+    const validationResult = createItemValidationSchema.safeParse(item);
+    if (!validationResult.success) {
+      console.error('[createItem] Validation failed:', validationResult.error);
+      throw new Error('Invalid item data');
+    }
 
-        validate: (value: Item) => {
-          const createItemValidationSchema = ItemSchema.omit({ sch: true })
-            .extend({ sch: z.array(ScheduleBaseSchema) })
-            .partial({ id: true, bgt: true, upd: true });
-
-          const result = createItemValidationSchema.safeParse(value);
-          if (!result.success) {
-            console.error('[OPTIMISTIC:create-item] Validation failed:', result.error);
-            return false;
-          }
-          return true;
-        },
-
-        optimisticUpdate: () => {
-          this.stateManager.setItems([...currentItems, optimisticItem]);
-          return optimisticItem;
-        },
-
-        apiCall: async () => {
-          const created = await this.apiClient.request<Item>(
-            'POST',
-            `/api/budgets/${this.stateManager.budgetId}/items`,
-            item,
-          );
-
-          const currentItems = this.stateManager.currentItems!;
-          const realItemExists = currentItems.some((i) => i.id === created.id);
-
-          if (realItemExists) {
-            const updated = currentItems.filter((i) => i.id !== tempId);
-            this.stateManager.setItems(updated);
-          } else {
-            const updated = currentItems.map((i) => (i.id === tempId ? created : i));
-            this.stateManager.setItems(updated);
-          }
-
-          return created;
-        },
-
-        rollback: () => {
-          this.stateManager.setItems(currentItems);
-        },
-      },
+    // No optimistic update - wait for API response, then let SSE handle state update
+    const created = await this.apiClient.request<Item>(
+      'POST',
+      `/api/budgets/${this.stateManager.budgetId}/items`,
+      item,
     );
+
+    return created;
   }
 
   async updateItem(id: string, updates: Partial<Item>): Promise<void> {

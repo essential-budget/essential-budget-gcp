@@ -44,6 +44,8 @@ interface CategoryEditModalProps {
   category?: Category;
   parentCategory?: Category;
   isSaving: boolean;
+  /** Additional CSS class name for the modal */
+  className?: string;
 }
 
 // Category type options
@@ -61,6 +63,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   category,
   parentCategory,
   isSaving,
+  className,
 }) => {
   const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
@@ -135,7 +138,14 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           return false;
         }
         // Only show top-level categories as potential parents
-        return !c.par;
+        if (c.par) {
+          return false;
+        }
+        // Only show categories of the same type
+        if (c.typ !== formData.typ) {
+          return false;
+        }
+        return true;
       })
       .sort((a, b) => a.nm.localeCompare(b.nm))
       .map((c) => {
@@ -155,7 +165,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       });
 
     return [noneOption, ...filteredCategories];
-  }, [categories, isEditing, category, palette, backgroundColor]);
+  }, [categories, isEditing, category, palette, backgroundColor, formData.typ]);
 
   // Helper to get the color for the selected parent category
   const selectedParentCategoryColor = useMemo(() => {
@@ -346,6 +356,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !isFormValid}
       canDismiss={confirmDiscard}
+      className={className}
     >
       <IonList inset={true}>
         <IonItem>

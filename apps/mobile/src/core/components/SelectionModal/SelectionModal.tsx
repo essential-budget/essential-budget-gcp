@@ -5,8 +5,9 @@ import {
   IonLabel,
   IonSearchbar,
 } from '@ionic/react';
-import { checkmarkOutline } from 'ionicons/icons';
+import { addOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { IconButton } from '@/core/components/IconButton';
 import { BudgetIcon } from '@/core/components/BudgetIcon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './SelectionModal.scss';
@@ -37,6 +38,8 @@ export interface SelectionModalProps {
     label: string;
     icon?: string;
   };
+  /** Optional callback to add a new item - shows + icon when provided */
+  onAdd?: () => void;
 }
 
 export const SelectionModal: React.FC<SelectionModalProps> = ({
@@ -51,21 +54,27 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
   searchPlaceholder = 'Search...',
   emptyMessage = 'No options available',
   clearOption,
+  onAdd,
 }) => {
   const [searchText, setSearchText] = useState('');
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
 
+  // Show search row if there are many options OR if onAdd is provided
+  // Show search input if onAdd is provided (always) or if there are many options
+  const shouldShowSearchRow = (showSearch && options.length > 5) || onAdd;
+  const shouldShowSearchInput = showSearch && (options.length > 5 || onAdd);
+
   // Auto-focus search bar when modal opens
   useEffect(() => {
-    if (isOpen && showSearch && options.length > 5) {
+    if (isOpen && shouldShowSearchInput) {
       // Small delay to ensure modal animation completes
       const timer = setTimeout(() => {
         searchbarRef.current?.setFocus();
       }, 150);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, showSearch, options.length]);
+  }, [isOpen, shouldShowSearchInput]);
 
   const filteredOptions = useMemo(() => {
     if (!searchText.trim()) {
@@ -98,15 +107,27 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
       className="selection-modal"
     >
       <div className="selection-modal__container">
-        {showSearch && options.length > 5 && (
-          <IonSearchbar
-            ref={searchbarRef}
-            value={searchText}
-            onIonInput={(e) => setSearchText(e.detail.value || '')}
-            placeholder={searchPlaceholder}
-            debounce={0}
-            className="selection-modal__search"
-          />
+        {shouldShowSearchRow && (
+          <div className="selection-modal__search-row">
+            {shouldShowSearchInput && (
+              <IonSearchbar
+                ref={searchbarRef}
+                value={searchText}
+                onIonInput={(e) => setSearchText(e.detail.value || '')}
+                placeholder={searchPlaceholder}
+                debounce={0}
+                className="selection-modal__search"
+              />
+            )}
+            {onAdd && (
+              <IconButton
+                ionIcon={addOutline}
+                onClick={onAdd}
+                ariaLabel="Add new"
+                className="selection-modal__add-button"
+              />
+            )}
+          </div>
         )}
           <IonList className="selection-modal__list">
             {/* Clear/None option */}

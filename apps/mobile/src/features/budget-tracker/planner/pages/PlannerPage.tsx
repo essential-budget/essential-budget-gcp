@@ -8,7 +8,8 @@ import React, {
   useRef,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { IonContent } from '@ionic/react';
+import { IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
+import { checkmarkOutline } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
@@ -20,7 +21,8 @@ import PlannerToolbar, {
 } from '@/features/budget-tracker/planner/components/PlannerToolbar';
 import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
 import '@/features/budget-tracker/planner/styles/PlannerPage.scss';
-import { DataGridColumn } from '@/core/components/DataGrid';
+import { DataGridColumn, GridSettingsTab } from '@/core/components/DataGrid';
+import { Icon } from '@/core/components/Icon';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import {
   GridItemEvent,
@@ -443,6 +445,47 @@ const PlannerPage: React.FC = () => {
     await budgetTrackerService.setHeaderType(headerType);
   };
 
+  // Row Headers options for Grid Settings dialog
+  const HEADER_OPTIONS = [
+    { type: PlannerHeaderType.None, label: 'No Headers' },
+    { type: PlannerHeaderType.PayPeriod, label: 'Pay Period Headers' },
+    { type: PlannerHeaderType.Week, label: 'Week Headers' },
+    { type: PlannerHeaderType.Month, label: 'Month Headers' },
+    { type: PlannerHeaderType.Quarterly, label: 'Quarterly Headers' },
+    { type: PlannerHeaderType.Yearly, label: 'Yearly Headers' },
+  ];
+
+  // Build the Row Headers tab content for Grid Settings dialog
+  const settingsAdditionalTabs = useMemo((): GridSettingsTab[] => {
+    return [
+      {
+        id: 'row-headers',
+        label: 'Row Headers',
+        content: (
+          <IonList inset={true}>
+            {HEADER_OPTIONS.map((option) => (
+              <IonItem
+                key={option.type}
+                button
+                onClick={() => selectHeaderType(option.type)}
+                detail={false}
+              >
+                <IonLabel>{option.label}</IonLabel>
+                {selectedHeaderType === option.type && (
+                  <Icon
+                    ionIcon={checkmarkOutline}
+                    slot="end"
+                    color="var(--ion-color-primary)"
+                  />
+                )}
+              </IonItem>
+            ))}
+          </IonList>
+        ),
+      },
+    ];
+  }, [selectedHeaderType]);
+
   // Simple handler that uses the memoized debounced function
   const handleSearch = useCallback(
     (query: string) => {
@@ -652,8 +695,6 @@ const PlannerPage: React.FC = () => {
                 : undefined
             }
             onOpenGridSettings={openGridSettings ?? undefined}
-            selectedHeaderType={selectedHeaderType}
-            onHeaderTypeChange={selectHeaderType}
           />
           {showEmptyMessage ? (
             searchQuery.trim() ? (
@@ -686,6 +727,7 @@ const PlannerPage: React.FC = () => {
                       disableDragging={!canEdit || filteredCount > 0}
                       scrollToSelection={shouldScrollToSelection}
                       onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
+                      settingsAdditionalTabs={settingsAdditionalTabs}
                     />
                   </>
                 ) : viewMode === 'calendar' ? (

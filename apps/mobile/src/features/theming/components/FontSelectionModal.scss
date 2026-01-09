@@ -32,10 +32,6 @@
     --padding-start: 16px;
     --inner-padding-end: 16px;
     --min-height: 52px;
-
-    &--selected {
-      --background: var(--ion-color-primary-tint, rgba(var(--ion-color-primary-rgb), 0.08));
-    }
   }
 
   // Remove bottom border from last item before each section header
