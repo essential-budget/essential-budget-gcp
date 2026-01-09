@@ -32,6 +32,7 @@ import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { WelcomeModal } from '@/core/features/onboarding';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
+import { ErrorBoundary } from '@/core/components/ErrorBoundary';
 import './BudgetsPage.scss';
 
 const BudgetsPage: React.FC = () => {
@@ -220,14 +221,24 @@ const BudgetsPage: React.FC = () => {
   // Handle welcome modal close and sample budget creation
   const handleWelcomeClose = useCallback(async () => {
     setShowWelcomeModal(false);
-    await refreshSettings();
+    try {
+      await refreshSettings();
+    } catch (error) {
+      // Non-critical: settings will sync on next load
+      console.error('Error refreshing settings after welcome close:', error);
+    }
   }, [refreshSettings]);
 
   const handleSampleBudgetCreated = useCallback(async (budgetId: string) => {
     setShowWelcomeModal(false);
-    await refreshSettings();
-    // Refresh budget list to include the new sample budget, then select it
-    await budgetTrackerService.loadBudgets();
+    try {
+      await refreshSettings();
+      // Refresh budget list to include the new sample budget, then select it
+      await budgetTrackerService.loadBudgets();
+    } catch (error) {
+      // Non-critical: budgets will sync on next load
+      console.error('Error refreshing data after sample budget creation:', error);
+    }
     // Navigate to the category chart to show the budget breakdown
     history.push(
       ROUTES.BUDGET_TRACKER_REPORTS_CHART
@@ -417,13 +428,22 @@ const BudgetsPage: React.FC = () => {
         </IonContent>
       </StandardModalLayout>
 
-      {/* Welcome Modal for First-Time Users */}
-      <WelcomeModal
-        isOpen={showWelcomeModal}
-        onClose={handleWelcomeClose}
-        onBudgetCreated={handleSampleBudgetCreated}
-        onStartFromScratch={handleOpenCreateDialog}
-      />
+      {/* Welcome Modal for First-Time Users - wrapped in ErrorBoundary for safety */}
+      <ErrorBoundary
+        onError={(error) => {
+          console.error('[BudgetsPage] WelcomeModal error:', error);
+          // Close the modal on error to prevent being stuck
+          setShowWelcomeModal(false);
+        }}
+        fallback={() => null} // Don't show error UI for modal, just close it
+      >
+        <WelcomeModal
+          isOpen={showWelcomeModal}
+          onClose={handleWelcomeClose}
+          onBudgetCreated={handleSampleBudgetCreated}
+          onStartFromScratch={handleOpenCreateDialog}
+        />
+      </ErrorBoundary>
     </>
   );
 };

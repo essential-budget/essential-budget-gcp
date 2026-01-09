@@ -7,9 +7,10 @@
  * The format matches the backup JSON schema.
  */
 
-import { sql as defaultSql } from '../db/config';
+import { sql as defaultSql, transaction } from '../db/config';
 import { createBackupRepository } from '../repositories/backup.repository';
 import type { RepositoryOptions } from '../repositories/base.repository';
+import type postgres from 'postgres';
 
 interface SampleBudgetOptions {
   /** PostgreSQL user ID */
@@ -389,16 +390,18 @@ const SAMPLE_BUDGET_DATA = {
 /**
  * Creates a sample budget using the backup restore function.
  * This ensures consistency with the backup/restore feature.
+ *
+ * All operations (budget creation + settings update) are wrapped in a single
+ * ACID transaction to ensure atomicity.
  */
 export async function createSampleBudget(
   options: SampleBudgetOptions,
 ): Promise<SampleBudgetResult> {
   const { pgUserId, firebaseUid, correlationId } = options;
 
-  // Look up the community theme and icon set BEFORE creating the budget
-  // This allows them to be included in the initial creation (and SSE event)
+  // Look up the community theme and icon set BEFORE the transaction
+  // These are read-only lookups that don't need to be in the transaction
   // Note: user_id/creator_id can be NULL if creator deleted their account (published assets are retained)
-  console.log('[SAMPLE BUDGET] Looking up theme:', SAMPLE_THEME_NAME, 'by creator:', SAMPLE_CREATOR_USERNAME);
   const themeResult = await defaultSql<Array<{ id: string }>>`
     SELECT t.id FROM user_themes t
     LEFT JOIN users u ON u.id = t.user_id
@@ -408,9 +411,7 @@ export async function createSampleBudget(
     LIMIT 1
   `;
   const themeId = themeResult[0]?.id;
-  console.log('[SAMPLE BUDGET] Theme lookup result:', themeResult, 'themeId:', themeId);
 
-  console.log('[SAMPLE BUDGET] Looking up icon set:', SAMPLE_ICON_SET_NAME, 'by creator:', SAMPLE_CREATOR_USERNAME);
   const iconSetResult = await defaultSql<Array<{ id: string }>>`
     SELECT s.id FROM icon_sets s
     LEFT JOIN users u ON u.id = s.creator_id
@@ -420,21 +421,11 @@ export async function createSampleBudget(
     LIMIT 1
   `;
   const iconSetId = iconSetResult[0]?.id;
-  console.log('[SAMPLE BUDGET] Icon set lookup result:', iconSetResult, 'iconSetId:', iconSetId);
-
-  // Create repository options (backup repository handles its own transaction)
-  const repoOptions: RepositoryOptions = {
-    correlationId,
-    firebaseUid,
-  };
-
-  const backupRepo = createBackupRepository(repoOptions);
 
   // Use today as the schedule start date so schedules start from now
   const today = new Date().toISOString().split('T')[0];
 
   // Build sample data with theme and icon set IDs included
-  // The backup repository validates and applies these during budget creation
   const sampleDataWithTheme = {
     ...SAMPLE_BUDGET_DATA,
     budget: {
@@ -443,29 +434,40 @@ export async function createSampleBudget(
       ...(iconSetId && { icnSetId: iconSetId }),
     },
   };
-  console.log('[SAMPLE BUDGET] Budget data being passed to importBudget:', sampleDataWithTheme.budget);
 
-  // Import the sample budget using the restore function
-  const result = await backupRepo.importBudget(
-    pgUserId,
-    sampleDataWithTheme,
-    'Sample Budget',
-    today, // Start schedules from today
-  );
+  // Wrap all mutations in a single transaction for atomicity
+  return transaction(async (tx: postgres.TransactionSql) => {
+    // Create repository options with transaction client
+    const repoOptions: RepositoryOptions = {
+      correlationId,
+      firebaseUid,
+      transactionClient: tx,
+    };
 
-  // Update user settings to select this budget
-  await defaultSql`
-    UPDATE user_settings
-    SET last_selected_budget_id = ${result.budgetId}::uuid, updated_at = NOW()
-    WHERE user_id = ${pgUserId}::uuid
-  `;
+    const backupRepo = createBackupRepository(repoOptions);
 
-  return {
-    budgetId: result.budgetId,
-    accountCount: result.accountCount,
-    categoryCount: result.categoryCount,
-    itemCount: result.itemCount,
-  };
+    // Import the sample budget using the restore function
+    const result = await backupRepo.importBudget(
+      pgUserId,
+      sampleDataWithTheme,
+      'Sample Budget',
+      today, // Start schedules from today
+    );
+
+    // Update user settings to select this budget (same transaction)
+    await tx`
+      UPDATE user_settings
+      SET last_selected_budget_id = ${result.budgetId}::uuid, updated_at = NOW()
+      WHERE user_id = ${pgUserId}::uuid
+    `;
+
+    return {
+      budgetId: result.budgetId,
+      accountCount: result.accountCount,
+      categoryCount: result.categoryCount,
+      itemCount: result.itemCount,
+    };
+  });
 }
 
 /**

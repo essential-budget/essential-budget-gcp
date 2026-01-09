@@ -614,6 +614,9 @@ export class DataSyncSSEService {
    * Handle data change events
    */
   private handleDataChangeEvent(event: DataChangeEvent): void {
+    // Log SSE event being applied to state (uses console.info to avoid production stripping)
+    console.info('[SSE] Applying event to state:', JSON.stringify(event, null, 2));
+
     // Notify general listeners for this event type
     this.notifyListeners(event.eventType, event);
 
