@@ -406,7 +406,7 @@ export async function createSampleBudget(
     SELECT t.id FROM user_themes t
     LEFT JOIN users u ON u.id = t.user_id
     WHERE t.name = ${SAMPLE_THEME_NAME}
-      AND (u.username = ${SAMPLE_CREATOR_USERNAME} OR t.user_id IS NULL)
+      AND (LOWER(u.username) = LOWER(${SAMPLE_CREATOR_USERNAME}) OR t.user_id IS NULL)
       AND t.is_public = TRUE
     LIMIT 1
   `;
@@ -416,7 +416,7 @@ export async function createSampleBudget(
     SELECT s.id FROM icon_sets s
     LEFT JOIN users u ON u.id = s.creator_id
     WHERE s.name = ${SAMPLE_ICON_SET_NAME}
-      AND (u.username = ${SAMPLE_CREATOR_USERNAME} OR s.creator_id IS NULL)
+      AND (LOWER(u.username) = LOWER(${SAMPLE_CREATOR_USERNAME}) OR s.creator_id IS NULL)
       AND s.is_public = TRUE
     LIMIT 1
   `;
