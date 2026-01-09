@@ -18,6 +18,12 @@ import {
 } from './potrace.service';
 import type { LineThickness } from '@my-eb-app/shared/schemas/budget-tracker';
 
+/**
+ * Maximum number of retries when text is detected in generated images.
+ * Each retry generates a new image, which costs money, so we limit this.
+ */
+const MAX_TEXT_DETECTION_RETRIES = 2;
+
 /** Text moderation usage info (Natural Language API) */
 export interface TextModerationUsage {
   /** API used for moderation (e.g., 'natural-language-moderate-text') */
@@ -28,8 +34,16 @@ export interface TextModerationUsage {
   responseTimeMs: number;
 }
 
-/** Image moderation usage info */
+/** Single image moderation API call usage */
 export interface ImageModerationUsage {
+  imageCount: number;
+  costCents: number;
+  responseTimeMs: number;
+}
+
+/** Single image generation API call usage */
+export interface ImageGenerationUsage {
+  model: string;
   imageCount: number;
   costCents: number;
   responseTimeMs: number;
@@ -59,14 +73,14 @@ export interface IconGenerationResult {
   moderatedAt?: Date;
   /** The moderated AI prompt (frozen at moderation time for safe publishing) */
   moderatedAiPrompt?: string;
-  // Cost tracking (from Imagen provider)
-  model?: string;
-  imageCount?: number;
-  costCents?: number;
-  responseTimeMs?: number;
-  // Moderation usage tracking (for ai_usage logging)
+  // Usage tracking for ai_usage logging (individual API calls)
   textModerationUsage?: TextModerationUsage;
-  imageModerationUsage?: ImageModerationUsage;
+  /** Individual image generation API calls (one per attempt) */
+  imageGenerationUsages?: ImageGenerationUsage[];
+  /** Individual image moderation API calls (one per attempt) */
+  imageModerationUsages?: ImageModerationUsage[];
+  /** Number of retries due to text detected in generated images */
+  textDetectionRetries?: number;
 }
 
 /**
@@ -89,7 +103,11 @@ const LINE_THICKNESS_PROMPT: Record<LineThickness, string> = {
  * @param style - Optional style theme for the icon set
  * @param lineThickness - Line weight for the icon (thin/medium/thick)
  */
-function buildIconPrompt(description: string, style?: string, lineThickness?: LineThickness): string {
+function buildIconPrompt(
+  description: string,
+  style?: string,
+  lineThickness?: LineThickness,
+): string {
   // Line weight descriptor (default to medium if not specified)
   const lineWeight = LINE_THICKNESS_PROMPT[lineThickness ?? 'medium'];
 
@@ -108,7 +126,7 @@ function buildIconPrompt(description: string, style?: string, lineThickness?: Li
 
   // Explicit constraints to prevent common AI issues
   // NOTE: negativePrompt is NOT supported by Imagen 4.0, so constraints must be in the prompt
-  prompt += ` IMPORTANT: Do not include any text, letters, numbers, words, or labels in the image.`;
+  prompt += ` CRITICAL: This is a text-free icon - absolutely no letters, numbers, words, labels, or writing of any kind.`;
   prompt += ` No frame, box, or border around the icon.`;
   prompt += ` Just the icon itself, clean minimal line art style like Lucide icons.`;
 
@@ -259,128 +277,201 @@ export async function generateSingleIcon(
     await onProgress?.('text-moderation');
 
     // =========================================================================
-    // IMAGE GENERATION - Generate PNG with Imagen
+    // IMAGE GENERATION + MODERATION - Combined with text detection retry
+    // Uses a single Vision API call for both SafeSearch and text detection
     // =========================================================================
     const provider = getImageGenerationProvider();
     const prompt = buildIconPrompt(description, style, lineThickness);
     console.log(`[IconGeneration] Full prompt: "${prompt}"`);
 
-    const imageResult = await provider.generateIcon(prompt, quality);
-    console.log(
-      `[IconGeneration] Imagen result: success=${
-        imageResult.success
-      }, imageCount=${imageResult.images.length}, error=${
-        imageResult.error || 'none'
-      }`,
-    );
+    // Track individual API call usage records (for logging)
+    const imageGenerationUsages: ImageGenerationUsage[] = [];
+    const imageModerationUsages: ImageModerationUsage[] = [];
+    let textDetectionRetries = 0;
+    let pngBase64: string | undefined;
+    let imageModerationResult:
+      | Awaited<
+          ReturnType<typeof moderationProvider.moderateImageWithTextDetection>
+        >['moderation']
+      | undefined;
 
-    // Extract cost info from provider
-    const costInfo = {
-      model: imageResult.model,
-      imageCount: imageResult.imageCount,
-      costCents: imageResult.costCents,
-      responseTimeMs: imageResult.responseTimeMs,
-    };
-
-    // Check for moderation rejection from Imagen's built-in filter
-    // This includes:
-    // - MODERATION_REJECTED: Content violates safety guidelines
-    // - Content filtered: The prompt or its response has been blocked for safety reasons
-    // - No images generated - content may have been filtered
-    const isContentFiltered =
-      imageResult.error &&
-      (imageResult.error.includes('MODERATION_REJECTED') ||
-        imageResult.error.includes('Content filtered') ||
-        imageResult.error.includes('content may have been filtered') ||
-        imageResult.error.includes('blocked for safety'));
-
-    if (isContentFiltered) {
-      console.warn(
-        `[IconGeneration] Imagen content filter triggered: "${description}"`,
-        {
-          error: imageResult.error,
-        },
-      );
-
-      // Build a helpful user-facing message
-      // The AI image generator can be overly cautious with certain words
-      let userMessage = 'The image generator flagged this description.';
-
-      // Extract the specific reason if available (e.g., "Content filtered: reason here")
-      const reasonMatch = imageResult.error?.match(
-        /Content filtered:\s*(.+?)(?:\.|$)/i,
-      );
-      if (reasonMatch?.[1]) {
-        userMessage += ` Reason: "${reasonMatch[1].trim()}"`;
+    // Retry loop: generate image, run combined moderation, retry if text detected
+    for (let attempt = 0; attempt <= MAX_TEXT_DETECTION_RETRIES; attempt++) {
+      if (attempt > 0) {
+        console.log(
+          `[IconGeneration] Retry ${attempt}/${MAX_TEXT_DETECTION_RETRIES} due to text detected in image`,
+        );
+        textDetectionRetries = attempt;
       }
 
-      userMessage +=
-        '\n\nTry:\n• Rephrasing with different words\n• Being more specific about what you want\n• Using simpler, more literal terms';
-
-      return {
-        success: false,
-        error: userMessage,
-        failedStep: 'image-generation',
-        moderationRejection: true,
-        moderationDetails: imageResult.error,
-        textModeratedAt,
-        textModerationUsage,
-        ...costInfo,
-      };
-    }
-
-    if (!imageResult.success || imageResult.images.length === 0) {
-      return {
-        success: false,
-        error: mapApiErrorToUserMessage(
-          imageResult.error || 'Image generation failed',
-        ),
-        failedStep: 'image-generation',
-        textModeratedAt,
-        textModerationUsage,
-        ...costInfo,
-      };
-    }
-
-    const pngBase64 = imageResult.images[0];
-    await onProgress?.('image-generation');
-
-    // =========================================================================
-    // IMAGE MODERATION - Must pass before proceeding to potrace
-    // Uses Google Vision AI SafeSearch to ensure App Store compliance
-    // =========================================================================
-    console.log(
-      `[IconGeneration] Running image moderation for: "${description}"`,
-    );
-    const imageModerationResult = await moderationProvider.moderateImage(
-      pngBase64,
-    );
-
-    // Extract image moderation usage for billing
-    const imageModerationUsage = imageModerationResult.usage;
-
-    if (!imageModerationResult.approved) {
-      console.warn(
-        `[IconGeneration] Image moderation rejected: "${description}"`,
-        {
-          reason: imageModerationResult.rejectionReason,
-          categories: imageModerationResult.categories,
-        },
+      const imageResult = await provider.generateIcon(prompt, quality);
+      console.log(
+        `[IconGeneration] Imagen result (attempt ${attempt + 1}): success=${
+          imageResult.success
+        }, imageCount=${imageResult.images.length}, error=${
+          imageResult.error || 'none'
+        }`,
       );
+
+      // Record individual image generation API call
+      if (imageResult.model) {
+        imageGenerationUsages.push({
+          model: imageResult.model,
+          imageCount: imageResult.imageCount || 1,
+          costCents: imageResult.costCents || 0,
+          responseTimeMs: imageResult.responseTimeMs || 0,
+        });
+      }
+
+      // Check for moderation rejection from Imagen's built-in filter
+      const isContentFiltered =
+        imageResult.error &&
+        (imageResult.error.includes('MODERATION_REJECTED') ||
+          imageResult.error.includes('Content filtered') ||
+          imageResult.error.includes('content may have been filtered') ||
+          imageResult.error.includes('blocked for safety'));
+
+      if (isContentFiltered) {
+        console.warn(
+          `[IconGeneration] Imagen content filter triggered: "${description}"`,
+          { error: imageResult.error },
+        );
+
+        let userMessage = 'The image generator flagged this description.';
+        const reasonMatch = imageResult.error?.match(
+          /Content filtered:\s*(.+?)(?:\.|$)/i,
+        );
+        if (reasonMatch?.[1]) {
+          userMessage += ` Reason: "${reasonMatch[1].trim()}"`;
+        }
+        userMessage +=
+          '\n\nTry:\n• Rephrasing with different words\n• Being more specific about what you want\n• Using simpler, more literal terms';
+
+        return {
+          success: false,
+          error: userMessage,
+          failedStep: 'image-generation',
+          moderationRejection: true,
+          moderationDetails: imageResult.error,
+          textModeratedAt,
+          textModerationUsage,
+          imageGenerationUsages,
+          imageModerationUsages,
+          textDetectionRetries:
+            textDetectionRetries > 0 ? textDetectionRetries : undefined,
+        };
+      }
+
+      if (!imageResult.success || imageResult.images.length === 0) {
+        return {
+          success: false,
+          error: mapApiErrorToUserMessage(
+            imageResult.error || 'Image generation failed',
+          ),
+          failedStep: 'image-generation',
+          textModeratedAt,
+          textModerationUsage,
+          imageGenerationUsages,
+          imageModerationUsages,
+          textDetectionRetries:
+            textDetectionRetries > 0 ? textDetectionRetries : undefined,
+        };
+      }
+
+      pngBase64 = imageResult.images[0];
+
+      // Combined SafeSearch + text detection in a single API call
+      console.log(
+        `[IconGeneration] Running combined moderation (SafeSearch + text detection)...`,
+      );
+      const combinedResult =
+        await moderationProvider.moderateImageWithTextDetection(pngBase64);
+      imageModerationResult = combinedResult.moderation;
+
+      // Record individual moderation API call (includes both SafeSearch and text detection)
+      if (combinedResult.moderation.usage) {
+        imageModerationUsages.push({
+          imageCount: combinedResult.moderation.usage.imageCount,
+          costCents: combinedResult.moderation.usage.costCents,
+          responseTimeMs: combinedResult.moderation.usage.responseTimeMs,
+        });
+      }
+
+      // If SafeSearch fails, fail immediately (no retry - content issue won't change)
+      if (!combinedResult.moderation.approved) {
+        console.warn(
+          `[IconGeneration] Image moderation rejected: "${description}"`,
+          {
+            reason: combinedResult.moderation.rejectionReason,
+            categories: combinedResult.moderation.categories,
+          },
+        );
+        return {
+          success: false,
+          png: pngBase64,
+          error:
+            combinedResult.moderation.rejectionReason ||
+            'Image moderation failed',
+          failedStep: 'image-moderation',
+          moderationRejection: true,
+          moderationDetails: combinedResult.moderation.rejectionDetails,
+          textModeratedAt,
+          textModerationUsage,
+          imageGenerationUsages,
+          imageModerationUsages,
+          textDetectionRetries:
+            textDetectionRetries > 0 ? textDetectionRetries : undefined,
+        };
+      }
+
+      // SafeSearch passed - check for text
+      if (!combinedResult.textDetection.hasText) {
+        console.log(`[IconGeneration] No text detected, moderation passed`);
+        break;
+      }
+
+      // Text was detected - retry if we haven't hit the limit
+      console.warn(
+        `[IconGeneration] Text detected in generated image: ${combinedResult.textDetection.detectedTexts.join(
+          ', ',
+        )}`,
+      );
+
+      if (attempt === MAX_TEXT_DETECTION_RETRIES) {
+        // Max retries reached - fail with friendly error
+        console.error(
+          `[IconGeneration] Max retries (${MAX_TEXT_DETECTION_RETRIES}) reached, text still present in image`,
+        );
+        return {
+          success: false,
+          png: pngBase64,
+          error:
+            'The AI kept generating text in the icon. Please try again or use a different description.',
+          failedStep: 'image-generation',
+          textModeratedAt,
+          textModerationUsage,
+          imageGenerationUsages,
+          imageModerationUsages,
+          textDetectionRetries,
+        };
+      }
+      // Otherwise, loop continues to retry image generation
+    }
+
+    // TypeScript guard - these will always be set by the loop above
+    if (!pngBase64 || !imageModerationResult) {
       return {
         success: false,
-        png: pngBase64, // Return PNG so user can see what was generated
-        error:
-          imageModerationResult.rejectionReason || 'Image moderation failed',
-        failedStep: 'image-moderation',
-        moderationRejection: true,
-        moderationDetails: imageModerationResult.rejectionDetails,
+        error: 'Image generation failed unexpectedly',
+        failedStep: 'image-generation',
         textModeratedAt,
         textModerationUsage,
-        imageModerationUsage,
-        ...costInfo,
+        imageGenerationUsages,
+        imageModerationUsages,
       };
     }
+
+    await onProgress?.('image-generation');
 
     // Record moderation success timestamp
     const moderatedAt = new Date();
@@ -408,8 +499,10 @@ export async function generateSingleIcon(
         textModeratedAt,
         moderatedAt,
         textModerationUsage,
-        imageModerationUsage,
-        ...costInfo,
+        imageGenerationUsages,
+        imageModerationUsages,
+        textDetectionRetries:
+          textDetectionRetries > 0 ? textDetectionRetries : undefined,
       };
     }
 
@@ -427,8 +520,10 @@ export async function generateSingleIcon(
         textModeratedAt,
         moderatedAt,
         textModerationUsage,
-        imageModerationUsage,
-        ...costInfo,
+        imageGenerationUsages,
+        imageModerationUsages,
+        textDetectionRetries:
+          textDetectionRetries > 0 ? textDetectionRetries : undefined,
       };
     }
 
@@ -437,7 +532,9 @@ export async function generateSingleIcon(
     await onProgress?.('svg-conversion');
 
     console.log(
-      `[IconGeneration] Successfully generated icon: "${description}", pngLength=${pngBase64?.length}`,
+      `[IconGeneration] Successfully generated icon: "${description}", pngLength=${
+        pngBase64?.length
+      }${textDetectionRetries > 0 ? `, retries=${textDetectionRetries}` : ''}`,
     );
     return {
       success: true,
@@ -447,8 +544,10 @@ export async function generateSingleIcon(
       moderatedAt,
       moderatedAiPrompt: description, // Freeze prompt at moderation time for safe publishing
       textModerationUsage,
-      imageModerationUsage,
-      ...costInfo,
+      imageGenerationUsages,
+      imageModerationUsages,
+      textDetectionRetries:
+        textDetectionRetries > 0 ? textDetectionRetries : undefined,
     };
   } catch (error) {
     console.error(

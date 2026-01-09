@@ -1,5 +1,15 @@
 // AppHeader - Uses Icon component for consistent scaling
 
+// Override Ionic's default overflow:hidden to show focus outlines
+ion-header.app-header {
+  overflow: visible;
+
+  &::after {
+    // Ionic adds a shadow via ::after - keep it visible
+    overflow: visible;
+  }
+}
+
 // Main header toolbar uses EBToolbar with custom children layout
 .app-header-toolbar {
   // Ensure toolbar children fill available space
@@ -7,7 +17,7 @@
     width: 100%;
   }
   border: 0;
-  min-height: 55px; // Fixed height for consistent header sizing with or without budget
+  min-height: 60px; // Fixed height for consistent header sizing with or without budget
 }
 
 // Main container - flex layout for left title area and right buttons

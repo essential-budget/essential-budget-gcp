@@ -11,6 +11,8 @@
  * - Text containing "MOCK_VIOLENCE": rejected for violent content
  * - Image base64 starting with "MOCK_ADULT": rejected for adult content
  * - Image base64 starting with "MOCK_VIOLENT": rejected for violent content
+ * - Image base64 starting with "MOCK_HAS_TEXT": text detected (triggers retry)
+ * - Image base64 starting with "MOCK_HAS_WORDS": text detected (triggers retry)
  */
 
 import type { ModerationResult, TextModerationResult } from './content-moderation.provider';
@@ -52,6 +54,15 @@ const IMAGE_REJECTION_TRIGGERS: Record<
   MOCK_VIOLENT: { category: 'violence', level: 'VERY_LIKELY' },
   MOCK_RACY: { category: 'racy', level: 'LIKELY' },
   MOCK_MEDICAL: { category: 'medical', level: 'VERY_LIKELY' },
+};
+
+/**
+ * Trigger patterns for text detection in images
+ * Use these prefixes in base64 strings to simulate text detection
+ */
+const TEXT_DETECTION_TRIGGERS: Record<string, string[]> = {
+  MOCK_HAS_TEXT: ['ABC', 'Label', 'Text'],
+  MOCK_HAS_WORDS: ['Hello', 'World'],
 };
 
 /**
@@ -184,6 +195,78 @@ export class MockContentModerationProvider {
         imageCount: 1,
         costCents: 0,
         responseTimeMs: Date.now() - startTime,
+      },
+    };
+  }
+
+  /**
+   * Detect text in an image (mock implementation)
+   *
+   * @param imageBase64 - Base64-encoded image data
+   * @returns Mock text detection result based on trigger patterns in the base64 string
+   */
+  async detectText(imageBase64: string): Promise<{
+    hasText: boolean;
+    detectedTexts: string[];
+    usage?: {
+      imageCount: number;
+      costCents: number;
+      responseTimeMs: number;
+    };
+  }> {
+    const startTime = Date.now();
+
+    // Check for trigger patterns at start of base64 string
+    for (const [trigger, texts] of Object.entries(TEXT_DETECTION_TRIGGERS)) {
+      if (imageBase64.startsWith(trigger)) {
+        console.log(`[MockModeration] Text detected: trigger "${trigger}" found`);
+
+        return {
+          hasText: true,
+          detectedTexts: texts,
+          usage: {
+            imageCount: 1,
+            costCents: 0,
+            responseTimeMs: Date.now() - startTime,
+          },
+        };
+      }
+    }
+
+    console.log('[MockModeration] No text detected in image');
+    return {
+      hasText: false,
+      detectedTexts: [],
+      usage: {
+        imageCount: 1,
+        costCents: 0,
+        responseTimeMs: Date.now() - startTime,
+      },
+    };
+  }
+
+  /**
+   * Combined moderation: SafeSearch + Text Detection (mock implementation)
+   *
+   * @param imageBase64 - Base64-encoded image data
+   * @returns Combined mock result for both moderation and text detection
+   */
+  async moderateImageWithTextDetection(imageBase64: string): Promise<{
+    moderation: ModerationResult;
+    textDetection: {
+      hasText: boolean;
+      detectedTexts: string[];
+    };
+  }> {
+    // Run both checks (they're independent in mock)
+    const moderation = await this.moderateImage(imageBase64);
+    const textDetection = await this.detectText(imageBase64);
+
+    return {
+      moderation,
+      textDetection: {
+        hasText: textDetection.hasText,
+        detectedTexts: textDetection.detectedTexts,
       },
     };
   }

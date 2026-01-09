@@ -32,16 +32,24 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
 
           <IonText>
             <p style={{ marginBottom: '1rem' }}>
-              Your account and all associated data (budgets, accounts,
-              categories, items, and private themes/icon sets) will be
-              permanently deleted within 72 hours. Any active subscription will
-              also be cancelled.
+              Your account and all associated data will be permanently deleted
+              within 72 hours. Any active subscription will also be cancelled.
             </p>
+            <p style={{ marginBottom: '1rem' }}>
+              <strong>The following WILL be deleted:</strong>
+            </p>
+            <ul style={{ marginBottom: '1rem', paddingLeft: '1.5rem' }}>
+              <li>
+                Budgets where you are the only owner (including all accounts,
+                categories, items, and history)
+              </li>
+              <li>Private themes and icon sets</li>
+            </ul>
             <p style={{ marginBottom: '1rem' }}>
               <strong>The following will NOT be deleted:</strong>
             </p>
             <ul style={{ marginBottom: '1rem', paddingLeft: '1.5rem' }}>
-              <li>Shared budgets that have other owners</li>
+              <li>Shared budgets that have other owners (your access will be removed)</li>
               <li>
                 Published themes and icon sets (will remain in the community as
                 &quot;Unknown User&quot;)

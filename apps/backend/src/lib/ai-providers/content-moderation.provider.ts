@@ -414,6 +414,230 @@ export class ContentModerationProvider {
   }
 
   /**
+   * Detect text in an image using Google Vision AI TEXT_DETECTION
+   *
+   * Used to verify AI-generated icons don't contain unwanted text,
+   * which is common even when the prompt explicitly requests no text.
+   *
+   * @param imageBase64 - Base64-encoded PNG image data
+   * @returns Object with hasText boolean and detected text strings
+   */
+  async detectText(imageBase64: string): Promise<{
+    hasText: boolean;
+    detectedTexts: string[];
+    usage?: {
+      imageCount: number;
+      costCents: number;
+      responseTimeMs: number;
+    };
+  }> {
+    await this.initializeVision();
+
+    if (!this.visionClient) {
+      console.warn('[ContentModeration] Vision API not available, skipping text detection');
+      return { hasText: false, detectedTexts: [] };
+    }
+
+    const startTime = Date.now();
+
+    const retryResult = await withRetry(
+      async () => {
+        console.log('[ContentModeration] Running text detection on image...');
+        const [result] = await this.visionClient!.textDetection({
+          image: { content: imageBase64 },
+        });
+        return result;
+      },
+      { operationName: 'text-detection', logPrefix: '[ContentModeration]' },
+    );
+
+    const responseTimeMs = Date.now() - startTime;
+
+    const usage = {
+      imageCount: 1,
+      costCents: getContentModerationCost('vision-text-detection', 1),
+      responseTimeMs,
+    };
+
+    if (!retryResult.success) {
+      console.error('[ContentModeration] Text detection failed after retry:', retryResult.error);
+      // Fail open for text detection - it's not critical for safety
+      return { hasText: false, detectedTexts: [], usage };
+    }
+
+    return this.parseTextDetectionResult(retryResult.result?.textAnnotations, usage);
+  }
+
+  /**
+   * Parse text annotations from Vision API response
+   */
+  private parseTextDetectionResult(
+    textAnnotations: vision.protos.google.cloud.vision.v1.IEntityAnnotation[] | null | undefined,
+    usage?: { imageCount: number; costCents: number; responseTimeMs: number },
+  ): {
+    hasText: boolean;
+    detectedTexts: string[];
+    usage?: { imageCount: number; costCents: number; responseTimeMs: number };
+  } {
+    if (!textAnnotations || textAnnotations.length === 0) {
+      console.log('[ContentModeration] No text detected in image');
+      return { hasText: false, detectedTexts: [], usage };
+    }
+
+    // First annotation contains the full detected text, subsequent ones are individual words
+    const detectedTexts = textAnnotations
+      .slice(1) // Skip the first (full text) annotation
+      .map((annotation) => annotation.description || '')
+      .filter((text) => text.length > 0);
+
+    // Filter out very short strings (1-2 chars) as these are often false positives
+    const significantTexts = detectedTexts.filter((text) => text.length > 2);
+
+    if (significantTexts.length > 0) {
+      console.log('[ContentModeration] Text detected in image:', significantTexts);
+      return { hasText: true, detectedTexts: significantTexts, usage };
+    }
+
+    console.log('[ContentModeration] No significant text detected in image');
+    return { hasText: false, detectedTexts: [], usage };
+  }
+
+  /**
+   * Combined moderation: SafeSearch + Text Detection in a single API call
+   *
+   * This is more efficient than separate calls when you need both results,
+   * as it uses a single network round trip. Each feature is still billed
+   * separately ($0.0015 each), but latency is reduced.
+   *
+   * @param imageBase64 - Base64-encoded PNG image data
+   * @returns Combined result with moderation status and text detection
+   */
+  async moderateImageWithTextDetection(imageBase64: string): Promise<{
+    moderation: ModerationResult;
+    textDetection: {
+      hasText: boolean;
+      detectedTexts: string[];
+    };
+  }> {
+    await this.initializeVision();
+
+    if (!this.visionClient) {
+      console.warn('[ContentModeration] Vision API not available, skipping moderation');
+      return {
+        moderation: {
+          approved: true,
+          categories: {
+            adult: { level: 'UNKNOWN', blocked: false },
+            violence: { level: 'UNKNOWN', blocked: false },
+            racy: { level: 'UNKNOWN', blocked: false },
+            medical: { level: 'UNKNOWN', blocked: false },
+          },
+        },
+        textDetection: { hasText: false, detectedTexts: [] },
+      };
+    }
+
+    const startTime = Date.now();
+
+    const retryResult = await withRetry(
+      async () => {
+        console.log('[ContentModeration] Running combined SafeSearch + text detection...');
+        const [result] = await this.visionClient!.annotateImage({
+          image: { content: imageBase64 },
+          features: [
+            { type: 'SAFE_SEARCH_DETECTION' },
+            { type: 'TEXT_DETECTION' },
+          ],
+        });
+        return result;
+      },
+      { operationName: 'combined-moderation', logPrefix: '[ContentModeration]' },
+    );
+
+    const responseTimeMs = Date.now() - startTime;
+
+    // Combined cost: SafeSearch + Text Detection
+    const combinedCostCents =
+      getContentModerationCost('vision-safesearch', 1) +
+      getContentModerationCost('vision-text-detection', 1);
+
+    if (!retryResult.success) {
+      console.error('[ContentModeration] Combined moderation failed after retry:', retryResult.error);
+      return {
+        moderation: {
+          approved: false,
+          categories: {
+            adult: { level: 'UNKNOWN', blocked: false },
+            violence: { level: 'UNKNOWN', blocked: false },
+            racy: { level: 'UNKNOWN', blocked: false },
+            medical: { level: 'UNKNOWN', blocked: false },
+          },
+          rejectionReason: 'Content moderation service unavailable',
+          rejectionDetails: 'We were unable to verify your content meets guidelines. Please try again later.',
+          usage: { imageCount: 1, costCents: combinedCostCents, responseTimeMs },
+        },
+        textDetection: { hasText: false, detectedTexts: [] },
+      };
+    }
+
+    const result = retryResult.result;
+
+    // Parse SafeSearch results
+    const safeSearch = result?.safeSearchAnnotation;
+    const rawScores: SafeSearchAnnotation = {
+      adult: (safeSearch?.adult as Likelihood) || 'UNKNOWN',
+      spoof: (safeSearch?.spoof as Likelihood) || 'UNKNOWN',
+      medical: (safeSearch?.medical as Likelihood) || 'UNKNOWN',
+      violence: (safeSearch?.violence as Likelihood) || 'UNKNOWN',
+      racy: (safeSearch?.racy as Likelihood) || 'UNKNOWN',
+    };
+
+    const categories = {
+      adult: { level: rawScores.adult, blocked: this.shouldBlock('adult', rawScores.adult) },
+      violence: { level: rawScores.violence, blocked: this.shouldBlock('violence', rawScores.violence) },
+      racy: { level: rawScores.racy, blocked: this.shouldBlock('racy', rawScores.racy) },
+      medical: { level: rawScores.medical, blocked: this.shouldBlock('medical', rawScores.medical) },
+    };
+
+    const blockedCategories = Object.entries(categories)
+      .filter(([_, value]) => value.blocked)
+      .map(([key]) => key);
+
+    let moderation: ModerationResult;
+    if (blockedCategories.length > 0) {
+      const categoryNames = blockedCategories.map((cat) => CATEGORY_NAMES[cat]).join(', ');
+      const details = blockedCategories.map((cat) => `- ${CATEGORY_EXPLANATIONS[cat]}`).join('\n');
+
+      moderation = {
+        approved: false,
+        categories,
+        rejectionReason: `Content moderation failed: ${categoryNames} detected`,
+        rejectionDetails: `Your icon could not be generated because it was flagged for the following:\n\n${details}\n\nPlease try a different description that avoids ${categoryNames}.`,
+        rawScores,
+        usage: { imageCount: 1, costCents: combinedCostCents, responseTimeMs },
+      };
+    } else {
+      moderation = {
+        approved: true,
+        categories,
+        rawScores,
+        usage: { imageCount: 1, costCents: combinedCostCents, responseTimeMs },
+      };
+    }
+
+    // Parse text detection results
+    const textDetection = this.parseTextDetectionResult(result?.textAnnotations);
+
+    console.log('[ContentModeration] Combined results:', {
+      safeSearch: rawScores,
+      approved: moderation.approved,
+      hasText: textDetection.hasText,
+    });
+
+    return { moderation, textDetection };
+  }
+
+  /**
    * Moderate text content using Google Cloud Natural Language API
    *
    * Uses the dedicated moderateText method which is purpose-built for content moderation.

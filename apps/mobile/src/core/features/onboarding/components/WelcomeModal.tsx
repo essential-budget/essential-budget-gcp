@@ -1,0 +1,259 @@
+/**
+ * Welcome Modal Component
+ *
+ * Shown to first-time users after signup to introduce the app and offer
+ * to create a sample budget. This dramatically improves onboarding by
+ * giving users immediate value without requiring them to start from scratch.
+ */
+
+import React, { useState, useCallback } from 'react';
+import { IonButton, IonIcon, IonText, IonSpinner } from '@ionic/react';
+import { rocketOutline, sparklesOutline } from 'ionicons/icons';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { createSampleBudget, completeWelcome } from '@/api/onboarding.api';
+import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
+import './WelcomeModal.scss';
+
+interface WelcomeModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onBudgetCreated?: (budgetId: string) => void;
+  onStartFromScratch?: () => void;
+}
+
+type WelcomeStep = 'intro' | 'features' | 'choice' | 'creating';
+
+const WelcomeModal: React.FC<WelcomeModalProps> = ({
+  isOpen,
+  onClose,
+  onBudgetCreated,
+  onStartFromScratch,
+}) => {
+  const [currentStep, setCurrentStep] = useState<WelcomeStep>('intro');
+  const [isCreating, setIsCreating] = useState(false);
+  const [createdBudgetId, setCreatedBudgetId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleClose = useCallback(async () => {
+    // Mark welcome as completed even if they skip
+    await completeWelcome();
+    OnboardingAnalytics.trackOnboardingStep('welcome_completed', {
+      completedStep: currentStep,
+      createdSampleBudget: !!createdBudgetId,
+    });
+    onClose();
+  }, [currentStep, createdBudgetId, onClose]);
+
+  const handleCreateSampleBudget = useCallback(async () => {
+    setIsCreating(true);
+    setError(null);
+    setCurrentStep('creating');
+
+    try {
+      const result = await createSampleBudget();
+
+      if (result.success && result.budgetId) {
+        setCreatedBudgetId(result.budgetId);
+        OnboardingAnalytics.trackOnboardingStep('budget_created', {
+          method: 'sample',
+          accountCount: result.accountCount,
+          categoryCount: result.categoryCount,
+          itemCount: result.itemCount,
+        });
+        // Complete welcome and navigate immediately
+        await completeWelcome();
+        onBudgetCreated?.(result.budgetId);
+        onClose();
+      } else {
+        setError(result.error || 'Failed to create sample budget');
+        setCurrentStep('choice');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setCurrentStep('choice');
+    } finally {
+      setIsCreating(false);
+    }
+  }, [onBudgetCreated, onClose]);
+
+  const handleStartFromScratch = useCallback(async () => {
+    await completeWelcome();
+    OnboardingAnalytics.trackOnboardingStep('welcome_completed', {
+      completedStep: 'choice',
+      createdSampleBudget: false,
+      choseFromScratch: true,
+    });
+    onClose();
+    onStartFromScratch?.();
+  }, [onClose, onStartFromScratch]);
+
+  const renderIntroStep = () => (
+    <div className="welcome-modal__content">
+      <div className="welcome-modal__hero">
+        <img
+          src="/logo.png"
+          alt="Essential Budget"
+          className="welcome-modal__logo"
+        />
+        <h1 className="welcome-modal__title">Welcome to Essential Budget!</h1>
+        <p className="welcome-modal__subtitle">
+          Your personal finance command center
+        </p>
+      </div>
+
+      <p className="welcome-modal__description">
+        See exactly how much you'll have next week, next month, or next payday.
+        No more surprises, no more overdrafts.
+      </p>
+
+      <div className="welcome-modal__actions">
+        <IonButton
+          expand="block"
+          onClick={() => setCurrentStep('features')}
+          className="welcome-modal__primary-btn"
+        >
+          Get Started
+        </IonButton>
+      </div>
+    </div>
+  );
+
+  const renderFeaturesStep = () => (
+    <div className="welcome-modal__content">
+      <h2 className="welcome-modal__section-title">How it works</h2>
+
+      <ul className="welcome-modal__features">
+        <li className="welcome-modal__feature">
+          <strong>Plan</strong>
+          <p>Schedule your income and expenses to see your future cash flow</p>
+        </li>
+
+        <li className="welcome-modal__feature">
+          <strong>Adapt</strong>
+          <p>Adjust your budget as life changes and stay on track</p>
+        </li>
+
+        <li className="welcome-modal__feature">
+          <strong>
+            Re
+            <span className="welcome-modal__umbrella" />
+            ax
+          </strong>
+          <p>Know exactly what you can afford before you spend</p>
+        </li>
+      </ul>
+
+      <div className="welcome-modal__actions">
+        <IonButton
+          expand="block"
+          onClick={() => setCurrentStep('choice')}
+          className="welcome-modal__primary-btn"
+        >
+          Continue
+        </IonButton>
+        <IonButton
+          expand="block"
+          fill="clear"
+          onClick={() => setCurrentStep('intro')}
+          className="welcome-modal__back-btn"
+        >
+          Back
+        </IonButton>
+      </div>
+    </div>
+  );
+
+  const renderChoiceStep = () => (
+    <div className="welcome-modal__content">
+      <h2 className="welcome-modal__section-title">
+        How would you like to start?
+      </h2>
+
+      {error && (
+        <div className="welcome-modal__error">
+          <IonText color="danger">{error}</IonText>
+        </div>
+      )}
+
+      <div className="welcome-modal__choice-cards">
+        <button
+          className="welcome-modal__choice-card welcome-modal__choice-card--recommended"
+          onClick={handleCreateSampleBudget}
+        >
+          <div className="welcome-modal__choice-badge">Recommended</div>
+          <IonIcon
+            icon={rocketOutline}
+            className="welcome-modal__choice-icon"
+          />
+          <h3>Start with Sample Budget</h3>
+          <p>
+            Perfect for exploring the app or modifying to fit your finances!
+          </p>
+        </button>
+
+        <button
+          className="welcome-modal__choice-card"
+          onClick={handleStartFromScratch}
+        >
+          <IonIcon
+            icon={sparklesOutline}
+            className="welcome-modal__choice-icon"
+          />
+          <h3>Start from Scratch</h3>
+          <p>Create your budget manually or with AI!</p>
+        </button>
+      </div>
+
+      <div className="welcome-modal__actions">
+        <IonButton
+          expand="block"
+          fill="clear"
+          onClick={() => setCurrentStep('features')}
+          className="welcome-modal__back-btn"
+        >
+          Back
+        </IonButton>
+      </div>
+    </div>
+  );
+
+  const renderCreatingStep = () => (
+    <div className="welcome-modal__content welcome-modal__content--centered">
+      <IonSpinner name="crescent" className="welcome-modal__spinner" />
+      <h2 className="welcome-modal__section-title">Creating your budget...</h2>
+      <p className="welcome-modal__description">
+        Setting up accounts, categories, and sample transactions
+      </p>
+    </div>
+  );
+
+  const renderStep = () => {
+    switch (currentStep) {
+      case 'intro':
+        return renderIntroStep();
+      case 'features':
+        return renderFeaturesStep();
+      case 'choice':
+        return renderChoiceStep();
+      case 'creating':
+        return renderCreatingStep();
+      default:
+        return renderIntroStep();
+    }
+  };
+
+  return (
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={handleClose}
+      title="Welcome"
+      className="welcome-modal"
+      hideSave
+      canDismiss={!isCreating}
+    >
+      {renderStep()}
+    </StandardModalLayout>
+  );
+};
+
+export default WelcomeModal;

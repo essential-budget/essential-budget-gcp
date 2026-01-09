@@ -454,6 +454,7 @@ export class ApiStateManager {
     }
 
     this._isRefreshing = true;
+    console.info('[SSE] Event processing paused - refetching budget data');
 
     try {
       // Parallel fetch all data
@@ -471,6 +472,7 @@ export class ApiStateManager {
       console.error('[SSE] Refetch failed:', error);
     } finally {
       this._isRefreshing = false;
+      console.info('[SSE] Event processing resumed');
     }
   }
 

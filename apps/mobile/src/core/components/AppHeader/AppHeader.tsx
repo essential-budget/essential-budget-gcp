@@ -174,7 +174,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   };
 
   return (
-    <IonHeader>
+    <IonHeader className="app-header">
       <EBToolbar className="app-header-toolbar">
         <div className="header-buttons" ref={headerButtonsRef}>
           <div className="left-section" ref={leftSectionRef}>

@@ -9,6 +9,7 @@ import { TreeItem } from '@/core/components/SortableTree/types';
 import { UniqueIdentifier } from '@dnd-kit/core';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
+import SetupEmptyState from './SetupEmptyState';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
@@ -298,10 +299,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
 
       {/* Empty state: no categories at all */}
       {!hasAnyCategories && !isSearching && (
-        <EmptyListMessage
-          listName="Categories"
-          description="These are used to organize your income and expenses."
-        />
+        <SetupEmptyState entityType="categories" />
       )}
 
       {/* Empty search results */}

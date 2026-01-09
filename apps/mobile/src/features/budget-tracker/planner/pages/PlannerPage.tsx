@@ -48,6 +48,7 @@ import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
+import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -133,6 +134,12 @@ const PlannerPage: React.FC = () => {
   useEffect(() => {
     viewModeRef.current = viewMode;
   }, [viewMode]);
+
+  // Track planner page view for onboarding analytics
+  useEffect(() => {
+    OnboardingAnalytics.trackPageView('/planner');
+    OnboardingAnalytics.trackOnboardingStep('planner_viewed');
+  }, []);
 
   // Extract totals signature to use as stable dependency
   // Only changes when accounts are added/removed, not when headers change

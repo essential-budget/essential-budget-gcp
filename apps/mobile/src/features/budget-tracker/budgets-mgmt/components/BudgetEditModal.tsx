@@ -130,11 +130,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [showLastOwnerWarning, setShowLastOwnerWarning] = useState(false);
   const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
   const [ownerCount, setOwnerCount] = useState(0);
-  const [budgetStats, setBudgetStats] = useState({
-    accountCount: 0,
-    categoryCount: 0,
-    itemCount: 0,
-  });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Sharing visibility state (for modal title)
   // Use new acc field with fallback to deprecated flags
@@ -145,7 +141,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Store original theme when modal opens, reset picker state
   const hasStoredOriginalTheme = useRef(false);
+  const prevIsOpenRef = useRef(false);
   useEffect(() => {
+    const justOpened = isOpen && !prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+
     if (isOpen) {
       setIsSaving(false);
       // Store current theme state for restoration on cancel (only on first open)
@@ -156,12 +156,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         };
         hasStoredOriginalTheme.current = true;
       }
-      // Reset picker states
-      setThemePickerOpen(false);
-      setIconSetPickerOpen(false);
-      // Clear selected names (they'll show budget's current selection or "Default")
-      setSelectedThemeName(null);
-      setSelectedIconSetName(null);
+      // Reset picker states and clear selected names only when modal first opens
+      // (not when theme preview changes, which also triggers this effect)
+      if (justOpened) {
+        setThemePickerOpen(false);
+        setIconSetPickerOpen(false);
+        setSelectedThemeName(null);
+        setSelectedIconSetName(null);
+      }
     } else {
       // Reset the flag when modal closes
       hasStoredOriginalTheme.current = false;
@@ -169,18 +171,36 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   }, [isOpen, customTheme.themeId, customTheme.themeData]);
 
   // Initialize theme and icon set names from budget payload when modal opens
-  // Names are included in budget data via JOIN, eliminating need for extra API calls
+  // Names are included in budget data via JOIN, but fetch if missing (e.g., older budgets)
   useEffect(() => {
     if (!isOpen || !budget) return;
 
-    // Use theme name from budget payload (or keep existing selection)
-    if (budget.thmId && !selectedThemeName && budget.thmNm) {
-      setSelectedThemeName(budget.thmNm);
+    // Use theme name from budget payload, or fetch if ID exists but name missing
+    if (budget.thmId && !selectedThemeName) {
+      if (budget.thmNm) {
+        setSelectedThemeName(budget.thmNm);
+      } else {
+        // Fetch theme name if not in payload
+        themeApiRef.current
+          .get(budget.thmId)
+          .then((response) => setSelectedThemeName(response.theme.nm))
+          .catch(() => setSelectedThemeName('Custom'));
+      }
     }
 
-    // Use icon set name from budget payload (or keep existing selection)
-    if (budget.icnSetId && !selectedIconSetName && budget.icnSetNm) {
-      setSelectedIconSetName(budget.icnSetNm);
+    // Use icon set name from budget payload, or fetch if ID exists but name missing
+    if (budget.icnSetId && !selectedIconSetName) {
+      if (budget.icnSetNm) {
+        setSelectedIconSetName(budget.icnSetNm);
+      } else {
+        // Fetch icon set name if not in payload
+        import('@/services/api/entities/IconSetApiService')
+          .then(({ IconSetApiService }) =>
+            IconSetApiService.getInstance().get(budget.icnSetId!),
+          )
+          .then((response) => setSelectedIconSetName(response.iconSet.nm))
+          .catch(() => setSelectedIconSetName('Custom'));
+      }
     }
   }, [isOpen, budget, selectedThemeName, selectedIconSetName]);
 
@@ -266,18 +286,6 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         return;
       }
 
-      const [accounts, categories, items] = await Promise.all([
-        budgetTrackerService.getAccounts(budget.id),
-        budgetTrackerService.getCategories(budget.id),
-        budgetTrackerService.getItems(budget.id),
-      ]);
-
-      setBudgetStats({
-        accountCount: accounts?.length || 0,
-        categoryCount: categories?.length || 0,
-        itemCount: items?.length || 0,
-      });
-
       setShowLastOwnerWarning(true);
     } catch (error) {
       console.error('Error checking budget ownership:', error);
@@ -292,9 +300,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     if (!budget) return;
 
+    setIsDeleting(true);
     try {
-      setShowLastOwnerWarning(false);
       await budgetTrackerService.deleteBudget(budget.id);
+      setShowLastOwnerWarning(false);
       await presentToast({
         message: 'Budget deleted successfully',
         color: 'success',
@@ -309,8 +318,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         color: 'danger',
         duration: 3000,
       });
-      // Re-show dialog so user can retry
-      setShowLastOwnerWarning(true);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -619,9 +628,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             onClose={handleDeleteCancel}
             onConfirm={handleDeleteConfirm}
             budget={budget}
-            accountCount={budgetStats.accountCount}
-            categoryCount={budgetStats.categoryCount}
-            itemCount={budgetStats.itemCount}
+            isDeleting={isDeleting}
           />
 
           <MultiOwnerDeleteErrorDialog

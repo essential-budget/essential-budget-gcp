@@ -8,6 +8,7 @@ import AccountsToolbar, {
 import { EntityWithId } from '@/core/types';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
+import SetupEmptyState from './SetupEmptyState';
 import { useSearch } from '@/core/hooks/useSearch';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
@@ -119,10 +120,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
               onOpenGridSettings={openGridSettings ?? undefined}
               rowCount={accountsToDisplay.length}
             />
-            <EmptyListMessage
-              listName="Accounts"
-              description="These track the balances of your checking accounts."
-            />
+            <SetupEmptyState entityType="accounts" />
           </>
         )
       ) : (

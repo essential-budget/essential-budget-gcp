@@ -31,6 +31,7 @@ import { useFormValidationHighlight } from '@/core/hooks/useFormValidationHighli
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import { DateUtils, PromptGenerationService } from '@my-eb-app/shared';
+import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 
 // AI workflow components and hooks
 import { FileUploadArea } from '@/features/ai/transaction-analysis/components/FileUploadArea';
@@ -298,9 +299,14 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       onClose();
 
       setTimeout(() => {
-        onSave(budgetData).catch((saveError) => {
-          console.error('Background save budget failed:', saveError);
-        });
+        onSave(budgetData)
+          .then(() => {
+            // Track budget creation for onboarding analytics
+            OnboardingAnalytics.trackOnboardingStep('budget_created', { budgetName: budgetData.nm });
+          })
+          .catch((saveError) => {
+            console.error('Background save budget failed:', saveError);
+          });
       }, 50);
     } catch (saveError) {
       console.error('Error preparing save budget:', saveError);

@@ -13,7 +13,6 @@ import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
-import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
 import LastOwnerWarningDialog from '@/features/budget-tracker/budgets-mgmt/components/LastOwnerWarningDialog';
 import MultiOwnerDeleteErrorDialog from '@/features/budget-tracker/budgets-mgmt/components/MultiOwnerDeleteErrorDialog';
 import {
@@ -47,15 +46,13 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [budgetToEdit, setBudgetToEdit] = useState<Budget | undefined>(
     undefined,
   );
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [budgetToDelete, setBudgetToDelete] = useState<Budget | undefined>(
+    undefined,
+  );
+  const [isDeleting, setIsDeleting] = useState(false);
   const [showLastOwnerWarning, setShowLastOwnerWarning] = useState(false);
   const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
   const [ownerCount, setOwnerCount] = useState(0);
-  const [budgetStats, setBudgetStats] = useState({
-    accountCount: 0,
-    categoryCount: 0,
-    itemCount: 0,
-  });
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [showSubscriptionPaywall, setShowSubscriptionPaywall] = useState(false);
@@ -96,8 +93,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       return;
     }
 
+    // Capture budget reference immediately to prevent race conditions
+    setBudgetToDelete(selectedBudget);
+
     try {
-      // Check owner count before proceeding
+      // Check owner count - single API call
       const count = await budgetTrackerService.getOwnerCount(selectedBudget.id);
       setOwnerCount(count);
 
@@ -107,22 +107,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         return;
       }
 
-      // Single owner (last owner) - get budget stats and show warning
-      const [accounts, categories, items] = await Promise.all([
-        budgetTrackerService.getAccounts(selectedBudget.id),
-        budgetTrackerService.getCategories(selectedBudget.id),
-        budgetTrackerService.getItems(selectedBudget.id),
-      ]);
-
-      setBudgetStats({
-        accountCount: accounts?.length || 0,
-        categoryCount: categories?.length || 0,
-        itemCount: items?.length || 0,
-      });
-
+      // Single owner (last owner) - show warning dialog immediately
       setShowLastOwnerWarning(true);
     } catch (error) {
       console.error('Error checking budget ownership:', error);
+      setBudgetToDelete(undefined);
       await presentToast({
         message: 'Failed to check budget ownership',
         color: 'danger',
@@ -132,30 +121,33 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   };
 
   const handleDeleteConfirm = async () => {
-    if (selectedBudget) {
-      try {
-        await budgetTrackerService.deleteBudget(selectedBudget.id);
-        setShowLastOwnerWarning(false);
-        setIsDeleteDialogOpen(false);
-        await presentToast({
-          message: 'Budget deleted successfully',
-          color: 'success',
-          duration: 2000,
-        });
-      } catch (error) {
-        console.error('Error deleting budget:', error);
-        await presentToast({
-          message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}. This action cannot be undone once completed.`,
-          color: 'danger',
-          duration: 5000,
-        });
-      }
+    if (!budgetToDelete) return;
+
+    setIsDeleting(true);
+    try {
+      await budgetTrackerService.deleteBudget(budgetToDelete.id);
+      setShowLastOwnerWarning(false);
+      setBudgetToDelete(undefined);
+      await presentToast({
+        message: 'Budget deleted successfully',
+        color: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      console.error('Error deleting budget:', error);
+      await presentToast({
+        message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 5000,
+      });
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   const handleDeleteCancel = () => {
     setShowLastOwnerWarning(false);
-    setIsDeleteDialogOpen(false);
+    setBudgetToDelete(undefined);
   };
 
   const handleEditModalClose = () => {
@@ -267,28 +259,22 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         budget={budgetToEdit}
       />
 
-      {selectedBudget && (
+      {budgetToDelete && (
         <>
-          <BudgetDeleteConfirmDialog
-            isOpen={isDeleteDialogOpen}
-            onClose={handleDeleteCancel}
-            onConfirm={handleDeleteConfirm}
-            budget={selectedBudget}
-          />
-
           <LastOwnerWarningDialog
             isOpen={showLastOwnerWarning}
             onClose={handleDeleteCancel}
             onConfirm={handleDeleteConfirm}
-            budget={selectedBudget}
-            accountCount={budgetStats.accountCount}
-            categoryCount={budgetStats.categoryCount}
-            itemCount={budgetStats.itemCount}
+            budget={budgetToDelete}
+            isDeleting={isDeleting}
           />
 
           <MultiOwnerDeleteErrorDialog
             isOpen={showMultiOwnerError}
-            onClose={() => setShowMultiOwnerError(false)}
+            onClose={() => {
+              setShowMultiOwnerError(false);
+              setBudgetToDelete(undefined);
+            }}
             ownerCount={ownerCount}
           />
         </>

@@ -48,6 +48,7 @@ import {
 } from '@/core/components/SelectionModal';
 import './ItemEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
+import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { useItemForm } from '../hooks/useItemForm';
 import { useTheme } from '@/core/contexts/ThemeContext';
 
@@ -337,6 +338,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     // Save item - await to handle errors properly (keeps modal open on failure)
     await budgetTrackerService.saveItem(baseItem, true);
+
+    // Track item creation for onboarding analytics (only for new items)
+    if (!isEditing) {
+      OnboardingAnalytics.trackOnboardingStep('item_added', { itemId: baseItem.id });
+    }
 
     // Clean up customizations for deleted schedules (fire-and-forget)
     if (removedScheduleIds.length > 0) {
