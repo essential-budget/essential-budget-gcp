@@ -278,6 +278,9 @@
       transform 0.4s,
       top 0.4s,
       height 0.4s !important;
+    // Prevent double-tap zoom on iOS Safari while keeping double-tap for row editing
+    // Without this, iOS delays tap events ~300ms to detect double-tap-to-zoom gestures
+    touch-action: manipulation;
   }
 
   // =====================================

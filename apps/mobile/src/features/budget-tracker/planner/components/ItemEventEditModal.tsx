@@ -168,6 +168,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     amount: false,
     date: false,
   });
+  // Double-tap detection for iOS (native dblclick doesn't work reliably on iOS touch)
+  const lastTapTime = useRef<number>(0);
+  const lastTapTxId = useRef<string | null>(null);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -1622,9 +1625,25 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                             ) : (
                               /* Regular transaction display */
                               <div
-                                onDoubleClick={() => {
-                                  if (!isSaving && !isReadOnly) {
+                                onClick={() => {
+                                  if (isSaving || isReadOnly) return;
+
+                                  const now = Date.now();
+                                  const timeSinceLastTap = now - lastTapTime.current;
+                                  const isSameTx = lastTapTxId.current === tx.id;
+
+                                  // Double-tap detection for iOS (300ms threshold)
+                                  // Native dblclick doesn't work reliably on iOS touch devices
+                                  if (isSameTx && timeSinceLastTap < 300) {
+                                    // Double-tap detected
                                     handleEditTransaction(tx);
+                                    // Reset to prevent triple-tap triggering another double-tap
+                                    lastTapTime.current = 0;
+                                    lastTapTxId.current = null;
+                                  } else {
+                                    // Single tap - record for potential double-tap
+                                    lastTapTime.current = now;
+                                    lastTapTxId.current = tx.id;
                                   }
                                 }}
                                 style={{
@@ -1638,6 +1657,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   cursor: 'pointer',
                                   userSelect: 'none',
                                   transition: 'background-color 0.2s ease',
+                                  // Prevent double-tap zoom on iOS Safari
+                                  touchAction: 'manipulation',
                                 }}
                                 onMouseEnter={(e) => {
                                   if (!isSaving) {
