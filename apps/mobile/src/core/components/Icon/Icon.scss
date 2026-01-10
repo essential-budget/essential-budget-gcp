@@ -25,8 +25,8 @@
 }
 
 // Lucide icons render as SVG with .eb-icon class directly on the SVG element
-// Default to primary color (like ionicons), can be overridden by context CSS
+// Use currentColor to inherit from container (consistent with ionicons)
 svg.eb-icon {
-  color: var(--ion-color-primary);
+  color: currentColor;
   stroke: currentColor;
 }

@@ -1,6 +1,6 @@
 import { useState, useImperativeHandle, forwardRef, useMemo } from 'react';
 import { useIonAlert } from '@ionic/react';
-import { addOutline, reorderFourOutline } from 'ionicons/icons';
+import { addOutline, settingsOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -100,10 +100,9 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       (): EBToolbarItem[] => [
         {
           id: 'grid-settings',
-          icon: reorderFourOutline,
+          icon: settingsOutline,
           label: 'Grid Settings',
           onClick: () => onOpenGridSettings?.(),
-          iconStyle: { transform: 'rotate(90deg)' },
           disabled: rowCount === 0,
         },
       ],

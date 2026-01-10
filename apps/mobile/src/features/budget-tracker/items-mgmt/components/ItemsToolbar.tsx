@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useIonAlert } from '@ionic/react';
-import { addOutline, reorderFourOutline } from 'ionicons/icons';
+import { addOutline, settingsOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -84,10 +84,9 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     (): EBToolbarItem[] => [
       {
         id: 'grid-settings',
-        icon: reorderFourOutline,
+        icon: settingsOutline,
         label: 'Grid Settings',
         onClick: () => onOpenGridSettings?.(),
-        iconStyle: { transform: 'rotate(90deg)' },
         disabled: rowCount === 0,
       },
     ],

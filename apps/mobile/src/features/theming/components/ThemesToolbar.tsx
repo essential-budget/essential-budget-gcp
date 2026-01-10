@@ -16,7 +16,7 @@ import {
   globeOutline,
   heart,
   heartOutline,
-  reorderFourOutline,
+  settingsOutline,
   star,
   starOutline,
 } from 'ionicons/icons';
@@ -79,18 +79,9 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
 
   // Build left toolbar items
   const leftItems = useMemo((): EBToolbarItem[] => {
-    const items: EBToolbarItem[] = [
-      {
-        id: 'grid-settings',
-        icon: reorderFourOutline,
-        label: 'Grid Settings',
-        onClick: () => onOpenGridSettings?.(),
-        iconStyle: { transform: 'rotate(90deg)' },
-        disabled: rowCount === 0,
-      },
-    ];
+    const items: EBToolbarItem[] = [];
 
-    // Community-specific: Filter (sort) button - right after grid settings
+    // Community-specific: Filter (sort) button
     if (segment === 'community') {
       items.push({
         id: 'filter',
@@ -129,6 +120,15 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
         onClick: onRestore,
       });
     }
+
+    // Grid settings always last on left side
+    items.push({
+      id: 'grid-settings',
+      icon: settingsOutline,
+      label: 'Grid Settings',
+      onClick: () => onOpenGridSettings?.(),
+      disabled: rowCount === 0,
+    });
 
     return items;
   }, [

@@ -10,7 +10,6 @@ import {
 } from '@ionic/react';
 import {
   logOutOutline,
-  settingsOutline,
   personOutline,
   informationCircleOutline,
   colorPaletteOutline,
@@ -141,7 +140,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
                 marginBottom: '4px',
               }}
             >
-              <span style={{ fontSize: '0.9rem' }}>AI Usage</span>
+              <span style={{ fontSize: '0.9rem' }}>AI Credits</span>
               <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
                 {aiQuota ? `${aiQuota.percentUsed}%` : '—'}
               </span>
@@ -391,7 +390,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           onClick={handleSettingsClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <Icon ionIcon={settingsOutline} slot="start" />
+          <Icon icon="Settings2" slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',

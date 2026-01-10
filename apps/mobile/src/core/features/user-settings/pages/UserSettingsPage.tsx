@@ -21,12 +21,13 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import {
-  settingsOutline,
   mailOutline,
   timeOutline,
   accessibilityOutline,
   banOutline,
   calendarOutline,
+  sunny,
+  moon,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -297,7 +298,7 @@ export const UserSettingsPage: React.FC = () => {
     lucideIcon?: string;
   }> = [
     { id: 'accessibility', label: 'Accessibility', icon: accessibilityOutline },
-    { id: 'theme', label: 'Theme Variant', icon: settingsOutline },
+    { id: 'theme', label: 'Theme Variant', icon: isDark ? moon : sunny },
     { id: 'timezone', label: 'Timezone', icon: timeOutline },
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
     { id: 'email', label: 'Email Preferences', icon: mailOutline },
@@ -379,7 +380,7 @@ export const UserSettingsPage: React.FC = () => {
               <IonCardHeader>
                 <IonCardTitle>
                   <div className="section-header">
-                    <Icon ionIcon={settingsOutline} />
+                    <Icon ionIcon={isDark ? moon : sunny} />
                     <span>Theme Variant</span>
                   </div>
                 </IonCardTitle>
