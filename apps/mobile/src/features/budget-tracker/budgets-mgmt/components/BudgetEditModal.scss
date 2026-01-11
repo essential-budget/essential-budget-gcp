@@ -557,3 +557,12 @@
     }
   }
 }
+
+// ============================================================================
+// MAKE PUBLIC ALERT - preserve whitespace for multi-paragraph messages
+// ============================================================================
+.make-public-alert {
+  .alert-message {
+    white-space: pre-line;
+  }
+}

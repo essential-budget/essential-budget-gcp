@@ -1596,19 +1596,29 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Make a budget public
    * Public budgets are accessible to anyone with the link (read-only access)
-   * Legal requirement: All non-owner shares are revoked when making public
+   * Legal requirement: Shared budgets cannot be made public (data entered by
+   * shared users could be published without their consent)
    * Budgets with Plaid data cannot be made public
    */
   async makeBudgetPublic(userId: string, budgetId: string): Promise<{ deletedShareCount: number }> {
+    // Legal compliance: Shared budgets cannot be made public
+    // Data entered by shared users could be published without their consent
+    const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
+      SELECT COUNT(*)::int as count FROM budget_access
+      WHERE budget_id = ${budgetId}::uuid
+    `;
+    if (shareCount && shareCount.count > 1) {
+      throw new Error('Shared budgets cannot be made public.');
+    }
+
     // Get shared users BEFORE making public (so we can notify them)
     const sharedUsersBefore = await this.getSharedUserIds(budgetId);
 
     return this.executeInTransaction(async () => {
-      // Use database function which enforces all legal compliance rules:
+      // Use database function which enforces additional compliance rules:
       // - Verifies user is owner
       // - Checks budget is not already public
       // - Checks budget has no Plaid data
-      // - Deletes all non-owner shares
       // - Sets is_public = true and is_shared = false
       const [result] = await this.sqlClient<Array<{ deleted_share_count: number }>>`
         SELECT * FROM fn_make_budget_public(${userId}::uuid, ${budgetId}::uuid)

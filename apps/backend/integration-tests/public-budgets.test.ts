@@ -408,13 +408,52 @@ describe('Public Budgets Extended Tests', () => {
       expect(JSON.stringify(response.data)).toContain('public');
     });
 
-    it('should revoke shares when making budget public', async () => {
+    it('should reject making shared budget public (legal compliance)', async () => {
       // Create a new budget
       const budgetRes = await apiRequest<{ id: string }>({
         method: 'POST',
         path: '/api/budgets',
         user: publicBudgetOwner,
-        body: { nm: 'Share Then Public Budget', cur: 'USD' },
+        body: { nm: 'Shared Budget Cannot Go Public', cur: 'USD' },
+      });
+
+      const shareBudgetId = budgetRes.data.id;
+
+      // Share it first (adds another user)
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${shareBudgetId}/share`,
+        user: publicBudgetOwner,
+        body: {
+          email: publicBudgetViewer.email,
+          permission: 'edit',
+        },
+      });
+
+      // Attempt to make it public (should be rejected - shared budgets cannot be made public)
+      const makePublicRes = await apiRequest<{
+        error: string;
+        code?: string;
+      }>({
+        method: 'POST',
+        path: `/api/budgets/${shareBudgetId}/make-public`,
+        user: publicBudgetOwner,
+        testName: 'make-public-shared-budget-denied',
+      });
+
+      // Legal compliance: shared budgets cannot be made public
+      // (data entered by shared users could be published without their consent)
+      expect(makePublicRes.status).toBe(400);
+      expect(makePublicRes.data.error).toContain('Shared budgets cannot be made public');
+    });
+
+    it('should allow making budget public after removing all shares', async () => {
+      // Create a new budget
+      const budgetRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: publicBudgetOwner,
+        body: { nm: 'Unshare Then Public Budget', cur: 'USD' },
       });
 
       const shareBudgetId = budgetRes.data.id;
@@ -430,22 +469,28 @@ describe('Public Budgets Extended Tests', () => {
         },
       });
 
-      // Make it public (should revoke shares)
+      // Get the viewer's pgUserId to revoke share
+      const viewerPgUserId = await db.getPostgresUserId(publicBudgetViewer.uid);
+
+      // Revoke the share
+      await apiRequest({
+        method: 'DELETE',
+        path: `/api/budgets/${shareBudgetId}/share/${viewerPgUserId}`,
+        user: publicBudgetOwner,
+      });
+
+      // Now make it public (should succeed - no other users)
       const makePublicRes = await apiRequest<{
         success: boolean;
-        deletedShareCount?: number;
       }>({
         method: 'POST',
         path: `/api/budgets/${shareBudgetId}/make-public`,
         user: publicBudgetOwner,
-        testName: 'make-public-revokes-shares',
+        testName: 'make-public-after-unshare',
       });
 
       expect(makePublicRes.status).toBe(200);
-
-      if (makePublicRes.data.deletedShareCount !== undefined) {
-        expect(makePublicRes.data.deletedShareCount).toBeGreaterThan(0);
-      }
+      expect(makePublicRes.data.success).toBe(true);
     });
   });
 });

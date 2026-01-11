@@ -846,6 +846,16 @@ budgetSharingRoutes.post(
             400,
           );
         }
+        // Legal compliance: Shared budgets cannot be made public
+        if (error.message.includes('Shared budgets cannot be made public')) {
+          return c.json(
+            {
+              error: error.message,
+              code: 'SHARED_BUDGET_RESTRICTION',
+            },
+            400,
+          );
+        }
       }
 
       return c.json(
