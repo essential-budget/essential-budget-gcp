@@ -101,6 +101,11 @@ export function SortableTree({
   );
   const [isReady, setIsReady] = useState(false);
 
+  // Double-tap detection for iOS (native dblclick doesn't work reliably on iOS touch)
+  const lastTapTime = useRef<number>(0);
+  const lastTapId = useRef<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
   const { isDark, customTheme } = useTheme();
 
   // Get background color from theme for contrast calculation
@@ -212,6 +217,52 @@ export function SortableTree({
     };
   }, [flattenedItems, offsetLeft]);
 
+  // Touch event handling for iOS double-tap detection
+  useEffect(() => {
+    if (!onDoubleClick || !containerRef.current) return;
+
+    const handleTouchEnd = (event: TouchEvent) => {
+      const target = event.target as HTMLElement;
+      // Find the tree item element
+      const treeItemElement = target.closest('.tree-item') as HTMLElement;
+      if (!treeItemElement) return;
+
+      // Get the sortable item wrapper to find the ID
+      const sortableItem = treeItemElement.closest('[data-id]') as HTMLElement;
+      if (!sortableItem) return;
+
+      const itemId = sortableItem.getAttribute('data-id');
+      if (!itemId) return;
+
+      const now = Date.now();
+      const timeSinceLastTap = now - lastTapTime.current;
+      const isSameItem = lastTapId.current === itemId;
+
+      // Double-tap detection (350ms threshold)
+      if (isSameItem && timeSinceLastTap < 350) {
+        event.preventDefault();
+        // Select the item first
+        setSelectedId(itemId);
+        onSelect?.(itemId);
+        // Then trigger double-click
+        onDoubleClick(itemId);
+        // Reset to prevent triple-tap
+        lastTapTime.current = 0;
+        lastTapId.current = null;
+      } else {
+        lastTapTime.current = now;
+        lastTapId.current = itemId;
+      }
+    };
+
+    const container = containerRef.current;
+    container.addEventListener('touchend', handleTouchEnd, { passive: false });
+
+    return () => {
+      container.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [onDoubleClick, onSelect]);
+
   const announcements: Announcements = {
     onDragStart({ active }) {
       return `Picked up ${active.id}.`;
@@ -244,6 +295,7 @@ export function SortableTree({
       onDragCancel={handleDragCancel}
     >
       <div
+        ref={containerRef}
         className={`sortable-tree-wrapper ${isDark ? 'dark-theme' : 'light-theme'}`}
         style={{
           opacity: isReady ? 1 : 0,

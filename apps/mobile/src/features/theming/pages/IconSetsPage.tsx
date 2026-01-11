@@ -978,27 +978,31 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       </IonFooter>
 
       {/* Edit Modal */}
-      {editingIconSetId && (
-        <IconSetEditModal
-          isOpen={!!editingIconSetId}
-          iconSetId={isCreating ? null : editingIconSetId}
-          initialData={
-            !isCreating && selectedIconSet
-              ? {
-                  nm: selectedIconSet.nm,
-                  icnStyle: selectedIconSet.icnStyle,
-                  lineThk: selectedIconSet.lineThk,
-                  cornerSmoothing: selectedIconSet.cornerSmoothing,
-                }
-              : undefined
-          }
-          readOnly={
-            !isCreating && (segment !== 'my' || !!selectedIconSet?.revoked)
-          }
-          onClose={handleModalClose}
-          onSave={handleSave}
-        />
-      )}
+      {editingIconSetId && (() => {
+        // Look up icon set by editingIconSetId (important for iOS where selection may not be updated yet)
+        const editingIconSet = iconSets?.find(is => is.id === editingIconSetId);
+        return (
+          <IconSetEditModal
+            isOpen={!!editingIconSetId}
+            iconSetId={isCreating ? null : editingIconSetId}
+            initialData={
+              !isCreating && editingIconSet
+                ? {
+                    nm: editingIconSet.nm,
+                    icnStyle: editingIconSet.icnStyle,
+                    lineThk: editingIconSet.lineThk,
+                    cornerSmoothing: editingIconSet.cornerSmoothing,
+                  }
+                : undefined
+            }
+            readOnly={
+              !isCreating && (segment !== 'my' || !!editingIconSet?.revoked)
+            }
+            onClose={handleModalClose}
+            onSave={handleSave}
+          />
+        );
+      })()}
 
       {/* Usage Warning Modal */}
       {selectedIconSet && usageData && (

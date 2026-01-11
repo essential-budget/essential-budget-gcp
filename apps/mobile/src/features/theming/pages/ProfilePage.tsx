@@ -57,6 +57,7 @@ import IconSetsGrid from '../components/IconSetsGrid';
 import ThemesGrid from '../components/ThemesGrid';
 import PublicBudgetsGrid from '../components/PublicBudgetsGrid';
 import { ThemeEditModal } from '../components/ThemeEditModal';
+import { IconSetEditModal } from '../components/IconSetEditModal';
 import CommunitySortSelect, {
   CommunitySortOption,
 } from '../components/CommunitySortSelect';
@@ -131,6 +132,9 @@ const ProfilePage: React.FC = () => {
 
   // Theme view modal state
   const [viewingThemeId, setViewingThemeId] = useState<string | null>(null);
+
+  // Icon set view modal state
+  const [viewingIconSetId, setViewingIconSetId] = useState<string | null>(null);
 
   // UGC consent state (for viewing other users' profiles)
   // null = not checked yet, true = has consent, false = needs consent
@@ -827,7 +831,7 @@ const ProfilePage: React.FC = () => {
           selectedIconSet={selectedIconSet}
           segment="community"
           onRowClick={(iconSet) => setSelectedIconSet(iconSet)}
-          onRowDoubleClick={handleOpenIconSet}
+          onRowDoubleClick={(iconSet) => setViewingIconSetId(iconSet.id)}
           onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
         />
       );
@@ -1035,6 +1039,26 @@ const ProfilePage: React.FC = () => {
           onSave={async () => {}}
         />
       )}
+
+      {/* Icon Set View Modal - read-only view of icon set */}
+      {viewingIconSetId && (() => {
+        const viewingIconSet = iconSets.find(is => is.id === viewingIconSetId);
+        return (
+          <IconSetEditModal
+            isOpen={!!viewingIconSetId}
+            iconSetId={viewingIconSetId}
+            initialData={viewingIconSet ? {
+              nm: viewingIconSet.nm,
+              icnStyle: viewingIconSet.icnStyle,
+              lineThk: viewingIconSet.lineThk,
+              cornerSmoothing: viewingIconSet.cornerSmoothing,
+            } : undefined}
+            readOnly={true}
+            onClose={() => setViewingIconSetId(null)}
+            onSave={async () => {}}
+          />
+        );
+      })()}
     </>
   );
 };

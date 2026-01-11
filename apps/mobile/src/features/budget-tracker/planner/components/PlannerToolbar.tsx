@@ -61,7 +61,7 @@ interface PlannerToolbarProps {
 }
 
 export interface PlannerToolbarRef {
-  handleEdit: () => void;
+  handleEdit: (itemEvent?: ItemEvent) => void;
 }
 
 const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
@@ -225,8 +225,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
     };
 
-    const handleEdit = () => {
-      if (selectedItemEvent) {
+    const handleEdit = (itemEvent?: ItemEvent) => {
+      // Use passed itemEvent (from iOS double-tap) or fall back to selectedItemEvent
+      const eventToEdit = itemEvent || selectedItemEvent;
+      if (eventToEdit) {
+        // Select the item so the modal shows the correct data
+        if (itemEvent && itemEvent.id !== selectedItemEvent?.id) {
+          budgetTrackerService.selectItemEvent(itemEvent);
+        }
         setIsModalOpen(true);
       }
     };
@@ -387,7 +393,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         id: 'edit',
         icon: '/assets/icons/pencil.svg',
         label: 'Edit Event',
-        onClick: handleEdit,
+        onClick: () => handleEdit(),
         disabled: !selectedItemEvent || !canEdit,
       });
 
