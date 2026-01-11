@@ -38,7 +38,7 @@ interface PlannerCalendarProps {
   categories: Category[];
   selectedItemEvent?: ItemEvent;
   onSelect: (event: ItemEvent | null) => void;
-  onDoubleClick: () => void;
+  onDoubleClick: (itemEvent: ItemEvent) => void;
   onReorder?: (
     eventId: string,
     targetDate: Date,
@@ -472,7 +472,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           lastClick.id === originalEvent.id &&
           now - lastClick.time < 500
         ) {
-          onDoubleClick();
+          onDoubleClick(originalEvent);
           delete (window as any).__lastCalendarClick;
         } else {
           (window as any).__lastCalendarClick = {

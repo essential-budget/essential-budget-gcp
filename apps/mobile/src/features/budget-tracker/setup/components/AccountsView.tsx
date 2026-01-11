@@ -87,8 +87,8 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
     }
   };
 
-  const handleRowDoubleClick = () => {
-    toolbarRef.current?.handleEdit();
+  const handleRowDoubleClick = (account: Account) => {
+    toolbarRef.current?.handleEdit(account);
   };
 
   if (!accounts) {

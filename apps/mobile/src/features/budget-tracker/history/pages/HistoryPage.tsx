@@ -297,9 +297,10 @@ const HistoryPage: React.FC = () => {
     setIsViewModalOpen(true);
   }, []);
 
-  const handleRowDoubleClick = useCallback(() => {
-    toolbarRef.current?.handleView();
-  }, []);
+  const handleRowDoubleClick = useCallback((historyItem: HistoryItem) => {
+    // Use passed item directly (important for iOS where selection may not be updated yet)
+    handleViewItem(historyItem);
+  }, [handleViewItem]);
 
   const handleRowSelect = useCallback((historyItem: HistoryItem | null) => {
     setSelectedHistoryItem(historyItem);

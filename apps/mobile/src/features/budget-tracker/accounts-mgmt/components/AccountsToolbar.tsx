@@ -19,7 +19,7 @@ interface AccountsToolbarProps {
 }
 
 export interface AccountsToolbarRef {
-  handleEdit: () => void;
+  handleEdit: (account?: Account) => void;
 }
 
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
@@ -37,8 +37,10 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       setIsModalOpen(true);
     };
 
-    const handleEdit = async () => {
-      if (!selectedAccount) {
+    const handleEdit = async (account?: Account) => {
+      // Use passed account (from iOS double-tap) or fall back to selectedAccount
+      const accountToEdit = account || selectedAccount;
+      if (!accountToEdit) {
         await presentAlert({
           message: 'Please select an account to edit',
           buttons: ['OK'],
@@ -46,6 +48,10 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         return;
       }
 
+      // Select the account so the modal shows the correct data
+      if (account && account.id !== selectedAccount?.id) {
+        budgetTrackerService.selectAccount(account.id);
+      }
       setIsEditing(true);
       setIsModalOpen(true);
     };
@@ -123,7 +129,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           id: 'edit',
           icon: '/assets/icons/pencil.svg',
           label: 'Edit Account',
-          onClick: handleEdit,
+          onClick: () => handleEdit(),
           disabled: !canEdit || !selectedAccount,
           testId: 'edit-account',
         },

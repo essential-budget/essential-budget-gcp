@@ -524,8 +524,8 @@ const PlannerPage: React.FC = () => {
     setIsItemEditModalOpen(true);
   };
 
-  const handleRowDoubleClick = () => {
-    toolbarRef.current?.handleEdit();
+  const handleRowDoubleClick = (itemEvent: ItemEvent) => {
+    toolbarRef.current?.handleEdit(itemEvent);
   };
 
   const handleViewModeChange = async (mode: 'grid' | 'calendar') => {

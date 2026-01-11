@@ -101,6 +101,8 @@
   .tree-item {
     color: var(--ion-color-dark);
     --current-border-color: var(--border-color-normal);
+    // Prevent double-tap zoom on iOS Safari while keeping double-tap for editing
+    touch-action: manipulation;
   }
 }
 
