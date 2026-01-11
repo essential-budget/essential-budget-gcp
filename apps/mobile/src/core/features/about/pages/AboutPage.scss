@@ -1,40 +1,78 @@
 .about-page {
-  padding: 16px;
+  padding: 1rem;
   max-width: calc(600px * var(--user-font-scale-factor, 1));
   min-width: 320px;
   margin: 0 auto;
 
-
   ion-card {
-    margin: 0 0 16px 0;
-    border-radius: 12px;
+    margin: 0 0 1rem 0;
+    border-radius: 0.75rem;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     width: 100%;
 
     ion-card-header {
-      padding-bottom: 8px;
+      padding-bottom: 0.5rem;
     }
 
     ion-card-content {
       padding-top: 0;
     }
+  }
 
-    ion-item {
+  // Section header styling - icons scale with title text
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    // Icon wrapper - size relative to title font
+    // Use !important to override Icon component's inline styles
+    .eb-icon {
+      font-size: 1.4em !important;
+      width: 1.4em !important;
+      height: 1.4em !important;
+      min-width: 1.4em !important;
+      min-height: 1.4em !important;
+
       ion-icon {
-        margin-left: 16px;
+        font-size: inherit !important;
+        width: 100% !important;
+        height: 100% !important;
       }
+    }
+
+    span {
+      color: var(--ion-color-primary);
+      font-weight: 600;
     }
   }
 
   ion-item {
     --padding-start: 0;
     --padding-end: 0;
-    --inner-padding-start: 16px;
-    --inner-padding-end: 16px;
+    --inner-padding-start: 1rem;
+    --inner-padding-end: 1rem;
+
+    // Icon in slot="start" - scale with item content
+    // Use !important to override Icon component's inline styles
+    .eb-icon[slot='start'] {
+      font-size: 1.5em !important;
+      width: 1.5em !important;
+      height: 1.5em !important;
+      min-width: 1.5em !important;
+      min-height: 1.5em !important;
+      margin-inline-end: 1rem;
+
+      ion-icon {
+        font-size: inherit !important;
+        width: 100% !important;
+        height: 100% !important;
+      }
+    }
 
     ion-label {
       h3 {
-        margin: 0 0 4px 0;
+        margin: 0 0 0.25rem 0;
         font-weight: 600;
         color: var(--ion-text-color);
       }
@@ -50,12 +88,12 @@
   }
 
   .app-info {
-    margin-top: 32px;
-    padding: 16px;
+    margin-top: 2rem;
+    padding: 1rem;
     text-align: center;
 
     p {
-      margin: 4px 0;
+      margin: 0.25rem 0;
       font-size: 0.8em;
     }
   }
@@ -110,30 +148,30 @@
 // Platform-specific styling
 .ios .about-page {
   ion-card {
-    border-radius: 10px;
-    margin-bottom: 20px;
+    border-radius: 0.625rem;
+    margin-bottom: 1.25rem;
   }
 }
 
 .android .about-page {
   ion-card {
-    border-radius: 4px;
-    margin-bottom: 16px;
+    border-radius: 0.25rem;
+    margin-bottom: 1rem;
   }
 }
 
 // Mobile-specific styling
 @media (max-width: 768px) {
   .about-page {
-    padding: 12px;
+    padding: 0.75rem;
 
     ion-card {
-      margin-bottom: 12px;
+      margin-bottom: 0.75rem;
     }
 
     .app-info {
-      margin-top: 24px;
-      padding: 12px;
+      margin-top: 1.5rem;
+      padding: 0.75rem;
     }
   }
 }
@@ -141,10 +179,10 @@
 // Tablet and desktop styling
 @media (min-width: 769px) {
   .about-page {
-    padding: 24px;
+    padding: 1.5rem;
 
     ion-card {
-      margin-bottom: 20px;
+      margin-bottom: 1.25rem;
     }
   }
 }
@@ -153,22 +191,22 @@
 ion-split-pane .about-page {
   min-width: 400px;
   max-width: calc(700px * var(--user-font-scale-factor, 1));
-  padding-left: 24px;
-  padding-right: 24px;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
 
   ion-card {
     width: 100%;
-    margin: 0 0 18px 0;
+    margin: 0 0 1.125rem 0;
 
     ion-card-content {
-      padding: 16px 20px;
+      padding: 1rem 1.25rem;
     }
 
     ion-button {
-      margin: 8px 0;
+      margin: 0.5rem 0;
 
       &[expand='block'] {
-        min-height: 48px;
+        min-height: 3rem;
       }
     }
   }
@@ -179,15 +217,15 @@ ion-split-pane .about-page {
   ion-split-pane .about-page {
     min-width: 450px;
     max-width: calc(800px * var(--user-font-scale-factor, 1));
-    padding-left: 32px;
-    padding-right: 32px;
+    padding-left: 2rem;
+    padding-right: 2rem;
   }
 }
 
 // Accessibility improvements
 .about-page {
   ion-button {
-    --border-radius: 8px;
+    --border-radius: 0.5rem;
 
     &[color='danger'] {
       --background: rgba(var(--ion-color-danger-rgb), 0.1);

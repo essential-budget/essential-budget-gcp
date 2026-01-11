@@ -61,14 +61,13 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <Icon ionIcon={globeOutline} />
                   <span>Essential Budget</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
               <IonText>
-                <p style={{ marginBottom: '24px' }}>
+                <p style={{ marginBottom: '1.5rem' }}>
                   Take control of your finances with the Essential Budget app
                   designed for real life. Schedule one-time or recurring items
                   (income, expenses, or transfers), then see your projected,
@@ -84,7 +83,6 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <Icon ionIcon={businessOutline} />
                   <span>Company Information</span>
                 </div>
               </IonCardTitle>
@@ -131,7 +129,6 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <Icon ionIcon={libraryOutline} />
                   <span>Legal</span>
                 </div>
               </IonCardTitle>
