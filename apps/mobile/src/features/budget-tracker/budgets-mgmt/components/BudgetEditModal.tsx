@@ -8,6 +8,7 @@ import {
   IonInput,
   IonButton,
   IonNote,
+  IonLabel,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -457,11 +458,15 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               button
               detail={false}
               lines="none"
+              style={{ marginBottom: '8px' }}
               onClick={() => {
                 markAsClosing();
                 onClose();
                 navigate(
-                  ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
+                  ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(
+                    ':budgetId',
+                    budget.id,
+                  ),
                 );
               }}
             >
@@ -470,7 +475,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 slot="start"
                 color="var(--ion-color-primary)"
               />
-              <span>Open Budget</span>
+              <IonLabel>Open Budget</IonLabel>
               <Icon ionIcon={chevronForwardOutline} slot="end" />
             </IonItem>
           )}
