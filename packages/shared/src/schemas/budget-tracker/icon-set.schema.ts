@@ -140,6 +140,8 @@ export type IconItem = z.infer<typeof IconItemSchema>;
 // =====================================================
 
 export const EffectiveIconSchema = z.object({
+  /** Icon item ID (for community icon sets, needed for likes) */
+  id: z.uuid().optional(),
   key: z.string(),
   nm: z.string(),
   desc: z.string(),
@@ -171,6 +173,10 @@ export const EffectiveIconSchema = z.object({
   expDesc: z.string().nullable().optional(),
   /** Per-icon corner smoothing override (0-100, null = use icon set default) */
   cornerSmoothing: CornerSmoothingSchema.nullable().optional(),
+  /** Like count for this icon (community icon sets only) */
+  likeCnt: z.number().optional(),
+  /** Whether the current user has liked this icon (community icon sets only) */
+  isLiked: z.boolean().optional(),
 });
 
 export type EffectiveIcon = z.infer<typeof EffectiveIconSchema>;
@@ -417,6 +423,62 @@ export const IconSetLikeSchema = z.object({
 });
 
 export type IconSetLike = z.infer<typeof IconSetLikeSchema>;
+
+// =====================================================
+// Featured Content Schemas (Discover Page)
+// =====================================================
+
+/** Time period for filtering featured content (Discover page) */
+export const TimePeriodSchema = z.enum(['day', 'week', 'month', 'year']);
+export type TimePeriod = z.infer<typeof TimePeriodSchema>;
+
+/** Default time period for featured content queries */
+export const DEFAULT_TIME_PERIOD: TimePeriod = 'week';
+
+/** Featured icon for Discover page (top-liked icons) */
+export const FeaturedIconSchema = z.object({
+  id: z.uuid(),
+  iconSetId: z.uuid(),
+  iconSetName: z.string(),
+  key: z.string(),
+  name: z.string(),
+  svg: z.string().nullable(),
+  likeCnt: z.number(),
+  periodLikes: z.number(),
+  isLiked: z.boolean(),
+  creatorUn: z.string().nullable(),
+});
+
+export type FeaturedIcon = z.infer<typeof FeaturedIconSchema>;
+
+/** Featured icon set for Discover page (top-liked icon sets) */
+export const FeaturedIconSetSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  iconStyle: z.string().nullable(),
+  iconCount: z.number(),
+  likeCnt: z.number(),
+  periodLikes: z.number(),
+  isLiked: z.boolean(),
+  creatorUn: z.string().nullable(),
+});
+
+export type FeaturedIconSet = z.infer<typeof FeaturedIconSetSchema>;
+
+/** Featured theme for Discover page (top-liked themes) */
+export const FeaturedThemeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  likeCnt: z.number(),
+  dlCnt: z.number(),
+  periodLikes: z.number(),
+  isLiked: z.boolean(),
+  creatorUn: z.string().nullable(),
+});
+
+export type FeaturedTheme = z.infer<typeof FeaturedThemeSchema>;
 
 // =====================================================
 // Publish Schema

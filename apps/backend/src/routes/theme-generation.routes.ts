@@ -569,13 +569,14 @@ generationRoutes.post(
       const cornerSmoothing = validated.cornerSmoothing ?? iconSet.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING;
 
       // Progress callback publishes SSE events via Redis
-      const onProgress = async (step: IconGenerationStep) => {
+      const onProgress = async (step: IconGenerationStep, status: 'complete' | 'retry' = 'complete') => {
         const event = createIconGenerationProgressEvent(
           user.uid, // Firebase UID for routing
           validated.iconSetId,
           validated.key,
           step,
           correlationId,
+          status,
         );
         await redisService.publish('data-changes', event);
       };

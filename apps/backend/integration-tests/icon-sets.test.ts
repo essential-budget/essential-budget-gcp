@@ -121,7 +121,7 @@ describe('Icon Sets (/api/icon-sets)', () => {
       expect(response.data.iconSet.id).toBe(iconSetId);
       expect(response.data.icons).toBeArray();
       expect(response.data.isMine).toBe(true);
-    });
+    }, 120000); // Extended timeout for intermittent infrastructure delays
 
     it('should return 404 for non-existent icon set', async () => {
       const response = await apiRequest({

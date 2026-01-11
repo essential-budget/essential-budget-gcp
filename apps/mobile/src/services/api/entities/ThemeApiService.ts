@@ -14,10 +14,12 @@ import { ApiClient } from '../ApiClient';
 import {
   CreateThemeSchema,
   UpdateThemeSchema,
+  DEFAULT_TIME_PERIOD,
   type Theme,
   type ThemeListItem,
   type CreateTheme,
   type UpdateTheme,
+  type TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface ThemeListResponse {
@@ -217,6 +219,29 @@ export class ThemeApiService {
    */
   async setPublished(themeId: string, published: boolean): Promise<ThemeResponse> {
     return this.update(themeId, { pub: published });
+  }
+
+  // =====================================================
+  // Discover (Featured Content)
+  // =====================================================
+
+  /**
+   * Get top-liked themes for Discover page
+   * @param period - 'day', 'week', 'month', or 'year'
+   */
+  async getTopThemes(period: TimePeriod = DEFAULT_TIME_PERIOD, limit = 10): Promise<{
+    themes: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      likeCnt: number;
+      dlCnt: number;
+      periodLikes: number;
+      isLiked: boolean;
+      creatorUn: string | null;
+    }>;
+  }> {
+    return this.apiClient.request('GET', `/api/themes/discover?period=${period}&limit=${limit}`);
   }
 
   /**

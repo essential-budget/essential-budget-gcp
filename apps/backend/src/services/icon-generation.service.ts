@@ -190,6 +190,7 @@ function mapApiErrorToUserMessage(error: string): string {
 /** Progress callback for streaming step completion (can be async) */
 export type IconGenerationProgressCallback = (
   step: IconGenerationStep,
+  status?: 'complete' | 'retry',
 ) => void | Promise<void>;
 
 export interface IconGenerationOptions {
@@ -436,6 +437,11 @@ export async function generateSingleIcon(
           ', ',
         )}`,
       );
+
+      // Notify frontend that we're retrying (so progress UI resets to image-generation step)
+      if (attempt < MAX_TEXT_DETECTION_RETRIES) {
+        await onProgress?.('image-generation', 'retry');
+      }
 
       if (attempt === MAX_TEXT_DETECTION_RETRIES) {
         // Max retries reached - fail with friendly error

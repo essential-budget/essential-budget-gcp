@@ -425,6 +425,58 @@ const IconsPage: React.FC = () => {
     }
   }, [selectedIcon]);
 
+  // Like/unlike handler for community icons
+  const handleToggleLike = useCallback(
+    async (icon: IconRowData) => {
+      if (!iconSetId || !icon.id) return;
+
+      const newIsLiked = !icon.isLiked;
+      const newLikeCnt = icon.isLiked
+        ? (icon.likeCnt ?? 1) - 1
+        : (icon.likeCnt ?? 0) + 1;
+
+      // Optimistic update
+      setIconRows((prev) =>
+        prev.map((row) =>
+          row.key === icon.key
+            ? { ...row, isLiked: newIsLiked, likeCnt: newLikeCnt }
+            : row,
+        ),
+      );
+      // Also update selectedIcon if it's the same
+      if (selectedIcon?.key === icon.key) {
+        setSelectedIcon({ ...selectedIcon, isLiked: newIsLiked, likeCnt: newLikeCnt });
+      }
+
+      try {
+        if (newIsLiked) {
+          await iconSetApi.likeIcon(iconSetId, icon.id);
+        } else {
+          await iconSetApi.unlikeIcon(iconSetId, icon.id);
+        }
+      } catch (error) {
+        console.error('Error toggling like:', error);
+        // Rollback on error
+        setIconRows((prev) =>
+          prev.map((row) =>
+            row.key === icon.key
+              ? { ...row, isLiked: icon.isLiked, likeCnt: icon.likeCnt }
+              : row,
+          ),
+        );
+        if (selectedIcon?.key === icon.key) {
+          setSelectedIcon({ ...selectedIcon, isLiked: icon.isLiked, likeCnt: icon.likeCnt });
+        }
+        await presentToast({
+          message: 'Failed to update like',
+          color: 'danger',
+          duration: 3000,
+        });
+      }
+    },
+    [iconSetId, iconSetApi, selectedIcon, presentToast],
+  );
+
   // Delete handler
   const handleDelete = useCallback(async () => {
     if (!selectedIcon || !iconSetId) return;
@@ -678,6 +730,7 @@ const IconsPage: React.FC = () => {
             onDownload={handleDownload}
             onOpenGridSettings={openGridSettings ?? undefined}
             rowCount={itemsToDisplay.length}
+            onToggleLike={handleToggleLike}
           />
 
           {/* Grid or Empty State */}

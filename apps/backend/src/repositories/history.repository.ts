@@ -817,11 +817,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // If there's a change record, mark it as in_history with RLS check
+      // Use RETURNING to verify the change exists - if not found, changeId stays null
+      // This handles the case where the change was deleted (e.g., frequency changed)
       let changeId = null;
       if (change?.id) {
-        changeId = change.id;
         // toctou-ignore: UPDATE with atomic EXISTS check embedded
-        await this.sqlClient`
+        const [updatedChange] = await this.sqlClient`
           UPDATE item_event_changes c
           SET in_history = true
           WHERE c.id = ${change.id}
@@ -833,7 +834,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
             )
+          RETURNING c.id
         `;
+        // Only set changeId if the change record was actually found and updated
+        changeId = updatedChange?.id || null;
       }
 
       // Insert history record

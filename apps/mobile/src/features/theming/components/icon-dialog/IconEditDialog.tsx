@@ -204,7 +204,12 @@ export function IconEditDialog({
       setGeneratedSvg(result.svg);
       setGeneratedModeration(result.moderation);
       if (result.metadata) {
-        setCategory(result.metadata.category || 'Uncategorized');
+        // Only use AI-suggested category for new icons or icons without an existing category.
+        // When mapping a default BudgetIcon to a new visual, preserve the original category.
+        const existingCategory = originalIcon?.category;
+        if (!existingCategory || existingCategory === 'Uncategorized') {
+          setCategory(result.metadata.category || 'Uncategorized');
+        }
         setTags(result.metadata.tags || []);
         if (result.metadata.expandedDescription) {
           setExpandedDescription(result.metadata.expandedDescription);
@@ -219,6 +224,7 @@ export function IconEditDialog({
     generateSingleIcon,
     hasCredits,
     presentToast,
+    originalIcon,
   ]);
 
   const handleSave = useCallback(async () => {

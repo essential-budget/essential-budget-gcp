@@ -189,7 +189,8 @@ export type IconGenerationStep =
   | 'text-moderation'
   | 'image-generation'
   | 'image-moderation'
-  | 'svg-conversion';
+  | 'svg-conversion'
+  | 'metadata-suggestion';
 
 /**
  * Icon generation progress event - sent during AI icon generation
@@ -200,7 +201,8 @@ export interface IconGenerationProgressEvent extends DataChangeEvent {
   iconSetId: string;
   iconKey: string;
   step: IconGenerationStep;
-  status: 'complete';
+  /** 'complete' = step finished, 'retry' = step is restarting (e.g., text detected in image) */
+  status: 'complete' | 'retry';
 }
 
 /**

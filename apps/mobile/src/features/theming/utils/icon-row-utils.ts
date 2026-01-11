@@ -12,6 +12,7 @@ import {
 import type { EffectiveIcon } from '@my-eb-app/shared/schemas/budget-tracker';
 
 export interface IconRowData {
+  /** Unique ID (from database for community icons, generated for defaults) */
   id: string;
   key: string;
   lucideIcon: string;
@@ -32,6 +33,10 @@ export interface IconRowData {
   expDesc: string | null;
   /** Per-icon corner smoothing override (0-100, null = use icon set default) */
   cornerSmoothing: number | null;
+  /** Like count (community icons only) */
+  likeCnt?: number;
+  /** Whether current user has liked this icon (community icons only) */
+  isLiked?: boolean;
 }
 
 // Build a lookup map from icon name to category
@@ -88,7 +93,8 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
     const tags =
       icon.tags || iconSynonymsMap.get(lucideIconName) || null;
     return {
-      id: `icon-${icon.key}`,
+      // Use real ID from database if available (for community icons), otherwise generate one
+      id: icon.id || `icon-${icon.key}`,
       key: icon.key,
       lucideIcon: lucideIconName,
       nm: icon.nm,
@@ -102,6 +108,8 @@ export function effectiveIconsToRows(icons: EffectiveIcon[]): IconRowData[] {
       tags,
       expDesc: icon.expDesc ?? null,
       cornerSmoothing: icon.cornerSmoothing ?? null,
+      likeCnt: icon.likeCnt,
+      isLiked: icon.isLiked,
     };
   });
 }

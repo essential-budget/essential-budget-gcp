@@ -14,6 +14,7 @@ import {
   CreateIconSetSchema,
   UpdateIconSetSchema,
   CreateIconSchema,
+  DEFAULT_TIME_PERIOD,
   type IconSet,
   type IconSetListItem,
   type IconSetWithIcons,
@@ -23,6 +24,7 @@ import {
   type UpdateIconSet,
   type CreateIcon,
   type ImagenQuality,
+  type TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface IconSetListResponse {
@@ -437,5 +439,68 @@ export class IconSetApiService {
       'DELETE',
       `/api/icon-sets/${iconSetId}/overrides/${iconKey}`,
     );
+  }
+
+  // =====================================================
+  // Icon Likes (for community icons)
+  // =====================================================
+
+  /**
+   * Like an individual icon in a community icon set
+   */
+  async likeIcon(iconSetId: string, iconId: string): Promise<void> {
+    await this.apiClient.request('POST', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`);
+  }
+
+  /**
+   * Unlike an individual icon
+   */
+  async unlikeIcon(iconSetId: string, iconId: string): Promise<void> {
+    await this.apiClient.request('DELETE', `/api/icon-sets/${iconSetId}/icons/${iconId}/like`);
+  }
+
+  // =====================================================
+  // Discover (Featured Content)
+  // =====================================================
+
+  /**
+   * Get top-liked icons for a time period
+   * @param period - 'day', 'week', 'month', or 'year'
+   */
+  async getTopIcons(period: TimePeriod = DEFAULT_TIME_PERIOD, limit = 10): Promise<{
+    icons: Array<{
+      id: string;
+      iconSetId: string;
+      iconSetName: string;
+      key: string;
+      name: string;
+      svg: string | null;
+      likeCnt: number;
+      periodLikes: number;
+      isLiked: boolean;
+      creatorUn: string | null;
+    }>;
+  }> {
+    return this.apiClient.request('GET', `/api/icon-sets/discover/icons?period=${period}&limit=${limit}`);
+  }
+
+  /**
+   * Get top-liked icon sets for a time period
+   * @param period - 'day', 'week', 'month', or 'year'
+   */
+  async getTopIconSets(period: TimePeriod = DEFAULT_TIME_PERIOD, limit = 10): Promise<{
+    iconSets: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      iconStyle: string | null;
+      iconCount: number;
+      likeCnt: number;
+      periodLikes: number;
+      isLiked: boolean;
+      creatorUn: string | null;
+    }>;
+  }> {
+    return this.apiClient.request('GET', `/api/icon-sets/discover/sets?period=${period}&limit=${limit}`);
   }
 }

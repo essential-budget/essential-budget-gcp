@@ -88,6 +88,23 @@ export function createProgressManager(onStateChange: StateCallback) {
       });
     },
 
+    /** Restart from a step (used when retry is needed, e.g., text detected in image) */
+    restartFromStep(step: GenerationStep) {
+      // Find the step index and mark all steps before it as complete
+      const completedSteps = new Set<GenerationStep>();
+      for (let i = 0; i < GENERATION_STEPS.length; i++) {
+        if (GENERATION_STEPS[i] === step) break;
+        completedSteps.add(GENERATION_STEPS[i]);
+      }
+
+      onStateChange({
+        currentStep: step,
+        completedSteps,
+        failedStep: null,
+        visible: true,
+      });
+    },
+
     /** All steps completed successfully */
     complete() {
       clearHideTimer();

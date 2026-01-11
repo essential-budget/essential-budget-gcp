@@ -11,8 +11,9 @@ import type {
   UpdateIcon,
   IconSetVersion,
   LineThickness,
+  TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
+import { DEFAULT_CORNER_SMOOTHING, DEFAULT_TIME_PERIOD } from '@my-eb-app/shared/schemas/budget-tracker';
 import { createIconSetChangeEvent } from '../types/events';
 
 /**
@@ -364,6 +365,131 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     if (!set) return null;
 
     return this.transformToFrontend(set, set.username || undefined);
+  }
+
+  /**
+   * Get icon set with all icons and version info in a single database query
+   * Optimized for the GET /api/icon-sets/:id endpoint - reduces 3 DB round-trips to 1
+   * Returns null if user doesn't have access to the icon set
+   */
+  async getIconSetWithIcons(userId: string, iconSetId: string): Promise<{
+    iconSet: IconSet;
+    icons: EffectiveIcon[];
+    version: number;
+  } | null> {
+    // row-security-ignore: fn_get_icon_set_with_icons handles access control internally
+    const result = await this.sqlClient<Array<{
+      // Icon set metadata
+      set_id: string | null;
+      set_name: string | null;
+      set_description: string | null;
+      set_icon_style: string | null;
+      set_line_thickness: string | null;
+      set_corner_smoothing: number | null;
+      set_is_public: boolean | null;
+      set_is_revoked: boolean | null;
+      set_like_count: number | null;
+      set_download_count: number | null;
+      set_creator_id: string | null;
+      set_creator_username: string | null;
+      set_created_at: Date | null;
+      set_updated_at: Date | null;
+      // Version info
+      base_version: number | null;
+      user_version: number | null;
+      cache_key: string | null;
+      // Icon data
+      icon_key: string | null;
+      icon_name: string | null;
+      icon_description: string | null;
+      icon_svg: string | null;
+      icon_status: string | null;
+      icon_is_override: boolean | null;
+      icon_is_addition: boolean | null;
+      icon_base_id: string | null;
+      icon_override_id: string | null;
+      icon_text_moderated_at: Date | null;
+      icon_moderated_at: Date | null;
+      icon_moderated_ai_prompt: string | null;
+      icon_creator_user_id: string | null;
+      icon_creator_username: string | null;
+      icon_created_at: Date | null;
+      icon_category: string | null;
+      icon_tags: string[] | null;
+      icon_expanded_description: string | null;
+      icon_corner_smoothing: number | null;
+      icon_id: string | null;
+      icon_like_count: number | null;
+      icon_is_liked: boolean | null;
+    }>>`
+      SELECT * FROM fn_get_icon_set_with_icons(${userId}::uuid, ${iconSetId}::uuid)
+    `;
+
+    if (!result || result.length === 0) {
+      return null; // No access or icon set doesn't exist
+    }
+
+    // First row contains the icon set metadata
+    const metadataRow = result[0];
+    if (!metadataRow.set_id) {
+      return null;
+    }
+
+    // Build IconSet from metadata row
+    const iconSet: IconSet = {
+      id: metadataRow.set_id,
+      creatorId: metadataRow.set_creator_id,
+      nm: metadataRow.set_name!,
+      ...(metadataRow.set_description && { desc: metadataRow.set_description }),
+      ...(metadataRow.set_icon_style && { icnStyle: metadataRow.set_icon_style }),
+      lineThk: metadataRow.set_line_thickness as LineThickness,
+      cornerSmoothing: metadataRow.set_corner_smoothing ?? DEFAULT_CORNER_SMOOTHING,
+      pub: metadataRow.set_is_public ?? false,
+      ...(metadataRow.set_is_revoked && { revoked: true }),
+      likeCnt: metadataRow.set_like_count ?? 0,
+      dlCnt: metadataRow.set_download_count ?? 0,
+      ver: metadataRow.base_version ?? 1,
+      ...(metadataRow.set_creator_username && { creatorUn: metadataRow.set_creator_username }),
+      // Note: icons_updated_at not returned by combined function, use updated_at
+      icnUpd: metadataRow.set_updated_at?.toISOString() ?? new Date().toISOString(),
+      crt: metadataRow.set_created_at?.toISOString() ?? new Date().toISOString(),
+      upd: metadataRow.set_updated_at?.toISOString() ?? new Date().toISOString(),
+    };
+
+    // Extract icons from remaining rows (skip first row which has null icon_key)
+    const icons: EffectiveIcon[] = result
+      .filter(row => row.icon_key !== null)
+      .map(row => ({
+        ...(row.icon_id && { id: row.icon_id }),
+        key: row.icon_key!,
+        nm: row.icon_name!,
+        desc: row.icon_description!,
+        svg: row.icon_svg,
+        sts: row.icon_status!,
+        isOvr: row.icon_is_override ?? false,
+        isAdd: row.icon_is_addition ?? false,
+        baseId: row.icon_base_id,
+        ovrId: row.icon_override_id,
+        aiPmt: row.icon_moderated_ai_prompt,
+        txtModAt: row.icon_text_moderated_at?.toISOString() ?? null,
+        modAt: row.icon_moderated_at?.toISOString() ?? null,
+        modNm: null,
+        modDesc: null,
+        creator: row.icon_creator_username ?? null,
+        crt: row.icon_created_at?.toISOString() ?? null,
+        cat: row.icon_category ?? null,
+        tags: row.icon_tags ?? null,
+        expDesc: row.icon_expanded_description ?? null,
+        cornerSmoothing: row.icon_corner_smoothing ?? null,
+        likeCnt: row.icon_like_count ?? 0,
+        isLiked: row.icon_is_liked ?? false,
+      }));
+
+    return {
+      iconSet,
+      icons,
+      version: metadataRow.base_version ?? 1,
+    };
   }
 
   /**
@@ -1095,6 +1221,164 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       SELECT icon_set_id FROM icon_set_likes WHERE user_id = ${userId}
     `;
     return result.map(row => row.icon_set_id);
+  }
+
+  // ============================================================================
+  // ICON ITEM LIKE METHODS
+  // ============================================================================
+
+  /**
+   * Like an individual icon (community icons only)
+   */
+  async likeIconItem(userId: string, iconItemId: string): Promise<void> {
+    // Verify icon belongs to a public icon set before allowing like
+    // row-security-ignore: Check is for public content only
+    const [icon] = await this.sqlClient<[{ icon_set_id: string; is_public: boolean } | undefined]>`
+      SELECT i.icon_set_id, s.is_public
+      FROM icon_set_items i
+      JOIN icon_sets s ON s.id = i.icon_set_id
+      WHERE i.id = ${iconItemId}
+    `;
+
+    if (!icon) {
+      throw new Error('Icon not found');
+    }
+    if (!icon.is_public) {
+      throw new Error('Cannot like icons in private icon sets');
+    }
+
+    // row-security-ignore: User-scoped data - INSERT uses authenticated userId
+    await this.sqlClient`
+      INSERT INTO icon_item_likes (user_id, icon_item_id)
+      VALUES (${userId}, ${iconItemId})
+      ON CONFLICT (user_id, icon_item_id) DO NOTHING
+    `;
+  }
+
+  /**
+   * Unlike an individual icon
+   */
+  async unlikeIconItem(userId: string, iconItemId: string): Promise<void> {
+    // row-security-ignore: Owned data access - WHERE user_id = userId
+    await this.sqlClient`
+      DELETE FROM icon_item_likes
+      WHERE user_id = ${userId} AND icon_item_id = ${iconItemId}
+    `;
+  }
+
+  /**
+   * Check if user has liked an icon
+   */
+  async hasLikedIconItem(userId: string, iconItemId: string): Promise<boolean> {
+    // row-security-ignore: Owned data access - WHERE user_id = userId
+    const [result] = await this.sqlClient<[{ exists: boolean }]>`
+      SELECT EXISTS(
+        SELECT 1 FROM icon_item_likes
+        WHERE user_id = ${userId} AND icon_item_id = ${iconItemId}
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  // ============================================================================
+  // FEATURED CONTENT METHODS (Discover Page)
+  // ============================================================================
+
+  /**
+   * Get top-liked icons for a time period
+   * @param period - 'day', 'week', 'month', or 'year'
+   */
+  async getTopIcons(
+    userId: string,
+    period: TimePeriod = DEFAULT_TIME_PERIOD,
+    limit: number = 10,
+  ): Promise<Array<{
+    id: string;
+    iconSetId: string;
+    iconSetName: string;
+    key: string;
+    name: string;
+    svg: string | null;
+    likeCnt: number;
+    periodLikes: number;
+    isLiked: boolean;
+    creatorUn: string | null;
+  }>> {
+    // row-security-ignore: Public content query with user-specific isLiked flag
+    const rows = await this.sqlClient<Array<{
+      id: string;
+      icon_set_id: string;
+      icon_set_name: string;
+      key: string;
+      name: string;
+      svg: string | null;
+      like_count: number;
+      period_likes: string;
+      is_liked: boolean;
+      creator_username: string | null;
+    }>>`
+      SELECT * FROM fn_get_top_icons(${userId}, ${period}, ${limit})
+    `;
+
+    return rows.map(row => ({
+      id: row.id,
+      iconSetId: row.icon_set_id,
+      iconSetName: row.icon_set_name,
+      key: row.key,
+      name: row.name,
+      svg: row.svg,
+      likeCnt: row.like_count,
+      periodLikes: parseInt(row.period_likes, 10),
+      isLiked: row.is_liked,
+      creatorUn: row.creator_username,
+    }));
+  }
+
+  /**
+   * Get top-liked icon sets for a time period
+   * @param period - 'day', 'week', 'month', or 'year'
+   */
+  async getTopIconSets(
+    userId: string,
+    period: TimePeriod = DEFAULT_TIME_PERIOD,
+    limit: number = 10,
+  ): Promise<Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    iconStyle: string | null;
+    iconCount: number;
+    likeCnt: number;
+    periodLikes: number;
+    isLiked: boolean;
+    creatorUn: string | null;
+  }>> {
+    // row-security-ignore: Public content query with user-specific isLiked flag
+    const rows = await this.sqlClient<Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      icon_style: string | null;
+      icon_count: number;
+      like_count: number;
+      period_likes: string;
+      is_liked: boolean;
+      creator_username: string | null;
+    }>>`
+      SELECT * FROM fn_get_top_icon_sets(${userId}, ${period}, ${limit})
+    `;
+
+    return rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      iconStyle: row.icon_style,
+      iconCount: row.icon_count,
+      likeCnt: row.like_count,
+      periodLikes: parseInt(row.period_likes, 10),
+      isLiked: row.is_liked,
+      creatorUn: row.creator_username,
+    }));
   }
 
   /**

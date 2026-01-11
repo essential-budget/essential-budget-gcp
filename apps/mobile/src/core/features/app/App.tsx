@@ -63,6 +63,7 @@ const IconSetsPage = lazy(
   () => import('@/features/theming/pages/IconSetsPage'),
 );
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
+const DiscoverPage = lazy(() => import('@/features/theming/pages/DiscoverPage'));
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
 import {
   AppHeaderProvider,
@@ -532,6 +533,21 @@ const AppContent: React.FC = () => {
                   <AppHeaderProvider>
                     <StandalonePageWrapper>
                       <IconsPage />
+                    </StandalonePageWrapper>
+                  </AppHeaderProvider>
+                </IonPage>
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.DISCOVER}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <IonPage>
+                  <AppHeaderProvider>
+                    <StandalonePageWrapper>
+                      <DiscoverPage />
                     </StandalonePageWrapper>
                   </AppHeaderProvider>
                 </IonPage>

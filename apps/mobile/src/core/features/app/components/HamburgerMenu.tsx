@@ -98,6 +98,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     closeMenuAndNavigate(ROUTES.ICON_SETS);
   };
 
+  const handleDiscoverClick = () => {
+    closeMenuAndNavigate(ROUTES.DISCOVER);
+  };
+
   const handleSearchClick = () => {
     if (onDismiss) {
       onDismiss();
@@ -236,6 +240,26 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
             Icons
           </IonLabel>
         </IonItem>
+
+        {/* Discover Menu - hidden for now
+        <IonItem
+          button
+          lines="inset"
+          onClick={handleDiscoverClick}
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <Icon ionIcon={sparklesOutline} slot="start" />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Discover
+          </IonLabel>
+        </IonItem>
+        */}
 
         {/* Search Menu - only visible on small phones where search button is hidden */}
         {onSearchClick && (

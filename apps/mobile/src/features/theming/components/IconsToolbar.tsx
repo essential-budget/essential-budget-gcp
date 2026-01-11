@@ -7,6 +7,7 @@ import {
   settingsOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { LikeButton } from './LikeButton';
 import type { IconRowData } from '../utils/icon-row-utils';
 
 interface IconsToolbarProps {
@@ -25,6 +26,8 @@ interface IconsToolbarProps {
   onOpenGridSettings?: () => void;
   /** Number of rows displayed in the grid (for disabling settings when empty) */
   rowCount?: number;
+  /** Toggle like on the selected icon (only for community icon sets) */
+  onToggleLike?: (icon: IconRowData) => void;
 }
 
 const IconsToolbar: React.FC<IconsToolbarProps> = ({
@@ -40,6 +43,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
   onDownload,
   onOpenGridSettings,
   rowCount = 0,
+  onToggleLike,
 }) => {
   // Build left toolbar items
   const leftItems = useMemo((): EBToolbarItem[] => {
@@ -73,18 +77,32 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     });
 
     return items;
-  }, [
-    onOpenGridSettings,
-    onDownload,
-    onEdit,
-    selectedIcon,
-    readOnly,
-    rowCount,
-  ]);
+  }, [onOpenGridSettings, onDownload, onEdit, selectedIcon, readOnly, rowCount]);
 
-  // Build right toolbar items (only for non-read-only mode)
+  // Build right toolbar items
   const rightItems = useMemo((): EBToolbarItem[] => {
-    if (readOnly) return [];
+    // For read-only mode, show only the like button (if available)
+    if (readOnly) {
+      if (selectedIcon && onToggleLike) {
+        return [
+          {
+            id: 'like',
+            label: selectedIcon.isLiked ? 'Unlike Icon' : 'Like Icon',
+            render: () => (
+              <LikeButton
+                likeCount={selectedIcon.likeCnt ?? 0}
+                isLiked={selectedIcon.isLiked ?? false}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleLike(selectedIcon);
+                }}
+              />
+            ),
+          },
+        ];
+      }
+      return [];
+    }
 
     return [
       {
@@ -128,6 +146,7 @@ const IconsToolbar: React.FC<IconsToolbarProps> = ({
     selectedIcon,
     selectedCount,
     generatingBatch,
+    onToggleLike,
   ]);
 
   return (
