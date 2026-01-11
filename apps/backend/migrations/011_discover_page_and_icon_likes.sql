@@ -1,7 +1,12 @@
--- Migration: Add individual icon likes feature
--- This parallels the existing icon_set_likes functionality
+-- Migration: 011_discover_page_and_icon_likes
+-- Description: Add Discover page infrastructure with individual icon likes and featured content functions
+-- Consolidated from migrations 011-016
 
--- 1. Create icon_item_likes table (follows icon_set_likes pattern)
+-- ============================================================================
+-- SECTION 1: Icon Item Likes Table
+-- ============================================================================
+
+-- Create icon_item_likes table (parallels icon_set_likes)
 CREATE TABLE IF NOT EXISTS public.icon_item_likes (
     user_id uuid NOT NULL,
     icon_item_id uuid NOT NULL,
@@ -34,10 +39,10 @@ ALTER TABLE ONLY public.icon_item_likes
 ALTER TABLE ONLY public.icon_item_likes
     ADD CONSTRAINT icon_item_likes_icon_item_id_fkey FOREIGN KEY (icon_item_id) REFERENCES public.icon_set_items(id) ON DELETE CASCADE;
 
--- 2. Add like_count column to icon_set_items
+-- Add like_count column to icon_set_items
 ALTER TABLE public.icon_set_items ADD COLUMN IF NOT EXISTS like_count integer DEFAULT 0 NOT NULL;
 
--- 3. Trigger function for automatic like count updates
+-- Trigger function for automatic like count updates
 CREATE OR REPLACE FUNCTION public.fn_trigger_icon_item_like_count() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -54,16 +59,49 @@ $$;
 ALTER FUNCTION public.fn_trigger_icon_item_like_count() OWNER TO db_owner;
 GRANT EXECUTE ON FUNCTION public.fn_trigger_icon_item_like_count() TO db_app;
 
--- 4. Create trigger on icon_item_likes table
+-- Create trigger on icon_item_likes table
 DROP TRIGGER IF EXISTS trg_icon_item_like_count ON public.icon_item_likes;
 CREATE TRIGGER trg_icon_item_like_count
     AFTER INSERT OR DELETE ON public.icon_item_likes
     FOR EACH ROW EXECUTE FUNCTION public.fn_trigger_icon_item_like_count();
 
--- 5. Function to get top icons by likes in a time period (for Discover page)
+-- Add index on icon_set_likes.created_at for time-based queries
+CREATE INDEX IF NOT EXISTS idx_icon_set_likes_created ON public.icon_set_likes USING btree (created_at);
+
+-- ============================================================================
+-- SECTION 2: Helper Function for Time Periods
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.fn_period_to_interval(p_period text)
+RETURNS interval
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+BEGIN
+    RETURN CASE p_period
+        WHEN 'day' THEN INTERVAL '1 day'
+        WHEN 'week' THEN INTERVAL '7 days'
+        WHEN 'month' THEN INTERVAL '30 days'
+        WHEN 'year' THEN INTERVAL '365 days'
+        ELSE INTERVAL '7 days'  -- default to week
+    END;
+END;
+$$;
+
+ALTER FUNCTION public.fn_period_to_interval(text) OWNER TO db_owner;
+GRANT EXECUTE ON FUNCTION public.fn_period_to_interval(text) TO db_app;
+
+-- ============================================================================
+-- SECTION 3: Featured Content Functions (Discover Page)
+-- ============================================================================
+
+-- Drop old function signatures that may conflict
+DROP FUNCTION IF EXISTS public.fn_get_top_themes(uuid, integer);
+
+-- Get top icons by likes within time period
 CREATE OR REPLACE FUNCTION public.fn_get_top_icons(
     p_user_id uuid,
-    p_period text DEFAULT 'week',  -- 'week' (7 days) or 'month' (30 days)
+    p_period text DEFAULT 'week',
     p_limit integer DEFAULT 10
 )
 RETURNS TABLE (
@@ -82,8 +120,10 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-    v_interval interval := CASE WHEN p_period = 'month' THEN '30 days'::interval ELSE '7 days'::interval END;
+    v_cutoff timestamptz;
 BEGIN
+    v_cutoff := NOW() - fn_period_to_interval(p_period);
+
     RETURN QUERY
     SELECT
         i.id,
@@ -93,7 +133,7 @@ BEGIN
         i.name,
         i.svg,
         i.like_count,
-        COUNT(l.icon_item_id)::bigint AS period_likes,
+        COUNT(il.user_id)::bigint AS period_likes,
         EXISTS(
             SELECT 1 FROM icon_item_likes ul
             WHERE ul.icon_item_id = i.id AND ul.user_id = p_user_id
@@ -102,13 +142,13 @@ BEGIN
     FROM icon_set_items i
     JOIN icon_sets s ON s.id = i.icon_set_id
     LEFT JOIN users u ON u.id = i.creator_user_id
-    LEFT JOIN icon_item_likes l ON l.icon_item_id = i.id AND l.created_at >= NOW() - v_interval
+    LEFT JOIN icon_item_likes il ON il.icon_item_id = i.id AND il.created_at >= v_cutoff
     WHERE s.is_public = TRUE
       AND i.svg IS NOT NULL
       AND i.status = 'generated'
-    GROUP BY i.id, s.id, s.name, u.username
-    HAVING COUNT(l.icon_item_id) > 0
-    ORDER BY period_likes DESC, i.like_count DESC
+      AND i.like_count > 0
+    GROUP BY i.id, i.icon_set_id, s.name, i.key, i.name, i.svg, i.like_count, u.username
+    ORDER BY COUNT(il.user_id) DESC, i.like_count DESC, i.created_at DESC
     LIMIT p_limit;
 END;
 $$;
@@ -116,7 +156,7 @@ $$;
 ALTER FUNCTION public.fn_get_top_icons(uuid, text, integer) OWNER TO db_owner;
 GRANT EXECUTE ON FUNCTION public.fn_get_top_icons(uuid, text, integer) TO db_app;
 
--- 6. Function to get top icon sets by likes in a time period (for Discover page)
+-- Get top icon sets by likes within time period
 CREATE OR REPLACE FUNCTION public.fn_get_top_icon_sets(
     p_user_id uuid,
     p_period text DEFAULT 'week',
@@ -137,8 +177,10 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-    v_interval interval := CASE WHEN p_period = 'month' THEN '30 days'::interval ELSE '7 days'::interval END;
+    v_cutoff timestamptz;
 BEGIN
+    v_cutoff := NOW() - fn_period_to_interval(p_period);
+
     RETURN QUERY
     SELECT
         s.id,
@@ -147,7 +189,7 @@ BEGIN
         s.icon_style,
         s.icon_count,
         s.like_count,
-        COUNT(l.icon_set_id)::bigint AS period_likes,
+        COUNT(sl.user_id)::bigint AS period_likes,
         EXISTS(
             SELECT 1 FROM icon_set_likes ul
             WHERE ul.icon_set_id = s.id AND ul.user_id = p_user_id
@@ -155,11 +197,11 @@ BEGIN
         u.username AS creator_username
     FROM icon_sets s
     LEFT JOIN users u ON u.id = s.creator_id
-    LEFT JOIN icon_set_likes l ON l.icon_set_id = s.id AND l.created_at >= NOW() - v_interval
+    LEFT JOIN icon_set_likes sl ON sl.icon_set_id = s.id AND sl.created_at >= v_cutoff
     WHERE s.is_public = TRUE
-    GROUP BY s.id, u.username
-    HAVING COUNT(l.icon_set_id) > 0
-    ORDER BY period_likes DESC, s.like_count DESC
+      AND s.like_count > 0
+    GROUP BY s.id, s.name, s.description, s.icon_style, s.icon_count, s.like_count, u.username
+    ORDER BY COUNT(sl.user_id) DESC, s.like_count DESC, s.created_at DESC
     LIMIT p_limit;
 END;
 $$;
@@ -167,14 +209,68 @@ $$;
 ALTER FUNCTION public.fn_get_top_icon_sets(uuid, text, integer) OWNER TO db_owner;
 GRANT EXECUTE ON FUNCTION public.fn_get_top_icon_sets(uuid, text, integer) TO db_app;
 
--- 7. Add index on icon_set_likes.created_at for time-based queries (if not exists)
-CREATE INDEX IF NOT EXISTS idx_icon_set_likes_created ON public.icon_set_likes USING btree (created_at);
+-- Get top themes by likes within time period
+CREATE OR REPLACE FUNCTION public.fn_get_top_themes(
+    p_user_id uuid,
+    p_period text DEFAULT 'week',
+    p_limit integer DEFAULT 10
+)
+RETURNS TABLE (
+    id uuid,
+    name text,
+    description text,
+    like_count integer,
+    download_count integer,
+    period_likes bigint,
+    is_liked boolean,
+    creator_username text,
+    created_at timestamptz
+)
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+    v_cutoff timestamptz;
+BEGIN
+    v_cutoff := NOW() - fn_period_to_interval(p_period);
 
--- 8. Update fn_get_icon_set_with_icons to include icon like data
--- Drop the function first (signature is changing)
+    RETURN QUERY
+    SELECT
+        t.id,
+        t.name,
+        t.description,
+        t.like_count,
+        t.download_count,
+        COUNT(tl.user_id)::bigint AS period_likes,
+        EXISTS(
+            SELECT 1 FROM theme_likes ul
+            WHERE ul.theme_id = t.id AND ul.user_id = p_user_id
+        ) AS is_liked,
+        u.username AS creator_username,
+        t.created_at
+    FROM user_themes t
+    LEFT JOIN users u ON u.id = t.user_id
+    LEFT JOIN theme_likes tl ON tl.theme_id = t.id AND tl.created_at >= v_cutoff
+    WHERE t.is_public = TRUE
+      AND t.like_count > 0
+    GROUP BY t.id, t.name, t.description, t.like_count, t.download_count, u.username, t.created_at
+    ORDER BY COUNT(tl.user_id) DESC, t.like_count DESC, t.created_at DESC
+    LIMIT p_limit;
+END;
+$$;
+
+ALTER FUNCTION public.fn_get_top_themes(uuid, text, integer) OWNER TO db_owner;
+GRANT EXECUTE ON FUNCTION public.fn_get_top_themes(uuid, text, integer) TO db_app;
+
+-- ============================================================================
+-- SECTION 4: Optimized Icon Set Query Function
+-- ============================================================================
+
+-- Drop the function first (for clean replacement)
 DROP FUNCTION IF EXISTS fn_get_icon_set_with_icons(uuid, uuid);
 
--- Recreate with icon like fields
+-- Combined function to fetch icon set metadata, icons, and version in one query
+-- Returns NULL if user doesn't have access to the icon set
 CREATE OR REPLACE FUNCTION fn_get_icon_set_with_icons(
   p_user_id uuid,
   p_icon_set_id uuid
@@ -402,6 +498,15 @@ BEGIN
 END;
 $$;
 
--- Set ownership and permissions
 ALTER FUNCTION fn_get_icon_set_with_icons(uuid, uuid) OWNER TO db_owner;
 GRANT EXECUTE ON FUNCTION fn_get_icon_set_with_icons(uuid, uuid) TO db_app;
+
+-- ============================================================================
+-- SECTION 5: Frontend Errors Table Grants
+-- ============================================================================
+
+-- Set owner to db_owner (idempotent)
+ALTER TABLE frontend_errors OWNER TO db_owner;
+
+-- Grant CRUD permissions to db_app
+GRANT SELECT, INSERT, UPDATE, DELETE ON frontend_errors TO db_app;
