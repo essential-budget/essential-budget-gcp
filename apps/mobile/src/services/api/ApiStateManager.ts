@@ -1008,6 +1008,7 @@ export class ApiStateManager {
       categories?: string[];
       items?: string[];
       history?: string[];
+      itemEvents?: string[];
       changeRecords?: string[];
     };
     data?: {
@@ -1062,6 +1063,7 @@ export class ApiStateManager {
       categories: categoryIds,
       items: itemIds,
       history: historyIds,
+      itemEvents: itemEventIds, // Item event change IDs to remove
       changeRecords: changeRecordKeys, // Format: "itemId|pos" - changes to remove
     } = event.affectedEntities;
 
@@ -1140,6 +1142,16 @@ export class ApiStateManager {
         ) {
           this.selectedItemSubject.next(null);
         }
+      }
+    }
+
+    // Handle item event (change) deletions - when schedule timing changes, all changes are deleted
+    if (itemEventIds && itemEventIds.length > 0 && event.operation === 'deleted') {
+      const changes = this.changesSubject.value;
+      if (changes) {
+        const idsToRemove = new Set(itemEventIds);
+        const updated = changes.filter((c) => !idsToRemove.has(c.id));
+        this.changesSubject.next(updated);
       }
     }
 

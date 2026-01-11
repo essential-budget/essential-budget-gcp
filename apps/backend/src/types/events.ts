@@ -268,7 +268,8 @@ export interface IconGenerationProgressEvent extends BaseChangeEvent {
   iconSetId: string;
   iconKey: string;
   step: IconGenerationStep;
-  status: 'complete';
+  /** 'complete' = step finished, 'retry' = step is restarting (e.g., text detected in image) */
+  status: 'complete' | 'retry';
 }
 
 /**
@@ -732,6 +733,8 @@ export function createCompositeEvent(
           ? 'accounts'
           : entity.entityType === 'category'
           ? 'categories'
+          : entity.entityType === 'item-event'
+          ? 'itemEvents'
           : 'items';
       if (!formattedEntities[key]) {
         formattedEntities[key] = [];
@@ -881,6 +884,7 @@ export function createIconGenerationProgressEvent(
   iconKey: string,
   step: IconGenerationStep,
   correlationId?: string,
+  status: 'complete' | 'retry' = 'complete',
 ): IconGenerationProgressEvent {
   return {
     ...createBaseEvent('icon-generation-progress', 'progress', userId, undefined, correlationId),
@@ -889,7 +893,7 @@ export function createIconGenerationProgressEvent(
     iconSetId,
     iconKey,
     step,
-    status: 'complete',
+    status,
   };
 }
 

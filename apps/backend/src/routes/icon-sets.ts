@@ -6,6 +6,9 @@ import {
   CreateIconSetSchema,
   UpdateIconSetSchema,
   PublishIconSetSchema,
+  TimePeriodSchema,
+  DEFAULT_TIME_PERIOD,
+  type TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
@@ -39,9 +42,8 @@ const iconSetRoutes = new Hono<{ Variables: UserContext }>();
 // Apply auth middleware to all routes
 iconSetRoutes.use('*', authMiddleware);
 
-// Mount sub-routes
-iconSetRoutes.route('/', iconSetIconsRoutes);
-iconSetRoutes.route('/', iconSetDownloadRoutes);
+// NOTE: Sub-routes with /:id patterns (iconSetIconsRoutes, iconSetDownloadRoutes)
+// are mounted AFTER discover routes below to prevent "discover" being matched as :id
 
 // ============================================================================
 // ICON SET CRUD
@@ -131,7 +133,72 @@ iconSetRoutes.get('/public', async (c) => {
   }
 });
 
+// ============================================================================
+// DISCOVER (Featured Content) - MUST be before /:id routes
+// ============================================================================
+
+// GET /api/icon-sets/discover/icons - Get top-liked icons for a time period
+// Query params: period (day|week|month|year), limit
+iconSetRoutes.get('/discover/icons', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const periodResult = TimePeriodSchema.safeParse(c.req.query('period'));
+  const period: TimePeriod = periodResult.success ? periodResult.data : DEFAULT_TIME_PERIOD;
+  const limit = parseInt(c.req.query('limit') || '10', 10);
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    const icons = await iconSetRepository.getTopIcons(pgUser.id, period, limit);
+
+    return c.json({ icons });
+  } catch (error) {
+    console.error('Error fetching top icons:', error);
+    return c.json({ error: 'Failed to fetch top icons' }, 500);
+  }
+});
+
+// GET /api/icon-sets/discover/sets - Get top-liked icon sets for a time period
+// Query params: period (day|week|month|year), limit
+iconSetRoutes.get('/discover/sets', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const periodResult = TimePeriodSchema.safeParse(c.req.query('period'));
+  const period: TimePeriod = periodResult.success ? periodResult.data : DEFAULT_TIME_PERIOD;
+  const limit = parseInt(c.req.query('limit') || '10', 10);
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    const iconSets = await iconSetRepository.getTopIconSets(pgUser.id, period, limit);
+
+    return c.json({ iconSets });
+  } catch (error) {
+    console.error('Error fetching top icon sets:', error);
+    return c.json({ error: 'Failed to fetch top icon sets' }, 500);
+  }
+});
+
+// ============================================================================
+// MOUNT SUB-ROUTES (must come AFTER discover routes to prevent :id matching "discover")
+// ============================================================================
+iconSetRoutes.route('/', iconSetIconsRoutes);
+iconSetRoutes.route('/', iconSetDownloadRoutes);
+
+// ============================================================================
+// PARAMETERIZED ROUTES (must come LAST)
+// ============================================================================
+
 // GET /api/icon-sets/:id - Get a specific icon set with icons
+// Optimized: fetches icon set, icons, and version in a single database query
 iconSetRoutes.get('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
@@ -145,24 +212,20 @@ iconSetRoutes.get('/:id', async (c) => {
 
     const iconSetRepository = createIconSetRepository(options);
 
-    // Fetch icon set, effective icons, and version in parallel
-    const [iconSet, icons, version] = await Promise.all([
-      iconSetRepository.findByIdForUser(pgUser.id, iconSetId),
-      iconSetRepository.getEffectiveIcons(pgUser.id, iconSetId),
-      iconSetRepository.getVersion(pgUser.id, iconSetId),
-    ]);
+    // Single optimized query for icon set, icons, and version
+    const result = await iconSetRepository.getIconSetWithIcons(pgUser.id, iconSetId);
 
-    if (!iconSet) {
+    if (!result) {
       return c.json({ error: 'Icon set not found' }, 404);
     }
 
     // Determine if the current user owns this icon set
-    const isMine = iconSet.creatorId === pgUser.id;
+    const isMine = result.iconSet.creatorId === pgUser.id;
 
     return c.json({
-      iconSet,
-      icons,
-      version: version?.baseVer ?? 1,
+      iconSet: result.iconSet,
+      icons: result.icons,
+      version: result.version,
       isMine,
     });
   } catch (error) {
@@ -500,6 +563,60 @@ iconSetRoutes.get('/:id/liked', async (c) => {
   } catch (error) {
     console.error('Error checking like status:', error);
     return c.json({ error: 'Failed to check like status' }, 500);
+  }
+});
+
+// ============================================================================
+// ICON ITEM LIKES
+// ============================================================================
+
+// POST /api/icon-sets/:id/icons/:iconId/like - Like an individual icon
+iconSetRoutes.post('/:id/icons/:iconId/like', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconId = c.req.param('iconId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    await iconSetRepository.likeIconItem(pgUser.id, iconId);
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error liking icon:', error);
+    if (error instanceof Error && error.message.includes('private')) {
+      return c.json({ error: error.message }, 403);
+    }
+    if (error instanceof Error && error.message.includes('not found')) {
+      return c.json({ error: error.message }, 404);
+    }
+    return c.json({ error: 'Failed to like icon' }, 500);
+  }
+});
+
+// DELETE /api/icon-sets/:id/icons/:iconId/like - Unlike an individual icon
+iconSetRoutes.delete('/:id/icons/:iconId/like', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const iconId = c.req.param('iconId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const iconSetRepository = createIconSetRepository(options);
+    await iconSetRepository.unlikeIconItem(pgUser.id, iconId);
+
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error unliking icon:', error);
+    return c.json({ error: 'Failed to unlike icon' }, 500);
   }
 });
 

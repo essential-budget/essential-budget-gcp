@@ -158,7 +158,12 @@ export function useIconGeneration(
         if (activeIconKeyRef.current === null) return;
         if (event.iconKey !== activeIconKeyRef.current) return;
 
-        progressManagerRef.current.markStepComplete(event.step as GenerationStep);
+        // Handle retry events (e.g., text detected in image, regenerating)
+        if (event.status === 'retry') {
+          progressManagerRef.current.restartFromStep(event.step as GenerationStep);
+        } else {
+          progressManagerRef.current.markStepComplete(event.step as GenerationStep);
+        }
       }
     );
 

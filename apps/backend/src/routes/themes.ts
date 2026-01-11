@@ -7,7 +7,10 @@ import {
   CreateThemeSchema,
   UpdateThemeSchema,
   THEME_LIMITS,
+  TimePeriodSchema,
+  DEFAULT_TIME_PERIOD,
   type ThemeData,
+  type TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
@@ -164,6 +167,35 @@ themeRoutes.get('/public', async (c) => {
   } catch (error) {
     console.error('Error searching public themes:', error);
     return c.json({ error: 'Failed to search themes' }, 500);
+  }
+});
+
+// ============================================================================
+// DISCOVER (Featured Content) - MUST be before /:id routes
+// ============================================================================
+
+// GET /api/themes/discover - Get top-liked themes for Discover page
+// Query params: period (day|week|month|year), limit
+themeRoutes.get('/discover', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const periodResult = TimePeriodSchema.safeParse(c.req.query('period'));
+  const period: TimePeriod = periodResult.success ? periodResult.data : DEFAULT_TIME_PERIOD;
+  const limit = parseInt(c.req.query('limit') || '10', 10);
+  const options = getRepositoryOptions(c);
+
+  try {
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+    const themeRepository = createThemeRepository(options);
+    const themes = await themeRepository.getTopThemes(pgUser.id, period, limit);
+
+    return c.json({ themes });
+  } catch (error) {
+    console.error('Error fetching top themes:', error);
+    return c.json({ error: 'Failed to fetch top themes' }, 500);
   }
 });
 

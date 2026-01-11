@@ -25,6 +25,7 @@ export const ROUTES = {
   ICON_SETS: '/icon-sets',
   ICON_SETS_COMMUNITY: '/icon-sets/community',
   ICON_SET_DETAIL: '/icon-sets/:iconSetId',
+  DISCOVER: '/discover',
   // Public Profiles
   PROFILE: '/profiles/:username',
   PROFILE_BUDGETS: '/profiles/:username/budgets',

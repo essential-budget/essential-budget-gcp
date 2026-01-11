@@ -6,7 +6,9 @@ import type {
   UpdateTheme,
   ThemeVersion,
   ThemeListVersion,
+  TimePeriod,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { DEFAULT_TIME_PERIOD } from '@my-eb-app/shared/schemas/budget-tracker';
 
 /**
  * Database row type for user_themes table
@@ -466,6 +468,54 @@ export class ThemeRepository extends BaseRepository<Theme> {
       ) as exists
     `;
     return result?.exists ?? false;
+  }
+
+  // ============================================================================
+  // FEATURED CONTENT (Discover Page)
+  // ============================================================================
+
+  /**
+   * Get top-liked themes for the Discover page
+   * @param period - 'day', 'week', 'month', or 'year'
+   */
+  async getTopThemes(
+    userId: string,
+    period: TimePeriod = DEFAULT_TIME_PERIOD,
+    limit: number = 10,
+  ): Promise<Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    likeCnt: number;
+    dlCnt: number;
+    periodLikes: number;
+    isLiked: boolean;
+    creatorUn: string | null;
+  }>> {
+    // row-security-ignore: fn_get_top_themes only returns public themes
+    const rows = await this.sqlClient<Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      like_count: number;
+      download_count: number;
+      period_likes: string;
+      is_liked: boolean;
+      creator_username: string | null;
+    }>>`
+      SELECT * FROM fn_get_top_themes(${userId}, ${period}, ${limit})
+    `;
+
+    return rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      likeCnt: row.like_count,
+      dlCnt: row.download_count,
+      periodLikes: parseInt(row.period_likes, 10),
+      isLiked: row.is_liked,
+      creatorUn: row.creator_username,
+    }));
   }
 
   /**
