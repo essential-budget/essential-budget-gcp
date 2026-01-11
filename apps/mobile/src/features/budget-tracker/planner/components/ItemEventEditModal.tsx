@@ -14,7 +14,7 @@ import {
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { addOutline, lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import { Trash } from 'lucide-react';
+import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -1650,6 +1650,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
+                                  gap: '12px',
                                   padding: '12px',
                                   marginBottom: '8px',
                                   backgroundColor: 'var(--ion-color-light)',
@@ -1691,9 +1692,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                     </div>
                                   )}
                                 </div>
-                                <div
-                                  style={{ flexShrink: 0, paddingLeft: '12px' }}
-                                >
+                                <div style={{ flexShrink: 0 }}>
                                   <IonText>
                                     <strong>
                                       {NumberUtils.formatCurrency(
@@ -1703,6 +1702,19 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                     </strong>
                                   </IonText>
                                 </div>
+                                {!isReadOnly && (
+                                  <span
+                                    className="transaction-edit-button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isSaving) {
+                                        handleEditTransaction(tx);
+                                      }
+                                    }}
+                                  >
+                                    <Pencil size={20} />
+                                  </span>
+                                )}
                               </div>
                             )}
                           </div>

@@ -83,13 +83,24 @@
   }
 }
 
-.date-picker-clear {
-  font-size: 1.5rem;
-  color: var(--ion-color-medium);
+.date-picker-clear-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
   transition: background-color 0.2s;
+
+  &:hover {
+    background-color: var(--ion-color-light) !important;
+  }
+}
+
+.date-picker-clear {
+  font-size: 1.75rem;
+  color: var(--ion-color-primary);
 }
 
 // Scale the datetime calendar with font size
