@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   addOutline,
+  closeOutline,
   cloudDownloadOutline,
   globeOutline,
   heart,
@@ -10,7 +11,9 @@ import {
   star,
   starOutline,
 } from 'ionicons/icons';
+import { IonContent, IonModal } from '@ionic/react';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { SubscriptionView } from '@/core/features/subscription';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import CommunitySortSelect, {
   CommunitySortOption,
@@ -22,6 +25,7 @@ interface IconSetsToolbarProps {
   segment: 'my' | 'community';
   sortBy: SortOption;
   selectedIconSet: IconSetListItem | null;
+  isPremium: boolean;
   onSortChange: (sort: SortOption) => void;
   onCreate: () => void;
   onEdit: () => void;
@@ -45,6 +49,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   segment,
   sortBy,
   selectedIconSet,
+  isPremium,
   onSortChange,
   onCreate,
   onEdit,
@@ -58,6 +63,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
   onToggleBookmark,
   rowCount = 0,
 }) => {
+  const [showSubscriptionPaywall, setShowSubscriptionPaywall] = useState(false);
   const isPublished = selectedIconSet?.pub ?? false;
   const isRevoked = selectedIconSet?.revoked ?? false;
   const isLiked = selectedIconSet?.isLiked ?? false;
@@ -137,8 +143,8 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       items.push({
         id: 'create',
         icon: addOutline,
-        label: 'New Icon Set',
-        onClick: onCreate,
+        label: isPremium ? 'New Icon Set' : 'New Icon Set (Premium)',
+        onClick: isPremium ? onCreate : () => setShowSubscriptionPaywall(true),
       });
       items.push({
         id: 'edit',
@@ -183,6 +189,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     isRevoked,
     isLiked,
     isBookmarked,
+    isPremium,
     onOpen,
     onCreate,
     onEdit,
@@ -193,7 +200,31 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
     onToggleBookmark,
   ]);
 
-  return <EBToolbar leftItems={leftItems} rightItems={rightItems} />;
+  return (
+    <>
+      <EBToolbar leftItems={leftItems} rightItems={rightItems} />
+
+      <IonModal
+        isOpen={showSubscriptionPaywall}
+        onDidDismiss={() => setShowSubscriptionPaywall(false)}
+      >
+        <EBToolbar
+          title="Premium Feature"
+          rightItems={[
+            {
+              id: 'close',
+              icon: closeOutline,
+              label: 'Close',
+              onClick: () => setShowSubscriptionPaywall(false),
+            },
+          ]}
+        />
+        <IonContent>
+          <SubscriptionView onClose={() => setShowSubscriptionPaywall(false)} />
+        </IonContent>
+      </IonModal>
+    </>
+  );
 };
 
 export default IconSetsToolbar;

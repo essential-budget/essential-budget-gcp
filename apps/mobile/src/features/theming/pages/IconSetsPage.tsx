@@ -45,6 +45,7 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconSetsPage.scss';
 
@@ -846,6 +847,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           segment={segment}
           sortBy={sortBy}
           selectedIconSet={selectedIconSet}
+          isPremium={subscriptionService.isPremium()}
           onSortChange={(sort) => {
             setLoading(true);
             setSortBy(sort);

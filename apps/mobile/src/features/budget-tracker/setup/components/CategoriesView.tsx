@@ -317,6 +317,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
           <SortableTree
             items={treeItems}
             collapsible
+            selectedId={selectedCategory?.id ?? null}
             onSelect={handleSelect}
             onDoubleClick={handleRowDoubleClick}
             maxLevel={MAX_CATEGORY_LEVEL}
@@ -344,6 +345,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
                   items={items}
                   headerLabel={label}
                   collapsible
+                  selectedId={selectedCategory?.id ?? null}
                   onSelect={handleSelect}
                   onDoubleClick={handleRowDoubleClick}
                   maxLevel={MAX_CATEGORY_LEVEL}

@@ -59,6 +59,7 @@ interface Props {
   indicator?: boolean;
   removable?: boolean;
   headerLabel?: string; // Custom header text (defaults to none - no header shown)
+  selectedId?: UniqueIdentifier | null; // Controlled selection from parent
   onSelect?: (id: UniqueIdentifier) => void;
   onDoubleClick?: (id: UniqueIdentifier) => void;
   onDrop?: (
@@ -79,13 +80,16 @@ export function SortableTree({
   indentationWidth = 50,
   removable,
   headerLabel,
+  selectedId: controlledSelectedId,
   onSelect,
   onDoubleClick,
   onDrop,
   onChange,
 }: Props) {
   const { present: presentToast } = useAppToast();
-  const [selectedId, setSelectedId] = useState<UniqueIdentifier | null>(null);
+  const [localSelectedId, setLocalSelectedId] = useState<UniqueIdentifier | null>(null);
+  // Use controlled selectedId if provided, otherwise fall back to local state
+  const selectedId = controlledSelectedId !== undefined ? controlledSelectedId : localSelectedId;
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
   const [overId, setOverId] = useState<UniqueIdentifier | null>(null);
   const [offsetLeft, setOffsetLeft] = useState(0);
@@ -242,7 +246,7 @@ export function SortableTree({
       if (isSameItem && timeSinceLastTap < 350) {
         event.preventDefault();
         // Select the item first
-        setSelectedId(itemId);
+        setLocalSelectedId(itemId);
         onSelect?.(itemId);
         // Then trigger double-click
         onDoubleClick(itemId);
@@ -383,7 +387,7 @@ export function SortableTree({
     setOverId(activeId);
 
     // Select the item when dragging starts
-    setSelectedId(activeId);
+    setLocalSelectedId(activeId);
     onSelect?.(activeId);
 
     const activeItem = flattenedItems.find(({ id }) => id === activeId);
@@ -524,7 +528,7 @@ export function SortableTree({
   }
 
   function handleSelect(id: UniqueIdentifier) {
-    setSelectedId(id);
+    setLocalSelectedId(id);
     onSelect?.(id);
   }
 
