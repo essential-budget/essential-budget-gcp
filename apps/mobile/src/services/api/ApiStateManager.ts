@@ -189,6 +189,11 @@ export class ApiStateManager {
   private _lastEventTimestamp = 0;
   private _isRefreshing = false;
 
+  // Staleness detection: track when we last received a data event
+  // If we receive heartbeats but no data for too long, trigger a sync
+  private _lastDataEventTime = 0;
+  private readonly STALENESS_THRESHOLD_MS = 60_000; // 60 seconds
+
   // ============= CONSTRUCTOR =============
 
   private constructor() {
@@ -221,6 +226,7 @@ export class ApiStateManager {
     this._budgetId = value;
     // Reset SSE guards when budget changes
     this._lastEventTimestamp = 0;
+    this._lastDataEventTime = 0;
     this._isRefreshing = false;
   }
 
@@ -358,6 +364,7 @@ export class ApiStateManager {
     this.selectedHistoryItemSubject.next(null);
     this._budgetId = null;
     this._lastEventTimestamp = 0;
+    this._lastDataEventTime = 0;
     this._isRefreshing = false;
   }
 
@@ -391,6 +398,10 @@ export class ApiStateManager {
     dataSyncSSE.subscribe(
       'system.connected',
       this.handleReconnection.bind(this),
+    );
+    dataSyncSSE.subscribe(
+      'system.heartbeat',
+      this.handleHeartbeat.bind(this),
     );
 
     // Subscribe to all entity updates
@@ -435,9 +446,43 @@ export class ApiStateManager {
         this.entityLoader.loadItems(),
         this.entityLoader.loadChanges(),
       ]);
+      // Reset staleness tracker after successful reconnection refetch
+      this._lastDataEventTime = Date.now();
     } catch (error) {
       console.error('[SSE] Error during reconnection refetch:', error);
       // Don't throw - let the app continue with cached data
+    }
+  }
+
+  /**
+   * Handle SSE heartbeat - check for stale data and trigger refresh if needed
+   *
+   * If we're receiving heartbeats but haven't received any data events for a while,
+   * it may indicate that SSE data events are being dropped (Redis pub/sub issues,
+   * multi-instance routing, etc.). Trigger a background refresh to catch up.
+   */
+  private handleHeartbeat(): void {
+    // Skip if no budget selected or already refreshing
+    if (!this._budgetId || this._isRefreshing) {
+      return;
+    }
+
+    // Skip if we haven't received any data events yet (just connected)
+    if (this._lastDataEventTime === 0) {
+      return;
+    }
+
+    const now = Date.now();
+    const timeSinceLastData = now - this._lastDataEventTime;
+
+    // If we've been receiving heartbeats but no data for too long, sync
+    if (timeSinceLastData > this.STALENESS_THRESHOLD_MS) {
+      console.info(
+        `[SSE] Data events stale (${Math.round(timeSinceLastData / 1000)}s), triggering background sync`,
+      );
+      // Reset the timer before refresh to prevent repeated triggers
+      this._lastDataEventTime = now;
+      this.refetchCurrentBudget();
     }
   }
 
@@ -466,8 +511,9 @@ export class ApiStateManager {
         // Note: History uses AG-Grid infinite scroll, manually trigger refresh
       ]);
 
-      // Reset timestamp after successful refresh
+      // Reset timestamps after successful refresh
       this._lastEventTimestamp = Date.now();
+      this._lastDataEventTime = Date.now();
     } catch (error) {
       console.error('[SSE] Refetch failed:', error);
     } finally {
@@ -517,6 +563,9 @@ export class ApiStateManager {
       // Update timestamp tracker
       this._lastEventTimestamp = Math.max(this._lastEventTimestamp, eventTime);
     }
+
+    // Update staleness tracker - we received a valid data event
+    this._lastDataEventTime = Date.now();
 
     return true;
   }
