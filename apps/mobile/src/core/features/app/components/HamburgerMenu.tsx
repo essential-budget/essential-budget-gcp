@@ -98,9 +98,9 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     closeMenuAndNavigate(ROUTES.ICON_SETS);
   };
 
-  const handleDiscoverClick = () => {
-    closeMenuAndNavigate(ROUTES.DISCOVER);
-  };
+  // const handleDiscoverClick = () => {
+  //   closeMenuAndNavigate(ROUTES.DISCOVER);
+  // };
 
   const handleSearchClick = () => {
     if (onDismiss) {
