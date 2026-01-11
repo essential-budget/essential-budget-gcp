@@ -150,8 +150,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // Access type: 1 = Private, 2 = Shared, 3 = Public
       acc: b.access_type as AccessType,
       // @deprecated - use acc instead. Kept for backward compatibility.
-      ...(b.is_shared && { isShr: true }),
-      ...(b.is_public && { isPub: true }),
+      // Always send these so SSE merges overwrite stale values
+      isShr: b.is_shared || false,
+      isPub: b.is_public || false,
       // Premium restricted: shared budget with no premium owner
       ...(b.share_count > 0 && !b.has_premium_owner && { premRst: true }),
       // Plaid data present: budget contains Plaid-imported data (cannot be made public)
@@ -340,8 +341,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // Access type: 1 = Private, 2 = Shared, 3 = Public
       acc: budget.access_type as AccessType,
       // @deprecated - use acc instead. Kept for backward compatibility.
-      ...(budget.is_shared && { isShr: true }),
-      ...(budget.is_public && { isPub: true }),
+      // Always send these so SSE merges overwrite stale values
+      isShr: budget.is_shared || false,
+      isPub: budget.is_public || false,
       // Premium restricted: shared budget with no premium owner
       ...(forUserId &&
         budget.share_count !== undefined &&
