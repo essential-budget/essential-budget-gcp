@@ -473,7 +473,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                     style={{
                       color: 'var(--ion-color-warning)',
                       fontSize: '0.75rem',
-                      marginTop: '4px',
+                      marginBottom: '8px',
                     }}
                   >
                     Changing type will update all subcategories
