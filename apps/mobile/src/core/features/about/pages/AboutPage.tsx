@@ -61,6 +61,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
+                  <Icon ionIcon={globeOutline} />
                   <span>Essential Budget</span>
                 </div>
               </IonCardTitle>
@@ -83,6 +84,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
+                  <Icon ionIcon={businessOutline} />
                   <span>Company Information</span>
                 </div>
               </IonCardTitle>
@@ -129,6 +131,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
+                  <Icon ionIcon={libraryOutline} />
                   <span>Legal</span>
                 </div>
               </IonCardTitle>
