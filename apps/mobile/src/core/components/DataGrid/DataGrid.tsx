@@ -332,6 +332,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Double-tap detection for iOS (native dblclick doesn't work reliably on iOS touch)
   const lastTapTime = useRef<number>(0);
   const lastTapRowId = useRef<string | null>(null);
+  // Ref to track touch vs mouse input for proper event handling
+  const isTouchDevice = useRef<boolean>(false);
 
   // Calculate scaled row height based on font size (3rem = 48px at 100%)
   const scaledRowHeight = rowHeight ?? getScaledPixels(3);
@@ -974,21 +976,30 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onRowClicked: (event: RowClickedEvent) => {
         if (event.data.header) return;
 
+        // On touch devices, double-tap is handled by the touchend listener
+        // Skip double-tap detection here to avoid duplicate handling
+        if (isTouchDevice.current) {
+          if (onRowClick) {
+            onRowClick(event.data);
+          }
+          return;
+        }
+
+        // Mouse/trackpad: use click-based double-tap detection as fallback
         const now = Date.now();
         const rowId = event.data.id;
         const timeSinceLastTap = now - lastTapTime.current;
         const isSameRow = lastTapRowId.current === rowId;
 
-        // Double-tap detection for iOS (300ms threshold)
-        // Native dblclick doesn't work reliably on iOS touch devices
+        // Double-click detection for mouse (300ms threshold)
         if (isSameRow && timeSinceLastTap < 300 && onRowDoubleClick) {
-          // Double-tap detected
+          // Double-click detected
           onRowDoubleClick(event.data);
-          // Reset to prevent triple-tap triggering another double-tap
+          // Reset to prevent triple-click triggering another double-click
           lastTapTime.current = 0;
           lastTapRowId.current = null;
         } else {
-          // Single tap - record for potential double-tap
+          // Single click - record for potential double-click
           lastTapTime.current = now;
           lastTapRowId.current = rowId;
           if (onRowClick) {
@@ -1076,12 +1087,52 @@ export const DataGrid: React.FC<DataGridProps> = ({
       }
     };
 
+    // Touch event handler for iOS double-tap detection
+    // Native dblclick and AG Grid's onRowClicked don't work reliably on iOS Safari
+    const handleTouchEnd = (event: TouchEvent) => {
+      // Mark that we're on a touch device
+      isTouchDevice.current = true;
+
+      const target = event.target as HTMLElement;
+      const rowElement = target.closest('.ag-row') as HTMLElement;
+      if (!rowElement) return;
+
+      // Get row ID from AG Grid's data attribute
+      const rowId = rowElement.getAttribute('row-id');
+      if (!rowId) return;
+
+      // Skip header rows
+      const rowNode = params.api.getRowNode(rowId);
+      if (!rowNode || rowNode.data?.header) return;
+
+      const now = Date.now();
+      const timeSinceLastTap = now - lastTapTime.current;
+      const isSameRow = lastTapRowId.current === rowId;
+
+      // Double-tap detection (350ms threshold - slightly longer for touch reliability)
+      if (isSameRow && timeSinceLastTap < 350 && onRowDoubleClick) {
+        // Prevent the subsequent click event from also triggering
+        event.preventDefault();
+        // Double-tap detected
+        onRowDoubleClick(rowNode.data);
+        // Reset to prevent triple-tap triggering another double-tap
+        lastTapTime.current = 0;
+        lastTapRowId.current = null;
+      } else {
+        // Single tap - record for potential double-tap
+        lastTapTime.current = now;
+        lastTapRowId.current = rowId;
+      }
+    };
+
     if (gridElement) {
       gridElement.addEventListener('click', handleClick);
+      gridElement.addEventListener('touchend', handleTouchEnd, { passive: false });
 
       // Store cleanup function
       clickListenerCleanup.current = () => {
         gridElement.removeEventListener('click', handleClick);
+        gridElement.removeEventListener('touchend', handleTouchEnd);
       };
     }
 

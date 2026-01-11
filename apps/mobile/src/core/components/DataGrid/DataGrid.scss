@@ -448,6 +448,8 @@
     height: 100%;
     padding: 0 12px;
     // color: var(--ion-text-color) !important;
+    // Prevent double-tap zoom on iOS Safari - allows double-tap for row editing
+    touch-action: manipulation;
 
     // Column divider (right border) - color set by theme
     // Note: We don't remove border from last cell because AG Grid preserves DOM order
