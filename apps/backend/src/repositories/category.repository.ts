@@ -215,7 +215,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         this.emit('category:created', categoryResult);
 
         // Get shared users for SSE event distribution
-        const sharedUsers = await this.getSharedUserIds(category.bgt);
+        const sharedUsers = await this.getBudgetUserIds(category.bgt);
 
         // Publish event (will be queued in transaction)
         // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
@@ -330,7 +330,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         this.emit('category:updated', result);
 
         // Get shared users for SSE event distribution
-        const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+        const sharedUsers = await this.getBudgetUserIds(updated.budget_id);
 
         // Publish event (will be queued in transaction)
         // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
@@ -427,7 +427,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       this.emit('category:deleted', { categoryId });
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
@@ -508,20 +508,47 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Get list of user IDs that have access to a budget (for event distribution)
+   * Includes both budget_access users (owned/shared) and public_budget_users (public subscribers)
    */
-  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(budgetId: string): Promise<string[]> {
     // row-security-ignore: JOINs through budget_access with budget_id filter - this IS the authorization query
-    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
-      SELECT DISTINCT u.firebase_uid
-      FROM budget_access ba
-      INNER JOIN users u ON u.id = ba.shared_with_user_id
-      WHERE ba.budget_id = ${budgetId}::uuid
-        AND ba.shared_with_user_id IS NOT NULL
-        AND ba.accepted_at IS NOT NULL
-        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    // Check if budget is public to determine which users to notify
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
     `;
 
-    return shares.map(s => s.firebase_uid);
+    if (budget?.is_public) {
+      // For public budgets: include owner (from budget_access) + public subscribers
+      const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return shares.map(s => s.firebase_uid);
+    } else {
+      // For private/shared budgets: only budget_access users
+      const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+      `;
+      return shares.map(s => s.firebase_uid);
+    }
   }
 
   // ============================================================================

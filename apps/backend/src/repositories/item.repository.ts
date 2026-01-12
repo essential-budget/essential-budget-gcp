@@ -379,7 +379,7 @@ export class ItemRepository extends BaseRepository<Item> {
       });
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
@@ -634,7 +634,7 @@ export class ItemRepository extends BaseRepository<Item> {
           // Publish delete event for changes if any were deleted
           if (changesToDelete.length > 0 && this.firebaseUid) {
             const changeIds = changesToDelete.map(c => c.id);
-            const sharedUsers = await this.getSharedUserIds(budgetId);
+            const sharedUsers = await this.getBudgetUserIds(budgetId);
 
             await this.publishEvent(
               createCompositeEvent(
@@ -836,7 +836,7 @@ export class ItemRepository extends BaseRepository<Item> {
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(
+      const sharedUsers = await this.getBudgetUserIds(
         itemWithRelations!.budget_id,
       );
 
@@ -942,7 +942,7 @@ export class ItemRepository extends BaseRepository<Item> {
         await this.getMultipleItemsWithRelationsBatched(rawItems);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Transform to frontend format and prepare entities array
       const entities = updatedItems.map((item) => ({
@@ -1034,7 +1034,7 @@ export class ItemRepository extends BaseRepository<Item> {
         await this.getMultipleItemsWithRelationsBatched(rawItems);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Transform to frontend format and prepare entities array
       const entities = updatedItems.map((item) => ({
@@ -1095,7 +1095,7 @@ export class ItemRepository extends BaseRepository<Item> {
     // Send composite delete event if we have items and firebaseUid
     if (itemIds.length > 0 && this.firebaseUid) {
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Send composite event for bulk item deletion
       const event = createCompositeEvent(
@@ -1157,7 +1157,7 @@ export class ItemRepository extends BaseRepository<Item> {
     // Send composite delete event if we have items and firebaseUid
     if (itemIds.length > 0 && this.firebaseUid) {
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Send composite event for bulk item deletion
       const event = createCompositeEvent(
@@ -1231,7 +1231,7 @@ export class ItemRepository extends BaseRepository<Item> {
         await this.getMultipleItemsWithRelationsBatched(rawItems);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      const sharedUsers = await this.getBudgetUserIds(budgetId);
 
       // Transform to frontend format and prepare entities array
       const entities = updatedItems.map((item) => ({
@@ -1298,7 +1298,7 @@ export class ItemRepository extends BaseRepository<Item> {
       this.emit('item:deleted', { itemId });
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(item.budget_id);
+      const sharedUsers = await this.getBudgetUserIds(item.budget_id);
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
@@ -1956,21 +1956,49 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Get list of user IDs that have access to a budget (for event distribution)
+   * Get list of Firebase UIDs for ALL users who should receive SSE events for a budget.
+   * - For private/shared budgets: returns budget_access users (owners + shared users)
+   * - For public budgets: returns budget_access users (owner) + public_budget_users (subscribers)
    */
-  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(budgetId: string): Promise<string[]> {
     // row-security-ignore: Called after route-level authorization verifies budget access
-    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
-      SELECT DISTINCT u.firebase_uid
-      FROM budget_access ba
-      INNER JOIN users u ON u.id = ba.shared_with_user_id
-      WHERE ba.budget_id = ${budgetId}::uuid
-        AND ba.shared_with_user_id IS NOT NULL
-        AND ba.accepted_at IS NOT NULL
-        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    // Check if budget is public to determine which users to notify
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
     `;
 
-    return shares.map((s) => s.firebase_uid);
+    if (budget?.is_public) {
+      // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
+      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return users.map((u) => u.firebase_uid);
+    } else {
+      // Private/shared budget: only budget_access users
+      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+      `;
+      return users.map((u) => u.firebase_uid);
+    }
   }
 
   // ============================================================================

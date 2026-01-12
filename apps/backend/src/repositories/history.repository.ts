@@ -162,12 +162,23 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     options?: HistoryOptions,
   ): Promise<HistoryItem[]> {
     // Defense-in-depth: Verify user has any permission on budget (read operation)
+    // Check both budget_access (owned/shared) and public_budget_users (public budgets)
     // toctou-ignore: Read-only operation; permission revocation during request is not a threat model
     const [hasAccess] = await this.sqlClient`
-      SELECT 1 FROM budget_access ba
-      WHERE ba.budget_id = ${budgetId}::uuid
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
+      SELECT 1 WHERE EXISTS (
+        -- User has access via budget_access (owned or shared)
+        SELECT 1 FROM budget_access ba
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+      ) OR EXISTS (
+        -- User has access via public budget subscription
+        SELECT 1 FROM budgets b
+        INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+        WHERE b.id = ${budgetId}::uuid
+          AND pbu.user_id = ${pgUserId}::uuid
+          AND b.is_public = true
+      )
     `;
     if (!hasAccess) {
       throw new Error('Access denied: no permission to read history');
@@ -215,7 +226,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const historyIds = result.map((r) => r.id);
       let transactions: HistoryTransactionRow[] = [];
       if (historyIds.length > 0) {
-        // Defense-in-depth: RLS via INNER JOIN budget_access
+        // Defense-in-depth: RLS via budget_access OR public_budget_users
         transactions = await this.sqlClient`
           SELECT
             t.history_id,
@@ -227,13 +238,28 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             t.source
           FROM transactions t
           INNER JOIN history h ON t.history_id = h.id
-          INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
           WHERE t.budget_id = ${budgetId}
             AND t.history_id = ANY(${historyIds})
             AND t.in_history = true
             AND h.budget_id = ${budgetId}
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
+            AND (
+              -- User has access via budget_access (owned or shared)
+              EXISTS (
+                SELECT 1 FROM budget_access ba
+                WHERE ba.budget_id = h.budget_id
+                  AND ba.shared_with_user_id = ${pgUserId}::uuid
+                  AND ba.accepted_at IS NOT NULL
+              )
+              OR
+              -- User has access via public budget subscription
+              EXISTS (
+                SELECT 1 FROM budgets b
+                INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+                WHERE b.id = h.budget_id
+                  AND pbu.user_id = ${pgUserId}::uuid
+                  AND b.is_public = true
+              )
+            )
           ORDER BY t.date ASC, t.position ASC
         `;
       }
@@ -247,7 +273,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     }
 
     // Standard query without search
-    // Defense-in-depth: RLS via INNER JOIN budget_access
+    // Defense-in-depth: RLS via budget_access OR public_budget_users check
+    // Access already verified above, but we still filter to the user's accessible data
     let query = sql`
       SELECT
         h.id,
@@ -288,11 +315,26 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.paid_date as "chg_pdOn",
         c.sort_order as "chg_sort"
       FROM history h
-      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
       LEFT JOIN item_event_changes c ON h.change_id = c.id
       WHERE h.budget_id = ${budgetId}
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.is_public = true
+          )
+        )
     `;
 
     // Add status filter
@@ -333,7 +375,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const historyIds = result.map((r) => r.id);
     let transactions: HistoryTransactionRow[] = [];
     if (historyIds.length > 0) {
-      // Defense-in-depth: RLS via INNER JOIN budget_access
+      // Defense-in-depth: RLS via budget_access OR public_budget_users
       transactions = await this.sqlClient`
         SELECT
           t.history_id,
@@ -345,13 +387,28 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           t.source
         FROM transactions t
         INNER JOIN history h ON t.history_id = h.id
-        INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
         WHERE t.budget_id = ${budgetId}
           AND t.history_id = ANY(${historyIds})
           AND t.in_history = true
           AND h.budget_id = ${budgetId}
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
+          AND (
+            -- User has access via budget_access (owned or shared)
+            EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = h.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+            )
+            OR
+            -- User has access via public budget subscription
+            EXISTS (
+              SELECT 1 FROM budgets b
+              INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+              WHERE b.id = h.budget_id
+                AND pbu.user_id = ${pgUserId}::uuid
+                AND b.is_public = true
+            )
+          )
         ORDER BY t.date ASC, t.position ASC
       `;
     }
@@ -1301,7 +1358,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Skip SSE when called from bulk operations (caller publishes consolidated event)
       if (!options?.skipSSE) {
         // Get shared users for SSE event distribution
-        const sharedUsers = await this.getSharedUserIds(budgetId);
+        const sharedUsers = await this.getBudgetUserIds(budgetId);
 
         await this.publishEvent(
           createCompositeEvent(
@@ -1383,7 +1440,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     this.emit('history:deleted', { historyId });
 
     // Get shared users for SSE event distribution
-    const sharedUsers = await this.getSharedUserIds(budgetId);
+    const sharedUsers = await this.getBudgetUserIds(budgetId);
 
     // Publish composite event for deletion
     await this.publishEvent(
@@ -1992,7 +2049,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(history.budget_id);
+      const sharedUsers = await this.getBudgetUserIds(history.budget_id);
 
       // Publish composite event for undo with updated data
       // Include account(s) in the event if balance was reversed
@@ -2030,28 +2087,55 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Get list of user IDs that have access to a budget (for event distribution)
+   * Includes both budget_access users (owned/shared) and public_budget_users (public subscribers)
    */
-  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+  private async getBudgetUserIds(budgetId: string): Promise<string[]> {
     // row-security-ignore: Query filters by budget_id parameter; returns only users with valid access
-    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
-      SELECT DISTINCT u.firebase_uid
-      FROM budget_access ba
-      INNER JOIN users u ON u.id = ba.shared_with_user_id
-      WHERE ba.budget_id = ${budgetId}::uuid
-        AND ba.shared_with_user_id IS NOT NULL
-        AND ba.accepted_at IS NOT NULL
-        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    // Check if budget is public to determine which users to notify
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
     `;
 
-    return shares.map((s) => s.firebase_uid);
+    if (budget?.is_public) {
+      // For public budgets: include owner (from budget_access) + public subscribers
+      const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return shares.map((s) => s.firebase_uid);
+    } else {
+      // For private/shared budgets: only budget_access users
+      const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+      `;
+      return shares.map((s) => s.firebase_uid);
+    }
   }
 
   /**
    * Get history items for a specific item
-   * Defense-in-depth: RLS via INNER JOIN budget_access
+   * Defense-in-depth: RLS via budget_access OR public_budget_users
    */
   async findByItemId(pgUserId: string, itemId: string, budgetId: string): Promise<HistoryItem[]> {
-    // Defense-in-depth: RLS via INNER JOIN budget_access
+    // Defense-in-depth: RLS via budget_access OR public_budget_users
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -2068,11 +2152,26 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_name as "catNm",
         h.category_type as "catTyp"
       FROM history h
-      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
       WHERE h.item_id = ${itemId}
         AND h.budget_id = ${budgetId}
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.is_public = true
+          )
+        )
       ORDER BY h.created_at DESC
     `;
 
@@ -2098,7 +2197,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
   /**
    * Get resolved history for date range (for charts)
-   * Defense-in-depth: RLS via INNER JOIN budget_access
+   * Defense-in-depth: RLS via budget_access OR public_budget_users
    */
   async getResolvedForDateRange(
     pgUserId: string,
@@ -2106,7 +2205,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     startDate: Date,
     endDate: Date,
   ): Promise<HistoryItem[]> {
-    // Defense-in-depth: RLS via INNER JOIN budget_access
+    // Defense-in-depth: RLS via budget_access OR public_budget_users
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -2123,13 +2222,28 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_type as "catTyp",
         h.category_name as "catNm"
       FROM history h
-      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
         AND h.due_date >= ${startDate}
         AND h.due_date < ${endDate}
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.is_public = true
+          )
+        )
       ORDER BY h.due_date ASC
     `;
 
@@ -2155,17 +2269,32 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Get count of history records for a budget
    * Used for checking history retention limits
-   * Defense-in-depth: RLS via INNER JOIN budget_access
+   * Defense-in-depth: RLS via budget_access OR public_budget_users
    */
   async getHistoryCount(pgUserId: string, budgetId: string): Promise<number> {
-    // Defense-in-depth: RLS via INNER JOIN budget_access
+    // Defense-in-depth: RLS via budget_access OR public_budget_users
     const result = await this.sqlClient`
       SELECT COUNT(*)::INTEGER as count
       FROM history h
-      INNER JOIN budget_access ba ON ba.budget_id = h.budget_id
       WHERE h.budget_id = ${budgetId}
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.is_public = true
+          )
+        )
     `;
     return result[0]?.count || 0;
   }

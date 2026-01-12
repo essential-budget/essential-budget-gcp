@@ -984,8 +984,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * RULE: Can only delete if user is the ONLY owner
    */
   async delete(userId: string, budgetId: string): Promise<void> {
-    // Get shared users BEFORE deletion (otherwise they'll be gone!)
-    const sharedUsers = await this.getSharedUserIds(budgetId);
+    // Get budget users BEFORE deletion (otherwise they'll be gone!)
+    // Uses getBudgetUserIds to include both shared users and public subscribers
+    const sharedUsers = await this.getBudgetUserIds(budgetId);
 
     await this.executeInTransaction(async () => {
       await this.sqlClient`
@@ -1046,8 +1047,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
-   * Get list of Firebase UIDs that have access to a budget (for SSE event distribution)
-   * CRITICAL: Returns Firebase UIDs, not PostgreSQL IDs, because SSE routing is keyed by Firebase UID
+   * Get list of Firebase UIDs for users with direct budget access (via budget_access table)
+   * Use this for private/shared budgets only.
+   * For public budgets, use getBudgetUserIds() instead.
    */
   async getSharedUserIds(budgetId: string): Promise<string[]> {
     // row-security-ignore: SSE routing query - JOINs through budget_access
@@ -1060,8 +1062,44 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND ba.accepted_at IS NOT NULL
         AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
     `;
-
     return shares.map((s) => s.firebase_uid);
+  }
+
+  /**
+   * Get list of Firebase UIDs for ALL users who should receive SSE events for a budget.
+   * - For private/shared budgets: returns budget_access users (owners + shared users)
+   * - For public budgets: returns budget_access users (owner) + public_budget_users (subscribers)
+   * CRITICAL: Returns Firebase UIDs for SSE routing.
+   */
+  async getBudgetUserIds(budgetId: string): Promise<string[]> {
+    // Check if budget is public
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
+    `;
+
+    if (budget?.is_public) {
+      // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
+      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return users.map((u) => u.firebase_uid);
+    } else {
+      // Private/shared budget: just budget_access users
+      return this.getSharedUserIds(budgetId);
+    }
   }
 
   /**
@@ -1082,8 +1120,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
-   * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with budget access
-   * Used to send personalized SSE events with user-specific share counts
+   * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with direct budget access
+   * Use this for private/shared budgets only.
    */
   private async getSharedUserMapping(
     budgetId: string,
@@ -1100,13 +1138,53 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND ba.accepted_at IS NOT NULL
         AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
     `;
-
     return new Map(shares.map((s) => [s.firebase_uid, s.user_id]));
+  }
+
+  /**
+   * Get mapping of Firebase UIDs to PostgreSQL user IDs for ALL users who should receive SSE events.
+   * - For private/shared budgets: returns budget_access users
+   * - For public budgets: returns budget_access users + public_budget_users
+   */
+  private async getBudgetUserMapping(
+    budgetId: string,
+  ): Promise<Map<string, string>> {
+    // Check if budget is public
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
+    `;
+
+    if (budget?.is_public) {
+      // Public budget: owner + subscribers
+      const users = await this.sqlClient<
+        Array<{ firebase_uid: string; user_id: string }>
+      >`
+        SELECT DISTINCT u.firebase_uid, u.id as user_id
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid, u.id as user_id
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return new Map(users.map((u) => [u.firebase_uid, u.user_id]));
+    } else {
+      // Private/shared budget
+      return this.getSharedUserMapping(budgetId);
+    }
   }
 
   /**
    * Publish personalized budget update events to all users with access
    * Each user receives the budget with a share count that excludes themselves
+   * Uses getBudgetUserMapping to include public budget subscribers when applicable
    */
   private async publishBudgetUpdateToAllUsers(
     operation: 'created' | 'updated' | 'deleted',
@@ -1114,7 +1192,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
     additionalUserIds: string[] = [],
   ): Promise<void> {
     // Get Firebase UID to PostgreSQL ID mapping for all users with access
-    const userMapping = await this.getSharedUserMapping(budgetId);
+    // This includes public budget subscribers for public budgets
+    const userMapping = await this.getBudgetUserMapping(budgetId);
 
     // Include additional users (e.g., removed users who need to know about deletion)
     const allFirebaseUids = [...userMapping.keys(), ...additionalUserIds];
