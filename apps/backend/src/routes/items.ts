@@ -94,16 +94,19 @@ itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
   try {
     const options = getRepositoryOptions(c);
 
-    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    // Check if user has direct access via budget_access (owner/edit/read)
+    // If they do, use regular method even for public budgets
+    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
+
     const itemRepository = createItemRepository(options);
 
-    // Use different access paths for shared vs public budgets
-    // Legal requirement: Public and shared budgets are distinct concepts
-    const items = isPublic
+    // Use public path only for users accessing via public_budget_users (not budget_access)
+    const usePublicPath = isPublic && !hasDirectAccess;
+    const items = usePublicPath
       ? await itemRepository.findByPublicBudget(pgUserId, budgetId)
       : await itemRepository.findByBudgetId(pgUserId, budgetId);
 
@@ -128,15 +131,19 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAcce
   try {
     const options = getRepositoryOptions(c);
 
-    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    // Check if user has direct access via budget_access (owner/edit/read)
+    // If they do, use regular method even for public budgets
+    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
+
     const itemRepository = createItemRepository(options);
 
-    // Use different access paths for shared vs public budgets
-    const items = isPublic
+    // Use public path only for users accessing via public_budget_users (not budget_access)
+    const usePublicPath = isPublic && !hasDirectAccess;
+    const items = usePublicPath
       ? await itemRepository.findByPublicBudgetAccountId(pgUserId, budgetId, accountId)
       : await itemRepository.findByAccountId(pgUserId, budgetId, accountId);
 
@@ -161,15 +168,19 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAc
   try {
     const options = getRepositoryOptions(c);
 
-    // Check if budget is public FIRST to use correct access method
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
     const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
 
+    // Check if user has direct access via budget_access (owner/edit/read)
+    // If they do, use regular method even for public budgets
+    const hasDirectAccess = await budgetRepository.hasDirectAccess(pgUserId, budgetId);
+
     const itemRepository = createItemRepository(options);
 
-    // Use different access paths for shared vs public budgets
-    const items = isPublic
+    // Use public path only for users accessing via public_budget_users (not budget_access)
+    const usePublicPath = isPublic && !hasDirectAccess;
+    const items = usePublicPath
       ? await itemRepository.findByPublicBudgetCategoryId(pgUserId, budgetId, categoryId)
       : await itemRepository.findByCategoryId(pgUserId, budgetId, categoryId);
 
