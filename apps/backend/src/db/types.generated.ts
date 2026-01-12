@@ -8326,6 +8326,7 @@ export interface IconSets {
   icon_count: number | null;
   /** Corner smoothing percentage (0-100). 0% = sharp corners, 77% = balanced (default), 100% = smooth curves. Maps to potrace alphaMax 0-1.3 */
   corner_smoothing: number;
+  use_defaults: boolean;
 }
 export interface IconSetsInput {
   id?: string;
@@ -8349,10 +8350,11 @@ export interface IconSetsInput {
   icon_count?: number | null;
   /** Corner smoothing percentage (0-100). 0% = sharp corners, 77% = balanced (default), 100% = smooth curves. Maps to potrace alphaMax 0-1.3 */
   corner_smoothing?: number;
+  use_defaults?: boolean;
 }
 const icon_sets = {
   tableName: 'icon_sets',
-  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector', 'icon_count', 'corner_smoothing'],
+  columns: ['id', 'creator_id', 'name', 'description', 'icon_style', 'line_thickness', 'is_public', 'like_count', 'version', 'icons_updated_at', 'created_at', 'updated_at', 'is_revoked', 'revoked_at', 'unreferenced_at', 'download_count', 'search_vector', 'icon_count', 'corner_smoothing', 'use_defaults'],
   requiredForInsert: ['name'],
   primaryKey: 'id',
   foreignKeys: { creator_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },

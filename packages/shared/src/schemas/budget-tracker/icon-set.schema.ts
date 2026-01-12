@@ -191,6 +191,8 @@ export const IconSetBaseSchema = z.object({
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.default('thick'),
   cornerSmoothing: CornerSmoothingSchema.default(DEFAULT_CORNER_SMOOTHING),
+  /** Whether to include default icon mappings (Lucide icons) */
+  useDef: z.boolean().default(false),
   pub: z.boolean().default(false),
   likeCnt: z.number().default(0),
   dlCnt: z.number().default(0),
@@ -228,6 +230,8 @@ export const IconSetListItemSchema = z.object({
   icnStyle: z.string().optional().nullable(),
   lineThk: LineThicknessSchema.default('thick'),
   cornerSmoothing: CornerSmoothingSchema.default(DEFAULT_CORNER_SMOOTHING),
+  /** Whether to include default icon mappings (Lucide icons) */
+  useDef: z.boolean().default(false),
   icnCnt: z.number(),
   creatorUn: z.string().optional().nullable(),
   pub: z.boolean(),
@@ -292,6 +296,7 @@ export const CreateIconSetSchema = z.object({
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.optional(),
   cornerSmoothing: CornerSmoothingSchema.optional(),
+  useDef: z.boolean().optional(),
 });
 
 export type CreateIconSet = z.infer<typeof CreateIconSetSchema>;
@@ -302,6 +307,7 @@ export const UpdateIconSetSchema = z.object({
   icnStyle: z.string().max(100).optional(),
   lineThk: LineThicknessSchema.optional(),
   cornerSmoothing: CornerSmoothingSchema.optional(),
+  useDef: z.boolean().optional(),
   pub: z.boolean().optional(),
 });
 
@@ -523,6 +529,7 @@ export const IconSetBackupManifestSchema = z.object({
     icnStyle: z.string().max(100).optional(),
     lineThk: LineThicknessSchema.default('thick'),
     cornerSmoothing: CornerSmoothingSchema.default(DEFAULT_CORNER_SMOOTHING),
+    useDef: z.boolean().default(false),
   }),
   icons: z.array(IconSetBackupIconSchema),
 });

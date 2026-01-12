@@ -1603,20 +1603,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Budgets with Plaid data cannot be made public
    */
   async makeBudgetPublic(userId: string, budgetId: string): Promise<{ deletedShareCount: number }> {
-    // Legal compliance: Shared budgets cannot be made public
-    // Data entered by shared users could be published without their consent
-    const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
-      SELECT COUNT(*)::int as count FROM budget_access
-      WHERE budget_id = ${budgetId}::uuid
-    `;
-    if (shareCount && shareCount.count > 1) {
-      throw new Error('Shared budgets cannot be made public.');
-    }
-
     // Get shared users BEFORE making public (so we can notify them)
     const sharedUsersBefore = await this.getSharedUserIds(budgetId);
 
     return this.executeInTransaction(async () => {
+      // Legal compliance: Shared budgets cannot be made public
+      // Data entered by shared users could be published without their consent
+      // FOR UPDATE locks budget_access rows to prevent TOCTOU race conditions
+      const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
+        SELECT COUNT(*)::int as count FROM budget_access
+        WHERE budget_id = ${budgetId}::uuid
+        FOR UPDATE
+      `;
+      if (shareCount && shareCount.count > 1) {
+        throw new Error('Shared budgets cannot be made public.');
+      }
+
       // Use database function which enforces additional compliance rules:
       // - Verifies user is owner
       // - Checks budget is not already public

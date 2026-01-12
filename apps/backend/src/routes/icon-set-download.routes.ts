@@ -375,6 +375,7 @@ iconSetDownloadRoutes.get('/:id/download', async (c) => {
         icnStyle: iconSet.icnStyle,
         lineThk: iconSet.lineThk,
         cornerSmoothing: iconSet.cornerSmoothing,
+        useDef: iconSet.useDef,
       },
       icons: icons.map((icon): IconSetBackupIcon => ({
         key: icon.key,
