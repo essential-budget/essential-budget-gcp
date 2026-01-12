@@ -1161,6 +1161,26 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Check if user has direct access via budget_access table (owner/edit/read)
+   * This is different from public access via public_budget_users.
+   * Used to determine which repository method to use for public budgets.
+   */
+  async hasDirectAccess(userId: string, budgetId: string): Promise<boolean> {
+    // toctou-ignore: Read-only routing check used in GET handlers to determine public vs direct access path
+    // No mutation follows; this method only returns a boolean for code path selection
+    const [result] = await this.sqlClient<Array<{ exists: boolean }>>`
+      SELECT EXISTS(
+        SELECT 1 FROM budget_access
+        WHERE budget_id = ${budgetId}::uuid
+          AND shared_with_user_id = ${userId}::uuid
+          AND accepted_at IS NOT NULL
+          AND (expires_at IS NULL OR expires_at > NOW())
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
+  /**
    * Share a budget with another user (deprecated - use shareBudgetWithUser)
    */
   async shareBudget(

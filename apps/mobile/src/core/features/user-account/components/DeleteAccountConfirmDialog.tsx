@@ -20,6 +20,8 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Delete Account"
+      isLoading={isDeleting}
+      canDismiss={!isDeleting}
     >
       <IonContent>
         <div className="ion-padding">

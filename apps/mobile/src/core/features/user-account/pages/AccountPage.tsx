@@ -24,20 +24,26 @@ export const AccountPage: React.FC = () => {
   };
 
   const confirmDeleteAccount = async () => {
+    console.log('[Account Delete] confirmDeleteAccount called');
     try {
       setIsDeleting(true);
-      setShowDeleteConfirm(false);
+      // Keep modal open during delete - it will show a spinner via isLoading prop
 
       if (!user) {
+        console.error('[Account Delete] No user logged in - aborting');
         throw new Error('No user logged in');
       }
 
+      console.log('[Account Delete] Calling hardDelete...');
       // Use backend API to delete user and all related data
       await userRepository.hardDelete();
+      console.log('[Account Delete] hardDelete completed successfully');
 
+      // Close confirm dialog and show success dialog only after delete succeeds
+      setShowDeleteConfirm(false);
       setShowSuccessDialog(true);
 
-      // Automatically logout after 3 seconds and redirect to eb.app
+      // Automatically logout after 5 seconds and redirect to eb.app
       setTimeout(async () => {
         try {
           await AuthService.logout();
@@ -48,8 +54,10 @@ export const AccountPage: React.FC = () => {
         }
       }, 5000);
     } catch (error) {
-      console.error('Account deletion failed:', error);
+      console.error('[Account Delete] Failed:', error);
       setShowErrorToast(true);
+    } finally {
+      console.log('[Account Delete] Finally block - resetting isDeleting');
       setIsDeleting(false);
     }
   };
