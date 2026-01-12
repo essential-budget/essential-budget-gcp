@@ -91,20 +91,8 @@ const DatePicker: React.FC<DatePickerProps> = ({
       </IonDatetimeButton>
       
       {value && !disabled && clearable && (
-        <span
-          className="date-picker-clear-container"
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--ion-color-light)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-        >
-          <Icon
-            ionIcon={closeCircleOutline}
-            onClick={handleClear}
-            className="date-picker-clear"
-          />
+        <span className="date-picker-clear-container" onClick={handleClear}>
+          <Icon ionIcon={closeCircleOutline} className="date-picker-clear" />
         </span>
       )}
 

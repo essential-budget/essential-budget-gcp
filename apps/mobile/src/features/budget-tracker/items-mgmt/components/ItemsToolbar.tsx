@@ -31,7 +31,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   rowCount = 0,
 }) => {
   const { budgetTrackerService } = useApp();
-  const { canEdit } = useBudgetPermission();
+  const { canEditContent } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -100,7 +100,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         icon: addOutline,
         label: 'Add Item',
         onClick: handleAdd,
-        disabled: !canEdit,
+        disabled: !canEditContent,
         testId: 'add-item',
       },
       {
@@ -108,7 +108,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         icon: '/assets/icons/pencil.svg',
         label: 'Edit Item',
         onClick: handleEdit,
-        disabled: !canEdit || !selectedItem,
+        disabled: !canEditContent || !selectedItem,
         testId: 'edit-item',
       },
       {
@@ -117,11 +117,11 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         isLucideIcon: true,
         label: 'Delete Item',
         onClick: handleDelete,
-        disabled: !canEdit || !selectedItem,
+        disabled: !canEditContent || !selectedItem,
         testId: 'delete-item',
       },
     ],
-    [canEdit, selectedItem],
+    [canEditContent, selectedItem],
   );
 
   return (

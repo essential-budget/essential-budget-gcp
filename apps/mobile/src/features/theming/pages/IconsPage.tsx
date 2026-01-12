@@ -10,7 +10,13 @@
  * - Add/edit icons via dialog
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { useParams } from 'react-router';
 import {
   IonContent,
@@ -100,7 +106,12 @@ const IconsPage: React.FC = () => {
   const { user } = useAuth();
 
   // Grid settings state
-  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
+  const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
+    null,
+  );
+
+  // Onboarding modal state (shown on first visit to a new icon set)
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   // Load saved quality preference on mount
   useEffect(() => {
@@ -126,33 +137,40 @@ const IconsPage: React.FC = () => {
       setIconSet(response.iconSet);
       setIsMine(response.isMine);
 
-      // Start with all default icons
-      const defaultRows = generateDefaultIconRows();
       const savedIcons = response.icons || [];
-
-      // Create a map of saved icons by key for quick lookup
       const savedIconRows = effectiveIconsToRows(savedIcons);
-      const savedByKey = new Map(savedIconRows.map((icon) => [icon.key, icon]));
 
-      // Get set of default keys
-      const defaultKeys = new Set(defaultRows.map((row) => row.key));
+      // Check if icon set uses default icons
+      if (response.iconSet.useDef) {
+        // Start with all default icons
+        const defaultRows = generateDefaultIconRows();
 
-      // Merge: use saved icon if exists, otherwise use default
-      const mergedRows = defaultRows.map((defaultIcon) => {
-        const saved = savedByKey.get(defaultIcon.key);
-        if (saved) {
-          // Use saved icon (has custom SVG or description)
-          return saved;
-        }
-        return defaultIcon;
-      });
+        // Create a map of saved icons by key for quick lookup
+        const savedByKey = new Map(savedIconRows.map((icon) => [icon.key, icon]));
 
-      // Add custom icons that aren't in the default set
-      const customIcons = savedIconRows.filter(
-        (icon) => !defaultKeys.has(icon.key),
-      );
+        // Get set of default keys
+        const defaultKeys = new Set(defaultRows.map((row) => row.key));
 
-      setIconRows([...mergedRows, ...customIcons]);
+        // Merge: use saved icon if exists, otherwise use default
+        const mergedRows = defaultRows.map((defaultIcon) => {
+          const saved = savedByKey.get(defaultIcon.key);
+          if (saved) {
+            // Use saved icon (has custom SVG or description)
+            return saved;
+          }
+          return defaultIcon;
+        });
+
+        // Add custom icons that aren't in the default set
+        const customIcons = savedIconRows.filter(
+          (icon) => !defaultKeys.has(icon.key),
+        );
+
+        setIconRows([...mergedRows, ...customIcons]);
+      } else {
+        // No defaults - only show saved/custom icons
+        setIconRows(savedIconRows);
+      }
     } catch (err) {
       console.error('Error fetching icon set:', err);
       setError(err instanceof Error ? err.message : 'Failed to load icon set');
@@ -187,6 +205,27 @@ const IconsPage: React.FC = () => {
   const handleUGCConsentAccepted = useCallback(() => {
     setHasUGCConsent(true);
   }, []);
+
+  // Show onboarding for first-time visits to user's own icon sets with defaults
+  useEffect(() => {
+    // Only show onboarding when useDef is enabled (defaults are shown)
+    if (!iconSetId || !iconSet || !isMine || loading || !iconSet.useDef) return;
+
+    const storageKey = `iconset-onboarding-${iconSetId}`;
+    const hasSeenOnboarding = localStorage.getItem(storageKey);
+
+    if (!hasSeenOnboarding) {
+      // Check if all icons are defaults (no custom icons generated yet)
+      const hasCustomIcons = iconRows.some(
+        (row) => row.sts === 'generated' || row.svg !== null,
+      );
+
+      if (!hasCustomIcons) {
+        setShowOnboarding(true);
+        localStorage.setItem(storageKey, 'true');
+      }
+    }
+  }, [iconSetId, iconSet, isMine, loading, iconRows]);
 
   // Search functionality
   const { searchQuery, handleSearch, itemsToDisplay, filteredCount } =
@@ -372,15 +411,19 @@ const IconsPage: React.FC = () => {
         // Show appropriate toast
         if (wasCancelled) {
           await presentToast({
-            message: completedCount > 0
-              ? `Generation cancelled. ${completedCount} icon${completedCount !== 1 ? 's' : ''} completed.`
-              : 'Generation cancelled.',
+            message:
+              completedCount > 0
+                ? `Generation cancelled. ${completedCount} icon${completedCount !== 1 ? 's' : ''} completed.`
+                : 'Generation cancelled.',
             color: 'warning',
             duration: 3000,
           });
         } else if (failedIcons.length > 0) {
           // Show failure details in modal
-          setGenerationFailures({ completed: completedCount, failed: failedIcons });
+          setGenerationFailures({
+            completed: completedCount,
+            failed: failedIcons,
+          });
           setShowFailuresModal(true);
         }
         // AI quota update is now handled via SSE events for cross-browser sync
@@ -445,7 +488,11 @@ const IconsPage: React.FC = () => {
       );
       // Also update selectedIcon if it's the same
       if (selectedIcon?.key === icon.key) {
-        setSelectedIcon({ ...selectedIcon, isLiked: newIsLiked, likeCnt: newLikeCnt });
+        setSelectedIcon({
+          ...selectedIcon,
+          isLiked: newIsLiked,
+          likeCnt: newLikeCnt,
+        });
       }
 
       try {
@@ -465,7 +512,11 @@ const IconsPage: React.FC = () => {
           ),
         );
         if (selectedIcon?.key === icon.key) {
-          setSelectedIcon({ ...selectedIcon, isLiked: icon.isLiked, likeCnt: icon.likeCnt });
+          setSelectedIcon({
+            ...selectedIcon,
+            isLiked: icon.isLiked,
+            likeCnt: icon.likeCnt,
+          });
         }
         await presentToast({
           message: 'Failed to update like',
@@ -660,7 +711,7 @@ const IconsPage: React.FC = () => {
       // Include CC license for community icon sets (not user's own)
       await downloadService.download(
         iconSetId,
-        !isMine ? { source: 'community' } : undefined
+        !isMine ? { source: 'community' } : undefined,
       );
       presentToast({
         message: `Icon set "${iconSet.nm}" downloaded`,
@@ -849,6 +900,43 @@ const IconsPage: React.FC = () => {
             </IonItem>
           </IonList>
         )}
+      </StandardModalLayout>
+
+      {/* Onboarding Modal */}
+      <StandardModalLayout
+        isOpen={showOnboarding}
+        onClose={() => setShowOnboarding(false)}
+        title="Welcome to Your Icon Set"
+        hideSave
+      >
+        <IonList>
+          <IonItem lines="none">
+            <IonLabel className="ion-text-wrap">
+              <p style={{ marginBottom: '16px' }}>
+                This grid shows all the icons available for your set. Each row
+                has a default icon and a slot for a custom AI-generated icon.
+              </p>
+              <p style={{ marginBottom: '16px' }}>
+                <strong>You choose how many to customize.</strong> Generate as
+                few or as many custom icons as you like. You can always come
+                back later to add more.
+              </p>
+              <p style={{ marginBottom: '16px' }}>
+                <strong>Replace defaults:</strong> Select icons with the
+                checkbox and tap the wand button to generate custom versions
+                that match your style.
+              </p>
+              <p style={{ marginBottom: '16px' }}>
+                <strong>Add new icons:</strong> Use the + button to create icons
+                for categories or items not in the default set.
+              </p>
+              <p>
+                <strong>Delete icons:</strong> Remove any default icons you
+                don&apos;t need.
+              </p>
+            </IonLabel>
+          </IonItem>
+        </IonList>
       </StandardModalLayout>
     </>
   );

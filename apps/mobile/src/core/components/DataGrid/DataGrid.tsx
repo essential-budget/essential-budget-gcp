@@ -306,6 +306,28 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const { fontSize } = useFontSize();
   const { dateFormat } = useDateFormatContext();
   const { isMobile } = useApp();
+
+  // Stabilize columns prop to prevent unnecessary columnDefs recalculation.
+  // Only update when column structure actually changes (keys, headerNames, fields).
+  // This prevents column width reset when parent re-renders with same column structure.
+  const prevColumnsRef = useRef<DataGridColumn[]>(columns);
+  const stableColumns = useMemo(() => {
+    const prev = prevColumnsRef.current;
+    // Check if column structure changed (compare keys and essential properties)
+    const structureChanged =
+      prev.length !== columns.length ||
+      columns.some((col, i) =>
+        col.key !== prev[i]?.key ||
+        col.field !== prev[i]?.field ||
+        col.headerName !== prev[i]?.headerName
+      );
+    if (structureChanged) {
+      prevColumnsRef.current = columns;
+      return columns;
+    }
+    return prev;
+  }, [columns]);
+
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
   // Initialize sizing mode synchronously from localStorage to prevent flash.
@@ -386,7 +408,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     // Then, add any columns from props that aren't in grid state yet (newly added dynamic columns)
-    columns.forEach(col => {
+    stableColumns.forEach(col => {
       if (col.key && !hiddenColIds.includes(col.key) && !seenColIds.has(col.key)) {
         orderedColIds.push(col.key);
         seenColIds.add(col.key);
@@ -404,7 +426,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
       // Fall back to columns prop if grid doesn't have the column yet
       if (!headerName) {
-        const col = columns.find(c => c.key === colId);
+        const col = stableColumns.find(c => c.key === colId);
         headerName = col?.headerName;
       }
 
@@ -419,7 +441,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         visible: !isHidden,
       };
     });
-  }, [columns, gridApi, isGridReady, columnVisibilityRefresh]);
+  }, [stableColumns, gridApi, isGridReady, columnVisibilityRefresh]);
 
   // Auto-size all columns to fit content
   const handleAutoSizeColumns = useCallback((api: GridApi) => {
@@ -581,7 +603,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
           cellRenderer: IconCellRenderer,
           // use custom logic, not this
           rowDrag: false,
-          colSpan: (params) => (params.data?.header ? columns.length + 1 : 1),
+          colSpan: (params) => (params.data?.header ? stableColumns.length + 1 : 1),
           width: scaledIconWidth,
           minWidth: scaledIconWidth,
           maxWidth: scaledIconWidth,
@@ -603,7 +625,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         };
 
     // Data columns configuration
-    const dataColumns: ColDef[] = columns.map((col) => {
+    const dataColumns: ColDef[] = stableColumns.map((col) => {
       // Check if this is a button column (has buttonText or onClick)
       const isButtonColumn = 'buttonText' in col || 'onClick' in col;
 
@@ -795,7 +817,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [columns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, gridId]);
+  }, [stableColumns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, gridId]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {

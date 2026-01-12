@@ -252,9 +252,19 @@ describe('Subscription & Premium Features (/api/subscription)', () => {
     });
 
     it('should allow premium user to make budget public', async () => {
+      // Create a fresh budget (previous tests may have shared premiumBudgetId)
+      const freshBudgetRes = await apiRequest<{ id: string }>({
+        method: 'POST',
+        path: '/api/budgets',
+        user: premiumUser,
+        body: { nm: 'Fresh Budget for Public', cur: 'USD' },
+        testName: 'create-fresh-budget-for-public',
+      });
+      const freshBudgetId = freshBudgetRes.data.id;
+
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${premiumBudgetId}/make-public`,
+        path: `/api/budgets/${freshBudgetId}/make-public`,
         user: premiumUser,
         testName: 'premium-user-make-public',
       });

@@ -45,6 +45,7 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { UGCConsentInline } from '@/core/components/UGCConsentInline';
 import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import { ROUTES } from '@/core/features/app/Routes';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconSetsPage.scss';
 
@@ -365,19 +366,10 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     setEditingIconSetId('new');
   }, []);
 
-  // Track navigation target for after modal closes (used in create flow)
-  const pendingNavigationRef = useRef<string | null>(null);
-
   const handleModalClose = useCallback(() => {
     setEditingIconSetId(null);
     setIsCreating(false);
-    // Check for pending navigation (from create flow)
-    if (pendingNavigationRef.current) {
-      const navTarget = pendingNavigationRef.current;
-      pendingNavigationRef.current = null;
-      navigate(navTarget);
-    }
-  }, [navigate]);
+  }, []);
 
   // Handle save - await API call (modal closes itself on success via onClose)
 
@@ -387,20 +379,21 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       icnStyle: string;
       lineThk: 'thin' | 'medium' | 'thick';
       cornerSmoothing: number;
+      useDef: boolean;
     }) => {
       const iconSetId = editingIconSetId;
       const wasCreating = isCreating;
 
       if (wasCreating || !iconSetId) {
-        // Creating new - make API call, then navigate after modal closes
-        const result = await iconSetApi.create({
+        // Creating new - make API call, then refresh list
+        await iconSetApi.create({
           nm: data.nm,
           icnStyle: data.icnStyle,
           lineThk: data.lineThk,
           cornerSmoothing: data.cornerSmoothing,
+          useDef: data.useDef,
         });
-        // Store navigation target - will navigate after modal animation completes
-        pendingNavigationRef.current = ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id);
+        await fetchIconSets();
       } else {
         // Updating existing - optimistic update with rollback
         const previousIconSets = iconSets;
@@ -417,6 +410,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
                     icnStyle: data.icnStyle,
                     lineThk: data.lineThk,
                     cornerSmoothing: data.cornerSmoothing,
+                    useDef: data.useDef,
                   }
                 : iconSet,
             ) ?? null,
@@ -429,6 +423,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
                 icnStyle: data.icnStyle,
                 lineThk: data.lineThk,
                 cornerSmoothing: data.cornerSmoothing,
+                useDef: data.useDef,
               }
             : prev,
         );
@@ -439,6 +434,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
             icnStyle: data.icnStyle,
             lineThk: data.lineThk,
             cornerSmoothing: data.cornerSmoothing,
+            useDef: data.useDef,
           });
           // SSE will confirm the update
         } catch (error) {
@@ -456,6 +452,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       iconSets,
       selectedIconSet,
       iconSetApi,
+      fetchIconSets,
     ],
   );
 
@@ -846,6 +843,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           segment={segment}
           sortBy={sortBy}
           selectedIconSet={selectedIconSet}
+          isPremium={subscriptionService.isPremium()}
           onSortChange={(sort) => {
             setLoading(true);
             setSortBy(sort);
@@ -992,6 +990,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
                     icnStyle: editingIconSet.icnStyle,
                     lineThk: editingIconSet.lineThk,
                     cornerSmoothing: editingIconSet.cornerSmoothing,
+                    useDef: editingIconSet.useDef,
                   }
                 : undefined
             }

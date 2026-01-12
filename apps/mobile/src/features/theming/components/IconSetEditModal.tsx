@@ -17,6 +17,7 @@ import {
   IonSelectOption,
   IonRange,
   IonLabel,
+  IonToggle,
   useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -29,12 +30,24 @@ interface IconSetEditModalProps {
   isOpen: boolean;
   iconSetId: string | null; // null = creating new
   /** Pass existing data to avoid API call when editing */
-  initialData?: { nm: string; icnStyle?: string | null; lineThk?: LineThickness; cornerSmoothing?: number };
+  initialData?: {
+    nm: string;
+    icnStyle?: string | null;
+    lineThk?: LineThickness;
+    cornerSmoothing?: number;
+    useDef?: boolean;
+  };
   /** If true, modal is read-only (e.g., revoked icon set) */
   readOnly?: boolean;
   onClose: () => void;
   /** Called when user saves - parent handles API call */
-  onSave: (data: { nm: string; icnStyle: string; lineThk: LineThickness; cornerSmoothing: number }) => Promise<void>;
+  onSave: (data: {
+    nm: string;
+    icnStyle: string;
+    lineThk: LineThickness;
+    cornerSmoothing: number;
+    useDef: boolean;
+  }) => Promise<void>;
 }
 
 export function IconSetEditModal({
@@ -53,8 +66,15 @@ export function IconSetEditModal({
   // Form state - initialize from initialData if provided
   const [name, setName] = useState(initialData?.nm ?? '');
   const [description, setDescription] = useState(initialData?.icnStyle ?? '');
-  const [lineThickness, setLineThickness] = useState<LineThickness>(initialData?.lineThk ?? 'medium');
-  const [cornerSmoothing, setCornerSmoothing] = useState<number>(initialData?.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING);
+  const [lineThickness, setLineThickness] = useState<LineThickness>(
+    initialData?.lineThk ?? 'medium',
+  );
+  const [cornerSmoothing, setCornerSmoothing] = useState<number>(
+    initialData?.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
+  );
+  const [useDefaults, setUseDefaults] = useState<boolean>(
+    initialData?.useDef ?? false,
+  );
 
   // Track original values for dirty checking
   const [originalValues, setOriginalValues] = useState({
@@ -62,6 +82,7 @@ export function IconSetEditModal({
     icnStyle: initialData?.icnStyle ?? '',
     lineThk: initialData?.lineThk ?? 'medium',
     cornerSmoothing: initialData?.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
+    useDef: initialData?.useDef ?? false,
   });
 
   // Confirm discard changes before closing
@@ -94,12 +115,17 @@ export function IconSetEditModal({
       setName(initialData.nm);
       setDescription(initialData.icnStyle ?? '');
       setLineThickness(initialData.lineThk ?? 'medium');
-      setCornerSmoothing(initialData.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING);
+      setCornerSmoothing(
+        initialData.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
+      );
+      setUseDefaults(initialData.useDef ?? false);
       setOriginalValues({
         nm: initialData.nm,
         icnStyle: initialData.icnStyle ?? '',
         lineThk: initialData.lineThk ?? 'medium',
-        cornerSmoothing: initialData.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
+        cornerSmoothing:
+          initialData.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING,
+        useDef: initialData.useDef ?? false,
       });
     } else {
       // New icon set
@@ -107,11 +133,13 @@ export function IconSetEditModal({
       setDescription('');
       setLineThickness('medium');
       setCornerSmoothing(DEFAULT_CORNER_SMOOTHING);
+      setUseDefaults(false);
       setOriginalValues({
         nm: '',
         icnStyle: '',
         lineThk: 'medium',
         cornerSmoothing: DEFAULT_CORNER_SMOOTHING,
+        useDef: false,
       });
     }
     setIsDirty(false);
@@ -128,19 +156,46 @@ export function IconSetEditModal({
         name !== originalValues.nm ||
         description !== originalValues.icnStyle ||
         lineThickness !== originalValues.lineThk ||
-        cornerSmoothing !== originalValues.cornerSmoothing;
+        cornerSmoothing !== originalValues.cornerSmoothing ||
+        useDefaults !== originalValues.useDef;
       setIsDirty(hasChanges);
     }
-  }, [name, description, lineThickness, cornerSmoothing, iconSetId, originalValues]);
+  }, [
+    name,
+    description,
+    lineThickness,
+    cornerSmoothing,
+    useDefaults,
+    iconSetId,
+    originalValues,
+  ]);
 
   // Save handler - await parent API call, then close
   const handleSave = useCallback(async () => {
     if (!name.trim() || !description.trim()) return;
-    await onSave({ nm: name, icnStyle: description, lineThk: lineThickness, cornerSmoothing });
+    await onSave({
+      nm: name,
+      icnStyle: description,
+      lineThk: lineThickness,
+      cornerSmoothing,
+      useDef: useDefaults,
+    });
     onClose();
-  }, [name, description, lineThickness, cornerSmoothing, onClose, onSave]);
+  }, [
+    name,
+    description,
+    lineThickness,
+    cornerSmoothing,
+    useDefaults,
+    onClose,
+    onSave,
+  ]);
 
-  const title = iconSetId ? (readOnly ? 'View Icon Set' : 'Edit Icon Set') : 'New Icon Set';
+  const title = iconSetId
+    ? readOnly
+      ? 'View Icon Set'
+      : 'Edit Icon Set'
+    : 'New Icon Set';
 
   return (
     <StandardModalLayout
@@ -226,7 +281,9 @@ export function IconSetEditModal({
                   max={100}
                   step={1}
                   value={cornerSmoothing}
-                  onIonChange={(e) => setCornerSmoothing(e.detail.value as number)}
+                  onIonChange={(e) =>
+                    setCornerSmoothing(e.detail.value as number)
+                  }
                   disabled={readOnly}
                   pin
                   pinFormatter={(value) => `${value}%`}
@@ -235,6 +292,22 @@ export function IconSetEditModal({
                   <IonLabel slot="end">Smooth</IonLabel>
                 </IonRange>
               </div>
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Include Default Icons"
+                info="When enabled, your icon set will include all default budgeting icons. You can then replace them with AI-generated versions or delete ones you don't need. You can enable this later and the defaults will be added."
+                infoTriggerId="iconset-defaults-info"
+              />
+              <IonToggle
+                checked={useDefaults}
+                onIonChange={(e) => setUseDefaults(e.detail.checked)}
+                disabled={readOnly}
+                style={{ marginTop: '8px' }}
+              />
             </div>
           </IonItem>
         </IonList>

@@ -426,8 +426,9 @@ export class DataSyncSSEService {
 
         onmessage: (msg: EventSourceMessage) => {
           try {
-            // Skip heartbeats - they're expected keepalives
+            // Emit heartbeat events for staleness detection
             if (msg.event === 'heartbeat') {
+              this.notifyListeners('system.heartbeat', {});
               return;
             }
 

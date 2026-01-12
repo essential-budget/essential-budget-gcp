@@ -8,6 +8,7 @@ import {
   IonInput,
   IonButton,
   IonNote,
+  IonLabel,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -19,6 +20,7 @@ import {
   lockClosedOutline,
   peopleOutline,
   exitOutline,
+  openOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -450,6 +452,34 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     >
       <IonContent className="budget-edit-modal-content">
         <IonList inset={true}>
+          {/* Open Budget - only shown when editing */}
+          {!isAddMode && budget && (
+            <IonItem
+              button
+              detail={false}
+              lines="none"
+              style={{ marginBottom: '8px' }}
+              onClick={() => {
+                markAsClosing();
+                onClose();
+                navigate(
+                  ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(
+                    ':budgetId',
+                    budget.id,
+                  ),
+                );
+              }}
+            >
+              <Icon
+                ionIcon={openOutline}
+                slot="start"
+                color="var(--ion-color-primary)"
+              />
+              <IonLabel>Open Budget</IonLabel>
+              <Icon ionIcon={chevronForwardOutline} slot="end" />
+            </IonItem>
+          )}
+
           <IonItem>
             <div style={{ width: '100%' }}>
               <FieldLabel label="Name" required={!isReadOnly} />

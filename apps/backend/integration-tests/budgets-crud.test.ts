@@ -638,11 +638,11 @@ describe('Real API Integration Tests', () => {
 
     // =========================================================================
     // LEGAL COMPLIANCE TESTS (2025-12-23)
-    // Public budgets cannot have direct shares (except owners).
-    // Making a budget public REVOKES all non-owner shares.
+    // Shared budgets cannot be made public (legal compliance).
+    // Data entered by shared users could be published without their consent.
     // =========================================================================
 
-    it('should revoke non-owner shares when making budget public (legal compliance)', async () => {
+    it('should block making shared budget public (legal compliance)', async () => {
 
       // Share budget with user2 as editor
       await apiCall({
@@ -659,7 +659,7 @@ describe('Real API Integration Tests', () => {
       // Accept the invite (required for share to be active)
       await acceptBudgetInvite(testUser2, sharedBudgetId);
 
-      // Get share count before making public
+      // Get share count to verify share exists
       const beforeShares = await apiCall({
         method: 'GET',
         path: `/api/budgets/${sharedBudgetId}/shares`,
@@ -670,96 +670,44 @@ describe('Real API Integration Tests', () => {
       const shareCountBefore = beforeShares.data.length;
       expect(shareCountBefore).toBeGreaterThanOrEqual(2); // At least owner + editor
 
-      // Count non-owner shares
-      const nonOwnerSharesBefore = beforeShares.data.filter(
-        (s: { permission: string }) => s.permission !== 'owner'
-      ).length;
-      expect(nonOwnerSharesBefore).toBeGreaterThan(0);
-
-      // Make budget public - this should REVOKE all non-owner shares
+      // Try to make budget public - should be BLOCKED due to non-owner shares
       const makePublicResponse = await apiCall({
         method: 'POST',
         path: `/api/budgets/${sharedBudgetId}/make-public`,
         token: testUser1.token,
-        expectedStatus: 200,
+        expectedStatus: 400,
       });
 
-      // Verify response includes deleted share count
-      expect(makePublicResponse.data).toHaveProperty('deletedShareCount');
-      expect(makePublicResponse.data.deletedShareCount).toBeGreaterThanOrEqual(nonOwnerSharesBefore);
-
-      // Get share count after making public
-      const afterShares = await apiCall({
-        method: 'GET',
-        path: `/api/budgets/${sharedBudgetId}/shares`,
-        token: testUser1.token,
-        expectedStatus: 200,
-      });
-
-      // Only owners should remain
-      const nonOwnerSharesAfter = afterShares.data.filter(
-        (s: { permission: string }) => s.permission !== 'owner'
-      ).length;
-      expect(nonOwnerSharesAfter).toBe(0);
-
-    });
-
-    it('should revoke editor access when making budget public (legal compliance)', async () => {
-
-      // User2 was an editor but their access was revoked when budget was made public
-      // They should no longer be able to edit the budget
-      const response = await apiCall({
-        method: 'PATCH',
-        path: `/api/budgets/${sharedBudgetId}`,
-        token: testUser2.token,
-        body: {
-          nm: 'Attempted Edit While Public',
-        },
-        expectedStatus: 403, // Access denied - share was revoked
-      });
-
-      expect(response.data.error).toBeDefined();
-    });
-
-    it('should not restore revoked shares when making public budget private', async () => {
-
-      // Get share count while public (should be only owner)
-      const whilePublicShares = await apiCall({
-        method: 'GET',
-        path: `/api/budgets/${sharedBudgetId}/shares`,
-        token: testUser1.token,
-        expectedStatus: 200,
-      });
-
-      const shareCountWhilePublic = whilePublicShares.data.length;
-
-      // Make budget private
-      await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/make-private`,
-        token: testUser1.token,
-        expectedStatus: 200,
-      });
-
-      // Get share count after making private
-      const afterPrivateShares = await apiCall({
-        method: 'GET',
-        path: `/api/budgets/${sharedBudgetId}/shares`,
-        token: testUser1.token,
-        expectedStatus: 200,
-      });
-
-      // Shares should remain the same (no restoration of revoked shares)
-      expect(afterPrivateShares.data.length).toBe(shareCountWhilePublic);
-
+      expect(makePublicResponse.data.code).toBe('SHARED_BUDGET_RESTRICTION');
+      expect(makePublicResponse.data.error).toContain('Shared budgets cannot be made public');
     });
 
     it('should prevent non-owner from making budget public', async () => {
 
-      // User2 has edit permission but is not an owner
+      // Create a fresh unshared budget for this test
+      const freshBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: { nm: 'Non-Owner Public Test Budget', cur: 'USD' },
+        expectedStatus: 201,
+      });
+      const freshBudgetId = freshBudgetResponse.data.id;
+
+      // Share with user2 as editor
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${freshBudgetId}/share`,
+        token: testUser1.token,
+        body: { email: testUser2.email, permission: 'edit' },
+        expectedStatus: 201,
+      });
+      await acceptBudgetInvite(testUser2, freshBudgetId);
+
+      // User2 has edit permission but is not an owner - cannot make public
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/make-public`,
+        path: `/api/budgets/${freshBudgetId}/make-public`,
         token: testUser2.token,
         expectedStatus: 403,
       });
@@ -769,18 +717,28 @@ describe('Real API Integration Tests', () => {
 
     it('should prevent non-owner from making budget private', async () => {
 
-      // First make the budget public as owner
+      // Create a fresh unshared budget and make it public
+      const freshBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: { nm: 'Non-Owner Private Test Budget', cur: 'USD' },
+        expectedStatus: 201,
+      });
+      const freshBudgetId = freshBudgetResponse.data.id;
+
+      // Make it public as owner (no shares, so this is allowed)
       await apiCall({
         method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/make-public`,
+        path: `/api/budgets/${freshBudgetId}/make-public`,
         token: testUser1.token,
         expectedStatus: 200,
       });
 
-      // User2 tries to make it private
+      // User2 is not an owner of this budget - cannot make private
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/make-private`,
+        path: `/api/budgets/${freshBudgetId}/make-private`,
         token: testUser2.token,
         expectedStatus: 403,
       });
@@ -788,7 +746,7 @@ describe('Real API Integration Tests', () => {
       expect(response.data.error).toContain('owner');
     });
 
-    it('should allow budget with multiple owners to be made public', async () => {
+    it('should block making budget with multiple owners public (legal compliance)', async () => {
 
       // Create a new budget
       const newBudgetResponse = await apiCall({
@@ -819,15 +777,15 @@ describe('Real API Integration Tests', () => {
       // User2 must explicitly accept the share invite
       await acceptBudgetInvite(testUser2, multiOwnerBudgetId);
 
-      // Now either owner should be able to make it public
+      // Try to make public - should be BLOCKED because multiple owners = shared
       const response = await apiCall({
         method: 'POST',
         path: `/api/budgets/${multiOwnerBudgetId}/make-public`,
         token: testUser1.token,
-        expectedStatus: 200,
+        expectedStatus: 400,
       });
 
-      expect(response.data).toHaveProperty('success', true);
+      expect(response.data.code).toBe('SHARED_BUDGET_RESTRICTION');
     });
 
     // =========================================================================
@@ -877,7 +835,7 @@ describe('Real API Integration Tests', () => {
 
     it('should reject updating permission on a public budget (legal compliance)', async () => {
 
-      // Create a budget, share it, then make it public (shares will be revoked)
+      // Create a new unshared budget and make it public
       const newBudgetResponse = await apiCall({
         method: 'POST',
         path: '/api/budgets',
@@ -891,22 +849,7 @@ describe('Real API Integration Tests', () => {
 
       const permTestBudgetId = newBudgetResponse.data.id;
 
-      // Share with user2 as owner first (owners are preserved)
-      await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${permTestBudgetId}/share`,
-        token: testUser1.token,
-        body: {
-          email: testUser2.email,
-          permission: 'owner',
-        },
-        expectedStatus: 201,
-      });
-
-      // Accept the invite
-      await acceptBudgetInvite(testUser2, permTestBudgetId);
-
-      // Make it public
+      // Make it public (no shares, so this is allowed)
       await apiCall({
         method: 'POST',
         path: `/api/budgets/${permTestBudgetId}/make-public`,
@@ -914,35 +857,20 @@ describe('Real API Integration Tests', () => {
         expectedStatus: 200,
       });
 
-      // Get user2's firebase UID to use in the update permission endpoint
-      // First get the shares to find user2's record
-      const sharesResponse = await apiCall({
-        method: 'GET',
-        path: `/api/budgets/${permTestBudgetId}/shares`,
+      // Try to update permission on a non-existent user - should fail because budget is public
+      // Using a random UUID to test the public budget restriction
+      const updateResponse = await apiCall({
+        method: 'PATCH',
+        path: `/api/budgets/${permTestBudgetId}/share/00000000-0000-0000-0000-000000000000`,
         token: testUser1.token,
-        expectedStatus: 200,
+        body: {
+          permission: 'edit',
+        },
+        expectedStatus: 403, // Forbidden - public budgets cannot have permission updates
       });
 
-      const user2Share = sharesResponse.data.find(
-        (s: { email: string }) => s.email === testUser2.email
-      );
-
-      if (user2Share) {
-        // Try to update permission - should fail
-        const updateResponse = await apiCall({
-          method: 'PATCH',
-          path: `/api/budgets/${permTestBudgetId}/share/${user2Share.usrId}`,
-          token: testUser1.token,
-          body: {
-            permission: 'edit', // Try to demote owner to editor
-          },
-          expectedStatus: 403, // Forbidden - public budgets cannot have permission updates
-        });
-
-        expect(updateResponse.data.error).toContain('public');
-        expect(updateResponse.data.code).toBe('PUBLIC_BUDGET_NO_SHARING');
-      }
-
+      expect(updateResponse.data.error).toContain('public');
+      expect(updateResponse.data.code).toBe('PUBLIC_BUDGET_NO_SHARING');
     });
 
     // =========================================================================

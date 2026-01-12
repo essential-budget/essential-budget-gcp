@@ -68,7 +68,7 @@ export const AboutPage: React.FC = () => {
             </IonCardHeader>
             <IonCardContent>
               <IonText>
-                <p style={{ marginBottom: '24px' }}>
+                <p style={{ marginBottom: '1.5rem' }}>
                   Take control of your finances with the Essential Budget app
                   designed for real life. Schedule one-time or recurring items
                   (income, expenses, or transfers), then see your projected,

@@ -687,6 +687,90 @@ describe('Budget Sharing Security Tests', () => {
   });
 
   // ============================================================================
+  // SHARED BUDGET PUBLIC RESTRICTION TESTS (Legal Compliance)
+  // ============================================================================
+
+  describe('Shared Budget Public Restriction', () => {
+    beforeEach(async () => {
+      budgetId = await createTestBudget(premiumOwner);
+    });
+
+    it('should prevent making shared budget public (legal compliance)', async () => {
+      // Share with editor
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'edit' },
+      });
+      await acceptBudgetInvite(editor, budgetId);
+
+      // Try to make public - should fail
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/make-public`,
+        user: premiumOwner,
+      });
+
+      expect(response.status).toBe(400);
+      expect((response.data as { code?: string }).code).toBe('SHARED_BUDGET_RESTRICTION');
+      expect((response.data as { error?: string }).error).toContain('Shared budgets cannot be made public');
+    });
+
+    it('should prevent making budget with multiple owners public', async () => {
+      // Add second owner
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: premiumOwner2.email, permission: 'owner' },
+      });
+      await acceptBudgetInvite(premiumOwner2, budgetId);
+
+      // Try to make public - should fail
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/make-public`,
+        user: premiumOwner,
+      });
+
+      expect(response.status).toBe(400);
+      expect((response.data as { code?: string }).code).toBe('SHARED_BUDGET_RESTRICTION');
+    });
+
+    it('should prevent making budget with pending invites public', async () => {
+      // Send invite (not accepted yet)
+      await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        user: premiumOwner,
+        body: { email: editor.email, permission: 'edit' },
+      });
+
+      // Try to make public - should fail (pending invite counts as shared)
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/make-public`,
+        user: premiumOwner,
+      });
+
+      expect(response.status).toBe(400);
+      expect((response.data as { code?: string }).code).toBe('SHARED_BUDGET_RESTRICTION');
+    });
+
+    it('should allow making budget public when not shared', async () => {
+      // Budget has only one owner and no shares
+      const response = await apiRequest({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/make-public`,
+        user: premiumOwner,
+      });
+
+      expect(response.status).toBe(200);
+    });
+  });
+
+  // ============================================================================
   // NOTIFICATION TESTS
   // ============================================================================
 

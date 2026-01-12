@@ -25,7 +25,7 @@ export interface AccountsToolbarRef {
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
   ({ selectedAccount = undefined, onOpenGridSettings, rowCount = 0 }, ref) => {
     const { budgetTrackerService } = useApp();
-    const { canEdit } = useBudgetPermission();
+    const { canEditContent } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
     const { present: presentToast } = useAppToast();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -122,7 +122,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           icon: addOutline,
           label: 'Add Account',
           onClick: handleAdd,
-          disabled: !canEdit,
+          disabled: !canEditContent,
           testId: 'add-account',
         },
         {
@@ -130,7 +130,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           icon: '/assets/icons/pencil.svg',
           label: 'Edit Account',
           onClick: () => handleEdit(),
-          disabled: !canEdit || !selectedAccount,
+          disabled: !canEditContent || !selectedAccount,
           testId: 'edit-account',
         },
         {
@@ -139,11 +139,11 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           isLucideIcon: true,
           label: 'Delete Account',
           onClick: handleDelete,
-          disabled: !canEdit || !selectedAccount,
+          disabled: !canEditContent || !selectedAccount,
           testId: 'delete-account',
         },
       ],
-      [canEdit, selectedAccount],
+      [canEditContent, selectedAccount],
     );
 
     return (

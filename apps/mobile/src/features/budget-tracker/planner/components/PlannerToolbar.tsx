@@ -89,7 +89,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
   ) => {
     const { budgetTrackerService, currency } = useApp();
     const { dateFormat } = useDateFormatContext();
-    const { canEdit } = useBudgetPermission();
+    const { canEditContent } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -336,7 +336,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         icon: addOutline,
         label: 'Add Item',
         onClick: handleAddItem,
-        disabled: !canEdit,
+        disabled: !canEditContent,
       });
 
       // Import Transactions with AI (Premium feature)
@@ -346,7 +346,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           icon: shuffleOutline,
           label: 'Reconcile Transactions and Events with AI',
           onClick: () => onImportTransactions('easiest'),
-          disabled: !canEdit || !hasRows,
+          disabled: !canEditContent || !hasRows,
         });
       }
 
@@ -361,14 +361,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             budgetTrackerService.payItemEvent();
           }
         },
-        disabled: !selectedItemEvent || !canEdit,
+        disabled: !selectedItemEvent || !canEditContent,
       });
 
       // Resolve Item
       items.push({
         id: 'resolve',
         icon: '/assets/icons/circle-check-big.svg',
-        label: !canEdit
+        label: !canEditContent
           ? 'Read-only access - cannot modify'
           : selectedItemEvent &&
               budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
@@ -382,7 +382,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           }
         },
         disabled:
-          !canEdit ||
+          !canEditContent ||
           !selectedItemEvent ||
           (selectedItemEvent &&
             budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)),
@@ -394,7 +394,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         icon: '/assets/icons/pencil.svg',
         label: 'Edit Event',
         onClick: () => handleEdit(),
-        disabled: !selectedItemEvent || !canEdit,
+        disabled: !selectedItemEvent || !canEditContent,
       });
 
       // Delete
@@ -404,13 +404,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         isLucideIcon: true,
         label: 'Delete Event',
         onClick: () => budgetTrackerService.deleteItemEvent(selectedItemEvent!),
-        disabled: !selectedItemEvent || !canEdit,
+        disabled: !selectedItemEvent || !canEditContent,
       });
 
       return items;
     }, [
       selectedItemEvent,
-      canEdit,
+      canEditContent,
       handleAddItem,
       onImportTransactions,
       budgetTrackerService,

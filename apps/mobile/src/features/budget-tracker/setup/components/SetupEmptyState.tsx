@@ -7,13 +7,7 @@
 
 import React from 'react';
 import { IonButton, IonIcon } from '@ionic/react';
-import {
-  walletOutline,
-  folderOutline,
-  calendarOutline,
-  addOutline,
-  checkmarkCircleOutline,
-} from 'ionicons/icons';
+import { addOutline, checkmarkCircleOutline } from 'ionicons/icons';
 import './SetupEmptyState.scss';
 
 export type SetupEntityType = 'accounts' | 'categories' | 'items';
@@ -23,49 +17,50 @@ interface SetupEmptyStateProps {
   onAdd?: () => void;
 }
 
-const ENTITY_CONFIG: Record<SetupEntityType, {
-  icon: string;
-  title: string;
-  description: string;
-  whyItMatters: string;
-  examples: string[];
-  buttonText: string;
-}> = {
+const ENTITY_CONFIG: Record<
+  SetupEntityType,
+  {
+    // icon: string;
+    title: string;
+    description: string;
+    whyItMatters: string;
+    examples: string[];
+    buttonText: string;
+  }
+> = {
   accounts: {
-    icon: walletOutline,
     title: 'Add Your Accounts',
-    description: 'Accounts represent where your money lives. Add your bank accounts and credit cards to track your balances.',
-    whyItMatters: 'Your account balances are the foundation of your budget. They show you exactly how much money you have available.',
-    examples: [
-      'Checking Account',
-      'Savings Account',
-      'Credit Card',
-      'Cash',
-    ],
+    description:
+      'Accounts represent where your money lives. Add your bank accounts and credit cards to track your balances.',
+    whyItMatters:
+      'Your account balances are the foundation of your budget. They show you exactly how much money you have available after scheduled income and expenses. You must keep the balance updated if you spend money that is not budgeted.',
+    examples: ['Checking Account', 'Savings Account', 'Cash'],
     buttonText: 'Add Your First Account',
   },
   categories: {
-    icon: folderOutline,
     title: 'Organize with Categories',
-    description: 'Categories help you group and organize your spending. Create categories for different types of expenses and income.',
-    whyItMatters: 'Categories make it easy to see where your money goes and find transactions quickly.',
+    description:
+      'Categories help you group and organize your spending. Create categories and subcategories for income, transfers and expenses.',
+    whyItMatters:
+      'Categories make it easy to see where your money goes and find transactions quickly.',
     examples: [
       'Housing (Rent, Utilities)',
       'Transportation (Car, Gas)',
       'Food (Groceries, Dining)',
-      'Income (Salary, Side Gigs)',
+      'Income (Salary, Side Gigs, Tax Returns)',
     ],
     buttonText: 'Create Your First Category',
   },
   items: {
-    icon: calendarOutline,
     title: 'Schedule Your Bills & Income',
-    description: 'Items are your recurring bills and income. Add them once and see them automatically appear on your calendar.',
-    whyItMatters: 'This is where the magic happens! Scheduled items let you see your future balance before bills hit.',
+    description:
+      'Items are your one-time or recurring expenses (bills, groceries, gas, etc.) and income (salaray, side gigs, tax returns, etc.). Add them once and see them automatically appear on your planner as events.',
+    whyItMatters:
+      'This is where the magic happens! Scheduled items let you see your future balance before bills hit.',
     examples: [
       'Monthly rent on the 1st',
       'Paycheck every 2 weeks',
-      'Netflix subscription',
+      'Streaming service subscription',
       'Car insurance quarterly',
     ],
     buttonText: 'Add Your First Bill or Income',
@@ -80,26 +75,26 @@ const SetupEmptyState: React.FC<SetupEmptyStateProps> = ({
 
   return (
     <div className="setup-empty-state">
-      <div className="setup-empty-state__icon-wrapper">
+      {/* <div className="setup-empty-state__icon-wrapper">
         <IonIcon icon={config.icon} className="setup-empty-state__icon" />
-      </div>
+      </div> */}
 
       <h2 className="setup-empty-state__title">{config.title}</h2>
 
       <p className="setup-empty-state__description">{config.description}</p>
 
       {onAdd && (
-        <IonButton
-          className="setup-empty-state__button"
-          onClick={onAdd}
-        >
+        <IonButton className="setup-empty-state__button" onClick={onAdd}>
           <IonIcon icon={addOutline} slot="start" />
           {config.buttonText}
         </IonButton>
       )}
 
       <div className="setup-empty-state__why">
-        <IonIcon icon={checkmarkCircleOutline} className="setup-empty-state__why-icon" />
+        <IonIcon
+          icon={checkmarkCircleOutline}
+          className="setup-empty-state__why-icon"
+        />
         <p>{config.whyItMatters}</p>
       </div>
 

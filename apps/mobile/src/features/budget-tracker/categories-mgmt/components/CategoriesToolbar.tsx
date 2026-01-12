@@ -30,7 +30,7 @@ const CategoriesToolbar = forwardRef<
   CategoriesToolbarProps
 >(({ categories = [], selectedCategory = undefined }, ref) => {
   const { budgetTrackerService } = useApp();
-  const { canEdit } = useBudgetPermission();
+  const { canEditContent } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const { present: presentToast } = useAppToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -120,7 +120,7 @@ const CategoriesToolbar = forwardRef<
         icon: addOutline,
         label: 'Add Category',
         onClick: handleAdd,
-        disabled: !canEdit,
+        disabled: !canEditContent,
         testId: 'add-category',
       },
       {
@@ -128,7 +128,7 @@ const CategoriesToolbar = forwardRef<
         icon: '/assets/icons/pencil.svg',
         label: 'Edit Category',
         onClick: handleEdit,
-        disabled: !canEdit || !selectedCategory,
+        disabled: !canEditContent || !selectedCategory,
         testId: 'edit-category',
       },
       {
@@ -137,11 +137,11 @@ const CategoriesToolbar = forwardRef<
         isLucideIcon: true,
         label: 'Delete Category',
         onClick: handleDelete,
-        disabled: !canEdit || !selectedCategory,
+        disabled: !canEditContent || !selectedCategory,
         testId: 'delete-category',
       },
     ],
-    [canEdit, selectedCategory],
+    [canEditContent, selectedCategory],
   );
 
   return (

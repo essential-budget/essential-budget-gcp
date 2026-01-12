@@ -768,6 +768,14 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         return;
       }
 
+      // Shared budgets cannot be made public (legal risk: data entered by
+      // shared users could be published without their consent)
+      // The Public option is disabled in the UI, but check here for defense-in-depth
+      if (shares.length > 1) {
+        setSelectKey((k) => k + 1);
+        return;
+      }
+
       // Check for username
       if (!hasUsername) {
         presentAlert({
@@ -795,22 +803,27 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       let message: string;
       let confirmText: string;
 
+      // Agreement clause for publishing content (in separate paragraph, ALL CAPS for emphasis)
+      const agreementClause =
+        'BY MAKING THIS BUDGET PUBLIC, YOU CONFIRM THAT YOU HAVE THE RIGHT TO PUBLISH ALL CONTENT INCLUDED AND THAT IT DOES NOT CONTAIN PRIVATE INFORMATION OF OTHERS WITHOUT THEIR CONSENT.';
+
       // Privacy protections explanation (always shown)
       const privacyInfo =
         'To protect your privacy, account names will be shown as generic types (e.g., "Checking", "Savings") and bank merchant names on items will be hidden from viewers.';
 
       if (shareCount > 0) {
         const userWord = shareCount === 1 ? 'user' : 'users';
-        message = `Making this budget public will REVOKE access for ${shareCount} ${userWord} currently sharing this budget. Public budgets cannot have direct shares - they are accessible to anyone with the link (read-only). ${privacyInfo}`;
+        message = `Making this budget public will REVOKE access for ${shareCount} ${userWord} currently sharing this budget. Public budgets cannot have direct shares - they are accessible to anyone with the link (read-only).\n\n${privacyInfo}\n\n${agreementClause}`;
         confirmText = 'Revoke Access & Make Public';
       } else {
-        message = `This budget will become publicly visible to anyone with the link (read-only). ${privacyInfo}`;
+        message = `This budget will become publicly visible to anyone with the link (read-only). ${privacyInfo}\n\n${agreementClause}`;
         confirmText = 'Make Public';
       }
 
       presentAlert({
         header: 'Make Budget Public',
         message,
+        cssClass: 'make-public-alert',
         buttons: [
           {
             text: 'Cancel',
@@ -973,21 +986,28 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               >
                 <IonSelectOption value="private">Private</IonSelectOption>
                 <IonSelectOption value="shared">Shared</IonSelectOption>
-                {/* Disable Public option if budget has Plaid data */}
+                {/* Disable Public option if budget has Plaid data or is shared */}
                 <IonSelectOption
                   value="public"
-                  disabled={(budget as any).plaid}
+                  disabled={(budget as any).plaid || shares.length > 1}
                 >
                   Public
                 </IonSelectOption>
               </IonSelect>
             </div>
 
-            {/* Plaid warning - show when trying to go public */}
+            {/* Plaid warning - show when budget has Plaid data */}
             {(budget as any).plaid && accessLevel !== 'public' && (
               <IonNote color="warning" className="plaid-warning">
                 This budget contains bank data imported from Plaid and cannot be
                 made public.
+              </IonNote>
+            )}
+
+            {/* Shared budget notice - show when budget is shared */}
+            {shares.length > 1 && !(budget as any).plaid && (
+              <IonNote color="medium" className="shared-public-notice">
+                Shared budgets cannot be made public.
               </IonNote>
             )}
 

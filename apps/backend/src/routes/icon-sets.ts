@@ -303,6 +303,17 @@ iconSetRoutes.post('/', jsonValidator(CreateIconSetSchema), async (c) => {
     const timezone = c.req.header('X-Timezone');
     const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
+    // Check if user has premium subscription (required to create icon sets)
+    const subscriptionService = createSubscriptionService(options);
+    const { isPremium } = await subscriptionService.getSubscriptionStatus(pgUser.id);
+    if (!isPremium) {
+      logger.warn('Non-premium user attempted to create icon set', { userId: pgUser.id });
+      return c.json({
+        error: 'Premium subscription required to create icon sets',
+        code: 'PREMIUM_REQUIRED',
+      }, 403);
+    }
+
     const iconSetRepository = createIconSetRepository(options);
     const iconSet = await iconSetRepository.create(pgUser.id, validated);
 

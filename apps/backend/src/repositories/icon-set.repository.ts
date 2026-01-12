@@ -28,6 +28,7 @@ interface IconSetRow {
   icon_style: string | null;
   line_thickness: LineThickness;
   corner_smoothing: number;
+  use_defaults: boolean;
   is_public: boolean;
   is_revoked: boolean;
   like_count: number;
@@ -199,6 +200,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(row.icon_style && { icnStyle: row.icon_style }),
       lineThk: row.line_thickness,
       cornerSmoothing: row.corner_smoothing,
+      useDef: row.use_defaults,
       pub: row.is_public,
       ...(row.is_revoked && { revoked: true }),
       likeCnt: row.like_count,
@@ -225,6 +227,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icnStyle: row.icon_style,
       lineThk: row.line_thickness,
       cornerSmoothing: row.corner_smoothing,
+      useDef: row.use_defaults,
       icnCnt: row.icon_count ?? 0,
       creatorUn: creatorUsername,
       pub: row.is_public,
@@ -386,6 +389,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       set_icon_style: string | null;
       set_line_thickness: string | null;
       set_corner_smoothing: number | null;
+      set_use_defaults: boolean | null;
       set_is_public: boolean | null;
       set_is_revoked: boolean | null;
       set_like_count: number | null;
@@ -444,6 +448,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       ...(metadataRow.set_icon_style && { icnStyle: metadataRow.set_icon_style }),
       lineThk: metadataRow.set_line_thickness as LineThickness,
       cornerSmoothing: metadataRow.set_corner_smoothing ?? DEFAULT_CORNER_SMOOTHING,
+      useDef: metadataRow.set_use_defaults ?? false,
       pub: metadataRow.set_is_public ?? false,
       ...(metadataRow.set_is_revoked && { revoked: true }),
       likeCnt: metadataRow.set_like_count ?? 0,
@@ -498,14 +503,15 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async create(userId: string, data: CreateIconSet): Promise<IconSet> {
     const [created] = await this.sqlClient<IconSetRow[]>`
       INSERT INTO icon_sets (
-        creator_id, name, description, icon_style, line_thickness, corner_smoothing
+        creator_id, name, description, icon_style, line_thickness, corner_smoothing, use_defaults
       ) VALUES (
         ${userId},
         ${data.nm},
         ${data.desc || null},
         ${data.icnStyle || null},
         ${data.lineThk || 'thick'},
-        ${data.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING}
+        ${data.cornerSmoothing ?? DEFAULT_CORNER_SMOOTHING},
+        ${data.useDef ?? false}
       )
       RETURNING *
     `;
@@ -524,7 +530,8 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       updates.desc === undefined &&
       updates.icnStyle === undefined &&
       updates.lineThk === undefined &&
-      updates.cornerSmoothing === undefined;
+      updates.cornerSmoothing === undefined &&
+      updates.useDef === undefined;
 
     // Verify ownership; skip revocation check if only publishing
     await this.verifyOwnershipAndNotRevoked(userId, iconSetId, 'update', isPublishOnly);
@@ -536,6 +543,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     if (updates.icnStyle !== undefined) updateFields.icon_style = updates.icnStyle;
     if (updates.lineThk !== undefined) updateFields.line_thickness = updates.lineThk;
     if (updates.cornerSmoothing !== undefined) updateFields.corner_smoothing = updates.cornerSmoothing;
+    if (updates.useDef !== undefined) updateFields.use_defaults = updates.useDef;
     if (updates.pub !== undefined) {
       updateFields.is_public = updates.pub;
       // Publishing also revokes edit/delete permissions
@@ -1109,6 +1117,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icnStyle: row.icon_style,
       lineThk: 'thick' as const,
       cornerSmoothing: DEFAULT_CORNER_SMOOTHING,
+      useDef: false, // Community icon sets don't use defaults
       icnCnt: row.icon_count,
       creatorUn: row.creator_username,
       pub: true,
@@ -1159,6 +1168,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       icnStyle: row.icon_style,
       lineThk: 'thick' as const, // Default for selection results (function doesn't return this yet)
       cornerSmoothing: DEFAULT_CORNER_SMOOTHING, // Default for selection results (function doesn't return this yet)
+      useDef: false, // Default for selection results (function doesn't return this yet)
       icnCnt: parseInt(row.icon_count, 10),
       creatorUn: row.creator_username,
       pub: !row.is_mine, // Own sets might not be public
@@ -1544,6 +1554,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         creator_id: '', // Not needed for list items
         icons_updated_at: row.updated_at,
         icon_count: row.icon_count ?? 0,
+        use_defaults: false, // Public icon sets don't use defaults
         is_mine: false,
         is_liked: row.is_liked,
       },
