@@ -722,7 +722,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
 
       // Return the budget for the requesting user with their personalized share count
       return await this.findById(budgetId, userId);
@@ -984,8 +984,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * RULE: Can only delete if user is the ONLY owner
    */
   async delete(userId: string, budgetId: string): Promise<void> {
-    // Get shared users BEFORE deletion (otherwise they'll be gone!)
-    const sharedUsers = await this.getSharedUserIds(budgetId);
+    // Get budget users BEFORE deletion (otherwise they'll be gone!)
+    // Uses getBudgetUserIds to include both shared users and public subscribers
+    const sharedUsers = await this.getBudgetUserIds(userId, budgetId);
 
     await this.executeInTransaction(async () => {
       await this.sqlClient`
@@ -1046,11 +1047,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
-   * Get list of Firebase UIDs that have access to a budget (for SSE event distribution)
-   * CRITICAL: Returns Firebase UIDs, not PostgreSQL IDs, because SSE routing is keyed by Firebase UID
+   * Get list of Firebase UIDs for users with direct budget access (via budget_access table)
+   * Use this for private/shared budgets only.
+   * For public budgets, use getBudgetUserIds() instead.
+   * Defense-in-depth: Verifies caller has access before revealing shared users
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async getSharedUserIds(budgetId: string): Promise<string[]> {
-    // row-security-ignore: SSE routing query - JOINs through budget_access
+  async getSharedUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+    // Verify caller has access, then return shared users
+    // row-security-ignore: EXISTS subquery verifies caller has budget access before returning shared user list
     const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT DISTINCT u.firebase_uid
       FROM budget_access ba
@@ -1059,36 +1064,112 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND ba.shared_with_user_id IS NOT NULL
         AND ba.accepted_at IS NOT NULL
         AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+        AND EXISTS (
+          SELECT 1 FROM budget_access caller_ba
+          WHERE caller_ba.budget_id = ${budgetId}::uuid
+            AND caller_ba.shared_with_user_id = ${pgUserId}::uuid
+            AND caller_ba.accepted_at IS NOT NULL
+        )
+    `;
+    return shares.map((s) => s.firebase_uid);
+  }
+
+  /**
+   * Get list of Firebase UIDs for ALL users who should receive SSE events for a budget.
+   * - For private/shared budgets: returns budget_access users (owners + shared users)
+   * - For public budgets: returns budget_access users (owner) + public_budget_users (subscribers)
+   * CRITICAL: Returns Firebase UIDs for SSE routing.
+   * Defense-in-depth: Verifies caller has access before revealing shared users
+   * @param pgUserId - PostgreSQL user ID for RLS verification
+   */
+  async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+    // Check if budget is public (with RLS verification that caller has access)
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT b.is_public FROM budgets b
+      WHERE b.id = ${budgetId}::uuid
+        AND (
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR EXISTS (
+            SELECT 1 FROM public_budget_users pbu
+            WHERE pbu.budget_id = b.id
+              AND pbu.user_id = ${pgUserId}::uuid
+          )
+        )
     `;
 
-    return shares.map((s) => s.firebase_uid);
+    if (!budget) {
+      // Caller doesn't have access - return empty array
+      return [];
+    }
+
+    if (budget.is_public) {
+      // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
+      const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
+        SELECT DISTINCT u.firebase_uid
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return users.map((u) => u.firebase_uid);
+    } else {
+      // Private/shared budget: just budget_access users
+      return this.getSharedUserIds(pgUserId, budgetId);
+    }
   }
 
   /**
    * Get Firebase UIDs of users who have subscribed to a public budget
    * CRITICAL: Returns Firebase UIDs for SSE routing
    * Used to notify subscribers when budget becomes private/shared
+   * Defense-in-depth: Verifies caller has access before revealing subscribers
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  async getPublicBudgetSubscriberFirebaseUids(budgetId: string): Promise<string[]> {
-    // row-security-ignore: Public budget subscribers lookup
+  async getPublicBudgetSubscriberFirebaseUids(pgUserId: string, budgetId: string): Promise<string[]> {
+    // Verify caller has access (owner/shared), then return subscribers
+    // row-security-ignore: EXISTS subquery verifies caller has budget access before returning subscriber list
     const subscribers = await this.sqlClient<Array<{ firebase_uid: string }>>`
       SELECT u.firebase_uid
       FROM public_budget_users pbu
       INNER JOIN users u ON u.id = pbu.user_id
       WHERE pbu.budget_id = ${budgetId}::uuid
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+        )
     `;
 
     return subscribers.map((s) => s.firebase_uid);
   }
 
   /**
-   * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with budget access
-   * Used to send personalized SSE events with user-specific share counts
+   * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with direct budget access
+   * Use this for private/shared budgets only.
+   * Defense-in-depth: Verifies caller has access before revealing shared users
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
   private async getSharedUserMapping(
+    pgUserId: string,
     budgetId: string,
   ): Promise<Map<string, string>> {
-    // row-security-ignore: SSE routing query - JOINs through budget_access
+    // Verify caller has access, then return shared users
+    // row-security-ignore: EXISTS subquery verifies caller has budget access before returning shared user mapping
     const shares = await this.sqlClient<
       Array<{ firebase_uid: string; user_id: string }>
     >`
@@ -1099,22 +1180,92 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND ba.shared_with_user_id IS NOT NULL
         AND ba.accepted_at IS NOT NULL
         AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+        AND EXISTS (
+          SELECT 1 FROM budget_access caller_ba
+          WHERE caller_ba.budget_id = ${budgetId}::uuid
+            AND caller_ba.shared_with_user_id = ${pgUserId}::uuid
+            AND caller_ba.accepted_at IS NOT NULL
+        )
+    `;
+    return new Map(shares.map((s) => [s.firebase_uid, s.user_id]));
+  }
+
+  /**
+   * Get mapping of Firebase UIDs to PostgreSQL user IDs for ALL users who should receive SSE events.
+   * - For private/shared budgets: returns budget_access users
+   * - For public budgets: returns budget_access users + public_budget_users
+   * Defense-in-depth: Verifies caller has access before revealing shared users
+   * @param pgUserId - PostgreSQL user ID for RLS verification
+   */
+  private async getBudgetUserMapping(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<Map<string, string>> {
+    // Check if budget is public (with RLS verification that caller has access)
+    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
+      SELECT b.is_public FROM budgets b
+      WHERE b.id = ${budgetId}::uuid
+        AND (
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR EXISTS (
+            SELECT 1 FROM public_budget_users pbu
+            WHERE pbu.budget_id = b.id
+              AND pbu.user_id = ${pgUserId}::uuid
+          )
+        )
     `;
 
-    return new Map(shares.map((s) => [s.firebase_uid, s.user_id]));
+    if (!budget) {
+      // Caller doesn't have access - return empty map
+      return new Map();
+    }
+
+    if (budget.is_public) {
+      // Public budget: owner + subscribers
+      const users = await this.sqlClient<
+        Array<{ firebase_uid: string; user_id: string }>
+      >`
+        SELECT DISTINCT u.firebase_uid, u.id as user_id
+        FROM budget_access ba
+        INNER JOIN users u ON u.id = ba.shared_with_user_id
+        WHERE ba.budget_id = ${budgetId}::uuid
+          AND ba.shared_with_user_id IS NOT NULL
+          AND ba.accepted_at IS NOT NULL
+          AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+
+        UNION
+
+        SELECT DISTINCT u.firebase_uid, u.id as user_id
+        FROM public_budget_users pbu
+        INNER JOIN users u ON u.id = pbu.user_id
+        WHERE pbu.budget_id = ${budgetId}::uuid
+      `;
+      return new Map(users.map((u) => [u.firebase_uid, u.user_id]));
+    } else {
+      // Private/shared budget
+      return this.getSharedUserMapping(pgUserId, budgetId);
+    }
   }
 
   /**
    * Publish personalized budget update events to all users with access
    * Each user receives the budget with a share count that excludes themselves
+   * Uses getBudgetUserMapping to include public budget subscribers when applicable
    */
   private async publishBudgetUpdateToAllUsers(
     operation: 'created' | 'updated' | 'deleted',
+    pgUserId: string,
     budgetId: string,
     additionalUserIds: string[] = [],
   ): Promise<void> {
     // Get Firebase UID to PostgreSQL ID mapping for all users with access
-    const userMapping = await this.getSharedUserMapping(budgetId);
+    // This includes public budget subscribers for public budgets
+    const userMapping = await this.getBudgetUserMapping(pgUserId, budgetId);
 
     // Include additional users (e.g., removed users who need to know about deletion)
     const allFirebaseUids = [...userMapping.keys(), ...additionalUserIds];
@@ -1341,7 +1492,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', sharedByUserId, budgetId);
     }
 
     return share;
@@ -1448,7 +1599,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', requestingUserId || '', budgetId);
     }
 
     return updated;
@@ -1497,7 +1648,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       // Send 'updated' to remaining users (share count changed, budget still exists for them)
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', requestingUserId || '', budgetId);
 
       // Send 'deleted' only to the removed user (budget disappears from their list)
       if (removedUser) {
@@ -1643,7 +1794,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Get shared users BEFORE making public (for SSE notifications)
       // Safe to call now - ownership verified above
-      const sharedUsersBefore = await this.getSharedUserIds(budgetId);
+      const sharedUsersBefore = await this.getSharedUserIds(userId, budgetId);
 
       // Use database function which enforces additional compliance rules:
       // - Checks budget is not already public
@@ -1665,10 +1816,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       // Get remaining shared users (owners only after making public)
-      const sharedUsersAfter = await this.getSharedUserIds(budgetId);
+      const sharedUsersAfter = await this.getSharedUserIds(userId, budgetId);
 
       // Send 'updated' event to remaining users (owners)
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
 
       // Send 'deleted' event to users whose access was revoked
       // (they were in sharedUsersBefore but not in sharedUsersAfter)
@@ -1704,7 +1855,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   async makeBudgetPrivate(userId: string, budgetId: string): Promise<void> {
     // Get public budget subscribers BEFORE the change (so we can notify them)
     // These users will lose access when the budget becomes private
-    const subscriberFirebaseUids = await this.getPublicBudgetSubscriberFirebaseUids(budgetId);
+    const subscriberFirebaseUids = await this.getPublicBudgetSubscriberFirebaseUids(userId, budgetId);
 
     return this.executeInTransaction(async () => {
       // Use database function which enforces all rules:
@@ -1723,7 +1874,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
 
       // Send 'deleted' event to public budget subscribers who lost access
       // They need to remove this budget from their list
@@ -1750,7 +1901,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   async makeBudgetShared(userId: string, budgetId: string): Promise<void> {
     // Get public budget subscribers BEFORE the change (so we can notify them)
     // These users will lose access when the budget becomes shared (invite-only)
-    const subscriberFirebaseUids = await this.getPublicBudgetSubscriberFirebaseUids(budgetId);
+    const subscriberFirebaseUids = await this.getPublicBudgetSubscriberFirebaseUids(userId, budgetId);
 
     return this.executeInTransaction(async () => {
       // Use database function which enforces all rules:
@@ -1769,7 +1920,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         );
       }
 
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
 
       // Send 'deleted' event to public budget subscribers who lost access
       // They need to remove this budget from their list
@@ -2402,7 +2553,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     // Publish SSE event to all users with budget access so they see the updated share list
     if (this.firebaseUid) {
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
     }
 
     return budgetId;
@@ -2434,7 +2585,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     // Publish SSE event to all users with budget access so they see the updated share list
     if (this.firebaseUid) {
-      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+      await this.publishBudgetUpdateToAllUsers('updated', userId, budgetId);
     }
 
     return budgetId;
