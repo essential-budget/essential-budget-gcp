@@ -1358,7 +1358,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Skip SSE when called from bulk operations (caller publishes consolidated event)
       if (!options?.skipSSE) {
         // Get shared users for SSE event distribution
-        const sharedUsers = await this.getBudgetUserIds(budgetId);
+        const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
 
         await this.publishEvent(
           createCompositeEvent(
@@ -1440,7 +1440,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     this.emit('history:deleted', { historyId });
 
     // Get shared users for SSE event distribution
-    const sharedUsers = await this.getBudgetUserIds(budgetId);
+    const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
 
     // Publish composite event for deletion
     await this.publishEvent(
@@ -2049,7 +2049,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(history.budget_id);
+      const sharedUsers = await this.getBudgetUserIds(pgUserId, history.budget_id);
 
       // Publish composite event for undo with updated data
       // Include account(s) in the event if balance was reversed
@@ -2088,16 +2088,37 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Get list of user IDs that have access to a budget (for event distribution)
    * Includes both budget_access users (owned/shared) and public_budget_users (public subscribers)
+   * Defense-in-depth: Verifies caller has access before revealing shared users
+   * @param pgUserId - PostgreSQL user ID for RLS verification
    */
-  private async getBudgetUserIds(budgetId: string): Promise<string[]> {
-    // row-security-ignore: Query filters by budget_id parameter; returns only users with valid access
-    // Check if budget is public to determine which users to notify
+  private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
+    // Check if budget is public (with RLS verification that caller has access)
     const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
-      SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid
+      SELECT b.is_public FROM budgets b
+      WHERE b.id = ${budgetId}::uuid
+        AND (
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR EXISTS (
+            SELECT 1 FROM public_budget_users pbu
+            WHERE pbu.budget_id = b.id
+              AND pbu.user_id = ${pgUserId}::uuid
+          )
+        )
     `;
 
-    if (budget?.is_public) {
+    if (!budget) {
+      // Caller doesn't have access - return empty array
+      return [];
+    }
+
+    if (budget.is_public) {
       // For public budgets: include owner (from budget_access) + public subscribers
+      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
       const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
         SELECT DISTINCT u.firebase_uid
         FROM budget_access ba
@@ -2117,6 +2138,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       return shares.map((s) => s.firebase_uid);
     } else {
       // For private/shared budgets: only budget_access users
+      // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
       const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
         SELECT DISTINCT u.firebase_uid
         FROM budget_access ba

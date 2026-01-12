@@ -69,6 +69,7 @@ interface ExtractedQuery {
   rawCode: string;
   hasSuppressionComment: boolean;
   isInTransaction: boolean;
+  containingMethodName: string | null;
 }
 
 /** Result of SQL AST parsing */
@@ -327,6 +328,49 @@ function isInsideTransaction(node: Node): boolean {
 }
 
 /**
+ * Get the name of the containing method/function for a node.
+ * Used to scope TOCTOU analysis to the same method.
+ */
+function getContainingMethodName(node: Node): string | null {
+  let current: Node | undefined = node;
+
+  while (current) {
+    // Check for method declaration (class methods)
+    if (current.getKind() === SyntaxKind.MethodDeclaration) {
+      const methodNode = current as import('ts-morph').MethodDeclaration;
+      return methodNode.getName();
+    }
+
+    // Check for function declaration
+    if (current.getKind() === SyntaxKind.FunctionDeclaration) {
+      const funcNode = current as import('ts-morph').FunctionDeclaration;
+      return funcNode.getName() || null;
+    }
+
+    // Check for arrow function or function expression (often assigned to variables)
+    if (
+      current.getKind() === SyntaxKind.ArrowFunction ||
+      current.getKind() === SyntaxKind.FunctionExpression
+    ) {
+      // Try to get the variable/property name this is assigned to
+      const parent = current.getParent();
+      if (parent?.getKind() === SyntaxKind.VariableDeclaration) {
+        const varDecl = parent as import('ts-morph').VariableDeclaration;
+        return varDecl.getName();
+      }
+      if (parent?.getKind() === SyntaxKind.PropertyAssignment) {
+        const propAssign = parent as import('ts-morph').PropertyAssignment;
+        return propAssign.getName();
+      }
+    }
+
+    current = current.getParent();
+  }
+
+  return null;
+}
+
+/**
  * Add a vulnerability to the context
  */
 function addVulnerability(
@@ -570,6 +614,7 @@ function extractSqlQueries(ctx: AnalysisContext): ExtractedQuery[] {
         CONFIG.suppressionMarkers.all,
       ),
       isInTransaction: isInsideTransaction(template),
+      containingMethodName: getContainingMethodName(template),
     });
   }
 
@@ -1102,64 +1147,78 @@ interface SqlOperation {
 }
 
 /**
- * Check for TOCTOU (Time-of-Check to Time-of-Use) vulnerabilities
+ * Check for TOCTOU (Time-of-Check to Time-of-Use) vulnerabilities.
+ * Only analyzes queries within the same method/function - queries in different
+ * methods are independent code paths and cannot have TOCTOU issues between them.
  */
 function checkToctou(ctx: AnalysisContext, queries: ExtractedQuery[]): void {
-  // Group queries by their containing function
+  // Classify all operations
   const operations = queries
     .map((q) => classifySqlOperation(q))
     .filter((op): op is SqlOperation => op !== null);
 
-  // Find check-then-act patterns
-  for (let i = 0; i < operations.length; i++) {
-    const op = operations[i];
+  // Group operations by their containing method
+  const operationsByMethod = new Map<string | null, SqlOperation[]>();
+  for (const op of operations) {
+    const methodName = op.query.containingMethodName;
+    const existing = operationsByMethod.get(methodName) || [];
+    existing.push(op);
+    operationsByMethod.set(methodName, existing);
+  }
 
-    // Skip if suppressed
-    if (
-      op.query.hasSuppressionComment ||
-      hasSuppression(ctx.sourceFile, op.query.line, CONFIG.suppressionMarkers.toctou)
-    ) {
-      continue;
-    }
+  // Analyze TOCTOU within each method independently
+  for (const [_methodName, methodOps] of operationsByMethod) {
+    // Find check-then-act patterns within this method
+    for (let i = 0; i < methodOps.length; i++) {
+      const op = methodOps[i];
 
-    // Look for SELECT auth checks followed by mutations
-    if (op.type !== 'SELECT' || !op.isAuthCheck) continue;
-    if (op.hasForUpdate) continue; // Properly locked
-
-    // Find subsequent mutations
-    for (let j = i + 1; j < operations.length; j++) {
-      const nextOp = operations[j];
-      if (nextOp.type === 'SELECT') continue;
-
-      // Check if in transaction
-      if (op.query.isInTransaction) {
-        // In transaction but no FOR UPDATE
-        addVulnerability(ctx, {
-          line: op.query.line,
-          column: op.query.column,
-          severity: 'MEDIUM',
-          category: 'TOCTOU',
-          rule: 'missing-for-update',
-          message: `SELECT in transaction without FOR UPDATE before ${nextOp.type} at line ${nextOp.query.line}`,
-          code: op.query.rawCode,
-          recommendation: 'Add FOR UPDATE to lock the row: SELECT ... FOR UPDATE',
-        });
-      } else {
-        // Not in transaction at all
-        addVulnerability(ctx, {
-          line: op.query.line,
-          column: op.query.column,
-          severity: 'HIGH',
-          category: 'TOCTOU',
-          rule: 'check-then-act',
-          message: `Auth check followed by ${nextOp.type} (line ${nextOp.query.line}) without transaction`,
-          code: op.query.rawCode,
-          recommendation:
-            'Wrap in executeInTransaction() with FOR UPDATE, or embed check in WHERE clause',
-        });
+      // Skip if suppressed
+      if (
+        op.query.hasSuppressionComment ||
+        hasSuppression(ctx.sourceFile, op.query.line, CONFIG.suppressionMarkers.toctou)
+      ) {
+        continue;
       }
 
-      break; // Only report once per check
+      // Look for SELECT auth checks followed by mutations
+      if (op.type !== 'SELECT' || !op.isAuthCheck) continue;
+      if (op.hasForUpdate) continue; // Properly locked
+
+      // Find subsequent mutations within the SAME method
+      for (let j = i + 1; j < methodOps.length; j++) {
+        const nextOp = methodOps[j];
+        if (nextOp.type === 'SELECT') continue;
+
+        // Check if in transaction
+        if (op.query.isInTransaction) {
+          // In transaction but no FOR UPDATE
+          addVulnerability(ctx, {
+            line: op.query.line,
+            column: op.query.column,
+            severity: 'MEDIUM',
+            category: 'TOCTOU',
+            rule: 'missing-for-update',
+            message: `SELECT in transaction without FOR UPDATE before ${nextOp.type} at line ${nextOp.query.line}`,
+            code: op.query.rawCode,
+            recommendation: 'Add FOR UPDATE to lock the row: SELECT ... FOR UPDATE',
+          });
+        } else {
+          // Not in transaction at all
+          addVulnerability(ctx, {
+            line: op.query.line,
+            column: op.query.column,
+            severity: 'HIGH',
+            category: 'TOCTOU',
+            rule: 'check-then-act',
+            message: `Auth check followed by ${nextOp.type} (line ${nextOp.query.line}) without transaction`,
+            code: op.query.rawCode,
+            recommendation:
+              'Wrap in executeInTransaction() with FOR UPDATE, or embed check in WHERE clause',
+          });
+        }
+
+        break; // Only report once per check
+      }
     }
   }
 }
