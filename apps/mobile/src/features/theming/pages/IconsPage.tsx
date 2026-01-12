@@ -206,10 +206,9 @@ const IconsPage: React.FC = () => {
     setHasUGCConsent(true);
   }, []);
 
-  // Show onboarding for first-time visits to user's own icon sets with defaults
+  // Show onboarding for first-time visits to user's own icon sets
   useEffect(() => {
-    // Only show onboarding when useDef is enabled (defaults are shown)
-    if (!iconSetId || !iconSet || !isMine || loading || !iconSet.useDef) return;
+    if (!iconSetId || !iconSet || !isMine || loading) return;
 
     const storageKey = `iconset-onboarding-${iconSetId}`;
     const hasSeenOnboarding = localStorage.getItem(storageKey);
@@ -911,29 +910,55 @@ const IconsPage: React.FC = () => {
       >
         <IonList>
           <IonItem lines="none">
-            <IonLabel className="ion-text-wrap">
-              <p style={{ marginBottom: '16px' }}>
-                This grid shows all the icons available for your set. Each row
-                has a default icon and a slot for a custom AI-generated icon.
-              </p>
-              <p style={{ marginBottom: '16px' }}>
-                <strong>You choose how many to customize.</strong> Generate as
-                few or as many custom icons as you like. You can always come
-                back later to add more.
-              </p>
-              <p style={{ marginBottom: '16px' }}>
-                <strong>Replace defaults:</strong> Select icons with the
-                checkbox and tap the wand button to generate custom versions
-                that match your style.
-              </p>
-              <p style={{ marginBottom: '16px' }}>
-                <strong>Add new icons:</strong> Use the + button to create icons
-                for categories or items not in the default set.
-              </p>
-              <p>
-                <strong>Delete icons:</strong> Remove any default icons you
-                don&apos;t need.
-              </p>
+            <IonLabel className="ion-text-wrap" style={{ fontSize: '1rem' }}>
+              {iconSet?.useDef ? (
+                <>
+                  <p style={{ marginBottom: '16px' }}>
+                    This grid shows all the icons available for your set. Each
+                    row has a default icon and a slot for a custom AI-generated
+                    icon.
+                  </p>
+                  <p style={{ marginBottom: '16px' }}>
+                    <strong>You choose how many to customize.</strong> Generate
+                    as few or as many custom icons as you like. You can always
+                    come back later to add more.
+                  </p>
+                  <p style={{ marginBottom: '16px' }}>
+                    <strong>Replace defaults:</strong> Select icons with the
+                    checkbox and tap the wand button to generate custom versions
+                    that match your style.
+                  </p>
+                  <p style={{ marginBottom: '16px' }}>
+                    <strong>Add new icons:</strong> Use the + button to create
+                    icons for categories or items not in the default set.
+                  </p>
+                  <p>
+                    <strong>Delete icons:</strong> Remove any default icons you
+                    don&apos;t need.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p style={{ marginBottom: '16px' }}>
+                    This is where you&apos;ll manage all the custom icons for
+                    your set.
+                  </p>
+                  <p style={{ marginBottom: '16px' }}>
+                    <strong>Create as many as you need.</strong> Add icons for
+                    your spending categories and accounts.
+                  </p>
+                  <p style={{ marginBottom: '16px' }}>
+                    <strong>Add icons:</strong> Use the + button to create new
+                    icons. Give each one a name and description, then generate a
+                    custom AI icon that matches your style.
+                  </p>
+                  <p>
+                    <strong>Generate icons:</strong> Select multiple icons with
+                    the checkbox and tap the wand button to generate them in
+                    batch.
+                  </p>
+                </>
+              )}
             </IonLabel>
           </IonItem>
         </IonList>

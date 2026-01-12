@@ -48,8 +48,8 @@ cleanup() {
     sleep 1
   fi
 
-  # Kill any cloud-sql-proxy processes on port 5433
-  pkill -f "cloud-sql-proxy.*5433" 2>/dev/null || true
+  # Kill any cloud-sql-proxy processes on port 5434
+  pkill -f "cloud-sql-proxy.*5434" 2>/dev/null || true
 
   # CRITICAL: Always disable public IP for security
   echo "🔒 Disabling public IP for security..."
@@ -164,21 +164,21 @@ gcloud sql instances patch your-app-prod \
 echo "⏳ Waiting for public IP to be assigned (30 seconds)..."
 sleep 30
 
-# Kill any existing Cloud SQL Proxy processes on port 5433
+# Kill any existing Cloud SQL Proxy processes on port 5434
 echo "Checking for existing Cloud SQL Proxy processes..."
-pkill -f "cloud-sql-proxy.*5433" || true
+pkill -f "cloud-sql-proxy.*5434" || true
 sleep 1
 
-# Verify port 5433 is free
-if lsof -i :5433 >/dev/null 2>&1; then
-    print_error "Port 5433 is still in use. Please kill the process and try again:"
-    lsof -i :5433
+# Verify port 5434 is free
+if lsof -i :5434 >/dev/null 2>&1; then
+    print_error "Port 5434 is still in use. Please kill the process and try again:"
+    lsof -i :5434
     exit 1
 fi
 
 # Start Cloud SQL Proxy in the background with IAM auth
 print_info "Starting Cloud SQL Proxy with IAM authentication..."
-/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 --auto-iam-authn &
+/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5434 --auto-iam-authn &
 PROXY_PID=$!
 
 # Wait for proxy to be ready and verify it started successfully
@@ -191,9 +191,9 @@ if ! kill -0 $PROXY_PID 2>/dev/null; then
     exit 1
 fi
 
-# Verify proxy is listening on port 5433
-if ! lsof -i :5433 >/dev/null 2>&1; then
-    print_error "Cloud SQL Proxy is not listening on port 5433"
+# Verify proxy is listening on port 5434
+if ! lsof -i :5434 >/dev/null 2>&1; then
+    print_error "Cloud SQL Proxy is not listening on port 5434"
     kill $PROXY_PID 2>/dev/null || true
     exit 1
 fi
@@ -201,7 +201,7 @@ fi
 print_success "Cloud SQL Proxy started successfully (PID: $PROXY_PID)"
 
 # Set DATABASE_URL to use the proxy with IAM auth (no password needed)
-DATABASE_URL="postgresql://${IAM_USER}@localhost:5433/my-eb-app"
+DATABASE_URL="postgresql://${IAM_USER}@localhost:5434/my-eb-app"
 
 # Execute the grant function for each email
 print_info "Granting premium access on production database..."
