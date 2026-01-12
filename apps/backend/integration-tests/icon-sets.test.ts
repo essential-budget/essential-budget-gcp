@@ -29,6 +29,9 @@ describe('Icon Sets (/api/icon-sets)', () => {
 
     await setUsernameForTestUser(owner);
     await setUsernameForTestUser(otherUser);
+
+    // Grant premium to owner (required to create icon sets)
+    await db.grantPremiumByFirebaseUid(owner.uid);
   });
 
   afterAll(async () => {

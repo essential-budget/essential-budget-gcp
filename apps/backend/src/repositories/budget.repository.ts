@@ -1603,27 +1603,34 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Budgets with Plaid data cannot be made public
    */
   async makeBudgetPublic(userId: string, budgetId: string): Promise<{ deletedShareCount: number }> {
-    // Get shared users BEFORE making public (so we can notify them)
-    const sharedUsersBefore = await this.getSharedUserIds(budgetId);
-
     return this.executeInTransaction(async () => {
-      // Legal compliance: Shared budgets cannot be made public
-      // Data entered by shared users could be published without their consent
-      // FOR UPDATE locks budget_access rows to prevent TOCTOU race conditions
-      const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
-        SELECT COUNT(*)::int as count FROM budget_access
-        WHERE budget_id = ${budgetId}::uuid
-        FOR UPDATE
+      // Atomic RLS: Lock budget AND ownership rows in single query
+      // FOR UPDATE OF b, ba prevents TOCTOU - no other transaction can modify
+      // the budget or revoke our ownership until we commit
+      const [lockedBudget] = await this.sqlClient<Array<{ id: string }>>`
+        SELECT b.id FROM budgets b
+        INNER JOIN budget_access ba ON ba.budget_id = b.id
+        WHERE b.id = ${budgetId}::uuid
+          AND ba.shared_with_user_id = ${userId}::uuid
+          AND ba.permission = 'owner'
+          AND ba.accepted_at IS NOT NULL
+        FOR UPDATE OF b, ba
       `;
-      if (shareCount && shareCount.count > 1) {
-        throw new Error('Shared budgets cannot be made public.');
+
+      if (!lockedBudget) {
+        throw new Error('Only budget owners can make it public');
       }
 
+      // Get shared users BEFORE making public (for SSE notifications)
+      // Safe to call now - ownership verified above
+      const sharedUsersBefore = await this.getSharedUserIds(budgetId);
+
       // Use database function which enforces additional compliance rules:
-      // - Verifies user is owner
       // - Checks budget is not already public
       // - Checks budget has no Plaid data
+      // - Checks no non-owner shares exist (legal requirement)
       // - Sets is_public = true and is_shared = false
+      // - Deletes non-owner shares atomically
       const [result] = await this.sqlClient<Array<{ deleted_share_count: number }>>`
         SELECT * FROM fn_make_budget_public(${userId}::uuid, ${budgetId}::uuid)
       `;
