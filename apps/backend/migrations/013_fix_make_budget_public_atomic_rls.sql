@@ -14,7 +14,7 @@ CREATE OR REPLACE FUNCTION fn_make_budget_public(
 )
 RETURNS TABLE(deleted_share_count INTEGER) AS $$
 DECLARE
-  v_is_already_public BOOLEAN;
+  v_current_access_type SMALLINT;
   v_has_plaid_data BOOLEAN;
   v_share_count INTEGER;
   v_deleted_count INTEGER;
@@ -22,8 +22,8 @@ DECLARE
 BEGIN
   -- Check budget state with ownership verification in single query
   -- This prevents information leakage about budgets user doesn't own
-  SELECT b.is_public, b.plaid_data_present
-  INTO v_is_already_public, v_has_plaid_data
+  SELECT b.access_type, b.plaid_data_present
+  INTO v_current_access_type, v_has_plaid_data
   FROM budgets b
   INNER JOIN budget_access ba ON ba.budget_id = b.id
   WHERE b.id = p_budget_id
@@ -32,11 +32,11 @@ BEGIN
     AND ba.accepted_at IS NOT NULL;
 
   -- If no row returned, user is not owner (or budget doesn't exist)
-  IF v_is_already_public IS NULL THEN
+  IF v_current_access_type IS NULL THEN
     RAISE EXCEPTION 'Only budget owners can make it public';
   END IF;
 
-  IF v_is_already_public THEN
+  IF v_current_access_type = 3 THEN
     RAISE EXCEPTION 'Budget is already public';
   END IF;
 
@@ -78,13 +78,13 @@ BEGIN
   SELECT COUNT(*)::INTEGER INTO v_deleted_count FROM deleted;
 
   -- Atomic RLS: Update budget with ownership check embedded in WHERE
+  -- Note: Only set access_type - is_public/is_shared columns removed in migration 015
   WITH updated AS (
     UPDATE budgets b
     SET
-      is_public = TRUE,
+      access_type = 3,
       made_public_by_user_id = p_user_id,
       made_public_at = NOW(),
-      is_shared = FALSE,
       updated_at = NOW()
     WHERE b.id = p_budget_id
       AND EXISTS (

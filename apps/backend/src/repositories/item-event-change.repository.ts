@@ -1,5 +1,6 @@
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
 
 /**
@@ -1654,8 +1655,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    */
   private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
-      SELECT b.is_public FROM budgets b
+    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+      SELECT b.access_type FROM budgets b
       WHERE b.id = ${budgetId}::uuid
         AND (
           EXISTS (
@@ -1677,7 +1678,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       return [];
     }
 
-    if (budget.is_public) {
+    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
       // For public budgets: include owner (from budget_access) + public subscribers
       // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
       const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`

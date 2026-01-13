@@ -1,27 +1,26 @@
 /**
- * OffersPage
+ * OffersPage (Picks)
  *
- * Displays affiliate offers using deterministic matching
- * with optional AI enhancement after user consent.
+ * Displays personalized Amazon category links based on spending patterns.
+ * Supports optional AI enhancement for better matching.
  *
- * Single Responsibility: Orchestrate offer detection and render UI.
+ * Single Responsibility: Orchestrate category recommendations and render UI.
  */
 
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText } from '@ionic/react';
-import { sparklesOutline } from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
+import { IonContent } from '@ionic/react';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useParams } from 'react-router-dom';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
-import OffersWidget from '../components/OffersWidget';
 import AIConsentModal from '../components/AIConsentModal';
 import {
   detectDeterministicOffers,
   detectAIEnhancedOffers,
   updateAIConsent,
-  type OfferResult,
-  type OfferSummary,
+  type AmazonCategory,
 } from '@/api/offers.api';
+import { AmazonCategoryCard } from '../components/AmazonCategoryCard';
+import { affiliateAnalytics } from '@/services/affiliate-analytics.service';
 import './OffersPage.scss';
 
 interface RouteParams {
@@ -31,19 +30,18 @@ interface RouteParams {
 const OffersPage: React.FC = () => {
   const { budgetId } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
+  const { present: presentToast } = useAppToast();
 
-  const [offers, setOffers] = useState<OfferResult[]>([]);
-  const [_summary, setSummary] = useState<OfferSummary | null>(null);
+  const [amazonCategories, setAmazonCategories] = useState<AmazonCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'deterministic' | 'ai-enhanced'>(
     'deterministic',
   );
   const [showConsentModal, setShowConsentModal] = useState(false);
-  const [_hasAIConsent, setHasAIConsent] = useState(false);
 
   /**
-   * Load deterministic offers (no AI, no consent required)
+   * Load category recommendations (no AI, no consent required)
    */
   const loadDeterministicOffers = async () => {
     if (!budgetId) return;
@@ -53,42 +51,11 @@ const OffersPage: React.FC = () => {
 
     try {
       const result = await detectDeterministicOffers(budgetId);
-      setOffers(result.offers);
-      setSummary(result.summary);
+      setAmazonCategories(result.amazonCategories);
       setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
     } catch (err) {
-      console.error('Failed to load deterministic offers:', err);
-      setError(err instanceof Error ? err.message : 'Failed to load offers');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  /**
-   * Load AI-enhanced offers (requires consent)
-   */
-  const loadAIEnhancedOffers = async () => {
-    if (!budgetId) return;
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const result = await detectAIEnhancedOffers(budgetId);
-      setOffers(result.offers);
-      setSummary(result.summary);
-      setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
-    } catch (err) {
-      console.error('Failed to load AI-enhanced offers:', err);
-
-      // If error is consent-related, show consent modal
-      if (err instanceof Error && err.message.includes('consent')) {
-        setShowConsentModal(true);
-      } else {
-        setError(
-          err instanceof Error ? err.message : 'Failed to load AI offers',
-        );
-      }
+      console.error('Failed to load picks:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load picks');
     } finally {
       setLoading(false);
     }
@@ -96,22 +63,37 @@ const OffersPage: React.FC = () => {
 
   /**
    * Handle user accepting AI consent
+   * Note: Modal closes itself after this promise resolves
    */
   const handleAcceptConsent = async (dontAskAgain: boolean) => {
-    try {
-      // Save consent
-      await updateAIConsent(dontAskAgain);
-      setHasAIConsent(true);
+    if (!budgetId) return;
 
-      // Close modal
-      setShowConsentModal(false);
+    // Save consent
+    await updateAIConsent(dontAskAgain);
 
-      // Load AI-enhanced offers
-      await loadAIEnhancedOffers();
-    } catch (err) {
-      console.error('Failed to update consent or load AI offers:', err);
-      setError('Failed to enable AI enhancement');
+    // Call AI-enhanced endpoint directly to get result for feedback
+    const result = await detectAIEnhancedOffers(budgetId);
+
+    // Update state with results
+    setAmazonCategories(result.amazonCategories);
+    setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
+
+    if (result.amazonCategories.length > 0) {
+      await presentToast({
+        message: 'AI analysis complete!',
+        color: 'success',
+        duration: 3000,
+      });
+    } else {
+      await presentToast({
+        message: 'AI analysis complete. Add more budget items for better matches.',
+        color: 'primary',
+        duration: 3000,
+      });
     }
+
+    // Modal state cleanup (modal already closed by AIConsentModal)
+    setShowConsentModal(false);
   };
 
   /**
@@ -120,6 +102,17 @@ const OffersPage: React.FC = () => {
   const handleRequestAI = () => {
     // Always show consent modal first
     setShowConsentModal(true);
+  };
+
+  /**
+   * Track Amazon category click
+   */
+  const handleAmazonCategoryClick = (category: AmazonCategory) => {
+    affiliateAnalytics.trackAmazonCategoryClick(
+      budgetId || '',
+      category.name,
+      category.matchedUserCategory,
+    );
   };
 
   // Load deterministic offers on mount
@@ -141,36 +134,52 @@ const OffersPage: React.FC = () => {
 
   return (
     <IonContent fullscreen className="offers-page">
-        <div className="offers-container">
-          <div className="section-header">
-            <h2>Personalized Offers</h2>
+      <div className="offers-container">
+        <div className="section-header">
+          <h2>Picks</h2>
+          {mode === 'ai-enhanced' && (
             <p className="section-description">
-              {mode === 'deterministic' ? (
-                <IonText color="medium">
-                  <a onClick={handleRequestAI} className="ai-link">
-                    <Icon ionIcon={sparklesOutline} /> Try AI analysis
-                  </a>
-                </IonText>
-              ) : (
-                'AI-enhanced recommendations personalized for you'
-              )}
+              AI-enhanced recommendations personalized for you
             </p>
-          </div>
-
-          <OffersWidget
-            offers={offers}
-            loading={loading}
-            error={error}
-            mode={mode}
-          />
+          )}
         </div>
 
-        <AIConsentModal
-          isOpen={showConsentModal}
-          onClose={() => setShowConsentModal(false)}
-          onAccept={handleAcceptConsent}
-        />
-      </IonContent>
+        <p className="affiliate-explanation">
+          Your support through these links keeps Essential Budget free and
+          continuously improving. As an Amazon Associate we earn from qualifying
+          purchases at no extra cost to you. Thank you for being part of our
+          journey to make budgeting accessible to all.
+        </p>
+
+        {loading ? (
+          <div className="loading-state">Loading picks...</div>
+        ) : error ? (
+          <div className="error-state">{error}</div>
+        ) : amazonCategories.length > 0 ? (
+          <div className="amazon-categories-grid">
+            {amazonCategories.map((category, index) => (
+              <AmazonCategoryCard
+                key={category.id}
+                category={category}
+                index={index}
+                onClickTracked={handleAmazonCategoryClick}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            No picks yet. Add more items to your budget to see personalized
+            picks.
+          </div>
+        )}
+      </div>
+
+      <AIConsentModal
+        isOpen={showConsentModal}
+        onClose={() => setShowConsentModal(false)}
+        onAccept={handleAcceptConsent}
+      />
+    </IonContent>
   );
 };
 

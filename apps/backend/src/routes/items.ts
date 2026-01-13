@@ -96,7 +96,7 @@ itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
     // Check if user has direct access via budget_access (owner/edit/read)
     // If they do, use regular method even for public budgets
@@ -133,7 +133,7 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAcce
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
     // Check if user has direct access via budget_access (owner/edit/read)
     // If they do, use regular method even for public budgets
@@ -170,7 +170,7 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAc
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
     // Check if user has direct access via budget_access (owner/edit/read)
     // If they do, use regular method even for public budgets
@@ -294,7 +294,7 @@ itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) =>
     // Check if budget is public - hide bnk field for ALL users (legal requirement)
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
     if (isPublic) {
       const { bnk: _bnk, ...rest } = item;

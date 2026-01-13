@@ -19,7 +19,6 @@ import {
   IonInput,
   IonTextarea,
   IonContent,
-  IonList,
   IonSelect,
   IonSelectOption,
   IonButton,
@@ -701,7 +700,7 @@ export function ThemeCreateDialog({
 
                 {/* Form fields (hidden when premium gate is shown) */}
                 {!showPremiumGate && (
-                  <IonList>
+                  <>
                     <IonItem>
                       <div style={{ width: '100%' }}>
                         <FieldLabel label="Theme Name" required />
@@ -780,7 +779,7 @@ export function ThemeCreateDialog({
                         />
                       </div>
                     </IonItem>
-                  </IonList>
+                  </>
                 )}
               </>
             )}

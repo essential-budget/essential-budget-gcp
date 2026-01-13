@@ -6,6 +6,7 @@ import {
   NumberUtils,
   DateUtils,
   EntityHasher,
+  ACCESS_TYPE,
 } from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
 import { createItemRepository } from './item.repository';
@@ -177,7 +178,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
         WHERE b.id = ${budgetId}::uuid
           AND pbu.user_id = ${pgUserId}::uuid
-          AND b.is_public = true
+          AND b.access_type = ${ACCESS_TYPE.PUBLIC}
       )
     `;
     if (!hasAccess) {
@@ -257,7 +258,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
                 WHERE b.id = h.budget_id
                   AND pbu.user_id = ${pgUserId}::uuid
-                  AND b.is_public = true
+                  AND b.access_type = ${ACCESS_TYPE.PUBLIC}
               )
             )
           ORDER BY t.date ASC, t.position ASC
@@ -332,7 +333,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
             WHERE b.id = h.budget_id
               AND pbu.user_id = ${pgUserId}::uuid
-              AND b.is_public = true
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           )
         )
     `;
@@ -406,7 +407,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
               WHERE b.id = h.budget_id
                 AND pbu.user_id = ${pgUserId}::uuid
-                AND b.is_public = true
+                AND b.access_type = ${ACCESS_TYPE.PUBLIC}
             )
           )
         ORDER BY t.date ASC, t.position ASC
@@ -2093,8 +2094,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    */
   private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
-      SELECT b.is_public FROM budgets b
+    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+      SELECT b.access_type FROM budgets b
       WHERE b.id = ${budgetId}::uuid
         AND (
           EXISTS (
@@ -2116,7 +2117,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       return [];
     }
 
-    if (budget.is_public) {
+    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
       // For public budgets: include owner (from budget_access) + public subscribers
       // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
       const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
@@ -2191,7 +2192,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
             WHERE b.id = h.budget_id
               AND pbu.user_id = ${pgUserId}::uuid
-              AND b.is_public = true
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           )
         )
       ORDER BY h.created_at DESC
@@ -2263,7 +2264,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
             WHERE b.id = h.budget_id
               AND pbu.user_id = ${pgUserId}::uuid
-              AND b.is_public = true
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           )
         )
       ORDER BY h.due_date ASC
@@ -2314,7 +2315,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
             WHERE b.id = h.budget_id
               AND pbu.user_id = ${pgUserId}::uuid
-              AND b.is_public = true
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           )
         )
     `;

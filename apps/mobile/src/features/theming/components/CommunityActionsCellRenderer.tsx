@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { heart, heartOutline, star, starOutline, arrowForwardOutline } from 'ionicons/icons';
+import { heart, heartOutline, bookmark, bookmarkOutline, arrowForwardOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 
 export interface CommunityActionsCellRendererProps extends ICellRendererParams {
@@ -62,9 +62,9 @@ const CommunityActionsCellRenderer: React.FC<CommunityActionsCellRendererProps> 
         className="grid-cell-button"
         onClick={handleBookmarkClick}
         ariaLabel={isBookmarked ? 'Remove bookmark' : 'Bookmark'}
-        ionIcon={isBookmarked ? star : starOutline}
+        ionIcon={isBookmarked ? bookmark : bookmarkOutline}
         iconStyle={{ fontSize: '1.2rem' }}
-        style={{ color: isBookmarked ? 'var(--ion-color-warning)' : 'var(--ion-color-medium)' }}
+        style={{ color: isBookmarked ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)' }}
       />
       {showNavigate && (
         <IconButton

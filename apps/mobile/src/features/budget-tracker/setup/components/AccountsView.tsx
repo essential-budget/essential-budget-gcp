@@ -25,7 +25,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
-  const { canEdit } = useBudgetPermission();
+  const { canEditContent } = useBudgetPermission();
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
   // Subscribe to accounts data
@@ -135,8 +135,9 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
             <AccountsGrid
               accounts={accountsToDisplay}
               selectedAccount={selectedAccount ?? undefined}
-              onReorder={canEdit ? handleReorder : undefined}
-              disableDragging={!canEdit}
+              onReorder={canEditContent ? handleReorder : undefined}
+              disableDragging={!canEditContent}
+              showIconColumn={true}
               onSelect={handleSelected}
               onRowDoubleClick={handleRowDoubleClick}
               onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACCESS_TYPE } from './budget.schema';
 
 /**
  * Budget Sharing API Schemas
@@ -227,7 +228,7 @@ export const PublicBudgetDetailsSchema = z.object({
   cur: z.string(), // Currency code
   ai: z.boolean().optional(), // AI-generated flag
   int: z.boolean().optional(), // Integrated AI flag
-  isPub: z.literal(true), // Must be public
+  acc: z.literal(ACCESS_TYPE.PUBLIC), // must be public
   thmId: z.uuid().nullable().optional(), // Theme ID
   icnSetId: z.uuid().nullable().optional(), // Icon Set ID
   upd: z.string(), // Updated at timestamp

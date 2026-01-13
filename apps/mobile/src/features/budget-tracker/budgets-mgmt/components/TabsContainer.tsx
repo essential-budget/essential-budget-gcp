@@ -12,7 +12,8 @@ import {
   constructOutline,
   calendarOutline,
   timeOutline,
-  barChartOutline /*pricetagOutline*/,
+  barChartOutline,
+  starOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { combineLatest } from 'rxjs';
@@ -120,6 +121,21 @@ const TabsContainer: React.FC = () => {
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
+  // Handle access revocation via SSE - redirect to budgets list when user loses access
+  useEffect(() => {
+    const subscription = budgetTrackerService.budgetAccessRevoked$.subscribe({
+      next: (revokedBudgetId) => {
+        if (revokedBudgetId === budgetId) {
+          // Access to current budget was revoked - show error and redirect
+          setErrorMessage('Your access to this budget has been revoked.');
+          setLoadingState('error');
+        }
+      },
+    });
+
+    return () => subscription.unsubscribe();
+  }, [budgetId, budgetTrackerService]);
+
   // Handle retry
   const handleRetry = () => {
     loadingBudgetIdRef.current = null; // Reset to allow reload
@@ -173,7 +189,7 @@ const TabsContainer: React.FC = () => {
   const isPlannerTabEnabled = isDataTabsEnabled;
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
-  // const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
+  const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
 
   return (
     <IonTabs>
@@ -277,7 +293,7 @@ const TabsContainer: React.FC = () => {
           <Icon ionIcon={barChartOutline} />
           <IonLabel>Reports</IonLabel>
         </IonTabButton>
-        {/* <IonTabButton
+        <IonTabButton
           key={`offers-${isOffersTabEnabled}`}
           tab="offers"
           href={
@@ -288,9 +304,9 @@ const TabsContainer: React.FC = () => {
           disabled={!isOffersTabEnabled}
           className={!isOffersTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={pricetag} />
-          <IonLabel>Offers</IonLabel>
-        </IonTabButton> */}
+          <Icon ionIcon={starOutline} />
+          <IonLabel>Picks</IonLabel>
+        </IonTabButton>
         {/* <IonTabButton
           tab="more"
           href={ROUTES.BUDGET_TRACKER_MORE.replace(':budgetId', budgetId)}

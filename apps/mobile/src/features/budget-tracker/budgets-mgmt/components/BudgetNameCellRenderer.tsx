@@ -11,7 +11,7 @@ const BudgetNameCellRenderer: React.FC<BudgetNameCellRendererProps> = ({
   data,
 }) => {
   // Determine the prefix based on access type
-  const isPublic = data.acc === ACCESS_TYPE.PUBLIC || data.isPub;
+  const isPublic = data.acc === ACCESS_TYPE.PUBLIC;
   const prefix = isPublic ? 'Published by' : 'Shared by';
 
   return (

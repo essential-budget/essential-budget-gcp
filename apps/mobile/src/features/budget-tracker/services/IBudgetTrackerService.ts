@@ -43,6 +43,8 @@ export interface IBudgetTrackerService {
   /** @deprecated Use forecastYears$ instead */
   readonly forecastMonths$: Observable<number>;
   readonly forecastYears$: Observable<number>;
+  /** Emits budget ID when user loses access to a budget (access revoked via SSE) */
+  readonly budgetAccessRevoked$: Observable<string>;
 
   // User Operations
   setUser(fbUser: FirebaseUser): Promise<void>;

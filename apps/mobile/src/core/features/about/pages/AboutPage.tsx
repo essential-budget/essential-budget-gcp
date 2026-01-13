@@ -20,8 +20,6 @@ import {
   mailOutline,
   callOutline,
   locationOutline,
-  libraryOutline,
-  globeOutline,
   cardOutline,
 } from 'ionicons/icons';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
@@ -61,21 +59,15 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <Icon ionIcon={globeOutline} />
-                  <span>Essential Budget</span>
+                  <span>Essential Budget&apos;s Mission</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
-            <IonCardContent>
+            <IonCardContent className="mission-statement">
               <IonText>
-                <p style={{ marginBottom: '1.5rem' }}>
-                  Take control of your finances with the Essential Budget app
-                  designed for real life. Schedule one-time or recurring items
-                  (income, expenses, or transfers), then see your projected,
-                  running bank balances for the next five years. Stay on track
-                  by resolving items in the planner, and preserve them in
-                  searchable history.
-                </p>
+                Make powerful budgeting tools freely available to everyday
+                people living paycheck to paycheck - helping them easily
+                organize and improve their financial lives.
               </IonText>
             </IonCardContent>
           </IonCard>
@@ -84,7 +76,6 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <Icon ionIcon={businessOutline} />
                   <span>Company Information</span>
                 </div>
               </IonCardTitle>
@@ -101,7 +92,7 @@ export const AboutPage: React.FC = () => {
                 <IonItem lines="none">
                   <Icon ionIcon={locationOutline} slot="start" />
                   <IonLabel>
-                    <h3>Address</h3>
+                    <h3>Mailing Address</h3>
                     <p>
                       30 N Gould St #52260
                       <br />
@@ -131,7 +122,6 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <Icon ionIcon={libraryOutline} />
                   <span>Legal</span>
                 </div>
               </IonCardTitle>

@@ -135,11 +135,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Sharing visibility state (for modal title)
-  // Use new acc field with fallback to deprecated flags
-  const isPublic =
-    budget?.acc === ACCESS_TYPE.PUBLIC || (budget as any)?.isPub || false;
-  const isShared =
-    budget?.acc === ACCESS_TYPE.SHARED || (budget as any)?.isShr || false;
+  // Access type: 1=Private, 2=Shared, 3=Public
+  const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
+  const isShared = budget?.acc === ACCESS_TYPE.SHARED;
 
   // Store original theme when modal opens, reset picker state
   const hasStoredOriginalTheme = useRef(false);

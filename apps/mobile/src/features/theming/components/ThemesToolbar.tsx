@@ -17,8 +17,8 @@ import {
   heart,
   heartOutline,
   settingsOutline,
-  star,
-  starOutline,
+  bookmark,
+  bookmarkOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -158,7 +158,7 @@ const ThemesToolbar: React.FC<ThemesToolbarProps> = ({
       });
       items.push({
         id: 'bookmark',
-        icon: isBookmarked ? star : starOutline,
+        icon: isBookmarked ? bookmark : bookmarkOutline,
         label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
         onClick: () => onToggleBookmark?.(),
         disabled: !selectedTheme,

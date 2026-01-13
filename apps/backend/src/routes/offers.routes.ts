@@ -1,31 +1,21 @@
 /**
  * Offers Routes
  *
- * API endpoints for affiliate offer detection using deterministic and AI methods.
+ * API endpoints for Amazon product recommendations with optional AI enhancement.
  *
- * Single Responsibility: Route handlers for offer detection
+ * Single Responsibility: Route handlers for product recommendations
  */
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { AffiliatesRepository } from '../repositories/affiliates.repository';
 import { createBudgetRepository } from '../repositories/budget.repository';
 import { createDeterministicOffersRepository } from '../repositories/deterministic-offers.repository';
-import {
-  OfferAnalyzerService,
-  type ItemEvent,
-  type OfferResult,
-} from '../services/offer-analyzer.service';
-import { createAccountAnalyticsService } from '../services/account-analytics.service';
+import { createAmazonProductsRepository, type MatchedAmazonProduct } from '../repositories/amazon-products.repository';
+import { createAmazonCategoriesRepository, type MatchedAmazonCategory } from '../repositories/amazon-categories.repository';
+import { AmazonSearchTermService } from '../services/amazon-search-term.service';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
-import {
-  filterAndShuffleOffers,
-  mergeAndDeduplicateOffers,
-  calculateConservativeSavings,
-} from '../utils/offer-helpers';
 import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
-import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
@@ -52,14 +42,14 @@ const AnalyzeRequestSchema = z.object({
 /**
  * POST /api/offers/analyze
  *
- * **CONSOLIDATED ENDPOINT** - Detects affiliate offers:
- * 1. Deterministic matching (always, fast, no cost)
- * 2. AI enhancement (if explicitly requested via useAI parameter, slower, costs money, better results)
+ * Fetches Amazon product recommendations based on user's spending patterns.
+ *
+ * Without AI (useAI=false): Uses expense category names for full-text search
+ * With AI (useAI=true): AI analyzes spending to generate better search terms
  *
  * Security:
  * - Requires authentication
  * - User can only analyze their own budget
- * - AI enhancement only runs when useAI=true is passed in request body
  */
 router.post('/analyze', async (c) => {
   const user = c.get('user');
@@ -100,34 +90,19 @@ router.post('/analyze', async (c) => {
       throw new HTTPException(404, { message: 'Budget not found' });
     }
 
-    // Step 1: Run deterministic detection (fast, free, rule-based)
-    console.log('[Offers] Running deterministic detection...');
+    const amazonRepo = createAmazonProductsRepository(options);
+    const amazonCategoriesRepo = createAmazonCategoriesRepository(options);
     const deterministicRepo = createDeterministicOffersRepository(options);
-    const deterministicAffiliates = await deterministicRepo.detectOffers(
-      pgUser.id,
-      budgetId,
-    );
-
-    // Convert to OfferResult format
-    const affiliatesRepo = new AffiliatesRepository(sql);
-    const deterministicOpps = deterministicAffiliates.map((aff) =>
-      affiliatesRepo.toOfferResult(aff),
-    );
-    console.log(
-      `[Offers] Deterministic found: ${deterministicOpps.length} offers`,
-    );
-
-    let aiOpps: OfferResult[] = [];
+    let amazonProducts: MatchedAmazonProduct[] = [];
+    let amazonCategories: MatchedAmazonCategory[] = [];
     let usedAI = false;
 
-    // Step 2: If frontend explicitly requested AI, enhance with AI
     if (useAI) {
-      console.log(
-        '[Offers] AI explicitly requested - running AI enhancement...',
-      );
+      // AI-enhanced: Generate search terms from spending patterns
+      console.log('[Offers] AI requested - generating search terms from budget data...');
 
       try {
-        // Fetch items and accounts (no need for categories or event calculation)
+        // Fetch budget data for AI analysis
         const { createItemRepository } = await import(
           '../repositories/item.repository'
         );
@@ -149,138 +124,106 @@ router.post('/analyze', async (c) => {
         ]);
 
         console.log(
-          `[Offers] Fetched ${items.length} items, ${accounts.length} accounts for AI analysis`,
+          `[Offers] Fetched ${items.length} items, ${accounts.length} accounts, ${categories.length} categories`,
         );
 
-        if (items.length === 0 && accounts.length === 0) {
-          console.log('[Offers] No data found - skipping AI analysis');
+        if (items.length === 0) {
+          console.log('[Offers] No items found - falling back to category search');
         } else {
-          const affiliates = await affiliatesRepo.findByTier(0);
-          console.log(
-            `[Offers] Found ${affiliates.length} affiliates for AI context`,
+          // Build spending summary for AI
+          const summary = AmazonSearchTermService.buildSpendingSummary(
+            items.filter((item): item is NonNullable<typeof item> => item !== null),
+            categories,
+            accounts,
           );
 
-          if (affiliates.length === 0) {
-            console.log(
-              '[Offers] No affiliates available - skipping AI analysis',
-            );
-          } else {
-            // Build lightweight budget summary (no events needed)
-            const budgetSummary =
-              OfferAnalyzerService.buildBudgetSummary(
-                items.filter((item): item is NonNullable<typeof item> => item !== null),
-                accounts,
-                categories,
-              );
+          console.log(
+            `[Offers] Built summary: ${summary.items.length} items, ${summary.categories.length} categories`,
+          );
 
-            console.log(
-              `[Offers] Built summary: ${budgetSummary.items.length} items, ${budgetSummary.accounts.length} accounts`,
-            );
+          // Generate AI messages
+          const messages = AmazonSearchTermService.generateMessages(summary);
 
-            // Calculate simplified financial health metrics
-            const accountAnalyticsService =
-              createAccountAnalyticsService(options);
+          // Call AI
+          console.log('[Offers] Calling AI for search term generation...');
+          const aiProvider = createTrackedAIProvider(options);
+          const aiResponse = await aiProvider.getCompletion(
+            pgUser.id,
+            'amazon-search-terms',
+            messages,
+            'minimal',
+            0.3,
+            c.get('correlationId'),
+          );
 
-            // Build minimal item events for account analytics (just need current state, not 12 months)
-            const minimalEvents = items
-              .filter((item): item is NonNullable<typeof item> => item !== null)
-              .flatMap((item) => {
-                const category = categories.find((c) => c.id === item.cat);
-                const account = accounts.find((a) => a.id === item.act);
+          // Parse search terms from AI response
+          const { terms } = AmazonSearchTermService.parseSearchTerms(
+            aiResponse.content,
+          );
 
-                // Create one event per schedule
-                return item.sch.map((schedule) => ({
-                  id: item.id,
-                  nm: item.nm,
-                  amt: schedule.amt,
-                  sts: 'S' as const,
-                  category: category ? { nm: category.nm, typ: category.typ } : undefined,
-                  account: account ? { nm: account.nm, bal: account.bal } : undefined,
-                  totals: accounts.map(a => ({ nm: a.nm, bal: a.bal })),
-                  schedule: {
-                    amt: schedule.amt,
-                    rep: schedule.rep ?? false,
-                  },
-                  bnk: item.bnk ?? undefined,
-                }));
-              });
+          console.log(`[Offers] AI generated ${terms.length} search terms:`, terms);
 
-            const accountAnalysis =
-              await accountAnalyticsService.calculateMetrics(
-                pgUser.id,
-                budgetId,
-                minimalEvents as ItemEvent[],
-              );
-
-            // Build AI messages
-            const { messages } =
-              OfferAnalyzerService.buildMessagesForCache(
-                budgetSummary,
-                affiliates,
-                accountAnalysis,
-              );
-
-            // Call AI
-            console.log('[Offers] Calling AI provider...');
-            const aiProvider = createTrackedAIProvider(options);
-            const aiResponse = await aiProvider.getCompletion(
-              pgUser.id,
-              'offers-analyze',
-              messages,
-              'minimal',
-              0.1,
-              c.get('correlationId'),
-            );
-
-            // Mark that we used AI
+          if (terms.length > 0) {
+            // Use AI-generated terms to find products and categories
+            const [products, categories] = await Promise.all([
+              amazonRepo.findBySearchTerms(terms, 2, 10),
+              amazonCategoriesRepo.findByCategories(terms, 2, 6),
+            ]);
+            amazonProducts = products;
+            amazonCategories = categories;
             usedAI = true;
-
-            // Parse AI response
-            const aiResult = OfferAnalyzerService.parseResponse(
-              aiResponse.content,
-            );
-            aiOpps = aiResult.offers;
-            console.log(`[Offers] AI found: ${aiOpps.length} offers`);
+            console.log(`[Offers] Found ${amazonProducts.length} products, ${amazonCategories.length} categories from AI terms`);
           }
         }
       } catch (error) {
-        console.error(
-          '[Offers] AI enhancement failed, falling back to deterministic only:',
-          error,
-        );
-        usedAI = false;
+        console.error('[Offers] AI search term generation failed:', error);
+        // Fall through to deterministic matching below
       }
-    } else {
-      console.log('[Offers] AI not requested - using deterministic only');
     }
 
-    // Step 4: Merge and deduplicate results
-    const merged = mergeAndDeduplicateOffers(deterministicOpps, aiOpps);
-    console.log(`[Offers] Merged: ${merged.length} unique offers`);
+    // Fallback: Deterministic category matching (if AI not used or failed)
+    if (!usedAI) {
+      console.log('[Offers] Using deterministic weighted matching...');
+      const weightedTerms = await deterministicRepo.getWeightedSearchTerms(budgetId);
+      console.log(`[Offers] Found ${weightedTerms.length} weighted search terms`);
 
-    // Step 5: Filter to max 2 per category and shuffle
-    const offers = filterAndShuffleOffers(merged);
-    console.log(
-      `[Offers] Final (after 2-per-category limit): ${offers.length} offers`,
-    );
+      if (weightedTerms.length > 0) {
+        // Log top terms for debugging
+        const topTerms = weightedTerms.slice(0, 10).map(t => `${t.term} (${t.weight})`);
+        console.log(`[Offers] Top terms: ${topTerms.join(', ')}`);
 
-    // Step 6: Calculate summary
+        // Use weighted matching for categories
+        amazonCategories = await amazonCategoriesRepo.findByWeightedTerms(
+          weightedTerms.map(t => ({ term: t.term, weight: t.weight })),
+          6,
+        );
+
+        // Also fetch products using category names for backward compat
+        const categoryNames = weightedTerms
+          .filter(t => t.source === 'category')
+          .map(t => t.term);
+        if (categoryNames.length > 0) {
+          amazonProducts = await amazonRepo.findByCategories(categoryNames, 3, 10);
+        }
+
+        console.log(`[Offers] Found ${amazonProducts.length} products, ${amazonCategories.length} categories`);
+      }
+    }
+
+    // Calculate summary
     const summary = {
-      totalOffersFound: offers.length,
-      totalPotentialCommission: offers.reduce(
-        (sum, opp) => sum + opp.commission,
-        0,
-      ),
-      totalConservativeSavings: calculateConservativeSavings(offers),
-      categoriesTriggered: Array.from(
-        new Set(offers.map((opp) => opp.purposeCategory || 'other')),
-      ),
+      totalOffersFound: 0,
+      totalPotentialCommission: 0,
+      totalConservativeSavings: 0,
+      categoriesTriggered: [] as string[],
     };
 
     // Return results
     return c.json({
-      offers,
-      method: usedAI ? 'deterministic+ai' : 'deterministic',
+      offers: [],
+      amazonProducts,
+      amazonCategories,
+      method: usedAI ? 'ai-enhanced' : 'deterministic',
       usedAI,
       summary,
       generatedAt: new Date().toISOString(),
@@ -289,98 +232,6 @@ router.post('/analyze', async (c) => {
     console.error('[Offers] Analysis error:', error);
     throw new HTTPException(500, {
       message: 'Failed to analyze offers. Please try again later.',
-    });
-  }
-});
-
-/**
- * GET /api/offers/available
- *
- * Quick check if any affiliate programs are configured.
- */
-router.get('/available', async (c) => {
-  try {
-    const affiliatesRepo = new AffiliatesRepository(sql);
-    const count = await affiliatesRepo.countByTier();
-    const totalCount = count.reduce((sum, tier) => sum + tier.count, 0);
-
-    return c.json({
-      available: totalCount > 0,
-      count: totalCount,
-    });
-  } catch (error) {
-    console.error('Error checking affiliate availability:', error);
-    return c.json({
-      available: false,
-      count: 0,
-    });
-  }
-});
-
-/**
- * GET /api/offers/affiliates
- *
- * Returns list of available affiliate programs for UI display.
- */
-router.get('/affiliates', async (c) => {
-  try {
-    const affiliatesRepo = new AffiliatesRepository(sql);
-
-    const tierParam = c.req.query('tier');
-    const categoryParam = c.req.query('category');
-
-    let affiliates;
-
-    if (categoryParam) {
-      affiliates = await affiliatesRepo.findByCategory(categoryParam);
-    } else if (tierParam) {
-      const tier = parseInt(tierParam, 10);
-      if (isNaN(tier) || tier < 0 || tier > 3) {
-        throw new HTTPException(400, { message: 'Invalid tier parameter' });
-      }
-      affiliates = await affiliatesRepo.findByTier(tier);
-    } else {
-      affiliates = await affiliatesRepo.findAllEnabled();
-    }
-
-    const formattedAffiliates = affiliatesRepo.formatForUi(affiliates);
-
-    return c.json({
-      affiliates: formattedAffiliates,
-      count: formattedAffiliates.length,
-    });
-  } catch (error) {
-    console.error('Error fetching affiliates:', error);
-    throw new HTTPException(500, {
-      message: 'Failed to fetch affiliates',
-    });
-  }
-});
-
-/**
- * GET /api/offers/stats
- *
- * Returns statistics about available affiliate programs.
- */
-router.get('/stats', async (c) => {
-  try {
-    const affiliatesRepo = new AffiliatesRepository(sql);
-
-    const [byTier, byCategory, total] = await Promise.all([
-      affiliatesRepo.countByTier(),
-      affiliatesRepo.countByCategory(),
-      affiliatesRepo.countAll(),
-    ]);
-
-    return c.json({
-      totalAffiliates: total,
-      byTier,
-      byCategory,
-    });
-  } catch (error) {
-    console.error('Error fetching stats:', error);
-    throw new HTTPException(500, {
-      message: 'Failed to fetch statistics',
     });
   }
 });

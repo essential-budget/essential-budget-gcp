@@ -32,8 +32,8 @@ import {
   walletOutline,
   cloudDownloadOutline,
   reorderFourSharp,
-  star,
-  starOutline,
+  bookmark,
+  bookmarkOutline,
   heart,
   heartOutline,
   openOutline,
@@ -716,7 +716,7 @@ const ProfilePage: React.FC = () => {
         },
         {
           id: 'bookmark-iconset',
-          icon: isIconSetBookmarked ? star : starOutline,
+          icon: isIconSetBookmarked ? bookmark : bookmarkOutline,
           label: isIconSetBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
           onClick: () => selectedIconSet && handleToggleIconSetBookmark(selectedIconSet),
           disabled: !selectedIconSet,
@@ -735,7 +735,7 @@ const ProfilePage: React.FC = () => {
         },
         {
           id: 'bookmark-theme',
-          icon: isThemeBookmarked ? star : starOutline,
+          icon: isThemeBookmarked ? bookmark : bookmarkOutline,
           label: isThemeBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
           onClick: () => selectedTheme && handleToggleThemeBookmark(selectedTheme),
           disabled: !selectedTheme,

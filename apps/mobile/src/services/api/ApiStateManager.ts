@@ -158,6 +158,8 @@ export class ApiStateManager {
   // Signal for icon generation progress (SSE events during AI icon generation)
   private iconGenerationProgressSubject =
     new Subject<IconGenerationProgressEvent>();
+  // Signal for when user loses access to a budget (SSE 'deleted' event for access revocation)
+  private budgetAccessRevokedSubject = new Subject<string>();
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -182,6 +184,8 @@ export class ApiStateManager {
   public readonly aiQuotaRefresh$ = this.aiQuotaRefreshSubject.asObservable();
   public readonly iconGenerationProgress$ =
     this.iconGenerationProgressSubject.asObservable();
+  public readonly budgetAccessRevoked$ =
+    this.budgetAccessRevokedSubject.asObservable();
 
   // ============= SAFETY GUARDS =============
 
@@ -614,6 +618,8 @@ export class ApiStateManager {
         );
         if (this.selectedBudgetSubject.value?.id === event.entityId) {
           this.selectedBudgetSubject.next(null);
+          // Emit access revoked signal so UI can redirect the user
+          this.budgetAccessRevokedSubject.next(event.entityId);
         }
         break;
     }

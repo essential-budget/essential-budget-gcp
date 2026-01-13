@@ -371,8 +371,7 @@
   }
 
   .access-level-select {
-    min-width: calc(120px * var(--user-font-scale-factor, 1));
-    max-width: calc(140px * var(--user-font-scale-factor, 1));
+    width: fit-content;
   }
 
   .private-access-note,

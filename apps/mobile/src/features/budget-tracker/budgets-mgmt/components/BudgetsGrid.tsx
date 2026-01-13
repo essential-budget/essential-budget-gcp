@@ -27,29 +27,18 @@ function isGroupHeader(row: BudgetGridRow): row is BudgetGroupHeader {
 
 /**
  * Categorizes a budget into Personal, Shared, or Public
- * Uses the new `acc` field, with fallback to deprecated `isPub`/`isShr` flags
+ * Uses the `acc` field (access_type: 1=Private, 2=Shared, 3=Public)
  */
 function getBudgetGroup(budget: Budget): BudgetGroup {
-  // Prefer new acc field
-  if (budget.acc !== undefined) {
-    switch (budget.acc) {
-      case ACCESS_TYPE.PUBLIC:
-        return 'public';
-      case ACCESS_TYPE.SHARED:
-        return 'shared';
-      case ACCESS_TYPE.PRIVATE:
-      default:
-        return 'personal';
-    }
+  switch (budget.acc) {
+    case ACCESS_TYPE.PUBLIC:
+      return 'public';
+    case ACCESS_TYPE.SHARED:
+      return 'shared';
+    case ACCESS_TYPE.PRIVATE:
+    default:
+      return 'personal';
   }
-
-  // Fallback to deprecated flags for backward compatibility
-  const isPublic = (budget as any).isPub || false;
-  const isShared = (budget as any).isShr || false;
-
-  if (isPublic) return 'public';
-  if (isShared) return 'shared';
-  return 'personal';
 }
 
 const GROUP_CONFIG: Record<

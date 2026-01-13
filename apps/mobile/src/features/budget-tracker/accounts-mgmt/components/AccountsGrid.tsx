@@ -12,6 +12,7 @@ interface AccountsGridProps {
   selectedAccount?: Account;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   disableDragging?: boolean;
+  showIconColumn?: boolean;
   onSelect?: (account: Account) => void;
   onRowDoubleClick?: (account: Account) => void;
   className?: string;
@@ -23,6 +24,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
   selectedAccount,
   onReorder,
   disableDragging,
+  showIconColumn,
   onSelect,
   onRowDoubleClick,
   onSettingsReady,
@@ -78,6 +80,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       rows={preparedRows}
       onReorder={onReorder}
       disableDragging={disableDragging}
+      showIconColumn={showIconColumn}
       onRowClick={(row) => onSelect?.(row as Account)}
       onRowDoubleClick={(row) => onRowDoubleClick?.(row as Account)}
       selectedRow={selectedAccount}

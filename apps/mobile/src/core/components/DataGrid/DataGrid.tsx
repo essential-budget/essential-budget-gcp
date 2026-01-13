@@ -817,7 +817,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     return iconColumn ? [iconColumn, ...dataColumns] : dataColumns;
-  }, [stableColumns, disableDragging, groupHeaderRenderer, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, gridId]);
+  }, [stableColumns, disableDragging, groupHeaderRenderer, showIconColumn, scaledIconWidth, dateFormat, fieldFormatter, serverSorted, sizingMode, gridId]);
 
   // Default comparator for case-insensitive string sorting
   const defaultComparator = useCallback((valueA: any, valueB: any) => {

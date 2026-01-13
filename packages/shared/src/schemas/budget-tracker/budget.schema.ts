@@ -32,10 +32,6 @@ export const BudgetBaseSchema = z.object({
   shrVis: z.boolean().optional(),
   // Access type: 1 = Private, 2 = Shared, 3 = Public
   acc: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-  // @deprecated - use acc instead. Kept for backward compatibility.
-  isShr: z.boolean().optional(),
-  // @deprecated - use acc instead. Kept for backward compatibility.
-  isPub: z.boolean().optional(),
   // Premium restricted - true when budget is shared but no owner has premium
   // Budget becomes read-only for all users until an owner upgrades
   premRst: z.boolean().optional(),

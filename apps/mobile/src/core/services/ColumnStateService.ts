@@ -1,6 +1,9 @@
 import { GridApi, ColumnState } from 'ag-grid-community';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
+// Columns that should never be saved/restored - they are always rendered by DataGrid
+const EXCLUDED_FROM_STATE = new Set(['icon', 'icn', 'drag-handle', 'checkbox']);
+
 export type GridSizingMode = 'flex' | 'autoSize';
 
 interface GridStateV2 {
@@ -115,12 +118,15 @@ export class ColumnStateService {
       return;
     }
 
+    // Filter out columns that should never be persisted (icon, checkbox, etc.)
+    const filteredState = visibleState.filter(col => !EXCLUDED_FROM_STATE.has(col.colId!));
+
     const sizingMode = this.sizingModes.get(gridId) ?? 'flex';
     const shouldRememberWidths = sizingMode === 'autoSize';
     const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
     const fixedWidthCols = this.fixedWidthColumns.get(gridId) || new Set<string>();
 
-    const stateToSave = visibleState.map(col => {
+    const stateToSave = filteredState.map(col => {
       // Pinned columns should never have flex (they auto-size)
       const isPinned = col.pinned === 'left' || col.pinned === 'right';
       // Fixed-width columns (like icon) should keep their width and never get flex
@@ -262,7 +268,8 @@ export class ColumnStateService {
     const flexCols = this.flexColumnValues.get(gridId) || new Map<string, number>();
     const fixedWidthCols = this.fixedWidthColumns.get(gridId) || new Set<string>();
 
-    return columns.map((col: ColumnState) => {
+    // Filter out excluded columns (backwards compatibility with old saved state)
+    return columns.filter(col => !EXCLUDED_FROM_STATE.has(col.colId!)).map((col: ColumnState) => {
       const { flex: _flex, ...restOfCol } = col;
       const isPinned = col.pinned === 'left' || col.pinned === 'right';
       // Fixed-width columns (like icon) should keep their width and never get flex
@@ -324,12 +331,15 @@ export class ColumnStateService {
 
       const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
 
+      // Filter out excluded columns (icon, checkbox, etc.) - they should never be in saved state
+      const filteredColumns = columns.filter((c: ColumnState) => !EXCLUDED_FROM_STATE.has(c.colId!));
+
       // Cache in memory for subsequent restores
-      this.completeColumnState.set(gridId, columns);
+      this.completeColumnState.set(gridId, filteredColumns);
       this.sizingModes.set(gridId, sizingMode);
       this.autoSizedOnceFlags.set(gridId, autoSizedOnce);
 
-      const columnIds = columns.map((c: ColumnState) => c.colId!);
+      const columnIds = filteredColumns.map((c: ColumnState) => c.colId!);
       this.allColumnIds.set(gridId, columnIds);
 
       return { sizingMode, autoSizedOnce };
@@ -403,15 +413,18 @@ export class ColumnStateService {
 
       const { sizingMode, autoSizedOnce, columns } = parsed as GridStateV2;
 
+      // Filter out excluded columns (icon, checkbox, etc.) - they should never be in saved state
+      const filteredColumns = columns.filter((c: ColumnState) => !EXCLUDED_FROM_STATE.has(c.colId!));
+
       // Cache in memory for subsequent restores
-      this.completeColumnState.set(gridId, columns);
+      this.completeColumnState.set(gridId, filteredColumns);
       this.sizingModes.set(gridId, sizingMode);
       this.autoSizedOnceFlags.set(gridId, autoSizedOnce);
 
-      const columnIds = columns.map((c: ColumnState) => c.colId!);
+      const columnIds = filteredColumns.map((c: ColumnState) => c.colId!);
       this.allColumnIds.set(gridId, columnIds);
 
-      const stateToApply = this.prepareStateToApply(columns, sizingMode, gridId);
+      const stateToApply = this.prepareStateToApply(filteredColumns, sizingMode, gridId);
       gridApi.applyColumnState({
         state: stateToApply,
         applyOrder: true,

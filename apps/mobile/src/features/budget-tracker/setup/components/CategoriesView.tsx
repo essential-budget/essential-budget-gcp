@@ -27,7 +27,7 @@ interface CategoriesViewProps {
 
 const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
-  const { canEdit } = useBudgetPermission();
+  const { canEditContent } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
     null,
@@ -323,7 +323,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
             maxLevel={MAX_CATEGORY_LEVEL}
             maxLevelMessage="Only two category levels are supported."
             onDrop={
-              canEdit
+              canEditContent
                 ? (activeId, parentId, overId, items) =>
                     handleDrop(activeId, parentId, overId, items)
                 : undefined
@@ -351,7 +351,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
                   maxLevel={MAX_CATEGORY_LEVEL}
                   maxLevelMessage="Only two category levels are supported."
                   onDrop={
-                    canEdit
+                    canEditContent
                       ? (activeId, parentId, overId, treeItems) =>
                           handleDrop(activeId, parentId, overId, treeItems)
                       : undefined

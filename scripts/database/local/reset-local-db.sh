@@ -291,6 +291,44 @@ SQL
     fi
 }
 
+# Run seed scripts (local development data)
+run_seeds() {
+    SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    SEEDS_DIR="$SCRIPT_DIR/../../../apps/backend/migrations/local/seed"
+
+    if [ ! -d "$SEEDS_DIR" ]; then
+        log_info "No seeds directory found, skipping seed data"
+        return 0
+    fi
+
+    # Count seed files
+    SEED_COUNT=$(ls -1 "$SEEDS_DIR"/*.sql 2>/dev/null | wc -l | xargs)
+
+    if [ "$SEED_COUNT" -eq 0 ]; then
+        log_info "No seed files found, skipping seed data"
+        return 0
+    fi
+
+    log_info "Running $SEED_COUNT seed script(s) for local development..."
+
+    for seed in "$SEEDS_DIR"/*.sql; do
+        if [ -f "$seed" ]; then
+            filename=$(basename "$seed")
+            log_info "Running seed: $filename"
+
+            "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 -f "$seed"
+
+            if [ $? -eq 0 ]; then
+                log_success "Seed $filename completed"
+            else
+                log_warning "Seed $filename failed (continuing anyway)"
+            fi
+        fi
+    done
+
+    log_success "Seed scripts completed"
+}
+
 # Main execution
 main() {
     echo "=========================================="
@@ -315,6 +353,12 @@ main() {
 
     # Fix ownership to mirror production (all objects owned by db_owner)
     fix_ownership
+
+    # Run seed scripts for local development data
+    run_seeds
+
+    # Grant premium to local dev user
+    "$SCRIPT_DIR/grant-premium-local.sh" 'owner@example.com' 'Admin' 'owner@example.com'
 
     echo ""
     echo "=========================================="

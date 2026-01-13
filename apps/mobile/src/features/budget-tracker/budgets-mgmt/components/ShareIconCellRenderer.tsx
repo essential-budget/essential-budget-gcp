@@ -32,9 +32,9 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
 }) => {
   const shareCount = data.shrCnt || 0;
   const permission = data.perm;
-  // Use new acc field with fallback to deprecated flags
-  const isPublic = data.acc === ACCESS_TYPE.PUBLIC || data.isPub || false;
-  const isShared = data.acc === ACCESS_TYPE.SHARED || data.isShr || false;
+  // Access type: 1=Private, 2=Shared, 3=Public
+  const isPublic = data.acc === ACCESS_TYPE.PUBLIC;
+  const isShared = data.acc === ACCESS_TYPE.SHARED;
   const { budgetTrackerService } = useApp();
 
   const [popoverState, setPopoverState] = useState<{
