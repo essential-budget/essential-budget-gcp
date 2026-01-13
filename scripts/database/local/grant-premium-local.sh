@@ -80,7 +80,7 @@ fi
 
 print_info "Using local database from apps/backend/.env.local"
 
-# Confirm action with user
+# Confirm action with user (skip if non-interactive)
 echo ""
 print_info "⚠️  LOCAL DATABASE - About to grant premium access:"
 echo "  User(s):    ${#EMAIL_ARRAY[@]} email(s)"
@@ -90,12 +90,18 @@ done
 echo "  Reason:     $REASON"
 echo "  Granted by: $ADMIN_EMAIL"
 echo ""
-read -p "Continue? (y/N) " -n 1 -r
-echo ""
 
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    print_info "Cancelled"
-    exit 0
+# Skip confirmation if not running interactively (e.g., called from scripts)
+if [ -t 0 ]; then
+    read -p "Continue? (y/N) " -n 1 -r
+    echo ""
+
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+        print_info "Cancelled"
+        exit 0
+    fi
+else
+    print_info "Non-interactive mode - proceeding automatically"
 fi
 
 # Execute the grant function for each email

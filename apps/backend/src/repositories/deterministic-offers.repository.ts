@@ -609,16 +609,20 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
    * Get weighted search terms from categories and top items
    * Categories get higher base weight, items weighted by amount
    *
+   * @param pgUserId - PostgreSQL user ID for RLS
    * @param budgetId - Budget ID to analyze
    * @returns Array of search terms with weights, sorted by weight desc
    */
-  async getWeightedSearchTerms(budgetId: string): Promise<WeightedSearchTerm[]> {
+  async getWeightedSearchTerms(pgUserId: string, budgetId: string): Promise<WeightedSearchTerm[]> {
     // Get expense categories with item count as weight factor
     const categories = await this.sqlClient<Array<{ name: string; item_count: string }>>`
       SELECT c.name, COUNT(i.id)::text as item_count
       FROM categories c
-      LEFT JOIN items i ON i.category_id = c.id
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      LEFT JOIN items i ON i.category_id = c.id AND i.budget_id = c.budget_id
       WHERE c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
         AND c.type = 'E'
         AND c.name IS NOT NULL
         AND c.name != ''
@@ -642,9 +646,12 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
           ELSE 1
         END)::text as monthly_amount
       FROM items i
-      JOIN categories c ON c.id = i.category_id
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      JOIN categories c ON c.id = i.category_id AND c.budget_id = i.budget_id
       JOIN schedules s ON s.item_id = i.id
       WHERE i.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
         AND c.type = 'E'
         AND i.name IS NOT NULL
         AND i.name != ''

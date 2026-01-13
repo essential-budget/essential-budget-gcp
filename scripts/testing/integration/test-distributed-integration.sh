@@ -255,7 +255,8 @@ setup_test_database() {
     fi
 
     # Run the reset script with test database name
-    "$RESET_SCRIPT" "$TEST_DATABASE" > /dev/null 2>&1
+    # Redirect stdin to /dev/null to prevent interactive prompts from blocking
+    "$RESET_SCRIPT" "$TEST_DATABASE" < /dev/null > /dev/null 2>&1
 
     if [ $? -ne 0 ]; then
         print_error "Failed to set up test database"

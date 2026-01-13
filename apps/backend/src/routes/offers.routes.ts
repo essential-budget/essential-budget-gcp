@@ -184,7 +184,7 @@ router.post('/analyze', async (c) => {
     // Fallback: Deterministic category matching (if AI not used or failed)
     if (!usedAI) {
       console.log('[Offers] Using deterministic weighted matching...');
-      const weightedTerms = await deterministicRepo.getWeightedSearchTerms(budgetId);
+      const weightedTerms = await deterministicRepo.getWeightedSearchTerms(pgUser.id, budgetId);
       console.log(`[Offers] Found ${weightedTerms.length} weighted search terms`);
 
       if (weightedTerms.length > 0) {

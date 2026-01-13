@@ -32,7 +32,9 @@ const OffersPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const { present: presentToast } = useAppToast();
 
-  const [amazonCategories, setAmazonCategories] = useState<AmazonCategory[]>([]);
+  const [amazonCategories, setAmazonCategories] = useState<AmazonCategory[]>(
+    [],
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'deterministic' | 'ai-enhanced'>(
@@ -86,7 +88,8 @@ const OffersPage: React.FC = () => {
       });
     } else {
       await presentToast({
-        message: 'AI analysis complete. Add more budget items for better matches.',
+        message:
+          'AI analysis complete. Add more budget items for better matches.',
         color: 'primary',
         duration: 3000,
       });
@@ -99,10 +102,10 @@ const OffersPage: React.FC = () => {
   /**
    * Handle user requesting AI enhancement
    */
-  const handleRequestAI = () => {
-    // Always show consent modal first
-    setShowConsentModal(true);
-  };
+  // const handleRequestAI = () => {
+  //   // Always show consent modal first
+  //   setShowConsentModal(true);
+  // };
 
   /**
    * Track Amazon category click
