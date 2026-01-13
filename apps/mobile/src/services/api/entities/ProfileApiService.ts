@@ -8,6 +8,7 @@
 
 import { ApiClient } from '../ApiClient';
 import type { IconSetListItem, ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 
 export interface ProfileBudgetItem {
   id: string;
@@ -15,7 +16,7 @@ export interface ProfileBudgetItem {
   cur: string;
   ai?: boolean;
   int?: boolean;
-  isPub: true;
+  acc: typeof ACCESS_TYPE.PUBLIC; // profile budgets are always public
   thmId?: string;
   icnSetId?: string;
   upd: string;

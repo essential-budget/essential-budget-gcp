@@ -1,5 +1,5 @@
 import { BaseRepository } from './base.repository';
-import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails, AccessType, type BudgetPermission } from '@my-eb-app/shared';
+import { Budget, BUDGET_SHARING_LIMITS, PublicBudgetDetails, AccessType, type BudgetPermission, ACCESS_TYPE } from '@my-eb-app/shared';
 import {
   createBudgetChangeEvent,
   createCompositeChangeEvent,
@@ -41,8 +41,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           user_permission: string;
           share_details_visible_to_all: boolean;
           access_type: number;
-          is_shared: boolean;
-          is_public: boolean;
           theme_id: string | null;
           theme_name: string | null;
           icon_set_id: string | null;
@@ -64,8 +62,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.access_type,
-          b.is_shared,
-          b.is_public,
           b.plaid_data_present,
           b.theme_id,
           b.icon_set_id,
@@ -88,8 +84,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.access_type,
-          b.is_shared,
-          b.is_public,
           b.plaid_data_present,
           b.theme_id,
           b.icon_set_id,
@@ -99,7 +93,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         FROM budgets b
         INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
         WHERE pbu.user_id = ${userId}
-          AND b.is_public = true
+          AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           AND NOT EXISTS (
             SELECT 1 FROM budget_access ba
             WHERE ba.budget_id = b.id
@@ -123,7 +117,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         t.name as theme_name,
         ics.name as icon_set_name,
         CASE
-          WHEN bl.is_public THEN u_shared.username
+          WHEN bl.access_type = ${ACCESS_TYPE.PUBLIC} THEN u_shared.username
           ELSE u_shared.email
         END as shared_by_name,
         fn_budget_has_premium_owner(bl.id) as has_premium_owner
@@ -149,10 +143,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shrVis: b.share_details_visible_to_all || false,
       // Access type: 1 = Private, 2 = Shared, 3 = Public
       acc: b.access_type as AccessType,
-      // @deprecated - use acc instead. Kept for backward compatibility.
-      // Always send these so SSE merges overwrite stale values
-      isShr: b.is_shared || false,
-      isPub: b.is_public || false,
       // Premium restricted: shared budget with no premium owner
       ...(b.share_count > 0 && !b.has_premium_owner && { premRst: true }),
       // Plaid data present: budget contains Plaid-imported data (cannot be made public)
@@ -200,7 +190,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
         WHERE b.id = ${budgetId}::uuid
           AND pbu.user_id = ${userId}::uuid
-          AND b.is_public = true
+          AND b.access_type = ${ACCESS_TYPE.PUBLIC}
       ) as has_access
     `;
     return result?.has_access || false;
@@ -224,8 +214,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_integrated_ai: boolean | null;
         share_details_visible_to_all: boolean | null;
         access_type: number;
-        is_shared: boolean | null;
-        is_public: boolean | null;
         plaid_data_present: boolean | null;
         theme_id: string | null;
         theme_name: string | null;
@@ -246,8 +234,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.is_integrated_ai,
         b.share_details_visible_to_all,
         b.access_type,
-        b.is_shared,
-        b.is_public,
         b.plaid_data_present,
         b.theme_id,
         t.name as theme_name,
@@ -276,7 +262,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           LIMIT 1
         ) as user_permission,
         CASE
-          WHEN b.is_public THEN (
+          WHEN b.access_type = ${ACCESS_TYPE.PUBLIC} THEN (
             SELECT u.username
             FROM users u
             WHERE u.id = b.made_public_by_user_id
@@ -312,7 +298,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
                 AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
             )
             -- Or budget is public
-            OR b.is_public = true
+            OR b.access_type = ${ACCESS_TYPE.PUBLIC}
           )`
           : this.sqlClient``
       }
@@ -340,10 +326,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shrVis: budget.share_details_visible_to_all || false,
       // Access type: 1 = Private, 2 = Shared, 3 = Public
       acc: budget.access_type as AccessType,
-      // @deprecated - use acc instead. Kept for backward compatibility.
-      // Always send these so SSE merges overwrite stale values
-      isShr: budget.is_shared || false,
-      isPub: budget.is_public || false,
       // Premium restricted: shared budget with no premium owner
       ...(forUserId &&
         budget.share_count !== undefined &&
@@ -547,7 +529,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ai?: boolean;
       int?: boolean;
       shrVis?: boolean;
-      isShr?: boolean;
       thmId?: string | null;
       icnSetId?: string | null;
     }>,
@@ -673,49 +654,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         }
       }
 
-      // Handle is_shared update (owner-only setting)
-      if (updates.isShr !== undefined) {
-        // When disabling sharing, check if there are other owners (business rule)
-        if (updates.isShr === false) {
-          // toctou-ignore: Read-only business rule check - actual enforcement via atomic UPDATE with EXISTS in WHERE clause below
-          const [otherOwnerCheck] = await this.sqlClient<Array<{ has_other_owners: boolean }>>`
-            SELECT EXISTS (
-              SELECT 1 FROM budget_access
-              WHERE budget_id = ${budgetId}::uuid
-                AND permission = 'owner'
-                AND accepted_at IS NOT NULL
-                AND shared_with_user_id != ${userId}::uuid
-            ) as has_other_owners
-          `;
-
-          if (otherOwnerCheck?.has_other_owners) {
-            throw new Error(
-              'Cannot disable sharing while other owners have access. ' +
-              'Other owners must remove themselves first, or you can remove non-owner users individually.'
-            );
-          }
-        }
-
-        // Atomically update only if user is owner (embed check in WHERE)
-        // toctou-ignore: UPDATE with atomic EXISTS check embedded
-        const result = await this.sqlClient`
-          UPDATE budgets b
-          SET is_shared = ${updates.isShr}::boolean, updated_at = NOW()
-          WHERE b.id = ${budgetId}::uuid
-            AND EXISTS (
-              SELECT 1 FROM budget_access ba
-              WHERE ba.budget_id = b.id
-                AND ba.shared_with_user_id = ${userId}::uuid
-                AND ba.permission = 'owner'
-                AND ba.accepted_at IS NOT NULL
-            )
-        `;
-        if (result.count === 0) {
-          throw new Error('Only budget owners can enable or disable sharing');
-        }
-      }
-
       // Publish personalized SSE events to all users with access
+      // Note: access_type changes are handled via dedicated endpoints (makeBudgetShared, makeBudgetPrivate, makeBudgetPublic)
       if (!this.firebaseUid) {
         throw new Error(
           `[BUDGET UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
@@ -1084,8 +1024,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
-      SELECT b.is_public FROM budgets b
+    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+      SELECT b.access_type FROM budgets b
       WHERE b.id = ${budgetId}::uuid
         AND (
           EXISTS (
@@ -1107,7 +1047,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       return [];
     }
 
-    if (budget.is_public) {
+    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
       // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
       const users = await this.sqlClient<Array<{ firebase_uid: string }>>`
         SELECT DISTINCT u.firebase_uid
@@ -1202,8 +1142,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
     budgetId: string,
   ): Promise<Map<string, string>> {
     // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
-      SELECT b.is_public FROM budgets b
+    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+      SELECT b.access_type FROM budgets b
       WHERE b.id = ${budgetId}::uuid
         AND (
           EXISTS (
@@ -1225,7 +1165,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       return new Map();
     }
 
-    if (budget.is_public) {
+    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
       // Public budget: owner + subscribers
       const users = await this.sqlClient<
         Array<{ firebase_uid: string; user_id: string }>
@@ -1371,8 +1311,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
     const share = await this.executeInTransaction(async () => {
       // Lock budget row to serialize all share operations for this budget
       // row-security-ignore: Internal lookup within authorized transaction
-      const [budgetStatus] = await this.sqlClient<Array<{ is_public: boolean }>>`
-        SELECT is_public FROM budgets WHERE id = ${budgetId}::uuid FOR UPDATE
+      const [budgetStatus] = await this.sqlClient<Array<{ access_type: number }>>`
+        SELECT access_type FROM budgets WHERE id = ${budgetId}::uuid FOR UPDATE
       `;
 
       if (!budgetStatus) {
@@ -1380,7 +1320,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       // Legal requirement: Public budgets cannot have direct shares (except owners)
-      if (budgetStatus.is_public) {
+      if (budgetStatus.access_type === ACCESS_TYPE.PUBLIC) {
         throw new Error(
           'Cannot share a public budget. Public budgets are accessible to anyone with the link (read-only). ' +
           'To share with specific users, first make the budget private.'
@@ -1800,7 +1740,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // - Checks budget is not already public
       // - Checks budget has no Plaid data
       // - Checks no non-owner shares exist (legal requirement)
-      // - Sets is_public = true and is_shared = false
+      // - Sets access_type = 3 (PUBLIC)
       // - Deletes non-owner shares atomically
       const [result] = await this.sqlClient<Array<{ deleted_share_count: number }>>`
         SELECT * FROM fn_make_budget_public(${userId}::uuid, ${budgetId}::uuid)
@@ -1862,7 +1802,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // - Verifies user is owner
       // - Sets access_type = 1 (Private)
       // - Removes public_budget_users records if transitioning from public
-      // - Syncs is_public and is_shared flags via trigger
       await this.sqlClient`
         SELECT * FROM fn_make_budget_private(${userId}::uuid, ${budgetId}::uuid)
       `;
@@ -1908,7 +1847,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // - Verifies user is owner
       // - Sets access_type = 2 (Shared)
       // - Removes public_budget_users records if transitioning from public
-      // - Syncs is_public and is_shared flags via trigger
       await this.sqlClient`
         SELECT * FROM fn_make_budget_shared(${userId}::uuid, ${budgetId}::uuid)
       `;
@@ -2013,7 +1951,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         currency: string;
         is_ai_generated: boolean | null;
         is_integrated_ai: boolean | null;
-        is_public: boolean;
         theme_id: string | null;
         icon_set_id: string | null;
         updated_at: Date;
@@ -2028,7 +1965,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.currency,
         b.is_ai_generated,
         b.is_integrated_ai,
-        b.is_public,
         b.theme_id,
         b.icon_set_id,
         b.updated_at,
@@ -2038,7 +1974,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       FROM budgets b
       LEFT JOIN users u ON u.id = b.made_public_by_user_id
       WHERE b.id = ${budgetId}::uuid
-        AND b.is_public = true
+        AND b.access_type = ${ACCESS_TYPE.PUBLIC}
     `;
 
     if (!budget) {
@@ -2058,7 +1994,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
-      isPub: true,
+      acc: ACCESS_TYPE.PUBLIC, // profile budgets are always public
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       upd: budget.updated_at.toISOString(),
@@ -2081,7 +2017,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     cur: string;
     ai?: boolean;
     int?: boolean;
-    isPub: true;
+    acc: typeof ACCESS_TYPE.PUBLIC; // profile budgets are always public
     thmId?: string;
     icnSetId?: string;
     upd: string;
@@ -2093,7 +2029,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     subCnt?: number;
   }>> {
     // toctou-ignore: Read-only query for display purposes only, not an authorization check
-    // row-security-ignore: Public budgets query - WHERE is_public = true, no budget_access needed; users JOIN is for owner username only
+    // row-security-ignore: Public budgets query - WHERE access_type = 3, no budget_access needed; users JOIN is for owner username only
     const budgets = await this.sqlClient<
       Array<{
         id: string;
@@ -2135,7 +2071,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         COALESCE((SELECT COUNT(*)::int FROM public_budget_users pbu WHERE pbu.budget_id = b.id), 0) AS subscriber_count
       FROM budgets b
       INNER JOIN users u ON u.id = b.made_public_by_user_id
-      WHERE b.is_public = true
+      WHERE b.access_type = ${ACCESS_TYPE.PUBLIC}
         AND LOWER(u.username) = LOWER(${username})
       ORDER BY b.made_public_at DESC NULLS LAST
     `;
@@ -2146,7 +2082,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
-      isPub: true as const,
+      acc: ACCESS_TYPE.PUBLIC, // profile budgets are always public
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
       upd: budget.updated_at.toISOString(),
@@ -2191,10 +2127,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
     const [budget] = await this.sqlClient<
       Array<{
         share_details_visible_to_all: boolean;
-        is_public: boolean;
+        access_type: number;
       }>
     >`
-      SELECT share_details_visible_to_all, is_public
+      SELECT share_details_visible_to_all, access_type
       FROM budgets
       WHERE id = ${budgetId}::uuid
     `;
@@ -2205,7 +2141,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     return {
       shareDetailsVisibleToAll: budget.share_details_visible_to_all || false,
-      isPublic: budget.is_public || false,
+      isPublic: budget.access_type === ACCESS_TYPE.PUBLIC,
     };
   }
 
@@ -2629,10 +2565,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
     // Verify budget is public and user is not the owner
     // toctou-ignore: Read-only check for business rule validation - INSERT uses ON CONFLICT DO NOTHING for atomicity
     const [budget] = await this.sqlClient<
-      Array<{ is_public: boolean; is_owner: boolean }>
+      Array<{ access_type: number; is_owner: boolean }>
     >`
       SELECT
-        b.is_public,
+        b.access_type,
         EXISTS(
           SELECT 1 FROM budget_access ba
           WHERE ba.budget_id = b.id
@@ -2647,7 +2583,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       throw new Error('Budget not found');
     }
 
-    if (!budget.is_public) {
+    if (budget.access_type !== 3) {
       throw new Error('Cannot like non-public budgets');
     }
 

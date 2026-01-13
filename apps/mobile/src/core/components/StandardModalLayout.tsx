@@ -180,18 +180,20 @@ export default function StandardModalLayout({
       });
     }
 
+    // For AI operations (ai-pig), disable close button during loading since
+    // these are long-running and canDismiss is blocked anyway.
+    // For regular operations (spinner), allow closing since they complete quickly.
+    const blockClose = isLoading && loadingIndicator === 'ai-pig';
     items.push({
       id: 'close',
       icon: closeOutline,
       label: 'Close',
       onClick: handleClose,
-      // Close button should always work - don't disable during loading
-      // This allows users to close the modal if an async operation completes
-      // but the modal doesn't auto-close due to timing issues
+      disabled: blockClose,
     });
 
     return items;
-  }, [wrappedOnBack, wrappedOnNext, nextDisabled, wrappedOnSave, hideSave, saveDisabled, onExpand, isLoading, handleClose]);
+  }, [wrappedOnBack, wrappedOnNext, nextDisabled, wrappedOnSave, hideSave, saveDisabled, onExpand, isLoading, loadingIndicator, handleClose]);
 
   // canDismiss: For AI operations (ai-pig indicator), block dismissal during loading.
   // For regular operations (spinner), allow dismissal since they complete quickly.

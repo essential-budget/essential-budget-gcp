@@ -6,8 +6,6 @@
   }
 
   .section-header {
-    margin-top: 2rem;
-    margin-bottom: 1.5rem;
     display: flex;
     flex-direction: column;
 
@@ -116,6 +114,46 @@
         color: var(--ion-text-color);
       }
     }
+  }
+
+  .amazon-products-section {
+    margin-top: 2rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--ion-color-step-200);
+  }
+
+  .affiliate-explanation {
+    color: var(--ion-color-medium);
+    margin: 0 0 1.5rem;
+    line-height: 1.6;
+  }
+
+  .amazon-categories-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .amazon-products-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .loading-state,
+  .error-state,
+  .empty-state {
+    padding: 2rem;
+    text-align: center;
+    color: var(--ion-color-medium);
+  }
+
+  .error-state {
+    color: var(--ion-color-danger);
   }
 }
 

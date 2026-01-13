@@ -146,6 +146,7 @@
               display: flex;
               align-items: center;
               height: 100%;
+              overflow: hidden; // Clip here instead of on text element
             }
 
             .ag-header-cell-text {
@@ -159,7 +160,7 @@
               display: -webkit-box;
               -webkit-line-clamp: 2;
               -webkit-box-orient: vertical;
-              overflow: hidden;
+              overflow: visible; // Let parent handle clipping so text stays centered
               text-overflow: ellipsis;
               white-space: normal;
             }

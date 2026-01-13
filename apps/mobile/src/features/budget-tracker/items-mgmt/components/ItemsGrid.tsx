@@ -11,6 +11,7 @@ interface ItemsGridProps {
   selectedItem?: Item;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   disableDragging?: boolean;
+  showIconColumn?: boolean;
   onSelect?: (item: Item) => void;
   onEdit?: (item: Item) => void;
   className?: string;
@@ -23,6 +24,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
   selectedItem,
   onReorder,
   disableDragging,
+  showIconColumn,
   onSelect,
   onEdit,
   onSettingsReady,
@@ -144,6 +146,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       rows={preparedRows}
       onReorder={onReorder}
       disableDragging={disableDragging}
+      showIconColumn={showIconColumn}
       onRowClick={(row) => onSelect?.(row as Item)}
       onRowDoubleClick={(row) => onEdit?.(row as Item)}
       selectedRow={selectedItem}

@@ -627,10 +627,18 @@ COLOR PURPOSES:
 - palette: Array of 8-12 distinct colors for charts, category icons, account badges (avoid greens)
 - income: Green shade for income categories (always green, even in themed designs)
 
-GRID COLORS (for data tables):
-- row/rowAlt: Alternating row backgrounds (subtle difference for readability)
-- col/colAlt: Alternating column backgrounds (optional, for complex tables)
+GRID COLORS (for data tables - rows and columns are configured independently):
+- row: Base row background (always provide a solid color, NOT "transparent")
+- rowAlt: Alternate row background (different color = alternating rows; same as row = uniform rows)
+- col: Base column/header background (always provide a solid color, NOT "transparent")
+- colAlt: Alternate column background (different color = alternating columns; same as col = uniform columns)
 - rowBorder/colBorder: Optional borders between rows/columns
+IMPORTANT: row and col must be solid colors (not "transparent") because hover effects use color-mix().
+Combinations (choose colors that fit the theme):
+- Alternating rows, uniform columns: row≠rowAlt, col=colAlt
+- Uniform rows, alternating columns: row=rowAlt, col≠colAlt
+- Both alternating: row≠rowAlt, col≠colAlt
+- Both uniform: row=rowAlt, col=colAlt
 
 TYPOGRAPHY (Two font categories):
 - heading: Font for headers, card titles, page titles
@@ -660,11 +668,12 @@ CRITICAL FONT RULES:
 5. Don't default to system-ui or Roboto unless the theme is explicitly modern/minimal
 
 DESIGN RULES:
-- Colors can be hex (#RRGGBB, #RRGGBBAA), CSS names (transparent, coral), rgb/rgba, or hsl/hsla
+- Colors can be hex (#RRGGBB, #RRGGBBAA), CSS names (coral, pink), rgb/rgba, or hsl/hsla
 - Contrast colors (e.g., primaryContrast) must be readable on their base color
 - Dark mode: Use tinted backgrounds (not pure #000000) to match theme mood
 - Light mode: Avoid pure white (#FFFFFF) for backgrounds - use slight tints
-- Grid alternating colors should be subtle (e.g., 2-5% brightness difference)
+- Grid row/col MUST be solid colors (never "transparent") - hover effects depend on this
+- Grid alternating colors (row vs rowAlt, col vs colAlt) can be subtle OR dramatic based on theme
 - Palette colors should be visually distinct from each other
 
 THEME STYLE: ${themeDescription}`;

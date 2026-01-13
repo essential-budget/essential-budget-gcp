@@ -27,7 +27,7 @@ categoriesApp.get('/budgets/:budgetId/categories', requireBudgetAccess(), async 
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
     // Check if user has direct access via budget_access (owner/edit/read)
     // If they do, use regular method even for public budgets

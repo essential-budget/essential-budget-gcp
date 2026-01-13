@@ -26,7 +26,7 @@ interface ItemsViewProps {
 
 const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
-  const { canEdit } = useBudgetPermission();
+  const { canEditContent } = useBudgetPermission();
   const [items, setItems] = useState<Item[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -178,8 +178,9 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
               items={itemsToDisplay}
               categories={categories}
               selectedItem={selectedItem ?? undefined}
-              onReorder={canEdit ? handleReorder : undefined}
-              disableDragging={!canEdit}
+              onReorder={canEditContent ? handleReorder : undefined}
+              disableDragging={!canEditContent}
+              showIconColumn={true}
               onSelect={handleSelect}
               onEdit={handleEdit}
               onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}

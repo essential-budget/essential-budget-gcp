@@ -55,8 +55,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const { isReadOnly } = useBudgetPermission();
 
   // Check if budget is public - account names cannot be edited on public budgets
-  const isPublicBudget =
-    selectedBudget?.acc === ACCESS_TYPE.PUBLIC || selectedBudget?.isPub;
+  const isPublicBudget = selectedBudget?.acc === ACCESS_TYPE.PUBLIC;
   const { palette } = useTheme();
 
   // Subscribe to accounts for duplicate checking and sort calculation

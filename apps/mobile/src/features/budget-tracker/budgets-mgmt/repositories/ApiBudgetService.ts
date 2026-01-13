@@ -22,6 +22,7 @@ import type {
 } from '@my-eb-app/shared/schemas';
 import type { BudgetPermission } from '@my-eb-app/shared';
 import {
+  ACCESS_TYPE,
   ShareBudgetRequestSchema,
   UpdateSharePermissionRequestSchema,
 } from '@my-eb-app/shared/schemas';
@@ -76,8 +77,6 @@ export class ApiBudgetService implements BudgetService {
     if (budget.ai !== undefined) updates.ai = budget.ai;
     if (budget.int !== undefined) updates.int = budget.int;
     if (budget.shrVis !== undefined) updates.shrVis = budget.shrVis;
-    if (budget.isShr !== undefined) updates.isShr = budget.isShr;
-    if ((budget as any).isPub !== undefined) (updates as any).isPub = (budget as any).isPub;
     // Theme and Icon Set - nullable (null means "default")
     if (budget.thmId !== undefined) updates.thmId = budget.thmId;
     if (budget.icnSetId !== undefined) updates.icnSetId = budget.icnSetId;
@@ -114,8 +113,8 @@ export class ApiBudgetService implements BudgetService {
 
     // Helper to determine budget group (personal, shared, public)
     const getBudgetGroup = (budget: Budget): 'personal' | 'shared' | 'public' => {
-      if ((budget as any).isPub) return 'public';
-      if ((budget as any).isShr) return 'shared';
+      if (budget.acc === ACCESS_TYPE.PUBLIC) return 'public';
+      if (budget.acc === ACCESS_TYPE.SHARED) return 'shared';
       return 'personal';
     };
 

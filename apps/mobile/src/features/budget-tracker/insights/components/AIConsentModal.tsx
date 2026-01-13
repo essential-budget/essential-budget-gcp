@@ -12,18 +12,18 @@ import {
   IonButton,
   IonItem,
   IonText,
-  IonContent,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import { sparklesOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import './AIConsentModal.scss';
 
 interface AIConsentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAccept: (dontAskAgain: boolean) => void;
+  onAccept: (dontAskAgain: boolean) => Promise<void>;
 }
 
 export const AIConsentModal: React.FC<AIConsentModalProps> = ({
@@ -32,9 +32,24 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
   onAccept,
 }) => {
   const [dontAskAgain, setDontAskAgain] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const { present: presentToast } = useAppToast();
 
-  const handleAccept = () => {
-    onAccept(dontAskAgain);
+  const handleAccept = async () => {
+    setIsLoading(true);
+    try {
+      await onAccept(dontAskAgain);
+      onClose();
+    } catch (error) {
+      console.error('AI consent operation failed:', error);
+      await presentToast({
+        message: error instanceof Error ? error.message : 'Failed to enable AI enhancement',
+        color: 'danger',
+        duration: 4000,
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -42,9 +57,12 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Enhance with AI?"
-      canDismiss={true}
+      canDismiss={!isLoading}
+      isLoading={isLoading}
+      loadingIndicator="ai-pig"
+      loadingMessage="Analyzing your budget..."
     >
-      <IonContent className="ion-padding ai-consent-modal">
+      <div className="ai-consent-modal">
         <div className="consent-content">
           <div className="hero-section">
             <Icon
@@ -124,7 +142,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
             Continue with AI
           </IonButton>
         </div>
-      </IonContent>
+      </div>
     </StandardModalLayout>
   );
 };

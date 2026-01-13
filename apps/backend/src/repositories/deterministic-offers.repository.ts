@@ -44,6 +44,12 @@ export interface CategoryInfo {
   type: 'I' | 'E' | 'T';
 }
 
+export interface WeightedSearchTerm {
+  term: string;
+  weight: number;
+  source: 'category' | 'item';
+}
+
 export interface Classifications {
   // Account classifications
   checkingAccounts: BudgetAccount[];
@@ -576,6 +582,120 @@ export class DeterministicOffersRepository extends BaseRepository<unknown> {
     }
 
     return matchedAffiliates;
+  }
+
+  /**
+   * Get distinct expense category names from user's budget
+   * Used for Amazon product matching via full-text search
+   *
+   * @param budgetId - Budget ID to get categories from
+   * @returns Array of unique expense category names
+   */
+  async getUserCategoryNames(budgetId: string): Promise<string[]> {
+    const categories = await this.sqlClient<Array<{ name: string }>>`
+      SELECT DISTINCT name
+      FROM categories
+      WHERE budget_id = ${budgetId}
+        AND type = 'E'
+        AND name IS NOT NULL
+        AND name != ''
+      ORDER BY name
+    `;
+
+    return categories.map((c) => c.name);
+  }
+
+  /**
+   * Get weighted search terms from categories and top items
+   * Categories get higher base weight, items weighted by amount
+   *
+   * @param pgUserId - PostgreSQL user ID for RLS
+   * @param budgetId - Budget ID to analyze
+   * @returns Array of search terms with weights, sorted by weight desc
+   */
+  async getWeightedSearchTerms(pgUserId: string, budgetId: string): Promise<WeightedSearchTerm[]> {
+    // Get expense categories with item count as weight factor
+    const categories = await this.sqlClient<Array<{ name: string; item_count: string }>>`
+      SELECT c.name, COUNT(i.id)::text as item_count
+      FROM categories c
+      INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
+      LEFT JOIN items i ON i.category_id = c.id AND i.budget_id = c.budget_id
+      WHERE c.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND c.type = 'E'
+        AND c.name IS NOT NULL
+        AND c.name != ''
+      GROUP BY c.id, c.name
+      ORDER BY COUNT(i.id) DESC
+    `;
+
+    // Get top 25 expense items by monthly amount
+    // Amount is in schedules table, recurrence is is_weekly + interval_every
+    const items = await this.sqlClient<Array<{ name: string; category_name: string; monthly_amount: string }>>`
+      SELECT DISTINCT ON (i.id)
+        i.name,
+        c.name as category_name,
+        ABS(s.amount * CASE
+          WHEN NOT s.is_repeating THEN 0.083  -- one-time, treat as yearly
+          WHEN s.is_weekly AND COALESCE(s.interval_every, 1) = 1 THEN 4.33  -- weekly
+          WHEN s.is_weekly AND COALESCE(s.interval_every, 1) = 2 THEN 2.17  -- biweekly
+          WHEN NOT s.is_weekly AND COALESCE(s.interval_every, 1) = 1 THEN 1  -- monthly
+          WHEN NOT s.is_weekly AND COALESCE(s.interval_every, 1) = 3 THEN 0.33  -- quarterly
+          WHEN NOT s.is_weekly AND COALESCE(s.interval_every, 1) = 12 THEN 0.083  -- yearly
+          ELSE 1
+        END)::text as monthly_amount
+      FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      JOIN categories c ON c.id = i.category_id AND c.budget_id = i.budget_id
+      JOIN schedules s ON s.item_id = i.id
+      WHERE i.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND c.type = 'E'
+        AND i.name IS NOT NULL
+        AND i.name != ''
+      ORDER BY i.id, ABS(s.amount) DESC
+      LIMIT 25
+    `;
+
+    const terms: WeightedSearchTerm[] = [];
+    const seenTerms = new Set<string>();
+
+    // Add categories with base weight 10, +1 per item in category
+    for (const cat of categories) {
+      const normalized = cat.name.toLowerCase().trim();
+      if (!seenTerms.has(normalized)) {
+        seenTerms.add(normalized);
+        terms.push({
+          term: cat.name,
+          weight: 10 + parseInt(cat.item_count, 10),
+          source: 'category',
+        });
+      }
+    }
+
+    // Add item names with weight based on monthly amount (max 8)
+    const maxAmount = items.length > 0
+      ? Math.max(...items.map(i => parseFloat(i.monthly_amount)))
+      : 1;
+
+    for (const item of items) {
+      const normalized = item.name.toLowerCase().trim();
+      if (!seenTerms.has(normalized)) {
+        seenTerms.add(normalized);
+        // Weight 1-8 based on relative amount
+        const relativeWeight = Math.ceil((parseFloat(item.monthly_amount) / maxAmount) * 8);
+        terms.push({
+          term: item.name,
+          weight: Math.max(1, relativeWeight),
+          source: 'item',
+        });
+      }
+    }
+
+    // Sort by weight descending
+    return terms.sort((a, b) => b.weight - a.weight);
   }
 
   /**

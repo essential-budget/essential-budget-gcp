@@ -24,7 +24,7 @@ import {
   IonPopover,
   IonCheckbox,
 } from '@ionic/react';
-import { star, starOutline, filterOutline } from 'ionicons/icons';
+import { bookmark, bookmarkOutline, filterOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -287,10 +287,10 @@ export function ThemePickerModal({
                         style={{ width: '50px', margin: 0 }}
                       >
                         <Icon
-                          ionIcon={theme.isBookmarked ? star : starOutline}
+                          ionIcon={theme.isBookmarked ? bookmark : bookmarkOutline}
                           color={
                             theme.isBookmarked
-                              ? 'var(--ion-color-warning)'
+                              ? 'var(--ion-color-primary)'
                               : 'var(--ion-color-medium)'
                           }
                           style={{ fontSize: '22px' }}

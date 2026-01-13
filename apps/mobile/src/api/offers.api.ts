@@ -115,6 +115,41 @@ export interface PerformanceMetric {
   estimated_revenue: number;
 }
 
+/**
+ * Amazon product recommendation matched via full-text search
+ */
+export interface AmazonProduct {
+  id: string;
+  asin: string;
+  name: string;
+  affiliateLink: string;
+  imageUrl: string | null;
+  rating: number;
+  priceCents: number | null;
+  categoryName: string;
+  commissionPercent: number | null;
+  priority: number;
+  /** Which user category triggered the match */
+  matchedUserCategory: string;
+  /** Full-text search relevance score */
+  relevanceScore: number;
+}
+
+/**
+ * Amazon category link for browsing Amazon by category
+ */
+export interface AmazonCategory {
+  id: string;
+  name: string;
+  affiliateLink: string;
+  iconName: string | null;
+  priority: number;
+  /** Which user category triggered the match */
+  matchedUserCategory: string;
+  /** Full-text search relevance score */
+  relevanceScore: number;
+}
+
 export interface UserEngagement {
   shown_count: number;
   click_count: number;
@@ -150,6 +185,8 @@ export async function detectDeterministicOffers(
   useAI: boolean = false,
 ): Promise<{
   offers: OfferResult[];
+  amazonProducts: AmazonProduct[];
+  amazonCategories: AmazonCategory[];
   summary: OfferSummary;
   method: string;
   usedAI: boolean;
@@ -166,6 +203,8 @@ export async function detectDeterministicOffers(
   const data = await response.json();
   return {
     offers: data.offers || [],
+    amazonProducts: data.amazonProducts || [],
+    amazonCategories: data.amazonCategories || [],
     summary: data.summary || {
       totalOffersFound: 0,
       totalPotentialCommission: 0,
@@ -187,6 +226,8 @@ export async function detectDeterministicOffers(
  */
 export async function detectAIEnhancedOffers(budgetId: string): Promise<{
   offers: OfferResult[];
+  amazonProducts: AmazonProduct[];
+  amazonCategories: AmazonCategory[];
   summary: OfferSummary;
   method: string;
   usedAI: boolean;

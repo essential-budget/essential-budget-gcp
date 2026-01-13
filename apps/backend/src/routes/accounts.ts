@@ -26,7 +26,7 @@ accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) 
   try {
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId, pgUserId);
-    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+    const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
     // Check if user has direct access via budget_access (owner/edit/read)
     // If they do, use regular method even for public budgets
@@ -103,7 +103,7 @@ accountsApp.put(
       // Check if budget is public - name changes are not allowed (legal requirement)
       const budgetRepository = createBudgetRepository(options);
       const budget = await budgetRepository.findById(budgetId, pgUserId);
-      const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC || budget?.isPub;
+      const isPublic = budget?.acc === ACCESS_TYPE.PUBLIC;
 
       // Strip name from updates on public budgets to protect real account names
       const updates = isPublic ? { ...validated, nm: undefined } : validated;

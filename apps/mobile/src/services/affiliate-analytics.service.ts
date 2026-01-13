@@ -145,6 +145,56 @@ export class AffiliateAnalyticsService {
     await Promise.allSettled(trackingPromises);
   }
 
+  // Track Amazon product click
+  static async trackAmazonProductClick(
+    budgetId: string,
+    asin: string,
+    matchedCategory: string,
+  ): Promise<void> {
+    try {
+      await trackAnalyticsEvent({
+        affiliateId: `amazon:${asin}`, // Use prefix to distinguish from regular affiliates
+        eventType: 'offer_clicked',
+        context: {
+          source: 'amazon_product',
+          asin,
+          matchedCategory,
+          budgetId,
+          timestamp: new Date().toISOString(),
+        },
+        sessionId: sessionManager.getSessionId(),
+      });
+    } catch (error) {
+      console.error('Failed to track Amazon product click:', error);
+      // Don't throw - analytics failures shouldn't break UX
+    }
+  }
+
+  // Track Amazon category click
+  static async trackAmazonCategoryClick(
+    budgetId: string,
+    categoryName: string,
+    matchedCategory: string,
+  ): Promise<void> {
+    try {
+      await trackAnalyticsEvent({
+        affiliateId: `amazon-category:${categoryName}`,
+        eventType: 'offer_clicked',
+        context: {
+          source: 'amazon_category',
+          categoryName,
+          matchedCategory,
+          budgetId,
+          timestamp: new Date().toISOString(),
+        },
+        sessionId: sessionManager.getSessionId(),
+      });
+    } catch (error) {
+      console.error('Failed to track Amazon category click:', error);
+      // Don't throw - analytics failures shouldn't break UX
+    }
+  }
+
   // Reset session (e.g., when user logs out)
   static resetSession(): void {
     sessionManager.resetSession();

@@ -7,6 +7,7 @@ import { createBlockedUserRepository } from '../repositories/blocked-user.reposi
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { createBudgetAccessAuditRepository } from '../repositories/budget-access-audit.repository';
 import {
+  ACCESS_TYPE,
   ShareBudgetRequestSchema,
   UpdateSharePermissionRequestSchema,
 } from '@my-eb-app/shared/schemas';
@@ -89,7 +90,7 @@ async function requirePrivateBudgetForSharing(
   const budgetRepository = createBudgetRepository(options);
   const budget = await budgetRepository.findById(budgetId);
 
-  if (budget?.isPub) {
+  if (budget?.acc === ACCESS_TYPE.PUBLIC) {
     return c.json(
       {
         error: 'Cannot modify shares on public budget',

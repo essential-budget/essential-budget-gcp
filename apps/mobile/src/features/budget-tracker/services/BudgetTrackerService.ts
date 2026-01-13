@@ -134,6 +134,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly historyRefreshTrigger$: Observable<number>;
   public readonly historyItemsRemoved$: Observable<string[]>;
   public readonly historyItemsAdded$: Observable<HistoryItem[]>;
+  public readonly budgetAccessRevoked$: Observable<string>;
 
   private constructor(
     private readonly userRepository: UserRepository,
@@ -178,6 +179,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.historyRefreshTrigger$ = this.apiService.historyRefreshTrigger$;
     this.historyItemsRemoved$ = this.apiService.historyItemsRemoved$;
     this.historyItemsAdded$ = this.apiService.historyItemsAdded$;
+    this.budgetAccessRevoked$ = this.apiService.budgetAccessRevoked$;
 
     // Initialize ItemEventState with dependencies
     this.itemEventState = new ItemEventState({
@@ -896,8 +898,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // (e.g., "Savings" becomes "Savings 1" when a second savings account appears)
       // Reload all accounts to get consistent masked names
       const selectedBudget = this.budgetRepository.getSelectedBudget();
-      const isPublicBudget =
-        selectedBudget?.acc === ACCESS_TYPE.PUBLIC || selectedBudget?.isPub;
+      const isPublicBudget = selectedBudget?.acc === ACCESS_TYPE.PUBLIC;
       const typeChanged = currentAccount && currentAccount.typ !== account.typ;
 
       if (isPublicBudget && typeChanged) {

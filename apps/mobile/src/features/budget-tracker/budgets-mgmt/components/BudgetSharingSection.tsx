@@ -47,25 +47,18 @@ type AccessLevel = 'private' | 'shared' | 'public';
 
 /**
  * Derive the access level from budget.acc field
- * Falls back to deprecated isShr/isPub flags for backward compatibility
+ * (access_type: 1=Private, 2=Shared, 3=Public)
  */
 function getAccessLevel(budget: Budget): AccessLevel {
-  // Prefer new acc field if present
-  if (budget.acc !== undefined) {
-    switch (budget.acc) {
-      case ACCESS_TYPE.PUBLIC:
-        return 'public';
-      case ACCESS_TYPE.SHARED:
-        return 'shared';
-      case ACCESS_TYPE.PRIVATE:
-      default:
-        return 'private';
-    }
+  switch (budget.acc) {
+    case ACCESS_TYPE.PUBLIC:
+      return 'public';
+    case ACCESS_TYPE.SHARED:
+      return 'shared';
+    case ACCESS_TYPE.PRIVATE:
+    default:
+      return 'private';
   }
-  // Fallback to deprecated flags
-  if ((budget as any).isPub) return 'public';
-  if ((budget as any).isShr) return 'shared';
-  return 'private';
 }
 
 interface BudgetSharingSectionProps {
@@ -113,7 +106,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   // Sync local state when budget prop changes (e.g., from SSE updates)
   useEffect(() => {
     setLocalAccessLevel(getAccessLevel(budget));
-  }, [budget.acc, (budget as any).isShr, (budget as any).isPub]);
+  }, [budget.acc]);
 
   // Use local state for rendering
   const accessLevel = localAccessLevel;
@@ -986,13 +979,10 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               >
                 <IonSelectOption value="private">Private</IonSelectOption>
                 <IonSelectOption value="shared">Shared</IonSelectOption>
-                {/* Disable Public option if budget has Plaid data or is shared */}
-                <IonSelectOption
-                  value="public"
-                  disabled={(budget as any).plaid || shares.length > 1}
-                >
-                  Public
-                </IonSelectOption>
+                {/* Hide Public option if budget has Plaid data or is in shared mode */}
+                {!(budget as any).plaid && accessLevel !== 'shared' && (
+                  <IonSelectOption value="public">Public</IonSelectOption>
+                )}
               </IonSelect>
             </div>
 
@@ -1004,8 +994,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               </IonNote>
             )}
 
-            {/* Shared budget notice - show when budget is shared */}
-            {shares.length > 1 && !(budget as any).plaid && (
+            {/* Shared budget notice - show when budget is in shared mode */}
+            {accessLevel === 'shared' && !(budget as any).plaid && (
               <IonNote color="medium" className="shared-public-notice">
                 Shared budgets cannot be made public.
               </IonNote>

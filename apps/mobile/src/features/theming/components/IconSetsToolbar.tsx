@@ -8,8 +8,8 @@ import {
   heartOutline,
   openOutline,
   settingsOutline,
-  star,
-  starOutline,
+  bookmark,
+  bookmarkOutline,
 } from 'ionicons/icons';
 import { IonContent, IonModal } from '@ionic/react';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -132,7 +132,7 @@ const IconSetsToolbar: React.FC<IconSetsToolbarProps> = ({
       });
       items.push({
         id: 'bookmark',
-        icon: isBookmarked ? star : starOutline,
+        icon: isBookmarked ? bookmark : bookmarkOutline,
         label: isBookmarked ? 'Remove Bookmark' : 'Add Bookmark',
         onClick: () => onToggleBookmark?.(),
         disabled: !selectedIconSet,

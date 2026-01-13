@@ -1,6 +1,6 @@
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateItem } from '@my-eb-app/shared';
-import { hasSignificantScheduleChange } from '@my-eb-app/shared';
+import { hasSignificantScheduleChange, ACCESS_TYPE } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import {
   createItemEvent,
@@ -1357,7 +1357,7 @@ export class ItemRepository extends BaseRepository<Item> {
       INNER JOIN budgets b ON b.id = i.budget_id
       INNER JOIN public_budget_users pbu ON pbu.budget_id = i.budget_id
       WHERE i.budget_id = ${budgetId}
-        AND b.is_public = true
+        AND b.access_type = ${ACCESS_TYPE.PUBLIC}
         AND pbu.user_id = ${pgUserId}::uuid
       ORDER BY i.sort_order, i.name
     `;
@@ -1407,7 +1407,7 @@ export class ItemRepository extends BaseRepository<Item> {
       INNER JOIN budgets b ON b.id = i.budget_id
       INNER JOIN public_budget_users pbu ON pbu.budget_id = i.budget_id
       WHERE i.budget_id = ${budgetId} AND i.account_id = ${accountId}
-        AND b.is_public = true
+        AND b.access_type = ${ACCESS_TYPE.PUBLIC}
         AND pbu.user_id = ${pgUserId}::uuid
       ORDER BY i.sort_order, i.name
     `;
@@ -1424,7 +1424,7 @@ export class ItemRepository extends BaseRepository<Item> {
       INNER JOIN budgets b ON b.id = i.budget_id
       INNER JOIN public_budget_users pbu ON pbu.budget_id = i.budget_id
       WHERE i.budget_id = ${budgetId} AND i.category_id = ${categoryId}
-        AND b.is_public = true
+        AND b.access_type = ${ACCESS_TYPE.PUBLIC}
         AND pbu.user_id = ${pgUserId}::uuid
       ORDER BY i.sort_order, i.name
     `;
@@ -1966,8 +1966,8 @@ export class ItemRepository extends BaseRepository<Item> {
    */
   private async getBudgetUserIds(pgUserId: string, budgetId: string): Promise<string[]> {
     // Check if budget is public (with RLS verification that caller has access)
-    const [budget] = await this.sqlClient<Array<{ is_public: boolean }>>`
-      SELECT b.is_public FROM budgets b
+    const [budget] = await this.sqlClient<Array<{ access_type: number }>>`
+      SELECT b.access_type FROM budgets b
       WHERE b.id = ${budgetId}::uuid
         AND (
           EXISTS (
@@ -1989,7 +1989,7 @@ export class ItemRepository extends BaseRepository<Item> {
       return [];
     }
 
-    if (budget.is_public) {
+    if (budget.access_type === ACCESS_TYPE.PUBLIC) {
       // Public budget: owner (from budget_access) + subscribers (from public_budget_users)
       // row-security-ignore: Caller access already verified above; this query returns users who legitimately have budget access
       const users = await this.sqlClient<Array<{ firebase_uid: string }>>`

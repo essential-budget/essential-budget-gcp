@@ -98,7 +98,7 @@ export function findNearestItemEvent(
 const PlannerPage: React.FC = () => {
   const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
     useApp();
-  const { canEdit } = useBudgetPermission();
+  const { canEditContent } = useBudgetPermission();
   const { setConfig } = useAppHeaderConfig();
 
   const { budgetTrackerService } = useApp();
@@ -186,14 +186,14 @@ const PlannerPage: React.FC = () => {
   // Handle double-click on account balance header to open edit modal
   const handleAccountDoubleClick = useCallback(
     (accountId: string) => {
-      if (!canEdit) return;
+      if (!canEditContent) return;
       const account = accounts.find((a) => a.id === accountId);
       if (account) {
         setSelectedAccountForEdit(account);
         setIsAccountEditModalOpen(true);
       }
     },
-    [accounts, canEdit],
+    [accounts, canEditContent],
   );
 
   // Handle saving account from the edit modal
@@ -721,10 +721,10 @@ const PlannerPage: React.FC = () => {
                       categories={categories}
                       selectedItemEvent={selectedItemEvent ?? undefined}
                       columns={allColumns}
-                      onReorder={canEdit ? handleReorder : undefined}
+                      onReorder={canEditContent ? handleReorder : undefined}
                       onSelect={handleSelected}
                       onRowDoubleClick={handleRowDoubleClick}
-                      disableDragging={!canEdit || filteredCount > 0}
+                      disableDragging={!canEditContent || filteredCount > 0}
                       scrollToSelection={shouldScrollToSelection}
                       onSettingsReady={(openFn) => setOpenGridSettings(() => openFn)}
                       settingsAdditionalTabs={settingsAdditionalTabs}
@@ -740,7 +740,7 @@ const PlannerPage: React.FC = () => {
                     onDoubleClick={handleRowDoubleClick}
                     maxEventsPerDay={maxEventsPerDay}
                     onReorder={
-                      canEdit
+                      canEditContent
                         ? (eventId, targetDate, insertAfterEventId) => {
                             // 1. Apply optimistic update and force synchronous React render
                             // flushSync ensures React renders before this returns, so
