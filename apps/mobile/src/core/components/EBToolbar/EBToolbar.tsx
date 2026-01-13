@@ -51,6 +51,8 @@ interface EBToolbarProps {
   centerContent?: ReactNode;
   /** Expand center content to fill available space (use for searchbars) */
   expandCenterContent?: boolean;
+  /** Center content absolutely on full toolbar width (ignores left/right item widths) */
+  absoluteCenter?: boolean;
   /** Custom right content (rendered after rightItems) - for buttons, settings, etc. */
   rightContent?: ReactNode;
   /** Completely custom content (overrides all other props) */
@@ -81,6 +83,7 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   leftContent,
   centerContent,
   expandCenterContent = false,
+  absoluteCenter = false,
   rightContent,
   children,
   disableOverflow = false,
@@ -116,8 +119,13 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
   const renderButton = (item: EBToolbarItem) => {
     // Custom render function takes precedence
+    // Wrap in span to ensure single DOM element for measurement
     if (item.render) {
-      return <React.Fragment key={item.id}>{item.render()}</React.Fragment>;
+      return (
+        <span key={item.id} className="eb-toolbar-render-item">
+          {item.render()}
+        </span>
+      );
     }
 
     // Default rendering requires an icon
@@ -202,6 +210,26 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
         >
           <IonList>
             {overflowItems.map((item) => {
+              // Items with render function - show rendered component with label
+              // Clicking anywhere on the item triggers a click on the inner button
+              if (item.render) {
+                const handleItemClick = (e: React.MouseEvent) => {
+                  const button = (e.currentTarget as HTMLElement).querySelector('button');
+                  button?.click();
+                };
+                return (
+                  <IonItem key={item.id} button detail={false} onClick={handleItemClick}>
+                    <div
+                      style={{ marginRight: '12px', display: 'flex', alignItems: 'center' }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {item.render()}
+                    </div>
+                    <IonLabel>{item.label}</IonLabel>
+                  </IonItem>
+                );
+              }
+
               const isPath = item.icon?.startsWith('/') || item.icon?.includes('.svg');
               const isLucide = item.isLucideIcon === true;
               return (
@@ -236,7 +264,12 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
 
   const hasCenter = (title && titleAlign === 'center') || centerContent;
   const hasLeftTitle = title && titleAlign === 'left';
-  const toolbarClasses = ['eb-toolbar', hasCenter && 'eb-toolbar--with-center', className]
+  const toolbarClasses = [
+    'eb-toolbar',
+    hasCenter && 'eb-toolbar--with-center',
+    absoluteCenter && 'eb-toolbar--absolute-center',
+    className,
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -271,8 +304,8 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
           </div>
         )}
         {hasLeftTitle && <span className="eb-toolbar-title">{title}</span>}
-        {overflowPosition === 'left' && renderOverflowMenu()}
         {leftVisible.map(renderButton)}
+        {overflowPosition === 'left' && renderOverflowMenu()}
       </div>
 
       {hasCenter && (

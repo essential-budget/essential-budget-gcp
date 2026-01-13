@@ -585,6 +585,10 @@
         font-size: 0.9em;
         font-weight: 500;
         line-height: 1.25rem;
+        font-family: var(
+          --eb-theme-font-heading,
+          var(--ion-font-family, system-ui, sans-serif)
+        );
       }
 
       .group-stats {

@@ -213,7 +213,9 @@ export default function StandardModalLayout({
       <EBToolbar
         title={typeof title === 'string' ? title : undefined}
         titleAlign="left"
-        leftContent={typeof title !== 'string' ? title : undefined}
+        leftContent={typeof title !== 'string' ? (
+          <span className="eb-toolbar-title">{title}</span>
+        ) : undefined}
         rightItems={rightItems}
         disableOverflow
       />

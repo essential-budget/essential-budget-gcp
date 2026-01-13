@@ -46,11 +46,15 @@
   animation: fadeIn 0.2s ease-in-out;
 }
 
+ion-item {
+  // prevent text cropping when using special fonts
+  overflow: visible;
+}
+
 // Global Component Overrides
 ion-note {
   font-size: 0.875rem; // 14px instead of default ~12px
 }
-
 
 // App Toast - consistent top-left positioning
 ion-toast.app-toast-top-left {
@@ -105,11 +109,11 @@ ion-alert.connection-alert {
 
 // IonButton with icon and text - add gap between icon and text
 ion-button {
-  [slot="start"] {
+  [slot='start'] {
     margin-inline-end: 0.5rem;
   }
 
-  [slot="end"] {
+  [slot='end'] {
     margin-inline-start: 0.5rem;
   }
 }

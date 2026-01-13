@@ -103,12 +103,10 @@ export function useToolbarOverflow({
     const availableForButtons = toolbarWidth - fixedContentTotal;
 
     // Measure actual button widths from DOM
+    // Measures all direct children to support custom render items
     const measureButtonWidths = (container: HTMLDivElement | null): number[] => {
       if (!container) return [];
-      const buttons = container.querySelectorAll<HTMLElement>(
-        '.eb-icon-button, .eb-toolbar-text-button'
-      );
-      return Array.from(buttons).map((btn) => btn.offsetWidth);
+      return Array.from(container.children).map((child) => (child as HTMLElement).offsetWidth);
     };
 
     const leftWidths = measureButtonWidths(leftButtonsContainer);

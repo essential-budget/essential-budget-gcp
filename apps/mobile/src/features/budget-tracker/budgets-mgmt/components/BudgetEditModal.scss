@@ -40,11 +40,6 @@
   min-width: 0; // Allow shrinking
   overflow: hidden;
 
-  // Match toolbar title styling
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--ion-text-color);
-
   .eb-icon {
     flex-shrink: 0;
   }
