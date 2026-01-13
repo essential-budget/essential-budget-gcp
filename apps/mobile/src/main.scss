@@ -425,9 +425,17 @@ ion-segment {
     min-height: 2.5rem; // Scales with font preference
     font-weight: 500; // Slightly bolder for visibility
 
-    ::part(native) {
+    &::part(native) {
       padding-top: 0.5rem;
       padding-bottom: 0.5rem;
+    }
+
+    // Label inside segment button uses heading font
+    ion-label {
+      font-family: var(
+        --eb-theme-font-heading,
+        var(--ion-font-family, system-ui, sans-serif)
+      ) !important;
     }
 
     // Slightly smaller on small phones but still scales
@@ -541,5 +549,47 @@ ion-alert {
   .alert-button {
     min-height: 48px; // Slightly larger for action sheets
   }
+}
+
+/* ====================================
+       Theme Heading Font Application
+==================================== */
+// Apply heading font to UI elements that serve as headers/titles
+// CSS variable --eb-theme-font-heading is set by ThemeContext when a custom theme is active
+
+// Card titles use heading font
+ion-card-title {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+}
+
+// Accordion headers use heading font
+ion-accordion {
+  ion-item[slot='header'] {
+    ion-label {
+      font-family: var(
+        --eb-theme-font-heading,
+        var(--ion-font-family, system-ui, sans-serif)
+      ) !important;
+    }
+  }
+}
+
+// Section headers use heading font
+.section-header span {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+}
+
+// Field labels use heading font (for inline-styled FieldLabel component fallback)
+.field-label {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
 }
 

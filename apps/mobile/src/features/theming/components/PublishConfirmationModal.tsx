@@ -267,9 +267,9 @@ export const PublishConfirmationModal: React.FC<
               style={{ fontSize: '32px', color: 'var(--ion-color-warning)' }}
             />
             <div>
-              <h3 style={{ margin: 0, color: 'var(--ion-color-warning)' }}>
+              <p style={{ margin: 0, color: 'var(--ion-color-warning)' }}>
                 This Cannot Be Undone
-              </h3>
+              </p>
               <p
                 style={{ margin: '4px 0 0 0', color: 'var(--ion-text-color)' }}
               >

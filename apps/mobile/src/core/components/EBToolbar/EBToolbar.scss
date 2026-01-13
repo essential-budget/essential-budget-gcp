@@ -169,6 +169,10 @@
 
 // Title styling
 .eb-toolbar-title {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
   font-size: 1.25rem;
   font-weight: 600;
   color: var(--ion-text-color);
