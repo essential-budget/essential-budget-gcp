@@ -254,7 +254,7 @@
       cursor: grab;
       font-size: 0.9em;
       padding: 2px 4px;
-      overflow: visible; // Allow badge to be fully visible
+      overflow: hidden; // Clip overflowing text
       // Prevent double-tap zoom on iOS Safari while keeping double-click on desktop
       touch-action: manipulation;
 
@@ -262,8 +262,12 @@
         cursor: grabbing;
       }
 
+      .fc-event-main {
+        overflow: hidden; // Clip overflowing content
+      }
+
       .fc-event-content {
-        overflow: visible; // Allow badge to be fully visible
+        overflow: hidden; // Clip overflowing text
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -294,7 +298,8 @@
         font-weight: 600;
         font-size: 0.95em;
         white-space: nowrap;
-        overflow: visible; // Allow badge to be fully visible
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .fc-event-title {
@@ -326,7 +331,7 @@
       }
 
       .fc-event-content {
-        overflow: visible; // Allow badge to be fully visible
+        overflow: hidden; // Clip overflowing text
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -337,7 +342,8 @@
         font-weight: 600;
         font-size: 0.95em;
         white-space: nowrap;
-        overflow: visible; // Allow badge to be fully visible
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .fc-event-title {

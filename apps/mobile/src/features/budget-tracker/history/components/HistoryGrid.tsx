@@ -19,7 +19,7 @@ export const getHistoryColumns = (
     key: 'sts',
     field: 'sts',
     headerName: 'Action',
-    // maxWidth: 150,
+    flex: 1.5,
     valueFormatter: (params: { value: string | null | undefined }) => {
       const status = params.value;
       if (!status) return 'Unknown';
@@ -40,13 +40,14 @@ export const getHistoryColumns = (
     key: 'nm',
     field: 'nm',
     headerName: 'Item',
+    flex: 3.5,
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },
   {
     key: 'amt',
     field: 'amt',
     headerName: 'Amount',
-    // maxWidth: 175,
+    flex: 1.5,
     align: 'right',
     valueFormatter: (params: { value: number }) =>
       NumberUtils.formatCurrency(params.value ?? 0, currency),
@@ -55,6 +56,7 @@ export const getHistoryColumns = (
     key: 'due',
     field: 'due',
     headerName: 'Due',
+    flex: 1.5,
     align: 'right',
     valueFormatter: (params: { value: Date }) =>
       params.value ? DateUtils.formatDate(params.value, dateFormat) : '',
@@ -63,14 +65,14 @@ export const getHistoryColumns = (
     key: 'pd',
     field: 'pd',
     headerName: 'Paid',
-    // maxWidth: 120,
+    flex: 1,
     align: 'center',
   },
   {
     key: 'dt',
     field: 'dt',
     headerName: 'Action Date',
-    // maxWidth: 150,
+    flex: 1.5,
     align: 'right',
     valueFormatter: (params: { value: Date }) =>
       params.value ? DateUtils.formatDate(params.value, dateFormat) : '',

@@ -30,6 +30,7 @@
   }
 
   // Calendar title button - clickable to change view (Month/Week/Day)
+  // Font-size set via inline style to match DateRangeNavigator scaling
   .calendar-title-btn {
     display: flex;
     align-items: center;
@@ -40,7 +41,6 @@
     border-radius: 4px;
     background: transparent;
     cursor: pointer;
-    font-size: 1rem;
     font-weight: 600;
     color: var(--ion-text-color);
     white-space: nowrap;
@@ -63,6 +63,8 @@
   // Inline version - shown in EBToolbar center on wide screens
   &.calendar-navigation-inline {
     display: flex;
+    // Left margin to visually center (compensates for more icons on right side)
+    margin-left: 96px; // ~2 icon widths (48px each)
 
     ion-button {
       --padding-start: 0.25rem;

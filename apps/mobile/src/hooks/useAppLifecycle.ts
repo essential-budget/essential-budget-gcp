@@ -54,10 +54,12 @@ export const useAppLifecycle = () => {
       const wasInactive = now - lastActivityTime.current > INACTIVITY_THRESHOLD_MS;
       lastActivityTime.current = now;
 
-      // If we were disconnected due to inactivity, reconnect and refresh
+      // If we were disconnected due to inactivity, reconnect
+      // NOTE: Don't call refreshCurrentBudget() here - handleReconnection in
+      // ApiStateManager will automatically refresh data when SSE connects.
+      // Calling both causes double data loading and UI issues (spinner stuck).
       if (wasInactive && !dataSyncSSE.isConnected() && !document.hidden) {
         dataSyncSSE.connect();
-        budgetTrackerService.refreshCurrentBudget();
       }
     };
 
@@ -106,15 +108,21 @@ export const useAppLifecycle = () => {
       // Reset activity timestamp
       lastActivityTime.current = Date.now();
 
+      // Track if we initiated a new connection
+      let initiatedConnection = false;
+
       // Reconnect SSE if it was disconnected
       if (!dataSyncSSE.isConnected()) {
         await dataSyncSSE.connect();
+        initiatedConnection = true;
       }
 
-      // ALWAYS refresh data when returning from hidden state
-      // This ensures multi-tab sync works even with short grace periods
-      // The refresh is fast (<200ms) and ensures user sees latest data
-      if (lastHiddenTime.current > 0) {
+      // Refresh data when returning from hidden state ONLY if SSE was already connected.
+      // If we just initiated a connection, handleReconnection in ApiStateManager will
+      // automatically refresh data when SSE connects. Calling both causes double data
+      // loading which triggers multiple ItemEventState recalculations and can leave
+      // chart spinners stuck (the history fetch gets cancelled/restarted repeatedly).
+      if (lastHiddenTime.current > 0 && !initiatedConnection) {
         await budgetTrackerService.refreshCurrentBudget();
       }
 

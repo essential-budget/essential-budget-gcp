@@ -196,6 +196,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.itemEvents$ = this.itemEventState.itemEvents$;
     this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
 
+    // Subscribe to budget refresh signals from ApiStateManager
+    // This handles SSE reconnection and heartbeat staleness detection.
+    // By delegating to refreshCurrentBudget(), we ensure isLoadingBudget flag is set
+    // which prevents multiple ItemEventState recalculations during data loading.
+    this.subscriptions.push(
+      this.apiService.budgetRefreshRequired$.subscribe({
+        next: () => {
+          this.refreshCurrentBudget();
+        },
+      }),
+    );
+
     // Note: Entity subscriptions for item event calculation are now handled by ItemEventState
     // Note: Budget permission subscription is now handled by BudgetPermissionState
     // Note: Header type loading from storage is now handled by HeaderTypeState
@@ -518,6 +530,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   async refreshCurrentBudget(): Promise<void> {
     if (!this.budgetId || !this.userId) {
+      return;
+    }
+
+    // Skip if already loading - prevents concurrent refreshes from multiple signals
+    // (e.g., SSE reconnection + heartbeat staleness detection triggering simultaneously)
+    if (this.isLoadingBudget) {
       return;
     }
 

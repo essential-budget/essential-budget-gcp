@@ -66,6 +66,8 @@ const IconsGrid: React.FC<IconsGridProps> = ({
                 headerName: '',
                 width: scaledCheckboxWidth,
                 sortable: false,
+                lockPosition: true,
+                suppressMovable: true,
                 headerComponent: 'CheckboxHeaderRenderer',
                 headerComponentParams: {
                   selectedCount: selectedKeysRef.current.size,
@@ -88,6 +90,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'lucideIcon',
           field: 'key',
           headerName: 'Default',
+          flex: 1,
           sortable: false,
           cellRenderer: 'LucideIconCellRenderer',
           cellRendererParams: {
@@ -100,6 +103,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'svg',
           field: 'svg',
           headerName: 'Custom',
+          flex: 1,
           sortable: true,
           cellRenderer: 'SvgPreviewCellRenderer',
           cellRendererParams: {
@@ -125,6 +129,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'nm',
           field: 'nm',
           headerName: 'Name',
+          flex: 3,
           sortable: true,
           sort: 'asc',
         },
@@ -132,18 +137,21 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'category',
           field: 'category',
           headerName: 'Category',
+          flex: 2,
           sortable: true,
         },
         {
           key: 'desc',
           field: 'desc',
           headerName: 'Description',
+          flex: 5,
           sortable: true,
         },
         {
           key: 'txtModAt',
           field: 'txtModAt',
           headerName: 'Text Moderated',
+          flex: 1.5,
           sortable: true,
           cellRenderer: 'DateTimeCellRenderer',
           cellRendererParams: {
@@ -155,6 +163,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
           key: 'modAt',
           field: 'modAt',
           headerName: 'Image Moderated',
+          flex: 1.5,
           sortable: true,
           cellRenderer: 'DateTimeCellRenderer',
           cellRendererParams: {

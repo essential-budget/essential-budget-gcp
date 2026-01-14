@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ItemEvent,
   GridItemEvent,
@@ -44,6 +44,9 @@ export function useChartDataWithHistory(
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Track if we've loaded data for the current period - show spinner on period change
+  const hasLoadedForPeriodRef = useRef(false);
+  const lastPeriodRef = useRef<string | null>(null);
 
   // Calculate date range for the selected period
   const { startDate, endDate } = useMemo(() => {
@@ -63,8 +66,19 @@ export function useChartDataWithHistory(
 
   // Fetch history data when period changes and history is needed
   useEffect(() => {
-    // Reset state
-    setHistoryItems([]);
+    // Create a key that identifies the current period selection
+    const periodKey = `${period}-${offset}`;
+    const isPeriodChange = lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
+
+    // Reset loaded state when user navigates to a different period
+    if (isPeriodChange) {
+      hasLoadedForPeriodRef.current = false;
+      // Clear stale data from previous period so user sees spinner, not old data
+      setHistoryItems([]);
+    }
+    lastPeriodRef.current = periodKey;
+
+    // Clear error (but don't clear historyItems here - only on period change above)
     setError(null);
 
     // Skip if we shouldn't fetch history or service is not available
@@ -75,7 +89,12 @@ export function useChartDataWithHistory(
 
     // Fetch history data
     let cancelled = false;
-    setIsLoadingHistory(true);
+
+    // Show spinner on initial load or when user changes period.
+    // For background refreshes (same period, just itemEvents changed), keep existing data visible.
+    if (!hasLoadedForPeriodRef.current) {
+      setIsLoadingHistory(true);
+    }
 
     const fetchHistory = async () => {
       try {
@@ -98,6 +117,7 @@ export function useChartDataWithHistory(
         if (!cancelled) {
           setHistoryItems(items);
           setError(null);
+          hasLoadedForPeriodRef.current = true;
         }
       } catch (err) {
         if (!cancelled) {
@@ -107,7 +127,7 @@ export function useChartDataWithHistory(
               ? err.message
               : 'Failed to load resolved transactions',
           );
-          setHistoryItems([]);
+          // Don't clear historyItems on error - keep showing stale data rather than nothing
         }
       } finally {
         if (!cancelled) {
@@ -116,13 +136,17 @@ export function useChartDataWithHistory(
       }
     };
 
-    fetchHistory();
+    // Debounce only when user is clicking through periods (to catch rapid clicks).
+    // Skip debounce on initial load and background refresh for faster response.
+    const debounceMs = isPeriodChange ? 150 : 0;
+    const debounceTimeout = setTimeout(fetchHistory, debounceMs);
 
-    // Cleanup function
+    // Cleanup: cancel pending fetch and clear timeout
     return () => {
       cancelled = true;
+      clearTimeout(debounceTimeout);
     };
-  }, [shouldFetchHistory, startDate, endDate, budgetTrackerService]);
+  }, [shouldFetchHistory, startDate, endDate, budgetTrackerService, period, offset]);
 
   // Merge history items into events
   const mergedEvents = useMemo(() => {

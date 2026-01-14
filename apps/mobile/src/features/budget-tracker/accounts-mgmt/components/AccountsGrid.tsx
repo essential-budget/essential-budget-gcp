@@ -37,11 +37,13 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       key: 'nm',
       field: 'nm',
       headerName: 'Account',
+      flex: 2,
     },
     {
       key: 'typ',
       field: 'typ',
       headerName: 'Type',
+      flex: 1.5,
       valueFormatter: (params: { value: string }) =>
         params.value ? params.value.charAt(0).toUpperCase() + params.value.slice(1) : '',
     },
@@ -49,13 +51,14 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       key: 'des',
       field: 'des',
       headerName: 'Description',
+      flex: 4.5,
     },
     {
       key: 'bal',
       field: 'bal',
       headerName: 'Balance',
+      flex: 1.5,
       align: 'right',
-      // maxWidth: 175,
       valueFormatter: (params: { value: number }) =>
         NumberUtils.formatCurrency(params.value ?? 0, currency),
     },

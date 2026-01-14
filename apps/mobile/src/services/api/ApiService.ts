@@ -73,6 +73,7 @@ export class ApiService {
   public readonly historyItemsAdded$ = this.stateManager.historyItemsAdded$;
   public readonly iconGenerationProgress$ = this.stateManager.iconGenerationProgress$;
   public readonly budgetAccessRevoked$ = this.stateManager.budgetAccessRevoked$;
+  public readonly budgetRefreshRequired$ = this.stateManager.budgetRefreshRequired$;
 
   // Synchronous getter for current changes (no Promise overhead)
   public get currentChanges(): ItemEventChange[] {

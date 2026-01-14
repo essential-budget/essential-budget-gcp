@@ -1,5 +1,11 @@
 import React, { useEffect, useState, lazy, Suspense, useRef } from 'react';
-import { Switch, Redirect, useParams, Route, useHistory } from 'react-router-dom';
+import {
+  Switch,
+  Redirect,
+  useParams,
+  Route,
+  useHistory,
+} from 'react-router-dom';
 import {
   IonLabel,
   IonRouterOutlet,
@@ -195,9 +201,21 @@ const TabsContainer: React.FC = () => {
     <IonTabs>
       <IonRouterOutlet>
         <Switch>
-          <Route exact path={ROUTES.BUDGET_TRACKER_ACCOUNTS} component={AccountsPage} />
-          <Route exact path={ROUTES.BUDGET_TRACKER_CATEGORIES} component={CategoriesPage} />
-          <Route exact path={ROUTES.BUDGET_TRACKER_ITEMS} component={ItemsPage} />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
+            component={AccountsPage}
+          />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_CATEGORIES}
+            component={CategoriesPage}
+          />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_ITEMS}
+            component={ItemsPage}
+          />
           <Route
             exact
             path={ROUTES.BUDGET_TRACKER_PLANNER}
@@ -291,7 +309,7 @@ const TabsContainer: React.FC = () => {
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
           <Icon ionIcon={barChartOutline} />
-          <IonLabel>Reports</IonLabel>
+          <IonLabel>Charts</IonLabel>
         </IonTabButton>
         <IonTabButton
           key={`offers-${isOffersTabEnabled}`}

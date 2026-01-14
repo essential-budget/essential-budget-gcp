@@ -181,9 +181,8 @@ const EBToolbar: React.FC<EBToolbarProps> = ({
   const rightVisible = rightItems.slice(0, rightVisibleCount);
 
   // Overflow items order depends on overflow position
-  // Items that overflow first appear first in the menu
   const leftOverflow = leftItems.slice(leftVisibleCount);
-  const rightOverflow = rightItems.slice(rightVisibleCount).reverse();
+  const rightOverflow = rightItems.slice(rightVisibleCount);
   const overflowItems =
     overflowPosition === 'left'
       ? [...leftOverflow, ...rightOverflow] // Left items overflow first

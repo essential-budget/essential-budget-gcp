@@ -137,6 +137,9 @@ export interface DataGridColumn {
     nodeB: any,
     isDescending: boolean,
   ) => number;
+  // Column positioning options
+  lockPosition?: boolean; // Prevent column from being moved via drag
+  suppressMovable?: boolean; // Hide move option in column menu
 }
 
 export interface IconData {

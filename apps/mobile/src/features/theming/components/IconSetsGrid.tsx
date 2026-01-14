@@ -36,6 +36,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'creatorUn',
         field: 'creatorUn',
         headerName: 'Creator',
+        flex: 2,
         valueFormatter: (params) => params.value || 'Unknown User',
       });
     }
@@ -45,24 +46,28 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Name',
+        flex: 3,
         sortable: enableColumnSorting,
       },
       {
         key: 'icnStyle',
         field: 'icnStyle',
         headerName: 'Style',
+        flex: 2.5,
         sortable: enableColumnSorting,
       },
       {
         key: 'lineThk',
         field: 'lineThk',
         headerName: 'Line',
+        flex: 2,
         sortable: enableColumnSorting,
       },
       {
         key: 'crt',
         field: 'crt',
         headerName: 'Created',
+        flex: 1.5,
         align: 'right',
         sortable: enableColumnSorting,
         valueFormatter: (params) => {
@@ -74,6 +79,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'icnCnt',
         field: 'icnCnt',
         headerName: 'Icons',
+        flex: 1,
         align: 'center',
         sortable: enableColumnSorting,
       },
@@ -85,6 +91,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
         key: 'revoked',
         field: 'revoked',
         headerName: 'Revoked',
+        flex: 1,
         align: 'center',
         sortable: enableColumnSorting,
         cellRenderer: 'RevokedCellRenderer',
@@ -98,6 +105,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
           key: 'dlCnt',
           field: 'dlCnt',
           headerName: 'Downloads',
+          flex: 1,
           align: 'center',
           valueFormatter: (params) => String(params.value ?? 0),
         },
@@ -105,6 +113,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
           key: 'likeCnt',
           field: 'likeCnt',
           headerName: 'Likes',
+          flex: 1,
           align: 'center',
           valueFormatter: (params) => String(params.value ?? 0),
         },
@@ -112,11 +121,7 @@ const IconSetsGrid: React.FC<IconSetsGridProps> = ({
     }
 
     return baseColumns;
-  }, [
-    segment,
-    enableColumnSorting,
-    dateFormat,
-  ]);
+  }, [segment, enableColumnSorting, dateFormat]);
 
   return (
     <DataGrid

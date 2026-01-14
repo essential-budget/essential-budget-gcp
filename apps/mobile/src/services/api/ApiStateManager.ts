@@ -160,6 +160,10 @@ export class ApiStateManager {
     new Subject<IconGenerationProgressEvent>();
   // Signal for when user loses access to a budget (SSE 'deleted' event for access revocation)
   private budgetAccessRevokedSubject = new Subject<string>();
+  // Signal for when budget data needs to be refreshed (SSE reconnection or staleness detection)
+  // BudgetTrackerService subscribes to this and calls refreshCurrentBudget() which properly
+  // sets isLoadingBudget flag to prevent multiple ItemEventState recalculations
+  private budgetRefreshRequiredSubject = new Subject<void>();
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -186,6 +190,8 @@ export class ApiStateManager {
     this.iconGenerationProgressSubject.asObservable();
   public readonly budgetAccessRevoked$ =
     this.budgetAccessRevokedSubject.asObservable();
+  public readonly budgetRefreshRequired$ =
+    this.budgetRefreshRequiredSubject.asObservable();
 
   // ============= SAFETY GUARDS =============
 
@@ -427,35 +433,25 @@ export class ApiStateManager {
   // ============= SSE HANDLERS =============
 
   /**
-   * Handle SSE reconnection - refetch current budget data
+   * Handle SSE reconnection - signal that budget data needs refresh
+   *
+   * Instead of loading data directly here (which caused multiple ItemEventState
+   * recalculations), we emit on budgetRefreshRequired$ which BudgetTrackerService
+   * subscribes to. BudgetTrackerService.refreshCurrentBudget() properly sets
+   * isLoadingBudget flag to prevent the chart spinner getting stuck.
    */
-  private async handleReconnection(): Promise<void> {
+  private handleReconnection(): void {
     // Get the currently selected budget
     const currentBudget = this.selectedBudgetSubject.value;
     if (!currentBudget) {
       return;
     }
 
-    if (!this.entityLoader) {
-      console.warn('[SSE] No entity loader set, cannot refetch');
-      return;
-    }
+    // Reset staleness tracker - we're about to refresh
+    this._lastDataEventTime = Date.now();
 
-    try {
-      // Refetch all core data for the current budget
-      await Promise.all([
-        this.entityLoader.loadBudgets(),
-        this.entityLoader.loadAccounts(),
-        this.entityLoader.loadCategories(),
-        this.entityLoader.loadItems(),
-        this.entityLoader.loadChanges(),
-      ]);
-      // Reset staleness tracker after successful reconnection refetch
-      this._lastDataEventTime = Date.now();
-    } catch (error) {
-      console.error('[SSE] Error during reconnection refetch:', error);
-      // Don't throw - let the app continue with cached data
-    }
+    // Signal that a refresh is needed - BudgetTrackerService will handle it
+    this.budgetRefreshRequiredSubject.next();
   }
 
   /**
@@ -463,7 +459,7 @@ export class ApiStateManager {
    *
    * If we're receiving heartbeats but haven't received any data events for a while,
    * it may indicate that SSE data events are being dropped (Redis pub/sub issues,
-   * multi-instance routing, etc.). Trigger a background refresh to catch up.
+   * multi-instance routing, etc.). Signal that a refresh is needed.
    */
   private handleHeartbeat(): void {
     // Skip if no budget selected or already refreshing
@@ -484,46 +480,31 @@ export class ApiStateManager {
       console.info(
         `[SSE] Data events stale (${Math.round(timeSinceLastData / 1000)}s), triggering background sync`,
       );
-      // Reset the timer before refresh to prevent repeated triggers
+      // Reset the timer before signal to prevent repeated triggers
       this._lastDataEventTime = now;
-      this.refetchCurrentBudget();
+      // Signal that a refresh is needed - BudgetTrackerService will handle it
+      this.budgetRefreshRequiredSubject.next();
     }
   }
 
   /**
    * Force refetch all data for current budget
    * Called when out-of-order SSE event detected
+   *
+   * Uses the budgetRefreshRequired$ signal so BudgetTrackerService handles loading
+   * with proper isLoadingBudget flag coordination.
    */
-  private async refetchCurrentBudget(): Promise<void> {
+  private refetchCurrentBudget(): void {
     if (!this._budgetId || this._isRefreshing) return;
 
-    if (!this.entityLoader) {
-      console.warn('[SSE] No entity loader set, cannot refetch');
-      return;
-    }
+    console.info('[SSE] Out-of-order event detected, triggering background sync');
 
-    this._isRefreshing = true;
-    console.info('[SSE] Event processing paused - refetching budget data');
+    // Reset timestamps
+    this._lastEventTimestamp = Date.now();
+    this._lastDataEventTime = Date.now();
 
-    try {
-      // Parallel fetch all data
-      await Promise.all([
-        this.entityLoader.loadAccounts(),
-        this.entityLoader.loadCategories(),
-        this.entityLoader.loadItems(),
-        this.entityLoader.loadChanges(),
-        // Note: History uses AG-Grid infinite scroll, manually trigger refresh
-      ]);
-
-      // Reset timestamps after successful refresh
-      this._lastEventTimestamp = Date.now();
-      this._lastDataEventTime = Date.now();
-    } catch (error) {
-      console.error('[SSE] Refetch failed:', error);
-    } finally {
-      this._isRefreshing = false;
-      console.info('[SSE] Event processing resumed');
-    }
+    // Signal that a refresh is needed - BudgetTrackerService will handle it
+    this.budgetRefreshRequiredSubject.next();
   }
 
   /**

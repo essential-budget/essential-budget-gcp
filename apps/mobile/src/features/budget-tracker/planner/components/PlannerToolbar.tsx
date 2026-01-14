@@ -25,6 +25,8 @@ import { useAppToast } from '@/core/hooks/useAppToast';
 import ExportMenu from './ExportMenu';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import {
   ItemEvent,
   GridItemEvent,
@@ -90,6 +92,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { budgetTrackerService, currency } = useApp();
     const { dateFormat } = useDateFormatContext();
     const { canEditContent } = useBudgetPermission();
+    const { fontSize } = useFontSize();
+    const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -458,6 +462,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   id="calendar-view-btn"
                   className="calendar-title-btn"
                   aria-label="Change calendar view"
+                  style={{ fontSize: `${scaledFontSizes.legend}px` }}
                 >
                   {calendarTitle}
                   <Icon
@@ -591,6 +596,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               id="calendar-view-btn-mobile"
               className="calendar-title-btn"
               aria-label="Change calendar view"
+              style={{ fontSize: `${scaledFontSizes.legend}px` }}
             >
               {calendarTitle}
               <Icon

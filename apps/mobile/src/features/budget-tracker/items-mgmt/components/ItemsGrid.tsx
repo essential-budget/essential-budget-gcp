@@ -36,11 +36,13 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       key: 'nm',
       field: 'nm',
       headerName: 'Item',
+      flex: 3,
     },
     {
       key: 'typ',
       field: 'category.typ',
       headerName: 'Type',
+      flex: 2,
       valueFormatter: (params: { value: string }) =>
         params.value === 'I'
           ? 'Income'
@@ -52,17 +54,19 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       key: 'catNm',
       field: 'category.nm',
       headerName: 'Category',
+      flex: 2,
     },
     {
       key: 'actNm',
       field: 'account.nm',
       headerName: 'Account',
+      flex: 2,
     },
     {
       key: 'auto',
       field: 'auto',
       headerName: 'Auto Pay',
-      // maxWidth: 120,
+      flex: 1,
       align: 'center',
       cellRenderer: 'AutoPayCellRenderer',
     },
@@ -70,6 +74,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       key: 'trk',
       field: 'trk',
       headerName: 'Transaction Tracking',
+      flex: 1,
       align: 'center',
       cellRenderer: 'TrackingCellRenderer',
     },
@@ -114,7 +119,8 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       .map((item) => {
         // Look up current category from props (updated via SSE) instead of
         // embedded item.category which may be stale
-        const currentCategory = categoryMap.get(item.category.id) || item.category;
+        const currentCategory =
+          categoryMap.get(item.category.id) || item.category;
 
         // Get dynamic color from theme palette
         const categoryForColor = {

@@ -1,10 +1,6 @@
 import React, { useMemo, useCallback } from 'react';
 import { Icon } from '@/core/components/Icon';
-import {
-  lockClosedOutline,
-  peopleOutline,
-  globeOutline,
-} from 'ionicons/icons';
+import { lockClosedOutline, peopleOutline, globeOutline } from 'ionicons/icons';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
@@ -144,11 +140,7 @@ const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({
         opacity: 0.85,
       }}
     >
-      <Icon
-        ionIcon={config.icon}
-        size="1.1rem"
-        style={{ opacity: 0.9 }}
-      />
+      <Icon ionIcon={config.icon} size="1.1rem" style={{ opacity: 0.9 }} />
       <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
         {config.label}
       </span>
@@ -181,7 +173,6 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   iconSetNames,
   onSettingsReady,
 }) => {
-
   // Group budgets with headers for Personal, Shared, Public sections
   const groupedRows = useMemo(
     () => groupBudgetsWithHeaders(budgets),
@@ -219,12 +210,14 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Budget',
+        flex: 5,
         cellRenderer: 'BudgetNameCellRenderer',
       },
       {
         key: 'theme',
         field: 'thmId',
         headerName: 'Theme',
+        flex: 2,
         valueFormatter: ({ value, data }) => {
           if (!value) return 'Default';
           // Use name from budget data (set via JOIN), fallback to lookup map
@@ -236,6 +229,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'iconSet',
         field: 'icnSetId',
         headerName: 'Icon Set',
+        flex: 2,
         valueFormatter: ({ value, data }) => {
           if (!value) return 'Default';
           // Use name from budget data (set via JOIN), fallback to lookup map
@@ -246,6 +240,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       {
         key: 'share-info',
         headerName: 'Sharing',
+        flex: 1.5,
         cellRenderer: 'ShareIconCellRenderer',
       },
     ],
