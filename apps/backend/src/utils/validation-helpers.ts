@@ -29,6 +29,16 @@ export function formatZodErrors(error: ZodError): string {
 export function jsonValidator<T extends ZodSchema>(schema: T) {
   return zValidator('json', schema, (result, c) => {
     if (!result.success) {
+      // Log validation errors for debugging (helps diagnose client-side data issues)
+      console.error('[Validation] Request validation failed:', {
+        path: c.req.path,
+        method: c.req.method,
+        issues: result.error.issues.map(issue => ({
+          path: issue.path.join('.'),
+          code: issue.code,
+          message: issue.message,
+        })),
+      });
       return c.json({
         error: 'Invalid input',
         details: result.error.issues,
