@@ -9,6 +9,12 @@
     flex-shrink: 0;
   }
 
+  // Add horizontal padding to ion-items
+  ion-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+  }
+
   .character-count {
     font-size: 12px;
     color: var(--ion-color-medium);
@@ -413,11 +419,10 @@
   }
 
   .metadata-title {
-    font-size: 14px;
+    font-family: var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif));
+    font-size: 0.9rem;
     font-weight: 600;
-    color: var(--ion-text-color);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    color: var(--ion-color-primary);
   }
 
   .metadata-note {

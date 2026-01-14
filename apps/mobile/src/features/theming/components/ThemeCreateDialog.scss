@@ -18,10 +18,17 @@
 
   // AI mode content wrapper
   .ai-mode-content {
-    padding: 0 16px 16px 16px;
+    padding: 0 0 16px 0;
 
     .ai-mode-section {
-      margin-bottom: 8px;
+      // margin-bottom: 8px;
+      padding: 0 16px;
+    }
+
+    .ai-fields-divider {
+      height: 1px;
+      background: var(--ion-border-color, rgba(0, 0, 0, 0.13));
+      margin: 0 16px;
     }
 
     // Reuse AI theme creation styles
@@ -37,13 +44,17 @@
 
     // BYOAI workflow styles
     .byoai-step {
+      padding: 0 16px;
+
       .step-card {
         background: var(--ion-background-color);
         border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.13));
         border-radius: 8px;
         padding: 16px;
         margin-bottom: 16px;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        transition:
+          border-color 0.2s ease,
+          box-shadow 0.2s ease;
 
         &.copied,
         &.active {
@@ -68,7 +79,9 @@
         justify-content: center;
         font-weight: 600;
         color: var(--ion-color-medium);
-        transition: background-color 0.2s ease, color 0.2s ease;
+        transition:
+          background-color 0.2s ease,
+          color 0.2s ease;
 
         &.success {
           background: var(--ion-color-success);

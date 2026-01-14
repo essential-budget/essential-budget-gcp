@@ -51,6 +51,21 @@ ion-item {
   overflow: visible;
 }
 
+// Remove default vertical padding from item-native to prevent overlap
+ion-item::part(native) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+ion-segment {
+  ion-label {
+    overflow: visible;
+  }
+
+  ion-segment-button {
+    text-transform: none;
+  }
+}
 // Global Component Overrides
 ion-note {
   font-size: 0.875rem; // 14px instead of default ~12px

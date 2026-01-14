@@ -84,29 +84,45 @@ function AIModeToggleCore({
   onToggle: (checked: boolean) => void;
 }) {
   return (
-    <div style={{ marginBottom: '16px', padding: '8px 0' }}>
+    <div style={{ marginBottom: '8px', padding: '8px 0' }}>
       {/* Section label with toggle on same row */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          marginBottom: '8px',
         }}
       >
-        <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--ion-color-primary)' }}>
+        <span
+          style={{
+            fontFamily:
+              'var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif))',
+            fontWeight: 600,
+            fontSize: '0.9rem',
+            color: 'var(--ion-color-primary)',
+            alignSelf: 'center',
+          }}
+        >
           {sectionLabel || 'AI Mode'}
         </span>
-        <EBToggle
-          checked={useIntegratedAI}
-          onIonChange={(e) => onToggle(e.detail.checked)}
-          color="primary"
-        />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            position: 'relative',
+            top: '14px',
+          }}
+        >
+          <EBToggle
+            className="eb-toggle"
+            checked={useIntegratedAI}
+            onIonChange={(e) => onToggle(e.detail.checked)}
+            color="primary"
+          />
+        </div>
       </div>
       {/* Mode description below */}
-      <div style={{ fontWeight: 500, marginBottom: '8px' }}>
-        {modeLabel}
-      </div>
+      <div style={{ fontWeight: 500, marginBottom: '8px' }}>{modeLabel}</div>
       {/* Privacy hint */}
       {useIntegratedAI ? (
         <div

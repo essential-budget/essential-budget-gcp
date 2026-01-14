@@ -826,12 +826,28 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
           >
             Schedule timing changed.{' '}
             {eventChangesCount > 0 && (
-              <>{eventChangesCount} event customization{eventChangesCount !== 1 ? 's' : ''}{((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) ? ', ' : ''}</>
+              <>
+                {eventChangesCount} event customization
+                {eventChangesCount !== 1 ? 's' : ''}
+                {(originalSchedule.res?.length || 0) > 0 ||
+                (originalSchedule.del?.length || 0) > 0
+                  ? ', '
+                  : ''}
+              </>
             )}
-            {((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) && (
-              <>{originalSchedule.res?.length || 0} resolved and {originalSchedule.del?.length || 0} deleted event{(originalSchedule.res?.length || 0) + (originalSchedule.del?.length || 0) !== 1 ? 's' : ''}</>
-            )}
-            {' '}will be cleared (history is preserved).
+            {((originalSchedule.res?.length || 0) > 0 ||
+              (originalSchedule.del?.length || 0) > 0) && (
+              <>
+                {originalSchedule.res?.length || 0} resolved and{' '}
+                {originalSchedule.del?.length || 0} deleted event
+                {(originalSchedule.res?.length || 0) +
+                  (originalSchedule.del?.length || 0) !==
+                1
+                  ? 's'
+                  : ''}
+              </>
+            )}{' '}
+            will be cleared (history is preserved).
           </IonNote>
         ) : (
           /* History counts when no timing change */
@@ -844,10 +860,21 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
             }}
           >
             {eventChangesCount > 0 && (
-              <>{eventChangesCount} customization{eventChangesCount !== 1 ? 's' : ''}{((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) ? ', ' : ''}</>
+              <>
+                {eventChangesCount} customization
+                {eventChangesCount !== 1 ? 's' : ''}
+                {(originalSchedule.res?.length || 0) > 0 ||
+                (originalSchedule.del?.length || 0) > 0
+                  ? ', '
+                  : ''}
+              </>
             )}
-            {((originalSchedule.res?.length || 0) > 0 || (originalSchedule.del?.length || 0) > 0) && (
-              <>{originalSchedule.res?.length || 0} resolved, {originalSchedule.del?.length || 0} deleted</>
+            {((originalSchedule.res?.length || 0) > 0 ||
+              (originalSchedule.del?.length || 0) > 0) && (
+              <>
+                {originalSchedule.res?.length || 0} resolved,{' '}
+                {originalSchedule.del?.length || 0} deleted
+              </>
             )}
           </IonNote>
         ))}
@@ -988,8 +1015,6 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '4px',
-                  marginTop: '8px',
-                  marginBottom: '8px',
                 }}
               >
                 {disabled ? (
@@ -1526,8 +1551,6 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     flexDirection: 'column',
                     justifyContent: 'left',
                     alignItems: 'flex-start',
-                    marginTop: '8px',
-                    marginBottom: '8px',
                   }}
                 >
                   {disabled ? (
@@ -1612,8 +1635,6 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     flexDirection: 'column',
                     justifyContent: 'left',
                     alignItems: 'flex-start',
-                    marginTop: '8px',
-                    marginBottom: '8px',
                   }}
                 >
                   {disabled ? (
