@@ -34,7 +34,7 @@ const MyChart: React.FC<MyChartProps> = ({ data, currency }) => {
       title="My Chart Title"           // Optional - page may have title
       subtitle={dateRangeText}          // Optional - date range text
       modeSelector={modeSelectorUI}     // Optional - mode toggle buttons
-      chart={(containerRef, dimensions) => (
+      chart={(dimensions) => (
         // Your SVG chart here - dimensions provided automatically
         <svg width={dimensions.width} height={dimensions.height}>
           {/* Chart content */}
@@ -60,10 +60,14 @@ const MyChart: React.FC<MyChartProps> = ({ data, currency }) => {
 **Key Features:**
 - **Automatic resizing** - ResizeObserver tracks container size changes
 - **Responsive layout** - Mobile: vertical stack, Desktop: chart + sidebar
-- **Loading/empty states** - Built-in UI for loading and no-data scenarios
+- **Loading/empty states** - Built-in spinner UI for loading, custom message for empty
 - **Consistent spacing** - Standardized margins, padding, and gaps
+- **Fade-in animation** - Charts fade in after dimensions are measured to prevent layout flash
+- **Overflow protection** - Chart container has `overflow: hidden` to prevent content from causing page scroll
 
 **Important:** Don't manage your own ResizeObserver or container dimensions. ChartLayout provides `dimensions` to your chart render function.
+
+> **API Change (January 2026):** The `chart` prop signature changed from `(containerRef, dimensions) => ReactNode` to `(dimensions) => ReactNode`. The `containerRef` is no longer passed to charts - ChartLayout manages it internally.
 
 ---
 
@@ -424,7 +428,7 @@ const MyChart: React.FC<MyChartProps> = ({ data, currency }) => {
   // 6. Return ChartLayout
   return (
     <ChartLayout
-      chart={(containerRef, dimensions) => (
+      chart={(dimensions) => (
         <>
           <svg ref={svgRef} width={dimensions.width} height={dimensions.height}>
             {/* SVG content rendered by D3 */}
@@ -719,10 +723,114 @@ const itemEvents = useMemo(
 
 **Study these examples:**
 
-- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates
+- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders
 - **D3AccountBalanceChart.tsx** - Multi-line chart, interpolation, transaction tooltips
-- **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding
+- **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding, toolbar settings integration
 - **CategoryBreakdown3LevelChart.tsx** - Custom formatting, local utilities
+
+---
+
+## ⚙️ Chart Settings Modal Pattern
+
+For charts that need user-configurable settings, use the toolbar settings integration pattern.
+
+### How It Works
+
+1. **ChartsPage** holds a state for the settings click handler:
+   ```typescript
+   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<(() => void) | null>(null);
+   ```
+
+2. **ChartToolbar** receives this handler and shows a gear icon when defined:
+   ```typescript
+   <ChartToolbar
+     onSettingsClick={toolbarSettingsClick ?? undefined}
+     // ...
+   />
+   ```
+
+3. **Individual charts** register their settings handler via a prop:
+   ```typescript
+   interface MyChartProps {
+     // ... other props
+     onToolbarSettingsClick?: (handler: (() => void) | null) => void;
+   }
+   ```
+
+4. **Chart registers its handler** on mount, clears on unmount:
+   ```typescript
+   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+   useEffect(() => {
+     // Double-wrap to avoid React's functional update pattern
+     // which would call the inner function immediately
+     onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+
+     return () => {
+       onToolbarSettingsClick?.(() => null);  // Cleanup hides gear icon
+     };
+   }, [onToolbarSettingsClick]);
+   ```
+
+5. **Chart renders its own settings modal**:
+   ```typescript
+   <StandardModalLayout
+     isOpen={isSettingsOpen}
+     onClose={() => setIsSettingsOpen(false)}
+     title="Chart Settings - My Chart"
+     hideSave
+   >
+     <IonList>
+       <IonListHeader>Display Options</IonListHeader>
+       <IonItem button detail={false} onClick={() => setSomeSetting(!someSetting)}>
+         <IonLabel>Some Setting</IonLabel>
+         <EBToggle slot="end" checked={someSetting} />
+       </IonItem>
+     </IonList>
+   </StandardModalLayout>
+   ```
+
+### Example: D3UpcomingBillsChart (Unpaid Expenses)
+
+```typescript
+// Props
+interface UpcomingBillsChartProps {
+  // ... data props
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
+}
+
+// State
+const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+
+// Register handler with toolbar
+useEffect(() => {
+  onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+  return () => onToolbarSettingsClick?.(() => null);
+}, [onToolbarSettingsClick]);
+
+// Render modal
+<StandardModalLayout
+  isOpen={isSettingsOpen}
+  onClose={() => setIsSettingsOpen(false)}
+  title="Chart Settings - Unpaid Expenses"
+  hideSave
+>
+  <IonList>
+    <IonListHeader>Display Options</IonListHeader>
+    <IonItem button detail={false} onClick={() => setShowTransactionTracked(prev => !prev)}>
+      <IonLabel>Show Transaction Tracked Events</IonLabel>
+      <EBToggle slot="end" checked={showTransactionTracked} />
+    </IonItem>
+  </IonList>
+</StandardModalLayout>
+```
+
+**Key Points:**
+- Settings gear only appears when chart has registered a handler
+- Each chart manages its own settings state
+- Use `hideSave` for settings modals (changes apply immediately)
+- Cleanup in useEffect ensures gear disappears when switching charts
 
 ---
 
@@ -737,13 +845,14 @@ Before submitting a new chart:
 - [ ] Uses scaled font sizes from `getScaledChartFonts()`
 - [ ] Limits tooltip items to 3-5 max
 - [ ] Groups duplicate items and shows counts
-- [ ] Animates only on initial render
+- [ ] Animates only on initial render (use `hasAnimatedRef`)
 - [ ] Handles loading and empty states
 - [ ] Filters out header events if using GridItemEvent[]
 - [ ] Tested currency values are correct (hover and verify amounts)
 - [ ] Responsive on mobile and desktop
 - [ ] Legend hover highlights chart elements
 - [ ] No duplicate utility functions
+- [ ] If has settings: implements toolbar settings pattern with `onToolbarSettingsClick`
 
 ---
 

@@ -16,6 +16,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
+import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 
 // Sample theme data for testing - matches ThemeDataSchema
 const createSampleThemeData = (
@@ -248,7 +249,7 @@ describe('Theme Management (/api/themes)', () => {
       });
 
       const response = await apiRequest<{
-        theme: { id: string; nm: string; data: unknown };
+        theme: { id: string; nm: string; data: ThemeData };
       }>({
         method: 'POST',
         path: '/api/themes',
