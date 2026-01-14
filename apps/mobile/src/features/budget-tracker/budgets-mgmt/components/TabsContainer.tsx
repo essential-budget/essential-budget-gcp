@@ -168,14 +168,15 @@ const TabsContainer: React.FC = () => {
 
   // Show loading state
   if (loadingState === 'loading') {
-    if (!isOnline) {
-      return <OfflineMessage onRetry={() => window.location.reload()} />;
-    }
     return <DelayedSpinner delay={0} />;
   }
 
   // Show error state
   if (loadingState === 'error') {
+    // If offline, show offline message instead of generic error
+    if (!isOnline) {
+      return <OfflineMessage onRetry={handleRetry} />;
+    }
     return (
       <div className="budget-load-error">
         <h2>Unable to Load Budget</h2>

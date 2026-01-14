@@ -5,6 +5,7 @@ import React, {
   useCallback,
   ReactNode,
 } from 'react';
+import { IonSpinner } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -19,16 +20,11 @@ interface ChartLayoutProps {
   /** Settings button/icon to show on right side of toolbar (optional) */
   settingsButton?: ReactNode;
   /** Chart SVG element */
-  chart: (
-    containerRef: React.RefObject<HTMLDivElement | null>,
-    dimensions: { width: number; height: number },
-  ) => ReactNode;
+  chart: (dimensions: { width: number; height: number }) => ReactNode;
   /** Legend/summary sidebar content */
   legend: ReactNode;
   /** Loading state */
   isLoading?: boolean;
-  /** Loading message */
-  loadingMessage?: ReactNode;
   /** Empty state flag */
   isEmpty?: boolean;
   /** Empty state message */
@@ -52,7 +48,6 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   chart,
   legend,
   isLoading = false,
-  loadingMessage,
   isEmpty = false,
   emptyMessage,
   chartStyle,
@@ -62,6 +57,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   useFontSize(); // Subscribe to font size changes for re-render
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [readyToAnimate, setReadyToAnimate] = useState(false);
   const [isLandscape, setIsLandscape] = useState(
     typeof window !== 'undefined'
       ? window.innerWidth > window.innerHeight
@@ -72,15 +68,11 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   const [legendWidth, setLegendWidth] = useState(300);
   // Mobile: vertical split (legend height)
   const [legendHeight, setLegendHeight] = useState(200);
-  // Track if saved dimensions have been loaded from storage
-  const [legendDimensionsLoaded, setLegendDimensionsLoaded] = useState(false);
 
   const [isDragging, setIsDragging] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const isDraggingRef = useRef(false); // Ref for use in ResizeObserver callback
 
-  // Cache the last rendered chart content to avoid re-rendering during splitter drag
-  const lastChartContentRef = useRef<ReactNode>(null);
   const dragStartX = useRef(0);
   const dragStartY = useRef(0);
   const dragStartWidth = useRef(0);
@@ -124,16 +116,23 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           setLegendHeight(height);
         }
       }
-      setLegendDimensionsLoaded(true);
     };
     loadLegendDimensions();
   }, []);
 
+  // Delay fade-in animation until layout has settled
+  useEffect(() => {
+    if (dimensions.width > 0 && dimensions.height > 0 && !readyToAnimate) {
+      const timer = requestAnimationFrame(() => {
+        setReadyToAnimate(true);
+      });
+      return () => cancelAnimationFrame(timer);
+    }
+  }, [dimensions.width, dimensions.height, readyToAnimate]);
+
   // Handle container resize and orientation changes
   useEffect(() => {
     const updateDimensions = () => {
-      // Skip dimension updates while dragging to prevent chart re-renders
-      if (isDraggingRef.current) return;
       if (!containerRef.current) return;
       const { width, height } = containerRef.current.getBoundingClientRect();
       if (width > 0 && height > 0) {
@@ -498,14 +497,24 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
       {isLoading ? (
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            position: 'relative',
+            flex: '1 1 auto',
             minHeight: '200px',
-            color: 'var(--ion-color-medium)',
           }}
         >
-          {loadingMessage || 'Loading...'}
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              transform: 'translate(-50%, -50%)',
+            }}
+          >
+            <IonSpinner
+              name="lines-sharp-small"
+              style={{ transform: 'scale(2)' }}
+            />
+          </div>
         </div>
       ) : isEmpty ? (
         <div
@@ -525,6 +534,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         </div>
       ) : (
         <div
+          className={readyToAnimate ? 'animate-fade-in' : undefined}
           style={{
             display: 'flex',
             flexDirection: isMobile && !isLandscape ? 'column' : 'row',
@@ -534,6 +544,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             minHeight: 0,
             overflow: 'visible',
             position: 'relative', // For absolute positioning of legend in landscape
+            opacity: readyToAnimate ? undefined : 0,
           }}
         >
           {/* Chart Container */}
@@ -547,17 +558,16 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               flexDirection: 'column',
               justifyContent: 'center',
               // Account for absolutely positioned legend + splitter on desktop
-              marginRight:
-                !isMobile && legendDimensionsLoaded
-                  ? `${legendWidth + 8}px` // legend width + splitter (8)
-                  : undefined,
+              // Always apply margins using current state (defaults applied immediately)
+              marginRight: !isMobile
+                ? `${legendWidth + 16}px` // legend width + splitter (16)
+                : undefined,
               // Account for absolutely positioned legend + splitter on mobile
-              marginBottom:
-                isMobile && legendDimensionsLoaded
-                  ? legendOpen
-                    ? `${legendHeight + 8}px`
-                    : '8px' // legend + splitter when open, just splitter when closed
-                  : undefined,
+              marginBottom: isMobile
+                ? legendOpen
+                  ? `${legendHeight + 16}px`
+                  : '16px' // legend + splitter when open, just splitter when closed
+                : undefined,
             }}
           >
             {/* Chart */}
@@ -567,31 +577,24 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 width: '100%',
                 flex: '1 1 auto',
                 minHeight: 0,
+                overflow: 'hidden', // Prevent chart content from causing page scroll
                 pointerEvents: isDragging ? 'none' : undefined, // Disable interactions during splitter drag
                 ...chartStyle,
               }}
             >
-              {(() => {
-                // During splitter drag, use cached content to prevent re-renders
-                if (isDragging && lastChartContentRef.current) {
-                  return lastChartContentRef.current;
-                }
-                // Otherwise render and cache
-                lastChartContentRef.current = chart(containerRef, dimensions);
-                return lastChartContentRef.current;
-              })()}
+              {dimensions.width > 0 && dimensions.height > 0 && chart(dimensions)}
             </div>
           </div>
 
           {/* Split Pane Divider (Desktop only) */}
-          {!isMobile && legendDimensionsLoaded && (
+          {!isMobile && (
             <div
               style={{
                 position: 'absolute',
                 right: `${legendWidth}px`, // matches mobile behavior - reaches edge at 0
                 top: '-56px', // Extend up to match legend
                 bottom: 0,
-                width: '8px',
+                width: '16px',
                 cursor: legendOpen ? 'col-resize' : 'ew-resize',
                 backgroundColor:
                   isHovering || isDragging
@@ -630,7 +633,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           )}
 
           {/* Sidebar: Legend - always render on desktop, hide with width */}
-          {!isMobile && legendDimensionsLoaded && (
+          {!isMobile && (
             <div
               className="legend"
               style={{
@@ -677,14 +680,14 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             </div>
           )}
           {/* Mobile: Vertical Split Pane Divider */}
-          {isMobile && legendDimensionsLoaded && (
+          {isMobile && (
             <div
               style={{
                 position: 'absolute',
                 bottom: `${legendHeight}px`,
                 left: 0,
                 right: 0,
-                height: '8px',
+                height: '16px',
                 width: '100%',
                 cursor: legendOpen ? 'row-resize' : 'ns-resize',
                 backgroundColor:
@@ -739,7 +742,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           )}
 
           {/* Mobile Legend */}
-          {isMobile && legendDimensionsLoaded && (
+          {isMobile && (
             <div
               style={{
                 position: 'absolute',

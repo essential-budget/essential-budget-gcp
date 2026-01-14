@@ -1712,7 +1712,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Chart rendering function for ChartLayout
   const renderChartContent = useCallback(
-    (_containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+    (layoutDimensions: { width: number; height: number }) => {
       // Update dimensions ref without causing setState during render
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
@@ -2018,27 +2018,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     ],
   );
 
-  // Show loading state
-  if (isLoadingHistory) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '200px',
-        }}
-      >
-        <div style={{ textAlign: 'center' }}>
-          <IonSpinner name="crescent" />
-          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-            Loading resolved transactions...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   if (error) {
     console.error('Chart history error:', error);
   }
@@ -2149,7 +2128,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         chart={renderChartContent}
         legend={legendContent}
         isLoading={isLoadingHistory}
-        loadingMessage="Loading resolved transactions..."
         isEmpty={!hasData}
         emptyMessage={emptyMessage}
       />

@@ -85,6 +85,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     }
   }, []);
   const dimensionsRef = useRef({ width: 0, height: 0 });
+  const hasAnimatedRef = useRef(false);
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
   const [yAxisWidth, setYAxisWidth] = useState(50); // Dynamic width for Y-axis area
@@ -418,7 +419,8 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       .attr('stroke-dasharray', '3,3')
       .attr('stroke-width', 1);
 
-    // Add bars with animation
+    // Add bars (animate only on first render)
+    const shouldAnimate = !hasAnimatedRef.current;
     const bars = g
       .selectAll('.bar')
       .data(chartDataWithTruncated as any[])
@@ -426,8 +428,8 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       .attr('class', 'bar')
       .attr('x', (d: any) => xScale(d.displayName)!)
       .attr('width', xScale.bandwidth())
-      .attr('y', dims.innerHeight)
-      .attr('height', 0)
+      .attr('y', shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.amount))
+      .attr('height', shouldAnimate ? 0 : (d: any) => dims.innerHeight - yScale(d.amount))
       .attr('fill', (d: any) => getBarColor(d.urgency))
       .attr('rx', 4)
       .attr('ry', 4)
@@ -484,13 +486,16 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           .attr('stroke-width', 0);
       });
 
-    // Animate bars
-    bars
-      .transition()
-      .duration(400)
-      .delay((_d: any, i: number) => i * 30)
-      .attr('y', (d: any) => yScale(d.amount))
-      .attr('height', (d: any) => dims.innerHeight - yScale(d.amount));
+    // Animate bars only on first render
+    if (shouldAnimate) {
+      bars
+        .transition()
+        .duration(400)
+        .delay((_d: any, i: number) => i * 30)
+        .attr('y', (d: any) => yScale(d.amount))
+        .attr('height', (d: any) => dims.innerHeight - yScale(d.amount));
+      hasAnimatedRef.current = true;
+    }
 
     // Add X axis with truncated labels
     // Create a map of displayName -> truncatedLabel
@@ -733,7 +738,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+  const renderChartContent = (layoutDimensions: { width: number; height: number }) => {
     // Update dimensions ref without causing setState during render
     if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
@@ -743,7 +748,6 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     return (
       <div
-        ref={containerRef}
         style={{
           position: 'relative',
           width: layoutDimensions.width,

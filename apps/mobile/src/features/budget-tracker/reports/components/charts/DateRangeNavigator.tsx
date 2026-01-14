@@ -1,6 +1,6 @@
 import React, { useMemo, useId } from 'react';
 import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
-import { chevronBackOutline, chevronForwardOutline, chevronDownOutline, checkmarkOutline } from 'ionicons/icons';
+import { chevronBackOutline, chevronForwardOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -70,7 +70,6 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
             style={{ fontSize: `${scaledFontSizes.legend}px` }}
           >
             {dateRangeText}
-            <Icon ionIcon={chevronDownOutline} className="date-range-navigator__chevron" />
           </button>
           <IonPopover
             trigger={triggerId}

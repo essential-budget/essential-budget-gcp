@@ -4,6 +4,7 @@ import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { barChartOutline, settingsOutline } from 'ionicons/icons';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { PeriodType } from './charts/PeriodSelector';
 import DateRangeNavigator from './charts/DateRangeNavigator';
 import { chartTypes } from '../constants/chartTypes';
@@ -41,6 +42,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   excludePeriods = [],
   showForecastPeriod = false,
 }) => {
+  const { isMobile } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const handleChartSelect = (chartId: string) => {
@@ -180,7 +182,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   return (
     <>
-      <EBToolbar leftItems={leftItems} centerContent={centerContent} absoluteCenter overflowPosition="left" />
+      <EBToolbar leftItems={leftItems} centerContent={centerContent} absoluteCenter={!isMobile} overflowPosition="left" />
 
       <StandardModalLayout
         isOpen={isModalOpen}

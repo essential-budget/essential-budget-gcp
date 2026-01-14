@@ -16,7 +16,7 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
-import { checkmarkCircleOutline } from 'ionicons/icons';
+import { checkmarkCircleOutline, refreshOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
@@ -40,7 +40,7 @@ import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
@@ -52,7 +52,7 @@ import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './D3CashFlowChart.scss';
-import { IonItem, IonList, IonListHeader } from '@ionic/react';
+import { IonItem, IonList, IonListHeader, IonRange } from '@ionic/react';
 
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
@@ -131,6 +131,19 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   });
   const [hiddenAccounts, setHiddenAccounts] = useState<string[]>([]);
   const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
+  const [showPercentagesInDiagram, setShowPercentagesInDiagram] = useState(true);
+  const [percentDecimals, setPercentDecimals] = useState(1);
+  // Layout settings stored in em for font-size scaling
+  // Defaults: All at 10%
+  // Node Spacing: 10% of range [0.9375, 3.75] = 1.21875em
+  // Node Width: 10% of range [0.625, 12.5] = 1.8125em
+  // Column Spacing: 10% of range [12.5, 31.25] = 14.375em
+  const DEFAULT_NODE_PADDING_EM = 1.21875;
+  const DEFAULT_NODE_WIDTH_EM = 1.8125;
+  const DEFAULT_COLUMN_SPACING_EM = 14.375;
+  const [columnSpacingEm, setColumnSpacingEm] = useState(DEFAULT_COLUMN_SPACING_EM);
+  const [nodeWidthEm, setNodeWidthEm] = useState(DEFAULT_NODE_WIDTH_EM);
+  const [nodePaddingEm, setNodePaddingEm] = useState(DEFAULT_NODE_PADDING_EM);
   const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
@@ -151,8 +164,28 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         if (saved.showAmountsInDiagram !== undefined) {
           setShowAmountsInDiagram(saved.showAmountsInDiagram);
         }
+        if (saved.showPercentagesInDiagram !== undefined) {
+          setShowPercentagesInDiagram(saved.showPercentagesInDiagram);
+        }
+        if (saved.percentDecimals !== undefined) {
+          setPercentDecimals(saved.percentDecimals);
+        }
         if (saved.hiddenAccounts) {
           setHiddenAccounts(saved.hiddenAccounts);
+        }
+        // Migrate old px values to em values
+        // Old defaults were: columnSpacing=120-200px, nodeWidth=20px, nodePadding=30px
+        // New em values: columnSpacing=12.5em, nodeWidth=1.25em, nodePadding=1.875em
+        // If columnSpacing > 50, all values are old px format - convert to em by dividing by 16
+        const isOldPxFormat = saved.columnSpacing !== undefined && saved.columnSpacing > 50;
+        if (saved.columnSpacing !== undefined) {
+          setColumnSpacingEm(isOldPxFormat ? saved.columnSpacing / 16 : saved.columnSpacing);
+        }
+        if (saved.nodeWidth !== undefined) {
+          setNodeWidthEm(isOldPxFormat ? saved.nodeWidth / 16 : saved.nodeWidth);
+        }
+        if (saved.nodePadding !== undefined) {
+          setNodePaddingEm(isOldPxFormat ? saved.nodePadding / 16 : saved.nodePadding);
         }
       }
       setIsSettingsLoaded(true);
@@ -166,9 +199,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     StorageUtils.saveSankeySettings({
       displayLevels,
       showAmountsInDiagram,
+      showPercentagesInDiagram,
+      percentDecimals,
       hiddenAccounts,
+      columnSpacing: columnSpacingEm,
+      nodeWidth: nodeWidthEm,
+      nodePadding: nodePaddingEm,
     });
-  }, [displayLevels, showAmountsInDiagram, hiddenAccounts, isSettingsLoaded]);
+  }, [displayLevels, showAmountsInDiagram, showPercentagesInDiagram, percentDecimals, hiddenAccounts, columnSpacingEm, nodeWidthEm, nodePaddingEm, isSettingsLoaded]);
 
   useEffect(() => {
     if (scrollContainerNode) {
@@ -505,6 +543,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         select(yAxisSvgRef.current).selectAll('*').remove();
       }
 
+      // Convert em values to px using scaled base font (16px × user font scale)
+      // This ensures the layout scales with the user's accessibility font size setting
+      const fontScale = getFontScale();
+      const baseFontPx = 16 * fontScale;
+      const columnSpacingPx = Math.round(columnSpacingEm * baseFontPx);
+      const nodeWidthPx = Math.round(nodeWidthEm * baseFontPx);
+      const nodePaddingPx = Math.round(nodePaddingEm * baseFontPx);
+
       const result = renderSankeyChart({
         svgElement,
         chartData,
@@ -514,9 +560,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         height: dimensions.height,
         fontSize: scaledFontSizes.xAxisTick,
         showAmounts: showAmountsInDiagram,
+        showPercentages: showPercentagesInDiagram,
+        percentDecimals,
         displayLevels: { ...displayLevels, hiddenAccounts },
         hoveredEventId: hoveredLegendItem?.id || null,
         palette,
+        columnSpacing: columnSpacingPx,
+        nodeWidth: nodeWidthPx,
+        nodePadding: nodePaddingPx,
       });
 
       // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
@@ -961,7 +1012,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     displayLevels,
     hiddenAccounts,
     showAmountsInDiagram,
+    showPercentagesInDiagram,
+    percentDecimals,
     chartColors,
+    columnSpacingEm,
+    nodeWidthEm,
+    nodePaddingEm,
+    palette,
+    hoveredLegendItem,
   ]);
 
   // Handle hover effects
@@ -1123,10 +1181,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (
-    _containerRef: React.RefObject<HTMLDivElement | null>,
-    layoutDimensions: { width: number; height: number },
-  ) => {
+  const renderChartContent = (layoutDimensions: { width: number; height: number }) => {
     // Update dimensions ref without causing setState during render
     if (
       dimensionsRef.current.width !== layoutDimensions.width ||
@@ -1441,6 +1496,113 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             <IonLabel style={{ fontSize: '1rem' }}>Show amounts</IonLabel>
             <EBToggle slot="end" checked={showAmountsInDiagram} />
           </IonItem>
+          <IonItem
+            button
+            style={nestedItemStyle}
+            onClick={() => setShowPercentagesInDiagram((prev) => !prev)}
+          >
+            <IonLabel style={{ fontSize: '1rem' }}>Show percentages</IonLabel>
+            <EBToggle slot="end" checked={showPercentagesInDiagram} />
+          </IonItem>
+          {showPercentagesInDiagram && (
+            <IonItem style={{ paddingLeft: '40px' }}>
+              <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                Decimal places: {percentDecimals}
+              </IonLabel>
+              <IonRange
+                min={0}
+                max={4}
+                step={1}
+                value={percentDecimals}
+                snaps
+                ticks
+                onIonChange={(e) => setPercentDecimals(e.detail.value as number)}
+              />
+            </IonItem>
+          )}
+          <IonItem style={nestedItemStyle}>
+            {(() => {
+              // Node Spacing: 0% = 0.9375em (min, prevents text overlap), 100% = 3.75em (max)
+              const minEm = 0.9375;
+              const maxEm = 3.75;
+              const percent = Math.round(((nodePaddingEm - minEm) / (maxEm - minEm)) * 100);
+              return (
+                <>
+                  <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                    Node Spacing: {percent}%
+                  </IonLabel>
+                  <IonRange
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={percent}
+                    onIonChange={(e) => {
+                      const newPercent = e.detail.value as number;
+                      setNodePaddingEm(minEm + (newPercent / 100) * (maxEm - minEm));
+                    }}
+                  />
+                </>
+              );
+            })()}
+          </IonItem>
+          <IonItem style={nestedItemStyle}>
+            {(() => {
+              // Node Width: 0% = 0.625em (min), 100% = 12.5em (max)
+              const minEm = 0.625;
+              const maxEm = 12.5;
+              const percent = Math.round(((nodeWidthEm - minEm) / (maxEm - minEm)) * 100);
+              return (
+                <>
+                  <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                    Node Width: {percent}%
+                  </IonLabel>
+                  <IonRange
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={percent}
+                    onIonChange={(e) => {
+                      const newPercent = e.detail.value as number;
+                      const newNodeWidthEm = minEm + (newPercent / 100) * (maxEm - minEm);
+                      setNodeWidthEm(newNodeWidthEm);
+                      // Ensure column spacing stays above minimum (nodeWidth + 3em, min 6.25em)
+                      const minColumnSpacingEm = Math.max(6.25, newNodeWidthEm + 3);
+                      if (columnSpacingEm < minColumnSpacingEm) {
+                        setColumnSpacingEm(minColumnSpacingEm);
+                      }
+                    }}
+                  />
+                </>
+              );
+            })()}
+          </IonItem>
+          <IonItem style={nestedItemStyle}>
+            {(() => {
+              // Column Spacing: 0% = minRequired, 100% = 31.25em (max)
+              const maxEm = 31.25;
+              const minRequiredEm = Math.max(6.25, nodeWidthEm + 3);
+              const effectiveEm = Math.max(columnSpacingEm, minRequiredEm);
+              const range = maxEm - minRequiredEm;
+              const percent = range > 0 ? Math.round(((effectiveEm - minRequiredEm) / range) * 100) : 0;
+              return (
+                <>
+                  <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                    Column Spacing: {percent}%
+                  </IonLabel>
+                  <IonRange
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={percent}
+                    onIonChange={(e) => {
+                      const newPercent = e.detail.value as number;
+                      setColumnSpacingEm(minRequiredEm + (newPercent / 100) * range);
+                    }}
+                  />
+                </>
+              );
+            })()}
+          </IonItem>
 
           <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
             Accounts
@@ -1522,6 +1684,41 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
               <EBToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
+
+          <IonItem lines="none" />
+
+          <IonItem
+            button
+            onClick={() => {
+              setNodePaddingEm(DEFAULT_NODE_PADDING_EM);
+              setNodeWidthEm(DEFAULT_NODE_WIDTH_EM);
+              setColumnSpacingEm(DEFAULT_COLUMN_SPACING_EM);
+              setShowAmountsInDiagram(false);
+              setShowPercentagesInDiagram(true);
+              setPercentDecimals(1);
+              setDisplayLevels({
+                incomeCategories: false,
+                incomeSubcategories: false,
+                incomeItems: true,
+                accounts: true,
+                expenseCategories: true,
+                expenseSubcategories: true,
+                expenseItems: true,
+              });
+              setHiddenAccounts([]);
+            }}
+            detail={false}
+            lines="none"
+            className="ion-text-center"
+          >
+            <IonLabel color="primary">
+              <Icon
+                ionIcon={refreshOutline}
+                style={{ verticalAlign: 'middle', marginRight: '8px' }}
+              />
+              Reset to Defaults
+            </IonLabel>
+          </IonItem>
         </IonList>
       </StandardModalLayout>
     );
@@ -1565,14 +1762,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         chart={renderChartContent}
         legend={legendContent}
         isLoading={isLoadingHistory}
-        loadingMessage={
-          <div style={{ textAlign: 'center' }}>
-            <IonSpinner name="crescent" />
-            <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-              Loading resolved transactions...
-            </p>
-          </div>
-        }
         isEmpty={!hasData}
         emptyMessage={emptyMessage}
       />

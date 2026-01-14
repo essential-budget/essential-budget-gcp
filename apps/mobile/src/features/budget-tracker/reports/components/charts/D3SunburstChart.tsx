@@ -29,7 +29,6 @@ interface D3SunburstChartProps {
   /** Optional value to display on the right side of the legend title (uses space-between layout) */
   legendValue?: string;
   isLoading?: boolean;
-  loadingMessage?: string;
   isEmpty?: boolean;
   emptyMessage?: string;
   /** Additional styles for the chart wrapper div */
@@ -57,7 +56,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   legendTitle,
   legendValue,
   isLoading = false,
-  loadingMessage,
   isEmpty = false,
   emptyMessage,
   chartStyle,
@@ -313,7 +311,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   }, [layoutDimensions]);
 
   // Render chart content
-  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, dims: { width: number; height: number }) => {
+  const renderChartContent = (dims: { width: number; height: number }) => {
     // Update dimensions via effect hook to avoid setState during render
     if (dims.width !== layoutDimensions.width || dims.height !== layoutDimensions.height) {
       // Use setTimeout to schedule the update after render
@@ -322,7 +320,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
     return (
       <div
-        ref={containerRef}
         style={{
           display: 'flex',
           justifyContent: 'center',
@@ -335,10 +332,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
           ref={svgRef}
           width={layoutDimensions.width}
           height={layoutDimensions.height}
-          style={{
-            maxWidth: '100%',
-            maxHeight: '100%',
-          }}
         />
       </div>
     );
@@ -385,7 +378,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       chart={renderChartContent}
       legend={legendContent}
       isLoading={isLoading}
-      loadingMessage={loadingMessage}
       isEmpty={isEmpty}
       emptyMessage={emptyMessage}
       chartStyle={chartStyle}
