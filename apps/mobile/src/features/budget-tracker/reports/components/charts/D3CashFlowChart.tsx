@@ -1710,7 +1710,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             onClick={() => {
               setNodePaddingEm(DEFAULT_NODE_PADDING_EM);
               setNodeWidthEm(DEFAULT_NODE_WIDTH_EM);
-              setColumnSpacingEm(DEFAULT_COLUMN_SPACING_EM);
+              setColumnSpacingEm(isMobile ? DEFAULT_COLUMN_SPACING_EM_MOBILE : DEFAULT_COLUMN_SPACING_EM_DESKTOP);
               setShowAmountsInDiagram(false);
               setShowPercentagesInDiagram(true);
               setPercentDecimals(1);
