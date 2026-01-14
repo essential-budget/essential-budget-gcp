@@ -4,7 +4,7 @@
  * Tests for theme-to-CSS conversion utilities, including typography size/weight support.
  */
 
-import { describe, it, expect } from 'bun:test';
+import { describe, it, expect } from 'vitest';
 import {
   themeVariantToCssProperties,
   generateThemeCss,
