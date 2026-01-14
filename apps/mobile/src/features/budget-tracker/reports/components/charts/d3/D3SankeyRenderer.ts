@@ -685,6 +685,8 @@ interface RenderSankeyChartOptions {
   width: number;
   height: number;
   fontSize: number;
+  /** Show labels on inner (non-root, non-leaf) nodes (default: true) */
+  showInnerLabels?: boolean;
   showAmounts?: boolean;
   /** Show percentages relative to total at same depth level */
   showPercentages?: boolean;
@@ -725,9 +727,9 @@ export function renderSankeyChart(
     chartData,
     categories,
     currency,
-    width,
     height,
     fontSize,
+    showInnerLabels = true,
     showAmounts = false,
     showPercentages = true,
     percentDecimals = 1,
@@ -887,11 +889,11 @@ export function renderSankeyChart(
     nodesByDepth.set(depth, (nodesByDepth.get(depth) || 0) + 1);
   });
 
-  // Minimum inner width: enough for Sankey nodes/links to be readable
-  // When columnSpacing is low (user wants compact layout), don't force a large minimum
+  // Calculate inner width based on column spacing setting
+  // This directly controls the spacing - not just a minimum
   const numColumns = nodesByDepth.size || 4;
-  const minInnerWidth = numColumns * columnSpacing;
-  const minWidth = margins.left + margins.right + minInnerWidth;
+  const desiredInnerWidth = numColumns * columnSpacing;
+  const desiredWidth = margins.left + margins.right + desiredInnerWidth;
 
   // Minimum inner height: prevent label overlap
   // Each node needs at least labelFontSize height + nodePadding spacing
@@ -901,8 +903,8 @@ export function renderSankeyChart(
     maxNodesInColumn * minNodeHeight + (maxNodesInColumn - 1) * nodePaddingOption;
   const minHeight = margins.top + margins.bottom + minInnerHeight;
 
-  // Use the larger of provided dimensions or calculated minimums
-  const effectiveWidth = Math.max(width, minWidth);
+  // Use desired width from column spacing, height uses max of provided or minimum
+  const effectiveWidth = desiredWidth;
   const effectiveHeight = Math.max(height, minHeight);
 
   const dims = calculateDimensions(effectiveWidth, effectiveHeight, margins);
@@ -1024,6 +1026,14 @@ export function renderSankeyChart(
   // Calculate depth totals for percentage display
   const depthTotals = getDepthTotals(graph.nodes);
 
+  // Build sets of nodes that have incoming/outgoing links to identify root/leaf nodes
+  const nodesWithOutgoing = new Set<SankeyNode<SankeyDataNode, SankeyDataLink>>();
+  const nodesWithIncoming = new Set<SankeyNode<SankeyDataNode, SankeyDataLink>>();
+  graph.links.forEach((link) => {
+    nodesWithOutgoing.add(link.source as SankeyNode<SankeyDataNode, SankeyDataLink>);
+    nodesWithIncoming.add(link.target as SankeyNode<SankeyDataNode, SankeyDataLink>);
+  });
+
   graph.nodes.forEach((d) => {
     const x0 = d.x0 || 0;
     const y0 = d.y0 || 0;
@@ -1038,6 +1048,16 @@ export function renderSankeyChart(
     const nodeDepth = node.depth ?? 0;
     const depthTotal = depthTotals.get(nodeDepth) || 0;
     const percentageStr = formatPercentage(nodeValue, depthTotal);
+
+    // Determine if this is a root (no incoming) or leaf (no outgoing) node
+    const isRoot = !nodesWithIncoming.has(node);
+    const isLeaf = !nodesWithOutgoing.has(node);
+    const isInner = !isRoot && !isLeaf;
+
+    // Skip inner node labels if showInnerLabels is false
+    if (isInner && !showInnerLabels) {
+      return;
+    }
 
     // All labels left-aligned in node segments, theme-dependent color with stroke for readability
     const labelX = x0 + 8; // 8px padding from left edge

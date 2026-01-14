@@ -294,6 +294,7 @@ export const StorageUtils = {
    */
   saveSankeySettings: async (settings: {
     displayLevels: Record<string, boolean>;
+    showInnerLabels?: boolean;
     showAmountsInDiagram: boolean;
     showPercentagesInDiagram?: boolean;
     percentDecimals?: number;
@@ -317,6 +318,7 @@ export const StorageUtils = {
    */
   getSankeySettings: async (): Promise<{
     displayLevels: Record<string, boolean>;
+    showInnerLabels?: boolean;
     showAmountsInDiagram: boolean;
     showPercentagesInDiagram?: boolean;
     percentDecimals?: number;

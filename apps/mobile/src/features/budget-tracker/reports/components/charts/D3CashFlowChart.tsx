@@ -130,18 +130,22 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     expenseItems: true,
   });
   const [hiddenAccounts, setHiddenAccounts] = useState<string[]>([]);
+  const [showInnerLabels, setShowInnerLabels] = useState(true);
   const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
   const [showPercentagesInDiagram, setShowPercentagesInDiagram] = useState(true);
   const [percentDecimals, setPercentDecimals] = useState(1);
   // Layout settings stored in em for font-size scaling
-  // Defaults: All at 10%
+  // Defaults:
   // Node Spacing: 10% of range [0.9375, 3.75] = 1.21875em
   // Node Width: 10% of range [0.625, 12.5] = 1.8125em
-  // Column Spacing: 10% of range [12.5, 31.25] = 14.375em
+  // Column Spacing: 30% desktop (13.75em), 15% mobile (10em) of range [6.25, 31.25]
   const DEFAULT_NODE_PADDING_EM = 1.21875;
   const DEFAULT_NODE_WIDTH_EM = 1.8125;
-  const DEFAULT_COLUMN_SPACING_EM = 14.375;
-  const [columnSpacingEm, setColumnSpacingEm] = useState(DEFAULT_COLUMN_SPACING_EM);
+  const DEFAULT_COLUMN_SPACING_EM_DESKTOP = 13.75; // 30%
+  const DEFAULT_COLUMN_SPACING_EM_MOBILE = 10; // 15%
+  const [columnSpacingEm, setColumnSpacingEm] = useState(
+    isMobile ? DEFAULT_COLUMN_SPACING_EM_MOBILE : DEFAULT_COLUMN_SPACING_EM_DESKTOP
+  );
   const [nodeWidthEm, setNodeWidthEm] = useState(DEFAULT_NODE_WIDTH_EM);
   const [nodePaddingEm, setNodePaddingEm] = useState(DEFAULT_NODE_PADDING_EM);
   const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
@@ -160,6 +164,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         if (saved.displayLevels) {
           // Ensure we merge with defaults in case new keys are added later
           setDisplayLevels(prev => ({ ...prev, ...saved.displayLevels }));
+        }
+        if (saved.showInnerLabels !== undefined) {
+          setShowInnerLabels(saved.showInnerLabels);
         }
         if (saved.showAmountsInDiagram !== undefined) {
           setShowAmountsInDiagram(saved.showAmountsInDiagram);
@@ -198,6 +205,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     if (!isSettingsLoaded) return;
     StorageUtils.saveSankeySettings({
       displayLevels,
+      showInnerLabels,
       showAmountsInDiagram,
       showPercentagesInDiagram,
       percentDecimals,
@@ -206,7 +214,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       nodeWidth: nodeWidthEm,
       nodePadding: nodePaddingEm,
     });
-  }, [displayLevels, showAmountsInDiagram, showPercentagesInDiagram, percentDecimals, hiddenAccounts, columnSpacingEm, nodeWidthEm, nodePaddingEm, isSettingsLoaded]);
+  }, [displayLevels, showInnerLabels, showAmountsInDiagram, showPercentagesInDiagram, percentDecimals, hiddenAccounts, columnSpacingEm, nodeWidthEm, nodePaddingEm, isSettingsLoaded]);
 
   useEffect(() => {
     if (scrollContainerNode) {
@@ -559,6 +567,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         width: dimensions.width,
         height: dimensions.height,
         fontSize: scaledFontSizes.xAxisTick,
+        showInnerLabels,
         showAmounts: showAmountsInDiagram,
         showPercentages: showPercentagesInDiagram,
         percentDecimals,
@@ -1011,6 +1020,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     categories,
     displayLevels,
     hiddenAccounts,
+    showInnerLabels,
     showAmountsInDiagram,
     showPercentagesInDiagram,
     percentDecimals,
@@ -1488,6 +1498,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
             General
           </IonListHeader>
+          <IonItem
+            button
+            style={nestedItemStyle}
+            onClick={() => setShowInnerLabels((prev) => !prev)}
+          >
+            <IonLabel style={{ fontSize: '1rem' }}>Show inner labels</IonLabel>
+            <EBToggle slot="end" checked={showInnerLabels} />
+          </IonItem>
           <IonItem
             button
             style={nestedItemStyle}
