@@ -525,7 +525,7 @@ const LoginPage: React.FC = () => {
               {/* Hide sign-in section if there's a geo-blocking error */}
               {!geoBlockingError && (
                 <>
-                  <div className="login-page__divider">Sign in with</div>
+                  <div className="login-page__divider">Sign in</div>
 
                   <div className="login-page__sign-in-section">
                     <GoogleSignInButton
