@@ -60,6 +60,32 @@
       flex: 0 0 auto;
     }
   }
+
+  // Absolute centering - center content on full toolbar width, ignoring left/right widths
+  // Only applies on larger screens to avoid overlap on mobile
+  &--absolute-center {
+    @media (min-width: 480px) {
+      .eb-toolbar-center {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        flex: 0 0 auto;
+        // Ensure it doesn't block clicks on left/right items
+        pointer-events: none;
+
+        .eb-toolbar-center-content {
+          pointer-events: auto;
+        }
+      }
+
+      // Left and right need higher z-index to stay clickable
+      .eb-toolbar-left,
+      .eb-toolbar-right {
+        position: relative;
+        z-index: 1;
+      }
+    }
+  }
 }
 
 .eb-toolbar-left,
@@ -67,6 +93,12 @@
   display: flex;
   align-items: center;
   gap: var(--eb-toolbar-button-gap);
+}
+
+// Wrapper for custom render items - ensures single DOM element for measurement
+.eb-toolbar-render-item {
+  display: flex;
+  align-items: center;
 }
 
 // Custom content wrapper - ensures proper measurement of custom content
@@ -180,7 +212,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   // Extra padding for italic fonts that extend beyond their bounding box
-  padding-inline-end: 0.25rem;
+  padding: 0 0.25rem;
 }
 
 // Overflow modal (full-screen on mobile)
@@ -199,6 +231,23 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    // Make ForecastPeriodButton compact in overflow modal (no large touch target needed)
+    .forecast-period-button {
+      width: auto;
+      min-width: auto;
+      height: auto;
+      min-height: auto;
+      margin-right: -4px;
+
+      .forecast-period-label {
+        min-width: 1.25rem;
+        height: 1.25rem;
+        font-size: 0.625rem;
+        border-width: 1.5px;
+        padding: 0 2px;
+      }
     }
   }
 }

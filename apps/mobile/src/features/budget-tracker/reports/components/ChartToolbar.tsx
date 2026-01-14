@@ -75,36 +75,34 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         testId: 'chart-settings-btn',
       });
     }
-    // Date range navigator as last left item (left-aligned after icons)
-    items.push({
-      id: 'date-range',
-      label: 'Date Range',
-      render: () => (
-        <DateRangeNavigator
-          dateRangeText={dateRangeText}
-          onPrevious={onPreviousPeriod}
-          onNext={onNextPeriod}
-          canGoPrevious={canGoPrevious}
-          canGoNext={canGoNext}
-          selectedPeriod={selectedPeriod}
-          onPeriodChange={onPeriodChange}
-          excludePeriods={excludePeriods}
-        />
-      ),
-    });
     return items;
-  }, [
-    showForecastPeriod,
-    onSettingsClick,
-    dateRangeText,
-    onPreviousPeriod,
-    onNextPeriod,
-    canGoPrevious,
-    canGoNext,
-    selectedPeriod,
-    onPeriodChange,
-    excludePeriods,
-  ]);
+  }, [showForecastPeriod, onSettingsClick]);
+
+  // Date range navigator centered in toolbar
+  const centerContent = useMemo(
+    () => (
+      <DateRangeNavigator
+        dateRangeText={dateRangeText}
+        onPrevious={onPreviousPeriod}
+        onNext={onNextPeriod}
+        canGoPrevious={canGoPrevious}
+        canGoNext={canGoNext}
+        selectedPeriod={selectedPeriod}
+        onPeriodChange={onPeriodChange}
+        excludePeriods={excludePeriods}
+      />
+    ),
+    [
+      dateRangeText,
+      onPreviousPeriod,
+      onNextPeriod,
+      canGoPrevious,
+      canGoNext,
+      selectedPeriod,
+      onPeriodChange,
+      excludePeriods,
+    ],
+  );
 
   // Render chart list items
   const renderChartList = () => (
@@ -182,7 +180,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   return (
     <>
-      <EBToolbar leftItems={leftItems} overflowPosition="left" />
+      <EBToolbar leftItems={leftItems} centerContent={centerContent} absoluteCenter overflowPosition="left" />
 
       <StandardModalLayout
         isOpen={isModalOpen}

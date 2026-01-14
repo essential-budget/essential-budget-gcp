@@ -47,9 +47,24 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
 
   return (
     <div
-      style={{ ...baseStyles, ...(stacked ? stackedStyles : horizontalStyles) }}
+      style={{
+        ...baseStyles,
+        ...(stacked ? stackedStyles : horizontalStyles),
+      }}
     >
-      <span style={stacked ? { display: 'flex', alignItems: 'center', gap: '6px' } : { whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '6px' }}>
+      <span
+        style={
+          stacked
+            ? { display: 'flex', alignItems: 'center', gap: '6px' }
+            : {
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                // paddingLeft: '0.25em',
+              }
+        }
+      >
         <span>
           {label}
           {required && (

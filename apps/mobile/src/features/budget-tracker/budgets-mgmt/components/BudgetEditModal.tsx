@@ -3,7 +3,6 @@ import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
   IonContent,
-  IonList,
   IonItem,
   IonInput,
   IonButton,
@@ -449,91 +448,99 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       canDismiss={confirmDiscard}
     >
       <IonContent className="budget-edit-modal-content">
-        <IonList inset={true}>
-          {/* Open Budget - only shown when editing */}
-          {!isAddMode && budget && (
-            <IonItem
-              button
-              detail={false}
-              lines="none"
-              style={{ marginBottom: '8px' }}
-              onClick={() => {
-                markAsClosing();
-                onClose();
-                navigate(
-                  ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(
-                    ':budgetId',
-                    budget.id,
-                  ),
-                );
+        {/* Open Budget - only shown when editing */}
+        {!isAddMode && budget && (
+          <IonItem
+            button
+            detail={false}
+            lines="none"
+            style={{ marginTop: '8px', marginBottom: '8px' }}
+            onClick={() => {
+              markAsClosing();
+              onClose();
+              navigate(
+                ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
+              );
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
               }}
             >
-              <Icon
-                ionIcon={openOutline}
-                slot="start"
-                color="var(--ion-color-primary)"
-              />
               <IonLabel>Open Budget</IonLabel>
-              <Icon ionIcon={chevronForwardOutline} slot="end" />
-            </IonItem>
-          )}
-
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel label="Name" required={!isReadOnly} />
-              <IonInput
-                className="no-underline"
-                value={formData.name}
-                onIonInput={(e) => {
-                  setFormData((prev) => ({
-                    ...prev,
-                    name: e.detail.value?.slice(0, 50) ?? '',
-                  }));
-                  markTouched('name');
-                }}
-                maxlength={50}
-                placeholder="Enter budget name"
-                required
-                disabled={isSaving}
-                readonly={isReadOnly}
-                autofocus={!isReadOnly}
-                autocorrect="off"
-                autocapitalize="off"
-              />
-
-              <FormError
-                message={
-                  !formData.name.trim()
-                    ? 'Required'
-                    : isDuplicateName
-                      ? `A budget named "${formData.name.trim()}" already exists`
-                      : ''
-                }
-                show={
-                  !isClosingRef.current &&
-                  isOpen &&
-                  touched.name &&
-                  (!formData.name.trim() || isDuplicateName)
-                }
-              />
+              <Icon ionIcon={openOutline} color="var(--ion-color-primary)" />
             </div>
           </IonItem>
+        )}
 
-          {/* Theme and Icon Set Selection */}
-          {!isReadOnly && (
-            <>
-              <IonItem
-                button
-                detail={false}
-                onClick={() => setThemePickerOpen(true)}
-                disabled={isSaving}
+        <IonItem lines="inset">
+          <div style={{ width: '100%' }}>
+            <FieldLabel label="Name" required={!isReadOnly} />
+            <IonInput
+              className="no-underline"
+              value={formData.name}
+              onIonInput={(e) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  name: e.detail.value?.slice(0, 50) ?? '',
+                }));
+                markTouched('name');
+              }}
+              maxlength={50}
+              placeholder="Enter budget name"
+              required
+              disabled={isSaving}
+              readonly={isReadOnly}
+              autofocus={!isReadOnly}
+              autocorrect="off"
+              autocapitalize="off"
+            />
+
+            <FormError
+              message={
+                !formData.name.trim()
+                  ? 'Required'
+                  : isDuplicateName
+                    ? `A budget named "${formData.name.trim()}" already exists`
+                    : ''
+              }
+              show={
+                !isClosingRef.current &&
+                isOpen &&
+                touched.name &&
+                (!formData.name.trim() || isDuplicateName)
+              }
+            />
+          </div>
+        </IonItem>
+
+        {/* Theme and Icon Set Selection */}
+        {!isReadOnly && (
+          <>
+            <IonItem
+              lines="inset"
+              button
+              detail={false}
+              onClick={() => setThemePickerOpen(true)}
+              disabled={isSaving}
+            >
+              <div
+                style={{
+                  height: '5em',
+                  width: '100%',
+                  display: 'flex',
+                  gap: '16px',
+                  alignItems: 'center',
+                }}
               >
                 <Icon
                   ionIcon={colorPaletteOutline}
-                  slot="start"
                   color="var(--ion-color-primary)"
                 />
-                <span>Theme</span>
+                <IonLabel style={{ flex: 1 }}>Theme</IonLabel>
                 <IonNote
                   slot="end"
                   style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
@@ -541,20 +548,31 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                   {selectedThemeName || (formData.thmId ? 'Custom' : 'Default')}
                   <Icon ionIcon={chevronForwardOutline} />
                 </IonNote>
-              </IonItem>
+              </div>
+            </IonItem>
 
-              <IonItem
-                button
-                detail={false}
-                onClick={() => setIconSetPickerOpen(true)}
-                disabled={isSaving}
+            <IonItem
+              lines="none"
+              button
+              detail={false}
+              onClick={() => setIconSetPickerOpen(true)}
+              disabled={isSaving}
+            >
+              <div
+                style={{
+                  height: '5em',
+                  width: '100%',
+                  display: 'flex',
+                  gap: '16px',
+                  alignItems: 'center',
+                }}
               >
                 <Icon
                   ionIcon={imagesOutline}
                   slot="start"
                   color="var(--ion-color-primary)"
                 />
-                <span>Icon Set</span>
+                <IonLabel style={{ flex: 1 }}>Icon Set</IonLabel>
                 <IonNote
                   slot="end"
                   style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
@@ -563,10 +581,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                     (formData.icnSetId ? 'Custom' : 'Default')}
                   <Icon ionIcon={chevronForwardOutline} />
                 </IonNote>
-              </IonItem>
-            </>
-          )}
-        </IonList>
+              </div>
+            </IonItem>
+          </>
+        )}
+
         {/* Sharing Section - Premium upgrade prompt for non-premium owners */}
 
         {!isAddMode && isOwner && !canAccessPremiumFeatures && (

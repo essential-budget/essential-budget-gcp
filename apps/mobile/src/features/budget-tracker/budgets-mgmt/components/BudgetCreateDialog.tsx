@@ -4,7 +4,6 @@ import {
   IonSegment,
   IonSegmentButton,
   IonLabel,
-  IonList,
   IonItem,
   IonInput,
   IonNote,
@@ -597,54 +596,62 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
         {/* Manual Mode Content */}
         {creationMode === 'manual' && (
           <div className="manual-mode-content">
-            <IonList inset={true}>
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel label="Name" required />
-                  <IonInput
-                    className="no-underline"
-                    value={formData.name}
-                    onIonInput={(e) => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        name: e.detail.value?.slice(0, 50) ?? '',
-                      }));
-                      setTouched((prev) => ({ ...prev, name: true }));
-                    }}
-                    maxlength={50}
-                    placeholder="Enter budget name"
-                    required
-                    disabled={isSaving}
-                    autofocus
-                    autocorrect="off"
-                    autocapitalize="off"
-                  />
-                  <FormError
-                    message={
-                      !formData.name.trim()
-                        ? 'Required'
-                        : isDuplicateName
-                          ? `A budget named "${formData.name.trim()}" already exists`
-                          : ''
-                    }
-                    show={touched.name && (!formData.name.trim() || isDuplicateName)}
-                  />
-                </div>
-              </IonItem>
+            <IonItem lines="inset">
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Name" required />
+                <IonInput
+                  className="no-underline"
+                  value={formData.name}
+                  onIonInput={(e) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      name: e.detail.value?.slice(0, 50) ?? '',
+                    }));
+                    setTouched((prev) => ({ ...prev, name: true }));
+                  }}
+                  maxlength={50}
+                  placeholder="Enter budget name"
+                  required
+                  disabled={isSaving}
+                  autofocus
+                  autocorrect="off"
+                  autocapitalize="off"
+                />
+                <FormError
+                  message={
+                    !formData.name.trim()
+                      ? 'Required'
+                      : isDuplicateName
+                        ? `A budget named "${formData.name.trim()}" already exists`
+                        : ''
+                  }
+                  show={touched.name && (!formData.name.trim() || isDuplicateName)}
+                />
+              </div>
+            </IonItem>
 
-              {/* Theme Selection */}
-              <IonItem
-                button
-                detail={false}
-                onClick={() => setThemePickerOpen(true)}
-                disabled={isSaving}
+            {/* Theme Selection */}
+            <IonItem
+              lines="inset"
+              button
+              detail={false}
+              onClick={() => setThemePickerOpen(true)}
+              disabled={isSaving}
+            >
+              <div
+                style={{
+                  height: '5em',
+                  width: '100%',
+                  display: 'flex',
+                  gap: '16px',
+                  alignItems: 'center',
+                }}
               >
                 <Icon
                   ionIcon={colorPaletteOutline}
-                  slot="start"
                   color="var(--ion-color-primary)"
                 />
-                <span>Theme</span>
+                <IonLabel style={{ flex: 1 }}>Theme</IonLabel>
                 <IonNote
                   slot="end"
                   style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
@@ -652,21 +659,31 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                   {selectedThemeName || (themeId ? 'Custom' : 'Default')}
                   <Icon ionIcon={chevronForwardOutline} />
                 </IonNote>
-              </IonItem>
+              </div>
+            </IonItem>
 
-              {/* Icon Set Selection */}
-              <IonItem
-                button
-                detail={false}
-                onClick={() => setIconSetPickerOpen(true)}
-                disabled={isSaving}
+            {/* Icon Set Selection */}
+            <IonItem
+              lines="none"
+              button
+              detail={false}
+              onClick={() => setIconSetPickerOpen(true)}
+              disabled={isSaving}
+            >
+              <div
+                style={{
+                  height: '5em',
+                  width: '100%',
+                  display: 'flex',
+                  gap: '16px',
+                  alignItems: 'center',
+                }}
               >
                 <Icon
                   ionIcon={imagesOutline}
-                  slot="start"
                   color="var(--ion-color-primary)"
                 />
-                <span>Icon Set</span>
+                <IonLabel style={{ flex: 1 }}>Icon Set</IonLabel>
                 <IonNote
                   slot="end"
                   style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
@@ -674,8 +691,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                   {selectedIconSetName || (iconSetId ? 'Custom' : 'Default')}
                   <Icon ionIcon={chevronForwardOutline} />
                 </IonNote>
-              </IonItem>
-            </IonList>
+              </div>
+            </IonItem>
           </div>
         )}
 

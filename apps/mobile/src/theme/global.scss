@@ -46,11 +46,30 @@
   animation: fadeIn 0.2s ease-in-out;
 }
 
+ion-item {
+  // prevent text cropping when using special fonts
+  overflow: visible;
+}
+
+// Remove default vertical padding from item-native to prevent overlap
+ion-item::part(native) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+ion-segment {
+  ion-label {
+    overflow: visible;
+  }
+
+  ion-segment-button {
+    text-transform: none;
+  }
+}
 // Global Component Overrides
 ion-note {
   font-size: 0.875rem; // 14px instead of default ~12px
 }
-
 
 // App Toast - consistent top-left positioning
 ion-toast.app-toast-top-left {
@@ -105,11 +124,11 @@ ion-alert.connection-alert {
 
 // IonButton with icon and text - add gap between icon and text
 ion-button {
-  [slot="start"] {
+  [slot='start'] {
     margin-inline-end: 0.5rem;
   }
 
-  [slot="end"] {
+  [slot='end'] {
     margin-inline-start: 0.5rem;
   }
 }

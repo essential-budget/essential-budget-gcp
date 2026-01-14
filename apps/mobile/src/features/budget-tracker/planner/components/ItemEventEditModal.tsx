@@ -816,12 +816,24 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               >
                 <span>
                   Payment #{itemEvent.pos}
-                  {itemEvent.periodStart && itemEvent.periodEnd && (() => {
-                    const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
-                    const endDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodEnd));
-                    const periodDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-                    return periodDays > 1 ? ` (${formatPeriodLong(periodDays)})` : '';
-                  })()}
+                  {itemEvent.periodStart &&
+                    itemEvent.periodEnd &&
+                    (() => {
+                      const startDate = DateUtils.toDateAtNoon(
+                        new Date(itemEvent.periodStart),
+                      );
+                      const endDate = DateUtils.toDateAtNoon(
+                        new Date(itemEvent.periodEnd),
+                      );
+                      const periodDays =
+                        Math.round(
+                          (endDate.getTime() - startDate.getTime()) /
+                            (1000 * 60 * 60 * 24),
+                        ) + 1;
+                      return periodDays > 1
+                        ? ` (${formatPeriodLong(periodDays)})`
+                        : '';
+                    })()}
                 </span>
               </IonText>
 
@@ -1629,8 +1641,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   if (isSaving || isReadOnly) return;
 
                                   const now = Date.now();
-                                  const timeSinceLastTap = now - lastTapTime.current;
-                                  const isSameTx = lastTapTxId.current === tx.id;
+                                  const timeSinceLastTap =
+                                    now - lastTapTime.current;
+                                  const isSameTx =
+                                    lastTapTxId.current === tx.id;
 
                                   // Double-tap detection for iOS (300ms threshold)
                                   // Native dblclick doesn't work reliably on iOS touch devices
@@ -1742,7 +1756,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 onClick={handleDeleteEventClick}
                 disabled={isSaving}
               >
-                <Icon icon="Trash" slot="start" color="var(--ion-color-danger)" />
+                <Icon
+                  icon="Trash"
+                  slot="start"
+                  color="var(--ion-color-danger)"
+                />
                 Delete Event
               </IonButton>
             </div>

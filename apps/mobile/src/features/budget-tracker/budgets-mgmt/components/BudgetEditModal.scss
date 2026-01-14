@@ -5,6 +5,12 @@
 .budget-edit-modal-content {
   cursor: default;
 
+  // Remove default vertical padding from item-native to prevent overlap
+  ion-item::part(native) {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
   // Scale IonItem icons with font size for accessibility
   ion-item {
     // Ensure row height accommodates larger text
@@ -40,17 +46,12 @@
   min-width: 0; // Allow shrinking
   overflow: hidden;
 
-  // Match toolbar title styling
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--ion-text-color);
-
   .eb-icon {
     flex-shrink: 0;
   }
 
   .modal-title-text {
-    overflow: hidden;
+    overflow: visible;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

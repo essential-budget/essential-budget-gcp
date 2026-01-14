@@ -51,7 +51,7 @@ const ChartsPage: React.FC = () => {
   // Track if we've done URL normalization (entering via /reports without chartName)
   const hasNormalizedUrl = useRef(!!chartName);
 
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('payperiod');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
   const [items, setItems] = useState<Item[]>([]);

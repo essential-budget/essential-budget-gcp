@@ -164,14 +164,46 @@ const BudgetsPage: React.FC = () => {
     [budgetTrackerService],
   );
 
-  const handleOpen = useCallback(
-    (budget: Budget) => {
-      // Navigate to setup page - TabsContainer will load the budget data
-      history.push(
-        ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
-      );
+  /**
+   * Determines the appropriate route when opening a budget based on setup completion.
+   * - If setup complete (has accounts, categories, and items) → Planner
+   * - If incomplete → First empty setup segment
+   */
+  const getOpenBudgetRoute = useCallback(
+    async (budgetId: string): Promise<string> => {
+      const [accounts, categories, items] = await Promise.all([
+        budgetTrackerService.getAccounts(budgetId),
+        budgetTrackerService.getCategories(budgetId),
+        budgetTrackerService.getItems(budgetId),
+      ]);
+
+      const hasAccounts = accounts.length > 0;
+      const hasCategories = categories.length > 0;
+      const hasItems = items.length > 0;
+
+      // Setup complete - go to Planner
+      if (hasAccounts && hasCategories && hasItems) {
+        return ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId);
+      }
+
+      // Setup incomplete - go to first empty segment
+      if (!hasAccounts) {
+        return ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId);
+      }
+      if (!hasCategories) {
+        return ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId);
+      }
+      return ROUTES.BUDGET_TRACKER_ITEMS.replace(':budgetId', budgetId);
     },
-    [history],
+    [budgetTrackerService],
+  );
+
+  const handleOpen = useCallback(
+    async (budget: Budget) => {
+      const route = await getOpenBudgetRoute(budget.id);
+      history.push(route);
+    },
+    [history, getOpenBudgetRoute],
   );
 
   const handleRowDoubleClick = useCallback((budget: Budget) => {
@@ -239,12 +271,8 @@ const BudgetsPage: React.FC = () => {
       // Non-critical: budgets will sync on next load
       console.error('Error refreshing data after sample budget creation:', error);
     }
-    // Navigate to the category chart to show the budget breakdown
-    history.push(
-      ROUTES.BUDGET_TRACKER_REPORTS_CHART
-        .replace(':budgetId', budgetId)
-        .replace(':chartName', 'category')
-    );
+    // Navigate to the planner to show the budget
+    history.push(ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId));
   }, [refreshSettings, budgetTrackerService, history]);
 
   if (!budgets) {

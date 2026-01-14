@@ -701,6 +701,7 @@ export function ThemeCreateDialog({
                 {/* Form fields (hidden when premium gate is shown) */}
                 {!showPremiumGate && (
                   <>
+                    <div className="ai-fields-divider" />
                     <IonItem>
                       <div style={{ width: '100%' }}>
                         <FieldLabel label="Theme Name" required />

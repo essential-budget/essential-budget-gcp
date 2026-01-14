@@ -1,5 +1,5 @@
 import React from 'react';
-import { IonItem, IonInput, IonList } from '@ionic/react';
+import { IonItem, IonInput } from '@ionic/react';
 import FormError from '@/core/components/FormError';
 import { DateUtils } from '@my-eb-app/shared';
 import DatePicker from '@/core/components/DatePicker';
@@ -55,7 +55,14 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
 
   // Budget mode - show all fields
   return (
-    <IonList style={{ padding: 0, margin: 0, background: 'transparent' }}>
+    <>
+      <div
+        style={{
+          height: '1px',
+          background: 'var(--ion-border-color)',
+          margin: '0 0 8px 0',
+        }}
+      />
       <IonItem style={itemStyle}>
         <div style={{ width: '100%' }}>
           <FieldLabel label="Name" required stacked />
@@ -119,6 +126,6 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
           />
         </div>
       </IonItem>
-    </IonList>
+    </>
   );
 };
