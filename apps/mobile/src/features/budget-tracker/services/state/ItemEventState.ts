@@ -18,6 +18,8 @@ import {
   filter,
   of,
   Subscription,
+  debounceTime,
+  tap,
 } from 'rxjs';
 
 import type {
@@ -70,97 +72,74 @@ export class ItemEventState {
   }
 
   /**
-   * Set up subscriptions to entity changes
+   * Set up subscriptions to entity changes.
+   * Uses combineLatest with debouncing to ensure all data streams settle before recalculating.
+   * This prevents race conditions during parallel loads (e.g., SSE staleness refetch).
    */
   private setupSubscriptions(): void {
-    // Subscribe to accounts changes
-    this.subscriptions.push(
-      this.deps.accounts$.subscribe({
-        next: async (accounts) => {
-          if (this.deps.isLoadingBudget()) return;
+    // Track timing for debugging parallel load coalescing
+    let firstEmitTime: number | null = null;
 
-          if (accounts) {
-            if (accounts.length === 0) {
-              this.itemEventsSubject.next([]);
+    // Combine all entity streams and debounce to wait for parallel loads to settle.
+    // The 50ms debounce ensures that when multiple streams update in rapid succession
+    // (e.g., during SSE refetchCurrentBudget which loads items, accounts, categories,
+    // and changes in parallel), we only recalculate once after all have updated.
+    this.subscriptions.push(
+      combineLatest([
+        this.deps.accounts$.pipe(tap(() => console.info('[ItemEventState] accounts$ emitted'))),
+        this.deps.categories$.pipe(tap(() => console.info('[ItemEventState] categories$ emitted'))),
+        this.deps.items$.pipe(tap(() => console.info('[ItemEventState] items$ emitted'))),
+        this.deps.changes$.pipe(tap(() => console.info('[ItemEventState] changes$ emitted'))),
+      ])
+        .pipe(
+          // Track emissions before debounce
+          tap(() => {
+            const now = Date.now();
+            if (firstEmitTime === null) {
+              firstEmitTime = now;
+              console.info('[ItemEventState] First emission, starting debounce');
             } else {
-              await this.recalculateItemEvents(
-                this.deps.getHeaderType(),
-                this.deps.getForecastMonths(),
-              );
+              console.info(`[ItemEventState] Emission +${now - firstEmitTime}ms, debounce reset`);
             }
-          }
-        },
-        error: (error) => {
-          console.error('Error with accounts subscription:', error);
-        },
-      }),
-    );
+          }),
+          // Debounce to coalesce rapid updates from parallel loads
+          debounceTime(50),
+          // Log when debounce fires
+          tap(() => {
+            const elapsed = firstEmitTime ? Date.now() - firstEmitTime : 0;
+            console.info(`[ItemEventState] Debounce fired after ${elapsed}ms total`);
+            firstEmitTime = null; // Reset for next batch
+          }),
+        )
+        .subscribe({
+          next: async ([accounts, categories, items, _changes]) => {
+            if (this.deps.isLoadingBudget()) return;
 
-    // Subscribe to categories changes
-    this.subscriptions.push(
-      this.deps.categories$.subscribe({
-        next: async (categories) => {
-          if (this.deps.isLoadingBudget()) return;
+            // Check if any required data is missing
+            if (!accounts || !categories || !items) {
+              return;
+            }
 
-          if (categories) {
-            if (categories.length === 0) {
+            // If all arrays are empty, clear events
+            if (
+              accounts.length === 0 ||
+              categories.length === 0 ||
+              items.length === 0
+            ) {
               this.itemEventsSubject.next([]);
-            } else {
-              await this.recalculateItemEvents(
-                this.deps.getHeaderType(),
-                this.deps.getForecastMonths(),
-              );
+              return;
             }
-          }
-        },
-        error: (error) => {
-          console.error('Error with categories subscription:', error);
-        },
-      }),
-    );
 
-    // Subscribe to items changes
-    this.subscriptions.push(
-      this.deps.items$.subscribe({
-        next: async (items) => {
-          if (this.deps.isLoadingBudget()) return;
-
-          if (items) {
-            if (items.length === 0) {
-              this.itemEventsSubject.next([]);
-            } else {
-              await this.recalculateItemEvents(
-                this.deps.getHeaderType(),
-                this.deps.getForecastMonths(),
-              );
-            }
-          }
-        },
-        error: (error) => {
-          console.error('Error with items subscription:', error);
-        },
-      }),
-    );
-
-    // Subscribe to changes
-    this.subscriptions.push(
-      this.deps.changes$.subscribe({
-        next: async (changes) => {
-          if (this.deps.isLoadingBudget()) return;
-
-          // Only recalculate if changes is non-null (data has loaded)
-          // Matches pattern used for accounts, categories, items
-          if (changes) {
+            // All data is present and non-empty, recalculate
             await this.recalculateItemEvents(
               this.deps.getHeaderType(),
               this.deps.getForecastMonths(),
             );
-          }
-        },
-        error: (error) => {
-          console.error('Error with changes subscription:', error);
-        },
-      }),
+          },
+          error: (error) => {
+            console.error('Error with entity subscription:', error);
+          },
+        }),
     );
   }
 
