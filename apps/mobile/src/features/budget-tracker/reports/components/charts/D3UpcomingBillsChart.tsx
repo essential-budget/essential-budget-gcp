@@ -1,4 +1,10 @@
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import React, {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
@@ -78,7 +84,8 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   const { customTheme } = useTheme();
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
-  const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
+  const [scrollContainerNode, setScrollContainerNode] =
+    useState<HTMLDivElement | null>(null);
   const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
     if (node) {
       setScrollContainerNode(node);
@@ -90,24 +97,26 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
   const [yAxisWidth, setYAxisWidth] = useState(50); // Dynamic width for Y-axis area
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
-  const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
+  const [hoveredLegendItem, setHoveredLegendItem] =
+    useState<TreeLegendItem | null>(null);
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
     data: ChartDataItem | null;
-  }>({ visible: false, position: { x: 0, y: 0 }, data: null});
+  }>({ visible: false, position: { x: 0, y: 0 }, data: null });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showTransactionTracked, setShowTransactionTracked] = useState(false);
 
   // Filter out header events and optionally transaction tracked items
-  const itemEvents = useMemo(() =>
-    gridItemEvents.filter((e): e is ItemEvent => {
-      if (e.header) return false;
-      // Filter out transaction tracked items unless toggle is on
-      if (!showTransactionTracked && e.item?.trk) return false;
-      return true;
-    }),
-    [gridItemEvents, showTransactionTracked]
+  const itemEvents = useMemo(
+    () =>
+      gridItemEvents.filter((e): e is ItemEvent => {
+        if (e.header) return false;
+        // Filter out transaction tracked items unless toggle is on
+        if (!showTransactionTracked && e.item?.trk) return false;
+        return true;
+      }),
+    [gridItemEvents, showTransactionTracked],
   );
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
@@ -141,8 +150,12 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       }
     };
 
-    scrollContainerNode.addEventListener('touchstart', handleTouchStart, { passive: true });
-    scrollContainerNode.addEventListener('touchmove', handleTouchMove, { passive: false });
+    scrollContainerNode.addEventListener('touchstart', handleTouchStart, {
+      passive: true,
+    });
+    scrollContainerNode.addEventListener('touchmove', handleTouchMove, {
+      passive: false,
+    });
 
     return () => {
       scrollContainerNode.removeEventListener('touchstart', handleTouchStart);
@@ -255,10 +268,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const variant = customTheme.themeData?.light || customTheme.themeData?.dark;
     const colors = variant?.colors;
     return {
-      overdue: colors?.danger || '#ef4444',    // danger/red - overdue
-      critical: colors?.warning || '#eab308',   // warning/yellow - due within 3 days
-      warning: colors?.info || '#3b82f6',    // info/blue - due within 7 days
-      normal: colors?.success || '#22c55e',     // success/green - due later
+      overdue: colors?.danger || '#ef4444', // danger/red - overdue
+      critical: colors?.warning || '#eab308', // warning/yellow - due within 3 days
+      warning: colors?.info || '#3b82f6', // info/blue - due within 7 days
+      normal: colors?.success || '#22c55e', // success/green - due later
     };
   }, [customTheme.themeData]);
 
@@ -279,27 +292,26 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       normal: 'Not due yet',
     };
 
-    const groups: (TreeLegendItem | null)[] = urgencyOrder
-      .map((urgency) => {
-        const items = chartData.filter((item) => item.urgency === urgency);
-        if (items.length === 0) return null;
+    const groups: (TreeLegendItem | null)[] = urgencyOrder.map((urgency) => {
+      const items = chartData.filter((item) => item.urgency === urgency);
+      if (items.length === 0) return null;
 
-        const total = items.reduce((sum, item) => sum + item.amount, 0);
-        const children: TreeLegendItem[] = items.map((item) => ({
-          id: item.id,
-          name: item.displayName, // Use displayName to show unique instances
-          value: item.amount,
-          color: getBarColor(urgency),
-        }));
+      const total = items.reduce((sum, item) => sum + item.amount, 0);
+      const children: TreeLegendItem[] = items.map((item) => ({
+        id: item.id,
+        name: item.displayName, // Use displayName to show unique instances
+        value: item.amount,
+        color: getBarColor(urgency),
+      }));
 
-        return {
-          id: `urgency-${urgency}`,
-          name: urgencyLabels[urgency as keyof typeof urgencyLabels],
-          value: total,
-          color: getBarColor(urgency),
-          children,
-        };
-      });
+      return {
+        id: `urgency-${urgency}`,
+        name: urgencyLabels[urgency as keyof typeof urgencyLabels],
+        value: total,
+        color: getBarColor(urgency),
+        children,
+      };
+    });
 
     return groups.filter((group): group is TreeLegendItem => group !== null);
   }, [chartData]);
@@ -307,7 +319,12 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   // Render chart with D3
   useEffect(() => {
     const dimensions = dimensionsRef.current;
-    if (!svgRef.current || !yAxisSvgRef.current || !chartData.length || dimensions.width === 0) {
+    if (
+      !svgRef.current ||
+      !yAxisSvgRef.current ||
+      !chartData.length ||
+      dimensions.width === 0
+    ) {
       return;
     }
 
@@ -381,8 +398,13 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     // Calculate margins with measured dimensions
     // Cap bottom margin at 40% on mobile (smaller viewport), 35% on desktop
     // This ensures labels aren't cropped when chart is in 60% of mobile screen
-    const maxBottomMargin = Math.floor(dimensions.height * (isMobile ? 0.4 : 0.35));
-    const bottomMargin = Math.min(Math.ceil(rotatedHeight) + 20, maxBottomMargin);
+    const maxBottomMargin = Math.floor(
+      dimensions.height * (isMobile ? 0.4 : 0.35),
+    );
+    const bottomMargin = Math.min(
+      Math.ceil(rotatedHeight) + 20,
+      maxBottomMargin,
+    );
 
     // Margins for scrollable chart
     const chartMargins = {
@@ -452,8 +474,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       .attr('class', 'bar')
       .attr('x', (d: any) => xScale(d.displayName)!)
       .attr('width', xScale.bandwidth())
-      .attr('y', shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.amount))
-      .attr('height', shouldAnimate ? 0 : (d: any) => dims.innerHeight - yScale(d.amount))
+      .attr(
+        'y',
+        shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.amount),
+      )
+      .attr(
+        'height',
+        shouldAnimate ? 0 : (d: any) => dims.innerHeight - yScale(d.amount),
+      )
       .attr('fill', (d: any) => getBarColor(d.urgency))
       .attr('rx', 4)
       .attr('ry', 4)
@@ -524,7 +552,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     // Add X axis with truncated labels
     // Create a map of displayName -> truncatedLabel
     const labelMap = new Map(
-      chartDataWithTruncated.map((d) => [d.displayName, d.truncatedLabel])
+      chartDataWithTruncated.map((d) => [d.displayName, d.truncatedLabel]),
     );
 
     const xAxis = axisBottom(xScale)
@@ -576,10 +604,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       const tempText = yAxisSvg
         .append('text')
         .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-        .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))')
+        .style(
+          'font-family',
+          'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
+        )
         .style('visibility', 'hidden')
         .text(labelText);
-      const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+      const labelWidth =
+        (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
       maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
       tempText.remove();
     });
@@ -603,7 +635,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     // Position axis so labels are left-aligned with small padding
     const yAxisGroup = yAxisSvg
       .append('g')
-      .attr('transform', `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`);
+      .attr(
+        'transform',
+        `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+      );
 
     yAxisGroup
       .call(yAxis)
@@ -613,7 +648,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     yAxisGroup.select('.domain').remove();
     yAxisGroup.selectAll('.tick line').remove();
-  }, [chartData, fontSize, scaledFontSizes, currency, dimensionsKey, yAxisWidth]);
+  }, [
+    chartData,
+    fontSize,
+    scaledFontSizes,
+    currency,
+    dimensionsKey,
+    yAxisWidth,
+  ]);
 
   // Separate effect for hover opacity updates (doesn't trigger re-render of entire chart)
   useEffect(() => {
@@ -662,7 +704,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     // Scroll the highlighted bar into view
     if (scrollToIndex !== null && scrollContainerNode) {
-      const bar = svg.selectAll('.bar').nodes()[scrollToIndex] as SVGRectElement;
+      const bar = svg.selectAll('.bar').nodes()[
+        scrollToIndex
+      ] as SVGRectElement;
       if (bar) {
         const barBBox = bar.getBBox();
         const barX = barBBox.x;
@@ -735,7 +779,12 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         }}
       >
         No upcoming expenses for{' '}
-        {getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}
+        {getPeriodDisplayName(
+          selectedPeriod,
+          startDate,
+          endDate,
+          isCurrentPeriod,
+        )}
       </p>
     </div>
   ) : (
@@ -748,7 +797,12 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         }}
       >
         No expenses scheduled for{' '}
-        {getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}
+        {getPeriodDisplayName(
+          selectedPeriod,
+          startDate,
+          endDate,
+          isCurrentPeriod,
+        )}
       </p>
       <p
         style={{
@@ -762,12 +816,18 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (layoutDimensions: { width: number; height: number }) => {
+  const renderChartContent = (layoutDimensions: {
+    width: number;
+    height: number;
+  }) => {
     // Update dimensions ref without causing setState during render
-    if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
+    if (
+      dimensionsRef.current.width !== layoutDimensions.width ||
+      dimensionsRef.current.height !== layoutDimensions.height
+    ) {
       dimensionsRef.current = layoutDimensions;
       // Trigger chart re-render via a ref update that useEffect will detect
-      setTimeout(() => setDimensionsKey(prev => prev + 1), 0);
+      setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
     }
 
     return (
@@ -828,7 +888,8 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 top: 0,
                 bottom: 0,
                 width: '40px',
-                background: 'linear-gradient(to left, var(--ion-background-color), transparent)',
+                background:
+                  'linear-gradient(to left, var(--ion-background-color), transparent)',
                 pointerEvents: 'none',
                 zIndex: 1,
               }}
@@ -860,7 +921,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 }}
               >
                 Amount:{' '}
-                {NumberUtils.getFormatter(currency).format(tooltipData.data.amount)}
+                {NumberUtils.getFormatter(currency).format(
+                  tooltipData.data.amount,
+                )}
               </p>
               {tooltipData.data.dueDate && (
                 <p
@@ -885,16 +948,17 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   )}
                 </p>
               )}
-              {tooltipData.data.category && tooltipData.data.category !== 'Weekly Summary' && (
-                <p
-                  style={{
-                    margin: '4px 0',
-                    fontSize: `${scaledFontSizes.tooltip}px`,
-                  }}
-                >
-                  Category: {tooltipData.data.category}
-                </p>
-              )}
+              {tooltipData.data.category &&
+                tooltipData.data.category !== 'Weekly Summary' && (
+                  <p
+                    style={{
+                      margin: '4px 0',
+                      fontSize: `${scaledFontSizes.tooltip}px`,
+                    }}
+                  >
+                    Category: {tooltipData.data.category}
+                  </p>
+                )}
               {tooltipData.data.urgency === 'critical' && (
                 <p
                   style={{
@@ -952,11 +1016,17 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         }}
       >
         <span>Total Unpaid</span>
-        <span>{NumberUtils.getFormatter(currency).format(chartData.reduce((sum, item) => sum + item.amount, 0))}</span>
+        <span>
+          {NumberUtils.getFormatter(currency).format(
+            chartData.reduce((sum, item) => sum + item.amount, 0),
+          )}
+        </span>
       </div>
       <TreeLegend
         items={legendItems}
-        formatValue={(value) => NumberUtils.getFormatter(currency).format(value)}
+        formatValue={(value) =>
+          NumberUtils.getFormatter(currency).format(value)
+        }
         onItemHover={setHoveredLegendItem}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}
@@ -976,7 +1046,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       <StandardModalLayout
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        title="Chart Settings"
+        title="Chart Settings - Unpaid Expenses"
         hideSave
       >
         <IonList>

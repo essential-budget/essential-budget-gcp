@@ -65,7 +65,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       items.push({
         id: 'forecast-period',
         label: 'Forecast Period',
-        render: () => <ForecastPeriodButton testId="chart-forecast-period-btn" />,
+        render: () => (
+          <ForecastPeriodButton testId="chart-forecast-period-btn" />
+        ),
       });
     }
     if (onSettingsClick) {
@@ -134,9 +136,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                   key={child.id}
                   button
                   onClick={() => handleChartSelect(child.id)}
-                  className={
-                    selectedChart === child.id ? 'ion-activated' : ''
-                  }
+                  className={selectedChart === child.id ? 'ion-activated' : ''}
                   style={{ paddingLeft: '1rem' }}
                 >
                   <div
@@ -182,7 +182,12 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   return (
     <>
-      <EBToolbar leftItems={leftItems} centerContent={centerContent} absoluteCenter={!isMobile} overflowPosition="left" />
+      <EBToolbar
+        leftItems={leftItems}
+        centerContent={centerContent}
+        absoluteCenter={!isMobile}
+        overflowPosition="left"
+      />
 
       <StandardModalLayout
         isOpen={isModalOpen}
