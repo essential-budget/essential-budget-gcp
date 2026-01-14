@@ -8,6 +8,17 @@
     padding-top: 0;
     margin-bottom: 16px;
 
+    .font-selector-group {
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--ion-border-color);
+      padding-bottom: 8px;
+
+      &:last-child {
+        border-bottom: none;
+        margin-bottom: 0;
+      }
+    }
+
     .font-selector-item {
       // --padding-start: 16px;
       --inner-padding-end: 8px;
@@ -27,6 +38,36 @@
 
       ion-icon {
         color: var(--ion-color-medium);
+      }
+    }
+
+    // Font size and weight adjustment rows
+    .font-adjustment-row {
+      display: flex;
+      align-items: center;
+      padding: 4px 16px;
+      gap: 12px;
+
+      .font-adjustment-label {
+        font-size: 0.85rem;
+        color: var(--ion-color-medium);
+        width: 50px;
+        flex-shrink: 0;
+      }
+
+      .font-adjustment-range {
+        flex: 1;
+        --bar-height: 4px;
+        --knob-size: 20px;
+        padding: 0;
+      }
+
+      .font-adjustment-value {
+        font-size: 0.85rem;
+        font-weight: 500;
+        width: 45px;
+        text-align: right;
+        flex-shrink: 0;
       }
     }
   }

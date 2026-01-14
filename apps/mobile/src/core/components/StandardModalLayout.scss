@@ -33,6 +33,7 @@
   // CSS variables are set by ThemeContext on :root when a custom theme is active.
   // Ionic modals may be rendered outside the main content tree, so we explicitly
   // set fonts here to ensure they inherit the theme fonts.
+  // Size/weight variables apply on top of accessibility font scaling.
 
   // Body font for modal content
   ion-content {
@@ -40,6 +41,8 @@
       --eb-theme-font-body,
       var(--ion-font-family, system-ui, sans-serif)
     );
+    font-size: calc(var(--eb-theme-font-body-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-body-weight, 400);
   }
 
   // Heading font for modal title in toolbar
@@ -49,6 +52,8 @@
       --eb-theme-font-heading,
       var(--ion-font-family, system-ui, sans-serif)
     );
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-heading-weight, 500);
   }
 
   // Body font for form elements and labels
@@ -61,6 +66,8 @@
       --eb-theme-font-body,
       var(--ion-font-family, system-ui, sans-serif)
     );
+    font-size: calc(var(--eb-theme-font-body-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-body-weight, 400);
   }
 
   // IonItems scale height with accessibility font size setting

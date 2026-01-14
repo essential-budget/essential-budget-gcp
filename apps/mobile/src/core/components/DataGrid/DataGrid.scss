@@ -41,13 +41,19 @@
   // Body font for all grid content
   // Set directly on .custom-grid-theme wrapper and key child elements
   font-family: var(--ion-font-family, system-ui, sans-serif);
+  font-size: calc(var(--eb-theme-font-body-size, 1) * 1em);
+  font-weight: var(--eb-theme-font-body-weight, 400);
 
   .ag-root-wrapper {
     font-family: var(--ion-font-family, system-ui, sans-serif);
+    font-size: calc(var(--eb-theme-font-body-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-body-weight, 400);
   }
 
   .ag-cell {
     font-family: var(--ion-font-family, system-ui, sans-serif);
+    font-size: calc(var(--eb-theme-font-body-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-body-weight, 400);
   }
 
   // Header cells use heading font for visual hierarchy
@@ -57,6 +63,8 @@
       --eb-theme-font-heading,
       var(--ion-font-family, system-ui, sans-serif)
     );
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-heading-weight, 500);
   }
 
   // Account balance header - name uses heading font
@@ -65,6 +73,8 @@
       --eb-theme-font-heading,
       var(--ion-font-family, system-ui, sans-serif)
     );
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-heading-weight, 500);
   }
 
   // Pinned actions column header with pin icon
@@ -120,7 +130,7 @@
         .ag-header-row {
           .ag-header-cell {
             border-right: none !important;
-            font-weight: 500;
+            font-weight: var(--eb-theme-font-heading-weight, 500);
             text-align: left;
             justify-items: stretch;
             justify-content: stretch;
@@ -199,7 +209,7 @@
                 overflow: hidden;
 
                 .account-name {
-                  font-weight: 500;
+                  font-weight: var(--eb-theme-font-heading-weight, 500);
                   max-width: 100%;
                   overflow: hidden;
                   text-overflow: ellipsis;
@@ -207,8 +217,8 @@
                 }
 
                 .account-balance {
-                  font-size: 0.85em;
-                  font-weight: 600;
+                  font-size: calc(var(--eb-theme-font-body-size, 1) * 0.85em);
+                  font-weight: var(--eb-theme-font-body-weight, 600);
                   opacity: 0.85;
                   cursor: pointer;
                   max-width: 100%;
@@ -582,8 +592,8 @@
       .group-title {
         margin-top: 4px;
         margin-bottom: 4px;
-        font-size: 0.9em;
-        font-weight: 500;
+        font-size: calc(var(--eb-theme-font-heading-size, 1) * 0.9em);
+        font-weight: var(--eb-theme-font-heading-weight, 500);
         line-height: 1.25rem;
         font-family: var(
           --eb-theme-font-heading,

@@ -468,7 +468,12 @@ function getTestDatabaseConnection(): ReturnType<typeof postgres> {
     // Use same database as backend (defaults to dev database, not test)
     const databaseUrl =
       process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_dev';
-    sqlClient = postgres(databaseUrl);
+    sqlClient = postgres(databaseUrl, {
+      max: 5, // Smaller pool for tests to avoid exhausting database connections
+      idle_timeout: 10,
+      connect_timeout: 10, // Fail fast if can't connect (don't wait 60s like backend)
+      debug: process.env.DEBUG_TEST_DB === 'true',
+    });
   }
   return sqlClient;
 }

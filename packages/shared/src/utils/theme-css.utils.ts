@@ -127,9 +127,17 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
 /**
  * Convert typography settings to CSS custom properties.
  * Note: --eb-theme-font-data maps to body font for backward compatibility with existing CSS selectors.
+ *
+ * Size values are converted from percentage (75-125) to decimal multipliers (0.75-1.25).
+ * Weight values are passed through directly (100-900).
  */
 function typographyToCss(typography: Typography): Record<string, string> {
   const bodyFontStack = getFontFamilyStack(typography.body);
+
+  // Convert percentage to decimal multiplier (100 -> 1, 110 -> 1.1, etc.)
+  const headingSize = (typography.headingSize ?? 100) / 100;
+  const bodySize = (typography.bodySize ?? 100) / 100;
+
   return {
     // Individual font families
     [`${CSS_PREFIX}-font-heading`]: getFontFamilyStack(typography.heading),
@@ -137,6 +145,12 @@ function typographyToCss(typography: Typography): Record<string, string> {
     [`${CSS_PREFIX}-font-data`]: bodyFontStack, // Maps to body font (data font removed from schema)
     // Legacy single font variable (maps to body font for backwards compatibility)
     [`${CSS_PREFIX}-font-family`]: bodyFontStack,
+    // Font size multipliers (decimal, e.g., 1.1 for 110%)
+    [`${CSS_PREFIX}-font-heading-size`]: String(headingSize),
+    [`${CSS_PREFIX}-font-body-size`]: String(bodySize),
+    // Font weights (100-900)
+    [`${CSS_PREFIX}-font-heading-weight`]: String(typography.headingWeight ?? 400),
+    [`${CSS_PREFIX}-font-body-weight`]: String(typography.bodyWeight ?? 400),
   };
 }
 

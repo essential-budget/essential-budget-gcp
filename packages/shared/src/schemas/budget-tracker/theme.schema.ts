@@ -83,11 +83,20 @@ export type ColorPalette = z.infer<typeof ColorPaletteSchema>;
  * - heading: Display/heading font for titles, headers, card titles (decorative fonts work well)
  * - body: Body text font for labels, descriptions, general content, AND data/numbers (readable fonts)
  *
- * Both are required. AI uses VALID_FONTS list when generating themes.
+ * Size and weight adjustments allow compensating for fonts that appear smaller or thinner:
+ * - headingSize/bodySize: Percentage scale (75-125%), default 100
+ * - headingWeight/bodyWeight: CSS font weight (100-900), default 400
+ *
+ * Both font families are required. Size/weight are optional (defaults applied).
+ * AI uses VALID_FONTS list when generating themes.
  */
 const TypographySchema = z.object({
   heading: z.string(), // Display/heading font
   body: z.string(), // Body text font (also used for data/numbers)
+  headingSize: z.number().min(75).max(125).optional(), // Percentage scale for heading font (default 100)
+  headingWeight: z.number().min(100).max(900).optional(), // CSS font weight for headings (default 400)
+  bodySize: z.number().min(75).max(125).optional(), // Percentage scale for body font (default 100)
+  bodyWeight: z.number().min(100).max(900).optional(), // CSS font weight for body text (default 400)
 });
 
 export type Typography = z.infer<typeof TypographySchema>;
@@ -324,6 +333,10 @@ const ColorPaletteRawSchema = z.object({
 const TypographyRawSchema = z.object({
   heading: z.string(), // Display/heading font
   body: z.string(), // Body text font (also used for data/numbers)
+  headingSize: z.number().optional(), // Percentage scale for heading font (default 100)
+  headingWeight: z.number().optional(), // CSS font weight for headings (default 400)
+  bodySize: z.number().optional(), // Percentage scale for body font (default 100)
+  bodyWeight: z.number().optional(), // CSS font weight for body text (default 400)
 });
 
 const GridColorsRawSchema = z.object({
