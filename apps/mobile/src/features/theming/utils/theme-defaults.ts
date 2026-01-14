@@ -81,6 +81,10 @@ export function getDefaultThemeData(): ThemeData {
     typography: {
       heading: 'system-ui', // Display/heading font for titles
       body: 'system-ui', // Body text font (also used for data/numbers)
+      headingSize: 100, // Heading font size percentage (75-125)
+      headingWeight: 400, // Heading font weight (100-900)
+      bodySize: 100, // Body font size percentage (75-125)
+      bodyWeight: 400, // Body font weight (100-900)
     },
     spacing: {
       borderRadiusSmall: 4,

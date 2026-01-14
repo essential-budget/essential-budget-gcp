@@ -13,14 +13,23 @@
   .item-name {
     // Bold styling for the item name value only (not the FieldLabel)
     ion-text {
-      font-weight: 600;
+      font-family: var(
+        --eb-theme-font-body,
+        var(--ion-font-family, system-ui, sans-serif)
+      ) !important;
+      font-size: calc(var(--eb-theme-font-body-size, 1) * 1em) !important;
+      font-weight: var(--eb-theme-font-body-weight, 600) !important;
     }
 
     // Legacy styling for Item tab which still uses ion-label
     ion-label p {
-      font-weight: 600;
-      font-size: 1.125rem;
-      color: var(--ion-color-dark);
+      font-family: var(
+        --eb-theme-font-body,
+        var(--ion-font-family, system-ui, sans-serif)
+      ) !important;
+      font-size: calc(var(--eb-theme-font-body-size, 1) * 1.125rem) !important;
+      font-weight: var(--eb-theme-font-body-weight, 600) !important;
+      color: var(--ion-text-color);
       margin: 12px 0 !important;
     }
   }
@@ -102,9 +111,13 @@
     }
 
     p {
-      font-size: 0.875rem;
-      font-family: monospace;
-      color: var(--ion-color-dark-shade);
+      font-family: var(
+        --eb-theme-font-body,
+        var(--ion-font-family, system-ui, sans-serif)
+      ) !important;
+      font-size: calc(var(--eb-theme-font-body-size, 1) * 0.875rem) !important;
+      font-weight: var(--eb-theme-font-body-weight, 400) !important;
+      color: var(--ion-text-color);
       line-height: 1.4;
       word-break: break-word;
       overflow-wrap: break-word;

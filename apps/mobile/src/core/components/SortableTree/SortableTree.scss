@@ -15,7 +15,12 @@
 
     .sortable-tree-header-text {
       padding-left: 0.625rem; // 10px - match group-header padding-left
-      font-weight: 500;
+      font-family: var(
+        --eb-theme-font-heading,
+        var(--ion-font-family, system-ui, sans-serif)
+      );
+      font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+      font-weight: var(--eb-theme-font-heading-weight, 500);
       color: var(--ion-text-color);
       opacity: 0.8; // Match group-header opacity
       width: 100%;

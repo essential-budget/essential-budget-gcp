@@ -91,6 +91,10 @@ export const GridSettingsDialog: React.FC<GridSettingsDialogProps> = ({
 
   const columnsContent = (
     <IonList inset={true}>
+      <IonListHeader>
+        <IonLabel>Column Layout</IonLabel>
+      </IonListHeader>
+
       <IonRadioGroup
         value={sizingMode}
         onIonChange={(e) =>

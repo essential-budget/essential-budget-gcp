@@ -421,9 +421,9 @@ ion-tab-bar {
 // Segments are content navigation, so they scale for readability
 ion-segment {
   ion-segment-button {
-    font-size: 0.9375rem; // 15px at base, scales with user preference
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 0.9375rem); // 15px at base, scales with user preference and theme
     min-height: 2.5rem; // Scales with font preference
-    font-weight: 500; // Slightly bolder for visibility
+    font-weight: var(--eb-theme-font-heading-weight, 500); // Theme weight with fallback
 
     &::part(native) {
       padding-top: 0.5rem;
@@ -436,11 +436,13 @@ ion-segment {
         --eb-theme-font-heading,
         var(--ion-font-family, system-ui, sans-serif)
       ) !important;
+      font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em) !important;
+      font-weight: var(--eb-theme-font-heading-weight, 500) !important;
     }
 
     // Slightly smaller on small phones but still scales
     @media (max-width: 480px) {
-      font-size: 0.8125rem; // 13px at base, scales with user preference
+      font-size: calc(var(--eb-theme-font-heading-size, 1) * 0.8125rem); // 13px at base, scales with user preference and theme
     }
   }
 }
@@ -555,7 +557,10 @@ ion-alert {
        Theme Heading Font Application
 ==================================== */
 // Apply heading font to UI elements that serve as headers/titles
-// CSS variable --eb-theme-font-heading is set by ThemeContext when a custom theme is active
+// CSS variables set by ThemeContext when a custom theme is active:
+// --eb-theme-font-heading: font family
+// --eb-theme-font-heading-size: size multiplier (e.g., 1.1 for 110%)
+// --eb-theme-font-heading-weight: font weight (100-900)
 
 // Card titles use heading font
 ion-card-title {
@@ -563,6 +568,8 @@ ion-card-title {
     --eb-theme-font-heading,
     var(--ion-font-family, system-ui, sans-serif)
   );
+  font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+  font-weight: var(--eb-theme-font-heading-weight, 500);
 }
 
 // Accordion headers use heading font
@@ -573,6 +580,8 @@ ion-accordion {
         --eb-theme-font-heading,
         var(--ion-font-family, system-ui, sans-serif)
       ) !important;
+      font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+      font-weight: var(--eb-theme-font-heading-weight, 500);
     }
   }
 }
@@ -583,6 +592,8 @@ ion-accordion {
     --eb-theme-font-heading,
     var(--ion-font-family, system-ui, sans-serif)
   );
+  font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+  font-weight: var(--eb-theme-font-heading-weight, 500);
 }
 
 // Field labels use heading font (for inline-styled FieldLabel component fallback)
@@ -591,5 +602,19 @@ ion-accordion {
     --eb-theme-font-heading,
     var(--ion-font-family, system-ui, sans-serif)
   );
+  font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+  font-weight: var(--eb-theme-font-heading-weight, 500);
+}
+
+// List headers use heading font (e.g., "Visible Columns" in Grid Settings)
+ion-list-header {
+  ion-label {
+    font-family: var(
+      --eb-theme-font-heading,
+      var(--ion-font-family, system-ui, sans-serif)
+    ) !important;
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em) !important;
+    font-weight: var(--eb-theme-font-heading-weight, 500) !important;
+  }
 }
 

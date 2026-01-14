@@ -17,6 +17,7 @@ import {
   IonSegmentButton,
   IonAccordionGroup,
   IonAccordion,
+  IonRange,
 } from '@ionic/react';
 import { chevronForwardOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
@@ -210,6 +211,17 @@ const FONT_TYPE_LABELS: Record<
   },
 };
 
+// Size and weight property keys for each font type
+const FONT_SIZE_KEYS: Record<FontType, 'headingSize' | 'bodySize'> = {
+  heading: 'headingSize',
+  body: 'bodySize',
+};
+
+const FONT_WEIGHT_KEYS: Record<FontType, 'headingWeight' | 'bodyWeight'> = {
+  heading: 'headingWeight',
+  body: 'bodyWeight',
+};
+
 export function ThemeColorsEditor({
   themeData,
   onThemeDataChange,
@@ -227,6 +239,18 @@ export function ThemeColorsEditor({
   // Get font for each type
   const getFont = (type: FontType): string => {
     return typography[type] || 'system-ui';
+  };
+
+  // Get font size for each type (percentage, default 100)
+  const getFontSize = (type: FontType): number => {
+    const sizeKey = FONT_SIZE_KEYS[type];
+    return typography[sizeKey] ?? 100;
+  };
+
+  // Get font weight for each type (default 400)
+  const getFontWeight = (type: FontType): number => {
+    const weightKey = FONT_WEIGHT_KEYS[type];
+    return typography[weightKey] ?? 400;
   };
 
   // Color change handler for palette colors
@@ -310,36 +334,123 @@ export function ThemeColorsEditor({
     [themeData, onThemeDataChange],
   );
 
+  // Font size change handler - applies to both light and dark variants
+  const handleFontSizeChange = useCallback(
+    (fontType: FontType, size: number) => {
+      const sizeKey = FONT_SIZE_KEYS[fontType];
+      onThemeDataChange({
+        ...themeData,
+        light: {
+          ...themeData.light,
+          typography: {
+            ...themeData.light.typography,
+            [sizeKey]: size,
+          },
+        },
+        dark: {
+          ...themeData.dark,
+          typography: {
+            ...themeData.dark.typography,
+            [sizeKey]: size,
+          },
+        },
+      });
+    },
+    [themeData, onThemeDataChange],
+  );
+
+  // Font weight change handler - applies to both light and dark variants
+  const handleFontWeightChange = useCallback(
+    (fontType: FontType, weight: number) => {
+      const weightKey = FONT_WEIGHT_KEYS[fontType];
+      onThemeDataChange({
+        ...themeData,
+        light: {
+          ...themeData.light,
+          typography: {
+            ...themeData.light.typography,
+            [weightKey]: weight,
+          },
+        },
+        dark: {
+          ...themeData.dark,
+          typography: {
+            ...themeData.dark.typography,
+            [weightKey]: weight,
+          },
+        },
+      });
+    },
+    [themeData, onThemeDataChange],
+  );
+
   // Render font selector that opens the font selection modal
   const renderFontSelector = (fontType: FontType) => {
     const { label, description } = FONT_TYPE_LABELS[fontType];
     const currentFont = getFont(fontType);
+    const currentSize = getFontSize(fontType);
+    const currentWeight = getFontWeight(fontType);
 
     return (
-      <IonItem
-        key={fontType}
-        button
-        onClick={() => !disabled && setFontModalOpen(fontType)}
-        className="font-selector-item"
-        detail={false}
-        disabled={disabled}
-      >
-        <div style={{ width: '100%' }}>
-          <FieldLabel label={label} />
-          <h2
-            className="font-value"
-            style={{ fontFamily: `"${currentFont}", system-ui, sans-serif` }}
-          >
-            {currentFont}
-          </h2>
-          <p className="font-description">{description}</p>
+      <div key={fontType} className="font-selector-group">
+        <IonItem
+          button
+          onClick={() => !disabled && setFontModalOpen(fontType)}
+          className="font-selector-item"
+          detail={false}
+          disabled={disabled}
+        >
+          <div style={{ width: '100%' }}>
+            <FieldLabel label={label} />
+            <h2
+              className="font-value"
+              style={{ fontFamily: `"${currentFont}", system-ui, sans-serif` }}
+            >
+              {currentFont}
+            </h2>
+            <p className="font-description">{description}</p>
+          </div>
+          <Icon
+            ionIcon={chevronForwardOutline}
+            slot="end"
+            color="var(--ion-color-medium)"
+          />
+        </IonItem>
+
+        {/* Font Size Control */}
+        <div className="font-adjustment-row">
+          <span className="font-adjustment-label">Size</span>
+          <IonRange
+            min={75}
+            max={125}
+            step={5}
+            value={currentSize}
+            disabled={disabled}
+            onIonChange={(e) =>
+              handleFontSizeChange(fontType, e.detail.value as number)
+            }
+            className="font-adjustment-range"
+          />
+          <span className="font-adjustment-value">{currentSize}%</span>
         </div>
-        <Icon
-          ionIcon={chevronForwardOutline}
-          slot="end"
-          color="var(--ion-color-medium)"
-        />
-      </IonItem>
+
+        {/* Font Weight Control */}
+        <div className="font-adjustment-row">
+          <span className="font-adjustment-label">Weight</span>
+          <IonRange
+            min={100}
+            max={900}
+            step={100}
+            value={currentWeight}
+            disabled={disabled}
+            onIonChange={(e) =>
+              handleFontWeightChange(fontType, e.detail.value as number)
+            }
+            className="font-adjustment-range"
+          />
+          <span className="font-adjustment-value">{currentWeight}</span>
+        </div>
+      </div>
     );
   };
 

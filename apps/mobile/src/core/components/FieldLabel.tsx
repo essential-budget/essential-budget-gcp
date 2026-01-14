@@ -20,14 +20,14 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
   stacked = false,
   icon,
 }) => {
-  const baseStyles = {
+  const baseStyles: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
     fontFamily:
       'var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif))',
-    fontSize: '0.9rem',
-    fontWeight: 600,
+    fontSize: 'calc(var(--eb-theme-font-heading-size, 1) * 0.9rem)',
+    fontWeight: 'var(--eb-theme-font-heading-weight, 600)' as unknown as number,
     color: 'var(--ion-color-primary)',
   };
 
