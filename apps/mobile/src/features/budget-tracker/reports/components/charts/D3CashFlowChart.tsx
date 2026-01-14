@@ -10,7 +10,7 @@ import { scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import { IonSpinner, IonLabel } from '@ionic/react';
+import { IonLabel } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import { checkmarkCircleOutline, refreshOutline } from 'ionicons/icons';

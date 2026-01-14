@@ -10,13 +10,7 @@ import { scaleTime, scaleOrdinal } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import {
-  IonSpinner,
-  IonList,
-  IonItem,
-  IonLabel,
-  IonListHeader,
-} from '@ionic/react';
+import { IonList, IonItem, IonLabel, IonListHeader } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
