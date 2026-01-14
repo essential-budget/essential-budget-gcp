@@ -398,7 +398,7 @@ html {
 // NOTE: Ionic handles safe area padding internally for ion-tab-bar bottom - do not add custom bottom safe area handling
 ion-tab-bar {
   font-size: 16px; // Fixed base, NOT rem
-  // height: 64px;
+  height: 64px;
 
   ion-tab-button {
     font-size: 12px; // Fixed label size
