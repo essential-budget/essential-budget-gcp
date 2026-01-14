@@ -124,6 +124,9 @@ async function authenticateAndGetUser(c: Context): Promise<{
   decodedToken: DecodedIdToken;
   pgUser: User;
 }> {
+  const authStart = Date.now();
+  const SLOW_AUTH_THRESHOLD_MS = 1000; // Log warning if auth takes > 1 second
+
   // 1. Auth header check
   const authHeader = c.req.header('Authorization');
   if (!authHeader?.startsWith('Bearer ')) {
@@ -146,6 +149,7 @@ async function authenticateAndGetUser(c: Context): Promise<{
       cause: { code: 'AUTH_INVALID', userMessage: 'Your session has expired. Please sign in again.' },
     });
   }
+  const afterTokenVerify = Date.now();
 
   // 3. Get or create PostgreSQL user with geo-blocking
   const timezone = c.req.header('X-Timezone');
@@ -153,6 +157,7 @@ async function authenticateAndGetUser(c: Context): Promise<{
 
   // Check if user already exists
   const existingUser = await userRepository.findByFirebaseUid(decodedToken.uid);
+  const afterUserLookup = Date.now();
 
   // Enforce geo-blocking policy
   const { country, ipAddress } = await enforceGeoBlocking(
@@ -161,6 +166,7 @@ async function authenticateAndGetUser(c: Context): Promise<{
     decodedToken.email || '',
     existingUser,
   );
+  const afterGeoBlocking = Date.now();
 
   let pgUser: User;
 
@@ -196,6 +202,19 @@ async function authenticateAndGetUser(c: Context): Promise<{
         console.error('Failed to update attestation:', error);
       }
     }
+  }
+  const afterUserUpdate = Date.now();
+
+  // Log slow auth operations to help diagnose connection pool issues
+  const totalMs = afterUserUpdate - authStart;
+  if (totalMs > SLOW_AUTH_THRESHOLD_MS) {
+    console.warn(`[Auth] Slow authentication detected (${totalMs}ms total):`, {
+      tokenVerify: afterTokenVerify - authStart,
+      userLookup: afterUserLookup - afterTokenVerify,
+      geoBlocking: afterGeoBlocking - afterUserLookup,
+      userUpdate: afterUserUpdate - afterGeoBlocking,
+      uid: decodedToken.uid.substring(0, 8) + '...',
+    });
   }
 
   return { decodedToken, pgUser };

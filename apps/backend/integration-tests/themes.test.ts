@@ -18,7 +18,9 @@ import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 // Sample theme data for testing - matches ThemeDataSchema
-const createSampleThemeData = (name: string = 'Test Theme') => ({
+const createSampleThemeData = (name: string = 'Test Theme', options?: {
+  withTypographySizeWeight?: boolean;
+}) => ({
   nm: name,
   desc: 'A test theme description',
   data: {
@@ -55,6 +57,13 @@ const createSampleThemeData = (name: string = 'Test Theme') => ({
       typography: {
         heading: 'system-ui',
         body: 'system-ui',
+        // Optional size/weight fields for font customization
+        ...(options?.withTypographySizeWeight && {
+          headingSize: 110,
+          headingWeight: 600,
+          bodySize: 100,
+          bodyWeight: 400,
+        }),
       },
       grid: {
         rowAlt: '#f8f9fa',
@@ -94,6 +103,13 @@ const createSampleThemeData = (name: string = 'Test Theme') => ({
       typography: {
         heading: 'system-ui',
         body: 'system-ui',
+        // Optional size/weight fields for font customization
+        ...(options?.withTypographySizeWeight && {
+          headingSize: 110,
+          headingWeight: 600,
+          bodySize: 100,
+          bodyWeight: 400,
+        }),
       },
       grid: {
         rowAlt: '#16213e',
@@ -222,6 +238,31 @@ describe('Theme Management (/api/themes)', () => {
       });
 
       expect([400, 413]).toContain(response.status);
+    });
+
+    it('should create a theme with typography size and weight', async () => {
+      const themeData = createSampleThemeData('Typography Test Theme', {
+        withTypographySizeWeight: true,
+      });
+
+      const response = await apiRequest<{ theme: { id: string; nm: string; data: any } }>({
+        method: 'POST',
+        path: '/api/themes',
+        user: owner,
+        body: themeData,
+        testName: 'create-theme-typography',
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.data.theme).toHaveProperty('id');
+      expect(response.data.theme.nm).toBe('Typography Test Theme');
+
+      // Verify typography size/weight fields are persisted
+      const typography = response.data.theme.data?.light?.typography;
+      expect(typography.headingSize).toBe(110);
+      expect(typography.headingWeight).toBe(600);
+      expect(typography.bodySize).toBe(100);
+      expect(typography.bodyWeight).toBe(400);
     });
   });
 
