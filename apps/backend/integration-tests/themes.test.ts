@@ -16,11 +16,15 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
+import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 
 // Sample theme data for testing - matches ThemeDataSchema
-const createSampleThemeData = (name: string = 'Test Theme', options?: {
-  withTypographySizeWeight?: boolean;
-}) => ({
+const createSampleThemeData = (
+  name: string = 'Test Theme',
+  options?: {
+    withTypographySizeWeight?: boolean;
+  },
+) => ({
   nm: name,
   desc: 'A test theme description',
   data: {
@@ -120,7 +124,6 @@ const createSampleThemeData = (name: string = 'Test Theme', options?: {
 });
 
 describe('Theme Management (/api/themes)', () => {
-
   let owner: TestUser;
   let otherUser: TestUser;
   let themeId: string;
@@ -245,7 +248,9 @@ describe('Theme Management (/api/themes)', () => {
         withTypographySizeWeight: true,
       });
 
-      const response = await apiRequest<{ theme: { id: string; nm: string; data: any } }>({
+      const response = await apiRequest<{
+        theme: { id: string; nm: string; data: ThemeData };
+      }>({
         method: 'POST',
         path: '/api/themes',
         user: owner,
@@ -489,7 +494,10 @@ describe('Theme Management (/api/themes)', () => {
     });
 
     it('should toggle like on a theme', async () => {
-      const response = await apiRequest<{ isLiked: boolean; likeCount: number }>({
+      const response = await apiRequest<{
+        isLiked: boolean;
+        likeCount: number;
+      }>({
         method: 'POST',
         path: `/api/themes/${likeTestThemeId}/like`,
         user: otherUser,

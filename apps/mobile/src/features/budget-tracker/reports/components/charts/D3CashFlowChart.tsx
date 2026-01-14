@@ -10,13 +10,10 @@ import { scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import {
-  IonSpinner,
-  IonLabel,
-} from '@ionic/react';
+import { IonLabel } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
-import { checkmarkCircleOutline } from 'ionicons/icons';
+import { checkmarkCircleOutline, refreshOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
@@ -40,19 +37,16 @@ import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
-import {
-  calculateDimensions,
-  createLinearScale,
-} from './d3/d3ChartUtils';
+import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
 import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import './D3CashFlowChart.scss';
-import { IonItem, IonList, IonListHeader } from '@ionic/react';
+import { IonItem, IonList, IonListHeader, IonRange } from '@ionic/react';
 
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
@@ -115,7 +109,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
   const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
-  const [sankeyDimensions, setSankeyDimensions] = useState({ width: 0, height: 0 }); // Track effective Sankey dimensions for minimum sizing
+  const [sankeyDimensions, setSankeyDimensions] = useState({
+    width: 0,
+    height: 0,
+  }); // Track effective Sankey dimensions for minimum sizing
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
@@ -130,7 +127,27 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     expenseItems: true,
   });
   const [hiddenAccounts, setHiddenAccounts] = useState<string[]>([]);
+  const [showInnerLabels, setShowInnerLabels] = useState(true);
   const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
+  const [showPercentagesInDiagram, setShowPercentagesInDiagram] =
+    useState(true);
+  const [percentDecimals, setPercentDecimals] = useState(1);
+  // Layout settings stored in em for font-size scaling
+  // Defaults:
+  // Node Spacing: 10% of range [0.9375, 3.75] = 1.21875em
+  // Node Width: 10% of range [0.625, 12.5] = 1.8125em
+  // Column Spacing: 30% desktop (13.75em), 15% mobile (10em) of range [6.25, 31.25]
+  const DEFAULT_NODE_PADDING_EM = 1.21875;
+  const DEFAULT_NODE_WIDTH_EM = 1.8125;
+  const DEFAULT_COLUMN_SPACING_EM_DESKTOP = 13.75; // 30%
+  const DEFAULT_COLUMN_SPACING_EM_MOBILE = 10; // 15%
+  const [columnSpacingEm, setColumnSpacingEm] = useState(
+    isMobile
+      ? DEFAULT_COLUMN_SPACING_EM_MOBILE
+      : DEFAULT_COLUMN_SPACING_EM_DESKTOP,
+  );
+  const [nodeWidthEm, setNodeWidthEm] = useState(DEFAULT_NODE_WIDTH_EM);
+  const [nodePaddingEm, setNodePaddingEm] = useState(DEFAULT_NODE_PADDING_EM);
   const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
@@ -146,13 +163,43 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       if (saved) {
         if (saved.displayLevels) {
           // Ensure we merge with defaults in case new keys are added later
-          setDisplayLevels(prev => ({ ...prev, ...saved.displayLevels }));
+          setDisplayLevels((prev) => ({ ...prev, ...saved.displayLevels }));
+        }
+        if (saved.showInnerLabels !== undefined) {
+          setShowInnerLabels(saved.showInnerLabels);
         }
         if (saved.showAmountsInDiagram !== undefined) {
           setShowAmountsInDiagram(saved.showAmountsInDiagram);
         }
+        if (saved.showPercentagesInDiagram !== undefined) {
+          setShowPercentagesInDiagram(saved.showPercentagesInDiagram);
+        }
+        if (saved.percentDecimals !== undefined) {
+          setPercentDecimals(saved.percentDecimals);
+        }
         if (saved.hiddenAccounts) {
           setHiddenAccounts(saved.hiddenAccounts);
+        }
+        // Migrate old px values to em values
+        // Old defaults were: columnSpacing=120-200px, nodeWidth=20px, nodePadding=30px
+        // New em values: columnSpacing=12.5em, nodeWidth=1.25em, nodePadding=1.875em
+        // If columnSpacing > 50, all values are old px format - convert to em by dividing by 16
+        const isOldPxFormat =
+          saved.columnSpacing !== undefined && saved.columnSpacing > 50;
+        if (saved.columnSpacing !== undefined) {
+          setColumnSpacingEm(
+            isOldPxFormat ? saved.columnSpacing / 16 : saved.columnSpacing,
+          );
+        }
+        if (saved.nodeWidth !== undefined) {
+          setNodeWidthEm(
+            isOldPxFormat ? saved.nodeWidth / 16 : saved.nodeWidth,
+          );
+        }
+        if (saved.nodePadding !== undefined) {
+          setNodePaddingEm(
+            isOldPxFormat ? saved.nodePadding / 16 : saved.nodePadding,
+          );
         }
       }
       setIsSettingsLoaded(true);
@@ -165,10 +212,27 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     if (!isSettingsLoaded) return;
     StorageUtils.saveSankeySettings({
       displayLevels,
+      showInnerLabels,
       showAmountsInDiagram,
+      showPercentagesInDiagram,
+      percentDecimals,
       hiddenAccounts,
+      columnSpacing: columnSpacingEm,
+      nodeWidth: nodeWidthEm,
+      nodePadding: nodePaddingEm,
     });
-  }, [displayLevels, showAmountsInDiagram, hiddenAccounts, isSettingsLoaded]);
+  }, [
+    displayLevels,
+    showInnerLabels,
+    showAmountsInDiagram,
+    showPercentagesInDiagram,
+    percentDecimals,
+    hiddenAccounts,
+    columnSpacingEm,
+    nodeWidthEm,
+    nodePaddingEm,
+    isSettingsLoaded,
+  ]);
 
   useEffect(() => {
     if (scrollContainerNode) {
@@ -206,8 +270,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       }
     };
 
-    scrollContainerNode.addEventListener('touchstart', handleTouchStart, { passive: true });
-    scrollContainerNode.addEventListener('touchmove', handleTouchMove, { passive: false });
+    scrollContainerNode.addEventListener('touchstart', handleTouchStart, {
+      passive: true,
+    });
+    scrollContainerNode.addEventListener('touchmove', handleTouchMove, {
+      passive: false,
+    });
 
     return () => {
       scrollContainerNode.removeEventListener('touchstart', handleTouchStart);
@@ -419,7 +487,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   // Chart colors from theme - use direct theme colors for consistency with other charts
   const chartColors = useMemo(() => {
-    const variant = isDark ? customTheme.themeData?.dark : customTheme.themeData?.light;
+    const variant = isDark
+      ? customTheme.themeData?.dark
+      : customTheme.themeData?.light;
     const colors = variant?.colors;
     return {
       income: colors?.success || '#22c55e',
@@ -505,6 +575,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         select(yAxisSvgRef.current).selectAll('*').remove();
       }
 
+      // Convert em values to px using scaled base font (16px × user font scale)
+      // This ensures the layout scales with the user's accessibility font size setting
+      const fontScale = getFontScale();
+      const baseFontPx = 16 * fontScale;
+      const columnSpacingPx = Math.round(columnSpacingEm * baseFontPx);
+      const nodeWidthPx = Math.round(nodeWidthEm * baseFontPx);
+      const nodePaddingPx = Math.round(nodePaddingEm * baseFontPx);
+
       const result = renderSankeyChart({
         svgElement,
         chartData,
@@ -513,14 +591,24 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         width: dimensions.width,
         height: dimensions.height,
         fontSize: scaledFontSizes.xAxisTick,
+        showInnerLabels,
         showAmounts: showAmountsInDiagram,
+        showPercentages: showPercentagesInDiagram,
+        percentDecimals,
         displayLevels: { ...displayLevels, hiddenAccounts },
         hoveredEventId: hoveredLegendItem?.id || null,
         palette,
+        columnSpacing: columnSpacingPx,
+        nodeWidth: nodeWidthPx,
+        nodePadding: nodePaddingPx,
       });
 
       // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
-      if (result && (result.effectiveWidth !== sankeyDimensions.width || result.effectiveHeight !== sankeyDimensions.height)) {
+      if (
+        result &&
+        (result.effectiveWidth !== sankeyDimensions.width ||
+          result.effectiveHeight !== sankeyDimensions.height)
+      ) {
         setSankeyDimensions({
           width: result.effectiveWidth,
           height: result.effectiveHeight,
@@ -556,7 +644,11 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       left: 0,
     };
 
-    const dims = calculateDimensions(chartContentWidth, dimensions.height, margins);
+    const dims = calculateDimensions(
+      chartContentWidth,
+      dimensions.height,
+      margins,
+    );
 
     // Update SVG width ref for horizontal scrolling (use ref to avoid triggering renderChartContent recreation)
     svgWidthRef.current = chartContentWidth;
@@ -816,10 +908,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         const tempText = yAxisSvg
           .append('text')
           .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))')
+          .style(
+            'font-family',
+            'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
+          )
           .style('visibility', 'hidden')
           .text(labelText);
-        const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+        const labelWidth =
+          (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
         maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
         tempText.remove();
       });
@@ -843,7 +939,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       // Position axis so labels are right-aligned within the Y-axis area
       const yAxisGroup = yAxisSvg
         .append('g')
-        .attr('transform', `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`);
+        .attr(
+          'transform',
+          `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+        );
 
       yAxisGroup
         .call(yAxis)
@@ -960,8 +1059,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     categories,
     displayLevels,
     hiddenAccounts,
+    showInnerLabels,
     showAmountsInDiagram,
+    showPercentagesInDiagram,
+    percentDecimals,
     chartColors,
+    columnSpacingEm,
+    nodeWidthEm,
+    nodePaddingEm,
+    palette,
+    hoveredLegendItem,
   ]);
 
   // Handle hover effects
@@ -1123,10 +1230,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (
-    _containerRef: React.RefObject<HTMLDivElement | null>,
-    layoutDimensions: { width: number; height: number },
-  ) => {
+  const renderChartContent = (layoutDimensions: {
+    width: number;
+    height: number;
+  }) => {
     // Update dimensions ref without causing setState during render
     if (
       dimensionsRef.current.width !== layoutDimensions.width ||
@@ -1190,7 +1297,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             style={{
               display: 'block',
               minWidth:
-                chartMode === 'sankey' ? 'auto' : layoutDimensions.width - yAxisWidth,
+                chartMode === 'sankey'
+                  ? 'auto'
+                  : layoutDimensions.width - yAxisWidth,
             }}
           />
         </div>
@@ -1237,7 +1346,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   }}
                 >
                   Income:{' '}
-                  {NumberUtils.getFormatter(currency).format(tooltipData.data.income)}
+                  {NumberUtils.getFormatter(currency).format(
+                    tooltipData.data.income,
+                  )}
                 </p>
               )}
               {tooltipData.type === 'expense' && (
@@ -1250,7 +1361,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   }}
                 >
                   Expenses:{' '}
-                  {NumberUtils.getFormatter(currency).format(tooltipData.data.expense)}
+                  {NumberUtils.getFormatter(currency).format(
+                    tooltipData.data.expense,
+                  )}
                 </p>
               )}
               {tooltipData.type === 'net' && (
@@ -1266,7 +1379,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                           fontWeight: 600,
                         }}
                       >
-                        Income: {NumberUtils.getFormatter(currency).format(tooltipData.data.income)}
+                        Income:{' '}
+                        {NumberUtils.getFormatter(currency).format(
+                          tooltipData.data.income,
+                        )}
                       </p>
                       {(() => {
                         // Group events by name and count occurrences
@@ -1277,8 +1393,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                         });
 
                         // Sort by count (descending) then by name
-                        const sortedNames = Array.from(nameCounts.entries()).sort(
-                          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+                        const sortedNames = Array.from(
+                          nameCounts.entries(),
+                        ).sort(
+                          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
                         );
 
                         const MAX_ITEMS = 3;
@@ -1296,7 +1414,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                                   color: 'var(--ion-text-color)',
                                 }}
                               >
-                                • {name}{count > 1 ? ` (${count})` : ''}
+                                • {name}
+                                {count > 1 ? ` (${count})` : ''}
                               </p>
                             ))}
                             {remainingCount > 0 && (
@@ -1328,7 +1447,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                           fontWeight: 600,
                         }}
                       >
-                        Expenses: {NumberUtils.getFormatter(currency).format(tooltipData.data.expense)}
+                        Expenses:{' '}
+                        {NumberUtils.getFormatter(currency).format(
+                          tooltipData.data.expense,
+                        )}
                       </p>
                       {(() => {
                         // Group events by name and count occurrences
@@ -1339,8 +1461,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                         });
 
                         // Sort by count (descending) then by name
-                        const sortedNames = Array.from(nameCounts.entries()).sort(
-                          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+                        const sortedNames = Array.from(
+                          nameCounts.entries(),
+                        ).sort(
+                          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
                         );
 
                         const MAX_ITEMS = 3;
@@ -1358,7 +1482,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                                   color: 'var(--ion-text-color)',
                                 }}
                               >
-                                • {name}{count > 1 ? ` (${count})` : ''}
+                                • {name}
+                                {count > 1 ? ` (${count})` : ''}
                               </p>
                             ))}
                             {remainingCount > 0 && (
@@ -1385,14 +1510,19 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                       margin: '4px 0',
                       fontSize: `${scaledFontSizes.tooltip}px`,
                       fontWeight: 600,
-                      color: tooltipData.data.net >= 0 ? chartColors.net : chartColors.expense,
+                      color:
+                        tooltipData.data.net >= 0
+                          ? chartColors.net
+                          : chartColors.expense,
                       borderTop: '1px solid var(--ion-color-light)',
                       paddingTop: '4px',
                       marginTop: '8px',
                     }}
                   >
                     Net Flow:{' '}
-                    {NumberUtils.getFormatter(currency).format(tooltipData.data.net)}
+                    {NumberUtils.getFormatter(currency).format(
+                      tooltipData.data.net,
+                    )}
                   </p>
                 </>
               )}
@@ -1404,8 +1534,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   };
 
   const renderSettingsModal = () => {
-    const incomeLevels = ['incomeCategories', 'incomeSubcategories', 'incomeItems'] as const;
-    const expenseLevels = ['expenseCategories', 'expenseSubcategories', 'expenseItems'] as const;
+    const incomeLevels = [
+      'incomeCategories',
+      'incomeSubcategories',
+      'incomeItems',
+    ] as const;
+    const expenseLevels = [
+      'expenseCategories',
+      'expenseSubcategories',
+      'expenseItems',
+    ] as const;
 
     const formatLevelName = (level: string) => {
       const nameMap: Record<string, string> = {
@@ -1425,7 +1563,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       <StandardModalLayout
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        title="Flow Diagram"
+        title="Chart Settings - Flow Diagram"
         hideSave
         className="cash-flow-settings-modal"
       >
@@ -1436,20 +1574,157 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           <IonItem
             button
             style={nestedItemStyle}
+            onClick={() => setShowInnerLabels((prev) => !prev)}
+          >
+            <IonLabel style={{ fontSize: '1rem' }}>Show inner labels</IonLabel>
+            <EBToggle slot="end" checked={showInnerLabels} />
+          </IonItem>
+          <IonItem
+            button
+            style={nestedItemStyle}
             onClick={() => setShowAmountsInDiagram((prev) => !prev)}
           >
             <IonLabel style={{ fontSize: '1rem' }}>Show amounts</IonLabel>
             <EBToggle slot="end" checked={showAmountsInDiagram} />
           </IonItem>
+          <IonItem
+            button
+            style={nestedItemStyle}
+            onClick={() => setShowPercentagesInDiagram((prev) => !prev)}
+          >
+            <IonLabel style={{ fontSize: '1rem' }}>Show percentages</IonLabel>
+            <EBToggle slot="end" checked={showPercentagesInDiagram} />
+          </IonItem>
+          {showPercentagesInDiagram && (
+            <IonItem style={{ paddingLeft: '40px' }}>
+              <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                Decimal places: {percentDecimals}
+              </IonLabel>
+              <IonRange
+                min={0}
+                max={4}
+                step={1}
+                value={percentDecimals}
+                snaps
+                ticks
+                onIonChange={(e) =>
+                  setPercentDecimals(e.detail.value as number)
+                }
+              />
+            </IonItem>
+          )}
+          <IonItem style={nestedItemStyle}>
+            {(() => {
+              // Node Spacing: 0% = 0.9375em (min, prevents text overlap), 100% = 3.75em (max)
+              const minEm = 0.9375;
+              const maxEm = 3.75;
+              const percent = Math.round(
+                ((nodePaddingEm - minEm) / (maxEm - minEm)) * 100,
+              );
+              return (
+                <>
+                  <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                    Node Spacing: {percent}%
+                  </IonLabel>
+                  <IonRange
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={percent}
+                    onIonChange={(e) => {
+                      const newPercent = e.detail.value as number;
+                      setNodePaddingEm(
+                        minEm + (newPercent / 100) * (maxEm - minEm),
+                      );
+                    }}
+                  />
+                </>
+              );
+            })()}
+          </IonItem>
+          <IonItem style={nestedItemStyle}>
+            {(() => {
+              // Node Width: 0% = 0.625em (min), 100% = 12.5em (max)
+              const minEm = 0.625;
+              const maxEm = 12.5;
+              const percent = Math.round(
+                ((nodeWidthEm - minEm) / (maxEm - minEm)) * 100,
+              );
+              return (
+                <>
+                  <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                    Node Width: {percent}%
+                  </IonLabel>
+                  <IonRange
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={percent}
+                    onIonChange={(e) => {
+                      const newPercent = e.detail.value as number;
+                      const newNodeWidthEm =
+                        minEm + (newPercent / 100) * (maxEm - minEm);
+                      setNodeWidthEm(newNodeWidthEm);
+                      // Ensure column spacing stays above minimum (nodeWidth + 3em, min 6.25em)
+                      const minColumnSpacingEm = Math.max(
+                        6.25,
+                        newNodeWidthEm + 3,
+                      );
+                      if (columnSpacingEm < minColumnSpacingEm) {
+                        setColumnSpacingEm(minColumnSpacingEm);
+                      }
+                    }}
+                  />
+                </>
+              );
+            })()}
+          </IonItem>
+          <IonItem style={nestedItemStyle}>
+            {(() => {
+              // Column Spacing: 0% = minRequired, 100% = 31.25em (max)
+              const maxEm = 31.25;
+              const minRequiredEm = Math.max(6.25, nodeWidthEm + 3);
+              const effectiveEm = Math.max(columnSpacingEm, minRequiredEm);
+              const range = maxEm - minRequiredEm;
+              const percent =
+                range > 0
+                  ? Math.round(((effectiveEm - minRequiredEm) / range) * 100)
+                  : 0;
+              return (
+                <>
+                  <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
+                    Column Spacing: {percent}%
+                  </IonLabel>
+                  <IonRange
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={percent}
+                    onIonChange={(e) => {
+                      const newPercent = e.detail.value as number;
+                      setColumnSpacingEm(
+                        minRequiredEm + (newPercent / 100) * range,
+                      );
+                    }}
+                  />
+                </>
+              );
+            })()}
+          </IonItem>
 
-          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
+          <IonListHeader
+            style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}
+          >
             Accounts
           </IonListHeader>
           <IonItem
             button
             style={nestedItemStyle}
             onClick={() =>
-              setDisplayLevels((prev) => ({ ...prev, accounts: !prev.accounts }))
+              setDisplayLevels((prev) => ({
+                ...prev,
+                accounts: !prev.accounts,
+              }))
             }
           >
             <IonLabel style={{ fontSize: '1rem' }}>Show account level</IonLabel>
@@ -1458,7 +1733,13 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           {accounts.length > 1 && (
             <>
               <IonItem style={nestedItemStyle} lines="none">
-                <IonLabel style={{ fontSize: '0.8125rem', fontWeight: 500, color: 'var(--ion-color-medium)' }}>
+                <IonLabel
+                  style={{
+                    fontSize: '0.8125rem',
+                    fontWeight: 500,
+                    color: 'var(--ion-color-medium)',
+                  }}
+                >
                   Data Filters
                 </IonLabel>
               </IonItem>
@@ -1477,11 +1758,15 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                         if (isVisible) {
                           setHiddenAccounts((prev) => [...prev, accountId]);
                         } else {
-                          setHiddenAccounts((prev) => prev.filter((id) => id !== accountId));
+                          setHiddenAccounts((prev) =>
+                            prev.filter((id) => id !== accountId),
+                          );
                         }
                       }}
                     >
-                      <IonLabel style={{ fontSize: '1rem' }}>{account.nm}</IonLabel>
+                      <IonLabel style={{ fontSize: '1rem' }}>
+                        {account.nm}
+                      </IonLabel>
                       <EBToggle slot="end" checked={isVisible} />
                     </IonItem>
                   );
@@ -1489,7 +1774,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             </>
           )}
 
-          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
+          <IonListHeader
+            style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}
+          >
             Income
           </IonListHeader>
           {incomeLevels.map((level) => (
@@ -1501,12 +1788,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                 setDisplayLevels((prev) => ({ ...prev, [level]: !prev[level] }))
               }
             >
-              <IonLabel style={{ fontSize: '1rem' }}>{formatLevelName(level)}</IonLabel>
+              <IonLabel style={{ fontSize: '1rem' }}>
+                {formatLevelName(level)}
+              </IonLabel>
               <EBToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
 
-          <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
+          <IonListHeader
+            style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}
+          >
             Expenses
           </IonListHeader>
           {expenseLevels.map((level) => (
@@ -1518,10 +1809,51 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                 setDisplayLevels((prev) => ({ ...prev, [level]: !prev[level] }))
               }
             >
-              <IonLabel style={{ fontSize: '1rem' }}>{formatLevelName(level)}</IonLabel>
+              <IonLabel style={{ fontSize: '1rem' }}>
+                {formatLevelName(level)}
+              </IonLabel>
               <EBToggle slot="end" checked={displayLevels[level]} />
             </IonItem>
           ))}
+
+          <IonItem lines="none" />
+
+          <IonItem
+            button
+            onClick={() => {
+              setNodePaddingEm(DEFAULT_NODE_PADDING_EM);
+              setNodeWidthEm(DEFAULT_NODE_WIDTH_EM);
+              setColumnSpacingEm(
+                isMobile
+                  ? DEFAULT_COLUMN_SPACING_EM_MOBILE
+                  : DEFAULT_COLUMN_SPACING_EM_DESKTOP,
+              );
+              setShowAmountsInDiagram(false);
+              setShowPercentagesInDiagram(true);
+              setPercentDecimals(1);
+              setDisplayLevels({
+                incomeCategories: false,
+                incomeSubcategories: false,
+                incomeItems: true,
+                accounts: true,
+                expenseCategories: true,
+                expenseSubcategories: true,
+                expenseItems: true,
+              });
+              setHiddenAccounts([]);
+            }}
+            detail={false}
+            lines="none"
+            className="ion-text-center"
+          >
+            <IonLabel color="primary">
+              <Icon
+                ionIcon={refreshOutline}
+                style={{ verticalAlign: 'middle', marginRight: '8px' }}
+              />
+              Reset to Defaults
+            </IonLabel>
+          </IonItem>
         </IonList>
       </StandardModalLayout>
     );
@@ -1544,7 +1876,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         }}
       >
         <span>Net Flow</span>
-        <span style={{ color: summaryStats.netFlow >= 0 ? chartColors.income : chartColors.expense }}>
+        <span
+          style={{
+            color:
+              summaryStats.netFlow >= 0
+                ? chartColors.income
+                : chartColors.expense,
+          }}
+        >
           {NumberUtils.getFormatter(currency).format(summaryStats.netFlow)}
         </span>
       </div>
@@ -1565,14 +1904,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         chart={renderChartContent}
         legend={legendContent}
         isLoading={isLoadingHistory}
-        loadingMessage={
-          <div style={{ textAlign: 'center' }}>
-            <IonSpinner name="crescent" />
-            <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-              Loading resolved transactions...
-            </p>
-          </div>
-        }
         isEmpty={!hasData}
         emptyMessage={emptyMessage}
       />

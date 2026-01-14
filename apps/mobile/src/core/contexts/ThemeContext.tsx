@@ -172,6 +172,7 @@ ${cssLinesImportant}
 
 .eb-custom-theme .calendar-navigation {
   --eb-nav-icon-color: ${primaryColor} !important;
+  background: ${srfColor} !important;
 }
 
 /* Forecast period button in toolbar */

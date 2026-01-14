@@ -13,7 +13,6 @@ import {
   calendarOutline,
   chevronBackOutline,
   chevronForwardOutline,
-  chevronDownOutline,
   eyeOutline,
   settingsOutline,
 } from 'ionicons/icons';
@@ -462,13 +461,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   id="calendar-view-btn"
                   className="calendar-title-btn"
                   aria-label="Change calendar view"
-                  style={{ fontSize: `${scaledFontSizes.legend}px` }}
+                  style={{
+                    fontSize: `${scaledFontSizes.legend}px`,
+                    width: currentCalendarView === 'dayGridWeek' ? '15em' : '8.5em',
+                  }}
                 >
                   {calendarTitle}
-                  <Icon
-                    ionIcon={chevronDownOutline}
-                    className="calendar-title-chevron"
-                  />
                 </button>
                 <IconButton
                   ionIcon={chevronForwardOutline}
@@ -596,13 +594,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               id="calendar-view-btn-mobile"
               className="calendar-title-btn"
               aria-label="Change calendar view"
-              style={{ fontSize: `${scaledFontSizes.legend}px` }}
+              style={{
+                fontSize: `${scaledFontSizes.legend}px`,
+                width: currentCalendarView === 'dayGridWeek' ? '15em' : '8.5em',
+              }}
             >
               {calendarTitle}
-              <Icon
-                ionIcon={chevronDownOutline}
-                className="calendar-title-chevron"
-              />
             </button>
             <IconButton
               ionIcon={chevronForwardOutline}

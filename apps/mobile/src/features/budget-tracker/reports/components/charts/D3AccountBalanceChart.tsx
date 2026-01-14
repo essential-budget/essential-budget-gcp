@@ -10,22 +10,13 @@ import { scaleTime, scaleOrdinal } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import {
-  IonSpinner,
-  IonList,
-  IonItem,
-  IonLabel,
-  IonListHeader,
-} from '@ionic/react';
+import { IonList, IonItem, IonLabel, IonListHeader } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { PeriodType } from './PeriodSelector';
-import {
-  getDateRangeForPeriod,
-  formatDateRange,
-} from '../../utils/chartUtils';
+import { getDateRangeForPeriod, formatDateRange } from '../../utils/chartUtils';
 import { getPeriodDisplayName } from '../../utils/periodUtils';
 import {
   ItemEvent,
@@ -45,10 +36,7 @@ import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import ChartLayout from './ChartLayout';
-import {
-  calculateDimensions,
-  createLinearScale,
-} from './d3/d3ChartUtils';
+import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
 
 interface AccountBalanceChartProps {
   itemEvents: GridItemEvent[]; // Changed to accept headers too
@@ -97,7 +85,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
-    data: (ChartDataPoint & { transactions?: any[]; allTransactions?: any[] }) | null;
+    data:
+      | (ChartDataPoint & { transactions?: any[]; allTransactions?: any[] })
+      | null;
     accountName: string | null;
   }>({
     visible: false,
@@ -114,7 +104,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const [forecastYears, setForecastYears] = useState(1); // Default to 1 year
   useEffect(() => {
     const subscription = budgetTrackerService.forecastYears$.subscribe(
-      (years) => setForecastYears(years)
+      (years) => setForecastYears(years),
     );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
@@ -160,8 +150,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Filter accounts based on hidden settings
   const visibleAccounts = useMemo(
-    () => accounts.filter(account => !hiddenAccountIds.includes(account.id)),
-    [accounts, hiddenAccountIds]
+    () => accounts.filter((account) => !hiddenAccountIds.includes(account.id)),
+    [accounts, hiddenAccountIds],
   );
 
   // Callback ref to capture SVG element
@@ -188,7 +178,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   // Filter out header events for utility functions that expect ItemEvent[]
   const nonHeaderMergedEvents = useMemo(
     () => mergedEvents.filter((e): e is ItemEvent => !e.header),
-    [mergedEvents]
+    [mergedEvents],
   );
 
   const dateRangeText = useMemo(() => {
@@ -228,7 +218,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         case 'quarterly': {
           const currentQuarter = Math.floor(currentMonth / 3);
           const targetQuarter = 3; // Q4 (index 3)
-          return (targetYear - currentYear) * 4 + (targetQuarter - currentQuarter);
+          return (
+            (targetYear - currentYear) * 4 + (targetQuarter - currentQuarter)
+          );
         }
         case 'monthly':
           return (targetYear - currentYear) * 12 + (11 - currentMonth);
@@ -240,7 +232,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           currentWeekStart.setHours(0, 0, 0, 0);
           // Count weeks from current week to end date
           const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-          return Math.floor((endDate.getTime() - currentWeekStart.getTime()) / msPerWeek);
+          return Math.floor(
+            (endDate.getTime() - currentWeekStart.getTime()) / msPerWeek,
+          );
         }
         case 'daily': {
           // Calculate exact number of days
@@ -269,7 +263,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   // Process data and track which accounts had transactions on which dates
-  const { chartData, finalBalances, accountTransactionData, allEventsByAccount } = useMemo(() => {
+  const {
+    chartData,
+    finalBalances,
+    accountTransactionData,
+    allEventsByAccount,
+  } = useMemo(() => {
     // mergedEvents already contain headers if they were generated with headers enabled
     // Extract headers which contain aggregated income/expense data
     const headers = mergedEvents.filter(
@@ -301,7 +300,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           return e.payOn >= startDate && e.payOn < endDate;
         })
         .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
-        .find(e => e.totals && e.totals.length > 0);
+        .find((e) => e.totals && e.totals.length > 0);
 
       if (firstEventInPeriod && firstEventInPeriod.totals) {
         // Use the totals from the first event, but adjust for the transaction itself
@@ -329,7 +328,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             return e.payOn < startDate;
           })
           .sort((a, b) => b.payOn.getTime() - a.payOn.getTime())
-          .find(e => e.totals && e.totals.length > 0);
+          .find((e) => e.totals && e.totals.length > 0);
 
         if (lastEventBefore && lastEventBefore.totals) {
           // Use the balance from the last event before the period
@@ -374,18 +373,20 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       // Get all unique dates and sort them
       const allDates = new Set<string>([
         ...eventsByDate.keys(),
-        ...headersByDate.keys()
+        ...headersByDate.keys(),
       ]);
       const sortedDates = Array.from(allDates).sort();
 
       // Process each date chronologically
-      sortedDates.forEach(dateKey => {
+      sortedDates.forEach((dateKey) => {
         const date = new Date(dateKey);
         const events = eventsByDate.get(dateKey) || [];
 
         // Process events for this date to update balances
         // Use the totals from the events if available (this is what PlannerGrid uses)
-        const lastEventWithTotals = events.filter(e => e.totals && e.totals.length > 0).pop();
+        const lastEventWithTotals = events
+          .filter((e) => e.totals && e.totals.length > 0)
+          .pop();
 
         if (lastEventWithTotals && lastEventWithTotals.totals) {
           // Use the actual balances from the event totals
@@ -394,7 +395,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           });
         } else {
           // Fallback: manually calculate if no totals available
-          events.forEach(itemEvent => {
+          events.forEach((itemEvent) => {
             if (itemEvent.item && itemEvent.item.account) {
               const accountName = itemEvent.item.account.nm;
               const amount = itemEvent.amt || 0;
@@ -433,7 +434,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       // Ensure we have data points at start and end of period
       if (chartData.length === 0 || chartData[0].date > startDate) {
         // Add a data point at the start of the period using the STARTING balances
-        const startTotal = Object.values(startingBalances).reduce((sum, bal) => sum + bal, 0);
+        const startTotal = Object.values(startingBalances).reduce(
+          (sum, bal) => sum + bal,
+          0,
+        );
         chartData.unshift({
           date: startDate,
           dateLabel: startDate.toLocaleDateString('en-US', {
@@ -453,14 +457,19 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
       // Always include start and end dates as data points
       // Check if we already have data points for these dates
-      const hasStartDate = periodData.some(d =>
-        d.date.toISOString().split('T')[0] === startDate.toISOString().split('T')[0]
+      const hasStartDate = periodData.some(
+        (d) =>
+          d.date.toISOString().split('T')[0] ===
+          startDate.toISOString().split('T')[0],
       );
-      const hasEndDate = periodData.some(d => {
+      const hasEndDate = periodData.some((d) => {
         // End date is exclusive, so we check for the day before
         const dayBeforeEnd = new Date(endDate);
         dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
-        return d.date.toISOString().split('T')[0] === dayBeforeEnd.toISOString().split('T')[0];
+        return (
+          d.date.toISOString().split('T')[0] ===
+          dayBeforeEnd.toISOString().split('T')[0]
+        );
       });
 
       // If we don't have a data point for the start date, create one
@@ -476,7 +485,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           }),
           total: firstPoint.total,
           ...Object.fromEntries(
-            accounts.map(acc => [acc.nm, firstPoint[acc.nm] || 0])
+            accounts.map((acc) => [acc.nm, firstPoint[acc.nm] || 0]),
           ),
         });
       }
@@ -496,7 +505,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           }),
           total: lastPoint.total,
           ...Object.fromEntries(
-            accounts.map(acc => [acc.nm, lastPoint[acc.nm] || 0])
+            accounts.map((acc) => [acc.nm, lastPoint[acc.nm] || 0]),
           ),
         });
       }
@@ -522,11 +531,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         if (!('header' in event) || !event.header) {
           const itemEvent = event as ItemEvent;
           // Track both income (I) and expense (E) events within the period
-          if (itemEvent.item &&
-              (itemEvent.item.category?.typ === 'I' || itemEvent.item.category?.typ === 'E') &&
-              itemEvent.payOn >= startDate &&
-              itemEvent.payOn < endDate) {
-
+          if (
+            itemEvent.item &&
+            (itemEvent.item.category?.typ === 'I' ||
+              itemEvent.item.category?.typ === 'E') &&
+            itemEvent.payOn >= startDate &&
+            itemEvent.payOn < endDate
+          ) {
             const accountName = itemEvent.item.account.nm;
 
             if (!transactionEventsMap.has(accountName)) {
@@ -542,7 +553,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               date: DateUtils.toDateAtNoon(itemEvent.payOn),
               amount: itemEvent.amt || 0,
               name: itemEvent.item.nm,
-              type: itemEvent.item.category.typ as 'I' | 'E'
+              type: itemEvent.item.category.typ as 'I' | 'E',
             });
 
             eventsByAccountMap.get(accountName)!.push(itemEvent);
@@ -634,13 +645,18 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       );
 
       // Ensure we have data points for start and end dates
-      const hasStartDate = periodData.some(d =>
-        d.date.toISOString().split('T')[0] === startDate.toISOString().split('T')[0]
+      const hasStartDate = periodData.some(
+        (d) =>
+          d.date.toISOString().split('T')[0] ===
+          startDate.toISOString().split('T')[0],
       );
-      const hasEndDate = periodData.some(d => {
+      const hasEndDate = periodData.some((d) => {
         const dayBeforeEnd = new Date(endDate);
         dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
-        return d.date.toISOString().split('T')[0] === dayBeforeEnd.toISOString().split('T')[0];
+        return (
+          d.date.toISOString().split('T')[0] ===
+          dayBeforeEnd.toISOString().split('T')[0]
+        );
       });
 
       // Add start date if missing
@@ -682,7 +698,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           }),
           total: lastPoint.total,
           ...Object.fromEntries(
-            accounts.map(acc => [acc.nm, lastPoint[acc.nm] || 0])
+            accounts.map((acc) => [acc.nm, lastPoint[acc.nm] || 0]),
           ),
         });
       }
@@ -708,11 +724,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         if (!('header' in event) || !event.header) {
           const itemEvent = event as ItemEvent;
           // Track both income (I) and expense (E) events within the period
-          if (itemEvent.item &&
-              (itemEvent.item.category?.typ === 'I' || itemEvent.item.category?.typ === 'E') &&
-              itemEvent.payOn >= startDate &&
-              itemEvent.payOn < endDate) {
-
+          if (
+            itemEvent.item &&
+            (itemEvent.item.category?.typ === 'I' ||
+              itemEvent.item.category?.typ === 'E') &&
+            itemEvent.payOn >= startDate &&
+            itemEvent.payOn < endDate
+          ) {
             const accountName = itemEvent.item.account.nm;
 
             if (!transactionEventsMap.has(accountName)) {
@@ -728,7 +746,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               date: DateUtils.toDateAtNoon(itemEvent.payOn),
               amount: itemEvent.amt || 0,
               name: itemEvent.item.nm,
-              type: itemEvent.item.category.typ as 'I' | 'E'
+              type: itemEvent.item.category.typ as 'I' | 'E',
             });
 
             eventsByAccountMap.get(accountName)!.push(itemEvent);
@@ -743,14 +761,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         allEventsByAccount: eventsByAccountMap,
       };
     }
-  }, [
-    mergedEvents,
-    accounts,
-    categories,
-    selectedPeriod,
-    periodOffset,
-  ]);
-
+  }, [mergedEvents, accounts, categories, selectedPeriod, periodOffset]);
 
   // Account colors - use theme palette or fallback to defaults
   const accountColors = useMemo(() => {
@@ -791,7 +802,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Total line color - use last palette color to be distinct from account colors
   const totalLineColor = useMemo(() => {
-    return palette.pal.length > 0 ? palette.pal[palette.pal.length - 1] : '#3b82f6';
+    return palette.pal.length > 0
+      ? palette.pal[palette.pal.length - 1]
+      : '#3b82f6';
   }, [palette.pal]);
 
   // Convert to legend items - show account balances with breakdown (visible accounts only)
@@ -821,7 +834,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
       // Calculate starting balance
       let netChange = 0;
-      accountEvents.forEach(itemEvent => {
+      accountEvents.forEach((itemEvent) => {
         const amount = itemEvent.amt || 0;
         if (itemEvent.item?.category?.typ === 'I') {
           netChange += amount;
@@ -841,9 +854,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       });
 
       // Add all individual events as children
-      accountEvents.forEach(itemEvent => {
+      accountEvents.forEach((itemEvent) => {
         const amount = itemEvent.amt || 0;
-        const displayAmount = itemEvent.item?.category?.typ === 'E' ? -amount : amount;
+        const displayAmount =
+          itemEvent.item?.category?.typ === 'E' ? -amount : amount;
 
         children.push({
           id: `${account.id}-event-${itemEvent.id}`,
@@ -854,8 +868,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           metadata: {
             eventId: itemEvent.id,
             date: itemEvent.payOn,
-            accountName: account.nm
-          }
+            accountName: account.nm,
+          },
         } as TreeLegendItem);
       });
 
@@ -880,12 +894,25 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     });
 
     return items;
-  }, [finalBalances, visibleAccounts, visibleTotal, accountColors, allEventsByAccount, chartData, totalLineColor]);
+  }, [
+    finalBalances,
+    visibleAccounts,
+    visibleTotal,
+    accountColors,
+    allEventsByAccount,
+    chartData,
+    totalLineColor,
+  ]);
 
   // Render chart
   useEffect(() => {
     const dimensions = dimensionsRef.current;
-    if (!svgElement || !chartData.length || dimensions.width <= 0 || dimensions.height <= 0) {
+    if (
+      !svgElement ||
+      !chartData.length ||
+      dimensions.width <= 0 ||
+      dimensions.height <= 0
+    ) {
       return;
     }
 
@@ -940,7 +967,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       [Math.min(0, ...allValues), Math.max(...allValues)],
       [dims.innerHeight, 0],
     );
-
 
     // Create chart group
     const g = svg
@@ -999,7 +1025,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         .style('cursor', 'pointer')
         .style('opacity', 0.9);
 
-
       // Apply drop shadow for better contrast
       path.style('filter', 'drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.4))');
 
@@ -1020,11 +1045,15 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       }
 
       // Get the transaction events for this account
-      const accountTransactionEvents = accountTransactionData.get(account.nm) || [];
+      const accountTransactionEvents =
+        accountTransactionData.get(account.nm) || [];
 
       // Group transactions by date to consolidate multiple transactions
-      const transactionsByDate = new Map<string, typeof accountTransactionEvents>();
-      accountTransactionEvents.forEach(transaction => {
+      const transactionsByDate = new Map<
+        string,
+        typeof accountTransactionEvents
+      >();
+      accountTransactionEvents.forEach((transaction) => {
         const dateKey = transaction.date.toISOString().split('T')[0]; // Use date only, not time
         if (!transactionsByDate.has(dateKey)) {
           transactionsByDate.set(dateKey, []);
@@ -1033,83 +1062,86 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       });
 
       // Create one point per date (with all transactions for that date)
-      const transactionPoints = Array.from(transactionsByDate.entries()).map(([, transactions]) => {
-        // Use the first transaction's date for positioning
-        const date = transactions[0].date;
-        const transactionTime = date.getTime();
+      const transactionPoints = Array.from(transactionsByDate.entries()).map(
+        ([, transactions]) => {
+          // Use the first transaction's date for positioning
+          const date = transactions[0].date;
+          const transactionTime = date.getTime();
 
-        // Check if we have an exact match in chartData (same day)
-        const exactMatch = chartData.find(d => {
-          const chartDateTime = d.date.getTime();
-          const timeDiff = Math.abs(chartDateTime - transactionTime);
-          // Consider it a match if within 12 hours (to account for timezone/noon normalization)
-          return timeDiff < 1000 * 60 * 60 * 12;
-        });
+          // Check if we have an exact match in chartData (same day)
+          const exactMatch = chartData.find((d) => {
+            const chartDateTime = d.date.getTime();
+            const timeDiff = Math.abs(chartDateTime - transactionTime);
+            // Consider it a match if within 12 hours (to account for timezone/noon normalization)
+            return timeDiff < 1000 * 60 * 60 * 12;
+          });
 
-        if (exactMatch) {
-          // Use the exact balance from chart data
-          const balance = (exactMatch[account.nm] as number) || 0;
+          if (exactMatch) {
+            // Use the exact balance from chart data
+            const balance = (exactMatch[account.nm] as number) || 0;
+
+            return {
+              date: date,
+              yPosition: yScale(balance),
+              balance: balance,
+              transactions: transactions, // All transactions for this date
+              count: transactions.length,
+            };
+          }
+
+          // Otherwise, interpolate between surrounding points
+          let beforePoint: ChartDataPoint | null = null;
+          let afterPoint: ChartDataPoint | null = null;
+
+          for (let i = 0; i < chartData.length; i++) {
+            const pointTime = chartData[i].date.getTime();
+            if (pointTime <= transactionTime) {
+              beforePoint = chartData[i];
+            }
+            if (pointTime > transactionTime && !afterPoint) {
+              afterPoint = chartData[i];
+              break;
+            }
+          }
+
+          // Interpolate the balance
+          let balance: number;
+          let yPosition: number;
+
+          if (beforePoint && afterPoint) {
+            // Linear interpolation between two points
+            const beforeTime = beforePoint.date.getTime();
+            const afterTime = afterPoint.date.getTime();
+            const ratio =
+              (transactionTime - beforeTime) / (afterTime - beforeTime);
+
+            const beforeBalance = (beforePoint[account.nm] as number) || 0;
+            const afterBalance = (afterPoint[account.nm] as number) || 0;
+            balance = beforeBalance + (afterBalance - beforeBalance) * ratio;
+            yPosition = yScale(balance);
+          } else if (beforePoint) {
+            // Only have a before point (transaction is after all chart data)
+            balance = (beforePoint[account.nm] as number) || 0;
+            yPosition = yScale(balance);
+          } else if (afterPoint) {
+            // Only have an after point (transaction is before all chart data)
+            balance = (afterPoint[account.nm] as number) || 0;
+            yPosition = yScale(balance);
+          } else {
+            // No data points (shouldn't happen)
+            balance = 0;
+            yPosition = yScale(0);
+          }
 
           return {
             date: date,
-            yPosition: yScale(balance),
+            yPosition: yPosition,
             balance: balance,
-            transactions: transactions, // All transactions for this date
-            count: transactions.length
+            transactions: transactions,
+            count: transactions.length,
           };
-        }
-
-        // Otherwise, interpolate between surrounding points
-        let beforePoint: ChartDataPoint | null = null;
-        let afterPoint: ChartDataPoint | null = null;
-
-        for (let i = 0; i < chartData.length; i++) {
-          const pointTime = chartData[i].date.getTime();
-          if (pointTime <= transactionTime) {
-            beforePoint = chartData[i];
-          }
-          if (pointTime > transactionTime && !afterPoint) {
-            afterPoint = chartData[i];
-            break;
-          }
-        }
-
-        // Interpolate the balance
-        let balance: number;
-        let yPosition: number;
-
-        if (beforePoint && afterPoint) {
-          // Linear interpolation between two points
-          const beforeTime = beforePoint.date.getTime();
-          const afterTime = afterPoint.date.getTime();
-          const ratio = (transactionTime - beforeTime) / (afterTime - beforeTime);
-
-          const beforeBalance = (beforePoint[account.nm] as number) || 0;
-          const afterBalance = (afterPoint[account.nm] as number) || 0;
-          balance = beforeBalance + (afterBalance - beforeBalance) * ratio;
-          yPosition = yScale(balance);
-        } else if (beforePoint) {
-          // Only have a before point (transaction is after all chart data)
-          balance = (beforePoint[account.nm] as number) || 0;
-          yPosition = yScale(balance);
-        } else if (afterPoint) {
-          // Only have an after point (transaction is before all chart data)
-          balance = (afterPoint[account.nm] as number) || 0;
-          yPosition = yScale(balance);
-        } else {
-          // No data points (shouldn't happen)
-          balance = 0;
-          yPosition = yScale(0);
-        }
-
-        return {
-          date: date,
-          yPosition: yPosition,
-          balance: balance,
-          transactions: transactions,
-          count: transactions.length
-        };
-      });
+        },
+      );
 
       // Add vertical tick marks and dots for transaction events
       // Hide for quarterly and yearly periods (too many to display neatly)
@@ -1128,34 +1160,39 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           .style('opacity', 0.7);
 
         // Show transaction event dots on top of ticks
-        const dotGroups = g.selectAll(`.dot-group-${account.id}`)
+        const dotGroups = g
+          .selectAll(`.dot-group-${account.id}`)
           .data(transactionPoints)
           .join('g')
           .attr('class', `dot-group-${account.id}`)
-          .attr('transform', d => `translate(${xScale(d.date)}, ${d.yPosition})`)
+          .attr(
+            'transform',
+            (d) => `translate(${xScale(d.date)}, ${d.yPosition})`,
+          )
           .style('cursor', 'pointer');
 
         // Add the main dot
-        dotGroups.append('circle')
-          .attr('r', 3)
-          .attr('fill', color);
+        dotGroups.append('circle').attr('r', 3).attr('fill', color);
 
         // Add count badge if more than one transaction
-        dotGroups.filter(d => d.count > 1)
+        dotGroups
+          .filter((d) => d.count > 1)
           .append('g')
           .attr('transform', 'translate(6, -6)')
-          .each(function(d) {
+          .each(function (d) {
             const badge = select(this);
 
             // Background circle for count
-            badge.append('circle')
+            badge
+              .append('circle')
               .attr('r', 8)
               .attr('fill', color)
               .attr('stroke', 'var(--ion-background-color)')
               .attr('stroke-width', 1.5);
 
             // Count text
-            badge.append('text')
+            badge
+              .append('text')
               .attr('text-anchor', 'middle')
               .attr('dy', '0.35em')
               .attr('fill', 'var(--ion-background-color)')
@@ -1167,44 +1204,46 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         // Add hover interaction
         dotGroups
           .on('mouseenter', (event, d) => {
-          // Show tooltip for this specific transaction
-          const container = svgElement.parentElement?.getBoundingClientRect();
-          if (container) {
-            // Create a synthetic data point for the tooltip with transaction details
-            const baseTooltipData: ChartDataPoint = {
-              date: d.date,
-              dateLabel: d.date.toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              }),
-              total: 0, // We'll calculate if needed
-              [account.nm]: d.balance,
-            };
-            const tooltipDataPoint = {
-              ...baseTooltipData,
-              transactions: d.transactions // Pass the transactions for the tooltip
-            };
+            // Show tooltip for this specific transaction
+            const container = svgElement.parentElement?.getBoundingClientRect();
+            if (container) {
+              // Create a synthetic data point for the tooltip with transaction details
+              const baseTooltipData: ChartDataPoint = {
+                date: d.date,
+                dateLabel: d.date.toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                }),
+                total: 0, // We'll calculate if needed
+                [account.nm]: d.balance,
+              };
+              const tooltipDataPoint = {
+                ...baseTooltipData,
+                transactions: d.transactions, // Pass the transactions for the tooltip
+              };
 
+              setTooltipData({
+                visible: true,
+                position: {
+                  x: event.clientX - container.left,
+                  y: event.clientY - container.top,
+                },
+                data: tooltipDataPoint as ChartDataPoint & {
+                  transactions?: any[];
+                },
+                accountName: account.nm,
+              });
+            }
+          })
+          .on('mouseleave', () => {
             setTooltipData({
-              visible: true,
-              position: {
-                x: event.clientX - container.left,
-                y: event.clientY - container.top,
-              },
-              data: tooltipDataPoint as ChartDataPoint & { transactions?: any[] },
-              accountName: account.nm,
+              visible: false,
+              position: { x: 0, y: 0 },
+              data: null,
+              accountName: null,
             });
-          }
-        })
-        .on('mouseleave', () => {
-          setTooltipData({
-            visible: false,
-            position: { x: 0, y: 0 },
-            data: null,
-            accountName: null,
           });
-        });
       }
     });
 
@@ -1252,14 +1291,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     const allTransactionDates = new Set<number>();
     visibleAccounts.slice(0, 5).forEach((account) => {
       const accountTransactions = accountTransactionData.get(account.nm) || [];
-      accountTransactions.forEach(t => {
+      accountTransactions.forEach((t) => {
         allTransactionDates.add(t.date.getTime());
       });
     });
 
     // Convert to Date array and sort
     let tickDates = Array.from(allTransactionDates)
-      .map(time => new Date(time))
+      .map((time) => new Date(time))
       .sort((a, b) => a.getTime() - b.getTime());
 
     // Limit the number of ticks to avoid crowding
@@ -1271,22 +1310,22 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     }
 
     // If we have transaction dates, use them for ticks, otherwise use default
-    const xAxis = tickDates.length > 0
-      ? axisBottom(xScale)
-          .tickValues(tickDates)
-          .tickFormat((d) => {
-            const date = d as Date;
-            return `${date.getMonth() + 1}/${date.getDate()}`;
-          })
-      : axisBottom(xScale)
-          .ticks(isMobile ? 4 : 6)
-          .tickFormat((d) => {
-            const date = d as Date;
-            return `${date.getMonth() + 1}/${date.getDate()}`;
-          });
+    const xAxis =
+      tickDates.length > 0
+        ? axisBottom(xScale)
+            .tickValues(tickDates)
+            .tickFormat((d) => {
+              const date = d as Date;
+              return `${date.getMonth() + 1}/${date.getDate()}`;
+            })
+        : axisBottom(xScale)
+            .ticks(isMobile ? 4 : 6)
+            .tickFormat((d) => {
+              const date = d as Date;
+              return `${date.getMonth() + 1}/${date.getDate()}`;
+            });
 
-    g
-      .append('g')
+    g.append('g')
       .attr('class', 'x-axis')
       .attr('transform', `translate(0,${dims.innerHeight})`)
       .call(xAxis)
@@ -1345,10 +1384,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         const tempText = yAxisSvg
           .append('text')
           .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))')
+          .style(
+            'font-family',
+            'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
+          )
           .style('visibility', 'hidden')
           .text(labelText);
-        const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+        const labelWidth =
+          (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
         maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
         tempText.remove();
       });
@@ -1372,7 +1415,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       // Position axis so labels are right-aligned within the Y-axis area
       const yAxisGroup = yAxisSvg
         .append('g')
-        .attr('transform', `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`);
+        .attr(
+          'transform',
+          `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+        );
 
       yAxisGroup
         .call(yAxis)
@@ -1404,94 +1450,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         .attr('height', dims.innerHeight)
         .style('fill', 'none')
         .style('pointer-events', 'all')
-      .on('mousemove', (event) => {
-        // Get mouse position relative to the group element
-        const svgRect = svgElement.getBoundingClientRect();
-        const xPos = event.clientX - svgRect.left - margins.left;
+        .on('mousemove', (event) => {
+          // Get mouse position relative to the group element
+          const svgRect = svgElement.getBoundingClientRect();
+          const xPos = event.clientX - svgRect.left - margins.left;
 
-        if (xPos < 0 || xPos > dims.innerWidth) {
-          crosshair.style('opacity', 0);
-          setTooltipData({
-            visible: false,
-            position: { x: 0, y: 0 },
-            data: null,
-            accountName: null,
-          });
-          return;
-        }
-
-        // Find closest data point
-        const xDate = xScale.invert(xPos);
-        const bisectDate = (arr: ChartDataPoint[], date: Date) => {
-          let left = 0;
-          let right = arr.length - 1;
-          while (left < right) {
-            const mid = Math.floor((left + right) / 2);
-            if (arr[mid].date < date) left = mid + 1;
-            else right = mid;
-          }
-          return left;
-        };
-        const index = bisectDate(chartData, xDate);
-        const d0 = chartData[index - 1];
-        const d1 = chartData[index];
-        const d =
-          d1 && d0
-            ? xDate.getTime() - d0.date.getTime() >
-              d1.date.getTime() - xDate.getTime()
-              ? d1
-              : d0
-            : d1 || d0;
-
-        if (d) {
-          // Calculate distance threshold - only show tooltip if mouse is close enough to data point
-          const dataPointX = xScale(d.date);
-          const distance = Math.abs(xPos - dataPointX);
-          const threshold = dims.innerWidth / chartData.length / 2; // Half the distance between points
-
-          if (distance <= threshold) {
-            // Snap crosshair to the actual data point
-            crosshair
-              .attr('x1', dataPointX)
-              .attr('x2', dataPointX)
-              .style('opacity', 0.5);
-
-            const container = svgElement.parentElement?.getBoundingClientRect();
-            if (container) {
-              // Find all transactions on this date for all accounts
-              const dateKey = d.date.toISOString().split('T')[0];
-              const allTransactionsOnDate: any[] = [];
-
-              // Collect transactions from visible accounts for this date
-              visibleAccounts.forEach(account => {
-                const accountTransactions = accountTransactionData.get(account.nm) || [];
-                const transactionsForDate = accountTransactions.filter(t =>
-                  t.date.toISOString().split('T')[0] === dateKey
-                );
-                allTransactionsOnDate.push(...transactionsForDate.map(t => ({
-                  ...t,
-                  accountName: account.nm
-                })));
-              });
-
-              // Add transactions to the data point
-              const dataWithTransactions = {
-                ...d,
-                allTransactions: allTransactionsOnDate
-              };
-
-              setTooltipData({
-                visible: true,
-                position: {
-                  x: event.clientX - container.left,
-                  y: event.clientY - container.top,
-                },
-                data: dataWithTransactions as ChartDataPoint & { allTransactions?: any[] },
-                accountName: null,
-              });
-            }
-          } else {
-            // Hide tooltip and crosshair when not close to a data point
+          if (xPos < 0 || xPos > dims.innerWidth) {
             crosshair.style('opacity', 0);
             setTooltipData({
               visible: false,
@@ -1499,18 +1463,106 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               data: null,
               accountName: null,
             });
+            return;
           }
-        }
-      })
-      .on('mouseleave', () => {
-        crosshair.style('opacity', 0);
-        setTooltipData({
-          visible: false,
-          position: { x: 0, y: 0 },
-          data: null,
-          accountName: null,
+
+          // Find closest data point
+          const xDate = xScale.invert(xPos);
+          const bisectDate = (arr: ChartDataPoint[], date: Date) => {
+            let left = 0;
+            let right = arr.length - 1;
+            while (left < right) {
+              const mid = Math.floor((left + right) / 2);
+              if (arr[mid].date < date) left = mid + 1;
+              else right = mid;
+            }
+            return left;
+          };
+          const index = bisectDate(chartData, xDate);
+          const d0 = chartData[index - 1];
+          const d1 = chartData[index];
+          const d =
+            d1 && d0
+              ? xDate.getTime() - d0.date.getTime() >
+                d1.date.getTime() - xDate.getTime()
+                ? d1
+                : d0
+              : d1 || d0;
+
+          if (d) {
+            // Calculate distance threshold - only show tooltip if mouse is close enough to data point
+            const dataPointX = xScale(d.date);
+            const distance = Math.abs(xPos - dataPointX);
+            const threshold = dims.innerWidth / chartData.length / 2; // Half the distance between points
+
+            if (distance <= threshold) {
+              // Snap crosshair to the actual data point
+              crosshair
+                .attr('x1', dataPointX)
+                .attr('x2', dataPointX)
+                .style('opacity', 0.5);
+
+              const container =
+                svgElement.parentElement?.getBoundingClientRect();
+              if (container) {
+                // Find all transactions on this date for all accounts
+                const dateKey = d.date.toISOString().split('T')[0];
+                const allTransactionsOnDate: any[] = [];
+
+                // Collect transactions from visible accounts for this date
+                visibleAccounts.forEach((account) => {
+                  const accountTransactions =
+                    accountTransactionData.get(account.nm) || [];
+                  const transactionsForDate = accountTransactions.filter(
+                    (t) => t.date.toISOString().split('T')[0] === dateKey,
+                  );
+                  allTransactionsOnDate.push(
+                    ...transactionsForDate.map((t) => ({
+                      ...t,
+                      accountName: account.nm,
+                    })),
+                  );
+                });
+
+                // Add transactions to the data point
+                const dataWithTransactions = {
+                  ...d,
+                  allTransactions: allTransactionsOnDate,
+                };
+
+                setTooltipData({
+                  visible: true,
+                  position: {
+                    x: event.clientX - container.left,
+                    y: event.clientY - container.top,
+                  },
+                  data: dataWithTransactions as ChartDataPoint & {
+                    allTransactions?: any[];
+                  },
+                  accountName: null,
+                });
+              }
+            } else {
+              // Hide tooltip and crosshair when not close to a data point
+              crosshair.style('opacity', 0);
+              setTooltipData({
+                visible: false,
+                position: { x: 0, y: 0 },
+                data: null,
+                accountName: null,
+              });
+            }
+          }
+        })
+        .on('mouseleave', () => {
+          crosshair.style('opacity', 0);
+          setTooltipData({
+            visible: false,
+            position: { x: 0, y: 0 },
+            data: null,
+            accountName: null,
+          });
         });
-      });
     }
   }, [
     svgElement,
@@ -1526,7 +1578,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     yAxisWidth,
     totalLineColor,
   ]);
-
 
   // Handle hover effects
   useEffect(() => {
@@ -1576,14 +1627,17 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     }
 
     // Check if this is an event child item
-    if (hoveredLegendItem.id.includes('-event-') && hoveredLegendItem.metadata) {
+    if (
+      hoveredLegendItem.id.includes('-event-') &&
+      hoveredLegendItem.metadata
+    ) {
       const { date, accountName, eventId } = hoveredLegendItem.metadata;
 
       // Find the transaction point for this specific event
       const accountTransactions = accountTransactionData.get(accountName);
       if (!accountTransactions) return;
 
-      const transaction = accountTransactions.find(t => t.id === eventId);
+      const transaction = accountTransactions.find((t) => t.id === eventId);
       if (!transaction) return;
 
       const svg = select(svgElement);
@@ -1599,7 +1653,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         bottom: 60,
         left: 70,
       };
-      const dims = calculateDimensions(dimensions.width, dimensions.height, margins);
+      const dims = calculateDimensions(
+        dimensions.width,
+        dimensions.height,
+        margins,
+      );
 
       const xScale = scaleTime()
         .domain([chartData[0].date, chartData[chartData.length - 1].date])
@@ -1633,8 +1691,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       let balance = 0;
 
       // Find exact match or interpolate
-      const exactMatch = chartData.find(d =>
-        Math.abs(d.date.getTime() - transactionTime) < 1000 * 60 * 60
+      const exactMatch = chartData.find(
+        (d) => Math.abs(d.date.getTime() - transactionTime) < 1000 * 60 * 60,
       );
 
       if (exactMatch) {
@@ -1658,7 +1716,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         if (beforePoint && afterPoint) {
           const beforeTime = beforePoint.date.getTime();
           const afterTime = afterPoint.date.getTime();
-          const ratio = (transactionTime - beforeTime) / (afterTime - beforeTime);
+          const ratio =
+            (transactionTime - beforeTime) / (afterTime - beforeTime);
           const beforeBalance = (beforePoint[accountName] as number) || 0;
           const afterBalance = (afterPoint[accountName] as number) || 0;
           balance = beforeBalance + (afterBalance - beforeBalance) * ratio;
@@ -1670,9 +1729,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       }
 
       // Find all transactions on this date for this account to show in tooltip
-      const transactionsOnDate = accountTransactions.filter(t => {
+      const transactionsOnDate = accountTransactions.filter((t) => {
         const tDate = t.date.toISOString().split('T')[0];
-        const eventDate = DateUtils.toDateAtNoon(date).toISOString().split('T')[0];
+        const eventDate = DateUtils.toDateAtNoon(date)
+          .toISOString()
+          .split('T')[0];
         return tDate === eventDate;
       });
 
@@ -1708,11 +1769,17 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         });
       };
     }
-  }, [hoveredLegendItem, svgElement, chartData, accountTransactionData, visibleAccounts]);
+  }, [
+    hoveredLegendItem,
+    svgElement,
+    chartData,
+    accountTransactionData,
+    visibleAccounts,
+  ]);
 
   // Chart rendering function for ChartLayout
   const renderChartContent = useCallback(
-    (_containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+    (layoutDimensions: { width: number; height: number }) => {
       // Update dimensions ref without causing setState during render
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
@@ -1823,56 +1890,69 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                     </div>
 
                     {/* Show individual transactions if available */}
-                    {(tooltipData.data as any)?.transactions && (tooltipData.data as any).transactions.length > 0 && (
-                      <>
-                        {(() => {
-                          // Group transactions by name and count occurrences
-                          const nameCounts = new Map<string, number>();
-                          (tooltipData.data as any).transactions.forEach((transaction: any) => {
-                            const name = transaction.name || 'Unknown';
-                            nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
-                          });
+                    {(tooltipData.data as any)?.transactions &&
+                      (tooltipData.data as any).transactions.length > 0 && (
+                        <>
+                          {(() => {
+                            // Group transactions by name and count occurrences
+                            const nameCounts = new Map<string, number>();
+                            (tooltipData.data as any).transactions.forEach(
+                              (transaction: any) => {
+                                const name = transaction.name || 'Unknown';
+                                nameCounts.set(
+                                  name,
+                                  (nameCounts.get(name) || 0) + 1,
+                                );
+                              },
+                            );
 
-                          // Sort by count (descending) then by name
-                          const sortedNames = Array.from(nameCounts.entries()).sort(
-                            (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
-                          );
+                            // Sort by count (descending) then by name
+                            const sortedNames = Array.from(
+                              nameCounts.entries(),
+                            ).sort(
+                              (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+                            );
 
-                          const MAX_ITEMS = 3;
-                          const displayItems = sortedNames.slice(0, MAX_ITEMS);
-                          const remainingCount = sortedNames.length - MAX_ITEMS;
+                            const MAX_ITEMS = 3;
+                            const displayItems = sortedNames.slice(
+                              0,
+                              MAX_ITEMS,
+                            );
+                            const remainingCount =
+                              sortedNames.length - MAX_ITEMS;
 
-                          return (
-                            <>
-                              {displayItems.map(([name, count], idx) => (
-                                <div
-                                  key={idx}
-                                  style={{
-                                    margin: '1px 0 1px 12px',
-                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                    color: 'var(--ion-text-color)',
-                                  }}
-                                >
-                                  • {name}{count > 1 ? ` (${count})` : ''}
-                                </div>
-                              ))}
-                              {remainingCount > 0 && (
-                                <div
-                                  style={{
-                                    margin: '1px 0 1px 12px',
-                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                    color: 'var(--ion-color-medium)',
-                                    fontStyle: 'italic',
-                                  }}
-                                >
-                                  ...and {remainingCount} more
-                                </div>
-                              )}
-                            </>
-                          );
-                        })()}
-                      </>
-                    )}
+                            return (
+                              <>
+                                {displayItems.map(([name, count], idx) => (
+                                  <div
+                                    key={idx}
+                                    style={{
+                                      margin: '1px 0 1px 12px',
+                                      fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                      color: 'var(--ion-text-color)',
+                                    }}
+                                  >
+                                    • {name}
+                                    {count > 1 ? ` (${count})` : ''}
+                                  </div>
+                                ))}
+                                {remainingCount > 0 && (
+                                  <div
+                                    style={{
+                                      margin: '1px 0 1px 12px',
+                                      fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                      color: 'var(--ion-color-medium)',
+                                      fontStyle: 'italic',
+                                    }}
+                                  >
+                                    ...and {remainingCount} more
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </>
+                      )}
                   </>
                 ) : (
                   // Show visible accounts when hovering via overlay
@@ -1911,9 +1991,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                     </div>
                     {visibleAccounts.slice(0, 5).map((account, index) => {
                       // Get transactions for this specific account
-                      const accountTransactions = (tooltipData.data as any)?.allTransactions?.filter(
-                        (t: any) => t.accountName === account.nm
-                      ) || [];
+                      const accountTransactions =
+                        (tooltipData.data as any)?.allTransactions?.filter(
+                          (t: any) => t.accountName === account.nm,
+                        ) || [];
 
                       // Only show accounts that have transactions on this date
                       if (accountTransactions.length === 0) {
@@ -1936,7 +2017,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                               style={{
                                 width: '12px',
                                 height: '12px',
-                                backgroundColor: accountColors(index.toString()),
+                                backgroundColor: accountColors(
+                                  index.toString(),
+                                ),
                                 borderRadius: '2px',
                                 flexShrink: 0,
                               }}
@@ -1950,52 +2033,66 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                             </span>
                           </div>
                           {/* Show transactions for this account directly below it */}
-                          {accountTransactions.length > 0 && (() => {
-                            // Group transactions by name and count occurrences
-                            const nameCounts = new Map<string, number>();
-                            accountTransactions.forEach((transaction: any) => {
-                              const name = transaction.name || 'Unknown';
-                              nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
-                            });
+                          {accountTransactions.length > 0 &&
+                            (() => {
+                              // Group transactions by name and count occurrences
+                              const nameCounts = new Map<string, number>();
+                              accountTransactions.forEach(
+                                (transaction: any) => {
+                                  const name = transaction.name || 'Unknown';
+                                  nameCounts.set(
+                                    name,
+                                    (nameCounts.get(name) || 0) + 1,
+                                  );
+                                },
+                              );
 
-                            // Sort by count (descending) then by name
-                            const sortedNames = Array.from(nameCounts.entries()).sort(
-                              (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
-                            );
+                              // Sort by count (descending) then by name
+                              const sortedNames = Array.from(
+                                nameCounts.entries(),
+                              ).sort(
+                                (a, b) =>
+                                  b[1] - a[1] || a[0].localeCompare(b[0]),
+                              );
 
-                            const MAX_ITEMS = 3;
-                            const displayItems = sortedNames.slice(0, MAX_ITEMS);
-                            const remainingCount = sortedNames.length - MAX_ITEMS;
+                              const MAX_ITEMS = 3;
+                              const displayItems = sortedNames.slice(
+                                0,
+                                MAX_ITEMS,
+                              );
+                              const remainingCount =
+                                sortedNames.length - MAX_ITEMS;
 
-                            return (
-                              <>
-                                {displayItems.map(([name, count], idx) => (
-                                  <div
-                                    key={idx}
-                                    style={{
-                                      margin: '1px 0 1px 12px',
-                                      fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                      color: 'var(--ion-text-color)',
-                                    }}
-                                  >
-                                    • {name}{count > 1 ? ` (${count})` : ''}
-                                  </div>
-                                ))}
-                                {remainingCount > 0 && (
-                                  <div
-                                    style={{
-                                      margin: '1px 0 1px 12px',
-                                      fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                      color: 'var(--ion-color-medium)',
-                                      fontStyle: 'italic',
-                                    }}
-                                  >
-                                    ...and {remainingCount} more
-                                  </div>
-                                )}
-                              </>
-                            );
-                          })()}
+                              return (
+                                <>
+                                  {displayItems.map(([name, count], idx) => (
+                                    <div
+                                      key={idx}
+                                      style={{
+                                        margin: '1px 0 1px 12px',
+                                        fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                        color: 'var(--ion-text-color)',
+                                      }}
+                                    >
+                                      • {name}
+                                      {count > 1 ? ` (${count})` : ''}
+                                    </div>
+                                  ))}
+                                  {remainingCount > 0 && (
+                                    <div
+                                      style={{
+                                        margin: '1px 0 1px 12px',
+                                        fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                        color: 'var(--ion-color-medium)',
+                                        fontStyle: 'italic',
+                                      }}
+                                    >
+                                      ...and {remainingCount} more
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
                         </div>
                       );
                     })}
@@ -2017,27 +2114,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       currency,
     ],
   );
-
-  // Show loading state
-  if (isLoadingHistory) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '200px',
-        }}
-      >
-        <div style={{ textAlign: 'center' }}>
-          <IonSpinner name="crescent" />
-          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-            Loading resolved transactions...
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   if (error) {
     console.error('Chart history error:', error);
@@ -2088,8 +2164,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                   const val = chartData[0][acc.nm] as number;
                   return sum + (typeof val === 'number' ? val : 0);
                 }, 0),
-                currency
-              )} → {NumberUtils.formatCurrency(visibleTotal, currency)}
+                currency,
+              )}{' '}
+              → {NumberUtils.formatCurrency(visibleTotal, currency)}
             </span>
           </>
         )}
@@ -2106,10 +2183,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Toggle account visibility
   const toggleAccountVisibility = (accountId: string) => {
-    setHiddenAccountIds(prev =>
+    setHiddenAccountIds((prev) =>
       prev.includes(accountId)
-        ? prev.filter(id => id !== accountId)
-        : [...prev, accountId]
+        ? prev.filter((id) => id !== accountId)
+        : [...prev, accountId],
     );
   };
 
@@ -2118,7 +2195,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     <StandardModalLayout
       isOpen={isSettingsOpen}
       onClose={() => setIsSettingsOpen(false)}
-      title="Account Balance Settings"
+      title="Chart Settings - Account Balances"
       hideSave
     >
       <IonList>
@@ -2149,7 +2226,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         chart={renderChartContent}
         legend={legendContent}
         isLoading={isLoadingHistory}
-        loadingMessage="Loading resolved transactions..."
         isEmpty={!hasData}
         emptyMessage={emptyMessage}
       />

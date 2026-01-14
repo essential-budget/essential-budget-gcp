@@ -7,7 +7,12 @@ import {
   SankeyLink,
 } from 'd3-sankey';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
-import { NumberUtils, type ThemePalette, DEFAULT_PALETTE, DEFAULT_INCOME_COLOR } from '@my-eb-app/shared';
+import {
+  NumberUtils,
+  type ThemePalette,
+  DEFAULT_PALETTE,
+  DEFAULT_INCOME_COLOR,
+} from '@my-eb-app/shared';
 import { calculateDimensions } from './d3ChartUtils';
 
 /**
@@ -226,7 +231,8 @@ function buildSankeyData(
   let categoryColorIndex = 0;
 
   accountDataMap.forEach((accountData) => {
-    const accountColor = accountColors[accountColorIndex % accountColors.length];
+    const accountColor =
+      accountColors[accountColorIndex % accountColors.length];
     accountColorIndex++;
 
     // LEFT SIDE: Account node
@@ -237,7 +243,6 @@ function buildSankeyData(
       color: accountColor,
       depth: 3, // Accounts at depth 3 (middle of the flow)
     });
-
 
     // Income sources for this account - with category hierarchy
     interface CategoryNode {
@@ -495,7 +500,7 @@ function buildSankeyData(
 
       if (destAccountData) {
         // Create transfer node if not exists
-        if (!nodes.find(n => n.id === transferNodeId)) {
+        if (!nodes.find((n) => n.id === transferNodeId)) {
           nodes.push({
             id: transferNodeId,
             name: `Transfer to ${destAccountData.accountName}`,
@@ -531,17 +536,25 @@ function buildSankeyData(
   nodes.forEach((node) => {
     const shouldRemove =
       // Income categories (parent) - depth 0
-      (!displayLevels.incomeCategories && node.id.startsWith('income-category-') && node.depth === 0) ||
+      (!displayLevels.incomeCategories &&
+        node.id.startsWith('income-category-') &&
+        node.depth === 0) ||
       // Income subcategories - depth 1
-      (!displayLevels.incomeSubcategories && node.id.startsWith('income-category-') && node.depth === 1) ||
+      (!displayLevels.incomeSubcategories &&
+        node.id.startsWith('income-category-') &&
+        node.depth === 1) ||
       // Income items - depth 2
       (!displayLevels.incomeItems && node.id.startsWith('income-item-')) ||
       // Accounts - depth 3
       (!displayLevels.accounts && node.id.startsWith('account-')) ||
       // Expense categories - depth 4 (parent categories only)
-      (!displayLevels.expenseCategories && node.id.startsWith('category-') && node.depth === 4) ||
+      (!displayLevels.expenseCategories &&
+        node.id.startsWith('category-') &&
+        node.depth === 4) ||
       // Expense subcategories - depth 5
-      (!displayLevels.expenseSubcategories && node.id.startsWith('category-') && node.depth === 5) ||
+      (!displayLevels.expenseSubcategories &&
+        node.id.startsWith('category-') &&
+        node.depth === 5) ||
       // Expense items - depth 6
       (!displayLevels.expenseItems && node.id.startsWith('item-'));
 
@@ -573,7 +586,10 @@ function buildSankeyData(
     // If target is removed, find its outgoing links and reconnect
     const processedLinks = new Set<string>();
 
-    const findNextValidTarget = (nodeId: string, visited: Set<string>): string | null => {
+    const findNextValidTarget = (
+      nodeId: string,
+      visited: Set<string>,
+    ): string | null => {
       if (visited.has(nodeId)) return null;
       visited.add(nodeId);
 
@@ -588,7 +604,10 @@ function buildSankeyData(
       return null;
     };
 
-    const findPrevValidSource = (nodeId: string, visited: Set<string>): string | null => {
+    const findPrevValidSource = (
+      nodeId: string,
+      visited: Set<string>,
+    ): string | null => {
       if (visited.has(nodeId)) return null;
       visited.add(nodeId);
 
@@ -666,12 +685,24 @@ interface RenderSankeyChartOptions {
   width: number;
   height: number;
   fontSize: number;
+  /** Show labels on inner (non-root, non-leaf) nodes (default: true) */
+  showInnerLabels?: boolean;
   showAmounts?: boolean;
+  /** Show percentages relative to total at same depth level */
+  showPercentages?: boolean;
+  /** Number of decimal places for percentages (0-4, default: 1) */
+  percentDecimals?: number;
   displayLevels?: DisplayLevels;
   onLinkHover?: (link: SankeyDataLink | null) => void;
   onNodeHover?: (node: SankeyDataNode | null) => void;
   hoveredEventId?: string | null;
   palette?: ThemePalette;
+  /** Horizontal spacing per column in pixels (default: 120) */
+  columnSpacing?: number;
+  /** Width of node rectangles in pixels (default: 20) */
+  nodeWidth?: number;
+  /** Vertical padding between nodes in pixels (default: 30) */
+  nodePadding?: number;
 }
 
 export interface SankeyChartElements {
@@ -688,16 +719,20 @@ export interface SankeyChartElements {
 /**
  * Render a Sankey diagram showing cash flow from income categories through net to expense categories
  */
-export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChartElements | null {
+export function renderSankeyChart(
+  options: RenderSankeyChartOptions,
+): SankeyChartElements | null {
   const {
     svgElement,
     chartData,
     categories,
     currency,
-    width,
     height,
     fontSize,
+    showInnerLabels = true,
     showAmounts = false,
+    showPercentages = true,
+    percentDecimals = 1,
     displayLevels = {
       incomeCategories: true,
       incomeSubcategories: true,
@@ -711,7 +746,29 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     onNodeHover,
     hoveredEventId,
     palette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR },
+    columnSpacing = 120,
+    nodeWidth: nodeWidthOption = 20,
+    nodePadding: nodePaddingOption = 30,
   } = options;
+
+  // Helper to format percentage with configurable decimals and "<X%" for tiny values
+  const formatPercentage = (value: number, total: number): string => {
+    if (total === 0) return '0%';
+    const rawPercent = (value / total) * 100;
+
+    // Determine the minimum displayable percentage based on decimal places
+    // e.g., 0 decimals → min 1%, 1 decimal → min 0.1%, etc.
+    const minDisplayable = 1 / Math.pow(10, percentDecimals);
+
+    // If value is non-zero but rounds to less than minimum, show "<X%"
+    if (rawPercent > 0 && rawPercent < minDisplayable) {
+      return `<${minDisplayable}%`;
+    }
+
+    // Otherwise, round to the specified decimal places
+    const rounded = rawPercent.toFixed(percentDecimals);
+    return `${rounded}%`;
+  };
 
   const svg = select(svgElement);
 
@@ -723,7 +780,12 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   }
 
   // Build Sankey data
-  const sankeyData = buildSankeyData(chartData, categories, displayLevels, palette);
+  const sankeyData = buildSankeyData(
+    chartData,
+    categories,
+    displayLevels,
+    palette,
+  );
 
   // If there are no links (no income AND no expenses), can't show a flow diagram
   if (sankeyData.links.length === 0) {
@@ -738,9 +800,8 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   // Measure actual label widths by creating temporary text elements
   // (svg already cleared above)
 
-  // Screen width scale factor for font sizing
-  const screenWidthScaleFactor = Math.max(1.0, Math.min(2.0, width / 600));
-  const labelFontSize = Math.max(Math.round(fontSize * screenWidthScaleFactor), 12);
+  // Use the fontSize directly - it's already scaled for accessibility via getScaledChartFonts()
+  const labelFontSize = Math.max(fontSize, 10);
 
   // Create a temporary group for measuring text
   const measureGroup = svg.append('g').attr('class', 'measure-group');
@@ -749,19 +810,50 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   const getNodeValueString = (node: SankeyDataNode): string => {
     // We need to find the total value for this node from links
     const nodeLinks = sankeyData.links.filter(
-      l => l.source === node.id || l.target === node.id
+      (l) => l.source === node.id || l.target === node.id,
     );
     const totalValue = nodeLinks.reduce((sum, l) => sum + l.value, 0);
     return NumberUtils.formatCurrency(totalValue, currency);
   };
 
+  // Calculate totals per depth level for percentage calculations
+  // Note: We'll recalculate this after graph computation for accurate values
+  const getDepthTotals = (
+    nodes: SankeyNode<SankeyDataNode, SankeyDataLink>[],
+  ): Map<number, number> => {
+    const depthTotals = new Map<number, number>();
+    nodes.forEach((node) => {
+      const depth = node.depth ?? 0;
+      const value = node.value || 0;
+      depthTotals.set(depth, (depthTotals.get(depth) || 0) + value);
+    });
+    return depthTotals;
+  };
+
   // Measure each label's actual rendered width
+  // For measurement, assume worst case with both amounts and percentages
   let maxLabelWidth = 0;
+
+  // Worst-case percentage string based on decimal places (e.g., "<0.0001%" for 4 decimals)
+  const worstCasePercent =
+    percentDecimals > 0
+      ? `<0.${'0'.repeat(percentDecimals - 1)}1%`
+      : '100%';
+
   sankeyData.nodes.forEach((node) => {
     const nodeName = node.name || '';
-    const labelText = showAmounts
-      ? `${nodeName} (${getNodeValueString(node)})`
-      : nodeName;
+    // Build the label text for measurement - include both if either is enabled
+    let labelText = nodeName;
+    const parts: string[] = [];
+    if (showAmounts) {
+      parts.push(getNodeValueString(node));
+    }
+    if (showPercentages) {
+      parts.push(worstCasePercent);
+    }
+    if (parts.length > 0) {
+      labelText = `${nodeName} (${parts.join(' · ')})`;
+    }
 
     const textEl = measureGroup
       .append('text')
@@ -769,7 +861,8 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
       .attr('font-family', 'inherit')
       .text(labelText);
 
-    const textWidth = (textEl.node() as SVGTextElement)?.getComputedTextLength() || 0;
+    const textWidth =
+      (textEl.node() as SVGTextElement)?.getComputedTextLength() || 0;
     maxLabelWidth = Math.max(maxLabelWidth, textWidth);
   });
 
@@ -796,21 +889,22 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     nodesByDepth.set(depth, (nodesByDepth.get(depth) || 0) + 1);
   });
 
-  // Minimum inner width: enough for Sankey nodes/links to be readable
+  // Calculate inner width based on column spacing setting
+  // This directly controls the spacing - not just a minimum
   const numColumns = nodesByDepth.size || 4;
-  const minInnerWidth = Math.max(400, numColumns * 80); // 80px per column, min 400px
-  const minWidth = margins.left + margins.right + minInnerWidth;
+  const desiredInnerWidth = numColumns * columnSpacing;
+  const desiredWidth = margins.left + margins.right + desiredInnerWidth;
 
   // Minimum inner height: prevent label overlap
   // Each node needs at least labelFontSize height + nodePadding spacing
   const maxNodesInColumn = Math.max(...nodesByDepth.values(), 1);
-  const nodePadding = 30; // Must match sankeyLayout.nodePadding() below
   const minNodeHeight = (labelFontSize + 4) * 0.5; // 50% smaller vertical height per node
-  const minInnerHeight = maxNodesInColumn * minNodeHeight + (maxNodesInColumn - 1) * nodePadding;
+  const minInnerHeight =
+    maxNodesInColumn * minNodeHeight + (maxNodesInColumn - 1) * nodePaddingOption;
   const minHeight = margins.top + margins.bottom + minInnerHeight;
 
-  // Use the larger of provided dimensions or calculated minimums
-  const effectiveWidth = Math.max(width, minWidth);
+  // Use desired width from column spacing, height uses max of provided or minimum
+  const effectiveWidth = desiredWidth;
   const effectiveHeight = Math.max(height, minHeight);
 
   const dims = calculateDimensions(effectiveWidth, effectiveHeight, margins);
@@ -818,8 +912,8 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   // Create Sankey layout with sankeyLeft to use natural depth order
   const sankeyLayout = sankey<SankeyDataNode, SankeyDataLink>()
     .nodeId((d) => d.id)
-    .nodeWidth(20)
-    .nodePadding(30) // Increased padding to spread nodes vertically
+    .nodeWidth(nodeWidthOption)
+    .nodePadding(nodePaddingOption)
     // No nodeSort() - preserves natural node order from data
     .nodeAlign(sankeyLeft) // Use left alignment - places nodes at their minimum depth
     .iterations(32) // More iterations for better optimization
@@ -842,8 +936,14 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   // Create gradients for links
   const defs = svg.append('defs');
   graph.links.forEach((link, i) => {
-    const sourceNode = link.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
-    const targetNode = link.target as SankeyNode<SankeyDataNode, SankeyDataLink>;
+    const sourceNode = link.source as SankeyNode<
+      SankeyDataNode,
+      SankeyDataLink
+    >;
+    const targetNode = link.target as SankeyNode<
+      SankeyDataNode,
+      SankeyDataLink
+    >;
     const gradientId = `gradient-${i}`;
 
     const gradient = defs
@@ -872,7 +972,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     .data(graph.links)
     .join('path')
     .attr('d', sankeyLinkHorizontal())
-    .attr('stroke', (d, i) => `url(#gradient-${i})`)
+    .attr('stroke', (_, i) => `url(#gradient-${i})`)
     .attr('stroke-width', (d) => Math.max(1, d.width || 0))
     .attr('fill', 'none')
     .attr('opacity', 0.6) // Softer, more translucent like the example
@@ -921,8 +1021,18 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   // Add node labels - positioned based on node size
   // Font sizes already calculated above for text measurement
 
-  const labelGroup = g.append('g')
-    .attr('class', 'sankey-labels');
+  const labelGroup = g.append('g').attr('class', 'sankey-labels');
+
+  // Calculate depth totals for percentage display
+  const depthTotals = getDepthTotals(graph.nodes);
+
+  // Build sets of nodes that have incoming/outgoing links to identify root/leaf nodes
+  const nodesWithOutgoing = new Set<SankeyNode<SankeyDataNode, SankeyDataLink>>();
+  const nodesWithIncoming = new Set<SankeyNode<SankeyDataNode, SankeyDataLink>>();
+  graph.links.forEach((link) => {
+    nodesWithOutgoing.add(link.source as SankeyNode<SankeyDataNode, SankeyDataLink>);
+    nodesWithIncoming.add(link.target as SankeyNode<SankeyDataNode, SankeyDataLink>);
+  });
 
   graph.nodes.forEach((d) => {
     const x0 = d.x0 || 0;
@@ -931,20 +1041,47 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     const y = (y0 + y1) / 2;
     const node = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
     const nodeName = node.name || '';
-    const nodeValue = NumberUtils.formatCurrency(d.value || 0, currency);
+    const nodeValue = d.value || 0;
+    const formattedValue = NumberUtils.formatCurrency(nodeValue, currency);
+
+    // Calculate percentage relative to total at same depth level
+    const nodeDepth = node.depth ?? 0;
+    const depthTotal = depthTotals.get(nodeDepth) || 0;
+    const percentageStr = formatPercentage(nodeValue, depthTotal);
+
+    // Determine if this is a root (no incoming) or leaf (no outgoing) node
+    const isRoot = !nodesWithIncoming.has(node);
+    const isLeaf = !nodesWithOutgoing.has(node);
+    const isInner = !isRoot && !isLeaf;
+
+    // Skip inner node labels if showInnerLabels is false
+    if (isInner && !showInnerLabels) {
+      return;
+    }
 
     // All labels left-aligned in node segments, theme-dependent color with stroke for readability
     const labelX = x0 + 8; // 8px padding from left edge
-    const smallFontSize = Math.max(Math.round(labelFontSize * 0.85), 8);
 
-    const labelText = showAmounts ? `${nodeName} (${nodeValue})` : nodeName;
+    // Build label text based on display options
+    let labelText = nodeName;
+    const parts: string[] = [];
+    if (showAmounts) {
+      parts.push(formattedValue);
+    }
+    if (showPercentages) {
+      parts.push(percentageStr);
+    }
+    if (parts.length > 0) {
+      labelText = `${nodeName} (${parts.join(' · ')})`;
+    }
 
-    labelGroup.append('text')
+    labelGroup
+      .append('text')
       .attr('x', labelX)
       .attr('y', y)
       .attr('dy', '0.35em')
       .attr('text-anchor', 'start')
-      .style('font-size', `${smallFontSize}px`)
+      .style('font-size', `${labelFontSize}px`)
       .style('font-weight', '400')
       .style('fill', 'var(--ion-text-color)')
       .style('stroke', 'var(--ion-background-color)')
@@ -964,14 +1101,14 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     // Search through links for the event
     graph.links.forEach((link) => {
       const linkData = link as unknown as SankeyDataLink;
-      if (linkData.events?.some(e => e.id === hoveredEventId)) {
+      if (linkData.events?.some((e) => e.id === hoveredEventId)) {
         foundInLink = link;
       }
     });
 
     if (foundInLink) {
       // Dim all links except the hovered one
-      links.attr('opacity', (d: any) => d === foundInLink ? 0.85 : 0.2);
+      links.attr('opacity', (d: any) => (d === foundInLink ? 0.85 : 0.2));
 
       // Highlight source and target nodes
       const linkWithNodes = foundInLink as any;

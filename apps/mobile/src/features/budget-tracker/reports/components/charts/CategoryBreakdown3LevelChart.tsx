@@ -401,17 +401,22 @@ const CategoryBreakdown3LevelChart: React.FC<
       <div
         style={{
           position: 'relative',
-          height: '400px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          flex: '1 1 auto',
+          minHeight: '200px',
         }}
       >
-        <div style={{ textAlign: 'center' }}>
-          <IonSpinner name="crescent" />
-          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-            Loading resolved transactions...
-          </p>
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: '50%',
+            transform: 'translate(-50%, -50%)',
+          }}
+        >
+          <IonSpinner
+            name="lines-sharp-small"
+            style={{ transform: 'scale(2)' }}
+          />
         </div>
       </div>
     );

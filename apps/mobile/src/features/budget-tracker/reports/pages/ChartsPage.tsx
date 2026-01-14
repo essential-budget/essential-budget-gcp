@@ -3,7 +3,8 @@ import { IonContent, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { barChartOutline, analyticsOutline } from 'ionicons/icons';
+import { analyticsOutline } from 'ionicons/icons';
+import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -269,18 +270,6 @@ const ChartsPage: React.FC = () => {
   }, [setConfig]);
 
   const renderChart = () => {
-    // Wait for data to load before rendering charts
-    if (!isDataLoaded) {
-      return (
-        <div className="charts-empty-state">
-          <Icon ionIcon={analyticsOutline} />
-          <IonText>
-            <h2>Loading Chart Data...</h2>
-          </IonText>
-        </div>
-      );
-    }
-
     switch (selectedChart) {
       case 'cashflow-bars':
         return (
@@ -361,6 +350,7 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
+            onToolbarSettingsClick={setToolbarSettingsClick}
           />
         );
       default:
@@ -368,16 +358,12 @@ const ChartsPage: React.FC = () => {
     }
   };
 
-  if (!selectedBudget) {
+  // Show loading state while data is being fetched
+  // This prevents showing error states during initial load
+  if (!isDataLoaded || !selectedBudget) {
     return (
       <IonContent>
-        <div className="charts-empty-state">
-          <Icon ionIcon={barChartOutline} />
-          <IonText>
-            <h2>No Budget Selected</h2>
-            <p>Please select a budget to view charts</p>
-          </IonText>
-        </div>
+        <DelayedSpinner />
       </IonContent>
     );
   }

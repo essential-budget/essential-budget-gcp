@@ -294,8 +294,14 @@ export const StorageUtils = {
    */
   saveSankeySettings: async (settings: {
     displayLevels: Record<string, boolean>;
+    showInnerLabels?: boolean;
     showAmountsInDiagram: boolean;
+    showPercentagesInDiagram?: boolean;
+    percentDecimals?: number;
     hiddenAccounts?: string[];
+    columnSpacing?: number;
+    nodeWidth?: number;
+    nodePadding?: number;
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -312,8 +318,14 @@ export const StorageUtils = {
    */
   getSankeySettings: async (): Promise<{
     displayLevels: Record<string, boolean>;
+    showInnerLabels?: boolean;
     showAmountsInDiagram: boolean;
+    showPercentagesInDiagram?: boolean;
+    percentDecimals?: number;
     hiddenAccounts?: string[];
+    columnSpacing?: number;
+    nodeWidth?: number;
+    nodePadding?: number;
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: SANKEY_SETTINGS_KEY });

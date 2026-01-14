@@ -30,12 +30,14 @@
   }
 
   // Calendar title button - clickable to change view (Month/Week/Day)
-  // Font-size set via inline style to match DateRangeNavigator scaling
+  // Font-size and width set via inline style (width varies by view: 8.5em for month/day, 15em for week)
+  // Matches DateRangeNavigator __title-btn styling: full height, underline
   .calendar-title-btn {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem 0.5rem;
+    justify-content: center;
+    align-self: stretch; // Fill container height
+    padding: 0;
     margin: 0;
     border: none;
     border-radius: 4px;
@@ -44,27 +46,30 @@
     font-weight: 600;
     color: var(--ion-text-color);
     white-space: nowrap;
-    transition: background-color 0.2s ease;
+    text-decoration: underline;
+    text-decoration-color: var(--ion-color-medium);
+    text-underline-offset: 2px;
+    transition: background-color 0.2s ease, text-decoration-color 0.2s ease;
 
     &:hover {
       background: rgba(var(--ion-color-primary-rgb), 0.1);
+      text-decoration-color: var(--ion-color-primary);
     }
 
     &:active {
       background: rgba(var(--ion-color-primary-rgb), 0.2);
-    }
-
-    .calendar-title-chevron {
-      font-size: 0.75rem;
-      color: var(--ion-color-medium);
     }
   }
 
   // Inline version - shown in EBToolbar center on wide screens
   &.calendar-navigation-inline {
     display: flex;
+
     // Left margin to visually center (compensates for more icons on right side)
-    margin-left: 96px; // ~2 icon widths (48px each)
+    // Only on wide screens where there's room for the offset
+    @media (min-width: 1024px) {
+      margin-left: 96px; // ~2 icon widths (48px each)
+    }
 
     ion-button {
       --padding-start: 0.25rem;
@@ -80,7 +85,7 @@
   // Mobile version - shown below toolbar when inline version is hidden
   &.calendar-navigation-mobile {
     display: none;
-    background: var(--ion-toolbar-background);
+    background: var(--ion-toolbar-background, var(--ion-background-color));
     border-bottom: 1px solid var(--ion-border-color);
     padding: 0.25rem 0;
 

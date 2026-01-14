@@ -398,7 +398,7 @@ html {
 // NOTE: Ionic handles safe area padding internally for ion-tab-bar bottom - do not add custom bottom safe area handling
 ion-tab-bar {
   font-size: 16px; // Fixed base, NOT rem
-  padding-top: 4px; // Visual spacing above icons
+  height: 64px;
 
   ion-tab-button {
     font-size: 12px; // Fixed label size
@@ -413,6 +413,7 @@ ion-tab-bar {
     ion-label {
       font-size: 12px; // Fixed label size
       margin-top: 2px;
+      margin-bottom: 0;
     }
   }
 }
@@ -421,9 +422,14 @@ ion-tab-bar {
 // Segments are content navigation, so they scale for readability
 ion-segment {
   ion-segment-button {
-    font-size: calc(var(--eb-theme-font-heading-size, 1) * 0.9375rem); // 15px at base, scales with user preference and theme
+    font-size: calc(
+      var(--eb-theme-font-heading-size, 1) * 0.9375rem
+    ); // 15px at base, scales with user preference and theme
     min-height: 2.5rem; // Scales with font preference
-    font-weight: var(--eb-theme-font-heading-weight, 500); // Theme weight with fallback
+    font-weight: var(
+      --eb-theme-font-heading-weight,
+      500
+    ); // Theme weight with fallback
 
     &::part(native) {
       padding-top: 0.5rem;
@@ -442,7 +448,9 @@ ion-segment {
 
     // Slightly smaller on small phones but still scales
     @media (max-width: 480px) {
-      font-size: calc(var(--eb-theme-font-heading-size, 1) * 0.8125rem); // 13px at base, scales with user preference and theme
+      font-size: calc(
+        var(--eb-theme-font-heading-size, 1) * 0.8125rem
+      ); // 13px at base, scales with user preference and theme
     }
   }
 }
@@ -617,4 +625,3 @@ ion-list-header {
     font-weight: var(--eb-theme-font-heading-weight, 500) !important;
   }
 }
-
