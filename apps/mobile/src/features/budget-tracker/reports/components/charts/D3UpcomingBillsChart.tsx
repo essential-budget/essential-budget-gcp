@@ -2,8 +2,11 @@ import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
+import { IonItem, IonLabel, IonList, IonListHeader } from '@ionic/react';
 import { checkmarkCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
 import {
@@ -43,6 +46,7 @@ interface UpcomingBillsChartProps {
   onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
 }
 
 interface ChartDataItem {
@@ -68,12 +72,8 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   periodOffset = 0,
   onDateRangeChange,
   onNavigationStateChange,
+  onToolbarSettingsClick,
 }) => {
-  // Filter out header events for this chart
-  const itemEvents = useMemo(() =>
-    gridItemEvents.filter((e): e is ItemEvent => !e.header),
-    [gridItemEvents]
-  );
   const { isMobile } = useApp();
   const { customTheme } = useTheme();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -96,6 +96,19 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     position: TooltipPosition;
     data: ChartDataItem | null;
   }>({ visible: false, position: { x: 0, y: 0 }, data: null});
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+
+  // Filter out header events and optionally transaction tracked items
+  const itemEvents = useMemo(() =>
+    gridItemEvents.filter((e): e is ItemEvent => {
+      if (e.header) return false;
+      // Filter out transaction tracked items unless toggle is on
+      if (!showTransactionTracked && e.item?.trk) return false;
+      return true;
+    }),
+    [gridItemEvents, showTransactionTracked]
+  );
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
@@ -179,6 +192,17 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       onNavigationStateChange(canNavigatePrevious, canNavigateNext);
     }
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+  // Register settings click handler with toolbar
+  // Note: We wrap in () => () => to avoid React's functional update pattern
+  // which would call the inner function immediately as a state updater
+  useEffect(() => {
+    onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+
+    return () => {
+      onToolbarSettingsClick?.(() => null);
+    };
+  }, [onToolbarSettingsClick]);
 
   const { chartData } = useMemo(() => {
     const { bills: allBills } = getUpcomingBills(
@@ -941,12 +965,35 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
 
   return (
-    <ChartLayout
-      chart={renderChartContent}
-      legend={legendContent}
-      isEmpty={!hasData}
-      emptyMessage={emptyMessage}
-    />
+    <>
+      <ChartLayout
+        chart={renderChartContent}
+        legend={legendContent}
+        isEmpty={!hasData}
+        emptyMessage={emptyMessage}
+      />
+
+      <StandardModalLayout
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        title="Chart Settings"
+        hideSave
+      >
+        <IonList>
+          <IonListHeader>Display Options</IonListHeader>
+          <IonItem
+            button
+            detail={false}
+            onClick={() => setShowTransactionTracked((prev) => !prev)}
+          >
+            <IonLabel style={{ fontSize: '1rem' }}>
+              Show Transaction Tracked Events
+            </IonLabel>
+            <EBToggle slot="end" checked={showTransactionTracked} />
+          </IonItem>
+        </IonList>
+      </StandardModalLayout>
+    </>
   );
 };
 

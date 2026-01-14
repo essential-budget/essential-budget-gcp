@@ -350,6 +350,7 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
+            onToolbarSettingsClick={setToolbarSettingsClick}
           />
         );
       default:
