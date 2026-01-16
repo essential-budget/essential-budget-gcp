@@ -163,7 +163,7 @@ ion-header.app-header {
     max-width: 100%; // constrained by parent, enables ellipsis when tight
     font-size: 0.875rem; // 14px at base, scales with user preference
     font-weight: 500;
-    color: var(--ion-color-primary-contrast);
+    color: var(--ion-color-primary-contrast, #ffffff);
     line-height: 1;
     padding: 0.125rem 0.5rem; // 2px 8px at base
     background: var(--ion-color-primary);

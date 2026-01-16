@@ -17,6 +17,21 @@
   position: relative;
   overflow: hidden; // Prevent any overflow
 
+  // Navigation slide animations
+  &.nav-slide-left .fc-view-harness {
+    animation: slideFromRight 0.5s ease-out;
+    // Prevent content flash during animation
+    backface-visibility: hidden;
+    transform: translateZ(0);
+  }
+
+  &.nav-slide-right .fc-view-harness {
+    animation: slideFromLeft 0.5s ease-out;
+    // Prevent content flash during animation
+    backface-visibility: hidden;
+    transform: translateZ(0);
+  }
+
   // FullCalendar overrides to match Ionic theme
   .fc {
     // Use body font for calendar labels and text
@@ -249,12 +264,22 @@
 
     // Event styling
     .fc-event {
+      position: relative; // Required for saving overlay positioning
       border-radius: 4px;
       border-width: 2px;
       cursor: grab;
       font-size: 0.9em;
       padding: 2px 4px;
       overflow: hidden; // Clip overflowing text
+
+      // When saving, allow overlay to extend to full event bounds
+      &:has(.fc-event-saving-overlay) {
+        overflow: visible;
+
+        .fc-event-main {
+          overflow: visible;
+        }
+      }
       // Prevent double-tap zoom on iOS Safari while keeping double-click on desktop
       touch-action: manipulation;
 
@@ -272,25 +297,28 @@
         align-items: center;
         justify-content: space-between;
         width: 100%;
+      }
 
-        .fc-event-saving-overlay {
-          position: absolute;
-          top: -4px;
-          bottom: -4px;
-          left: -6px;
-          right: -6px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background-color: rgba(0, 0, 0, 0.5);
-          border-radius: 4px;
-          z-index: 10;
+      // Saving overlay - covers entire event
+      // Uses negative values to extend beyond .fc-event-main to cover full .fc-event
+      .fc-event-saving-overlay {
+        position: absolute;
+        // Extend beyond content to cover .fc-event padding (2px 4px) and border (2px)
+        top: -4px;
+        bottom: -4px;
+        left: -6px;
+        right: -6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: rgba(0, 0, 0, 0.5);
+        border-radius: 4px;
+        z-index: 10;
 
-          ion-spinner {
-            width: 1rem;
-            height: 1rem;
-            --color: #ffffff;
-          }
+        ion-spinner {
+          width: 1rem;
+          height: 1rem;
+          --color: #ffffff;
         }
       }
 
@@ -913,4 +941,24 @@
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+
+// Navigation slide animations
+// Position-only animation to prevent content flash during FullCalendar re-render
+@keyframes slideFromRight {
+  from {
+    transform: translateX(15px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideFromLeft {
+  from {
+    transform: translateX(-15px);
+  }
+  to {
+    transform: translateX(0);
+  }
 }

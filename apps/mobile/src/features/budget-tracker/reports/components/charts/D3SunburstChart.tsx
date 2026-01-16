@@ -92,10 +92,13 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
   useEffect(() => {
     const dimensions = dimensionsRef.current;
-    if (!svgRef.current || !data || dimensions.width === 0) return;
+    if (!svgRef.current || dimensions.width === 0) return;
 
-    // Clear previous content
+    // Clear previous content first (before data check to remove stale segments)
     select(svgRef.current).selectAll('*').remove();
+
+    // If no data, return after clearing
+    if (!data) return;
 
     const radius = Math.min(dimensions.width, dimensions.height) / 2;
 

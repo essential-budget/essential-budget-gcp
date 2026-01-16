@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 16px; // Fixed base
+  font-size: 1em;
 
   // IonButtons inside calendar navigation use the nav icon color
   ion-button {
@@ -63,7 +63,9 @@
     // Only on wide screens where there's room for the offset
     @media (min-width: 1024px) {
       // 2 icon widths + 2 extra button gaps (right has 6 buttons, left has 4 = 2 more gaps)
-      margin-left: calc(var(--eb-icon-button-size) * 2 + var(--eb-toolbar-button-gap) * 2);
+      margin-left: calc(
+        var(--eb-icon-button-size) * 3 + var(--eb-toolbar-button-gap) * 3
+      );
     }
 
     ion-button {
@@ -80,7 +82,8 @@
   // Mobile version - shown below toolbar when inline version is hidden
   &--mobile {
     display: none;
-    background: var(--ion-toolbar-background, var(--ion-background-color));
+    // Use --eb-theme-surface to match EBToolbar background
+    background: var(--eb-theme-surface, var(--ion-toolbar-background, var(--ion-background-color)));
     border-bottom: 1px solid var(--ion-border-color);
     padding: 0.25rem 0;
 

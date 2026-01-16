@@ -104,8 +104,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const dropTargetDateRef = useRef<Date | null>(null);
     const dropInsertAfterEventIdRef = useRef<string | null>(null); // Event ID to insert after (null = insert at start)
     const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
-    const edgeScrollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null); // For edge scroll auto-repeat
+    const edgeScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null); // Pending edge scroll (cancelled on drop)
     const [isCalendarReady, setIsCalendarReady] = React.useState(false);
+    const [navAnimation, setNavAnimation] = React.useState<'slide-left' | 'slide-right' | null>(null);
 
     // Track event being saved - disables dragging and shows spinner until recalculation completes
     const [savingEventId, setSavingEventId] = React.useState<string | null>(null);
@@ -222,6 +223,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         },
         next: () => {
           if (calendarRef.current) {
+            setNavAnimation('slide-left');
             const calendarApi = calendarRef.current.getApi();
             calendarApi.next();
             // Update title after navigation
@@ -233,6 +235,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         },
         prev: () => {
           if (calendarRef.current) {
+            setNavAnimation('slide-right');
             const calendarApi = calendarRef.current.getApi();
             calendarApi.prev();
             // Update title after navigation
@@ -495,23 +498,23 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const badgeText = formatBadgeText(number, periodDays);
 
       return (
-        <div
-          className="fc-event-content"
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            width: '100%',
-            color: textColor,
-          }}
-        >
+        <>
           {isSaving && (
             <div className="fc-event-saving-overlay">
               <IonSpinner name="crescent" />
             </div>
           )}
           <div
+            className="fc-event-content"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              color: textColor,
+            }}
+          >
+            <div
             style={{
               flex: 1,
               minWidth: 0,
@@ -539,19 +542,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               </div>
             </div>
           </div>
-          {/* Paid checkmark */}
-          {isPaid && (
-            <Icon
-              ionIcon={checkmarkOutline}
-              style={{
-                fontSize: '0.75rem',
-                color: textColor,
-                marginLeft: '0.25rem',
-                flexShrink: 0,
-              }}
-            />
-          )}
-        </div>
+            {/* Paid checkmark */}
+            {isPaid && (
+              <Icon
+                ionIcon={checkmarkOutline}
+                style={{
+                  fontSize: '0.75rem',
+                  color: textColor,
+                  marginLeft: '0.25rem',
+                  flexShrink: 0,
+                }}
+              />
+            )}
+          </div>
+        </>
       );
     };
 
@@ -587,6 +591,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
       const draggedElement = info.el as HTMLElement;
       const draggedHeight = draggedElement.offsetHeight;
+      const draggedWidth = draggedElement.offsetWidth;
 
       // Store the dragged harness to exclude it from gap calculations
       const draggedHarness = draggedElement.closest(
@@ -617,8 +622,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       let isDragging = true;
 
       // Edge scroll configuration
-      const EDGE_SCROLL_THRESHOLD = 50; // pixels from edge
-      const EDGE_SCROLL_INTERVAL = 500; // ms between scrolls
+      const EDGE_SCROLL_OVERLAP_PERCENT = 0.33; // 33% of event must be past edge to trigger scroll
+      const EDGE_SCROLL_DELAY = 800; // ms delay before allowing another page
       let lastEdgeScrollTime = 0;
 
       // Add global mouse move listener to track position and animate events
@@ -632,58 +637,66 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           const calendarRect = calendarEl.getBoundingClientRect();
           const now = Date.now();
 
-          // Check if near left or right edge of calendar
-          const nearLeftEdge = e.clientX < calendarRect.left + EDGE_SCROLL_THRESHOLD;
-          const nearRightEdge = e.clientX > calendarRect.right - EDGE_SCROLL_THRESHOLD;
+          // Check if 33% of the event is past the left or right edge of calendar
+          // Find the mirror element (the visual representation being dragged)
+          const mirrorEl = document.querySelector('.fc-event-mirror') as HTMLElement | null;
+          let nearLeftEdge = false;
+          let nearRightEdge = false;
 
-          if ((nearLeftEdge || nearRightEdge) && now - lastEdgeScrollTime > EDGE_SCROLL_INTERVAL) {
-            lastEdgeScrollTime = now;
+          // Use the stored draggedWidth for consistent threshold calculation
+          const overlapThreshold = draggedWidth * EDGE_SCROLL_OVERLAP_PERCENT;
 
-            // Clear any existing scroll interval
-            if (edgeScrollIntervalRef.current) {
-              clearInterval(edgeScrollIntervalRef.current);
-              edgeScrollIntervalRef.current = null;
-            }
+          if (mirrorEl) {
+            const mirrorRect = mirrorEl.getBoundingClientRect();
 
-            // Trigger immediate scroll
-            if (nearLeftEdge && calendarRef.current) {
-              calendarRef.current.getApi().prev();
-              if (onTitleChange) {
-                onTitleChange(calendarRef.current.getApi().view.title);
-              }
-            } else if (nearRightEdge && calendarRef.current) {
-              calendarRef.current.getApi().next();
-              if (onTitleChange) {
-                onTitleChange(calendarRef.current.getApi().view.title);
-              }
-            }
+            // Calculate how much of the event is past each edge
+            const pastLeftEdge = calendarRect.left - mirrorRect.left;
+            const pastRightEdge = mirrorRect.right - calendarRect.right;
 
-            // Set up interval for continued scrolling while at edge
-            edgeScrollIntervalRef.current = setInterval(() => {
-              if (!isDragging) {
-                if (edgeScrollIntervalRef.current) {
-                  clearInterval(edgeScrollIntervalRef.current);
-                  edgeScrollIntervalRef.current = null;
-                }
-                return;
-              }
+            nearLeftEdge = pastLeftEdge > overlapThreshold;
+            nearRightEdge = pastRightEdge > overlapThreshold;
+          } else {
+            // Fallback: estimate event position from cursor (cursor is roughly centered on event)
+            const estimatedEventLeft = e.clientX - draggedWidth / 2;
+            const estimatedEventRight = e.clientX + draggedWidth / 2;
 
-              if (nearLeftEdge && calendarRef.current) {
+            const pastLeftEdge = calendarRect.left - estimatedEventLeft;
+            const pastRightEdge = estimatedEventRight - calendarRect.right;
+
+            nearLeftEdge = pastLeftEdge > overlapThreshold;
+            nearRightEdge = pastRightEdge > overlapThreshold;
+          }
+
+          // Schedule page after delay (cancelled if user drops before timeout)
+          if ((nearLeftEdge || nearRightEdge) && !edgeScrollTimeoutRef.current && now - lastEdgeScrollTime > EDGE_SCROLL_DELAY) {
+            const direction = nearLeftEdge ? 'left' : 'right';
+
+            edgeScrollTimeoutRef.current = setTimeout(() => {
+              edgeScrollTimeoutRef.current = null;
+
+              // Don't page if drag has ended
+              if (!isDragging) return;
+
+              lastEdgeScrollTime = Date.now();
+
+              if (direction === 'left' && calendarRef.current) {
+                setNavAnimation('slide-right');
                 calendarRef.current.getApi().prev();
                 if (onTitleChange) {
                   onTitleChange(calendarRef.current.getApi().view.title);
                 }
-              } else if (nearRightEdge && calendarRef.current) {
+              } else if (direction === 'right' && calendarRef.current) {
+                setNavAnimation('slide-left');
                 calendarRef.current.getApi().next();
                 if (onTitleChange) {
                   onTitleChange(calendarRef.current.getApi().view.title);
                 }
               }
-            }, EDGE_SCROLL_INTERVAL);
-          } else if (!nearLeftEdge && !nearRightEdge && edgeScrollIntervalRef.current) {
-            // Clear interval when moving away from edge
-            clearInterval(edgeScrollIntervalRef.current);
-            edgeScrollIntervalRef.current = null;
+            }, 300); // Short delay to allow dropping before page
+          } else if (!nearLeftEdge && !nearRightEdge && edgeScrollTimeoutRef.current) {
+            // Cancel pending page if moved away from edge
+            clearTimeout(edgeScrollTimeoutRef.current);
+            edgeScrollTimeoutRef.current = null;
           }
         }
 
@@ -915,10 +928,10 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         isDragging = false;
         document.removeEventListener('mousemove', handleMouseMove);
 
-        // Clear edge scroll interval
-        if (edgeScrollIntervalRef.current) {
-          clearInterval(edgeScrollIntervalRef.current);
-          edgeScrollIntervalRef.current = null;
+        // Cancel any pending edge scroll (prevents page after drop)
+        if (edgeScrollTimeoutRef.current) {
+          clearTimeout(edgeScrollTimeoutRef.current);
+          edgeScrollTimeoutRef.current = null;
         }
 
         // Remove drop target highlight
@@ -1096,10 +1109,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         } else if (trackedDate && originalDate.getTime() !== trackedDate.getTime()) {
           // Cross-date drag - let eventDrop handle it (uses our tracked date, not FullCalendar's)
           // Don't set dropHandledRef.current = true, so eventDrop will fire
-        } else if (!trackedDate && draggedHarnessRef.current) {
-          // Invalid drop location (e.g., between dates or outside calendar)
-          // handleEventDrop won't fire, so restore the collapsed harness
-          restoreCollapsedHarness();
         }
 
         draggedEventRef.current = null;
@@ -1109,6 +1118,10 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           cleanupDragRef.current();
           cleanupDragRef.current = null;
         }
+
+        // Always restore harness if it wasn't restored by performReorder
+        // This handles cases where user drops outside calendar (handleEventDrop won't fire)
+        restoreCollapsedHarness();
       },
       [onReorder, performReorder, restoreCollapsedHarness],
     );
@@ -1120,11 +1133,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
     return (
       <div
-        className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''}`}
+        className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''} ${navAnimation ? `nav-${navAnimation}` : ''}`}
         style={{
           opacity: isCalendarReady ? 1 : 0,
           transition: 'opacity 0.5s ease-in',
         }}
+        onAnimationEnd={() => setNavAnimation(null)}
       >
         <FullCalendar
           ref={calendarRef}

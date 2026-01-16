@@ -208,7 +208,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               fontSize: `${fontSize}px`,
               fontWeight: level === 0 ? '600' : '400',
               color: isHighlighted
-                ? 'var(--ion-color-primary-contrast)'
+                ? 'var(--ion-color-primary-contrast, #ffffff)'
                 : 'var(--ion-text-color)',
               flex: 1,
               minWidth: 0, // Allow flex item to shrink below content size for ellipsis
@@ -238,7 +238,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
             style={{
               fontSize: `${fontSize}px`,
               color: isHighlighted
-                ? 'var(--ion-color-primary-contrast)'
+                ? 'var(--ion-color-primary-contrast, #ffffff)'
                 : 'var(--ion-color-medium)',
               fontWeight: '500',
               flexShrink: 0,
