@@ -325,7 +325,6 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     if (
       !svgRef.current ||
       !yAxisSvgRef.current ||
-      !chartData.length ||
       dimensions.width === 0
     ) {
       return;
@@ -333,6 +332,16 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     const svg = select(svgRef.current);
     const yAxisSvg = select(yAxisSvgRef.current);
+
+    // Clear previous content first (before data check to remove stale bars)
+    svg.selectAll('*').remove();
+    yAxisSvg.selectAll('*').remove();
+
+    // If no data, return after clearing
+    if (!chartData.length) {
+      return;
+    }
+
     const isMobile = dimensions.width < 768;
 
     // Minimum bar width for horizontal scrolling
@@ -425,10 +434,6 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     // Update SVG width state for horizontal scrolling
     setSvgWidth(chartContentWidth);
-
-    // Clear previous content
-    svg.selectAll('*').remove();
-    yAxisSvg.selectAll('*').remove();
 
     // Create data with truncated labels for x-axis, preserving original order
     const chartDataWithTruncated = chartData.map((d, index) => ({

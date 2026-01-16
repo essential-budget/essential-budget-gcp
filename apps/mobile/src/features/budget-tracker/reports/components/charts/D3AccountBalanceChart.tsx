@@ -898,7 +898,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     const dimensions = dimensionsRef.current;
     if (
       !svgElement ||
-      !chartData.length ||
       dimensions.width <= 0 ||
       dimensions.height <= 0
     ) {
@@ -906,6 +905,18 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     }
 
     const svg = select(svgElement);
+
+    // Clear previous content first (before data check to remove stale lines)
+    svg.selectAll('*').remove();
+    if (yAxisSvgRef.current) {
+      select(yAxisSvgRef.current).selectAll('*').remove();
+    }
+
+    // If no data, return after clearing
+    if (!chartData.length) {
+      return;
+    }
+
     const isMobileView = dimensions.width < 768;
 
     // Available width for chart content (excluding fixed Y-axis)
@@ -929,9 +940,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     if (dims.innerWidth <= 0 || dims.innerHeight <= 0) {
       return;
     }
-
-    // Clear previous content
-    svg.selectAll('*').remove();
 
     // Create scales
     const xScale = scaleTime()
@@ -1363,7 +1371,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
     if (yAxisSvgRef.current) {
       const yAxisSvg = select(yAxisSvgRef.current);
-      yAxisSvg.selectAll('*').remove();
 
       // Measure the widest Y-axis label to determine axis width
       const yTickValues = yScale.ticks(5);
