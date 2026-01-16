@@ -1616,6 +1616,7 @@ describe('Item Schedule Updates Tests', () => {
         weekly: false,
         evy: 1,
         dts: [15],
+        beg: new Date('2025-01-15T12:00:00Z').toISOString(),
       }]);
       const originalScheduleId = item.sch[0].id!;
 
@@ -1632,6 +1633,7 @@ describe('Item Schedule Updates Tests', () => {
             weekly: false,
             evy: 1,
             dts: [15], // Same
+            beg: new Date('2025-01-15T12:00:00Z').toISOString(),
           },
           {
             // New schedule (no id)
@@ -1640,6 +1642,7 @@ describe('Item Schedule Updates Tests', () => {
             weekly: true,
             evy: 1,
             dys: [2],
+            beg: new Date('2025-01-06T12:00:00Z').toISOString(), // A Monday
           },
         ],
       });
