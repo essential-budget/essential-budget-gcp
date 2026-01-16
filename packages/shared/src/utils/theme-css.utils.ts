@@ -57,6 +57,10 @@ const COLOR_CSS_MAP: Record<keyof ColorPalette, string> = {
   borderLight: 'border-light',
   borderFocus: 'border-focus',
 
+  // Disabled state
+  disabled: 'disabled',
+  disabledContrast: 'disabled-contrast',
+
   // Palette colors for categories/accounts/charts
   palette: 'palette',
 

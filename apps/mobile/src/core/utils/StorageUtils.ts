@@ -302,6 +302,8 @@ export const StorageUtils = {
     columnSpacing?: number;
     nodeWidth?: number;
     nodePadding?: number;
+    showIndividualIncomeEvents?: boolean;
+    showIndividualExpenseEvents?: boolean;
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -326,6 +328,8 @@ export const StorageUtils = {
     columnSpacing?: number;
     nodeWidth?: number;
     nodePadding?: number;
+    showIndividualIncomeEvents?: boolean;
+    showIndividualExpenseEvents?: boolean;
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: SANKEY_SETTINGS_KEY });

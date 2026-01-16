@@ -28,6 +28,15 @@ export interface AggregatedPeriodData {
 
 /**
  * Gets all events within a period and aggregates them by day
+ *
+ * @param itemEvents - Events to filter and aggregate
+ * @param categories - Categories for period calculation (if dateRange not provided)
+ * @param currency - Currency code
+ * @param period - Period type
+ * @param offset - Period offset
+ * @param dateRange - Optional pre-calculated date range. If provided, uses these boundaries
+ *                    instead of calculating from itemEvents. Useful when itemEvents contains
+ *                    merged history items that would shift pay period boundaries.
  */
 export function getEventsForPeriod(
   itemEvents: ItemEvent[],
@@ -35,12 +44,14 @@ export function getEventsForPeriod(
   currency: string,
   period: PeriodType,
   offset: number = 0,
+  dateRange?: { startDate: Date; endDate: Date },
 ): {
   dailyData: Map<string, PeriodEventData>;
   periodStart: Date;
   periodEnd: Date;
 } {
-  const { startDate: periodStart, endDate: periodEnd } = getDateRangeForPeriod(
+  // Use provided date range or calculate from events
+  const { startDate: periodStart, endDate: periodEnd } = dateRange ?? getDateRangeForPeriod(
     period,
     DateUtils.toDateAtNoon(new Date()),
     itemEvents,
@@ -52,7 +63,9 @@ export function getEventsForPeriod(
 
   itemEvents
     .filter((event) => {
-      const eventDate = event.payOn;
+      // Normalize payOn to local noon for consistent comparison with period boundaries
+      // This handles history items that may have UTC noon dates
+      const eventDate = DateUtils.toDateAtNoon(event.payOn);
       return (
         event.sts !== ItemEventStatus.Deleted &&
         eventDate >= periodStart &&

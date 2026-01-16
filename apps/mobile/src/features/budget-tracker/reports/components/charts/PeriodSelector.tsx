@@ -32,7 +32,7 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
   );
 
   const { fontSize } = useFontSize();
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
 
   useEffect(() => {
     const handleResize = () => {

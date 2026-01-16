@@ -40,9 +40,13 @@ export function getScaledTouchTarget(baseSize = 44, scaleUp = false): number {
 /**
  * Calculates scaled font sizes for chart components.
  * Call this inside a component with useFontSize() to ensure re-renders.
+ *
+ * @param fontScale - Optional font scale factor from useFontSize().
+ *                    If provided, uses this value directly instead of reading from CSS.
+ *                    This prevents flash during initial load when CSS variable hasn't been set yet.
  */
-export function getScaledChartFonts() {
-  const scale = getFontScale();
+export function getScaledChartFonts(fontScale?: number) {
+  const scale = fontScale ?? getFontScale();
   return {
     xAxisTick: Math.round(13 * scale),
     yAxisTick: Math.round(13 * scale),

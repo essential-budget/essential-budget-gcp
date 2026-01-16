@@ -133,6 +133,7 @@ import {
   getThemePaletteFromColors,
   DEFAULT_PALETTE,
   DEFAULT_INCOME_COLOR,
+  DEFAULT_DISABLED_COLOR,
   type ThemePalette,
 } from '@my-eb-app/shared';
 import { ConnectionToast } from '../../components/ConnectionToast';
@@ -677,6 +678,7 @@ const App: React.FC = () => {
     const defaultPalette: ThemePalette = {
       pal: DEFAULT_PALETTE,
       inc: DEFAULT_INCOME_COLOR,
+      dis: DEFAULT_DISABLED_COLOR,
     };
     const defaultBg = currentIsDark ? '#1e1e1e' : '#ffffff';
 

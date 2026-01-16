@@ -11,8 +11,6 @@ import {
   checkmarkOutline,
   shuffleOutline,
   calendarOutline,
-  chevronBackOutline,
-  chevronForwardOutline,
   eyeOutline,
   settingsOutline,
 } from 'ionicons/icons';
@@ -22,10 +20,9 @@ import { ForecastPeriodButton } from '@/core/components/ForecastPeriodButton';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import ExportMenu from './ExportMenu';
+import CalendarDateRangeNavigator from './CalendarDateRangeNavigator';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
-import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import {
   ItemEvent,
   GridItemEvent,
@@ -39,7 +36,6 @@ import { DataGridColumn } from '@/core/components/DataGrid';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
-import './PlannerToolbar.scss';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
@@ -91,8 +87,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { budgetTrackerService, currency } = useApp();
     const { dateFormat } = useDateFormatContext();
     const { canEditContent } = useBudgetPermission();
-    const { fontSize } = useFontSize();
-    const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -265,12 +259,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           },
           testId: 'max-events-btn',
         });
-        items.push({
-          id: 'calendar-today',
-          icon: '/assets/icons/calendar-1.svg',
-          label: 'Go to Today',
-          onClick: () => onCalendarToday?.(),
-        });
       }
 
       // Grid-specific items
@@ -293,7 +281,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
 
       return items;
-    }, [viewMode, onCalendarToday, onOpenGridSettings, itemEvents]);
+    }, [viewMode, onOpenGridSettings, itemEvents]);
 
     // Calendar view options for popover - only dayGrid views are available
     // Week/Day views require @fullcalendar/timegrid plugin which is not installed
@@ -304,28 +292,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         { view: 'dayGridDay', label: 'Day' },
       ],
       [],
-    );
-
-    const renderCalendarViewList = () => (
-      <IonList>
-        {calendarViewOptions.map((option) => (
-          <IonItem
-            key={option.view}
-            button
-            onClick={() => onCalendarViewChange?.(option.view)}
-            detail={false}
-          >
-            <IonLabel>{option.label}</IonLabel>
-            {currentCalendarView === option.view && (
-              <Icon
-                ionIcon={checkmarkOutline}
-                slot="end"
-                color="var(--ion-color-primary)"
-              />
-            )}
-          </IonItem>
-        ))}
-      </IonList>
     );
 
     // Build right toolbar items
@@ -451,29 +417,16 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           rightItems={rightItems}
           centerContent={
             viewMode === 'calendar' && calendarTitle ? (
-              <div className="calendar-navigation calendar-navigation-inline">
-                <IconButton
-                  ionIcon={chevronBackOutline}
-                  onClick={onCalendarPrev}
-                  ariaLabel="Previous Period"
-                />
-                <button
-                  id="calendar-view-btn"
-                  className="calendar-title-btn"
-                  aria-label="Change calendar view"
-                  style={{
-                    fontSize: `${scaledFontSizes.legend}px`,
-                    width: currentCalendarView === 'dayGridWeek' ? '15em' : '8.5em',
-                  }}
-                >
-                  {calendarTitle}
-                </button>
-                <IconButton
-                  ionIcon={chevronForwardOutline}
-                  onClick={onCalendarNext}
-                  ariaLabel="Next Period"
-                />
-              </div>
+              <CalendarDateRangeNavigator
+                title={calendarTitle}
+                currentView={currentCalendarView}
+                viewOptions={calendarViewOptions}
+                onPrevious={onCalendarPrev}
+                onNext={onCalendarNext}
+                onToday={onCalendarToday}
+                onViewChange={onCalendarViewChange}
+                variant="inline"
+              />
             ) : undefined
           }
         />
@@ -484,18 +437,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           style={{ display: 'none' }}
           aria-hidden="true"
         />
-
-        {/* Calendar View Popover - Desktop (only render when trigger button exists) */}
-        {viewMode === 'calendar' && calendarTitle && (
-          <IonPopover
-            trigger="calendar-view-btn"
-            dismissOnSelect={true}
-            side="bottom"
-            alignment="center"
-          >
-            {renderCalendarViewList()}
-          </IonPopover>
-        )}
 
         <ItemEventEditModal
           isOpen={isModalOpen}
@@ -583,43 +524,16 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
         {/* Calendar Navigation - Mobile (below toolbar on small screens) */}
         {viewMode === 'calendar' && calendarTitle && (
-          <div className="calendar-navigation calendar-navigation-mobile">
-            <IconButton
-              ionIcon={chevronBackOutline}
-              onClick={onCalendarPrev}
-              ariaLabel="Previous Period"
-              title="Previous Period"
-            />
-            <button
-              id="calendar-view-btn-mobile"
-              className="calendar-title-btn"
-              aria-label="Change calendar view"
-              style={{
-                fontSize: `${scaledFontSizes.legend}px`,
-                width: currentCalendarView === 'dayGridWeek' ? '15em' : '8.5em',
-              }}
-            >
-              {calendarTitle}
-            </button>
-            <IconButton
-              ionIcon={chevronForwardOutline}
-              onClick={onCalendarNext}
-              ariaLabel="Next Period"
-              title="Next Period"
-            />
-          </div>
-        )}
-
-        {/* Calendar View Popover - Mobile (only render when trigger button exists) */}
-        {viewMode === 'calendar' && calendarTitle && (
-          <IonPopover
-            trigger="calendar-view-btn-mobile"
-            dismissOnSelect={true}
-            side="bottom"
-            alignment="center"
-          >
-            {renderCalendarViewList()}
-          </IonPopover>
+          <CalendarDateRangeNavigator
+            title={calendarTitle}
+            currentView={currentCalendarView}
+            viewOptions={calendarViewOptions}
+            onPrevious={onCalendarPrev}
+            onNext={onCalendarNext}
+            onToday={onCalendarToday}
+            onViewChange={onCalendarViewChange}
+            variant="mobile"
+          />
         )}
       </>
     );

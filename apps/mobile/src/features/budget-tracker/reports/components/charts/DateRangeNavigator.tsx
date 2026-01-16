@@ -20,6 +20,12 @@ interface DateRangeNavigatorProps {
   onPeriodChange?: (period: PeriodType) => void;
   /** Periods to exclude from the dropdown */
   excludePeriods?: PeriodType[];
+  /** Callback to navigate to today's date range */
+  onGoToToday?: () => void;
+  /** Whether the current view is already showing today (disables Go to Today button) */
+  isAtToday?: boolean;
+  /** Hide the previous (left arrow) button entirely - used for charts that don't support history */
+  hidePrevious?: boolean;
 }
 
 const PERIOD_LABELS: Record<PeriodType, string> = {
@@ -40,9 +46,12 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   selectedPeriod,
   onPeriodChange,
   excludePeriods = [],
+  onGoToToday,
+  isAtToday = false,
+  hidePrevious = false,
 }) => {
   const { fontSize } = useFontSize();
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
   const triggerId = useId();
 
   const availablePeriods = useMemo(() => {
@@ -54,12 +63,23 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
 
   return (
     <div className="date-range-navigator">
-      <IconButton
-        ionIcon={chevronBackOutline}
-        onClick={onPrevious}
-        disabled={!canGoPrevious}
-        ariaLabel="Previous Period"
-      />
+      {!hidePrevious && (
+        <IconButton
+          ionIcon={chevronBackOutline}
+          onClick={onPrevious}
+          disabled={!canGoPrevious}
+          ariaLabel="Previous Period"
+        />
+      )}
+      {onGoToToday && (
+        <IconButton
+          src="/assets/icons/calendar-1.svg"
+          onClick={onGoToToday}
+          disabled={isAtToday}
+          ariaLabel="Go to Today"
+          title="Go to Today"
+        />
+      )}
 
       {hasPeriodSelector ? (
         <>

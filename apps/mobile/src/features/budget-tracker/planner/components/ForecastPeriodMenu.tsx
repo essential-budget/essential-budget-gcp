@@ -26,14 +26,15 @@ const ForecastPeriodMenu: React.FC<ForecastPeriodMenuProps> = ({
   onForecastYearsChange,
 }) => {
   const handleSelect = (years: number) => {
-    onClose();
     onForecastYearsChange(years);
   };
 
   return (
     <StandardModalLayout isOpen={isOpen} onClose={onClose} title="Forecast Period">
       <p className="ion-padding-horizontal ion-padding-top" style={{ color: 'var(--ion-color-medium)', fontSize: '0.875rem', margin: 0 }}>
-        Calculates events through December 31st, {forecastYears} {forecastYears === 1 ? 'year' : 'years'} from now. A shorter period improves performance.
+        Controls how far ahead future events and account balances are calculated. A shorter period improves performance.
+        <br /><br />
+        <strong>Note:</strong> History is always available for 5 years in the past.
       </p>
       <IonList>
         {FORECAST_OPTIONS.map((option) => (

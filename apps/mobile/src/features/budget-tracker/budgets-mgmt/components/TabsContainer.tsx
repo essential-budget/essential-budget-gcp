@@ -5,6 +5,7 @@ import {
   useParams,
   Route,
   useHistory,
+  useLocation,
 } from 'react-router-dom';
 import {
   IonLabel,
@@ -59,7 +60,20 @@ const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
   const { budgetId } = useParams<RouteParams>();
   const history = useHistory();
+  const location = useLocation();
   const isOnline = useOnlineStatus();
+
+  // Determine which tab is selected based on current path
+  const getSelectedTab = (): string => {
+    const path = location.pathname;
+    if (path.includes('/planner')) return 'planner';
+    if (path.includes('/history')) return 'history';
+    if (path.includes('/reports')) return 'reports';
+    if (path.includes('/offers')) return 'offers';
+    // Setup tab matches accounts, categories, items, or setup
+    return 'setup';
+  };
+  const selectedTab = getSelectedTab();
 
   // Budget loading state
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
@@ -198,6 +212,12 @@ const TabsContainer: React.FC = () => {
   const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
   const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
 
+  const handleTabClick = (url: string) => {
+    if (isOffersTabEnabled) {
+      history.push(url.replace(':budgetId', budgetId));
+    }
+  };
+
   return (
     <IonTabs>
       <IonRouterOutlet>
@@ -268,7 +288,9 @@ const TabsContainer: React.FC = () => {
       <IonTabBar slot="bottom" className="tabs-bar">
         <IonTabButton
           tab="setup"
-          onClick={() => history.push(ROUTES.BUDGET_TRACKER_SETUP.replace(':budgetId', budgetId))}
+          selected={selectedTab === 'setup'}
+          href="#"
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_SETUP)}
           disabled={!isSetupTabEnabled}
           className={!isSetupTabEnabled ? 'tab-disabled' : ''}
         >
@@ -278,7 +300,9 @@ const TabsContainer: React.FC = () => {
         <IonTabButton
           key={`planner-${isPlannerTabEnabled}`}
           tab="planner"
-          onClick={() => isPlannerTabEnabled && history.push(ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId))}
+          selected={selectedTab === 'planner'}
+          href="#"
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_PLANNER)}
           disabled={!isPlannerTabEnabled}
           className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
         >
@@ -286,18 +310,11 @@ const TabsContainer: React.FC = () => {
           <IonLabel>Planner</IonLabel>
         </IonTabButton>
         <IonTabButton
-          tab="history"
-          onClick={() => history.push(ROUTES.BUDGET_TRACKER_HISTORY.replace(':budgetId', budgetId))}
-          disabled={!isHistoryTabEnabled}
-          className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
-        >
-          <Icon ionIcon={timeOutline} />
-          <IonLabel>History</IonLabel>
-        </IonTabButton>
-        <IonTabButton
           key={`reports-${isChartsTabEnabled}`}
           tab="reports"
-          onClick={() => isChartsTabEnabled && history.push(ROUTES.BUDGET_TRACKER_REPORTS.replace(':budgetId', budgetId))}
+          selected={selectedTab === 'reports'}
+          href="#"
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_REPORTS)}
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
@@ -305,9 +322,22 @@ const TabsContainer: React.FC = () => {
           <IonLabel>Charts</IonLabel>
         </IonTabButton>
         <IonTabButton
+          tab="history"
+          selected={selectedTab === 'history'}
+          href="#"
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
+          disabled={!isHistoryTabEnabled}
+          className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
+        >
+          <Icon ionIcon={timeOutline} />
+          <IonLabel>History</IonLabel>
+        </IonTabButton>
+        <IonTabButton
           key={`offers-${isOffersTabEnabled}`}
           tab="offers"
-          onClick={() => isOffersTabEnabled && history.push(ROUTES.BUDGET_TRACKER_OFFERS.replace(':budgetId', budgetId))}
+          selected={selectedTab === 'offers'}
+          href="#"
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_OFFERS)}
           disabled={!isOffersTabEnabled}
           className={!isOffersTabEnabled ? 'tab-disabled' : ''}
         >
@@ -316,7 +346,8 @@ const TabsContainer: React.FC = () => {
         </IonTabButton>
         {/* <IonTabButton
           tab="more"
-          href={ROUTES.BUDGET_TRACKER_MORE.replace(':budgetId', budgetId)}
+          href="#"
+          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_MORE)}
           disabled={!isMoreTabEnabled}
           className={!isMoreTabEnabled ? 'tab-disabled' : ''}
         >

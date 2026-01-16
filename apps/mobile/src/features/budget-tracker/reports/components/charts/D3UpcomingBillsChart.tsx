@@ -53,6 +53,8 @@ interface UpcomingBillsChartProps {
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
   onToolbarSettingsClick?: (handler: (() => void) | null) => void;
+  /** Header content rendered at top of legend area (desktop only) */
+  legendHeader?: React.ReactNode;
 }
 
 interface ChartDataItem {
@@ -79,6 +81,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
   onToolbarSettingsClick,
+  legendHeader,
 }) => {
   const { isMobile } = useApp();
   const { customTheme } = useTheme();
@@ -122,7 +125,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
   // Recalculate scaled font sizes when fontSize changes
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
 
   // Manual touch scroll handling for mobile (needs passive: false to preventDefault)
   useEffect(() => {
@@ -1037,6 +1040,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   return (
     <>
       <ChartLayout
+        legendHeader={legendHeader}
         chart={renderChartContent}
         legend={legendContent}
         isEmpty={!hasData}

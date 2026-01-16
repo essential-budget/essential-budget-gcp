@@ -26,6 +26,14 @@ interface ChartToolbarProps {
   excludePeriods?: PeriodType[];
   /** Whether to show the forecast period button */
   showForecastPeriod?: boolean;
+  /** Callback to navigate to today's date range */
+  onGoToToday?: () => void;
+  /** Whether the current view is already showing today (disables Go to Today button) */
+  isAtToday?: boolean;
+  /** Optional action buttons for the right side (e.g., for Sankey chart) */
+  rightItems?: EBToolbarItem[];
+  /** Hide the previous (left arrow) button entirely - used for charts that don't support history */
+  hidePrevious?: boolean;
 }
 
 const ChartToolbar: React.FC<ChartToolbarProps> = ({
@@ -41,6 +49,10 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   onSettingsClick,
   excludePeriods = [],
   showForecastPeriod = false,
+  onGoToToday,
+  isAtToday = false,
+  rightItems,
+  hidePrevious = false,
 }) => {
   const { isMobile } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -82,7 +94,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
     return items;
   }, [showForecastPeriod, onSettingsClick]);
 
-  // Date range navigator centered in toolbar
+  // Date range navigator centered in toolbar with optional "Go to Today" button
   const centerContent = useMemo(
     () => (
       <DateRangeNavigator
@@ -94,6 +106,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         selectedPeriod={selectedPeriod}
         onPeriodChange={onPeriodChange}
         excludePeriods={excludePeriods}
+        onGoToToday={onGoToToday}
+        isAtToday={isAtToday}
+        hidePrevious={hidePrevious}
       />
     ),
     [
@@ -105,6 +120,9 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       selectedPeriod,
       onPeriodChange,
       excludePeriods,
+      onGoToToday,
+      isAtToday,
+      hidePrevious,
     ],
   );
 
@@ -185,6 +203,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       <EBToolbar
         leftItems={leftItems}
         centerContent={centerContent}
+        rightItems={rightItems}
         absoluteCenter={!isMobile}
         overflowPosition="left"
       />

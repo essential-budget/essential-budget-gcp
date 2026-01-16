@@ -15,6 +15,10 @@ interface ChartLayoutProps {
   title?: string;
   /** Optional subtitle/date range text */
   subtitle?: string;
+  /** Number of resolved events to display after title (optional) */
+  resolvedCount?: number;
+  /** Header content rendered at top of legend area (desktop only) */
+  legendHeader?: ReactNode;
   /** Chart visualization mode selector buttons (optional) */
   modeSelector?: ReactNode;
   /** Settings button/icon to show on right side of toolbar (optional) */
@@ -43,6 +47,8 @@ interface ChartLayoutProps {
 const ChartLayout: React.FC<ChartLayoutProps> = ({
   title,
   subtitle,
+  resolvedCount,
+  legendHeader,
   modeSelector,
   settingsButton,
   chart,
@@ -54,7 +60,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 }) => {
   const { isMobile } = useApp();
 
-  useFontSize(); // Subscribe to font size changes for re-render
+  const { fontSize } = useFontSize();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [readyToAnimate, setReadyToAnimate] = useState(false);
@@ -65,7 +71,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   );
 
   // Desktop: horizontal split (legend width)
-  const [legendWidth, setLegendWidth] = useState(300);
+  const [legendWidth, setLegendWidth] = useState(25 * 16); // 25em = 400px at default font size
   // Mobile: vertical split (legend height)
   const [legendHeight, setLegendHeight] = useState(200);
 
@@ -317,19 +323,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     dragStartHeight.current = legendHeight;
   };
 
-  // Minimum dimensions for legend (visual size stays at minimum, but slides off-screen)
-  const MIN_LEGEND_WIDTH = 150;
+  // Mobile: minimum visual height for legend (slides off-screen when closing)
   const MIN_LEGEND_HEIGHT = 100;
-
-  // Calculate how much the legend should slide off-screen
-  // When legendWidth < MIN_LEGEND_WIDTH, the legend slides right (off-screen)
-  const legendOffsetX =
-    legendWidth < MIN_LEGEND_WIDTH ? MIN_LEGEND_WIDTH - legendWidth : 0;
   const legendOffsetY =
     legendHeight < MIN_LEGEND_HEIGHT ? MIN_LEGEND_HEIGHT - legendHeight : 0;
-
-  // Visual width/height is clamped to minimum (but legend slides off-screen)
-  const visualLegendWidth = Math.max(MIN_LEGEND_WIDTH, legendWidth);
   const visualLegendHeight = Math.max(MIN_LEGEND_HEIGHT, legendHeight);
 
   useEffect(() => {
@@ -367,7 +364,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         dragStartHeight.current = newHeight;
         setLegendHeight(newHeight);
       } else {
-        const deltaX = dragStartX.current - e.clientX;
+        // Legend is on left side: dragging right (toward chart) increases width
+        const deltaX = e.clientX - dragStartX.current;
         const maxWidth = getMaxWidth();
         const newWidth = Math.max(
           0,
@@ -456,12 +454,25 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               style={{
                 fontSize: '24px',
                 fontWeight: '700',
-                margin: '0 0 8px 0',
+                margin: '0 0 4px 0',
                 color: 'var(--ion-text-color)',
+                whiteSpace: 'nowrap',
               }}
             >
               {title}
             </h2>
+          )}
+          {resolvedCount !== undefined && resolvedCount > 0 && (
+            <p
+              style={{
+                fontSize: '14px',
+                fontWeight: 400,
+                color: 'var(--ion-color-medium)',
+                margin: '0 0 8px 0',
+              }}
+            >
+              {resolvedCount} resolved
+            </p>
           )}
           {subtitle && (
             <p
@@ -476,7 +487,6 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           )}
         </div>
       )}
-
       {/* Mode Selector and Settings (if provided) */}
       {(modeSelector || settingsButton) && (
         <div
@@ -492,7 +502,6 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           <div>{settingsButton}</div>
         </div>
       )}
-
       {/* Content */}
       {isLoading ? (
         <div
@@ -516,93 +525,84 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             />
           </div>
         </div>
-      ) : isEmpty ? (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '200px',
-            color: 'var(--ion-color-medium)',
-            border: '1px solid var(--eb-theme-border, var(--ion-color-light))',
-            borderRadius: '8px',
-            backgroundColor:
-              'var(--eb-theme-surface-alt, var(--ion-color-light-tint))',
-          }}
-        >
-          {emptyMessage || 'No data to display'}
-        </div>
       ) : (
         <div
           className={readyToAnimate ? 'animate-fade-in' : undefined}
           style={{
             display: 'flex',
-            flexDirection: isMobile && !isLandscape ? 'column' : 'row',
-            gap: '0',
-            alignItems: 'stretch',
+            flexDirection: isMobile ? 'column' : 'row',
             flex: '1 1 auto',
             minHeight: 0,
-            overflow: 'visible',
-            position: 'relative', // For absolute positioning of legend in landscape
+            overflow: 'hidden',
+            position: 'relative',
             opacity: readyToAnimate ? undefined : 0,
           }}
         >
-          {/* Chart Container */}
-          <div
-            ref={containerRef}
-            style={{
-              flex: '1 1 auto',
-              minWidth: 0,
-              minHeight: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              // Account for absolutely positioned legend + splitter on desktop
-              // Always apply margins using current state (defaults applied immediately)
-              marginRight: !isMobile
-                ? `${legendWidth + 16}px` // legend width + splitter (16)
-                : undefined,
-              // Account for absolutely positioned legend + splitter on mobile
-              marginBottom: isMobile
-                ? legendOpen
-                  ? `${legendHeight + 16}px`
-                  : '16px' // legend + splitter when open, just splitter when closed
-                : undefined,
-            }}
-          >
-            {/* Chart */}
+          {/* Desktop: Legend (left side) */}
+          {!isMobile && (
             <div
+              className="legend"
               style={{
-                position: 'relative',
-                width: '100%',
-                flex: '1 1 auto',
-                minHeight: 0,
-                overflow: 'hidden', // Prevent chart content from causing page scroll
-                pointerEvents: isDragging ? 'none' : undefined, // Disable interactions during splitter drag
-                ...chartStyle,
+                width: legendWidth,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                backgroundColor:
+                  'var(--eb-theme-surface, var(--ion-background-color))',
+                pointerEvents: isDragging ? 'none' : undefined,
               }}
             >
-              {dimensions.width > 0 && dimensions.height > 0 && chart(dimensions)}
+              {legendWidth > 0 && (
+                <div className="legend-content" style={{ minWidth: '20em' }}>
+                  {/* Legend Header */}
+                  {legendHeader && (
+                    <div style={{ flexShrink: 0, padding: '8px 16px 0 16px' }}>
+                      {legendHeader}
+                    </div>
+                  )}
+                  {/* Legend Content */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      flex: '1 1 auto',
+                      minHeight: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        overflowY: 'auto',
+                        overflowX: 'hidden',
+                        flex: '1 1 auto',
+                        minHeight: 0,
+                        WebkitOverflowScrolling: 'touch',
+                        paddingLeft: '16px',
+                        paddingRight: '8px',
+                      }}
+                      onTouchMove={(e) => e.stopPropagation()}
+                    >
+                      {legend}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
-          {/* Split Pane Divider (Desktop only) */}
+          {/* Desktop: Splitter */}
           {!isMobile && (
             <div
               style={{
-                position: 'absolute',
-                right: `${legendWidth}px`, // matches mobile behavior - reaches edge at 0
-                top: '-56px', // Extend up to match legend
-                bottom: 0,
                 width: '16px',
-                cursor: legendOpen ? 'col-resize' : 'ew-resize',
+                flexShrink: 0,
+                cursor: 'col-resize',
                 backgroundColor:
                   isHovering || isDragging
                     ? 'var(--eb-theme-primary, var(--ion-color-primary))'
                     : 'var(--eb-theme-border, var(--ion-border-color, rgba(128, 128, 128, 0.3)))',
                 transition: isDragging ? 'none' : 'background-color 0.2s ease',
                 userSelect: 'none',
-                zIndex: 20,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -612,9 +612,12 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               onMouseDown={handleMouseDown}
               onMouseEnter={() => setIsHovering(true)}
               onMouseLeave={() => setIsHovering(false)}
-              onDoubleClick={() => setLegendWidth(legendOpen ? 0 : 300)}
+              onDoubleClick={() =>
+                setLegendWidth(
+                  legendOpen ? 0 : Math.round(27.5 * 16 * fontSize),
+                )
+              }
             >
-              {/* Grip dots */}
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
@@ -632,53 +635,55 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             </div>
           )}
 
-          {/* Sidebar: Legend - always render on desktop, hide with width */}
-          {!isMobile && (
+          {/* Chart Container */}
+          <div
+            ref={containerRef}
+            style={{
+              flex: '1 1 auto',
+              minWidth: 0,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              // Mobile: account for absolutely positioned legend + splitter
+              marginBottom: isMobile
+                ? legendOpen
+                  ? `${legendHeight + 16}px`
+                  : '16px'
+                : undefined,
+            }}
+          >
             <div
-              className="legend"
               style={{
-                position: 'absolute',
-                right: -legendOffsetX - 24, // align with splitter, slides off-screen when closing
-                top: '-56px', // Extend up into title area for full height
-                bottom: 0,
-                width: `${visualLegendWidth + 24}px`, // Visual width + left padding (8) + right padding (16)
-                display: legendWidth === 0 ? 'none' : 'flex',
-                flexDirection: 'column',
-                gap: '20px',
+                position: 'relative',
+                width: '100%',
+                flex: '1 1 auto',
+                minHeight: 0,
                 overflow: 'hidden',
-                backgroundColor:
-                  'var(--eb-theme-surface, var(--ion-background-color))',
-                paddingTop: '16px', // Small top padding for content
-                paddingLeft: '8px',
-                paddingRight: '30px',
-                zIndex: 10,
-                pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
+                pointerEvents: isDragging ? 'none' : undefined,
+                ...chartStyle,
               }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  flex: 'auto',
-                  minHeight: 0,
-                }}
-              >
-                {/* Legend Container */}
+              {dimensions.width > 0 &&
+                dimensions.height > 0 &&
+                chart(dimensions)}
+              {isEmpty && (
                 <div
                   style={{
-                    overflowY: 'auto',
-                    overflowX: 'hidden',
-                    flex: '1 1 auto',
-                    minHeight: 0,
-                    WebkitOverflowScrolling: 'touch',
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--ion-color-medium)',
+                    zIndex: 5,
                   }}
-                  onTouchMove={(e) => e.stopPropagation()}
                 >
-                  {legend}
+                  {emptyMessage || 'No data to display'}
                 </div>
-              </div>
+              )}
             </div>
-          )}
+          </div>
           {/* Mobile: Vertical Split Pane Divider */}
           {isMobile && (
             <div
@@ -756,12 +761,16 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 zIndex: 10,
                 backgroundColor:
                   'var(--eb-theme-surface, var(--ion-background-color))',
-                paddingTop: '8px',
+                paddingTop: '4px',
                 paddingLeft: dimensions.width < 768 ? '8px' : '16px',
                 paddingRight: dimensions.width < 768 ? '8px' : '16px',
                 pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
               }}
             >
+              {/* Legend Header (chart title, info popover) */}
+              {legendHeader && (
+                <div style={{ flexShrink: 0 }}>{legendHeader}</div>
+              )}
               {/* Legend Container */}
               <div
                 ref={legendScrollRef}

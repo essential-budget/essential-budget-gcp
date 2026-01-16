@@ -117,7 +117,6 @@ export function getDateRangeForPeriod(
           (a, b) => a.getTime() - b.getTime(),
         );
 
-
         if (allIncomeDates.length === 0) {
           // No income events, default to monthly periods
           startDate.setDate(startDate.getDate() + offset * 30);
@@ -162,18 +161,14 @@ export function getDateRangeForPeriod(
             if (targetIndex === -1) {
               // Still in the synthetic period
               startDate.setTime(syntheticStart.getTime());
-              startDate.setHours(0, 0, 0, 0);
               endDate.setTime(allIncomeDates[0].getTime());
-              endDate.setHours(0, 0, 0, 0);
               return { startDate, endDate };
             } else if (targetIndex >= 0 && targetIndex < allIncomeDates.length) {
               // Navigated forward into a real period
               startDate.setTime(allIncomeDates[targetIndex].getTime());
-              startDate.setHours(0, 0, 0, 0);
 
               if (targetIndex + 1 < allIncomeDates.length) {
                 endDate.setTime(allIncomeDates[targetIndex + 1].getTime());
-                endDate.setHours(0, 0, 0, 0);
               } else {
                 // Last period - estimate end date
                 const adjustedEnd = DateUtils.toDateAtNoon(
@@ -220,12 +215,10 @@ export function getDateRangeForPeriod(
           if (targetIndex >= 0 && targetIndex < allIncomeDates.length) {
             // Set start date to the income date
             startDate.setTime(allIncomeDates[targetIndex].getTime());
-            startDate.setHours(0, 0, 0, 0);
 
             // Set end date to the next income date (exclusive)
             if (targetIndex + 1 < allIncomeDates.length) {
               endDate.setTime(allIncomeDates[targetIndex + 1].getTime());
-              endDate.setHours(0, 0, 0, 0);
             } else {
               // For the last pay period, estimate based on average period length
               if (allIncomeDates.length > 1) {
@@ -351,14 +344,13 @@ export function getDateRangeForPeriod(
         targetYear++;
       }
 
-      startDate.setFullYear(targetYear);
-      startDate.setMonth(targetQuarter * 3, 1);
-      startDate.setHours(0, 0, 0, 0);
-
-      endDate.setFullYear(targetYear);
-      endDate.setMonth(targetQuarter * 3 + 3, 1);
-      endDate.setHours(0, 0, 0, 0);
-      break;
+      const quarterStart = DateUtils.toDateAtNoon(
+        `${targetYear}-${String(targetQuarter * 3 + 1).padStart(2, '0')}-01`,
+      );
+      const quarterEnd = DateUtils.toDateAtNoon(
+        DateUtils.addTime(quarterStart, 3, TimeUnit.Month),
+      );
+      return { startDate: quarterStart, endDate: quarterEnd };
     }
     case 'yearly': {
       // Yearly starts from January 1st of the current year
@@ -517,55 +509,26 @@ export function canNavigateToPreviousPeriod(
   period: PeriodType,
   offset: number,
   categories?: Category[],
-  options: NavigationCheckOptions = {},
+  _options: NavigationCheckOptions = {},
 ): boolean {
-  const { dataType = 'all' } = options;
+  // Calculate the earliest allowed date: 5 years before Jan 1 of current year
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const earliestAllowedDate = DateUtils.toDateAtNoon(
+    new Date(currentYear - 5, 0, 1),
+  );
 
-  // Allow navigation backwards within reasonable limits regardless of data
-  // These limits ensure UI remains navigable even without historical data
-  if (period === 'daily' && offset > -365) return true;
-  if (period === 'weekly' && offset > -52) return true;
-  if (period === 'monthly' && offset > -24) return true;
-  if (period === 'quarterly' && offset > -20) return true; // 5 years of quarters
-  if (period === 'yearly' && offset > -10) return true; // 10 years back
-  if (period === 'payperiod' && offset > -26) return true; // ~1 year of biweekly pay periods
+  // Get the date range for the PREVIOUS period (offset - 1)
+  const { startDate: prevPeriodStart } = getDateRangeForPeriod(
+    period,
+    DateUtils.toDateAtNoon(now),
+    events,
+    categories,
+    offset - 1,
+  );
 
-  // For pay periods beyond the limit, check for actual data since they depend on income events
-  if (period === 'payperiod' && offset <= -26) {
-    const { startDate, endDate } = getDateRangeForPeriod(
-      period,
-      DateUtils.toDateAtNoon(new Date()),
-      events,
-      categories,
-      offset - 1,
-    );
-
-    return events.some((event) => {
-      const eventDate = event.payOn;
-      if (!(eventDate >= startDate && eventDate < endDate)) return false;
-      if (event.sts === ItemEventStatus.Deleted) return false;
-
-      // Apply data type filter
-      if (dataType === 'expenses' || dataType === 'unpaid-expenses') {
-        const category =
-          event.item?.category ||
-          categories?.find((c) => c.id === event.item?.cat);
-        if (category?.typ !== 'E') return false;
-
-        if (
-          dataType === 'unpaid-expenses' &&
-          event.sts === ItemEventStatus.Paid
-        ) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }
-
-  // Beyond the limits, don't allow navigation
-  return false;
+  // Allow navigation if the previous period starts on or after the earliest allowed date
+  return prevPeriodStart >= earliestAllowedDate;
 }
 
 export function canNavigateToNextPeriod(

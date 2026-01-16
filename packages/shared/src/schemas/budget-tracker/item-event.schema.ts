@@ -22,8 +22,8 @@ export const ItemEventSchema = z.object({
   header: z.literal(false),
   id: z.string(),
   index: z.number(),
-  // The schedule that generated this event
-  schId: z.string(),
+  // The schedule that generated this event (UUID, required)
+  schId: z.uuid(),
   // The schedule-local position of this event instance
   pos: z.number(),
   nm: z.string(),
@@ -62,6 +62,9 @@ export const ItemEventSchema = z.object({
   // These define the date range that transactions should fall within
   periodStart: z.string().optional(), // ISO date string (YYYY-MM-DD)
   periodEnd: z.string().optional(), // ISO date string (YYYY-MM-DD)
+  // True if this event was created from a history record (via chartDataMerger)
+  // History-derived events should open HistoryViewModal instead of ItemEventEditModal
+  fromHistory: z.boolean().optional(),
 });
 
 // GridItemEvent is a union of ItemEvent and ItemEventHeader

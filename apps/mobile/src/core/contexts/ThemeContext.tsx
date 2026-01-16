@@ -7,6 +7,7 @@ import {
   getThemeCssPrefix,
   DEFAULT_PALETTE,
   DEFAULT_INCOME_COLOR,
+  DEFAULT_DISABLED_COLOR,
   type ThemePalette,
 } from '@my-eb-app/shared';
 import { loadGoogleFonts } from '@/features/theming/utils/google-fonts-loader';
@@ -42,6 +43,7 @@ const DEFAULT_CUSTOM_THEME: CustomThemeState = {
 const DEFAULT_THEME_PALETTE: ThemePalette = {
   pal: DEFAULT_PALETTE,
   inc: DEFAULT_INCOME_COLOR,
+  dis: DEFAULT_DISABLED_COLOR,
 };
 
 export const ThemeContext = createContext<ThemeContextType>({

@@ -170,7 +170,6 @@
   align-items: center;
   justify-content: center;
   min-width: 0; // Allow shrinking
-  overflow: hidden;
 
   // On mobile, don't expand - stay at natural content width
   @media (max-width: 767px) {

@@ -16,6 +16,7 @@ import type {
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
+import { DateUtils } from '@my-eb-app/shared';
 
 /**
  * Transforms API response to properly typed HistoryItem with Date objects
@@ -122,9 +123,11 @@ export class HistoryApiService {
     if (!this.stateManager.budgetId) return [];
 
     try {
+      // Send dates as YYYY-MM-DD strings in local timezone
+      // The due_date column is a DATE type representing a calendar date, not a moment in time
       const params = new URLSearchParams({
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
+        startDate: DateUtils.toDateOnlyString(startDate),
+        endDate: DateUtils.toDateOnlyString(endDate),
       });
 
       const items = await this.apiClient.request<Record<string, unknown>[]>(

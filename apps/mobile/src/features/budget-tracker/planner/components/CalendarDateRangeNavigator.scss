@@ -1,6 +1,6 @@
-// Calendar navigation - FIXED sizes, don't scale with font preference
+// Calendar date range navigator - FIXED sizes, don't scale with font preference
 // "Content scales, chrome doesn't" - navigation chrome stays fixed for usability
-.calendar-navigation {
+.calendar-date-range-navigator {
   // Themeable icon color - defaults to primary, can be overridden by custom themes
   --eb-nav-icon-color: var(--ion-color-primary, #3880ff);
 
@@ -21,18 +21,10 @@
     --ionicon-stroke-color: var(--eb-nav-icon-color);
   }
 
-  .calendar-title {
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--ion-text-color);
-    white-space: nowrap;
-    padding: 0 0.25rem;
-  }
-
   // Calendar title button - clickable to change view (Month/Week/Day)
   // Font-size and width set via inline style (width varies by view: 8.5em for month/day, 15em for week)
   // Matches DateRangeNavigator __title-btn styling: full height, underline
-  .calendar-title-btn {
+  &__title-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -64,7 +56,7 @@
   }
 
   // Inline version - shown in EBToolbar center on wide screens
-  &.calendar-navigation-inline {
+  &--inline {
     display: flex;
 
     // Left margin to visually center (compensates for more icons on right side)
@@ -86,7 +78,7 @@
   }
 
   // Mobile version - shown below toolbar when inline version is hidden
-  &.calendar-navigation-mobile {
+  &--mobile {
     display: none;
     background: var(--ion-toolbar-background, var(--ion-background-color));
     border-bottom: 1px solid var(--ion-border-color);

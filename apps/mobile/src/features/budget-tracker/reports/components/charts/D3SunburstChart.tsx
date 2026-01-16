@@ -33,6 +33,8 @@ interface D3SunburstChartProps {
   emptyMessage?: string;
   /** Additional styles for the chart wrapper div */
   chartStyle?: React.CSSProperties;
+  /** Header content rendered at top of legend area (desktop only) */
+  legendHeader?: React.ReactNode;
 }
 
 // Convert HierarchyNode to TreeLegendItem
@@ -59,6 +61,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   isEmpty = false,
   emptyMessage,
   chartStyle,
+  legendHeader,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<any>(null);
@@ -85,7 +88,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
   // Recalculate scaled font sizes when fontSize changes
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
 
   useEffect(() => {
     const dimensions = dimensionsRef.current;
@@ -375,6 +378,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
   return (
     <ChartLayout
+      legendHeader={legendHeader}
       chart={renderChartContent}
       legend={legendContent}
       isLoading={isLoading}

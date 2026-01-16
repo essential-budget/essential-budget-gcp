@@ -75,7 +75,7 @@ export const ScheduleBaseSchema = z.object({
 
 // Runtime schedule schema (includes ID and position arrays)
 export const ScheduleSchema = ScheduleBaseSchema.extend({
-  id: z.string(),
+  id: z.uuid(),
   // Schedule-level resolved positions (positions of events that have been resolved)
   res: z.array(z.number()).optional(),
   // Schedule-level deleted positions (positions of events that have been deleted)

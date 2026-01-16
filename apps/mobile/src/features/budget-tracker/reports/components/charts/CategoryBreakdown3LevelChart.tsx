@@ -35,6 +35,8 @@ interface CategoryBreakdown3LevelChartProps {
   onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+  /** Header content rendered at top of legend area (desktop only) */
+  legendHeader?: React.ReactNode;
 }
 
 // Fallback colors if theme palette is not available
@@ -77,6 +79,7 @@ const CategoryBreakdown3LevelChart: React.FC<
   periodOffset = 0,
   onDateRangeChange,
   onNavigationStateChange,
+  legendHeader,
 }) => {
   // Filter out header events for this chart
   const itemEvents = useMemo(
@@ -90,7 +93,7 @@ const CategoryBreakdown3LevelChart: React.FC<
 
   // Use theme palette colors or fallback to defaults
   const colors = palette.pal.length > 0 ? palette.pal : DEFAULT_COLORS;
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
   const containerRef = useRef<HTMLDivElement>(null);
   const setDimensions = useState({ width: 500, height: 500 })[1];
 
@@ -148,16 +151,19 @@ const CategoryBreakdown3LevelChart: React.FC<
     budgetTrackerService,
   );
 
+  // IMPORTANT: Use itemEvents (not merged) because getDateRangeForPeriod uses income events
+  // to determine pay period boundaries. History items would add extra income events from past
+  // periods, shifting the calculated boundaries unexpectedly.
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       DateUtils.toDateAtNoon(new Date()),
-      mergedEvents,
+      itemEvents,
       categories,
       periodOffset,
     );
     return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+  }, [selectedPeriod, itemEvents, categories, periodOffset]);
 
   useEffect(() => {
     onDateRangeChange?.(dateRangeText);
@@ -196,11 +202,12 @@ const CategoryBreakdown3LevelChart: React.FC<
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   // Build hierarchical data for Nivo Sunburst
+  // IMPORTANT: Use itemEvents (not merged) for date range - see comment above
   const { sunburstData, summaryStats } = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       DateUtils.toDateAtNoon(new Date()),
-      mergedEvents,
+      itemEvents,
       categories,
       periodOffset,
     );
@@ -389,7 +396,15 @@ const CategoryBreakdown3LevelChart: React.FC<
         categoryCount: categoryEntries.length,
       },
     };
-  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset, colors]);
+  }, [
+    mergedEvents,
+    categories,
+    currency,
+    selectedPeriod,
+    periodOffset,
+    colors,
+    itemEvents,
+  ]);
 
   // Use NumberUtils.formatCurrency which converts minor units to major units and formats
   const formatCurrency = (valueInMinorUnits: number) => {
@@ -426,15 +441,12 @@ const CategoryBreakdown3LevelChart: React.FC<
     console.error('Chart history error:', error);
   }
 
+  // IMPORTANT: Use itemEvents (not merged) for date range - see comment at top of useMemo
   const today = DateUtils.toDateAtNoon(new Date());
-  // Filter out header events for date range calculation
-  const nonHeaderEventsForDateRange = mergedEvents.filter(
-    (e): e is ItemEvent => !e.header,
-  );
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,
-    nonHeaderEventsForDateRange,
+    itemEvents,
     categories,
     periodOffset,
   );
@@ -460,11 +472,8 @@ const CategoryBreakdown3LevelChart: React.FC<
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            height: '400px',
+            flex: 1,
             color: 'var(--ion-color-medium)',
-            border: '1px solid var(--ion-color-light)',
-            borderRadius: '8px',
-            backgroundColor: 'var(--ion-color-light-tint)',
           }}
         >
           <div style={{ textAlign: 'center' }}>
@@ -492,6 +501,7 @@ const CategoryBreakdown3LevelChart: React.FC<
           legendTitle="Total Expenses"
           legendValue={formatCurrency(summaryStats.totalExpensesInMinorUnits)}
           chartStyle={isMobile ? undefined : { paddingRight: '16px' }}
+          legendHeader={legendHeader}
         />
       )}
     </div>

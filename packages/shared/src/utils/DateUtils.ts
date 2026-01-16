@@ -344,6 +344,15 @@ export class DateUtils {
   }
 
   /**
+   * Formats a Date to a YYYY-MM-DD string in local timezone.
+   * Use this for API calls where date-only values are needed (e.g., DATE columns).
+   * This is the inverse of parseDate().
+   */
+  static toDateOnlyString(date: Date): string {
+    return format(date, this.DATE_FORMAT);
+  }
+
+  /**
    * Gets the difference in days between two dates
    */
   static getDaysDifference(date1: Date, date2: Date): number {

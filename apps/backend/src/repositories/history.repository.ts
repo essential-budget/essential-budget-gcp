@@ -2243,12 +2243,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.account_name as "actNm",
         h.category_id as "catId",
         h.category_type as "catTyp",
-        h.category_name as "catNm"
+        h.category_name as "catNm",
+        h.paid_date as pd,
+        h.icon_name as icn,
+        h.palette_index as "palIdx",
+        h.category_parent_id as "catPar"
       FROM history h
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
-        AND h.due_date >= ${startDate}
-        AND h.due_date < ${endDate}
+        AND h.due_date >= ${startDate}::date
+        AND h.due_date < ${endDate}::date
         AND (
           -- User has access via budget_access (owned or shared)
           EXISTS (
@@ -2285,6 +2289,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catId: h.catId,
       catTyp: h.catTyp,
       catNm: h.catNm,
+      ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
+      ...(h.icn && { icn: h.icn }),
+      ...(h.palIdx !== null && h.palIdx !== undefined && { palIdx: h.palIdx }),
+      ...(h.catPar && { catPar: h.catPar }),
       upd: (h.dt as Date).toISOString(), // dt is created_at, aliased in SELECT
     }));
   }

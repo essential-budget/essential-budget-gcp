@@ -62,8 +62,6 @@ export const UserSettingsPage: React.FC = () => {
   const [savingPreferences, setSavingPreferences] = React.useState(false);
   const [savingTimezone, setSavingTimezone] = React.useState(false);
   const [showErrorToast, setShowErrorToast] = React.useState(false);
-  const [showSuccessToast, setShowSuccessToast] = React.useState(false);
-  const [showFontSizeToast, setShowFontSizeToast] = React.useState(false);
   const [blockedUsers, setBlockedUsers] = React.useState<BlockedUser[]>([]);
   const [loadingBlocked, setLoadingBlocked] = React.useState(false);
   const [unblockingUserId, setUnblockingUserId] = React.useState<string | null>(
@@ -209,7 +207,6 @@ export const UserSettingsPage: React.FC = () => {
         });
         // Refresh global settings so other pages use the updated timezone
         await refreshSettings();
-        setShowSuccessToast(true);
       }
     } catch (error) {
       console.error('Failed to save timezone:', error);
@@ -245,7 +242,6 @@ export const UserSettingsPage: React.FC = () => {
     fontSizeTimeoutRef.current = setTimeout(async () => {
       try {
         await setFontSize(newSize);
-        setShowFontSizeToast(true);
       } catch (error) {
         console.error('Failed to save font size:', error);
         setShowErrorToast(true);
@@ -724,26 +720,6 @@ export const UserSettingsPage: React.FC = () => {
         message="Failed to save preferences. Please try again."
         duration={3000}
         color="danger"
-        position="top"
-      />
-
-      {/* Success Toast */}
-      <IonToast
-        isOpen={showSuccessToast}
-        onDidDismiss={() => setShowSuccessToast(false)}
-        message="Timezone updated successfully"
-        duration={2000}
-        color="success"
-        position="top"
-      />
-
-      {/* Font Size Toast */}
-      <IonToast
-        isOpen={showFontSizeToast}
-        onDidDismiss={() => setShowFontSizeToast(false)}
-        message="Text size updated successfully"
-        duration={2000}
-        color="success"
         position="top"
       />
 

@@ -17,6 +17,7 @@ import { DateUtils } from '@my-eb-app/shared';
 
 interface UseChartDataWithHistoryResult {
   events: GridItemEvent[];
+  historyItems: HistoryItem[];
   isLoadingHistory: boolean;
   error: string | null;
 }
@@ -41,11 +42,9 @@ export function useChartDataWithHistory(
   budgetTrackerService: IBudgetTrackerService | null,
   accounts?: any[],
 ): UseChartDataWithHistoryResult {
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  // Never show spinner - fetch history in background and merge when ready
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // Track if we've loaded data for the current period - show spinner on period change
-  const hasLoadedForPeriodRef = useRef(false);
   const lastPeriodRef = useRef<string | null>(null);
 
   // Calculate date range for the selected period
@@ -70,31 +69,22 @@ export function useChartDataWithHistory(
     const periodKey = `${period}-${offset}`;
     const isPeriodChange = lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
 
-    // Reset loaded state when user navigates to a different period
+    // Clear stale history from previous period (don't show old history with new events)
     if (isPeriodChange) {
-      hasLoadedForPeriodRef.current = false;
-      // Clear stale data from previous period so user sees spinner, not old data
       setHistoryItems([]);
     }
     lastPeriodRef.current = periodKey;
 
-    // Clear error (but don't clear historyItems here - only on period change above)
+    // Clear error
     setError(null);
 
     // Skip if we shouldn't fetch history or service is not available
     if (!shouldFetchHistory || !budgetTrackerService) {
-      setIsLoadingHistory(false);
       return;
     }
 
     // Fetch history data
     let cancelled = false;
-
-    // Show spinner on initial load or when user changes period.
-    // For background refreshes (same period, just itemEvents changed), keep existing data visible.
-    if (!hasLoadedForPeriodRef.current) {
-      setIsLoadingHistory(true);
-    }
 
     const fetchHistory = async () => {
       try {
@@ -117,7 +107,6 @@ export function useChartDataWithHistory(
         if (!cancelled) {
           setHistoryItems(items);
           setError(null);
-          hasLoadedForPeriodRef.current = true;
         }
       } catch (err) {
         if (!cancelled) {
@@ -127,18 +116,12 @@ export function useChartDataWithHistory(
               ? err.message
               : 'Failed to load resolved transactions',
           );
-          // Don't clear historyItems on error - keep showing stale data rather than nothing
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoadingHistory(false);
         }
       }
     };
 
-    // Debounce only when user is clicking through periods (to catch rapid clicks).
-    // Skip debounce on initial load and background refresh for faster response.
-    const debounceMs = isPeriodChange ? 150 : 0;
+    // Small debounce to catch rapid period changes
+    const debounceMs = isPeriodChange ? 100 : 0;
     const debounceTimeout = setTimeout(fetchHistory, debounceMs);
 
     // Cleanup: cancel pending fetch and clear timeout
@@ -155,20 +138,24 @@ export function useChartDataWithHistory(
     }
     // Filter out header events before merging
     const nonHeaderEvents = itemEvents.filter((e): e is ItemEvent => !e.header);
+
     const mergedNonHeaderEvents = mergeResolvedItemsIntoEvents(
       nonHeaderEvents,
       historyItems,
       accounts,
       categories,
     );
+
     // Re-add header events to maintain the original structure
-    const headerEvents = itemEvents.filter(e => e.header);
+    const headerEvents = itemEvents.filter((e) => e.header);
     return [...headerEvents, ...mergedNonHeaderEvents] as GridItemEvent[];
   }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories]);
 
   return {
     events: mergedEvents,
-    isLoadingHistory,
+    historyItems,
+    // Never show loading spinner - history loads in background
+    isLoadingHistory: false,
     error,
   };
 }

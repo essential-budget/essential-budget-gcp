@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { chevronDownOutline, chevronForwardOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
@@ -12,33 +12,74 @@ export interface TreeLegendItem {
   metadata?: any; // Optional metadata for custom interactions
 }
 
+/**
+ * Check if selectedId matches any descendant of item (not the item itself)
+ */
+const hasSelectedDescendant = (
+  item: TreeLegendItem,
+  selectedId: string | null,
+): boolean => {
+  if (!selectedId || !item.children) return false;
+  return item.children.some(
+    (child) =>
+      child.id === selectedId || hasSelectedDescendant(child, selectedId),
+  );
+};
+
 interface TreeLegendItemProps {
   item: TreeLegendItem;
   formatValue: (value: number) => string;
   onHover: (item: TreeLegendItem | null) => void;
+  onClick?: (item: TreeLegendItem) => void;
+  onDoubleClick?: (item: TreeLegendItem) => void;
   level: number;
   isMobile: boolean;
   fontSize: number;
   hoveredItemId: string | null;
+  selectedItemId: string | null;
+  defaultExpandLevel: number;
 }
 
 const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
   item,
   formatValue,
   onHover,
+  onClick,
+  onDoubleClick,
   level,
   isMobile,
   fontSize,
   hoveredItemId,
+  selectedItemId,
+  defaultExpandLevel,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(level === 0 && !isMobile); // Only expand level 0 on desktop
+  // Expand if not mobile AND current level is within the default expand level
+  const [isExpanded, setIsExpanded] = useState(
+    !isMobile && level < defaultExpandLevel,
+  );
   const hasChildren = item.children && item.children.length > 0;
   const isHovered = hoveredItemId === item.id;
+  const isSelected = selectedItemId === item.id;
+  const isHighlighted = isHovered || isSelected;
 
-  // Update expansion state when isMobile changes
+  // Scale sizes based on fontSize (base is 14px)
+  const scale = fontSize / 14;
+  const iconSize = Math.round(20 * scale);
+  const bulletSize = Math.round(14 * scale);
+  const indentSize = Math.round(20 * scale);
+  const iconMargin = Math.round(8 * scale);
+
+  // Update expansion state when isMobile or defaultExpandLevel changes
   useEffect(() => {
-    setIsExpanded(level === 0 && !isMobile);
-  }, [isMobile, level]);
+    setIsExpanded(!isMobile && level < defaultExpandLevel);
+  }, [isMobile, level, defaultExpandLevel]);
+
+  // Auto-expand when a descendant is selected
+  useEffect(() => {
+    if (hasChildren && hasSelectedDescendant(item, selectedItemId)) {
+      setIsExpanded(true);
+    }
+  }, [selectedItemId, hasChildren, item]);
 
   // Extract position badge from name like "Food (1)" -> ["Food", "1"]
   const match = item.name ? item.name.match(/^(.+?)\s*\((\d+)\)$/) : null;
@@ -46,28 +87,37 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
   const positionBadge = match ? match[2] : null;
 
   return (
-    <div style={{ marginLeft: level > 0 ? '20px' : '0' }}>
+    <div style={{ marginLeft: level > 0 ? `${indentSize}px` : '0' }}>
       <div
+        data-legend-id={item.id}
         style={{
           display: 'flex',
           alignItems: 'center',
           padding: '6px 4px',
-          borderRadius: '4px',
-          transition: 'background-color 0.2s',
-          backgroundColor: isHovered
-            ? 'var(--ion-color-primary-tint, rgba(128, 128, 128, 0.2))'
-            : 'transparent',
+          cursor: 'pointer',
+          userSelect: 'none',
         }}
         onMouseEnter={() => {
           onHover(item);
+        }}
+        onMouseLeave={() => {
+          onHover(null);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick?.(item);
+        }}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onDoubleClick?.(item);
         }}
       >
         {/* Expand/collapse icon or spacer */}
         <div
           style={{
-            width: '20px',
-            height: '20px',
-            marginRight: '4px',
+            width: `${iconSize}px`,
+            height: `${iconSize}px`,
+            marginRight: `${iconMargin}px`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -99,7 +149,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               />
               <Icon
                 ionIcon={isExpanded ? chevronDownOutline : chevronForwardOutline}
-                style={{ fontSize: '20px', position: 'relative', zIndex: 1 }}
+                style={{ fontSize: `${iconSize}px`, position: 'relative', zIndex: 1 }}
               />
             </>
           )}
@@ -108,53 +158,94 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
         {/* Color box */}
         <div
           style={{
-            width: '14px',
-            height: '14px',
+            width: `${bulletSize}px`,
+            height: `${bulletSize}px`,
             backgroundColor: item.color || '#999',
             borderRadius: '3px',
-            marginRight: '8px',
+            marginRight: `${Math.round(8 * scale)}px`,
             flexShrink: 0,
-          }}
-        />
-
-        {/* Name */}
-        <div
-          style={{
-            fontSize: `${fontSize}px`,
-            fontWeight: level === 0 ? '600' : '400',
-            color: 'var(--ion-text-color)',
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
+            position: 'relative',
             overflow: 'hidden',
-            marginRight: '8px',
           }}
         >
-          <span
-            style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {displayName}
-          </span>
-          {positionBadge && (
-            <PositionBadge position={positionBadge} style={{ flexShrink: 0 }} />
+          {/* Diagonal stripes overlay for resolved (history) items */}
+          {item.metadata?.fromHistory && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                backgroundImage: `repeating-linear-gradient(
+                  45deg,
+                  transparent,
+                  transparent 2px,
+                  rgba(255, 255, 255, 0.3) 2px,
+                  rgba(255, 255, 255, 0.3) 4px
+                )`,
+              }}
+            />
           )}
         </div>
 
-        {/* Value */}
+        {/* Text wrapper - hover/selection background applies only here */}
         <div
           style={{
-            fontSize: `${fontSize}px`,
-            color: 'var(--ion-color-medium)',
-            fontWeight: '500',
-            flexShrink: 0,
+            flex: 1,
+            minWidth: 0, // Allow flex item to shrink for ellipsis
+            display: 'flex',
+            alignItems: 'center',
+            padding: '4px 8px',
+            marginLeft: '-4px',
+            borderRadius: '4px',
+            transition: 'background-color 0.2s',
+            backgroundColor: isHighlighted
+              ? 'var(--ion-color-primary)'
+              : 'transparent',
           }}
         >
-          {formatValue(item.value)}
+          {/* Name */}
+          <div
+            style={{
+              fontSize: `${fontSize}px`,
+              fontWeight: level === 0 ? '600' : '400',
+              color: isHighlighted
+                ? 'var(--ion-color-primary-contrast)'
+                : 'var(--ion-text-color)',
+              flex: 1,
+              minWidth: 0, // Allow flex item to shrink below content size for ellipsis
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              marginRight: '8px',
+            }}
+          >
+            <span
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {displayName}
+            </span>
+            {positionBadge && (
+              <PositionBadge position={positionBadge} style={{ flexShrink: 0 }} />
+            )}
+          </div>
+
+          {/* Value */}
+          <div
+            style={{
+              fontSize: `${fontSize}px`,
+              color: isHighlighted
+                ? 'var(--ion-color-primary-contrast)'
+                : 'var(--ion-color-medium)',
+              fontWeight: '500',
+              flexShrink: 0,
+            }}
+          >
+            {formatValue(item.value)}
+          </div>
         </div>
       </div>
 
@@ -167,10 +258,14 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               item={child}
               formatValue={formatValue}
               onHover={onHover}
+              onClick={onClick}
+              onDoubleClick={onDoubleClick}
               level={level + 1}
               isMobile={isMobile}
               fontSize={fontSize}
               hoveredItemId={hoveredItemId}
+              selectedItemId={selectedItemId}
+              defaultExpandLevel={defaultExpandLevel}
             />
           ))}
         </div>
@@ -183,33 +278,71 @@ export interface TreeLegendProps {
   items: TreeLegendItem[];
   formatValue: (value: number) => string;
   onItemHover: (item: TreeLegendItem | null) => void;
+  onItemClick?: (item: TreeLegendItem) => void;
+  onItemDoubleClick?: (item: TreeLegendItem) => void;
+  selectedItemId?: string | null;
   isMobile: boolean;
   fontSize: number;
   hideExpandArea?: boolean; // Hide the expand/collapse icon area when there are no children
+  defaultExpandLevel?: number; // Max level to expand by default (0 = none, 1 = level 0 only, etc.). Defaults to Infinity (all levels)
 }
 
 const TreeLegend: React.FC<TreeLegendProps> = ({
   items,
   formatValue,
   onItemHover,
+  onItemClick,
+  onItemDoubleClick,
+  selectedItemId,
   isMobile,
   fontSize,
+  defaultExpandLevel = Infinity,
 }) => {
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const handleItemHover = (item: TreeLegendItem | null) => {
     setHoveredItemId(item?.id || null);
     onItemHover(item);
   };
 
+  // Auto-scroll to selected item when selection changes
+  useEffect(() => {
+    if (!selectedItemId || !containerRef.current) return;
+
+    // Small delay to allow parent items to expand first
+    const timeoutId = setTimeout(() => {
+      const selectedElement = containerRef.current?.querySelector(
+        `[data-legend-id="${selectedItemId}"]`,
+      );
+      if (selectedElement) {
+        selectedElement.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        });
+      }
+    }, 50);
+
+    return () => clearTimeout(timeoutId);
+  }, [selectedItemId]);
+
+  const handleBackgroundClick = (e: React.MouseEvent) => {
+    // Only clear selection if clicking directly on the background, not on items
+    if (e.target === e.currentTarget) {
+      onItemClick?.(null as unknown as TreeLegendItem);
+    }
+  };
+
   return (
     <div
+      ref={containerRef}
       style={{
-        padding: '12px 14px 12px 12px', // Extra right padding for values
+        padding: isMobile ? '4px 14px 4px 12px' : '12px 14px 12px 12px',
         backgroundColor: 'transparent',
         borderRadius: '8px',
       }}
       onMouseLeave={() => handleItemHover(null)}
+      onClick={handleBackgroundClick}
     >
       {items.map((item) => (
         <TreeLegendItemComponent
@@ -217,10 +350,14 @@ const TreeLegend: React.FC<TreeLegendProps> = ({
           item={item}
           formatValue={formatValue}
           onHover={handleItemHover}
+          onClick={onItemClick}
+          onDoubleClick={onItemDoubleClick}
           level={0}
           isMobile={isMobile}
           fontSize={fontSize}
           hoveredItemId={hoveredItemId}
+          selectedItemId={selectedItemId ?? null}
+          defaultExpandLevel={defaultExpandLevel}
         />
       ))}
     </div>

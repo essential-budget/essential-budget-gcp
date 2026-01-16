@@ -1,15 +1,20 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from 'react';
 import { IonContent, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { analyticsOutline } from 'ionicons/icons';
+import { analyticsOutline, addOutline, checkmarkOutline } from 'ionicons/icons';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import InfoPopover from '@/core/components/InfoPopover';
 import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
-import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import {
   GridItemEvent,
   ItemEvent,
@@ -22,7 +27,12 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import D3CashFlowChart from '../components/charts/D3CashFlowChart';
+import { type EBToolbarItem } from '@/core/components/EBToolbar';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks';
+import D3CashFlowChart, {
+  type SankeySelection,
+  type D3CashFlowChartHandle,
+} from '../components/charts/D3CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
 import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
 import D3UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
@@ -31,6 +41,10 @@ import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
 import { calculateItemEvents } from '@my-eb-app/shared';
 import { getEffectiveForecastMonths } from '../../services/state';
+import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
+import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import './ChartsPage.scss';
 
 interface RouteParams {
@@ -39,6 +53,14 @@ interface RouteParams {
 }
 
 const DEFAULT_CHART = 'account-balance';
+
+// Charts that support navigating to past periods (history)
+// These charts load and display historical/resolved data
+const CHARTS_WITH_HISTORY_SUPPORT = new Set([
+  'cashflow-bars',
+  'cashflow-sankey',
+  'category',
+]);
 
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService, isMobile } = useApp();
@@ -65,12 +87,29 @@ const ChartsPage: React.FC = () => {
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
-  const [toolbarSettingsClick, setToolbarSettingsClick] = useState<(() => void) | null>(null);
+  const [toolbarSettingsClick, setToolbarSettingsClick] = useState<
+    (() => void) | null
+  >(null);
   const [forecastYears, setForecastYears] = useState<number>(1);
+  const [resolvedCount, setResolvedCount] = useState<number>(0);
 
-  useFontSize(); // Triggers re-render when font size changes
-  // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
-  const scaledFontSizes = getScaledChartFonts();
+  // Sankey selection state
+  const [sankeySelection, setSankeySelection] =
+    useState<SankeySelection | null>(null);
+  const cashFlowChartRef = useRef<D3CashFlowChartHandle>(null);
+
+  // Modal states for Sankey actions
+  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
+    null,
+  );
+  const [isSavingAccount, setIsSavingAccount] = useState(false);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+
+  const { canEditContent } = useBudgetPermission();
 
   // URL normalization: if entering via /reports without chartName, replace with default chart
   // This only runs once on mount - not a bidirectional sync
@@ -88,13 +127,19 @@ const ChartsPage: React.FC = () => {
   // Handle chart selection - navigates directly from click, no useEffect sync
   const handleChartSelect = useCallback(
     (chartId: string) => {
+      // Reset to current period if switching to a chart that doesn't support history
+      // while currently viewing a past period (offset < 0)
+      if (!CHARTS_WITH_HISTORY_SUPPORT.has(chartId) && periodOffset < 0) {
+        setPeriodOffset(0);
+      }
+
       const route = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
         ':budgetId',
         budgetId,
       ).replace(':chartName', chartId);
       navigate(route);
     },
-    [budgetId, navigate],
+    [budgetId, navigate, periodOffset],
   );
 
   // Load saved chart period type on mount
@@ -131,12 +176,14 @@ const ChartsPage: React.FC = () => {
         setItemChanges(changes || []);
         setItemEvents(events || []);
         // Mark as loaded only when all core data is present
-        const hasData = (itms?.length ?? 0) > 0 &&
-                       (accts?.length ?? 0) > 0 &&
-                       (cats?.length ?? 0) > 0;
+        const hasData =
+          (itms?.length ?? 0) > 0 &&
+          (accts?.length ?? 0) > 0 &&
+          (cats?.length ?? 0) > 0;
         setIsDataLoaded(hasData);
       },
-      error: (error) => console.error('Error subscribing to chart data:', error),
+      error: (error) =>
+        console.error('Error subscribing to chart data:', error),
     });
 
     // Budget subscription can remain separate as it doesn't affect chart calculations
@@ -152,11 +199,12 @@ const ChartsPage: React.FC = () => {
     });
 
     // Subscribe to forecast years for chart calculations
-    const forecastYearsSubscription = budgetTrackerService.forecastYears$.subscribe({
-      next: (years) => setForecastYears(years),
-      error: (error) =>
-        console.error('Error subscribing to forecast years:', error),
-    });
+    const forecastYearsSubscription =
+      budgetTrackerService.forecastYears$.subscribe({
+        next: (years) => setForecastYears(years),
+        error: (error) =>
+          console.error('Error subscribing to forecast years:', error),
+      });
 
     return () => {
       coreDataSubscription.unsubscribe();
@@ -217,9 +265,110 @@ const ChartsPage: React.FC = () => {
     return '';
   }, [selectedChart]);
 
+  // Get chart description for InfoPopover
+  const chartDescription = useMemo(() => {
+    switch (selectedChart) {
+      case 'account-balance':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> How your account balances change
+              over time based on your scheduled income and expenses.
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>History:</strong> This chart does NOT include completed
+              transactions. It shows projected balances based on your scheduled
+              items.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Tip:</strong> Click the gear icon to hide accounts you
+              don't want to see.
+            </p>
+          </>
+        );
+      case 'cashflow-bars':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> Your total income and expenses as
+              bars, with a line showing your net cash flow (income minus
+              expenses).
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>History:</strong> This chart includes transactions you've
+              already resolved, shown with a striped pattern.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Tip:</strong> Click the gear icon to change how items are
+              grouped and what details are shown.
+            </p>
+          </>
+        );
+      case 'cashflow-sankey':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> How money flows from your income
+              sources, through your accounts, to your expenses. The width of
+              each flow shows how much money is moving.
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>History:</strong> This chart includes transactions you've
+              already resolved, shown with a striped pattern.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Tip:</strong> Click on any part of the chart to select it,
+              then use the toolbar to edit, pay, or resolve items.
+            </p>
+          </>
+        );
+      case 'category':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> How your spending breaks down by
+              category. The inner ring shows main categories, and the outer
+              rings show more detail.
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>History:</strong> This chart includes transactions you've
+              already completed (marked as resolved), showing your actual
+              spending.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Note:</strong> Only expenses are shown in this chart.
+            </p>
+          </>
+        );
+      case 'unpaid-expenses':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> Your upcoming bills and expenses
+              that haven't been paid yet, sorted by due date.
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>History:</strong> This chart does NOT include completed
+              transactions. It only shows what you still need to pay.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Tip:</strong> Red bars are overdue, yellow bars are due
+              soon, and green bars are further out.
+            </p>
+          </>
+        );
+      default:
+        return 'Select a chart to see more information.';
+    }
+  }, [selectedChart]);
+
   // Handle period navigation
   const handlePreviousPeriod = () => {
     setPeriodOffset(periodOffset - 1);
+  };
+
+  const handleGoToToday = () => {
+    setPeriodOffset(0);
   };
 
   const handleNextPeriod = () => {
@@ -257,6 +406,202 @@ const ChartsPage: React.FC = () => {
     [],
   );
 
+  // Handle Sankey selection change
+  const handleSankeySelectionChange = useCallback(
+    (selection: SankeySelection | null) => {
+      setSankeySelection(selection);
+    },
+    [],
+  );
+
+  // Handle click on chart container background to deselect
+  const handleChartContainerClick = useCallback(() => {
+    if (selectedChart === 'cashflow-sankey') {
+      cashFlowChartRef.current?.deselect();
+    }
+  }, [selectedChart]);
+
+  // Action handlers for Sankey toolbar
+  const handleAddItem = useCallback(() => {
+    budgetTrackerService.selectItem(null);
+    setIsAddItemModalOpen(true);
+  }, [budgetTrackerService]);
+
+  const handlePayEvent = useCallback(() => {
+    if (sankeySelection?.type === 'itemEvent') {
+      budgetTrackerService.selectItemEvent(sankeySelection.entity as ItemEvent);
+      budgetTrackerService.payItemEvent();
+    }
+  }, [sankeySelection, budgetTrackerService]);
+
+  const handleResolveEvent = useCallback(async () => {
+    if (sankeySelection?.type === 'itemEvent') {
+      const event = sankeySelection.entity as ItemEvent;
+
+      // Validate event has required data for resolve
+      if (!event.schId) {
+        console.error('[ChartsPage] Cannot resolve event: missing schId', {
+          eventId: event.id,
+          itemId: event.item?.id,
+          pos: event.pos,
+        });
+        return;
+      }
+
+      budgetTrackerService.selectItemEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await budgetTrackerService.resolveItemEvent();
+    }
+  }, [sankeySelection, budgetTrackerService]);
+
+  const handleEditSelection = useCallback(() => {
+    if (!sankeySelection) return;
+
+    switch (sankeySelection.type) {
+      case 'account':
+        setEditingAccount(sankeySelection.entity as Account);
+        break;
+      case 'category':
+        setEditingCategory(sankeySelection.entity as Category);
+        break;
+      case 'item':
+        setEditingItem(sankeySelection.entity as Item);
+        break;
+      case 'itemEvent':
+        // Select the item event in the service before opening the modal
+        // This is required for operations like resolve to work correctly
+        budgetTrackerService.selectItemEvent(
+          sankeySelection.entity as ItemEvent,
+        );
+        setEditingItemEvent(sankeySelection.entity as ItemEvent);
+        break;
+    }
+  }, [sankeySelection, budgetTrackerService]);
+
+  const handleDeleteSelection = useCallback(() => {
+    if (!sankeySelection) return;
+
+    switch (sankeySelection.type) {
+      case 'account':
+        budgetTrackerService.deleteAccount(
+          (sankeySelection.entity as Account).id!,
+        );
+        break;
+      case 'category':
+        budgetTrackerService.deleteCategory(
+          (sankeySelection.entity as Category).id!,
+        );
+        break;
+      case 'item':
+        budgetTrackerService.deleteItem((sankeySelection.entity as Item).id!);
+        break;
+      case 'itemEvent':
+        budgetTrackerService.deleteItemEvent(
+          sankeySelection.entity as ItemEvent,
+        );
+        break;
+    }
+    setSankeySelection(null);
+  }, [sankeySelection, budgetTrackerService]);
+
+  // Modal save handlers
+  const handleSaveAccount = useCallback(
+    async (account: Account) => {
+      setIsSavingAccount(true);
+      try {
+        await budgetTrackerService.saveAccount(account);
+        setEditingAccount(null);
+      } finally {
+        setIsSavingAccount(false);
+      }
+    },
+    [budgetTrackerService],
+  );
+
+  const handleSaveCategory = useCallback(
+    async (category: Category) => {
+      setIsSavingCategory(true);
+      try {
+        await budgetTrackerService.saveCategory(category);
+        setEditingCategory(null);
+      } finally {
+        setIsSavingCategory(false);
+      }
+    },
+    [budgetTrackerService],
+  );
+
+  // Build right toolbar items for Sankey chart
+  const sankeyRightItems = useMemo((): EBToolbarItem[] | undefined => {
+    if (selectedChart !== 'cashflow-sankey') return undefined;
+
+    const isEventSelected = sankeySelection?.type === 'itemEvent';
+    const selectedEvent = isEventSelected
+      ? (sankeySelection?.entity as ItemEvent)
+      : null;
+    const canResolve =
+      isEventSelected &&
+      selectedEvent &&
+      !budgetTrackerService.needsBalanceConfirmation(selectedEvent);
+
+    return [
+      {
+        id: 'add-item',
+        icon: addOutline,
+        label: 'Add Item',
+        onClick: handleAddItem,
+        disabled: !canEditContent,
+      },
+      {
+        id: 'pay',
+        icon: checkmarkOutline,
+        label: 'Mark Event as Paid',
+        onClick: handlePayEvent,
+        disabled: !canEditContent || !isEventSelected,
+      },
+      {
+        id: 'resolve',
+        icon: '/assets/icons/circle-check-big.svg',
+        label: canResolve
+          ? 'Resolve Event'
+          : 'Cannot resolve - no transactions recorded',
+        onClick: handleResolveEvent,
+        disabled: !canEditContent || !canResolve,
+      },
+      {
+        id: 'edit',
+        icon: '/assets/icons/pencil.svg',
+        label: sankeySelection ? `Edit ${sankeySelection.type}` : 'Edit',
+        onClick: handleEditSelection,
+        disabled: !canEditContent || !sankeySelection,
+      },
+      {
+        id: 'delete',
+        icon: 'Trash',
+        isLucideIcon: true,
+        label: sankeySelection ? `Delete ${sankeySelection.type}` : 'Delete',
+        onClick: handleDeleteSelection,
+        disabled: !canEditContent || !sankeySelection,
+      },
+    ];
+  }, [
+    selectedChart,
+    sankeySelection,
+    canEditContent,
+    budgetTrackerService,
+    handleAddItem,
+    handlePayEvent,
+    handleResolveEvent,
+    handleEditSelection,
+    handleDeleteSelection,
+  ]);
+
+  // Reset resolved count and selection when switching charts
+  useEffect(() => {
+    setResolvedCount(0);
+    setSankeySelection(null);
+  }, [selectedChart]);
+
   // Configure the shared AppHeader (no search on charts page)
   useEffect(() => {
     setConfig({});
@@ -269,11 +614,50 @@ const ChartsPage: React.FC = () => {
     };
   }, [setConfig]);
 
+  // Legend header - contains chart title and info popover (used in legend for both mobile and desktop)
+  const legendHeader = (
+    <div style={{ marginBottom: isMobile ? '0.25em' : '0.75em' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5em',
+        }}
+      >
+        <h2
+          style={{
+            margin: 0,
+            fontSize: isMobile ? '1em' : '1.25em',
+            fontWeight: 600,
+            color: 'var(--ion-text-color)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {currentChartTitle}
+        </h2>
+        <InfoPopover content={chartDescription} iconSize={isMobile ? 18 : 20} />
+      </div>
+      {resolvedCount > 0 && (
+        <p
+          style={{
+            margin: '0.25em 0 0 0',
+            fontSize: '0.85em',
+            fontWeight: 400,
+            color: 'var(--ion-color-medium)',
+          }}
+        >
+          {resolvedCount} resolved
+        </p>
+      )}
+    </div>
+  );
+
   const renderChart = () => {
     switch (selectedChart) {
       case 'cashflow-bars':
         return (
           <D3CashFlowChart
+            key="cashflow-bars"
             itemEvents={filteredEvents}
             categories={categories}
             accounts={accounts}
@@ -286,12 +670,16 @@ const ChartsPage: React.FC = () => {
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
+            onResolvedCountChange={setResolvedCount}
             chartMode="bars"
+            legendHeader={legendHeader}
           />
         );
       case 'cashflow-sankey':
         return (
           <D3CashFlowChart
+            key="cashflow-sankey"
+            ref={cashFlowChartRef}
             itemEvents={filteredEvents}
             categories={categories}
             accounts={accounts}
@@ -304,12 +692,16 @@ const ChartsPage: React.FC = () => {
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
+            onResolvedCountChange={setResolvedCount}
             chartMode="sankey"
+            onSelectionChange={handleSankeySelectionChange}
+            legendHeader={legendHeader}
           />
         );
       case 'category':
         return (
           <CategoryBreakdown3LevelChart
+            key="category"
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}
@@ -320,11 +712,13 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
+            legendHeader={legendHeader}
           />
         );
       case 'account-balance':
         return (
           <D3AccountBalanceChart
+            key="account-balance"
             itemEvents={filteredEvents}
             accounts={accounts}
             categories={categories}
@@ -336,11 +730,13 @@ const ChartsPage: React.FC = () => {
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
+            legendHeader={legendHeader}
           />
         );
       case 'unpaid-expenses':
         return (
           <D3UpcomingBillsChart
+            key="unpaid-expenses"
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}
@@ -351,6 +747,7 @@ const ChartsPage: React.FC = () => {
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
+            legendHeader={legendHeader}
           />
         );
       default:
@@ -384,42 +781,75 @@ const ChartsPage: React.FC = () => {
 
   return (
     <IonContent className="charts-content">
-        <div className="page-layout">
-          <ChartToolbar
-            selectedChart={selectedChart}
-            onChartSelect={handleChartSelect}
-            selectedPeriod={selectedPeriod}
-            onPeriodChange={handlePeriodChange}
-            dateRangeText={dateRangeText}
-            onPreviousPeriod={handlePreviousPeriod}
-            onNextPeriod={handleNextPeriod}
-            canGoPrevious={canGoPrevious}
-            canGoNext={canGoNext}
-            disabled={filteredEvents.length === 0}
-            onSettingsClick={toolbarSettingsClick ?? undefined}
-            excludePeriods={['daily']}
-            showForecastPeriod
-          />
-          <div className="chart-full-container">
-            {!isMobile && (
-              <h2
-                style={{
-                  margin: 0,
-                  marginTop: '16px',
-                  marginBottom: '20px',
-                  fontSize: `${scaledFontSizes.pageTitle}px`,
-                  fontWeight: 600,
-                  textAlign: 'left',
-                  color: 'var(--ion-text-color)',
-                }}
-              >
-                {currentChartTitle}
-              </h2>
-            )}
-            {renderChart()}
-          </div>
+      <div className="page-layout">
+        <ChartToolbar
+          selectedChart={selectedChart}
+          onChartSelect={handleChartSelect}
+          selectedPeriod={selectedPeriod}
+          onPeriodChange={handlePeriodChange}
+          dateRangeText={dateRangeText}
+          onPreviousPeriod={handlePreviousPeriod}
+          onNextPeriod={handleNextPeriod}
+          canGoPrevious={canGoPrevious}
+          canGoNext={canGoNext}
+          disabled={filteredEvents.length === 0}
+          onSettingsClick={toolbarSettingsClick ?? undefined}
+          excludePeriods={['daily']}
+          showForecastPeriod
+          onGoToToday={handleGoToToday}
+          isAtToday={periodOffset === 0}
+          rightItems={sankeyRightItems}
+        />
+        <div
+          className="chart-full-container"
+          onClick={handleChartContainerClick}
+        >
+          {renderChart()}
         </div>
-      </IonContent>
+      </div>
+
+      {/* Sankey action modals */}
+      <ItemEditModal
+        isOpen={isAddItemModalOpen}
+        onClose={() => setIsAddItemModalOpen(false)}
+        accounts={accounts}
+        categories={categories}
+      />
+
+      <AccountEditModal
+        isOpen={!!editingAccount}
+        onClose={() => setEditingAccount(null)}
+        onSave={handleSaveAccount}
+        isEditing={!!editingAccount?.id}
+        account={editingAccount || undefined}
+        isSaving={isSavingAccount}
+      />
+
+      <CategoryEditModal
+        isOpen={!!editingCategory}
+        onClose={() => setEditingCategory(null)}
+        onSave={handleSaveCategory}
+        isEditing={!!editingCategory?.id}
+        category={editingCategory || undefined}
+        isSaving={isSavingCategory}
+      />
+
+      <ItemEditModal
+        isOpen={!!editingItem}
+        onClose={() => setEditingItem(null)}
+        accounts={accounts}
+        categories={categories}
+        item={editingItem || undefined}
+      />
+
+      <ItemEventEditModal
+        isOpen={!!editingItemEvent}
+        onClose={() => setEditingItemEvent(null)}
+        accounts={accounts}
+        categories={categories}
+        itemEvent={editingItemEvent || undefined}
+      />
+    </IonContent>
   );
 };
 

@@ -12,8 +12,26 @@ import {
   type ThemePalette,
   DEFAULT_PALETTE,
   DEFAULT_INCOME_COLOR,
+  DEFAULT_DISABLED_COLOR,
 } from '@my-eb-app/shared';
 import { calculateDimensions } from './d3ChartUtils';
+
+/**
+ * Adjust color brightness by a percentage (-100 to 100)
+ * Positive = lighter, Negative = darker
+ */
+/**
+ * Check if an event has quarterly or yearly frequency.
+ * These events create too many nodes and make the chart unreadable,
+ * so they should be excluded from individual event display.
+ */
+function isQuarterlyOrYearlyEvent(event: ItemEvent): boolean {
+  const schedule = event.schedule;
+  // Quarterly = monthly (weekly=false) with interval of 3
+  // Yearly = monthly (weekly=false) with interval of 12
+  if (!schedule || schedule.weekly !== false) return false;
+  return schedule.evy === 3 || schedule.evy === 12;
+}
 
 /**
  * Adjust color brightness by a percentage (-100 to 100)
@@ -47,6 +65,7 @@ interface SankeyDataNode {
   name: string;
   color: string;
   depth?: number; // Explicit layer/column position
+  fromHistory?: boolean; // True if this node represents a history-derived event
 }
 
 interface SankeyDataLink {
@@ -79,11 +98,21 @@ interface ChartDataPoint {
  * - Right: Individual expense items
  * - Transfers: Show money moving between accounts
  */
+/**
+ * Format event date for display in individual event mode
+ */
+function formatEventDate(date: Date | null | undefined): string {
+  if (!date) return '';
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 function buildSankeyData(
   chartData: ChartDataPoint[],
   categories: Category[],
   displayLevels: DisplayLevels,
   palette: ThemePalette,
+  showIndividualIncomeEvents: boolean = false,
+  showIndividualExpenseEvents: boolean = false,
 ): SankeyData {
   const nodes: SankeyDataNode[] = [];
   const links: SankeyDataLink[] = [];
@@ -121,6 +150,7 @@ function buildSankeyData(
     allIncomeEvents.push(...period.incomeEvents);
     allExpenseEvents.push(...period.expenseEvents);
   });
+
 
   // Group events by account
   interface AccountData {
@@ -320,7 +350,7 @@ function buildSankeyData(
     // Create nodes for income categories/subcategories and items
     let incomeColorIndex = 0;
     incomeCategoryNodes.forEach((catNode) => {
-      const categoryNodeId = `income-category-${accountData.accountId}-${catNode.categoryId}`;
+      const categoryNodeId = `income-category__${accountData.accountId}__${catNode.categoryId}`;
 
       // Income Category/Subcategory node
       const categoryDepth = catNode.isSubcategory ? 1 : 0; // Top-level categories at depth 0, subcategories at depth 1
@@ -335,7 +365,7 @@ function buildSankeyData(
       // Link for category hierarchy (parent → subcategory)
       if (catNode.isSubcategory && catNode.parentCategoryId) {
         // Link from parent category to subcategory
-        const parentNodeId = `income-category-${accountData.accountId}-${catNode.parentCategoryId}`;
+        const parentNodeId = `income-category__${accountData.accountId}__${catNode.parentCategoryId}`;
         links.push({
           source: parentNodeId,
           target: categoryNodeId,
@@ -344,14 +374,14 @@ function buildSankeyData(
         });
       }
 
-      // Income items - create nodes and link from category to item
+      // Income items - always create item nodes
       catNode.items.forEach((itemData, itemName) => {
-        const itemNodeId = `income-item-${accountData.accountId}-${catNode.categoryId}-${itemName}`;
+        const itemNodeId = `income-item__${accountData.accountId}__${catNode.categoryId}__${itemName}`;
         nodes.push({
           id: itemNodeId,
           name: itemName,
           color: incomeColors[incomeColorIndex % incomeColors.length],
-          depth: 2, // Income items at depth 2
+          depth: showIndividualIncomeEvents ? 1 : 2, // Shift left when showing events
         });
 
         // Link from category/subcategory to item (left to right)
@@ -362,13 +392,46 @@ function buildSankeyData(
           events: itemData.events,
         });
 
-        // Link from item to account (left to right)
-        links.push({
-          source: itemNodeId,
-          target: accountNodeId,
-          value: itemData.total,
-          events: itemData.events,
-        });
+        if (showIndividualIncomeEvents) {
+          // Show individual events as children of the item
+          // Filter out quarterly/yearly events - they create too many nodes
+          const eligibleEvents = itemData.events.filter((e) => !isQuarterlyOrYearlyEvent(e));
+          eligibleEvents.forEach((event) => {
+            const eventNodeId = `income-event-${event.id}`;
+            const eventName = formatEventDate(event.payOn);
+            nodes.push({
+              id: eventNodeId,
+              name: eventName,
+              color: event.fromHistory ? palette.dis : incomeColors[incomeColorIndex % incomeColors.length],
+              depth: 2,
+              fromHistory: event.fromHistory,
+            });
+
+            // Link from item to event
+            links.push({
+              source: itemNodeId,
+              target: eventNodeId,
+              value: event.amt || 0,
+              events: [event],
+            });
+
+            // Link from event to account
+            links.push({
+              source: eventNodeId,
+              target: accountNodeId,
+              value: event.amt || 0,
+              events: [event],
+            });
+          });
+        } else {
+          // Link from item directly to account
+          links.push({
+            source: itemNodeId,
+            target: accountNodeId,
+            value: itemData.total,
+            events: itemData.events,
+          });
+        }
       });
     });
 
@@ -439,7 +502,7 @@ function buildSankeyData(
 
     // Create nodes for categories/subcategories and items
     categoryNodes.forEach((catNode) => {
-      const categoryNodeId = `category-${accountData.accountId}-${catNode.categoryId}`;
+      const categoryNodeId = `category__${accountData.accountId}__${catNode.categoryId}`;
 
       // Category/Subcategory node
       const categoryDepth = catNode.isSubcategory ? 5 : 4; // Top-level expense categories at depth 4, subcategories at depth 5
@@ -454,7 +517,7 @@ function buildSankeyData(
       // Link from account to category
       if (catNode.isSubcategory && catNode.parentCategoryId) {
         // Link from parent category to subcategory
-        const parentNodeId = `category-${accountData.accountId}-${catNode.parentCategoryId}`;
+        const parentNodeId = `category__${accountData.accountId}__${catNode.parentCategoryId}`;
         links.push({
           source: parentNodeId,
           target: categoryNodeId,
@@ -471,22 +534,48 @@ function buildSankeyData(
         });
       }
 
-      // RIGHT SIDE: Individual expense items
+      // RIGHT SIDE: Expense items - always create item nodes
       catNode.items.forEach((itemData, itemName) => {
-        const itemNodeId = `item-${accountData.accountId}-${catNode.categoryId}-${itemName}`;
+        const itemNodeId = `item__${accountData.accountId}__${catNode.categoryId}__${itemName}`;
         nodes.push({
           id: itemNodeId,
           name: itemName,
           color: categoryColors[categoryColorIndex % categoryColors.length],
-          depth: 6, // Expense items at depth 6 (rightmost)
+          depth: 6, // Expense items at depth 6
         });
 
+        // Link from category to item
         links.push({
           source: categoryNodeId,
           target: itemNodeId,
           value: itemData.total,
           events: itemData.events,
         });
+
+        if (showIndividualExpenseEvents) {
+          // Show individual events as children of the item
+          // Filter out quarterly/yearly events - they create too many nodes
+          const eligibleExpenseEvents = itemData.events.filter((e) => !isQuarterlyOrYearlyEvent(e));
+          eligibleExpenseEvents.forEach((event) => {
+            const eventNodeId = `expense-event-${event.id}`;
+            const eventName = formatEventDate(event.payOn);
+            nodes.push({
+              id: eventNodeId,
+              name: eventName,
+              color: event.fromHistory ? palette.dis : categoryColors[categoryColorIndex % categoryColors.length],
+              depth: 7, // Events at depth 7 (rightmost)
+              fromHistory: event.fromHistory,
+            });
+
+            // Link from item to event
+            links.push({
+              source: itemNodeId,
+              target: eventNodeId,
+              value: event.amt || 0,
+              events: [event],
+            });
+          });
+        }
       });
     });
 
@@ -495,7 +584,7 @@ function buildSankeyData(
       const destAccountId = event.item?.xfr;
       if (!destAccountId) return;
 
-      const transferNodeId = `transfer-${accountData.accountId}-${destAccountId}`;
+      const transferNodeId = `transfer__${accountData.accountId}__${destAccountId}`;
       const destAccountData = accountDataMap.get(destAccountId);
 
       if (destAccountData) {
@@ -537,26 +626,26 @@ function buildSankeyData(
     const shouldRemove =
       // Income categories (parent) - depth 0
       (!displayLevels.incomeCategories &&
-        node.id.startsWith('income-category-') &&
+        node.id.startsWith('income-category__') &&
         node.depth === 0) ||
       // Income subcategories - depth 1
       (!displayLevels.incomeSubcategories &&
-        node.id.startsWith('income-category-') &&
+        node.id.startsWith('income-category__') &&
         node.depth === 1) ||
       // Income items - depth 2
-      (!displayLevels.incomeItems && node.id.startsWith('income-item-')) ||
+      (!displayLevels.incomeItems && node.id.startsWith('income-item__')) ||
       // Accounts - depth 3
       (!displayLevels.accounts && node.id.startsWith('account-')) ||
       // Expense categories - depth 4 (parent categories only)
       (!displayLevels.expenseCategories &&
-        node.id.startsWith('category-') &&
+        node.id.startsWith('category__') &&
         node.depth === 4) ||
       // Expense subcategories - depth 5
       (!displayLevels.expenseSubcategories &&
-        node.id.startsWith('category-') &&
+        node.id.startsWith('category__') &&
         node.depth === 5) ||
       // Expense items - depth 6
-      (!displayLevels.expenseItems && node.id.startsWith('item-'));
+      (!displayLevels.expenseItems && node.id.startsWith('item__'));
 
     if (shouldRemove) {
       nodesToRemove.add(node.id);
@@ -693,9 +782,13 @@ interface RenderSankeyChartOptions {
   /** Number of decimal places for percentages (0-4, default: 1) */
   percentDecimals?: number;
   displayLevels?: DisplayLevels;
-  onLinkHover?: (link: SankeyDataLink | null) => void;
   onNodeHover?: (node: SankeyDataNode | null) => void;
+  onNodeClick?: (nodeId: string, nodeData: SankeyDataNode) => void;
+  onNodeDoubleClick?: (nodeId: string, nodeData: SankeyDataNode) => void;
+  onBackgroundClick?: () => void;
   hoveredEventId?: string | null;
+  /** Currently selected node ID for persistent highlighting */
+  selectedNodeId?: string | null;
   palette?: ThemePalette;
   /** Horizontal spacing per column in pixels (default: 120) */
   columnSpacing?: number;
@@ -703,6 +796,10 @@ interface RenderSankeyChartOptions {
   nodeWidth?: number;
   /** Vertical padding between nodes in pixels (default: 30) */
   nodePadding?: number;
+  /** Show individual income events instead of grouping by item name */
+  showIndividualIncomeEvents?: boolean;
+  /** Show individual expense events instead of grouping by item name */
+  showIndividualExpenseEvents?: boolean;
 }
 
 export interface SankeyChartElements {
@@ -742,13 +839,18 @@ export function renderSankeyChart(
       expenseSubcategories: true,
       expenseItems: true,
     },
-    onLinkHover,
     onNodeHover,
+    onNodeClick,
+    onNodeDoubleClick,
+    onBackgroundClick,
     hoveredEventId,
-    palette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR },
+    selectedNodeId,
+    palette = { pal: DEFAULT_PALETTE, inc: DEFAULT_INCOME_COLOR, dis: DEFAULT_DISABLED_COLOR },
     columnSpacing = 120,
     nodeWidth: nodeWidthOption = 20,
     nodePadding: nodePaddingOption = 30,
+    showIndividualIncomeEvents = false,
+    showIndividualExpenseEvents = false,
   } = options;
 
   // Helper to format percentage with configurable decimals and "<X%" for tiny values
@@ -785,6 +887,8 @@ export function renderSankeyChart(
     categories,
     displayLevels,
     palette,
+    showIndividualIncomeEvents,
+    showIndividualExpenseEvents,
   );
 
   // If there are no links (no income AND no expenses), can't show a flow diagram
@@ -933,8 +1037,39 @@ export function renderSankeyChart(
     .append('g')
     .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
 
+  // Click on SVG background (anywhere) deselects
+  // Nodes and links call stopPropagation(), so this only fires on empty space
+  svg.on('click', () => {
+    onBackgroundClick?.();
+  });
+
   // Create gradients for links
   const defs = svg.append('defs');
+
+  // Create diagonal stripe pattern for resolved (history) events
+  // Semi-transparent light stripes overlay on the disabled-color node
+  const stripePattern = defs
+    .append('pattern')
+    .attr('id', 'resolved-stripes')
+    .attr('patternUnits', 'userSpaceOnUse')
+    .attr('width', 6)
+    .attr('height', 6)
+    .attr('patternTransform', 'rotate(45)');
+
+  // Transparent background (shows underlying fill)
+  stripePattern
+    .append('rect')
+    .attr('width', 6)
+    .attr('height', 6)
+    .attr('fill', 'transparent');
+
+  // Semi-transparent light stripe for contrast on disabled grey
+  stripePattern
+    .append('rect')
+    .attr('width', 2)
+    .attr('height', 6)
+    .attr('fill', 'rgba(255, 255, 255, 0.4)');
+
   graph.links.forEach((link, i) => {
     const sourceNode = link.source as SankeyNode<
       SankeyDataNode,
@@ -975,28 +1110,61 @@ export function renderSankeyChart(
     .attr('stroke', (_, i) => `url(#gradient-${i})`)
     .attr('stroke-width', (d) => Math.max(1, d.width || 0))
     .attr('fill', 'none')
-    .attr('opacity', 0.6) // Softer, more translucent like the example
-    .style('cursor', 'pointer')
-    .on('mouseenter', function (_, d) {
-      // Highlight link - no size change, just opacity
-      select(this).attr('opacity', 0.85);
-
-      onLinkHover?.(d as unknown as SankeyDataLink);
+    .attr('opacity', (d) => {
+      // Slightly dim links connected to history-derived (resolved) nodes
+      const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      const targetNode = d.target as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      return sourceNode.fromHistory || targetNode.fromHistory ? 0.4 : 0.6;
     })
-    .on('mouseleave', function () {
-      // Reset link opacity
-      select(this).attr('opacity', 0.6);
+    .style('cursor', 'pointer')
+    // Link events delegate to source node - treat link as extension of its source
+    .on('mouseenter', (_, d) => {
+      const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      onNodeHover?.(sourceNode as unknown as SankeyDataNode);
+    })
+    .on('mouseleave', () => {
+      onNodeHover?.(null);
+    })
+    .on('click', (event, d) => {
+      event.stopPropagation();
+      const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      onNodeClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+    })
+    .on('dblclick', (event, d) => {
+      event.stopPropagation();
+      const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      onNodeDoubleClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+    })
+    .each(function () {
+      // Double-tap support for mobile - same as nodes
+      let lastTapTime = 0;
+      const DOUBLE_TAP_THRESHOLD = 350;
 
-      onLinkHover?.(null);
+      select(this).on('touchend', (event, d) => {
+        const currentTime = Date.now();
+        const timeSinceLastTap = currentTime - lastTapTime;
+
+        if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          const sourceNode = (d as SankeyLink<SankeyDataNode, SankeyDataLink>).source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+          onNodeDoubleClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+          lastTapTime = 0;
+        } else {
+          lastTapTime = currentTime;
+        }
+      });
     });
 
   // Draw nodes
-  const nodes = g
-    .append('g')
-    .attr('class', 'sankey-nodes')
-    .selectAll('rect')
+  const nodesGroup = g.append('g').attr('class', 'sankey-nodes');
+
+  const nodes = nodesGroup
+    .selectAll('rect.node-fill')
     .data(graph.nodes)
     .join('rect')
+    .attr('class', 'node-fill')
+    .attr('data-node-id', (d) => d.id || '')
     .attr('x', (d) => d.x0 || 0)
     .attr('y', (d) => d.y0 || 0)
     .attr('width', (d) => (d.x1 || 0) - (d.x0 || 0))
@@ -1005,18 +1173,65 @@ export function renderSankeyChart(
     .attr('rx', 4)
     .attr('ry', 4)
     .style('cursor', 'pointer')
-    .on('mouseenter', function (_, d) {
-      // Highlight node
-      select(this).attr('opacity', 0.8);
-
+    .on('mouseenter', (_, d) => {
+      // Don't manipulate opacity here - let the parent component handle it
+      // via hoveredEventId prop and applyHighlighting for consistent behavior
       onNodeHover?.(d as unknown as SankeyDataNode);
     })
-    .on('mouseleave', function () {
-      // Reset node
-      select(this).attr('opacity', 1);
-
+    .on('mouseleave', () => {
       onNodeHover?.(null);
+    })
+    .on('click', (event, d) => {
+      event.stopPropagation();
+      const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      onNodeClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+    })
+    .on('dblclick', (event, d) => {
+      event.stopPropagation();
+      const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      onNodeDoubleClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+    })
+    .each(function () {
+      // Add double-tap support for mobile (iOS Safari doesn't fire dblclick reliably)
+      // Uses 350ms threshold like DataGrid for better touch reliability
+      let lastTapTime = 0;
+      const DOUBLE_TAP_THRESHOLD = 350; // ms
+
+      select(this).on('touchend', (event, d) => {
+        const currentTime = Date.now();
+        const timeSinceLastTap = currentTime - lastTapTime;
+
+        if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
+          // Prevent subsequent click event from triggering
+          event.preventDefault();
+          event.stopPropagation();
+          // Double-tap detected
+          const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+          onNodeDoubleClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+          // Reset to prevent triple-tap triggering another double-tap
+          lastTapTime = 0;
+        } else {
+          // Single tap - record for potential double-tap
+          lastTapTime = currentTime;
+        }
+      });
     });
+
+  // Add diagonal stripe overlay for history-derived (resolved) events
+  // This visually distinguishes resolved events while preserving their category color
+  nodesGroup
+    .selectAll('rect.node-stripes')
+    .data(graph.nodes.filter((d) => d.fromHistory))
+    .join('rect')
+    .attr('class', 'node-stripes')
+    .attr('x', (d) => d.x0 || 0)
+    .attr('y', (d) => d.y0 || 0)
+    .attr('width', (d) => (d.x1 || 0) - (d.x0 || 0))
+    .attr('height', (d) => (d.y1 || 0) - (d.y0 || 0))
+    .attr('fill', 'url(#resolved-stripes)')
+    .attr('rx', 4)
+    .attr('ry', 4)
+    .style('pointer-events', 'none'); // Let clicks pass through to the underlying node
 
   // Add node labels - positioned based on node size
   // Font sizes already calculated above for text measurement
@@ -1093,35 +1308,170 @@ export function renderSankeyChart(
       .text(labelText);
   });
 
-  // Handle legend hover highlighting
-  if (hoveredEventId) {
-    // Find which link/node contains this event
-    let foundInLink: SankeyLink<SankeyDataNode, SankeyDataLink> | null = null;
-
-    // Search through links for the event
-    graph.links.forEach((link) => {
-      const linkData = link as unknown as SankeyDataLink;
-      if (linkData.events?.some((e) => e.id === hoveredEventId)) {
-        foundInLink = link;
-      }
-    });
-
-    if (foundInLink) {
-      // Dim all links except the hovered one
-      links.attr('opacity', (d: any) => (d === foundInLink ? 0.85 : 0.2));
-
-      // Highlight source and target nodes
-      const linkWithNodes = foundInLink as any;
-      const sourceNode = linkWithNodes.source;
-      const targetNode = linkWithNodes.target;
-
-      nodes.attr('opacity', (d: any) => {
-        return d === sourceNode || d === targetNode ? 1 : 0.3;
+  // Helper function to apply highlighting based on an ID (used for both selection and hover)
+  const applyHighlighting = (highlightId: string) => {
+    // Check for parent category highlight (income or expense)
+    if (highlightId === 'income') {
+      // Highlight all income-related nodes and links (left side of diagram)
+      const incomeNodeIds = new Set<string>();
+      graph.nodes.forEach((node) => {
+        const nodeData = node as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        if (
+          nodeData.id?.startsWith('income-category__') ||
+          nodeData.id?.startsWith('income-item__') ||
+          nodeData.id?.startsWith('income-event-')
+        ) {
+          incomeNodeIds.add(nodeData.id);
+        }
       });
+
+      // Find links that connect income nodes
+      const incomeLinks = new Set<any>();
+      graph.links.forEach((link) => {
+        const source = (link.source as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
+        const target = (link.target as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
+        if (incomeNodeIds.has(source || '') || incomeNodeIds.has(target || '')) {
+          incomeLinks.add(link);
+        }
+      });
+
+      links.attr('opacity', (d: any) => (incomeLinks.has(d) ? 0.85 : 0.2));
+      nodes.attr('opacity', (d: any) => {
+        const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        return incomeNodeIds.has(nodeData.id || '') ? 1 : 0.3;
+      });
+    } else if (highlightId === 'expense') {
+      // Highlight all expense-related nodes and links (right side of diagram)
+      const expenseNodeIds = new Set<string>();
+      graph.nodes.forEach((node) => {
+        const nodeData = node as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        if (
+          (nodeData.id?.startsWith('category__') && !nodeData.id?.startsWith('income-category__')) ||
+          (nodeData.id?.startsWith('item__') && !nodeData.id?.startsWith('income-item__')) ||
+          nodeData.id?.startsWith('expense-event-')
+        ) {
+          expenseNodeIds.add(nodeData.id);
+        }
+      });
+
+      // Find links that connect expense nodes
+      const expenseLinks = new Set<any>();
+      graph.links.forEach((link) => {
+        const source = (link.source as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
+        const target = (link.target as SankeyNode<SankeyDataNode, SankeyDataLink>).id;
+        if (expenseNodeIds.has(source || '') || expenseNodeIds.has(target || '')) {
+          expenseLinks.add(link);
+        }
+      });
+
+      links.attr('opacity', (d: any) => (expenseLinks.has(d) ? 0.85 : 0.2));
+      nodes.attr('opacity', (d: any) => {
+        const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        return expenseNodeIds.has(nodeData.id || '') ? 1 : 0.3;
+      });
+    } else {
+      // Could be a node ID or comma-separated event IDs
+      // First, check if it's a direct node ID match
+      const matchingNode = graph.nodes.find(
+        (n) => (n as SankeyNode<SankeyDataNode, SankeyDataLink>).id === highlightId,
+      );
+
+      if (matchingNode) {
+        // Direct node selection - highlight this node and downstream flow only
+        const nodeData = matchingNode as SankeyNode<SankeyDataNode, SankeyDataLink>;
+        const connectedLinks = new Set<any>();
+        const connectedNodes = new Set<any>();
+        connectedNodes.add(matchingNode);
+
+        // Check if selection is on income side (should stop at account)
+        const isIncomeSelection =
+          nodeData.id?.startsWith('income-category__') ||
+          nodeData.id?.startsWith('income-item__') ||
+          nodeData.id?.startsWith('income-event-');
+
+        // Recursively find all downstream links and nodes
+        // (links where selected node is SOURCE, not target)
+        const findDownstream = (nodeId: string) => {
+          graph.links.forEach((link) => {
+            const source = link.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+            const target = link.target as SankeyNode<SankeyDataNode, SankeyDataLink>;
+            // Only follow links where we are the SOURCE (downstream direction)
+            if (source.id === nodeId && !connectedLinks.has(link)) {
+              const isAccountNode = target.id?.startsWith('account-');
+
+              // Always include the link
+              connectedLinks.add(link);
+
+              // For income selections, include link but NOT the account node
+              if (isIncomeSelection && isAccountNode) {
+                return; // Don't include account node or continue further
+              }
+
+              connectedNodes.add(target);
+
+              // Recursively find downstream from the target
+              findDownstream(target.id || '');
+            }
+          });
+        };
+
+        findDownstream(nodeData.id || '');
+
+        links.attr('opacity', (d: any) => (connectedLinks.has(d) ? 0.85 : 0.2));
+        nodes.attr('opacity', (d: any) => (connectedNodes.has(d) ? 1 : 0.3));
+      } else {
+        // Try as event IDs (comma-separated)
+        const eventIds = new Set(highlightId.split(','));
+        const foundLinks: SankeyLink<SankeyDataNode, SankeyDataLink>[] = [];
+
+        // Search through links for any matching events
+        graph.links.forEach((link) => {
+          const linkData = link as unknown as SankeyDataLink;
+          if (linkData.events?.some((e) => eventIds.has(e.id))) {
+            foundLinks.push(link);
+          }
+        });
+
+        if (foundLinks.length > 0) {
+          // Dim all links except the matching ones
+          const foundLinkSet = new Set(foundLinks);
+          links.attr('opacity', (d: any) => (foundLinkSet.has(d) ? 0.85 : 0.2));
+
+          // Highlight source and target nodes of all matching links (except accounts)
+          const highlightedNodes = new Set<any>();
+          foundLinks.forEach((link) => {
+            const linkWithNodes = link as any;
+            highlightedNodes.add(linkWithNodes.source);
+            highlightedNodes.add(linkWithNodes.target);
+          });
+
+          nodes.attr('opacity', (d: any) => {
+            const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+            // Never highlight account nodes
+            if (nodeData.id?.startsWith('account-')) {
+              return 0.3;
+            }
+            return highlightedNodes.has(d) ? 1 : 0.3;
+          });
+        }
+      }
     }
+  };
+
+  // Handle selection and hover highlighting
+  // Selection takes priority over hover
+  if (selectedNodeId) {
+    applyHighlighting(selectedNodeId);
+  } else if (hoveredEventId) {
+    applyHighlighting(hoveredEventId);
   } else {
-    // Reset all opacities when no hover
-    links.attr('opacity', 0.6);
+    // Reset all opacities when no selection or hover
+    // History-derived nodes use stripes for visual distinction, not reduced opacity
+    links.attr('opacity', (d: any) => {
+      const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      const targetNode = d.target as SankeyNode<SankeyDataNode, SankeyDataLink>;
+      return sourceNode.fromHistory || targetNode.fromHistory ? 0.4 : 0.6;
+    });
     nodes.attr('opacity', 1);
   }
 

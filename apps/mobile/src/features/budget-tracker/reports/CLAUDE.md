@@ -666,6 +666,75 @@ return (
 );
 ```
 
+### History Data Integration (CRITICAL)
+
+Charts display both scheduled events and resolved history items. The `useChartDataWithHistory` hook handles fetching and merging history into calculated events.
+
+**Using the Hook:**
+
+```typescript
+import { useChartDataWithHistory } from '../hooks/useChartDataWithHistory';
+
+const { events, historyItems, isLoadingHistory, error } = useChartDataWithHistory(
+  itemEvents,           // Calculated events from ItemEventCalculator
+  period,               // Selected period (daily, weekly, etc.)
+  offset,               // Period offset
+  categories,           // Current categories for validation
+  budgetTrackerService,
+  accounts,             // Current accounts for validation
+);
+```
+
+**Key Behaviors:**
+- History loads in background (no spinner shown)
+- Returns merged `events` array with `fromHistory: true` flag on history-derived events
+- Creates placeholder categories/accounts for deleted entities using denormalized history data
+
+**⚠️ CRITICAL: Timezone Normalization**
+
+Backend returns dates at **noon UTC**. Frontend uses **noon local time**.
+
+When comparing history event dates to period boundaries, you MUST normalize:
+
+```typescript
+// ❌ WRONG - Direct comparison fails due to timezone mismatch
+if (event.dueOn.getTime() >= period.startDate.getTime()) { ... }
+
+// ✅ CORRECT - Normalize to local noon before comparing
+const normalizedDate = DateUtils.toDateAtNoon(event.dueOn);
+if (normalizedDate.getTime() >= period.startDate.getTime()) { ... }
+```
+
+**Example of the bug this causes:**
+- History item date: `2026-01-12T12:00:00.000Z` (noon UTC)
+- Period boundary:   `2026-01-12T19:00:00.000Z` (noon local in PST = 7 PM UTC)
+- Without normalization: `12:00 < 19:00` → event incorrectly excluded from period
+
+**Denormalized Fields on History Items:**
+
+History records store denormalized data so charts work even after categories/accounts are deleted:
+
+| Field | Purpose |
+|-------|---------|
+| `catId` | Original category ID |
+| `catNm` | Category name at resolution time |
+| `catTyp` | Category type ('I', 'E', 'T') - **determines income vs expense in charts** |
+| `actId` | Original account ID |
+| `actNm` | Account name at resolution time |
+| `icn` | Category icon name |
+
+**Identifying History-Derived Events:**
+
+```typescript
+// Check if an event came from history
+if (event.fromHistory) {
+  // This event was resolved - use history styling
+  // Opens HistoryViewModal instead of ItemEventEditModal when clicked
+}
+```
+
+See `/docs/core-platform/features/visual-budgeting/sankey-chart-interactions.md` for detailed implementation guidance.
+
 ### Period Navigation
 
 For charts with date range navigation:
@@ -716,6 +785,20 @@ const itemEvents = useMemo(
 6. **Not using scaled font sizes** → Charts won't respond to user font size changes
 7. **Duplicating utility functions** → Use `d3ChartUtils.ts`
 8. **Not filtering header events** → Check for `!e.header` when using GridItemEvent[]
+9. **Comparing history dates without normalization** → Backend uses noon UTC, frontend uses noon local. Use `DateUtils.toDateAtNoon()` before comparing to period boundaries. See `/docs/core-platform/development/patterns/date-patterns.md` for details.
+10. **Using merged events for pay period calculation** → History items include income events from past periods, which shifts pay period boundaries. Always use original `itemEvents` (not `mergedEvents` or `nonHeaderMergedEvents`) when calling `getDateRangeForPeriod()`.
+
+```typescript
+// ❌ WRONG - History income events shift pay period boundaries
+const { startDate, endDate } = getDateRangeForPeriod(
+  selectedPeriod, today, mergedEvents, categories, periodOffset
+);
+
+// ✅ CORRECT - Use original events for consistent boundaries
+const { startDate, endDate } = getDateRangeForPeriod(
+  selectedPeriod, today, itemEvents, categories, periodOffset
+);
+```
 
 ---
 
@@ -853,6 +936,40 @@ Before submitting a new chart:
 - [ ] Legend hover highlights chart elements
 - [ ] No duplicate utility functions
 - [ ] If has settings: implements toolbar settings pattern with `onToolbarSettingsClick`
+- [ ] If using history data: normalizes dates with `DateUtils.toDateAtNoon()` before comparing to period boundaries
+- [ ] If calculating pay periods: uses original `itemEvents` (not merged events) with `getDateRangeForPeriod()`
+- [ ] History support decision documented (see below)
+
+### History Support Decision
+
+When creating a new chart, decide if it should support history:
+
+| Use `useChartDataWithHistory` | Don't use history |
+|------------------------------|-------------------|
+| Chart shows past transactions | Chart is forward-looking only |
+| Users should see actual vs projected | Data isn't stored historically |
+| Example: Cash Flow, Category Breakdown | Example: Account Balance, Unpaid Expenses |
+
+**If NO history support:**
+1. Do NOT add chart ID to `CHARTS_WITH_HISTORY_SUPPORT` in ChartsPage
+2. Use `itemEvents` directly (no merging)
+3. Set `canNavigatePrevious = periodOffset > 0` (disables at current period)
+4. Period will auto-reset when switching from a history chart while viewing past
+
+**If YES history support:**
+1. Add chart ID to `CHARTS_WITH_HISTORY_SUPPORT` in ChartsPage
+2. Use `useChartDataWithHistory` hook
+3. Use `canNavigateToPreviousPeriod()` for navigation (allows 5 years before Jan 1 of current year)
+
+---
+
+## 📚 Architecture Documentation
+
+For comprehensive architecture diagrams and system overview, see:
+
+- **[Charts Architecture](/docs/core-platform/features/charts/CHARTS_ARCHITECTURE.md)** - System diagrams, component hierarchy, data flow
+- **[Resolved Items Integration](/docs/core-platform/features/charts/resolved-items-integration.md)** - History merging architecture
+- **[D3 Charts Implementation](/docs/core-platform/features/analytics/D3_CHARTS_IMPLEMENTATION.md)** - Detailed D3.js patterns
 
 ---
 

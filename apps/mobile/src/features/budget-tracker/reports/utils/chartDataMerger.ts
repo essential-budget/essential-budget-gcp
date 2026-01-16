@@ -6,6 +6,7 @@ import {
   Item,
   Account,
 } from '@my-eb-app/shared/types/budget-tracker';
+import { DateUtils } from '@my-eb-app/shared';
 
 /**
  * Merges resolved items from history into calculated item events for charts.
@@ -35,9 +36,15 @@ export function mergeResolvedItemsIntoEvents(
     accounts.forEach((acc) => accountMap.set(acc.id, acc));
   }
 
-  const categoryMap = new Map<string, Category>();
+  // Category lookup by name+type (for matching when category might have been recreated with new ID)
+  const categoryByNameMap = new Map<string, Category>();
+  // Category lookup by ID (primary lookup - most reliable)
+  const categoryByIdMap = new Map<string, Category>();
   if (categories) {
-    categories.forEach((cat) => categoryMap.set(`${cat.nm}_${cat.typ}`, cat));
+    categories.forEach((cat) => {
+      if (cat.id) categoryByIdMap.set(cat.id, cat);
+      categoryByNameMap.set(`${cat.nm}_${cat.typ}`, cat);
+    });
   }
 
   // Create a map of history items by itemId and position for quick lookup
@@ -49,15 +56,10 @@ export function mergeResolvedItemsIntoEvents(
   });
 
   // First pass: Update existing events that have matching history
+  // Note: ItemEventGenerator does NOT generate events for resolved/deleted positions,
+  // so itemEvents only contains SCHEDULED events. History items for resolved/deleted
+  // positions will be handled in the second pass (adding new events).
   const updatedEvents = itemEvents.map((event) => {
-    // Skip if event is already marked as resolved or deleted
-    if (
-      event.sts === ItemEventStatus.Resolved ||
-      event.sts === ItemEventStatus.Deleted
-    ) {
-      return event;
-    }
-
     // Look for matching history item
     const key = `${event.item.id}_${event.pos}`;
     const historyItem = historyMap.get(key);
@@ -76,7 +78,10 @@ export function mergeResolvedItemsIntoEvents(
         amt: historyItem.amt,
         // Keep the original due date for pay period grouping
         // but update payOn if it was changed
-        payOn: historyItem.pd ? historyItem.pd : event.payOn,
+        // Normalize to local noon for consistent comparison with period boundaries
+        payOn: historyItem.pd
+          ? DateUtils.toDateAtNoon(historyItem.pd)
+          : event.payOn,
         // Add paid date if available
         pdOn: historyItem.pd,
         // Update display name if it was changed
@@ -84,6 +89,8 @@ export function mergeResolvedItemsIntoEvents(
         displayName: historyItem.nm || event.displayName,
         // Update description if it was changed
         des: historyItem.des !== undefined ? historyItem.des : event.des,
+        // Mark as history-derived so charts can style resolved events differently
+        fromHistory: true,
       };
 
       // Update account if it was changed
@@ -117,31 +124,34 @@ export function mergeResolvedItemsIntoEvents(
       }
 
       // Update category if it was changed
-      // Check if the category from history still exists (by name and type)
-      if (historyItem.catId && historyItem.catNm) {
-        const categoryKey = `${historyItem.catNm}_${historyItem.catTyp}`;
-        const categoryExists = categoryMap.has(categoryKey);
+      // Try to find category: 1) by ID, 2) by name+type, 3) create placeholder
+      if (historyItem.catId) {
+        // First try by ID (most reliable)
+        let currentCategory = categoryByIdMap.get(historyItem.catId);
 
-        if (categoryExists) {
-          // Category still exists (same name and type), use the current category
-          const currentCategory = categoryMap.get(categoryKey);
-          if (currentCategory) {
-            updatedEvent.item = {
-              ...(updatedEvent.item || event.item),
-              cat: currentCategory.id, // Use current ID (might be different)
-              category: currentCategory,
-            };
-          }
+        // Fall back to name+type lookup (handles category recreation with new ID)
+        if (!currentCategory && historyItem.catNm && historyItem.catTyp) {
+          const categoryKey = `${historyItem.catNm}_${historyItem.catTyp}`;
+          currentCategory = categoryByNameMap.get(categoryKey);
+        }
+
+        if (currentCategory) {
+          // Category found, use it
+          updatedEvent.item = {
+            ...(updatedEvent.item || event.item),
+            cat: currentCategory.id,
+            category: currentCategory,
+          };
         } else {
-          // Category no longer exists or has changed, create from history data
+          // Category no longer exists, create placeholder from history data
           updatedEvent.item = {
             ...(updatedEvent.item || event.item),
             cat: historyItem.catId,
             category: {
               id: historyItem.catId,
-              nm: historyItem.catNm,
+              nm: historyItem.catNm || 'Unknown Category',
               typ:
-                (historyItem.catTyp as 'I' | 'E') ||
+                (historyItem.catTyp as 'I' | 'E' | 'T') ||
                 event.item.category?.typ ||
                 'E',
               bgt: event.item.category?.bgt || '',
@@ -161,23 +171,30 @@ export function mergeResolvedItemsIntoEvents(
 
   // Second pass: Add new events for history items that didn't match any calculated events
   // These are resolved items where ALL positions were resolved, so ItemEventCalculator skipped them entirely
+  // Note: The API query (getResolvedForDateRange) already filters by status='R',
+  // so only resolved items are returned - deleted items are never fetched.
   const addedEvents: ItemEvent[] = [];
   historyMap.forEach((historyItem) => {
-    // Determine category for the new event
-    const categoryKey = `${historyItem.catNm}_${historyItem.catTyp}`;
-    const existingCategory = categoryMap.get(categoryKey);
+    // Determine category: 1) by ID, 2) by name+type, 3) create placeholder
+    let category: Category | undefined;
 
-    let category: Category;
-    if (existingCategory) {
-      // Category still exists, use it
-      category = existingCategory;
-    } else {
-      // Category was deleted, create from history data
-      // Note: clr is omitted - colors are computed dynamically from theme palette
+    // First try by ID (most reliable)
+    if (historyItem.catId) {
+      category = categoryByIdMap.get(historyItem.catId);
+    }
+
+    // Fall back to name+type lookup (handles category recreation with new ID)
+    if (!category && historyItem.catNm && historyItem.catTyp) {
+      const categoryKey = `${historyItem.catNm}_${historyItem.catTyp}`;
+      category = categoryByNameMap.get(categoryKey);
+    }
+
+    // If category not found, create placeholder from history data
+    if (!category) {
       category = {
         id: historyItem.catId,
-        nm: historyItem.catNm,
-        typ: (historyItem.catTyp as 'I' | 'E') || 'E',
+        nm: historyItem.catNm || 'Unknown Category',
+        typ: (historyItem.catTyp as 'I' | 'E' | 'T') || 'E',
         bgt: '',
         icn: historyItem.icn || '',
         sort: 999,
@@ -186,11 +203,13 @@ export function mergeResolvedItemsIntoEvents(
     }
 
     // Create a new ItemEvent from the history item
+    // These events are purely from history (no matching calculated event exists)
     const newEvent: ItemEvent = {
       header: false,
       id: historyItem.id,
       index: 0, // Will be set by sorting/display logic
-      schId: historyItem.schId || '', // Schedule ID (may be empty for old records)
+      // Schedule ID - may be empty for old history records that were created before schId was tracked.
+      schId: historyItem.schId || '',
       pos: historyItem.pos,
       nm: historyItem.nm,
       displayName: historyItem.nm,
@@ -198,14 +217,18 @@ export function mergeResolvedItemsIntoEvents(
       amt: historyItem.amt,
       sts: ItemEventStatus.Resolved,
       stsFormatted: 'Resolved',
-      dueOn: historyItem.due, // Use the original scheduled due date
-      payOn: historyItem.pd || historyItem.due, // Use paid date if available
+      // Normalize dates to local noon for consistent comparison with period boundaries
+      // (history items come from backend as UTC noon)
+      dueOn: DateUtils.toDateAtNoon(historyItem.due), // Use the original scheduled due date
+      payOn: DateUtils.toDateAtNoon(historyItem.pd || historyItem.due), // Use paid date if available
       adj: 0, // Difference between dueOn and payOn in days
       pdOn: historyItem.pd,
       des: historyItem.des,
       totals: [], // No running totals for added history events
       schedule: {} as any, // No schedule for resolved history events
       item: {} as Item, // Will be populated below
+      // Mark as history-derived so UI opens HistoryViewModal instead of ItemEventEditModal
+      fromHistory: true,
     };
 
     // Determine account for the item
@@ -268,11 +291,11 @@ export function mergeResolvedItemsIntoEvents(
  * @param startDate - Start of the period
  * @returns True if history should be queried
  */
-export function shouldQueryHistory(startDate: Date): boolean {
-  const now = new Date();
-  // Query history if the start date is in the past or today
-  // This covers both fully past periods and periods that span past/present
-  return startDate < now;
+export function shouldQueryHistory(_startDate: Date): boolean {
+  // Always query history - users can resolve events for any date range,
+  // including future events that they've paid early. The query already
+  // filters by date range, so there's no performance concern.
+  return true;
 }
 
 /**

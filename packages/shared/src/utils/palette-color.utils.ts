@@ -16,6 +16,9 @@ import { lightenColor, ensureIconContrast } from './ColorContrastUtils';
 // Default income color (green) - used when theme doesn't specify one
 export const DEFAULT_INCOME_COLOR = '#10b981';
 
+// Default disabled color (gray) - used when theme doesn't specify one
+export const DEFAULT_DISABLED_COLOR = '#9e9e9e';
+
 // Default palette colors (no greens) - used when theme doesn't specify palette
 export const DEFAULT_PALETTE: string[] = [
   '#3880ff', // Blue
@@ -36,6 +39,8 @@ export interface ThemePalette {
   pal: string[];
   /** Income color (typically green) */
   inc: string;
+  /** Disabled/resolved event color (typically gray) */
+  dis: string;
 }
 
 export interface ColorResolutionContext {
@@ -239,12 +244,13 @@ export function getPaletteIndexForHistory<T extends CategoryForColor & { id?: st
  * Used for backward compatibility when theme has chrt but not pal/inc.
  *
  * @param chrt - Optional legacy chart colors array
- * @returns ThemePalette with pal and inc
+ * @returns ThemePalette with pal, inc, and dis
  */
 export function createThemePalette(chrt?: string[]): ThemePalette {
   return {
     pal: chrt ?? DEFAULT_PALETTE,
     inc: DEFAULT_INCOME_COLOR,
+    dis: DEFAULT_DISABLED_COLOR,
   };
 }
 
@@ -252,11 +258,12 @@ export function createThemePalette(chrt?: string[]): ThemePalette {
  * Get ThemePalette from a theme's color palette, handling backward compatibility.
  *
  * @param colors - Theme's ColorPalette object
- * @returns ThemePalette with pal and inc
+ * @returns ThemePalette with pal, inc, and dis
  */
 export function getThemePaletteFromColors(colors: {
   palette?: string[];
   income?: string;
+  disabled?: string;
   chart?: string[];
 }): ThemePalette {
   return {
@@ -264,5 +271,7 @@ export function getThemePaletteFromColors(colors: {
     pal: colors.palette ?? colors.chart ?? DEFAULT_PALETTE,
     // Prefer income, fall back to default green
     inc: colors.income ?? DEFAULT_INCOME_COLOR,
+    // Prefer disabled, fall back to default gray
+    dis: colors.disabled ?? DEFAULT_DISABLED_COLOR,
   };
 }

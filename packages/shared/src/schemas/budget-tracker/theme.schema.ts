@@ -62,6 +62,10 @@ const ColorPaletteSchema = z.object({
   borderLight: HtmlColorSchema,
   borderFocus: HtmlColorSchema,
 
+  // Disabled state color
+  disabled: HtmlColorSchema.optional(),
+  disabledContrast: HtmlColorSchema.optional(),
+
   // Palette colors (8-12) for categories, accounts, and charts
   // Used for: Expense/Transfer categories by index, Accounts by index, Chart segments
   // Should NOT contain green shades (reserved for income)
@@ -326,6 +330,8 @@ const ColorPaletteRawSchema = z.object({
   border: HexColorRawSchema,
   borderLight: HexColorRawSchema,
   borderFocus: HexColorRawSchema,
+  disabled: HexColorRawSchema.optional(),
+  disabledContrast: HexColorRawSchema.optional(),
   palette: z.array(HexColorRawSchema).optional(),
   income: HexColorRawSchema.optional(),
 });

@@ -33,6 +33,8 @@ export function getDefaultThemeData(): ThemeData {
       dangerContrast: '#ffffff',
       info: '#3dc2ff',
       infoContrast: '#ffffff',
+      disabled: '#9e9e9e',
+      disabledContrast: '#ffffff',
 
       // Background colors
       background: '#ffffff',
@@ -153,6 +155,10 @@ export function getDefaultThemeData(): ThemeData {
       // Border colors for dark mode
       border: '#444444',
       borderLight: '#333333',
+
+      // Disabled colors for dark mode
+      disabled: '#5a5a5a',
+      disabledContrast: '#a0a0a0',
     },
     grid: {
       ...defaultVariant.grid,

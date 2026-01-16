@@ -25,7 +25,6 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
-import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import {
   ItemEventHeader,
   GridItemEvent,
@@ -50,6 +49,8 @@ interface AccountBalanceChartProps {
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
   onToolbarSettingsClick?: (handler: (() => void) | null) => void;
+  /** Header content rendered at top of legend area (desktop only) */
+  legendHeader?: React.ReactNode;
 }
 
 interface ChartDataPoint {
@@ -69,6 +70,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
   onToolbarSettingsClick,
+  legendHeader,
 }) => {
   const { isMobile, currency } = useApp();
   const { palette } = useTheme();
@@ -115,7 +117,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
   const { fontSize } = useFontSize();
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
 
   // Load settings on mount
   useEffect(() => {
@@ -160,37 +162,22 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     setSvgElement(node);
   }, []);
 
-  // Fetch and merge resolved items from history
-  const {
-    events: mergedEvents,
-    isLoadingHistory,
-    error,
-  } = useChartDataWithHistory(
-    itemEvents,
-    selectedPeriod,
-    periodOffset,
-    categories,
-    budgetTrackerService,
-    accounts,
-  );
-
-  // Calculate date range for display
-  // Filter out header events for utility functions that expect ItemEvent[]
-  const nonHeaderMergedEvents = useMemo(
-    () => mergedEvents.filter((e): e is ItemEvent => !e.header),
-    [mergedEvents],
+  // Filter out header events for date range calculation and chart processing
+  const nonHeaderItemEvents = useMemo(
+    () => itemEvents.filter((e): e is ItemEvent => !e.header),
+    [itemEvents],
   );
 
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       DateUtils.toDateAtNoon(new Date()),
-      nonHeaderMergedEvents,
+      nonHeaderItemEvents,
       categories,
       periodOffset,
     );
     return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, nonHeaderMergedEvents, categories, periodOffset]);
+  }, [selectedPeriod, nonHeaderItemEvents, categories, periodOffset]);
 
   useEffect(() => {
     if (onDateRangeChange) {
@@ -269,9 +256,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     accountTransactionData,
     allEventsByAccount,
   } = useMemo(() => {
-    // mergedEvents already contain headers if they were generated with headers enabled
+    // itemEvents already contain headers if they were generated with headers enabled
     // Extract headers which contain aggregated income/expense data
-    const headers = mergedEvents.filter(
+    const headers = itemEvents.filter(
       (event: GridItemEvent): event is ItemEventHeader =>
         'header' in event && (event as any).header === true,
     );
@@ -282,10 +269,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     // If we have headers, use them to create aggregated data points
     if (headers.length > 0) {
       // Find the current period header based on the date range
+      // IMPORTANT: Use nonHeaderItemEvents (not merged) to keep pay period boundaries consistent
       const { startDate, endDate } = getDateRangeForPeriod(
         selectedPeriod,
         DateUtils.toDateAtNoon(new Date()),
-        nonHeaderMergedEvents,
+        nonHeaderItemEvents,
         categories,
         periodOffset,
       );
@@ -294,7 +282,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const runningBalances: { [key: string]: number } = {};
 
       // Find the first event in the period that has totals
-      const firstEventInPeriod = mergedEvents
+      const firstEventInPeriod = itemEvents
         .filter((e): e is ItemEvent => {
           if ('header' in e && e.header) return false;
           return e.payOn >= startDate && e.payOn < endDate;
@@ -322,7 +310,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         });
       } else {
         // No events with totals in period, check the last event before the period
-        const lastEventBefore = mergedEvents
+        const lastEventBefore = itemEvents
           .filter((e): e is ItemEvent => {
             if ('header' in e && e.header) return false;
             return e.payOn < startDate;
@@ -350,7 +338,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const eventsByDate = new Map<string, ItemEvent[]>();
       const headersByDate = new Map<string, ItemEventHeader>();
 
-      mergedEvents.forEach((event: GridItemEvent) => {
+      itemEvents.forEach((event: GridItemEvent) => {
         // Only process events within our period
         if (event.payOn >= startDate && event.payOn < endDate) {
           const eventDate = DateUtils.toDateAtNoon(event.payOn);
@@ -527,7 +515,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const eventsByAccountMap = new Map<string, ItemEvent[]>();
 
       // Track all events for each account
-      mergedEvents.forEach((event) => {
+      itemEvents.forEach((event) => {
         if (!('header' in event) || !event.header) {
           const itemEvent = event as ItemEvent;
           // Track both income (I) and expense (E) events within the period
@@ -570,17 +558,18 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       };
     } else {
       // No headers - process events directly to create daily balance snapshots
+      // IMPORTANT: Use nonHeaderItemEvents (not merged) to keep pay period boundaries consistent
       const { startDate, endDate } = getDateRangeForPeriod(
         selectedPeriod,
         DateUtils.toDateAtNoon(new Date()),
-        nonHeaderMergedEvents,
+        nonHeaderItemEvents,
         categories,
         periodOffset,
       );
 
       // Group events by date
       const eventsByDate = new Map<string, ItemEvent[]>();
-      mergedEvents.forEach((event) => {
+      itemEvents.forEach((event) => {
         if (!('header' in event)) {
           const itemEvent = event as ItemEvent;
           const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
@@ -720,7 +709,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const eventsByAccountMap = new Map<string, ItemEvent[]>();
 
       // Track all events for each account
-      mergedEvents.forEach((event) => {
+      itemEvents.forEach((event) => {
         if (!('header' in event) || !event.header) {
           const itemEvent = event as ItemEvent;
           // Track both income (I) and expense (E) events within the period
@@ -761,7 +750,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         allEventsByAccount: eventsByAccountMap,
       };
     }
-  }, [mergedEvents, accounts, categories, selectedPeriod, periodOffset]);
+  }, [itemEvents, accounts, categories, selectedPeriod, periodOffset]);
 
   // Account colors - use theme palette or fallback to defaults
   const accountColors = useMemo(() => {
@@ -2115,15 +2104,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     ],
   );
 
-  if (error) {
-    console.error('Chart history error:', error);
-  }
-
+  // IMPORTANT: Use nonHeaderItemEvents to keep pay period boundaries consistent
   const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,
-    nonHeaderMergedEvents,
+    nonHeaderItemEvents,
     categories,
     periodOffset,
   );
@@ -2222,10 +2208,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   return (
     <>
       <ChartLayout
+        legendHeader={legendHeader}
         modeSelector={modeSelector}
         chart={renderChartContent}
         legend={legendContent}
-        isLoading={isLoadingHistory}
+        isLoading={false}
         isEmpty={!hasData}
         emptyMessage={emptyMessage}
       />
