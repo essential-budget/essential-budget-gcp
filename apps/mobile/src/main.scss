@@ -8,6 +8,10 @@
   --ion-safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --ion-safe-area-left: env(safe-area-inset-left, 0px);
   --ion-safe-area-right: env(safe-area-inset-right, 0px);
+
+  // Default primary contrast color (white) for elements on primary background
+  // Custom themes override this via ThemeContext CSS injection
+  --ion-color-primary-contrast: #ffffff;
 }
 
 // Default light theme colors (only when NOT using a custom theme)
@@ -27,6 +31,7 @@ body.ion-palette-dark:not(.eb-custom-theme),
   --ion-card-background: #2a2a2a !important;
   --ion-item-background: #2a2a2a !important;
   --ion-border-color: rgba(255, 255, 255, 0.13) !important;
+  --ion-color-primary-contrast: #ffffff;
 }
 
 // Override body background for dark theme (only when not using custom theme)
