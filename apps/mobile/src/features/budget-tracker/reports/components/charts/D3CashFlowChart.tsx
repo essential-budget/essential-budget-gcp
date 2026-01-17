@@ -40,6 +40,7 @@ import {
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { useChartZoom } from '../../hooks/useChartZoom';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
@@ -141,11 +142,38 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
     const [scrollContainerNode, setScrollContainerNode] =
       useState<HTMLDivElement | null>(null);
+
+    // Zoom hook for Sankey chart - only active in sankey mode
+    const {
+      zoomLevel,
+      resetZoom,
+      zoomIn,
+      zoomOut,
+      canZoomIn,
+      canZoomOut,
+      isDefaultZoom,
+      containerRef: zoomContainerRef,
+    } = useChartZoom({
+      minScale: 0.5,
+      maxScale: 3.0,
+      zoomStep: 0.25,
+    });
+
+    // Ref callback for scroll container - just tracks the node
     const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
-      if (node) {
-        setScrollContainerNode(node);
-      }
+      setScrollContainerNode(node);
     }, []);
+
+    // Effect to attach/detach zoom behavior based on chart mode
+    // This ensures proper cleanup when switching between modes
+    useEffect(() => {
+      if (chartMode === 'sankey' && scrollContainerNode) {
+        zoomContainerRef(scrollContainerNode);
+      } else {
+        // Detach zoom behavior in non-Sankey modes
+        zoomContainerRef(null);
+      }
+    }, [chartMode, scrollContainerNode, zoomContainerRef]);
     const dimensionsRef = useRef({ width: 0, height: 0 });
     const [dimensionsKey, setDimensionsKey] = useState(0);
     const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
@@ -2067,8 +2095,28 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   chartMode === 'sankey'
                     ? 'auto'
                     : layoutDimensions.width - yAxisWidth,
+                // Apply zoom transform in Sankey mode - scales everything including click targets
+                ...(chartMode === 'sankey' && zoomLevel !== 1
+                  ? {
+                      transform: `scale(${zoomLevel})`,
+                      transformOrigin: 'top left',
+                    }
+                  : {}),
               }}
             />
+            {/* Spacer div to make scroll container aware of zoomed SVG size */}
+            {chartMode === 'sankey' && zoomLevel > 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: Math.max(layoutDimensions.width, sankeyDimensions.width) * zoomLevel,
+                  height: Math.max(layoutDimensions.height, sankeyDimensions.height) * zoomLevel,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
           </div>
 
           {/* Scroll indicators - fade gradients on edges (only for bars mode) */}
@@ -2388,6 +2436,70 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 />
               </IonItem>
             )}
+            <IonItem style={nestedItemStyle}>
+              <IonLabel style={{ fontSize: '1rem' }}>
+                Zoom: {Math.round(zoomLevel * 100)}%
+              </IonLabel>
+              <div
+                slot="end"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <button
+                  onClick={zoomOut}
+                  disabled={!canZoomOut}
+                  style={{
+                    padding: '4px 12px',
+                    fontSize: '1rem',
+                    borderRadius: '4px',
+                    border: '1px solid var(--ion-color-medium)',
+                    background: 'var(--ion-background-color)',
+                    color: canZoomOut
+                      ? 'var(--ion-text-color)'
+                      : 'var(--ion-color-medium)',
+                    cursor: canZoomOut ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  −
+                </button>
+                <button
+                  onClick={zoomIn}
+                  disabled={!canZoomIn}
+                  style={{
+                    padding: '4px 12px',
+                    fontSize: '1rem',
+                    borderRadius: '4px',
+                    border: '1px solid var(--ion-color-medium)',
+                    background: 'var(--ion-background-color)',
+                    color: canZoomIn
+                      ? 'var(--ion-text-color)'
+                      : 'var(--ion-color-medium)',
+                    cursor: canZoomIn ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  +
+                </button>
+                {!isDefaultZoom && (
+                  <button
+                    onClick={resetZoom}
+                    style={{
+                      padding: '4px 8px',
+                      fontSize: '0.85rem',
+                      borderRadius: '4px',
+                      border: '1px solid var(--ion-color-medium)',
+                      background: 'var(--ion-background-color)',
+                      color: 'var(--ion-text-color)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </IonItem>
             <IonItem style={nestedItemStyle}>
               {(() => {
                 // Node Spacing: 0% = 0.9375em (min, prevents text overlap), 100% = 3.75em (max)
