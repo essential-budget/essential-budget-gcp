@@ -175,9 +175,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       useState(true);
     const [percentDecimals, setPercentDecimals] = useState(1);
     const [showIndividualIncomeEvents, setShowIndividualIncomeEvents] =
-      useState(false);
+      useState(true);
+    const [includeIncomeEventName, setIncludeIncomeEventName] = useState(false);
     const [showIndividualExpenseEvents, setShowIndividualExpenseEvents] =
-      useState(false);
+      useState(true);
+    const [includeExpenseEventName, setIncludeExpenseEventName] = useState(false);
     // Layout settings stored in em for font-size scaling
     // Defaults:
     // Node Spacing: 10% of range [0.9375, 3.75] = 1.21875em
@@ -250,8 +252,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           if (saved.showIndividualIncomeEvents !== undefined) {
             setShowIndividualIncomeEvents(saved.showIndividualIncomeEvents);
           }
+          if (saved.includeIncomeEventName !== undefined) {
+            setIncludeIncomeEventName(saved.includeIncomeEventName);
+          }
           if (saved.showIndividualExpenseEvents !== undefined) {
             setShowIndividualExpenseEvents(saved.showIndividualExpenseEvents);
+          }
+          if (saved.includeExpenseEventName !== undefined) {
+            setIncludeExpenseEventName(saved.includeExpenseEventName);
           }
           // Migrate old px values to em values
           // Old defaults were: columnSpacing=120-200px, nodeWidth=20px, nodePadding=30px
@@ -294,7 +302,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         nodeWidth: nodeWidthEm,
         nodePadding: nodePaddingEm,
         showIndividualIncomeEvents,
+        includeIncomeEventName,
         showIndividualExpenseEvents,
+        includeExpenseEventName,
       });
     }, [
       displayLevels,
@@ -307,7 +317,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       nodeWidthEm,
       nodePaddingEm,
       showIndividualIncomeEvents,
+      includeIncomeEventName,
       showIndividualExpenseEvents,
+      includeExpenseEventName,
       isSettingsLoaded,
     ]);
 
@@ -1369,10 +1381,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             selectedPeriod !== 'quarterly' &&
             selectedPeriod !== 'yearly' &&
             showIndividualIncomeEvents,
+          includeIncomeEventName,
           showIndividualExpenseEvents:
             selectedPeriod !== 'quarterly' &&
             selectedPeriod !== 'yearly' &&
             showIndividualExpenseEvents,
+          includeExpenseEventName,
         });
 
         // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
@@ -1850,7 +1864,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       handleBackgroundClick,
       handleNodeHover,
       showIndividualIncomeEvents,
+      includeIncomeEventName,
       showIndividualExpenseEvents,
+      includeExpenseEventName,
     ]);
 
     // Handle hover effects
@@ -2585,6 +2601,18 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               </IonLabel>
               <EBToggle slot="end" checked={showIndividualIncomeEvents} />
             </IonItem>
+            {showIndividualIncomeEvents && (
+              <IonItem
+                button
+                style={{ paddingLeft: '40px' }}
+                onClick={() => setIncludeIncomeEventName((prev) => !prev)}
+              >
+                <IonLabel style={{ fontSize: '1rem' }}>
+                  Include event name
+                </IonLabel>
+                <EBToggle slot="end" checked={includeIncomeEventName} />
+              </IonItem>
+            )}
 
             <IonListHeader
               style={{
@@ -2632,6 +2660,18 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               </IonLabel>
               <EBToggle slot="end" checked={showIndividualExpenseEvents} />
             </IonItem>
+            {showIndividualExpenseEvents && (
+              <IonItem
+                button
+                style={{ paddingLeft: '40px' }}
+                onClick={() => setIncludeExpenseEventName((prev) => !prev)}
+              >
+                <IonLabel style={{ fontSize: '1rem' }}>
+                  Include event name
+                </IonLabel>
+                <EBToggle slot="end" checked={includeExpenseEventName} />
+              </IonItem>
+            )}
 
             <IonItem lines="none" />
 
@@ -2648,8 +2688,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 setShowAmountsInDiagram(false);
                 setShowPercentagesInDiagram(true);
                 setPercentDecimals(1);
-                setShowIndividualIncomeEvents(false);
-                setShowIndividualExpenseEvents(false);
+                setShowIndividualIncomeEvents(true);
+                setIncludeIncomeEventName(false);
+                setShowIndividualExpenseEvents(true);
+                setIncludeExpenseEventName(false);
                 setDisplayLevels({
                   incomeCategories: false,
                   incomeSubcategories: false,
