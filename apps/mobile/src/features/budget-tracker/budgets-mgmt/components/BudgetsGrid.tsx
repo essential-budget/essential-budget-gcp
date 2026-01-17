@@ -141,7 +141,15 @@ const BudgetGroupHeaderRenderer: React.FC<{ data: Record<string, any> }> = ({
       }}
     >
       <Icon ionIcon={config.icon} size="1.1rem" style={{ opacity: 0.9 }} />
-      <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
+      <span
+        style={{
+          fontFamily:
+            'var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif))',
+          fontWeight:
+            'var(--eb-theme-font-heading-weight, 600)' as unknown as number,
+          fontSize: 'calc(var(--eb-theme-font-heading-size, 1) * 0.95rem)',
+        }}
+      >
         {config.label}
       </span>
       <span className="plain-badge-style">{headerData.count}</span>

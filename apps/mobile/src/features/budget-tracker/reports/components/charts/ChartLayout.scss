@@ -1,0 +1,16 @@
+// Chart legend title uses heading font
+.chart-legend-title {
+  font-family: var(
+    --eb-theme-font-heading,
+    var(--ion-font-family, system-ui, sans-serif)
+  );
+  font-size: calc(var(--eb-theme-font-heading-size, 1) * 1.25em);
+  font-weight: var(--eb-theme-font-heading-weight, 600);
+  margin: 0;
+  color: var(--ion-text-color);
+  white-space: nowrap;
+
+  &.mobile {
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+  }
+}

@@ -57,6 +57,7 @@ export const getColumns = (
       field: 'displayName',
       headerName: 'Name',
       cellRenderer: 'NameWithBadgeCellRenderer',
+      cellClass: 'row-header-cell',
       flex: 3,
     },
     {

@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
 import {
   ItemEvent,
   GridItemEvent,
   Category,
   HistoryItem,
+  ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { getDateRangeForPeriod } from '../utils/chartUtils';
@@ -47,6 +48,32 @@ export function useChartDataWithHistory(
   const [error, setError] = useState<string | null>(null);
   const lastPeriodRef = useRef<string | null>(null);
 
+  // Store previous merged events to avoid unnecessary re-renders
+  const prevMergedEventsRef = useRef<GridItemEvent[]>([]);
+
+  // Track optimistically resolved events for immediate UI feedback
+  // Uses useSyncExternalStore for synchronous reads from the BehaviorSubject
+  const emptyMap = useMemo(() => new Map<string, ItemEvent>(), []);
+
+  const subscribeToOptimistic = useCallback(
+    (onStoreChange: () => void) => {
+      if (!budgetTrackerService) return () => {};
+      const subscription = budgetTrackerService.optimisticallyResolved$.subscribe(onStoreChange);
+      return () => subscription.unsubscribe();
+    },
+    [budgetTrackerService],
+  );
+
+  const getOptimisticSnapshot = useCallback(() => {
+    if (!budgetTrackerService) return emptyMap;
+    return budgetTrackerService.getOptimisticallyResolved();
+  }, [budgetTrackerService, emptyMap]);
+
+  const optimisticallyResolved = useSyncExternalStore(
+    subscribeToOptimistic,
+    getOptimisticSnapshot,
+  );
+
   // Calculate date range for the selected period
   const { startDate, endDate } = useMemo(() => {
     return getDateRangeForPeriod(
@@ -62,6 +89,37 @@ export function useChartDataWithHistory(
   const shouldFetchHistory = useMemo(() => {
     return shouldQueryHistory(startDate);
   }, [startDate]);
+
+  // Subscribe to SSE history updates to immediately incorporate new resolved items
+  // This prevents race conditions where optimistic state is stale
+  useEffect(() => {
+    if (!budgetTrackerService) return;
+
+    const subscription = budgetTrackerService.historyItemsAdded$.subscribe({
+      next: (newHistoryItems: HistoryItem[]) => {
+        if (newHistoryItems.length === 0) return;
+
+        // Filter to only items within our date range
+        const { start, end } = normalizeDateRange(startDate, endDate);
+        const relevantItems = newHistoryItems.filter((item: HistoryItem) => {
+          const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+          return itemDate >= start && itemDate < end;
+        });
+
+        if (relevantItems.length === 0) return;
+
+        // Merge new items into existing history (avoiding duplicates)
+        setHistoryItems((prev) => {
+          const existingIds = new Set(prev.map((h) => h.id));
+          const newItems = relevantItems.filter((h: HistoryItem) => !existingIds.has(h.id));
+          if (newItems.length === 0) return prev;
+          return [...prev, ...newItems];
+        });
+      },
+    });
+
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService, startDate, endDate]);
 
   // Fetch history data when period changes and history is needed
   useEffect(() => {
@@ -131,25 +189,166 @@ export function useChartDataWithHistory(
     };
   }, [shouldFetchHistory, startDate, endDate, budgetTrackerService, period, offset]);
 
-  // Merge history items into events
+  // Merge history items and apply optimistic resolutions
   const mergedEvents = useMemo(() => {
-    if (!shouldFetchHistory || historyItems.length === 0) {
-      return itemEvents;
-    }
-    // Filter out header events before merging
+    // Filter out header events before processing
     const nonHeaderEvents = itemEvents.filter((e): e is ItemEvent => !e.header);
+    const headerEvents = itemEvents.filter((e) => e.header);
 
-    const mergedNonHeaderEvents = mergeResolvedItemsIntoEvents(
-      nonHeaderEvents,
-      historyItems,
-      accounts,
-      categories,
-    );
+    // Step 1: Merge history items if available
+    let processedEvents: ItemEvent[];
+    if (shouldFetchHistory && historyItems.length > 0) {
+      processedEvents = mergeResolvedItemsIntoEvents(
+        nonHeaderEvents,
+        historyItems,
+        accounts,
+        categories,
+      );
+    } else {
+      processedEvents = nonHeaderEvents;
+    }
+
+    // Step 2: Apply optimistic resolutions
+    // This provides immediate UI feedback before the API/SSE cycle completes
+    if (optimisticallyResolved.size > 0) {
+      // Build map of history items by key for data lookup
+      const historyByKey = new Map(
+        historyItems.map((h) => [`${h.itmId}_${h.pos}`, h]),
+      );
+
+      // Build maps for current account/category data
+      const accountMap = new Map(accounts?.map((a) => [a.id, a]) ?? []);
+      const categoryMap = new Map(categories?.map((c) => [c.id, c]) ?? []);
+
+      // Track which events are already in the processed list (by itemId_pos key)
+      const existingEventKeys = new Set(
+        processedEvents.map((e) => `${e.item.id}_${e.pos}`),
+      );
+
+      // Replace history-derived events with optimistic events when we have both.
+      // This preserves the original event structure (especially `id`) to prevent
+      // chart re-layout when history confirms an optimistic resolution.
+      processedEvents = processedEvents.map((event) => {
+        const eventKey = `${event.item.id}_${event.pos}`;
+        const optimisticEvent = optimisticallyResolved.get(eventKey);
+
+        if (optimisticEvent) {
+          // We have an optimistic event for this key
+          const historyItem = historyByKey.get(eventKey);
+
+          // Use optimistic event structure but apply history data if available
+          const currentAccount = accountMap.get(optimisticEvent.item.act);
+          const currentCategory = categoryMap.get(optimisticEvent.item.cat);
+
+          return {
+            ...optimisticEvent,
+            // Apply actual data from history if confirmed
+            amt: historyItem?.amt ?? optimisticEvent.amt,
+            payOn: historyItem?.pd
+              ? DateUtils.toDateAtNoon(historyItem.pd)
+              : optimisticEvent.payOn,
+            pdOn: historyItem?.pd ?? optimisticEvent.pdOn,
+            sts: ItemEventStatus.Resolved,
+            stsFormatted: 'Resolved',
+            fromHistory: true,
+            item: {
+              ...optimisticEvent.item,
+              account: currentAccount ?? optimisticEvent.item.account,
+              category: currentCategory ?? optimisticEvent.item.category,
+            },
+          };
+        }
+
+        // No optimistic event - return as-is (could be from history or scheduled)
+        return event;
+      });
+
+      // Add back any optimistic events that were removed from itemEvents
+      // This happens when ItemEventState recalculates after SSE updates the item's res array
+      for (const [eventKey, optimisticEvent] of optimisticallyResolved) {
+        // Skip if already in processed list
+        if (existingEventKeys.has(eventKey)) continue;
+
+        // Update account and category to current data (avoids stale object references)
+        const currentAccount = accountMap.get(optimisticEvent.item.act);
+        const currentCategory = categoryMap.get(optimisticEvent.item.cat);
+        const historyItem = historyByKey.get(eventKey);
+
+        // Event was removed - add it back with resolved status and history data if available
+        processedEvents.push({
+          ...optimisticEvent,
+          amt: historyItem?.amt ?? optimisticEvent.amt,
+          payOn: historyItem?.pd
+            ? DateUtils.toDateAtNoon(historyItem.pd)
+            : optimisticEvent.payOn,
+          pdOn: historyItem?.pd ?? optimisticEvent.pdOn,
+          sts: ItemEventStatus.Resolved,
+          stsFormatted: 'Resolved',
+          fromHistory: true,
+          item: {
+            ...optimisticEvent.item,
+            account: currentAccount ?? optimisticEvent.item.account,
+            category: currentCategory ?? optimisticEvent.item.category,
+          },
+        });
+      }
+
+      // Re-sort by payOn date with stable secondary key to ensure deterministic order
+      // This prevents layout changes when events with same payOn are reordered
+      processedEvents.sort((a, b) => {
+        const dateCompare = a.payOn.getTime() - b.payOn.getTime();
+        if (dateCompare !== 0) return dateCompare;
+        // Secondary sort by event ID for stability
+        return a.id.localeCompare(b.id);
+      });
+    }
 
     // Re-add header events to maintain the original structure
-    const headerEvents = itemEvents.filter((e) => e.header);
-    return [...headerEvents, ...mergedNonHeaderEvents] as GridItemEvent[];
-  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories]);
+    const newMergedEvents = [...headerEvents, ...processedEvents] as GridItemEvent[];
+
+    // Check if events are equivalent to previous to avoid unnecessary re-renders
+    // Compare: length, event IDs in order, and key properties that affect chart layout
+    const prevEvents = prevMergedEventsRef.current;
+    const isEquivalent = (() => {
+      if (prevEvents.length !== newMergedEvents.length) return false;
+
+      for (let i = 0; i < newMergedEvents.length; i++) {
+        const prev = prevEvents[i];
+        const curr = newMergedEvents[i];
+
+        // Skip header comparison
+        if (curr.header) {
+          if (!prev.header) return false;
+          continue;
+        }
+
+        const prevEvent = prev as ItemEvent;
+        const currEvent = curr as ItemEvent;
+
+        // Compare key properties that affect Sankey layout
+        if (
+          prevEvent.id !== currEvent.id ||
+          prevEvent.amt !== currEvent.amt ||
+          prevEvent.sts !== currEvent.sts ||
+          prevEvent.item?.id !== currEvent.item?.id ||
+          prevEvent.item?.act !== currEvent.item?.act ||
+          prevEvent.item?.cat !== currEvent.item?.cat ||
+          prevEvent.fromHistory !== currEvent.fromHistory
+        ) {
+          return false;
+        }
+      }
+      return true;
+    })();
+
+    if (isEquivalent) {
+      return prevEvents;
+    }
+
+    // Update ref with new events
+    prevMergedEventsRef.current = newMergedEvents;
+    return newMergedEvents;
+  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories, optimisticallyResolved]);
 
   return {
     events: mergedEvents,

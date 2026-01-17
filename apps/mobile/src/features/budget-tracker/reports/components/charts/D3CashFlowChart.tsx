@@ -389,6 +389,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       periodOffset,
       categories,
       budgetTrackerService,
+      accounts,
     );
 
     // Notify parent of resolved count changes

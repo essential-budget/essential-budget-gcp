@@ -522,6 +522,17 @@
   // Custom Cell Types
   // =====================================
 
+  // Row header cell (item names in first data column)
+  // Uses heading font to distinguish row identifiers from data cells
+  .ag-cell.row-header-cell {
+    font-family: var(
+      --eb-theme-font-heading,
+      var(--ion-font-family, system-ui, sans-serif)
+    );
+    font-size: calc(var(--eb-theme-font-heading-size, 1) * 1em);
+    font-weight: var(--eb-theme-font-heading-weight, 500);
+  }
+
   // Icon Cell (appears in first column)
   .ag-cell.icon-cell {
     justify-content: center;

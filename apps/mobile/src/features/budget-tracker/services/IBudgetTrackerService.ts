@@ -45,6 +45,16 @@ export interface IBudgetTrackerService {
   readonly forecastYears$: Observable<number>;
   /** Emits budget ID when user loses access to a budget (access revoked via SSE) */
   readonly budgetAccessRevoked$: Observable<string>;
+  /**
+   * Map of event keys (`${itemId}_${pos}`) to full ItemEvent data for optimistically resolved events.
+   * Used by charts to immediately show resolved state before API confirms.
+   * Stores full event data so charts can display the event even after ItemEventState removes it.
+   */
+  readonly optimisticallyResolved$: Observable<Map<string, ItemEvent>>;
+  /** Synchronous access to current optimistic state (for useSyncExternalStore) */
+  getOptimisticallyResolved(): Map<string, ItemEvent>;
+  /** Emits when new history items are added (via SSE after resolution) */
+  readonly historyItemsAdded$: Observable<HistoryItem[]>;
 
   // User Operations
   setUser(fbUser: FirebaseUser): Promise<void>;

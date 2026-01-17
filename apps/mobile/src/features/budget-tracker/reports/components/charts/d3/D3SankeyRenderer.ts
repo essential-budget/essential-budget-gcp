@@ -1018,7 +1018,9 @@ export function renderSankeyChart(
     .nodeId((d) => d.id)
     .nodeWidth(nodeWidthOption)
     .nodePadding(nodePaddingOption)
-    // No nodeSort() - preserves natural node order from data
+    // Don't use nodeSort - let Sankey optimize for minimal link crossings.
+    // Input data is pre-sorted by ID before being passed to the layout to ensure
+    // deterministic results while still allowing the algorithm to minimize crossings.
     .nodeAlign(sankeyLeft) // Use left alignment - places nodes at their minimum depth
     .iterations(32) // More iterations for better optimization
     .extent([
@@ -1026,10 +1028,25 @@ export function renderSankeyChart(
       [dims.innerWidth, dims.innerHeight],
     ]);
 
+  // Sort input data by ID for deterministic layout results.
+  // The Sankey algorithm uses input order as initial state for optimization,
+  // so consistent input order ensures consistent output even when events
+  // are processed in different orders (e.g., optimistic updates, history merging).
+  const sortedNodes = [...sankeyData.nodes]
+    .sort((a, b) => (a.id || '').localeCompare(b.id || ''))
+    .map((d) => ({ ...d }));
+  const sortedLinks = [...sankeyData.links]
+    .sort((a, b) => {
+      const sourceCompare = (a.source || '').localeCompare(b.source || '');
+      if (sourceCompare !== 0) return sourceCompare;
+      return (a.target || '').localeCompare(b.target || '');
+    })
+    .map((d) => ({ ...d }));
+
   // Compute layout
   const graph = sankeyLayout({
-    nodes: sankeyData.nodes.map((d) => ({ ...d })),
-    links: sankeyData.links.map((d) => ({ ...d })),
+    nodes: sortedNodes,
+    links: sortedLinks,
   });
 
   // Create main group

@@ -17,6 +17,7 @@ import {
   Subscription,
   take,
   filter,
+  BehaviorSubject,
 } from 'rxjs';
 
 import {
@@ -116,6 +117,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   // Track budget loading state to prevent premature recalculations
   private isLoadingBudget = false;
 
+  // Optimistic resolution tracking - stores full event data for events being resolved
+  // Key format: `${itemId}_${pos}` to uniquely identify event positions
+  // Stores full ItemEvent so we can add it back if ItemEventState removes it before history confirms
+  private optimisticallyResolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
+  public readonly optimisticallyResolved$ = this.optimisticallyResolvedSubject.asObservable();
+
   // Public observables
   public readonly user$: Observable<User | null>;
   public readonly budgets$: Observable<Budget[] | null>;
@@ -207,6 +214,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         },
       }),
     );
+
+    // Note: Optimistic state is NOT cleared here when historyItemsAdded$ fires.
+    // Reason: The SSE clears optimistic synchronously, but the hook's historyItems
+    // state update is async. This creates a race where optimistic is cleared
+    // before history is available, causing a flash.
+    // Instead, the merge logic in useChartDataWithHistory handles it:
+    // - If history has the event → use history (optimistic ignored)
+    // - If no history yet → use optimistic
+    // Optimistic state is cleared on budget switch (in loadBudgetData).
 
     // Note: Entity subscriptions for item event calculation are now handled by ItemEventState
     // Note: Budget permission subscription is now handled by BudgetPermissionState
@@ -411,6 +427,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return this.historyRepository;
   }
 
+  /** Synchronous access to current optimistic state (for useSyncExternalStore) */
+  public getOptimisticallyResolved(): Map<string, ItemEvent> {
+    return this.optimisticallyResolvedSubject.value;
+  }
+
   public clearUser(): void {
     this.userId = null;
     this.budgetId = null;
@@ -549,6 +570,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // This prevents the "No Item Events Found" flash when returning to an inactive tab
     if (!preserveExistingEvents) {
       this.itemEventState.clearItemEvents();
+      // Clear optimistic resolution state for the old budget
+      if (this.optimisticallyResolvedSubject.value.size > 0) {
+        this.optimisticallyResolvedSubject.next(new Map());
+      }
     }
 
     // CRITICAL: Must set budget FIRST before loading child data
@@ -1730,14 +1755,30 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         itemEvent.change = latestChange;
       }
 
-      // Use atomic endpoint to handle everything in a single ACID transaction:
-      // 1. Marks position as resolved
-      // 2. Updates account balance
-      // 3. Creates history record
-      // 4. Deletes change record
-      // 5. Publishes SSE event with [item, history, account]
-      // SSE event will update UI - no optimistic update needed
-      await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R');
+      // Add optimistic resolution BEFORE API call for immediate UI feedback
+      // Store full event data so charts can display it even after ItemEventState removes it
+      const eventKey = `${itemId}_${position}`;
+
+      const currentMap = new Map(this.optimisticallyResolvedSubject.value);
+      currentMap.set(eventKey, itemEvent);
+      this.optimisticallyResolvedSubject.next(currentMap);
+
+      try {
+        // Use atomic endpoint to handle everything in a single ACID transaction:
+        // 1. Marks position as resolved
+        // 2. Updates account balance
+        // 3. Creates history record
+        // 4. Deletes change record
+        // 5. Publishes SSE event with [item, history, account]
+        // SSE historyItemsAdded$ will clear the optimistic state
+        await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R');
+      } catch (apiError) {
+        // Rollback optimistic update on failure
+        const rollbackMap = new Map(this.optimisticallyResolvedSubject.value);
+        rollbackMap.delete(eventKey);
+        this.optimisticallyResolvedSubject.next(rollbackMap);
+        throw apiError;
+      }
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'resolveItemByIdAndPosition',
