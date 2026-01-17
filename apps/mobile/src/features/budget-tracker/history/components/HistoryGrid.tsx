@@ -42,7 +42,6 @@ export const getHistoryColumns = (
     headerName: 'Item',
     flex: 3.5,
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
-    cellClass: 'row-header-cell',
   },
   {
     key: 'amt',
