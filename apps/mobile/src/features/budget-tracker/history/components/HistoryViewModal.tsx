@@ -38,7 +38,7 @@ import './HistoryViewModal.scss';
 interface HistoryViewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  historyItem?: HistoryItem;
+  historyItemId?: string; // ID of history item to fetch and display
   parentItem?: Item; // Parent item for the second tab
   accounts: Account[]; // Current accounts for icon/color lookup
   categories: Category[]; // Current categories for icon/color lookup
@@ -48,7 +48,7 @@ interface HistoryViewModalProps {
 const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   isOpen,
   onClose,
-  historyItem,
+  historyItemId,
   parentItem,
   accounts,
   categories,
@@ -61,6 +61,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   // Ref to close parent modal after child confirm dialog finishes animating closed
   // Using ref instead of state to avoid closure issues in onClose callback
   const shouldCloseParentRef = useRef(false);
+
+  // Fetch full history item data when modal opens
+  const [historyItem, setHistoryItem] = useState<HistoryItem | null>(null);
+  const [isLoadingHistoryItem, setIsLoadingHistoryItem] = useState(false);
 
   // Convert categories to CategoryForColor format for color resolution
   const categoriesForColor = useMemo(
@@ -117,23 +121,50 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   const [isValidating, setIsValidating] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
 
-  // Validate undo eligibility when modal opens or history item changes
+  // Fetch history item when modal opens
   useEffect(() => {
-    if (isOpen && historyItem) {
+    if (isOpen && historyItemId) {
       // Reset state when modal opens
       setActiveTab('history');
+      setHistoryItem(null);
       setUndoValidation(null);
       setIsValidating(false);
-      validateUndo();
+      setIsLoadingHistoryItem(true);
+
+      // Fetch the full history item data
+      const fetchHistoryItem = async () => {
+        try {
+          const historyRepo = budgetTrackerService.getHistoryRepository();
+          if (historyRepo) {
+            const item = await historyRepo.getById(historyItemId);
+            setHistoryItem(item);
+          }
+        } catch (error) {
+          console.error('Error fetching history item:', error);
+        } finally {
+          setIsLoadingHistoryItem(false);
+        }
+      };
+
+      fetchHistoryItem();
     } else if (!isOpen) {
       // Clear state when modal closes
       setActiveTab('history');
+      setHistoryItem(null);
       setUndoValidation(null);
       setIsValidating(false);
       setShowUndoAlert(false);
       shouldCloseParentRef.current = false;
+      setIsLoadingHistoryItem(false);
     }
-  }, [isOpen, historyItem]);
+  }, [isOpen, historyItemId, budgetTrackerService]);
+
+  // Validate undo eligibility when history item is loaded
+  useEffect(() => {
+    if (historyItem && !isLoadingHistoryItem) {
+      validateUndo();
+    }
+  }, [historyItem, isLoadingHistoryItem]);
 
   const validateUndo = async () => {
     if (!historyItem) return;
@@ -162,10 +193,6 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
     shouldCloseParentRef.current = true;
     setShowUndoAlert(false);
   };
-
-  if (!historyItem) {
-    return null;
-  }
 
   const formatDate = (timestamp: any) => {
     if (!timestamp) return 'N/A';
@@ -203,43 +230,47 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Event History"
+      isLoading={isLoadingHistoryItem}
     >
       <IonContent className="history-view-modal">
-        {/* Tab Navigation */}
-        <IonSegment
-          value={activeTab}
-          onIonChange={(e) =>
-            setActiveTab(e.detail.value as 'history' | 'item')
-          }
-          style={{ marginBottom: '16px' }}
-        >
-          <IonSegmentButton value="history">
-            <IonLabel>Event</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="item">
-            <IonLabel>Item</IonLabel>
-          </IonSegmentButton>
-        </IonSegment>
-
-        {/* Event History Tab */}
-        {activeTab === 'history' && (
+        {/* Show content only when history item is loaded */}
+        {historyItem && (
           <>
-            <IonList inset={true}>
-              {/* Item Name */}
-              <IonItem className="item-name" lines="full">
-                <div style={{ width: '100%' }}>
-                  <FieldLabel label="Item Name" required={false} />
-                  <div
-                    style={{
-                      marginTop: '8px',
-                      marginBottom: '12px',
-                      fontSize: '1rem',
-                    }}
-                  >
-                    <IonText>{historyItem.nm}</IonText>
-                  </div>
-                </div>
-              </IonItem>
+            {/* Tab Navigation */}
+            <IonSegment
+              value={activeTab}
+              onIonChange={(e) =>
+                setActiveTab(e.detail.value as 'history' | 'item')
+              }
+              style={{ marginBottom: '16px' }}
+            >
+              <IonSegmentButton value="history">
+                <IonLabel>Event</IonLabel>
+              </IonSegmentButton>
+              <IonSegmentButton value="item">
+                <IonLabel>Item</IonLabel>
+              </IonSegmentButton>
+            </IonSegment>
+
+            {/* Event History Tab */}
+            {activeTab === 'history' && (
+              <>
+                <IonList inset={true}>
+                  {/* Event Name */}
+                  <IonItem className="item-name" lines="full">
+                    <div style={{ width: '100%' }}>
+                      <FieldLabel label="Event Name" required={false} />
+                      <div
+                        style={{
+                          marginTop: '8px',
+                          marginBottom: '12px',
+                          fontSize: '1rem',
+                        }}
+                      >
+                        <IonText>{historyItem.nm}</IonText>
+                      </div>
+                    </div>
+                  </IonItem>
 
               {/* Account */}
               {historyItem.actNm && (
@@ -699,9 +730,18 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
             <IonList inset={true}>
               {/* Item Name */}
               <IonItem className="item-name" lines="full">
-                <IonLabel>
-                  <p>{parentItem.nm}</p>
-                </IonLabel>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Item Name" required={false} />
+                  <div
+                    style={{
+                      marginTop: '8px',
+                      marginBottom: '12px',
+                      fontSize: '1rem',
+                    }}
+                  >
+                    <IonText>{parentItem.nm}</IonText>
+                  </div>
+                </div>
               </IonItem>
 
               {/* Account */}
@@ -811,13 +851,28 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           </>
         )}
 
-        {/* No parent item found */}
-        {activeTab === 'item' && !parentItem && (
+            {/* No parent item found */}
+            {activeTab === 'item' && !parentItem && (
+              <IonList inset={true}>
+                <IonItem>
+                  <IonLabel>
+                    <h2 style={{ textAlign: 'center' }}>
+                      The parent item no longer exists.
+                    </h2>
+                  </IonLabel>
+                </IonItem>
+              </IonList>
+            )}
+          </>
+        )}
+
+        {/* History item not found (after loading completed) */}
+        {!isLoadingHistoryItem && !historyItem && historyItemId && (
           <IonList inset={true}>
             <IonItem>
               <IonLabel>
                 <h2 style={{ textAlign: 'center' }}>
-                  The parent item no longer exists.
+                  History item not found.
                 </h2>
               </IonLabel>
             </IonItem>
@@ -826,19 +881,21 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       </IonContent>
 
       {/* Undo Confirmation Dialog */}
-      <HistoryUndoConfirmDialog
-        isOpen={showUndoAlert}
-        onClose={() => {
-          setShowUndoAlert(false);
-          // If undo succeeded, close parent after child animation completes
-          if (shouldCloseParentRef.current) {
-            shouldCloseParentRef.current = false;
-            onClose();
-          }
-        }}
-        onConfirm={handleUndoConfirm}
-        historyItem={historyItem}
-      />
+      {historyItem && (
+        <HistoryUndoConfirmDialog
+          isOpen={showUndoAlert}
+          onClose={() => {
+            setShowUndoAlert(false);
+            // If undo succeeded, close parent after child animation completes
+            if (shouldCloseParentRef.current) {
+              shouldCloseParentRef.current = false;
+              onClose();
+            }
+          }}
+          onConfirm={handleUndoConfirm}
+          historyItem={historyItem}
+        />
+      )}
     </StandardModalLayout>
   );
 };

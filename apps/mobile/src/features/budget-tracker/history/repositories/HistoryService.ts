@@ -135,6 +135,14 @@ export interface HistoryService {
   ): Promise<HistoryItem[]>;
 
   /**
+   * Gets a single history item by ID with full details
+   * Used by HistoryViewModal to fetch complete data for display and undo
+   * @param historyId - The history item ID
+   * @returns Promise of the history item or null if not found
+   */
+  getById(historyId: string): Promise<HistoryItem | null>;
+
+  /**
    * Disposes of resources
    */
   dispose(): void;

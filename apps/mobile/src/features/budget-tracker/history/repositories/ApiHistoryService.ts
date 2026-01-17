@@ -133,6 +133,10 @@ export class ApiHistoryService implements HistoryService {
     return this.apiService.getResolvedHistoryForDateRange(startDate, endDate);
   }
 
+  async getById(historyId: string): Promise<HistoryItem | null> {
+    return this.apiService.getHistoryById(historyId);
+  }
+
   dispose(): void {
     // ApiService is a singleton, don't dispose it
   }

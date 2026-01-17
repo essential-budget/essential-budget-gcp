@@ -77,6 +77,8 @@ interface ItemEventEditModalProps {
   accounts: Account[];
   categories: Category[];
   onEditItem?: (item: Item) => void;
+  /** Called after changes are successfully saved */
+  onSaved?: () => void;
 }
 
 /**
@@ -123,6 +125,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   accounts,
   categories,
   onEditItem,
+  onSaved,
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
@@ -512,6 +515,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         await handleItemEventChanges(change, itemEvent, budgetTrackerService);
       }
 
+      onSaved?.();
       onClose();
     } catch (error) {
       console.error('Error saving item event:', error);
@@ -539,6 +543,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       await budgetTrackerService.deleteItemEvent(itemEvent);
       setShowDeleteConfirm(false);
       isClosingRef.current = true;
+      onSaved?.();
       onClose();
     } catch (error) {
       console.error('Error deleting item event:', error);

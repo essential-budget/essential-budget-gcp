@@ -545,7 +545,7 @@ const HistoryPage: React.FC = () => {
       <HistoryViewModal
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
-        historyItem={selectedHistoryItem || undefined}
+        historyItemId={selectedHistoryItem?.id}
         parentItem={
           selectedHistoryItem
             ? currentItems.find((item) => item.id === selectedHistoryItem.itmId)

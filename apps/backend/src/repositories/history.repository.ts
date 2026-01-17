@@ -2234,6 +2234,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.id,
         h.created_at as dt,
         h.item_id as "itmId",
+        h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
         h.name as nm,
@@ -2247,7 +2248,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.paid_date as pd,
         h.icon_name as icn,
         h.palette_index as "palIdx",
-        h.category_parent_id as "catPar"
+        h.category_parent_id as "catPar",
+        h.schedule_hash as "schHash"
       FROM history h
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
@@ -2279,6 +2281,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       sts: ItemEventStatus.Resolved,
       dt: this.normalizeDateToNoonUTC(h.dt)!, // NOT NULL in schema
       itmId: h.itmId,
+      schId: h.schId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
       nm: h.nm,
@@ -2293,8 +2296,180 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.icn && { icn: h.icn }),
       ...(h.palIdx !== null && h.palIdx !== undefined && { palIdx: h.palIdx }),
       ...(h.catPar && { catPar: h.catPar }),
+      ...(h.schHash && { schHash: h.schHash }),
       upd: (h.dt as Date).toISOString(), // dt is created_at, aliased in SELECT
     }));
+  }
+
+  /**
+   * Find a single history item by ID with full details
+   * Used by HistoryViewModal to fetch complete data for display and undo
+   * Defense-in-depth: RLS via budget_access OR public_budget_users
+   */
+  async findById(
+    pgUserId: string,
+    budgetId: string,
+    historyId: string,
+  ): Promise<HistoryItem | null> {
+    // Defense-in-depth: RLS via budget_access OR public_budget_users
+    const result = await this.sqlClient`
+      SELECT
+        h.id,
+        h.status as sts,
+        h.created_at as dt,
+        h.budget_id as "bgtId",
+        h.item_id as "itmId",
+        h.schedule_id as "schId",
+        h.position as pos,
+        h.due_date as due,
+        h.name as nm,
+        h.description as des,
+        h.amount as amt,
+        h.budgeted_amount as "bgtAmt",
+        h.paid_date as pd,
+        h.account_id as "actId",
+        h.account_name as "actNm",
+        h.category_id as "catId",
+        h.category_type as "catTyp",
+        h.category_name as "catNm",
+        h.icon_name as icn,
+        h.palette_index as "palIdx",
+        h.category_parent_id as "catPar",
+        (h.category_type = 'I') as "isInc",
+        (h.category_parent_id IS NOT NULL) as "isSub",
+        h.schedule_hash as "schHash",
+        h.account_hash as "actHash",
+        h.category_hash as "catHash",
+        h.transaction_hash as "txHsh",
+        h.change_id,
+        c.id as "chg_id",
+        c.budget_id as "chg_budgetId",
+        c.item_id as "chg_itemId",
+        c.position as "chg_pos",
+        c.name as "chg_nm",
+        c.description as "chg_des",
+        c.amount as "chg_amt",
+        c.pay_on_date as "chg_payOn",
+        c.paid_date as "chg_pdOn",
+        c.sort_order as "chg_sort"
+      FROM history h
+      LEFT JOIN item_event_changes c ON h.change_id = c.id
+      WHERE h.id = ${historyId}
+        AND h.budget_id = ${budgetId}
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
+          )
+        )
+    `;
+
+    if (result.length === 0) {
+      return null;
+    }
+
+    const h = result[0];
+
+    // Fetch transactions for this history item with RLS
+    const transactions: HistoryTransactionRow[] = await this.sqlClient`
+      SELECT
+        t.history_id,
+        t.item_id,
+        t.position,
+        t.amount,
+        t.date,
+        t.description,
+        t.source
+      FROM transactions t
+      INNER JOIN history hist ON t.history_id = hist.id
+      WHERE t.budget_id = ${budgetId}
+        AND t.history_id = ${historyId}
+        AND t.in_history = true
+        AND hist.budget_id = ${budgetId}
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = hist.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = hist.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
+          )
+        )
+      ORDER BY t.date ASC, t.position ASC
+    `;
+
+    // Build change object if present
+    const chg = h.chg_id
+      ? {
+          id: h.chg_id,
+          nm: h.chg_nm,
+          des: h.chg_des,
+          amt: h.chg_amt != null ? Number(h.chg_amt) : undefined,
+          payOn: this.normalizeDateToNoonUTC(h.chg_payOn),
+          pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn),
+          sort: h.chg_sort,
+          txs: transactions.map((t) => ({
+            id: `${t.history_id}_${t.position}`,
+            amount: Number(t.amount),
+            date: this.normalizeDateToNoonUTC(t.date),
+            description: t.description,
+            source: t.source,
+          })),
+        }
+      : undefined;
+
+    return {
+      id: h.id,
+      sts: h.sts,
+      dt: this.normalizeDateToNoonUTC(h.dt)!,
+      bgtId: h.bgtId,
+      itmId: h.itmId,
+      schId: h.schId,
+      pos: h.pos,
+      due: this.normalizeDateToNoonUTC(h.due)!,
+      nm: h.nm,
+      ...(h.des && { des: h.des }),
+      amt: Number(h.amt),
+      ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
+      ...(h.actId && { actId: h.actId }),
+      ...(h.actNm && { actNm: h.actNm }),
+      catId: h.catId,
+      catTyp: h.catTyp,
+      catNm: h.catNm,
+      ...(h.icn && { icn: h.icn }),
+      ...(h.palIdx !== null && h.palIdx !== undefined && { palIdx: h.palIdx }),
+      ...(h.catPar && { catPar: h.catPar }),
+      isInc: h.isInc,
+      isSub: h.isSub,
+      ...(h.schHash && { schHash: h.schHash }),
+      ...(h.actHash && { actHash: h.actHash }),
+      ...(h.catHash && { catHash: h.catHash }),
+      ...(h.txHsh && { txHsh: h.txHsh }),
+      ...(chg && { chg }),
+      upd: (h.dt as Date).toISOString(),
+    };
   }
 
   /**

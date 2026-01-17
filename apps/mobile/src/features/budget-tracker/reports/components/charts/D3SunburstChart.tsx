@@ -18,11 +18,19 @@ interface SunburstNode {
   value?: number;
   children?: SunburstNode[];
   color?: string;
+  /** Whether this node represents data from history (resolved events) */
+  fromHistory?: boolean;
+  /** The type of entity this node represents */
+  entityType?: 'category' | 'subcategory' | 'item' | 'event';
+  /** Reference to the underlying entity for editing */
+  entity?: unknown;
 }
 
 interface D3SunburstChartProps {
   data: SunburstNode;
   onSegmentClick?: (node: SunburstNode) => void;
+  /** Called when a segment is double-clicked (for editing) */
+  onSegmentDoubleClick?: (node: SunburstNode) => void;
   formatValue?: (value: number) => string;
   showLegend?: boolean;
   legendTitle?: string;
@@ -35,6 +43,12 @@ interface D3SunburstChartProps {
   chartStyle?: React.CSSProperties;
   /** Header content rendered at top of legend area (desktop only) */
   legendHeader?: React.ReactNode;
+  /** Currently selected node ID */
+  selectedNodeId?: string | null;
+  /** Called when a legend item is clicked (for selection) */
+  onLegendItemClick?: (item: TreeLegendItem) => void;
+  /** Called when a legend item is double-clicked (for editing) */
+  onLegendItemDoubleClick?: (item: TreeLegendItem) => void;
 }
 
 // Convert HierarchyNode to TreeLegendItem
@@ -47,12 +61,18 @@ const hierarchyToTreeLegendItem = (
     value: node.value || 0,
     color: node.data.color || '#999',
     children: node.children?.map(hierarchyToTreeLegendItem),
+    metadata: {
+      fromHistory: node.data.fromHistory,
+      entityType: node.data.entityType,
+      entity: node.data.entity,
+    },
   };
 };
 
 const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   data,
   onSegmentClick,
+  onSegmentDoubleClick,
   formatValue = (v) => v.toString(),
   showLegend = true,
   legendTitle,
@@ -62,6 +82,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   emptyMessage,
   chartStyle,
   legendHeader,
+  selectedNodeId,
+  onLegendItemClick,
+  onLegendItemDoubleClick,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<any>(null);
@@ -70,6 +93,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   const [partitionedData, setPartitionedData] =
     useState<HierarchyNode<SunburstNode> | null>(null);
   const [pathSelection, setPathSelection] = useState<any>(null);
+  const [centerEventLabelSelection, setCenterEventLabelSelection] = useState<any>(null);
   const [centerNameSelection, setCenterNameSelection] = useState<any>(null);
   const [centerValueSelection, setCenterValueSelection] = useState<any>(null);
   const [centerPercentageSelection, setCenterPercentageSelection] =
@@ -142,10 +166,27 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .innerRadius((d) => d.y0 + d.depth * 3) // Add 3px gap per depth level
       .outerRadius((d) => d.y1 - 1);
 
+    // Create defs for patterns (stripes for history nodes)
+    const defs = svg.append('defs');
+    const stripePattern = defs
+      .append('pattern')
+      .attr('id', 'sunburst-resolved-stripes')
+      .attr('patternUnits', 'userSpaceOnUse')
+      .attr('width', 6)
+      .attr('height', 6)
+      .attr('patternTransform', 'rotate(45)');
+    stripePattern
+      .append('rect')
+      .attr('width', 2)
+      .attr('height', 6)
+      .attr('fill', 'rgba(255, 255, 255, 0.4)');
+
+    // Create arcs group
+    const arcsGroup = svg.append('g').attr('class', 'sunburst-arcs');
+
     // Create arcs
-    const path = svg
-      .append('g')
-      .selectAll('path')
+    const path = arcsGroup
+      .selectAll('path.arc-fill')
       .data(
         partitionedRoot.descendants().filter((d) => {
           // Don't draw the root node
@@ -153,6 +194,8 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         }),
       )
       .join('path')
+      .attr('class', 'arc-fill')
+      .attr('data-node-id', (d) => d.data.id)
       .attr('fill', (d) => {
         if (d.data.color) {
           return d.data.color;
@@ -163,11 +206,42 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         return color(current.data.name);
       })
       .attr('d', arcGenerator as any)
-      .style('cursor', 'pointer');
+      .style('cursor', 'pointer')
+      .style('touch-action', 'manipulation') // Prevent iOS double-tap zoom
+      .attr('opacity', (d) => {
+        // Dim if there's a selection and this isn't selected
+        if (selectedNodeId && d.data.id !== selectedNodeId) {
+          return 0.3;
+        }
+        return 1;
+      });
+
+    // Add stripe overlay for history-derived (resolved) events
+    arcsGroup
+      .selectAll('path.arc-stripes')
+      .data(
+        partitionedRoot.descendants().filter((d) => d.depth > 0 && d.data.fromHistory),
+      )
+      .join('path')
+      .attr('class', 'arc-stripes')
+      .attr('fill', 'url(#sunburst-resolved-stripes)')
+      .attr('d', arcGenerator as any)
+      .style('pointer-events', 'none');
 
     // Add center text group for displaying hovered segment
     const centerTextGroup = svg.append('g').attr('class', 'center-text');
 
+    // Event label (item name) - shown above date for events, prominent styling
+    const centerEventLabel = centerTextGroup
+      .append('text')
+      .attr('text-anchor', 'middle')
+      .attr('dy', '-1.8em')
+      .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
+      .style('font-weight', '600')
+      .style('fill', 'var(--ion-text-color)')
+      .style('pointer-events', 'none');
+
+    // Name (or date for events) - secondary styling when event label is shown
     const centerName = centerTextGroup
       .append('text')
       .attr('text-anchor', 'middle')
@@ -195,52 +269,163 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
     // Store selections for legend interactions
     setPathSelection(path);
+    setCenterEventLabelSelection(centerEventLabel);
     setCenterNameSelection(centerName);
     setCenterValueSelection(centerValue);
     setCenterPercentageSelection(centerPercentage);
 
+    // Helper to find node by ID
+    const findNodeById = (
+      node: HierarchyRectangularNode<SunburstNode>,
+      id: string,
+    ): HierarchyRectangularNode<SunburstNode> | null => {
+      if (node.data.id === id) return node;
+      if (node.children) {
+        for (const child of node.children) {
+          const found = findNodeById(child, id);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+
+    // Helper to format event date
+    const formatEventDate = (date: Date): string => {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+      }).format(date);
+    };
+
+    // Helper to update center text with node info
+    const updateCenterText = (node: HierarchyRectangularNode<SunburstNode> | null) => {
+      if (node) {
+        const percentage = root.value
+          ? (((node.value || 0) / root.value) * 100).toFixed(1)
+          : '0';
+
+        // For events, show item name above the date
+        if (node.data.entityType === 'event' && node.data.entity) {
+          const event = node.data.entity as { item?: { nm?: string }; payOn?: Date };
+          const itemName = event.item?.nm || '';
+          const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
+          centerEventLabel.text(itemName);
+          // Style date as secondary when showing event
+          centerName
+            .text(eventDate)
+            .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
+            .style('font-weight', '500')
+            .style('fill', 'var(--ion-color-medium)');
+        } else {
+          centerEventLabel.text('');
+          // Restore primary styling for non-events
+          centerName
+            .text(node.data.name)
+            .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
+            .style('font-weight', '600')
+            .style('fill', 'var(--ion-text-color)');
+        }
+        centerValue.text(formatValue(node.value || 0));
+        centerPercentage.text(`${percentage}%`);
+      } else {
+        centerEventLabel.text('');
+        centerName.text('');
+        centerValue.text('');
+        centerPercentage.text('');
+      }
+    };
+
+    // If something is selected, show its info in the center
+    if (selectedNodeId) {
+      const selectedNode = findNodeById(partitionedRoot, selectedNodeId);
+      updateCenterText(selectedNode);
+    }
+
     // Add hover interactions
     path
       .on('mouseover', (event, d) => {
-        // Dim all segments except the hovered one
-        path.style('opacity', (p: any) => (p === d ? 1 : 0.3));
-
-        // Update center text with name, value, and percentage on separate lines
-        const percentage = root.value
-          ? (((d.value || 0) / root.value) * 100).toFixed(1)
-          : '0';
-        centerName.text(d.data.name);
-        centerValue.text(formatValue(d.value || 0));
-        centerPercentage.text(`${percentage}%`);
+        // Only update if nothing is selected
+        if (!selectedNodeId) {
+          path.style('opacity', (p: any) => (p === d ? 1 : 0.3));
+          updateCenterText(d);
+        }
       })
       .on('mouseout', () => {
-        // Restore all segments to full opacity
-        path.style('opacity', 1);
+        // Only update if nothing is selected
+        if (!selectedNodeId) {
+          path.style('opacity', 1);
+        }
       })
-      .on('click', (_event, d) => {
+      .on('click', (event, d) => {
+        event.stopPropagation();
         if (onSegmentClick) {
           onSegmentClick(d.data);
         }
+      })
+      .on('dblclick', (event, d) => {
+        event.stopPropagation();
+        if (onSegmentDoubleClick) {
+          onSegmentDoubleClick(d.data);
+        }
+      })
+      // iOS tap/double-tap handling
+      .each(function () {
+        let lastTapTime = 0;
+        let singleTapTimeout: ReturnType<typeof setTimeout> | null = null;
+        const DOUBLE_TAP_THRESHOLD = 300; // ms
+
+        select(this).on('touchend', (event, d) => {
+          event.preventDefault(); // Prevent iOS from firing delayed click
+          event.stopPropagation();
+
+          const currentTime = Date.now();
+          const timeSinceLastTap = currentTime - lastTapTime;
+          const nodeData = d as HierarchyRectangularNode<SunburstNode>;
+
+          if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
+            // Double-tap detected - cancel pending single tap and fire double
+            if (singleTapTimeout) {
+              clearTimeout(singleTapTimeout);
+              singleTapTimeout = null;
+            }
+            onSegmentDoubleClick?.(nodeData.data);
+            lastTapTime = 0;
+          } else {
+            // Potential single tap - wait to see if double-tap follows
+            lastTapTime = currentTime;
+            singleTapTimeout = setTimeout(() => {
+              onSegmentClick?.(nodeData.data);
+              singleTapTimeout = null;
+            }, DOUBLE_TAP_THRESHOLD);
+          }
+        });
       });
 
     svg.on('mouseleave', () => {
-      centerName.text('');
-      centerValue.text('');
-      centerPercentage.text('');
+      // Only clear center text if nothing is selected
+      if (!selectedNodeId) {
+        centerEventLabel.text('');
+        centerName.text('');
+        centerValue.text('');
+        centerPercentage.text('');
+      }
     });
   }, [
     data,
     onSegmentClick,
+    onSegmentDoubleClick,
     formatValue,
     showLegend,
     scaledFontSizes,
     dimensionsKey,
+    selectedNodeId,
   ]);
 
   // Effect to handle legend item hover
   useEffect(() => {
     if (
       !pathSelection ||
+      !centerEventLabelSelection ||
       !centerNameSelection ||
       !centerValueSelection ||
       !centerPercentageSelection ||
@@ -248,61 +433,105 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     )
       return;
 
-    if (hoveredLegendItem) {
-      // Find the matching HierarchyNode by ID
-      const findNodeById = (
-        node: HierarchyNode<SunburstNode>,
-        id: string,
-      ): HierarchyNode<SunburstNode> | null => {
-        if (node.data.id === id) return node;
-        if (node.children) {
-          for (const child of node.children) {
-            const found = findNodeById(child, id);
-            if (found) return found;
-          }
+    // Helper to find node by ID
+    const findNodeById = (
+      node: HierarchyNode<SunburstNode>,
+      id: string,
+    ): HierarchyNode<SunburstNode> | null => {
+      if (node.data.id === id) return node;
+      if (node.children) {
+        for (const child of node.children) {
+          const found = findNodeById(child, id);
+          if (found) return found;
         }
-        return null;
-      };
+      }
+      return null;
+    };
 
-      const matchingNode = findNodeById(
-        partitionedData,
-        hoveredLegendItem.id,
-      );
+    // Helper to format event date
+    const formatEventDate = (date: Date): string => {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+      }).format(date);
+    };
+
+    // Helper to update center text
+    const updateCenterText = (node: HierarchyNode<SunburstNode> | null) => {
+      if (node && rootRef.current) {
+        const percentage = rootRef.current.value
+          ? (((node.value || 0) / rootRef.current.value) * 100).toFixed(1)
+          : '0';
+
+        // For events, show item name above the date
+        if (node.data.entityType === 'event' && node.data.entity) {
+          const event = node.data.entity as { item?: { nm?: string }; payOn?: Date };
+          const itemName = event.item?.nm || '';
+          const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
+          centerEventLabelSelection.text(itemName);
+          // Style date as secondary when showing event
+          centerNameSelection
+            .text(eventDate)
+            .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
+            .style('font-weight', '500')
+            .style('fill', 'var(--ion-color-medium)');
+        } else {
+          centerEventLabelSelection.text('');
+          // Restore primary styling for non-events
+          centerNameSelection
+            .text(node.data.name)
+            .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
+            .style('font-weight', '600')
+            .style('fill', 'var(--ion-text-color)');
+        }
+        centerValueSelection.text(formatValue(node.value || 0));
+        centerPercentageSelection.text(`${percentage}%`);
+      } else {
+        centerEventLabelSelection.text('');
+        centerNameSelection.text('');
+        centerValueSelection.text('');
+        centerPercentageSelection.text('');
+      }
+    };
+
+    if (hoveredLegendItem && !selectedNodeId) {
+      // Only show hover effects if nothing is selected
+      const matchingNode = findNodeById(partitionedData, hoveredLegendItem.id);
 
       if (matchingNode) {
         // Highlight the corresponding segment
         pathSelection.style('opacity', (p: any) =>
           p === matchingNode ? 1 : 0.3,
         );
-
-        // Update center text with name, value, and percentage on separate lines
-        if (rootRef.current) {
-          const percentage = rootRef.current.value
-            ? (
-                ((matchingNode.value || 0) / rootRef.current.value) *
-                100
-              ).toFixed(1)
-            : '0';
-          centerNameSelection.text(matchingNode.data.name);
-          centerValueSelection.text(formatValue(matchingNode.value || 0));
-          centerPercentageSelection.text(`${percentage}%`);
-        }
+        updateCenterText(matchingNode);
       }
     } else {
-      // Restore
-      pathSelection.style('opacity', 1);
-      centerNameSelection.text('');
-      centerValueSelection.text('');
-      centerPercentageSelection.text('');
+      // Restore based on selection state
+      if (selectedNodeId) {
+        pathSelection.style('opacity', (p: any) =>
+          p.data.id === selectedNodeId ? 1 : 0.3,
+        );
+        // Show selected node info in center
+        const selectedNode = findNodeById(partitionedData, selectedNodeId);
+        updateCenterText(selectedNode);
+      } else {
+        pathSelection.style('opacity', 1);
+        centerEventLabelSelection.text('');
+        centerNameSelection.text('');
+        centerValueSelection.text('');
+        centerPercentageSelection.text('');
+      }
     }
   }, [
     hoveredLegendItem,
     pathSelection,
+    centerEventLabelSelection,
     centerNameSelection,
     centerValueSelection,
     centerPercentageSelection,
     partitionedData,
     formatValue,
+    selectedNodeId,
   ]);
 
   // Effect to handle dimension changes from ChartLayout
@@ -373,6 +602,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         items={legendItems}
         formatValue={formatValue}
         onItemHover={setHoveredLegendItem}
+        onItemClick={onLegendItemClick}
+        onItemDoubleClick={onLegendItemDoubleClick}
+        selectedItemId={selectedNodeId || null}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}
       />

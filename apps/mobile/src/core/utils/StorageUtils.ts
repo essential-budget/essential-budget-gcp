@@ -9,6 +9,7 @@ const PLANNER_FORECAST_MONTHS_KEY = 'planner-forecast-months';
 const PLANNER_VIEW_MODE_KEY = 'plannerViewMode';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
+const SUNBURST_SETTINGS_KEY = 'sunburst-chart-settings';
 const IMAGEN_QUALITY_KEY = 'imagen-quality';
 const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
@@ -340,6 +341,39 @@ export const StorageUtils = {
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving Sankey settings:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves Sunburst chart settings
+   */
+  saveSunburstSettings: async (settings: {
+    showIndividualEvents?: boolean;
+    includeEventName?: boolean;
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: SUNBURST_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving Sunburst settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves Sunburst chart settings
+   */
+  getSunburstSettings: async (): Promise<{
+    showIndividualEvents?: boolean;
+    includeEventName?: boolean;
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({ key: SUNBURST_SETTINGS_KEY });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving Sunburst settings:', error);
       return null;
     }
   },

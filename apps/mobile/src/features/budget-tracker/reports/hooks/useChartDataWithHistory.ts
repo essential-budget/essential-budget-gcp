@@ -325,14 +325,17 @@ export function useChartDataWithHistory(
         const prevEvent = prev as ItemEvent;
         const currEvent = curr as ItemEvent;
 
-        // Compare key properties that affect Sankey layout
+        // Compare key properties that affect chart layout and display
         if (
           prevEvent.id !== currEvent.id ||
           prevEvent.amt !== currEvent.amt ||
           prevEvent.sts !== currEvent.sts ||
           prevEvent.item?.id !== currEvent.item?.id ||
+          prevEvent.item?.nm !== currEvent.item?.nm ||
           prevEvent.item?.act !== currEvent.item?.act ||
           prevEvent.item?.cat !== currEvent.item?.cat ||
+          prevEvent.item?.account?.nm !== currEvent.item?.account?.nm ||
+          prevEvent.item?.category?.nm !== currEvent.item?.category?.nm ||
           prevEvent.fromHistory !== currEvent.fromHistory
         ) {
           return false;

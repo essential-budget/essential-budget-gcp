@@ -187,6 +187,29 @@ historyApp.post(
   }
 );
 
+// GET /api/budgets/:budgetId/history/:id - Get a single history item by ID
+historyApp.get('/budgets/:budgetId/history/:id', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!;
+  const pgUserId = c.get('pgUserId')!;
+  const historyId = c.req.param('id');
+
+  try {
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
+
+    const historyItem = await historyRepository.findById(pgUserId, budgetId, historyId);
+
+    if (!historyItem) {
+      return c.json({ error: 'History item not found' }, 404);
+    }
+
+    return c.json(historyItem);
+  } catch (error) {
+    console.error('Error fetching history item:', error);
+    return c.json({ error: 'Failed to fetch history item' }, 500);
+  }
+});
+
 // POST /api/budgets/:budgetId/history/:id/undo - Undo a history item
 historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit'), async (c) => {
   const budgetId = c.get('budgetId');

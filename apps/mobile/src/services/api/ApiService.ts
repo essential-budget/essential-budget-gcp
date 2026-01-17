@@ -276,6 +276,10 @@ export class ApiService {
     return this.historyService.getResolvedHistoryForDateRange(startDate, endDate);
   }
 
+  async getHistoryById(historyId: string): Promise<HistoryItem | null> {
+    return this.historyService.getHistoryById(historyId);
+  }
+
   async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
     return this.historyService.createHistoryEntry(entry);
   }

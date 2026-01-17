@@ -61,6 +61,8 @@ interface ItemEditModalProps {
   accounts: Account[];
   categories: Category[];
   items?: Item[];
+  /** Called after an item is successfully saved */
+  onSaved?: () => void;
 }
 
 const ItemEditModal: React.FC<ItemEditModalProps> = ({
@@ -70,6 +72,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   accounts,
   categories,
   items = [],
+  onSaved,
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
@@ -378,6 +381,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       );
     }
 
+    onSaved?.();
     onClose();
   };
 

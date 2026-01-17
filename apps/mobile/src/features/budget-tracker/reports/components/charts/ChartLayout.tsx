@@ -616,6 +616,9 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 minHeight: 0,
                 overflow: 'hidden',
                 pointerEvents: isDragging ? 'none' : undefined,
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
+                WebkitTouchCallout: 'none',
                 ...chartStyle,
               }}
             >

@@ -1,5 +1,22 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { IonSpinner } from '@ionic/react';
+import React, {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  forwardRef,
+  useImperativeHandle,
+} from 'react';
+import {
+  IonSpinner,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonListHeader,
+} from '@ionic/react';
+import { refreshOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
+import { EBToggle } from '@/core/components/EBToggle';
 import { PeriodType } from './PeriodSelector';
 import D3SunburstChart from './D3SunburstChart';
 import {
@@ -14,6 +31,8 @@ import {
   ItemEventStatus,
   Category,
   GridItemEvent,
+  Account,
+  Item,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -23,10 +42,30 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { StorageUtils } from '@/core/utils/StorageUtils';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
+import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
+import type { TreeLegendItem } from './d3/TreeLegend';
+
+/** Selection type for Sunburst nodes */
+export type SunburstSelectionType = 'category' | 'subcategory' | 'item' | 'event';
+
+export interface SunburstSelection {
+  type: SunburstSelectionType;
+  id: string;
+  nodeId: string;
+  legendId?: string;
+  entity: Category | Item | ItemEvent;
+  fromHistory?: boolean;
+}
 
 interface CategoryBreakdown3LevelChartProps {
   itemEvents: GridItemEvent[];
   categories: Category[];
+  accounts: Account[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
   selectedPeriod?: PeriodType;
@@ -37,6 +76,16 @@ interface CategoryBreakdown3LevelChartProps {
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
   /** Header content rendered at top of legend area (desktop only) */
   legendHeader?: React.ReactNode;
+  /** Callback to register settings click handler with toolbar */
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
+  /** Callback when selection changes */
+  onSelectionChange?: (selection: SunburstSelection | null) => void;
+}
+
+/** Handle for imperative actions on the chart */
+export interface CategoryBreakdown3LevelChartHandle {
+  /** Clear the current selection */
+  deselect: () => void;
 }
 
 // Fallback colors if theme palette is not available
@@ -68,211 +117,332 @@ const adjustColor = (color: string, percent: number): string => {
     .slice(1)}`;
 };
 
-const CategoryBreakdown3LevelChart: React.FC<
+// Format event date for display
+const formatEventDate = (date: Date): string => {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+};
+
+const CategoryBreakdown3LevelChart = forwardRef<
+  CategoryBreakdown3LevelChartHandle,
   CategoryBreakdown3LevelChartProps
-> = ({
-  itemEvents: gridItemEvents,
-  categories,
-  currency,
-  budgetTrackerService,
-  selectedPeriod = 'monthly',
-  periodOffset = 0,
-  onDateRangeChange,
-  onNavigationStateChange,
-  legendHeader,
-}) => {
-  // Filter out header events for this chart
-  const itemEvents = useMemo(
-    () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
-    [gridItemEvents],
-  );
+>(
+  (
+    {
+      itemEvents: gridItemEvents,
+      categories,
+      accounts,
+      currency,
+      budgetTrackerService,
+      selectedPeriod = 'monthly',
+      periodOffset = 0,
+      onDateRangeChange,
+      onNavigationStateChange,
+      legendHeader,
+      onToolbarSettingsClick,
+      onSelectionChange,
+    },
+    ref,
+  ) => {
+    // Filter out header events for this chart
+    const itemEvents = useMemo(
+      () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
+      [gridItemEvents],
+    );
 
-  const { isMobile } = useApp();
-  const { fontSize } = useFontSize();
-  const { palette } = useTheme();
+    const { isMobile } = useApp();
+    const { fontSize } = useFontSize();
+    const { palette, isDark } = useTheme();
 
-  // Use theme palette colors or fallback to defaults
-  const colors = palette.pal.length > 0 ? palette.pal : DEFAULT_COLORS;
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const setDimensions = useState({ width: 500, height: 500 })[1];
+    // Use theme palette colors or fallback to defaults
+    const colors = palette.pal.length > 0 ? palette.pal : DEFAULT_COLORS;
 
-  // Handle container resize for chart dimensions
-  useEffect(() => {
-    const updateDimensions = () => {
-      if (!containerRef.current) return;
+    // Color adjustment direction based on theme
+    // Light mode: lighten outer rings, Dark mode: darken outer rings
+    const colorDir = isDark ? -1 : 1;
+    const scaledFontSizes = useMemo(
+      () => getScaledChartFonts(fontSize),
+      [fontSize],
+    );
+    const containerRef = useRef<HTMLDivElement>(null);
+    const setDimensions = useState({ width: 500, height: 500 })[1];
 
-      const { width, height } = containerRef.current.getBoundingClientRect();
-      if (width > 0 && height > 0) {
-        if (isMobile) {
-          // Mobile: chart is stacked above legend, so use full width
-          const size = Math.min(width, height);
-          setDimensions({ width: size, height: size });
-        } else {
-          // Desktop: chart and legend are side-by-side
-          // Account for legend width (300px scaled) + gap (50px)
-          const fontScale = getFontScale();
-          const legendWidth = Math.round(300 * fontScale);
-          const gap = 50;
-          const availableWidth = width - legendWidth - gap;
+    // Settings state
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [showIndividualEvents, setShowIndividualEvents] = useState(true);
+    const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
-          // Use the smaller of available width or height to keep it square
-          const size = Math.min(availableWidth, height);
-          setDimensions({ width: size, height: size });
+    // Refresh key to force chart rebuild after edits
+    const [refreshKey, setRefreshKey] = useState(0);
+
+    // Selection state
+    const [selectedNode, setSelectedNode] = useState<SunburstSelection | null>(
+      null,
+    );
+
+    // Edit modal state
+    const [editingCategory, setEditingCategory] = useState<Category | null>(
+      null,
+    );
+    const [editingItem, setEditingItem] = useState<Item | null>(null);
+    const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(
+      null,
+    );
+    const [viewingHistoryEventId, setViewingHistoryEventId] = useState<
+      string | null
+    >(null);
+
+    // Full items list with schedules (for editing)
+    const [fullItems, setFullItems] = useState<Item[]>([]);
+
+    // Expose deselect method via ref
+    useImperativeHandle(
+      ref,
+      () => ({
+        deselect: () => {
+          setSelectedNode(null);
+          onSelectionChange?.(null);
+        },
+      }),
+      [onSelectionChange],
+    );
+
+    // Load saved settings on mount
+    useEffect(() => {
+      const loadSettings = async () => {
+        const saved = await StorageUtils.getSunburstSettings();
+        if (saved) {
+          if (saved.showIndividualEvents !== undefined) {
+            setShowIndividualEvents(saved.showIndividualEvents);
+          }
         }
+        setIsSettingsLoaded(true);
+      };
+      loadSettings();
+    }, []);
+
+    // Save settings when they change
+    useEffect(() => {
+      if (!isSettingsLoaded) return;
+      StorageUtils.saveSunburstSettings({
+        showIndividualEvents,
+      });
+    }, [showIndividualEvents, isSettingsLoaded]);
+
+    // Subscribe to full items list (with schedules) for editing
+    useEffect(() => {
+      const subscription = budgetTrackerService.items$.subscribe((items) => {
+        setFullItems(items || []);
+      });
+      return () => subscription.unsubscribe();
+    }, [budgetTrackerService]);
+
+    // Register settings click handler with toolbar
+    useEffect(() => {
+      onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+      return () => {
+        onToolbarSettingsClick?.(() => null);
+      };
+    }, [onToolbarSettingsClick]);
+
+    // Clear selection when period or offset changes
+    useEffect(() => {
+      setSelectedNode(null);
+      onSelectionChange?.(null);
+    }, [selectedPeriod, periodOffset, onSelectionChange]);
+
+    // Handle container resize for chart dimensions
+    useEffect(() => {
+      const updateDimensions = () => {
+        if (!containerRef.current) return;
+
+        const { width, height } = containerRef.current.getBoundingClientRect();
+        if (width > 0 && height > 0) {
+          if (isMobile) {
+            const size = Math.min(width, height);
+            setDimensions({ width: size, height: size });
+          } else {
+            const fontScale = getFontScale();
+            const legendWidth = Math.round(300 * fontScale);
+            const gap = 50;
+            const availableWidth = width - legendWidth - gap;
+            const size = Math.min(availableWidth, height);
+            setDimensions({ width: size, height: size });
+          }
+        }
+      };
+
+      updateDimensions();
+
+      const resizeObserver = new ResizeObserver(() => {
+        requestAnimationFrame(updateDimensions);
+      });
+
+      if (containerRef.current) {
+        resizeObserver.observe(containerRef.current);
       }
-    };
 
-    // Initial measurement
-    updateDimensions();
+      return () => resizeObserver.disconnect();
+    }, [isMobile, fontSize]);
 
-    // Observe container size changes
-    const resizeObserver = new ResizeObserver(() => {
-      // Use requestAnimationFrame to batch updates and avoid layout thrashing
-      requestAnimationFrame(updateDimensions);
-    });
-
-    if (containerRef.current) {
-      resizeObserver.observe(containerRef.current);
-    }
-
-    return () => resizeObserver.disconnect();
-  }, [isMobile, fontSize]);
-
-  const {
-    events: mergedEvents,
-    isLoadingHistory,
-    error,
-  } = useChartDataWithHistory(
-    itemEvents,
-    selectedPeriod,
-    periodOffset,
-    categories,
-    budgetTrackerService,
-  );
-
-  // IMPORTANT: Use itemEvents (not merged) because getDateRangeForPeriod uses income events
-  // to determine pay period boundaries. History items would add extra income events from past
-  // periods, shifting the calculated boundaries unexpectedly.
-  const dateRangeText = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(
-      selectedPeriod,
-      DateUtils.toDateAtNoon(new Date()),
+    const {
+      events: mergedEvents,
+      historyItems,
+      isLoadingHistory,
+      error,
+    } = useChartDataWithHistory(
       itemEvents,
-      categories,
-      periodOffset,
-    );
-    return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, itemEvents, categories, periodOffset]);
-
-  useEffect(() => {
-    onDateRangeChange?.(dateRangeText);
-  }, [dateRangeText, onDateRangeChange]);
-
-  const canNavigatePrevious = useMemo(() => {
-    // Filter out header events for navigation check
-    const nonHeaderEvents = mergedEvents.filter(
-      (e): e is ItemEvent => !e.header,
-    );
-    return canNavigateToPreviousPeriod(
-      nonHeaderEvents,
       selectedPeriod,
       periodOffset,
       categories,
-      { dataType: 'expenses' },
-    );
-  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
-
-  const canNavigateNext = useMemo(() => {
-    // Filter out header events for navigation check
-    const nonHeaderEvents = mergedEvents.filter(
-      (e): e is ItemEvent => !e.header,
-    );
-    return canNavigateToNextPeriod(
-      nonHeaderEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      { dataType: 'expenses', checkFutureData: true },
-    );
-  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
-
-  useEffect(() => {
-    onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
-  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
-
-  // Build hierarchical data for Nivo Sunburst
-  // IMPORTANT: Use itemEvents (not merged) for date range - see comment above
-  const { sunburstData, summaryStats } = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(
-      selectedPeriod,
-      DateUtils.toDateAtNoon(new Date()),
-      itemEvents,
-      categories,
-      periodOffset,
+      budgetTrackerService,
+      accounts,
     );
 
-    // Maps for aggregation (in minor units - cents)
-    // Ring 1: Top-level categories
-    const categoryTotals = new Map<string, number>();
-    // Ring 2: Subcategories and category-level items
-    const subcategoryTotals = new Map<
-      string,
-      { value: number; parentId: string }
-    >();
-    const categoryLevelItems = new Map<
-      string,
-      { value: number; categoryId: string; itemName: string }
-    >();
-    // Ring 3: Subcategory-level items
-    const subcategoryLevelItems = new Map<
-      string,
-      { value: number; subcategoryId: string; itemName: string }
-    >();
+    const dateRangeText = useMemo(() => {
+      const { startDate, endDate } = getDateRangeForPeriod(
+        selectedPeriod,
+        DateUtils.toDateAtNoon(new Date()),
+        itemEvents,
+        categories,
+        periodOffset,
+      );
+      return formatDateRange(startDate, endDate);
+    }, [selectedPeriod, itemEvents, categories, periodOffset]);
 
-    // Aggregate data in minor units (cents)
-    mergedEvents
-      .filter((event): event is ItemEvent => {
-        // Skip header events
-        if (event.header) return false;
+    useEffect(() => {
+      onDateRangeChange?.(dateRangeText);
+    }, [dateRangeText, onDateRangeChange]);
 
-        const eventDate = event.payOn;
-        const category =
-          event.item?.category ||
-          categories.find((c) => c.id === event.item?.cat);
-        return (
-          event.sts !== ItemEventStatus.Deleted &&
-          category?.typ === 'E' &&
-          eventDate >= startDate &&
-          eventDate < endDate
-        );
-      })
-      .forEach((event) => {
+    const canNavigatePrevious = useMemo(() => {
+      const nonHeaderEvents = mergedEvents.filter(
+        (e): e is ItemEvent => !e.header,
+      );
+      return canNavigateToPreviousPeriod(
+        nonHeaderEvents,
+        selectedPeriod,
+        periodOffset,
+        categories,
+        { dataType: 'expenses' },
+      );
+    }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+    const canNavigateNext = useMemo(() => {
+      const nonHeaderEvents = mergedEvents.filter(
+        (e): e is ItemEvent => !e.header,
+      );
+      return canNavigateToNextPeriod(
+        nonHeaderEvents,
+        selectedPeriod,
+        periodOffset,
+        categories,
+        { dataType: 'expenses', checkFutureData: true },
+      );
+    }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+    useEffect(() => {
+      onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
+    }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+    // Build hierarchical data for D3 Sunburst with events support
+    const { sunburstData, summaryStats } = useMemo(() => {
+      const { startDate, endDate } = getDateRangeForPeriod(
+        selectedPeriod,
+        DateUtils.toDateAtNoon(new Date()),
+        itemEvents,
+        categories,
+        periodOffset,
+      );
+
+      // Maps for aggregation (in minor units - cents)
+      const categoryTotals = new Map<string, number>();
+      const subcategoryTotals = new Map<
+        string,
+        { value: number; parentId: string }
+      >();
+      const categoryLevelItems = new Map<
+        string,
+        { value: number; categoryId: string; itemName: string; itemId?: string }
+      >();
+      const subcategoryLevelItems = new Map<
+        string,
+        {
+          value: number;
+          subcategoryId: string;
+          itemName: string;
+          itemId?: string;
+        }
+      >();
+
+      // Map to store events by item key for the events ring
+      const itemEventsMap = new Map<
+        string,
+        {
+          events: ItemEvent[];
+          categoryId: string;
+          subcategoryId?: string;
+          itemName: string;
+        }
+      >();
+
+
+      // Filter and process events
+      const filteredEvents = mergedEvents.filter(
+        (event): event is ItemEvent => {
+          if (event.header) return false;
+          const eventDate = event.payOn;
+          const category =
+            event.item?.category ||
+            categories.find((c) => c.id === event.item?.cat);
+          return (
+            event.sts !== ItemEventStatus.Deleted &&
+            category?.typ === 'E' &&
+            eventDate >= startDate &&
+            eventDate < endDate
+          );
+        },
+      );
+
+      filteredEvents.forEach((event) => {
         const category =
           event.item?.category ||
           categories.find((c) => c.id === event.item?.cat);
         if (!category) return;
 
-        // Keep amount in minor units (cents) for accurate calculations
         const amountInMinorUnits = Math.abs(event.amt);
-        const itemName = event.item?.nm || event.displayName || 'Unknown Item';
-        const itemKey = `${category.id}-${itemName}`;
+        // Look up current item name from fullItems to get latest name after edits
+        const currentItem = event.item?.id ? fullItems.find((i) => i.id === event.item?.id) : null;
+        const itemName = currentItem?.nm || event.item?.nm || event.displayName || 'Unknown Item';
+        const itemKey = `${category.id}-${event.item?.id || itemName}`;
 
-        // Determine if this item belongs to a subcategory or top-level category
+        // Track events for each item
+        const existingItemEvents = itemEventsMap.get(itemKey) || {
+          events: [] as ItemEvent[],
+          categoryId: category.par || category.id,
+          subcategoryId: category.par ? category.id : undefined,
+          itemName: itemName,
+        };
+        existingItemEvents.events.push(event);
+        // Update item name in case it changed
+        existingItemEvents.itemName = itemName;
+        itemEventsMap.set(itemKey, existingItemEvents);
+
         if (category.par) {
-          // Item belongs to a subcategory
           const existing = subcategoryLevelItems.get(itemKey) || {
             value: 0,
             subcategoryId: category.id,
             itemName,
+            itemId: event.item?.id,
           };
           subcategoryLevelItems.set(itemKey, {
             value: existing.value + amountInMinorUnits,
             subcategoryId: category.id,
             itemName,
+            itemId: event.item?.id || existing.itemId,
           });
 
-          // Aggregate subcategory total
           const existingSubcat = subcategoryTotals.get(category.id) || {
             value: 0,
             parentId: category.par,
@@ -282,25 +452,24 @@ const CategoryBreakdown3LevelChart: React.FC<
             parentId: category.par,
           });
 
-          // Aggregate to parent category
           categoryTotals.set(
             category.par,
             (categoryTotals.get(category.par) || 0) + amountInMinorUnits,
           );
         } else {
-          // Item belongs directly to a top-level category
           const existing = categoryLevelItems.get(itemKey) || {
             value: 0,
             categoryId: category.id,
             itemName,
+            itemId: event.item?.id,
           };
           categoryLevelItems.set(itemKey, {
             value: existing.value + amountInMinorUnits,
             categoryId: category.id,
             itemName,
+            itemId: event.item?.id || existing.itemId,
           });
 
-          // Aggregate to category
           categoryTotals.set(
             category.id,
             (categoryTotals.get(category.id) || 0) + amountInMinorUnits,
@@ -308,204 +477,507 @@ const CategoryBreakdown3LevelChart: React.FC<
         }
       });
 
-    const totalExpensesInMinorUnits = Array.from(
-      categoryTotals.values(),
-    ).reduce((sum, val) => sum + val, 0);
+      const totalExpensesInMinorUnits = Array.from(
+        categoryTotals.values(),
+      ).reduce((sum, val) => sum + val, 0);
 
-    // Build hierarchical tree structure for D3 Sunburst
-    const categoryEntries = Array.from(categoryTotals.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([catId], index) => {
-        const cat = categories.find((c) => c.id === catId);
-        const baseColor = colors[index % colors.length];
+      // Build hierarchical tree structure
+      const categoryEntries = Array.from(categoryTotals.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([catId], index) => {
+          const cat = categories.find((c) => c.id === catId);
+          const baseColor = colors[index % colors.length];
 
-        // Get subcategories for this category
-        const subcatsForThisCategory = Array.from(subcategoryTotals.entries())
-          .filter(([_, data]) => data.parentId === catId)
-          .sort((a, b) => b[1].value - a[1].value);
-
-        // Get category-level items
-        const categoryItems = Array.from(categoryLevelItems.entries())
-          .filter(([_, data]) => data.categoryId === catId)
-          .sort((a, b) => b[1].value - a[1].value);
-
-        const children: any[] = [];
-
-        // Add subcategories as children
-        subcatsForThisCategory.forEach(([subcatId]) => {
-          const subcat = categories.find((c) => c.id === subcatId);
-          const subcatColor = adjustColor(baseColor, 20);
-
-          // Get items for this subcategory
-          const subcatItems = Array.from(subcategoryLevelItems.entries())
-            .filter(([_, itemData]) => itemData.subcategoryId === subcatId)
+          const subcatsForThisCategory = Array.from(subcategoryTotals.entries())
+            .filter(([_, data]) => data.parentId === catId)
             .sort((a, b) => b[1].value - a[1].value);
 
-          const subcatChildren = subcatItems.map(([itemKey, itemData]) => ({
-            id: `item-${itemKey}`,
-            name: itemData.itemName,
-            value: itemData.value,
-            color: adjustColor(subcatColor, 20),
-          }));
+          const categoryItems = Array.from(categoryLevelItems.entries())
+            .filter(([_, data]) => data.categoryId === catId)
+            .sort((a, b) => b[1].value - a[1].value);
 
-          children.push({
-            id: `cat-${subcatId}`,
-            name: subcat?.nm || 'Unknown',
-            color: subcatColor,
-            children: subcatChildren.length > 0 ? subcatChildren : undefined,
+          const children: any[] = [];
+
+          // Add subcategories as children
+          subcatsForThisCategory.forEach(([subcatId]) => {
+            const subcat = categories.find((c) => c.id === subcatId);
+            const subcatColor = adjustColor(baseColor, colorDir * 10);
+
+            const subcatItems = Array.from(subcategoryLevelItems.entries())
+              .filter(([_, itemData]) => itemData.subcategoryId === subcatId)
+              .sort((a, b) => b[1].value - a[1].value);
+
+            const subcatChildren: any[] = [];
+
+            subcatItems.forEach(([itemKey, itemData]) => {
+              const itemNode: any = {
+                id: `item-${itemKey}`,
+                name: itemData.itemName,
+                value: showIndividualEvents ? undefined : itemData.value,
+                color: adjustColor(subcatColor, colorDir * 18),
+                entityType: 'item' as const,
+                entity: fullItems.find((i) => i.id === itemData.itemId),
+              };
+
+              // Add events as children if enabled
+              if (showIndividualEvents) {
+                const itemEventData = itemEventsMap.get(itemKey);
+                if (itemEventData && itemEventData.events.length > 0) {
+                  itemNode.children = itemEventData.events.map((event) => {
+                    const eventNodeId = `event-${event.item?.id}-${event.pos}`;
+                    // Use fresh item reference for up-to-date names
+                    const freshItem = fullItems.find((i) => i.id === event.item?.id);
+                    const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
+                    return {
+                      id: eventNodeId,
+                      name: formatEventDate(event.payOn),
+                      value: Math.abs(event.amt),
+                      color: adjustColor(subcatColor, colorDir * 25),
+                      fromHistory: event.fromHistory,
+                      entityType: 'event' as const,
+                      entity: updatedEvent,
+                    };
+                  });
+                }
+              }
+
+              subcatChildren.push(itemNode);
+            });
+
+            children.push({
+              id: `cat-${subcatId}`,
+              name: subcat?.nm || 'Unknown',
+              color: subcatColor,
+              entityType: 'subcategory' as const,
+              entity: subcat,
+              children: subcatChildren.length > 0 ? subcatChildren : undefined,
+            });
           });
+
+          // Add category-level items as children
+          categoryItems.forEach(([itemKey, itemData]) => {
+            const itemNode: any = {
+              id: `item-${itemKey}`,
+              name: itemData.itemName,
+              value: showIndividualEvents ? undefined : itemData.value,
+              color: adjustColor(baseColor, colorDir * 18),
+              entityType: 'item' as const,
+              entity: fullItems.find((i) => i.id === itemData.itemId),
+            };
+
+            // Add events as children if enabled
+            if (showIndividualEvents) {
+              const itemEventData = itemEventsMap.get(itemKey);
+              if (itemEventData && itemEventData.events.length > 0) {
+                itemNode.children = itemEventData.events.map((event) => {
+                  const eventNodeId = `event-${event.item?.id}-${event.pos}`;
+                  // Use fresh item reference for up-to-date names
+                  const freshItem = fullItems.find((i) => i.id === event.item?.id);
+                  const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
+                  return {
+                    id: eventNodeId,
+                    name: formatEventDate(event.payOn),
+                    value: Math.abs(event.amt),
+                    color: adjustColor(baseColor, colorDir * 25),
+                    fromHistory: event.fromHistory,
+                    entityType: 'event' as const,
+                    entity: updatedEvent,
+                  };
+                });
+              }
+            }
+
+            children.push(itemNode);
+          });
+
+          return {
+            id: `cat-${catId}`,
+            name: cat?.nm || 'Unknown',
+            color: baseColor,
+            entityType: 'category' as const,
+            entity: cat,
+            children: children.length > 0 ? children : undefined,
+          };
         });
 
-        // Add category-level items as children
-        categoryItems.forEach(([itemKey, itemData]) => {
-          children.push({
-            id: `item-${itemKey}`,
-            name: itemData.itemName,
-            value: itemData.value,
-            color: adjustColor(baseColor, 20),
-          });
-        });
+      const sunburstRoot = {
+        id: 'root',
+        name: 'Expenses',
+        color: 'transparent',
+        children: categoryEntries,
+      };
 
-        return {
-          id: `cat-${catId}`,
-          name: cat?.nm || 'Unknown',
-          color: baseColor,
-          children: children.length > 0 ? children : undefined,
+      const avgCategoryInMinorUnits =
+        categoryEntries.length > 0
+          ? totalExpensesInMinorUnits / categoryEntries.length
+          : 0;
+      const topCategory =
+        categoryEntries.length > 0 ? categoryEntries[0] : null;
+
+      return {
+        sunburstData: sunburstRoot,
+        summaryStats: {
+          totalExpensesInMinorUnits,
+          avgCategoryInMinorUnits,
+          topCategory,
+          categoryCount: categoryEntries.length,
+        },
+      };
+    }, [
+      mergedEvents,
+      categories,
+      selectedPeriod,
+      periodOffset,
+      colors,
+      colorDir,
+      itemEvents,
+      showIndividualEvents,
+      fullItems,
+      refreshKey,
+    ]);
+
+    const formatCurrency = (valueInMinorUnits: number) => {
+      return NumberUtils.formatCurrency(valueInMinorUnits, currency);
+    };
+
+    // Handle segment click (selection)
+    const handleSegmentClick = useCallback(
+      (node: any) => {
+        if (!node.entityType || node.id === 'root') {
+          setSelectedNode(null);
+          onSelectionChange?.(null);
+          return;
+        }
+
+        const selection: SunburstSelection = {
+          type: node.entityType,
+          id: node.entity?.id || node.id,
+          nodeId: node.id,
+          legendId: node.id,
+          entity: node.entity,
+          fromHistory: node.fromHistory,
         };
-      });
 
-    const sunburstRoot = {
-      id: 'root',
-      name: 'Expenses',
-      color: 'transparent',
-      children: categoryEntries,
-    };
-
-    const avgCategoryInMinorUnits =
-      categoryEntries.length > 0
-        ? totalExpensesInMinorUnits / categoryEntries.length
-        : 0;
-    const topCategory = categoryEntries.length > 0 ? categoryEntries[0] : null;
-
-    return {
-      sunburstData: sunburstRoot,
-      summaryStats: {
-        totalExpensesInMinorUnits,
-        avgCategoryInMinorUnits,
-        topCategory,
-        categoryCount: categoryEntries.length,
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
       },
-    };
-  }, [
-    mergedEvents,
-    categories,
-    currency,
-    selectedPeriod,
-    periodOffset,
-    colors,
-    itemEvents,
-  ]);
-
-  // Use NumberUtils.formatCurrency which converts minor units to major units and formats
-  const formatCurrency = (valueInMinorUnits: number) => {
-    return NumberUtils.formatCurrency(valueInMinorUnits, currency);
-  };
-
-  if (isLoadingHistory) {
-    return (
-      <div
-        style={{
-          position: 'relative',
-          flex: '1 1 auto',
-          minHeight: '200px',
-        }}
-      >
-        <div
-          style={{
-            position: 'absolute',
-            left: '50%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
-          }}
-        >
-          <IonSpinner
-            name="lines-sharp-small"
-            style={{ transform: 'scale(2)' }}
-          />
-        </div>
-      </div>
+      [onSelectionChange],
     );
-  }
 
-  if (error) {
-    console.error('Chart history error:', error);
-  }
+    // Handle segment double-click (editing)
+    const handleSegmentDoubleClick = useCallback(
+      (node: any) => {
+        if (!node.entityType || node.id === 'root') return;
 
-  // IMPORTANT: Use itemEvents (not merged) for date range - see comment at top of useMemo
-  const today = DateUtils.toDateAtNoon(new Date());
-  const { startDate, endDate } = getDateRangeForPeriod(
-    selectedPeriod,
-    today,
-    itemEvents,
-    categories,
-    periodOffset,
-  );
-  const isCurrentPeriod = today >= startDate && today < endDate;
-  const hasData =
-    sunburstData && sunburstData.children && sunburstData.children.length > 0;
+        switch (node.entityType) {
+          case 'category':
+          case 'subcategory':
+            if (node.entity) {
+              setEditingCategory(node.entity as Category);
+            }
+            break;
+          case 'item':
+            if (node.entity) {
+              setEditingItem(node.entity as Item);
+            }
+            break;
+          case 'event':
+            if (node.entity) {
+              const event = node.entity as ItemEvent;
+              if (event.fromHistory) {
+                // Find history item ID for viewing
+                const historyItem = historyItems.find(
+                  (h) => h.itmId === event.item?.id && h.pos === event.pos,
+                );
+                if (historyItem) {
+                  setViewingHistoryEventId(historyItem.id!);
+                }
+              } else {
+                budgetTrackerService.selectItemEvent(event);
+                setEditingItemEvent(event);
+              }
+            }
+            break;
+        }
+      },
+      [historyItems, budgetTrackerService],
+    );
 
-  return (
-    <div
-      ref={containerRef}
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        flex: '1 1 auto',
-        minHeight: 0,
-      }}
-    >
-      {!hasData ? (
+    // Handle legend item click
+    const handleLegendItemClick = useCallback(
+      (item: TreeLegendItem) => {
+        if (!item.metadata?.entityType || item.id === 'root') {
+          setSelectedNode(null);
+          onSelectionChange?.(null);
+          return;
+        }
+
+        const selection: SunburstSelection = {
+          type: item.metadata.entityType,
+          id: item.metadata.entity?.id || item.id,
+          nodeId: item.id,
+          legendId: item.id,
+          entity: item.metadata.entity,
+          fromHistory: item.metadata.fromHistory,
+        };
+
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
+      },
+      [onSelectionChange],
+    );
+
+    // Handle legend item double-click
+    const handleLegendItemDoubleClick = useCallback(
+      (item: TreeLegendItem) => {
+        if (!item.metadata?.entityType || item.id === 'root') return;
+
+        switch (item.metadata.entityType) {
+          case 'category':
+          case 'subcategory':
+            if (item.metadata.entity) {
+              setEditingCategory(item.metadata.entity as Category);
+            }
+            break;
+          case 'item':
+            if (item.metadata.entity) {
+              setEditingItem(item.metadata.entity as Item);
+            }
+            break;
+          case 'event':
+            if (item.metadata.entity) {
+              const event = item.metadata.entity as ItemEvent;
+              if (event.fromHistory) {
+                const historyItem = historyItems.find(
+                  (h) => h.itmId === event.item?.id && h.pos === event.pos,
+                );
+                if (historyItem) {
+                  setViewingHistoryEventId(historyItem.id!);
+                }
+              } else {
+                budgetTrackerService.selectItemEvent(event);
+                setEditingItemEvent(event);
+              }
+            }
+            break;
+        }
+      },
+      [historyItems, budgetTrackerService],
+    );
+
+    // Render settings modal
+    const renderSettingsModal = () => {
+      const nestedItemStyle = { paddingLeft: '24px' };
+
+      return (
+        <StandardModalLayout
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          title="Chart Settings - Category Breakdown"
+          hideSave
+          className="sunburst-settings-modal"
+        >
+          <IonList>
+            <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
+              Events
+            </IonListHeader>
+            <IonItem
+              button
+              style={nestedItemStyle}
+              onClick={() => setShowIndividualEvents((prev) => !prev)}
+            >
+              <IonLabel className="ion-text-wrap" style={{ fontSize: '1rem' }}>
+                Show individual events
+                <p
+                  style={{
+                    fontSize: '0.75rem',
+                    color: 'var(--ion-color-medium)',
+                    marginTop: '4px',
+                  }}
+                >
+                  Display each event as a segment in the outer ring
+                </p>
+              </IonLabel>
+              <EBToggle slot="end" checked={showIndividualEvents} />
+            </IonItem>
+            <IonItem lines="none" />
+
+            <IonItem
+              button
+              onClick={() => {
+                setShowIndividualEvents(true);
+              }}
+              detail={false}
+              lines="none"
+              className="ion-text-center"
+            >
+              <IonLabel color="primary">
+                <Icon
+                  ionIcon={refreshOutline}
+                  style={{ verticalAlign: 'middle', marginRight: '8px' }}
+                />
+                Reset to Defaults
+              </IonLabel>
+            </IonItem>
+          </IonList>
+        </StandardModalLayout>
+      );
+    };
+
+    if (isLoadingHistory) {
+      return (
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: 1,
-            color: 'var(--ion-color-medium)',
+            position: 'relative',
+            flex: '1 1 auto',
+            minHeight: '200px',
           }}
         >
-          <div style={{ textAlign: 'center' }}>
-            <p
-              style={{
-                margin: 0,
-                fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-                fontWeight: 500,
-              }}
-            >
-              No expense data for{' '}
-              {getPeriodDisplayName(
-                selectedPeriod,
-                startDate,
-                endDate,
-                isCurrentPeriod,
-              )}
-            </p>
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              transform: 'translate(-50%, -50%)',
+            }}
+          >
+            <IonSpinner
+              name="lines-sharp-small"
+              style={{ transform: 'scale(2)' }}
+            />
           </div>
         </div>
-      ) : (
-        <D3SunburstChart
-          data={sunburstData}
-          formatValue={(value) => formatCurrency(value)}
-          legendTitle="Total Expenses"
-          legendValue={formatCurrency(summaryStats.totalExpensesInMinorUnits)}
-          chartStyle={isMobile ? undefined : { paddingRight: '16px' }}
-          legendHeader={legendHeader}
+      );
+    }
+
+    if (error) {
+      console.error('Chart history error:', error);
+    }
+
+    const today = DateUtils.toDateAtNoon(new Date());
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      today,
+      itemEvents,
+      categories,
+      periodOffset,
+    );
+    const isCurrentPeriod = today >= startDate && today < endDate;
+    const hasData =
+      sunburstData && sunburstData.children && sunburstData.children.length > 0;
+
+    return (
+      <>
+        <div
+          ref={containerRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            flex: '1 1 auto',
+            minHeight: 0,
+          }}
+        >
+          {!hasData ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flex: 1,
+                color: 'var(--ion-color-medium)',
+              }}
+            >
+              <div style={{ textAlign: 'center' }}>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+                    fontWeight: 500,
+                  }}
+                >
+                  No expense data for{' '}
+                  {getPeriodDisplayName(
+                    selectedPeriod,
+                    startDate,
+                    endDate,
+                    isCurrentPeriod,
+                  )}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <D3SunburstChart
+              data={sunburstData}
+              formatValue={(value) => formatCurrency(value)}
+              legendTitle="Total Expenses"
+              legendValue={formatCurrency(summaryStats.totalExpensesInMinorUnits)}
+              chartStyle={isMobile ? undefined : { paddingRight: '16px' }}
+              legendHeader={legendHeader}
+              onSegmentClick={handleSegmentClick}
+              onSegmentDoubleClick={handleSegmentDoubleClick}
+              selectedNodeId={selectedNode?.nodeId || null}
+              onLegendItemClick={handleLegendItemClick}
+              onLegendItemDoubleClick={handleLegendItemDoubleClick}
+            />
+          )}
+        </div>
+
+        {renderSettingsModal()}
+
+        {/* Edit Modals */}
+        <CategoryEditModal
+          isOpen={editingCategory !== null}
+          onClose={() => setEditingCategory(null)}
+          onSave={async (category) => {
+            await budgetTrackerService.saveCategory(category);
+            setEditingCategory(null);
+            setRefreshKey((k) => k + 1);
+          }}
+          isEditing={true}
+          category={editingCategory || undefined}
+          isSaving={false}
         />
-      )}
-    </div>
-  );
-};
+        <ItemEditModal
+          isOpen={editingItem !== null}
+          onClose={() => setEditingItem(null)}
+          item={editingItem || undefined}
+          accounts={accounts}
+          categories={categories}
+          onSaved={() => setRefreshKey((k) => k + 1)}
+        />
+        <ItemEventEditModal
+          isOpen={editingItemEvent !== null}
+          onClose={() => setEditingItemEvent(null)}
+          itemEvent={editingItemEvent || undefined}
+          accounts={accounts}
+          categories={categories}
+          onEditItem={(item) => {
+            setEditingItemEvent(null);
+            setEditingItem(item);
+          }}
+          onSaved={() => setRefreshKey((k) => k + 1)}
+        />
+        <HistoryViewModal
+          isOpen={viewingHistoryEventId !== null}
+          onClose={() => setViewingHistoryEventId(null)}
+          historyItemId={viewingHistoryEventId ?? undefined}
+          parentItem={(() => {
+            const historyItem = historyItems.find(
+              (h) => h.id === viewingHistoryEventId,
+            );
+            if (!historyItem) return undefined;
+            return fullItems.find(
+              (i) => i.id === historyItem.itmId,
+            ) as Item | undefined;
+          })()}
+          accounts={accounts}
+          categories={categories}
+        />
+      </>
+    );
+  },
+);
 
 export default CategoryBreakdown3LevelChart;

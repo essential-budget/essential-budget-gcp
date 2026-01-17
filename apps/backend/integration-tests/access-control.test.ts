@@ -431,6 +431,102 @@ describe('Comprehensive Access Control Tests', () => {
     });
   });
 
+  describe('History Access Control (history.ts)', () => {
+    let historyId: string;
+
+    // Create a history entry for testing
+    beforeAll(async () => {
+      // First, we need to get a schedule ID from the item
+      const itemRes = await apiRequest<{ id: string; sch: Array<{ id: string }> }>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        user: owner
+      });
+      const scheduleId = itemRes.data.sch?.[0]?.id;
+
+      // Create history entry using POST (if schedule exists)
+      if (scheduleId) {
+        const historyRes = await apiRequest<{ id: string }>({
+          method: 'POST',
+          path: `/api/budgets/${budgetId}/history`,
+          user: owner,
+          body: {
+            itemEvent: {
+              id: `access-control-test-${Date.now()}`,
+              schId: scheduleId,
+              pos: 1,
+              dueOn: new Date().toISOString(),
+              amt: 100,
+              item: {
+                id: itemId,
+                nm: 'Test Item',
+                cat: categoryId,
+                act: accountId,
+              },
+            },
+            status: 'R',
+          },
+        });
+        historyId = historyRes.data.id;
+      }
+    });
+
+    it('should allow owner to get history by ID', async () => {
+      if (!historyId) return; // Skip if no history was created
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/history/${historyId}`,
+        user: owner
+      });
+      expect(response.status).toBe(200);
+      expect(response.data).toHaveProperty('id', historyId);
+      // Verify undo-related fields are present
+      expect(response.data).toHaveProperty('schHash');
+      expect(response.data).toHaveProperty('schId');
+    });
+
+    it('should allow viewer to get history by ID', async () => {
+      if (!historyId) return;
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/history/${historyId}`,
+        user: viewer
+      });
+      expect(response.status).toBe(200);
+      expect(response.data).toHaveProperty('id', historyId);
+    });
+
+    it('should allow editor to get history by ID', async () => {
+      if (!historyId) return;
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/history/${historyId}`,
+        user: editor
+      });
+      expect(response.status).toBe(200);
+      expect(response.data).toHaveProperty('id', historyId);
+    });
+
+    it('should deny outsider from getting history by ID', async () => {
+      if (!historyId) return;
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/history/${historyId}`,
+        user: outsider
+      });
+      expect(response.status).toBe(403);
+    });
+
+    it('should return 404 for non-existent history ID', async () => {
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/history/00000000-0000-0000-0000-000000000000`,
+        user: owner
+      });
+      expect(response.status).toBe(404);
+    });
+  });
+
   describe('Invalid Budget ID Handling', () => {
     it('should reject invalid UUID format', async () => {
       const response = await apiRequest({

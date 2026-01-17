@@ -141,6 +141,21 @@ export class HistoryApiService {
     }
   }
 
+  async getHistoryById(historyId: string): Promise<HistoryItem | null> {
+    if (!this.stateManager.budgetId) return null;
+
+    try {
+      const item = await this.apiClient.request<Record<string, unknown>>(
+        'GET',
+        `/api/budgets/${this.stateManager.budgetId}/history/${historyId}`,
+      );
+      return transformHistoryItem(item);
+    } catch (error) {
+      console.error('Failed to load history item:', error);
+      return null;
+    }
+  }
+
   async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 

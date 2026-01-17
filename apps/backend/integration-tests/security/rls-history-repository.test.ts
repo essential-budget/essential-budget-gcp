@@ -8,7 +8,7 @@
  * - pending, rejected, revoked, outsider: no valid access
  *
  * Permission Matrix:
- * - Read (loadHistory, findByItemId, getResolvedForDateRange, getHistoryCount): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
+ * - Read (loadHistory, findByItemId, getResolvedForDateRange, getHistoryCount, findById): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
  * - Write (createHistoryEntry, deleteHistoryEntry, undoHistoryItem): owner, editor ✅ | viewer, pending, rejected, revoked, outsider ❌
  */
 
@@ -166,6 +166,77 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
         const count = await historyRepo.getHistoryCount(user.pgUserId, fixture.budget.id);
         expect(count).toBe(0);
       });
+    });
+  });
+
+  // ==========================================================================
+  // HST-R05: findById
+  // ==========================================================================
+
+  describe('HST-R05: findById', () => {
+    let testHistoryId: string;
+
+    // Create a history entry to test findById
+    beforeAll(async () => {
+      const testItem = fixture.items[0];
+      testHistoryId = await historyRepo.createHistoryEntry(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+        {
+          id: `findById-test-${Date.now()}`,
+          schId: testItem.scheduleId!,
+          pos: 9000 + Math.floor(Math.random() * 1000),
+          dueOn: new Date(),
+          amt: 123,
+          item: {
+            id: testItem.id,
+            nm: testItem.nm,
+            cat: testItem.cat,
+            act: testItem.act,
+          },
+        },
+        ItemEventStatus.Resolved,
+        { skipSSE: true },
+      );
+      createdHistoryIds.push(testHistoryId);
+    });
+
+    describe('Allowed: owner, editor, viewer', () => {
+      it.each(PERMISSION_MATRIX.readAllowed)('%s can find history by ID', async (role: PermissionLevel) => {
+        const user = getUser(role);
+        const historyItem = await historyRepo.findById(
+          user.pgUserId,
+          fixture.budget.id,
+          testHistoryId,
+        );
+        expect(historyItem).not.toBeNull();
+        expect(historyItem?.id).toBe(testHistoryId);
+        // Verify complete data is returned (including fields needed for undo)
+        expect(historyItem?.schHash).toBeDefined();
+        expect(historyItem?.schId).toBeDefined();
+      });
+    });
+
+    describe('Denied: pending, rejected, revoked, outsider', () => {
+      it.each(PERMISSION_MATRIX.readDenied)('%s cannot find history by ID', async (role: PermissionLevel) => {
+        const user = getUser(role);
+        // RLS should return null (no access to history item)
+        const historyItem = await historyRepo.findById(
+          user.pgUserId,
+          fixture.budget.id,
+          testHistoryId,
+        );
+        expect(historyItem).toBeNull();
+      });
+    });
+
+    it('returns null for non-existent history ID', async () => {
+      const historyItem = await historyRepo.findById(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+        '00000000-0000-0000-0000-000000000000', // Non-existent UUID
+      );
+      expect(historyItem).toBeNull();
     });
   });
 

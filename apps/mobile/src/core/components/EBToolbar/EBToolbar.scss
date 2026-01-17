@@ -35,6 +35,9 @@
   min-height: 4rem; // 64px - matches StandardModalLayout header height
   padding: 0 0.75rem;
   background: var(--ion-toolbar-background, var(--ion-background-color));
+  // Bottom border matching ion-tab-bar top border
+  border-bottom: 0.55px solid
+    var(--ion-border-color, var(--ion-color-step-150, rgba(0, 0, 0, 0.13)));
 
   // All icons in the toolbar use the toolbar icon color
   .eb-icon ion-icon {

@@ -2935,7 +2935,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         <HistoryViewModal
           isOpen={viewingHistoryEventId !== null}
           onClose={() => setViewingHistoryEventId(null)}
-          historyItem={historyItems.find((h) => h.id === viewingHistoryEventId)}
+          historyItemId={viewingHistoryEventId ?? undefined}
           parentItem={(() => {
             // Try to find the parent item from the history item's itemId
             const historyItem = historyItems.find(

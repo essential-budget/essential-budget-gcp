@@ -33,7 +33,10 @@ import D3CashFlowChart, {
   type SankeySelection,
   type D3CashFlowChartHandle,
 } from '../components/charts/D3CashFlowChart';
-import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
+import CategoryBreakdown3LevelChart, {
+  type SunburstSelection,
+  type CategoryBreakdown3LevelChartHandle,
+} from '../components/charts/CategoryBreakdown3LevelChart';
 import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
 import D3UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
@@ -98,6 +101,11 @@ const ChartsPage: React.FC = () => {
   const [sankeySelection, setSankeySelection] =
     useState<SankeySelection | null>(null);
   const cashFlowChartRef = useRef<D3CashFlowChartHandle>(null);
+
+  // Sunburst selection state
+  const [sunburstSelection, setSunburstSelection] =
+    useState<SunburstSelection | null>(null);
+  const sunburstChartRef = useRef<CategoryBreakdown3LevelChartHandle>(null);
 
   // Modal states for Sankey actions
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
@@ -415,10 +423,20 @@ const ChartsPage: React.FC = () => {
     [],
   );
 
+  // Handle Sunburst selection change
+  const handleSunburstSelectionChange = useCallback(
+    (selection: SunburstSelection | null) => {
+      setSunburstSelection(selection);
+    },
+    [],
+  );
+
   // Handle click on chart container background to deselect
   const handleChartContainerClick = useCallback(() => {
     if (selectedChart === 'cashflow-sankey') {
       cashFlowChartRef.current?.deselect();
+    } else if (selectedChart === 'category') {
+      sunburstChartRef.current?.deselect();
     }
   }, [selectedChart]);
 
@@ -429,15 +447,17 @@ const ChartsPage: React.FC = () => {
   }, [budgetTrackerService]);
 
   const handlePayEvent = useCallback(() => {
-    if (sankeySelection?.type === 'itemEvent') {
-      budgetTrackerService.selectItemEvent(sankeySelection.entity as ItemEvent);
+    const selection = sankeySelection || sunburstSelection;
+    if (selection?.type === 'itemEvent' || selection?.type === 'event') {
+      budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
       budgetTrackerService.payItemEvent();
     }
-  }, [sankeySelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
 
   const handleResolveEvent = useCallback(async () => {
-    if (sankeySelection?.type === 'itemEvent') {
-      const event = sankeySelection.entity as ItemEvent;
+    const selection = sankeySelection || sunburstSelection;
+    if (selection?.type === 'itemEvent' || selection?.type === 'event') {
+      const event = selection.entity as ItemEvent;
 
       // Validate event has required data for resolve
       if (!event.schId) {
@@ -453,57 +473,58 @@ const ChartsPage: React.FC = () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       await budgetTrackerService.resolveItemEvent();
     }
-  }, [sankeySelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
 
   const handleEditSelection = useCallback(() => {
-    if (!sankeySelection) return;
+    const selection = sankeySelection || sunburstSelection;
+    if (!selection) return;
 
-    switch (sankeySelection.type) {
+    switch (selection.type) {
       case 'account':
-        setEditingAccount(sankeySelection.entity as Account);
+        setEditingAccount(selection.entity as Account);
         break;
       case 'category':
-        setEditingCategory(sankeySelection.entity as Category);
+      case 'subcategory':
+        setEditingCategory(selection.entity as Category);
         break;
       case 'item':
-        setEditingItem(sankeySelection.entity as Item);
+        setEditingItem(selection.entity as Item);
         break;
       case 'itemEvent':
+      case 'event':
         // Select the item event in the service before opening the modal
         // This is required for operations like resolve to work correctly
-        budgetTrackerService.selectItemEvent(
-          sankeySelection.entity as ItemEvent,
-        );
-        setEditingItemEvent(sankeySelection.entity as ItemEvent);
+        budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
+        setEditingItemEvent(selection.entity as ItemEvent);
         break;
     }
-  }, [sankeySelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
 
   const handleDeleteSelection = useCallback(() => {
-    if (!sankeySelection) return;
+    const selection = sankeySelection || sunburstSelection;
+    if (!selection) return;
 
-    switch (sankeySelection.type) {
+    switch (selection.type) {
       case 'account':
-        budgetTrackerService.deleteAccount(
-          (sankeySelection.entity as Account).id!,
-        );
+        budgetTrackerService.deleteAccount((selection.entity as Account).id!);
         break;
       case 'category':
+      case 'subcategory':
         budgetTrackerService.deleteCategory(
-          (sankeySelection.entity as Category).id!,
+          (selection.entity as Category).id!,
         );
         break;
       case 'item':
-        budgetTrackerService.deleteItem((sankeySelection.entity as Item).id!);
+        budgetTrackerService.deleteItem((selection.entity as Item).id!);
         break;
       case 'itemEvent':
-        budgetTrackerService.deleteItemEvent(
-          sankeySelection.entity as ItemEvent,
-        );
+      case 'event':
+        budgetTrackerService.deleteItemEvent(selection.entity as ItemEvent);
         break;
     }
     setSankeySelection(null);
-  }, [sankeySelection, budgetTrackerService]);
+    setSunburstSelection(null);
+  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
 
   // Modal save handlers
   const handleSaveAccount = useCallback(
@@ -532,17 +553,31 @@ const ChartsPage: React.FC = () => {
     [budgetTrackerService],
   );
 
-  // Build right toolbar items for Sankey chart
-  const sankeyRightItems = useMemo((): EBToolbarItem[] | undefined => {
-    if (selectedChart !== 'cashflow-sankey') return undefined;
+  // Build right toolbar items for charts with selection support (Sankey and Sunburst)
+  const chartRightItems = useMemo((): EBToolbarItem[] | undefined => {
+    // Get the active selection based on the current chart
+    const activeSelection =
+      selectedChart === 'cashflow-sankey'
+        ? sankeySelection
+        : selectedChart === 'category'
+          ? sunburstSelection
+          : null;
 
-    const isEventSelected = sankeySelection?.type === 'itemEvent';
+    // Only show toolbar items for charts that support selection
+    if (selectedChart !== 'cashflow-sankey' && selectedChart !== 'category') {
+      return undefined;
+    }
+
+    const isEventSelected =
+      activeSelection?.type === 'itemEvent' ||
+      activeSelection?.type === 'event';
     const selectedEvent = isEventSelected
-      ? (sankeySelection?.entity as ItemEvent)
+      ? (activeSelection?.entity as ItemEvent)
       : null;
     const canResolve =
       isEventSelected &&
       selectedEvent &&
+      !selectedEvent.fromHistory &&
       !budgetTrackerService.needsBalanceConfirmation(selectedEvent);
 
     return [
@@ -572,22 +607,23 @@ const ChartsPage: React.FC = () => {
       {
         id: 'edit',
         icon: '/assets/icons/pencil.svg',
-        label: sankeySelection ? `Edit ${sankeySelection.type}` : 'Edit',
+        label: activeSelection ? `Edit ${activeSelection.type}` : 'Edit',
         onClick: handleEditSelection,
-        disabled: !canEditContent || !sankeySelection,
+        disabled: !canEditContent || !activeSelection,
       },
       {
         id: 'delete',
         icon: 'Trash',
         isLucideIcon: true,
-        label: sankeySelection ? `Delete ${sankeySelection.type}` : 'Delete',
+        label: activeSelection ? `Delete ${activeSelection.type}` : 'Delete',
         onClick: handleDeleteSelection,
-        disabled: !canEditContent || !sankeySelection,
+        disabled: !canEditContent || !activeSelection,
       },
     ];
   }, [
     selectedChart,
     sankeySelection,
+    sunburstSelection,
     canEditContent,
     budgetTrackerService,
     handleAddItem,
@@ -694,9 +730,11 @@ const ChartsPage: React.FC = () => {
       case 'category':
         return (
           <CategoryBreakdown3LevelChart
+            ref={sunburstChartRef}
             key="category"
             itemEvents={filteredEvents}
             categories={categories}
+            accounts={accounts}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
@@ -705,6 +743,8 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+            onSelectionChange={handleSunburstSelectionChange}
             legendHeader={legendHeader}
           />
         );
@@ -791,7 +831,7 @@ const ChartsPage: React.FC = () => {
           showForecastPeriod
           onGoToToday={handleGoToToday}
           isAtToday={periodOffset === 0}
-          rightItems={sankeyRightItems}
+          rightItems={chartRightItems}
         />
         <div
           className="chart-full-container"
