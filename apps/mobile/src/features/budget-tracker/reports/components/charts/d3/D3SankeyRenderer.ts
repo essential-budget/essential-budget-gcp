@@ -112,7 +112,9 @@ function buildSankeyData(
   displayLevels: DisplayLevels,
   palette: ThemePalette,
   showIndividualIncomeEvents: boolean = false,
+  includeIncomeEventName: boolean = false,
   showIndividualExpenseEvents: boolean = false,
+  includeExpenseEventName: boolean = false,
 ): SankeyData {
   const nodes: SankeyDataNode[] = [];
   const links: SankeyDataLink[] = [];
@@ -398,7 +400,10 @@ function buildSankeyData(
           const eligibleEvents = itemData.events.filter((e) => !isQuarterlyOrYearlyEvent(e));
           eligibleEvents.forEach((event) => {
             const eventNodeId = `income-event-${event.id}`;
-            const eventName = formatEventDate(event.payOn);
+            const eventDate = formatEventDate(event.payOn);
+            const eventName = includeIncomeEventName
+              ? `${itemName}: ${eventDate}`
+              : eventDate;
             nodes.push({
               id: eventNodeId,
               name: eventName,
@@ -558,7 +563,10 @@ function buildSankeyData(
           const eligibleExpenseEvents = itemData.events.filter((e) => !isQuarterlyOrYearlyEvent(e));
           eligibleExpenseEvents.forEach((event) => {
             const eventNodeId = `expense-event-${event.id}`;
-            const eventName = formatEventDate(event.payOn);
+            const eventDate = formatEventDate(event.payOn);
+            const eventName = includeExpenseEventName
+              ? `${itemName}: ${eventDate}`
+              : eventDate;
             nodes.push({
               id: eventNodeId,
               name: eventName,
@@ -798,8 +806,12 @@ interface RenderSankeyChartOptions {
   nodePadding?: number;
   /** Show individual income events instead of grouping by item name */
   showIndividualIncomeEvents?: boolean;
+  /** Include event/item name in individual income event labels */
+  includeIncomeEventName?: boolean;
   /** Show individual expense events instead of grouping by item name */
   showIndividualExpenseEvents?: boolean;
+  /** Include event/item name in individual expense event labels */
+  includeExpenseEventName?: boolean;
 }
 
 export interface SankeyChartElements {
@@ -850,7 +862,9 @@ export function renderSankeyChart(
     nodeWidth: nodeWidthOption = 20,
     nodePadding: nodePaddingOption = 30,
     showIndividualIncomeEvents = false,
+    includeIncomeEventName = false,
     showIndividualExpenseEvents = false,
+    includeExpenseEventName = false,
   } = options;
 
   // Helper to format percentage with configurable decimals and "<X%" for tiny values
@@ -888,7 +902,9 @@ export function renderSankeyChart(
     displayLevels,
     palette,
     showIndividualIncomeEvents,
+    includeIncomeEventName,
     showIndividualExpenseEvents,
+    includeExpenseEventName,
   );
 
   // If there are no links (no income AND no expenses), can't show a flow diagram

@@ -303,7 +303,9 @@ export const StorageUtils = {
     nodeWidth?: number;
     nodePadding?: number;
     showIndividualIncomeEvents?: boolean;
+    includeIncomeEventName?: boolean;
     showIndividualExpenseEvents?: boolean;
+    includeExpenseEventName?: boolean;
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -329,7 +331,9 @@ export const StorageUtils = {
     nodeWidth?: number;
     nodePadding?: number;
     showIndividualIncomeEvents?: boolean;
+    includeIncomeEventName?: boolean;
     showIndividualExpenseEvents?: boolean;
+    includeExpenseEventName?: boolean;
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: SANKEY_SETTINGS_KEY });
