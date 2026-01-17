@@ -900,7 +900,7 @@ const { startDate, endDate } = getDateRangeForPeriod(
 - **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders
 - **D3AccountBalanceChart.tsx** - Multi-line chart, interpolation, transaction tooltips
 - **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding, toolbar settings integration
-- **CategoryBreakdown3LevelChart.tsx** - Custom formatting, local utilities
+- **CategoryBreakdown3LevelChart.tsx** - Sunburst chart with selection, editing, history-derived events (striped pattern), toolbar integration
 
 ---
 
@@ -1061,6 +1061,8 @@ For comprehensive architecture diagrams and system overview, see:
 
 - **[Charts Architecture](/docs/core-platform/features/charts/CHARTS_ARCHITECTURE.md)** - System diagrams, component hierarchy, data flow
 - **[Resolved Items Integration](/docs/core-platform/features/charts/resolved-items-integration.md)** - History merging architecture
+- **[Sunburst Chart Interactions](/docs/core-platform/features/visual-budgeting/sunburst-chart-interactions.md)** - Selection, editing, history integration
+- **[Sankey Chart Interactions](/docs/core-platform/features/visual-budgeting/sankey-chart-interactions.md)** - Sankey-specific interaction patterns
 - **[D3 Charts Implementation](/docs/core-platform/features/analytics/D3_CHARTS_IMPLEMENTATION.md)** - Detailed D3.js patterns
 
 ---
