@@ -9,15 +9,10 @@ import { IonSpinner } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import './ChartLayout.scss';
 
 interface ChartLayoutProps {
-  /** Title of the chart (optional - page may already have title) */
-  title?: string;
-  /** Optional subtitle/date range text */
-  subtitle?: string;
-  /** Number of resolved events to display after title (optional) */
-  resolvedCount?: number;
-  /** Header content rendered at top of legend area (desktop only) */
+  /** Header content rendered at top of legend area */
   legendHeader?: ReactNode;
   /** Chart visualization mode selector buttons (optional) */
   modeSelector?: ReactNode;
@@ -39,15 +34,12 @@ interface ChartLayoutProps {
 
 /**
  * Reusable chart layout component that handles:
- * - Consistent title, subtitle, options, chart, and legend layout
  * - Responsive resizing with ResizeObserver
- * - Mobile vs desktop layouts
+ * - Mobile vs desktop layouts (legend below on mobile, beside on desktop)
+ * - Resizable legend panel with drag splitter
  * - Loading and empty states
  */
 const ChartLayout: React.FC<ChartLayoutProps> = ({
-  title,
-  subtitle,
-  resolvedCount,
   legendHeader,
   modeSelector,
   settingsButton,
@@ -441,52 +433,6 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         minHeight: 0,
       }}
     >
-      {/* Header (only if title or subtitle provided, hidden on mobile) */}
-      {(title || subtitle) && !isMobile && (
-        <div
-          style={{
-            marginBottom: '20px',
-            flexShrink: 0,
-          }}
-        >
-          {title && (
-            <h2
-              style={{
-                fontSize: '24px',
-                fontWeight: '700',
-                margin: '0 0 4px 0',
-                color: 'var(--ion-text-color)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {title}
-            </h2>
-          )}
-          {resolvedCount !== undefined && resolvedCount > 0 && (
-            <p
-              style={{
-                fontSize: '14px',
-                fontWeight: 400,
-                color: 'var(--ion-color-medium)',
-                margin: '0 0 8px 0',
-              }}
-            >
-              {resolvedCount} resolved
-            </p>
-          )}
-          {subtitle && (
-            <p
-              style={{
-                fontSize: '14px',
-                color: 'var(--ion-color-medium)',
-                margin: 0,
-              }}
-            >
-              {subtitle}
-            </p>
-          )}
-        </div>
-      )}
       {/* Mode Selector and Settings (if provided) */}
       {(modeSelector || settingsButton) && (
         <div

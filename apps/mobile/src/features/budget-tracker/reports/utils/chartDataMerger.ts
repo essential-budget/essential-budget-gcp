@@ -274,11 +274,12 @@ export function mergeResolvedItemsIntoEvents(
   // Combine updated events with newly added events
   const allEvents = [...updatedEvents, ...addedEvents];
 
-  // Sort by pay date (the actual/override date)
+  // Sort by pay date with stable secondary key to ensure deterministic order
   allEvents.sort((a, b) => {
-    const dateA = a.payOn;
-    const dateB = b.payOn;
-    return dateA.getTime() - dateB.getTime();
+    const dateCompare = a.payOn.getTime() - b.payOn.getTime();
+    if (dateCompare !== 0) return dateCompare;
+    // Secondary sort by event ID for stability
+    return a.id.localeCompare(b.id);
   });
 
   return allEvents;

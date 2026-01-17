@@ -46,6 +46,7 @@ import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/compone
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import './ChartsPage.scss';
+import '../components/charts/ChartLayout.scss';
 
 interface RouteParams {
   budgetId: string;
@@ -624,15 +625,7 @@ const ChartsPage: React.FC = () => {
           gap: '0.5em',
         }}
       >
-        <h2
-          style={{
-            margin: 0,
-            fontSize: isMobile ? '1em' : '1.25em',
-            fontWeight: 600,
-            color: 'var(--ion-text-color)',
-            whiteSpace: 'nowrap',
-          }}
-        >
+        <h2 className={`chart-legend-title${isMobile ? ' mobile' : ''}`}>
           {currentChartTitle}
         </h2>
         <InfoPopover content={chartDescription} iconSize={isMobile ? 18 : 20} />
