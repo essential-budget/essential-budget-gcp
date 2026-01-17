@@ -1150,6 +1150,7 @@ export function renderSankeyChart(
       return sourceNode.fromHistory || targetNode.fromHistory ? 0.4 : 0.6;
     })
     .style('cursor', 'pointer')
+    .style('touch-action', 'manipulation') // Prevent iOS double-tap zoom
     // Link events delegate to source node - treat link as extension of its source
     .on('mouseenter', (_, d) => {
       const sourceNode = d.source as SankeyNode<SankeyDataNode, SankeyDataLink>;
@@ -1169,22 +1170,35 @@ export function renderSankeyChart(
       onNodeDoubleClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
     })
     .each(function () {
-      // Double-tap support for mobile - same as nodes
+      // Touch support for mobile - iOS Safari doesn't fire click/dblclick reliably
+      // Handle both single and double tap via touchend with timeout-based detection
       let lastTapTime = 0;
-      const DOUBLE_TAP_THRESHOLD = 350;
+      let singleTapTimeout: ReturnType<typeof setTimeout> | null = null;
+      const DOUBLE_TAP_THRESHOLD = 300; // ms - matches ItemEventEditModal
 
       select(this).on('touchend', (event, d) => {
+        event.preventDefault(); // Prevent iOS from firing delayed click
+        event.stopPropagation();
+
         const currentTime = Date.now();
         const timeSinceLastTap = currentTime - lastTapTime;
+        const sourceNode = (d as SankeyLink<SankeyDataNode, SankeyDataLink>).source as SankeyNode<SankeyDataNode, SankeyDataLink>;
 
         if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
-          event.preventDefault();
-          event.stopPropagation();
-          const sourceNode = (d as SankeyLink<SankeyDataNode, SankeyDataLink>).source as SankeyNode<SankeyDataNode, SankeyDataLink>;
+          // Double-tap detected - cancel pending single tap and fire double
+          if (singleTapTimeout) {
+            clearTimeout(singleTapTimeout);
+            singleTapTimeout = null;
+          }
           onNodeDoubleClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
           lastTapTime = 0;
         } else {
+          // Potential single tap - wait to see if double-tap follows
           lastTapTime = currentTime;
+          singleTapTimeout = setTimeout(() => {
+            onNodeClick?.(sourceNode.id || '', sourceNode as unknown as SankeyDataNode);
+            singleTapTimeout = null;
+          }, DOUBLE_TAP_THRESHOLD);
         }
       });
     });
@@ -1206,6 +1220,7 @@ export function renderSankeyChart(
     .attr('rx', 4)
     .attr('ry', 4)
     .style('cursor', 'pointer')
+    .style('touch-action', 'manipulation') // Prevent iOS double-tap zoom
     .on('mouseenter', (_, d) => {
       // Don't manipulate opacity here - let the parent component handle it
       // via hoveredEventId prop and applyHighlighting for consistent behavior
@@ -1225,27 +1240,35 @@ export function renderSankeyChart(
       onNodeDoubleClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
     })
     .each(function () {
-      // Add double-tap support for mobile (iOS Safari doesn't fire dblclick reliably)
-      // Uses 350ms threshold like DataGrid for better touch reliability
+      // Touch support for mobile - iOS Safari doesn't fire click/dblclick reliably
+      // Handle both single and double tap via touchend with timeout-based detection
       let lastTapTime = 0;
-      const DOUBLE_TAP_THRESHOLD = 350; // ms
+      let singleTapTimeout: ReturnType<typeof setTimeout> | null = null;
+      const DOUBLE_TAP_THRESHOLD = 300; // ms - matches ItemEventEditModal
 
       select(this).on('touchend', (event, d) => {
+        event.preventDefault(); // Prevent iOS from firing delayed click
+        event.stopPropagation();
+
         const currentTime = Date.now();
         const timeSinceLastTap = currentTime - lastTapTime;
+        const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
 
         if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
-          // Prevent subsequent click event from triggering
-          event.preventDefault();
-          event.stopPropagation();
-          // Double-tap detected
-          const nodeData = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
+          // Double-tap detected - cancel pending single tap and fire double
+          if (singleTapTimeout) {
+            clearTimeout(singleTapTimeout);
+            singleTapTimeout = null;
+          }
           onNodeDoubleClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
-          // Reset to prevent triple-tap triggering another double-tap
           lastTapTime = 0;
         } else {
-          // Single tap - record for potential double-tap
+          // Potential single tap - wait to see if double-tap follows
           lastTapTime = currentTime;
+          singleTapTimeout = setTimeout(() => {
+            onNodeClick?.(nodeData.id || '', nodeData as unknown as SankeyDataNode);
+            singleTapTimeout = null;
+          }, DOUBLE_TAP_THRESHOLD);
         }
       });
     });

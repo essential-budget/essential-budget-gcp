@@ -192,6 +192,97 @@ bar
 
 ---
 
+## 🔍 Using useChartZoom (Sankey Chart)
+
+The `useChartZoom` hook provides zoom functionality for charts. Currently used by the Sankey (Flow Diagram) chart.
+
+### Zoom Gestures
+
+| Platform | Gesture | Action |
+|----------|---------|--------|
+| Desktop | **Ctrl + scroll** (or Cmd + scroll on Mac) | Zoom in/out |
+| Mobile/Tablet | **Pinch with 2 fingers** | Zoom in/out |
+
+**Preserved interactions** (not affected by zoom):
+- Normal scrolling (without Ctrl)
+- Single click (select node)
+- Double-click (open edit modal)
+- Single-touch gestures
+
+### Basic Usage
+
+```typescript
+import { useChartZoom } from '../../hooks/useChartZoom';
+
+const MyChart = () => {
+  const {
+    zoomLevel,        // Current zoom (1.0 = 100%)
+    resetZoom,        // Reset to 100%
+    zoomIn,           // Increase by step
+    zoomOut,          // Decrease by step
+    canZoomIn,        // At max?
+    canZoomOut,       // At min?
+    isDefaultZoom,    // At 100%?
+    containerRef,     // Attach to zoomable element
+  } = useChartZoom({
+    minScale: 0.5,    // 50% minimum
+    maxScale: 3.0,    // 300% maximum
+    zoomStep: 0.25,   // 25% per button click
+  });
+
+  // Attach zoom behavior to container
+  useEffect(() => {
+    if (isZoomEnabled) {
+      containerRef(scrollContainerNode);
+    } else {
+      containerRef(null);
+    }
+  }, [isZoomEnabled, scrollContainerNode, containerRef]);
+
+  // Apply zoom via CSS transform (scales everything including click targets)
+  return (
+    <div ref={scrollContainerRef}>
+      <svg
+        style={{
+          transform: zoomLevel !== 1 ? `scale(${zoomLevel})` : undefined,
+          transformOrigin: 'top left',
+        }}
+      >
+        {/* Chart content */}
+      </svg>
+      {/* Spacer for scroll container to know zoomed size */}
+      {zoomLevel > 1 && (
+        <div style={{ width: svgWidth * zoomLevel, height: svgHeight * zoomLevel }} />
+      )}
+    </div>
+  );
+};
+```
+
+### Implementation Notes
+
+1. **CSS Transform Scaling**: Zoom uses `transform: scale()` rather than re-rendering at different sizes. This ensures:
+   - Click targets scale proportionally (easier to click at high zoom)
+   - Text remains crisp (no re-rendering artifacts)
+   - Consistent visual appearance
+
+2. **Scroll Container**: A spacer div is needed to make the scroll container aware of the zoomed size, enabling pan/scroll when zoomed in.
+
+3. **Mode-Specific**: In D3CashFlowChart, zoom only attaches in Sankey mode (not bar chart mode).
+
+4. **Settings Integration**: Zoom controls (+/−/Reset buttons) are in the Flow Diagram settings modal under "General".
+
+### Reusability
+
+The hook handles gesture detection (Ctrl+wheel, pinch). Each chart implements its own zoom application:
+
+| Chart Type | Zoom Application |
+|------------|------------------|
+| Sankey | CSS transform on SVG |
+| Future charts | May use domain scaling, layout params, etc. |
+
+---
+
 ## 💰 Currency Conversion (CRITICAL)
 
 **Different charts store currency values in different formats. You MUST use the correct formatting function.**
@@ -938,6 +1029,7 @@ Before submitting a new chart:
 - [ ] If has settings: implements toolbar settings pattern with `onToolbarSettingsClick`
 - [ ] If using history data: normalizes dates with `DateUtils.toDateAtNoon()` before comparing to period boundaries
 - [ ] If calculating pay periods: uses original `itemEvents` (not merged events) with `getDateRangeForPeriod()`
+- [ ] If adding zoom: uses `useChartZoom` hook with CSS transform scaling
 - [ ] History support decision documented (see below)
 
 ### History Support Decision
