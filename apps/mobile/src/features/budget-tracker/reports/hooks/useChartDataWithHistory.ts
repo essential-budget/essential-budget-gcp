@@ -47,6 +47,8 @@ export function useChartDataWithHistory(
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const lastPeriodRef = useRef<string | null>(null);
+  // Track if current period has been fetched (successfully or with error) to prevent re-fetching loops
+  const hasFetchedCurrentPeriodRef = useRef(false);
 
   // Store previous merged events to avoid unnecessary re-renders
   const prevMergedEventsRef = useRef<GridItemEvent[]>([]);
@@ -123,21 +125,26 @@ export function useChartDataWithHistory(
 
   // Fetch history data when period changes and history is needed
   useEffect(() => {
-    // Create a key that identifies the current period selection
-    const periodKey = `${period}-${offset}`;
+    // Create a key that identifies the current period and date range
+    // Include date range because it can change even with same period/offset (e.g., pay period shifts)
+    const periodKey = `${period}-${offset}-${startDate.getTime()}-${endDate.getTime()}`;
     const isPeriodChange = lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
 
-    // Clear stale history from previous period (don't show old history with new events)
+    // Clear stale history and error from previous period (don't show old data with new events)
     if (isPeriodChange) {
       setHistoryItems([]);
+      setError(null);
+      hasFetchedCurrentPeriodRef.current = false;
     }
     lastPeriodRef.current = periodKey;
 
-    // Clear error
-    setError(null);
-
     // Skip if we shouldn't fetch history or service is not available
     if (!shouldFetchHistory || !budgetTrackerService) {
+      return;
+    }
+
+    // Skip if we've already fetched (or errored) for this period to prevent loops
+    if (hasFetchedCurrentPeriodRef.current) {
       return;
     }
 
@@ -165,15 +172,17 @@ export function useChartDataWithHistory(
         if (!cancelled) {
           setHistoryItems(items);
           setError(null);
+          hasFetchedCurrentPeriodRef.current = true;
         }
       } catch (err) {
         if (!cancelled) {
-          console.error('Error fetching history for charts:', err);
           setError(
             err instanceof Error
               ? err.message
               : 'Failed to load resolved transactions',
           );
+          // Mark as fetched even on error to prevent re-fetch loops
+          hasFetchedCurrentPeriodRef.current = true;
         }
       }
     };
@@ -326,17 +335,36 @@ export function useChartDataWithHistory(
         const currEvent = curr as ItemEvent;
 
         // Compare key properties that affect chart layout and display
+        // These include both base properties and change-overridden properties
         if (
           prevEvent.id !== currEvent.id ||
           prevEvent.amt !== currEvent.amt ||
           prevEvent.sts !== currEvent.sts ||
+          prevEvent.nm !== currEvent.nm || // Event name (can be overridden by change)
+          prevEvent.des !== currEvent.des || // Description (can be overridden by change)
+          prevEvent.sort !== currEvent.sort || // Sort order (can be overridden by change)
+          prevEvent.payOn?.getTime() !== currEvent.payOn?.getTime() || // Pay date (can be overridden by change)
+          prevEvent.pdOn?.getTime() !== currEvent.pdOn?.getTime() || // Paid date
           prevEvent.item?.id !== currEvent.item?.id ||
           prevEvent.item?.nm !== currEvent.item?.nm ||
           prevEvent.item?.act !== currEvent.item?.act ||
           prevEvent.item?.cat !== currEvent.item?.cat ||
           prevEvent.item?.account?.nm !== currEvent.item?.account?.nm ||
           prevEvent.item?.category?.nm !== currEvent.item?.category?.nm ||
-          prevEvent.fromHistory !== currEvent.fromHistory
+          prevEvent.fromHistory !== currEvent.fromHistory ||
+          // Compare change object - any change field could affect display
+          prevEvent.change?.nm !== currEvent.change?.nm ||
+          prevEvent.change?.des !== currEvent.change?.des ||
+          prevEvent.change?.amt !== currEvent.change?.amt ||
+          prevEvent.change?.sts !== currEvent.change?.sts ||
+          prevEvent.change?.sort !== currEvent.change?.sort ||
+          prevEvent.change?.cat !== currEvent.change?.cat ||
+          prevEvent.change?.act !== currEvent.change?.act ||
+          prevEvent.change?.payOn?.getTime() !== currEvent.change?.payOn?.getTime() ||
+          prevEvent.change?.pdOn?.getTime() !== currEvent.change?.pdOn?.getTime() ||
+          // Deep compare transactions (check length and content)
+          prevEvent.change?.txs?.length !== currEvent.change?.txs?.length ||
+          JSON.stringify(prevEvent.change?.txs) !== JSON.stringify(currEvent.change?.txs)
         ) {
           return false;
         }

@@ -891,6 +891,12 @@ const { startDate, endDate } = getDateRangeForPeriod(
 );
 ```
 
+11. **Incomplete equivalence check in useChartDataWithHistory** → The hook's `areEventsEquivalent()` function compares events to determine if a new array reference is needed. If any property that can be modified (via ItemEventEditModal or change records) is missing from the comparison, changes won't appear in charts until page refresh. The comparison must include:
+    - Event-level: `nm`, `des`, `sort`, `payOn`, `pdOn`, `sts`, `amt`
+    - Item-level: `id`, `nm`, `act`, `cat`, `account.nm`, `category.nm`
+    - Change object: `nm`, `des`, `amt`, `sts`, `sort`, `cat`, `act`, `payOn`, `pdOn`, `txs`
+    - See `resolved-items-integration.md` for the complete comparison code.
+
 ---
 
 ## 📚 Example Charts
@@ -900,7 +906,7 @@ const { startDate, endDate } = getDateRangeForPeriod(
 - **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders
 - **D3AccountBalanceChart.tsx** - Multi-line chart, interpolation, transaction tooltips
 - **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding, toolbar settings integration
-- **CategoryBreakdown3LevelChart.tsx** - Custom formatting, local utilities
+- **CategoryBreakdown3LevelChart.tsx** - Sunburst chart with selection, editing, history-derived events (striped pattern), toolbar integration
 
 ---
 
@@ -1061,6 +1067,8 @@ For comprehensive architecture diagrams and system overview, see:
 
 - **[Charts Architecture](/docs/core-platform/features/charts/CHARTS_ARCHITECTURE.md)** - System diagrams, component hierarchy, data flow
 - **[Resolved Items Integration](/docs/core-platform/features/charts/resolved-items-integration.md)** - History merging architecture
+- **[Sunburst Chart Interactions](/docs/core-platform/features/visual-budgeting/sunburst-chart-interactions.md)** - Selection, editing, history integration
+- **[Sankey Chart Interactions](/docs/core-platform/features/visual-budgeting/sankey-chart-interactions.md)** - Sankey-specific interaction patterns
 - **[D3 Charts Implementation](/docs/core-platform/features/analytics/D3_CHARTS_IMPLEMENTATION.md)** - Detailed D3.js patterns
 
 ---

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { select } from 'd3-selection';
+import { select, Selection } from 'd3-selection';
 import { hierarchy, partition } from 'd3-hierarchy';
 import { arc } from 'd3-shape';
 import { scaleOrdinal } from 'd3-scale';
@@ -9,6 +9,7 @@ import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import ChartLayout from './ChartLayout';
 
@@ -50,6 +51,92 @@ interface D3SunburstChartProps {
   /** Called when a legend item is double-clicked (for editing) */
   onLegendItemDoubleClick?: (item: TreeLegendItem) => void;
 }
+
+// Helper to find node by ID in hierarchy tree
+const findNodeById = <T extends HierarchyNode<SunburstNode>>(
+  node: T,
+  id: string,
+): T | null => {
+  if (node.data.id === id) return node;
+  if (node.children) {
+    for (const child of node.children) {
+      const found = findNodeById(child as T, id);
+      if (found) return found;
+    }
+  }
+  return null;
+};
+
+// Helper to format event date for center text display
+const formatEventDate = (date: Date): string => {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+};
+
+// D3 text selection type for center text elements
+type TextSelection = Selection<SVGTextElement, unknown, null, undefined>;
+
+// Parameters for updating center text
+interface UpdateCenterTextParams {
+  node: HierarchyNode<SunburstNode> | null;
+  rootValue: number | undefined;
+  selections: {
+    eventLabel: TextSelection;
+    name: TextSelection;
+    value: TextSelection;
+    percentage: TextSelection;
+  };
+  scaledFontSizes: ReturnType<typeof getScaledChartFonts>;
+  formatValue: (value: number) => string;
+}
+
+// Helper to update center text with node info
+const updateCenterText = ({
+  node,
+  rootValue,
+  selections,
+  scaledFontSizes,
+  formatValue,
+}: UpdateCenterTextParams): void => {
+  const { eventLabel, name, value, percentage } = selections;
+
+  if (node && rootValue) {
+    const pct = ((node.value || 0) / rootValue) * 100;
+    const percentageStr = pct.toFixed(1);
+
+    // For events, show event name above the date
+    // event.nm respects change overrides, fallback to item.nm
+    if (node.data.entityType === 'event' && node.data.entity) {
+      const event = node.data.entity as { nm?: string; item?: { nm?: string }; payOn?: Date };
+      const eventName = event.nm || event.item?.nm || '';
+      const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
+      eventLabel.text(eventName);
+      // Style date as secondary when showing event
+      name
+        .text(eventDate)
+        .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
+        .style('font-weight', '500')
+        .style('fill', 'var(--ion-color-medium)');
+    } else {
+      eventLabel.text('');
+      // Restore primary styling for non-events
+      name
+        .text(node.data.name)
+        .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
+        .style('font-weight', '600')
+        .style('fill', 'var(--ion-text-color)');
+    }
+    value.text(formatValue(node.value || 0));
+    percentage.text(`${percentageStr}%`);
+  } else {
+    eventLabel.text('');
+    name.text('');
+    value.text('');
+    percentage.text('');
+  }
+};
 
 // Convert HierarchyNode to TreeLegendItem
 const hierarchyToTreeLegendItem = (
@@ -102,6 +189,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     useState<TreeLegendItem | null>(null);
 
   const { isMobile } = useApp();
+  const { isDark } = useTheme();
 
   // Convert partitioned data to TreeLegendItem format for the legend
   const legendItems = useMemo<TreeLegendItem[]>(() => {
@@ -175,11 +263,13 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .attr('width', 6)
       .attr('height', 6)
       .attr('patternTransform', 'rotate(45)');
+    // Use white stripes for dark theme, dark stripes for light theme
+    const stripeColor = isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.15)';
     stripePattern
       .append('rect')
       .attr('width', 2)
       .attr('height', 6)
-      .attr('fill', 'rgba(255, 255, 255, 0.4)');
+      .attr('fill', stripeColor);
 
     // Create arcs group
     const arcsGroup = svg.append('g').attr('class', 'sunburst-arcs');
@@ -274,71 +364,29 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     setCenterValueSelection(centerValue);
     setCenterPercentageSelection(centerPercentage);
 
-    // Helper to find node by ID
-    const findNodeById = (
-      node: HierarchyRectangularNode<SunburstNode>,
-      id: string,
-    ): HierarchyRectangularNode<SunburstNode> | null => {
-      if (node.data.id === id) return node;
-      if (node.children) {
-        for (const child of node.children) {
-          const found = findNodeById(child, id);
-          if (found) return found;
-        }
-      }
-      return null;
+    // Local selections object for updateCenterText calls in this effect
+    const selections = {
+      eventLabel: centerEventLabel,
+      name: centerName,
+      value: centerValue,
+      percentage: centerPercentage,
     };
 
-    // Helper to format event date
-    const formatEventDate = (date: Date): string => {
-      return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-      }).format(date);
-    };
-
-    // Helper to update center text with node info
-    const updateCenterText = (node: HierarchyRectangularNode<SunburstNode> | null) => {
-      if (node) {
-        const percentage = root.value
-          ? (((node.value || 0) / root.value) * 100).toFixed(1)
-          : '0';
-
-        // For events, show item name above the date
-        if (node.data.entityType === 'event' && node.data.entity) {
-          const event = node.data.entity as { item?: { nm?: string }; payOn?: Date };
-          const itemName = event.item?.nm || '';
-          const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
-          centerEventLabel.text(itemName);
-          // Style date as secondary when showing event
-          centerName
-            .text(eventDate)
-            .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
-            .style('font-weight', '500')
-            .style('fill', 'var(--ion-color-medium)');
-        } else {
-          centerEventLabel.text('');
-          // Restore primary styling for non-events
-          centerName
-            .text(node.data.name)
-            .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
-            .style('font-weight', '600')
-            .style('fill', 'var(--ion-text-color)');
-        }
-        centerValue.text(formatValue(node.value || 0));
-        centerPercentage.text(`${percentage}%`);
-      } else {
-        centerEventLabel.text('');
-        centerName.text('');
-        centerValue.text('');
-        centerPercentage.text('');
-      }
+    // Local wrapper for updateCenterText using this effect's selections
+    const updateCenter = (node: HierarchyRectangularNode<SunburstNode> | null) => {
+      updateCenterText({
+        node,
+        rootValue: root.value,
+        selections,
+        scaledFontSizes,
+        formatValue,
+      });
     };
 
     // If something is selected, show its info in the center
     if (selectedNodeId) {
       const selectedNode = findNodeById(partitionedRoot, selectedNodeId);
-      updateCenterText(selectedNode);
+      updateCenter(selectedNode);
     }
 
     // Add hover interactions
@@ -347,7 +395,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         // Only update if nothing is selected
         if (!selectedNodeId) {
           path.style('opacity', (p: any) => (p === d ? 1 : 0.3));
-          updateCenterText(d);
+          updateCenter(d);
         }
       })
       .on('mouseout', () => {
@@ -419,6 +467,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     scaledFontSizes,
     dimensionsKey,
     selectedNodeId,
+    isDark,
   ]);
 
   // Effect to handle legend item hover
@@ -433,65 +482,23 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     )
       return;
 
-    // Helper to find node by ID
-    const findNodeById = (
-      node: HierarchyNode<SunburstNode>,
-      id: string,
-    ): HierarchyNode<SunburstNode> | null => {
-      if (node.data.id === id) return node;
-      if (node.children) {
-        for (const child of node.children) {
-          const found = findNodeById(child, id);
-          if (found) return found;
-        }
-      }
-      return null;
+    // Selections object for updateCenterText calls
+    const selections = {
+      eventLabel: centerEventLabelSelection,
+      name: centerNameSelection,
+      value: centerValueSelection,
+      percentage: centerPercentageSelection,
     };
 
-    // Helper to format event date
-    const formatEventDate = (date: Date): string => {
-      return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-      }).format(date);
-    };
-
-    // Helper to update center text
-    const updateCenterText = (node: HierarchyNode<SunburstNode> | null) => {
-      if (node && rootRef.current) {
-        const percentage = rootRef.current.value
-          ? (((node.value || 0) / rootRef.current.value) * 100).toFixed(1)
-          : '0';
-
-        // For events, show item name above the date
-        if (node.data.entityType === 'event' && node.data.entity) {
-          const event = node.data.entity as { item?: { nm?: string }; payOn?: Date };
-          const itemName = event.item?.nm || '';
-          const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
-          centerEventLabelSelection.text(itemName);
-          // Style date as secondary when showing event
-          centerNameSelection
-            .text(eventDate)
-            .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
-            .style('font-weight', '500')
-            .style('fill', 'var(--ion-color-medium)');
-        } else {
-          centerEventLabelSelection.text('');
-          // Restore primary styling for non-events
-          centerNameSelection
-            .text(node.data.name)
-            .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
-            .style('font-weight', '600')
-            .style('fill', 'var(--ion-text-color)');
-        }
-        centerValueSelection.text(formatValue(node.value || 0));
-        centerPercentageSelection.text(`${percentage}%`);
-      } else {
-        centerEventLabelSelection.text('');
-        centerNameSelection.text('');
-        centerValueSelection.text('');
-        centerPercentageSelection.text('');
-      }
+    // Local wrapper for updateCenterText using state selections
+    const updateCenter = (node: HierarchyNode<SunburstNode> | null) => {
+      updateCenterText({
+        node,
+        rootValue: rootRef.current?.value,
+        selections,
+        scaledFontSizes,
+        formatValue,
+      });
     };
 
     if (hoveredLegendItem && !selectedNodeId) {
@@ -503,7 +510,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         pathSelection.style('opacity', (p: any) =>
           p === matchingNode ? 1 : 0.3,
         );
-        updateCenterText(matchingNode);
+        updateCenter(matchingNode);
       }
     } else {
       // Restore based on selection state
@@ -513,13 +520,10 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         );
         // Show selected node info in center
         const selectedNode = findNodeById(partitionedData, selectedNodeId);
-        updateCenterText(selectedNode);
+        updateCenter(selectedNode);
       } else {
         pathSelection.style('opacity', 1);
-        centerEventLabelSelection.text('');
-        centerNameSelection.text('');
-        centerValueSelection.text('');
-        centerPercentageSelection.text('');
+        updateCenter(null);
       }
     }
   }, [
@@ -532,6 +536,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     partitionedData,
     formatValue,
     selectedNodeId,
+    scaledFontSizes,
   ]);
 
   // Effect to handle dimension changes from ChartLayout

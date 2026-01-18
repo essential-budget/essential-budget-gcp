@@ -38,7 +38,10 @@ import CategoryBreakdown3LevelChart, {
   type CategoryBreakdown3LevelChartHandle,
 } from '../components/charts/CategoryBreakdown3LevelChart';
 import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
-import D3UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
+import D3UpcomingBillsChart, {
+  type UpcomingExpenseSelection,
+  type D3UpcomingBillsChartHandle,
+} from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
@@ -106,6 +109,11 @@ const ChartsPage: React.FC = () => {
   const [sunburstSelection, setSunburstSelection] =
     useState<SunburstSelection | null>(null);
   const sunburstChartRef = useRef<CategoryBreakdown3LevelChartHandle>(null);
+
+  // Upcoming expenses selection state
+  const [upcomingExpenseSelection, setUpcomingExpenseSelection] =
+    useState<UpcomingExpenseSelection | null>(null);
+  const upcomingExpensesChartRef = useRef<D3UpcomingBillsChartHandle>(null);
 
   // Modal states for Sankey actions
   const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
@@ -431,14 +439,50 @@ const ChartsPage: React.FC = () => {
     [],
   );
 
+  // Handle Upcoming Expenses selection change
+  const handleUpcomingExpenseSelectionChange = useCallback(
+    (selection: UpcomingExpenseSelection | null) => {
+      setUpcomingExpenseSelection(selection);
+    },
+    [],
+  );
+
+  // Handle double-click on upcoming expense to edit
+  const handleUpcomingExpenseDoubleClick = useCallback(
+    (event: ItemEvent) => {
+      budgetTrackerService.selectItemEvent(event);
+      setEditingItemEvent(event);
+    },
+    [budgetTrackerService],
+  );
+
   // Handle click on chart container background to deselect
-  const handleChartContainerClick = useCallback(() => {
-    if (selectedChart === 'cashflow-sankey') {
-      cashFlowChartRef.current?.deselect();
-    } else if (selectedChart === 'category') {
-      sunburstChartRef.current?.deselect();
-    }
-  }, [selectedChart]);
+  // Only deselect if clicking directly on the container, not on chart elements or modals
+  const handleChartContainerClick = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement;
+
+      // Don't deselect if clicking inside a modal (modals are portaled but events still bubble)
+      if (target.closest('ion-modal')) {
+        return;
+      }
+
+      // Don't deselect if clicking on chart segment paths (let D3 handle segment clicks)
+      // But DO deselect if clicking on SVG background or other non-segment areas
+      if (target.tagName.toLowerCase() === 'path') {
+        return;
+      }
+
+      if (selectedChart === 'cashflow-sankey') {
+        cashFlowChartRef.current?.deselect();
+      } else if (selectedChart === 'category') {
+        sunburstChartRef.current?.deselect();
+      } else if (selectedChart === 'unpaid-expenses') {
+        upcomingExpensesChartRef.current?.deselect();
+      }
+    },
+    [selectedChart],
+  );
 
   // Action handlers for Sankey toolbar
   const handleAddItem = useCallback(() => {
@@ -447,15 +491,15 @@ const ChartsPage: React.FC = () => {
   }, [budgetTrackerService]);
 
   const handlePayEvent = useCallback(() => {
-    const selection = sankeySelection || sunburstSelection;
+    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (selection?.type === 'itemEvent' || selection?.type === 'event') {
       budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
       budgetTrackerService.payItemEvent();
     }
-  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
 
   const handleResolveEvent = useCallback(async () => {
-    const selection = sankeySelection || sunburstSelection;
+    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (selection?.type === 'itemEvent' || selection?.type === 'event') {
       const event = selection.entity as ItemEvent;
 
@@ -473,10 +517,10 @@ const ChartsPage: React.FC = () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       await budgetTrackerService.resolveItemEvent();
     }
-  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
 
   const handleEditSelection = useCallback(() => {
-    const selection = sankeySelection || sunburstSelection;
+    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection) return;
 
     switch (selection.type) {
@@ -498,10 +542,10 @@ const ChartsPage: React.FC = () => {
         setEditingItemEvent(selection.entity as ItemEvent);
         break;
     }
-  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
 
   const handleDeleteSelection = useCallback(() => {
-    const selection = sankeySelection || sunburstSelection;
+    const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection) return;
 
     switch (selection.type) {
@@ -524,7 +568,8 @@ const ChartsPage: React.FC = () => {
     }
     setSankeySelection(null);
     setSunburstSelection(null);
-  }, [sankeySelection, sunburstSelection, budgetTrackerService]);
+    setUpcomingExpenseSelection(null);
+  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
 
   // Modal save handlers
   const handleSaveAccount = useCallback(
@@ -553,7 +598,7 @@ const ChartsPage: React.FC = () => {
     [budgetTrackerService],
   );
 
-  // Build right toolbar items for charts with selection support (Sankey and Sunburst)
+  // Build right toolbar items for charts with selection support (Sankey, Sunburst, Upcoming Expenses)
   const chartRightItems = useMemo((): EBToolbarItem[] | undefined => {
     // Get the active selection based on the current chart
     const activeSelection =
@@ -561,10 +606,16 @@ const ChartsPage: React.FC = () => {
         ? sankeySelection
         : selectedChart === 'category'
           ? sunburstSelection
-          : null;
+          : selectedChart === 'unpaid-expenses'
+            ? upcomingExpenseSelection
+            : null;
 
     // Only show toolbar items for charts that support selection
-    if (selectedChart !== 'cashflow-sankey' && selectedChart !== 'category') {
+    if (
+      selectedChart !== 'cashflow-sankey' &&
+      selectedChart !== 'category' &&
+      selectedChart !== 'unpaid-expenses'
+    ) {
       return undefined;
     }
 
@@ -624,6 +675,7 @@ const ChartsPage: React.FC = () => {
     selectedChart,
     sankeySelection,
     sunburstSelection,
+    upcomingExpenseSelection,
     canEditContent,
     budgetTrackerService,
     handleAddItem,
@@ -637,6 +689,8 @@ const ChartsPage: React.FC = () => {
   useEffect(() => {
     setResolvedCount(0);
     setSankeySelection(null);
+    setSunburstSelection(null);
+    setUpcomingExpenseSelection(null);
   }, [selectedChart]);
 
   // Configure the shared AppHeader (no search on charts page)
@@ -769,6 +823,7 @@ const ChartsPage: React.FC = () => {
       case 'unpaid-expenses':
         return (
           <D3UpcomingBillsChart
+            ref={upcomingExpensesChartRef}
             key="unpaid-expenses"
             itemEvents={filteredEvents}
             categories={categories}
@@ -781,6 +836,8 @@ const ChartsPage: React.FC = () => {
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
             legendHeader={legendHeader}
+            onSelectionChange={handleUpcomingExpenseSelectionChange}
+            onEventDoubleClick={handleUpcomingExpenseDoubleClick}
           />
         );
       default:

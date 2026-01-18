@@ -4,6 +4,8 @@ import React, {
   useEffect,
   useRef,
   useCallback,
+  useImperativeHandle,
+  forwardRef,
 } from 'react';
 import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
@@ -42,6 +44,20 @@ import {
 import ChartLayout from './ChartLayout';
 import { useTheme } from '@/core/contexts/ThemeContext';
 
+// Selection type for upcoming expenses chart
+export interface UpcomingExpenseSelection {
+  type: 'itemEvent';
+  id: string;
+  nodeId: string; // Bar identifier for highlighting
+  legendId?: string; // For legend sync
+  entity: ItemEvent;
+}
+
+// Handle type for imperative methods
+export interface D3UpcomingBillsChartHandle {
+  deselect: () => void;
+}
+
 interface UpcomingBillsChartProps {
   itemEvents: GridItemEvent[];
   categories: Category[];
@@ -55,6 +71,10 @@ interface UpcomingBillsChartProps {
   onToolbarSettingsClick?: (handler: (() => void) | null) => void;
   /** Header content rendered at top of legend area (desktop only) */
   legendHeader?: React.ReactNode;
+  /** Callback when selection changes */
+  onSelectionChange?: (selection: UpcomingExpenseSelection | null) => void;
+  /** Callback when user double-clicks/taps to edit an event */
+  onEventDoubleClick?: (event: ItemEvent) => void;
 }
 
 interface ChartDataItem {
@@ -70,45 +90,77 @@ interface ChartDataItem {
   isPaid?: boolean;
   originalName?: string;
   sortIndex?: number;
+  event: ItemEvent; // Reference to the original ItemEvent for selection/editing
 }
 
-const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
-  itemEvents: gridItemEvents,
-  categories,
-  currency,
-  selectedPeriod = 'weekly',
-  periodOffset = 0,
-  onDateRangeChange,
-  onNavigationStateChange,
-  onToolbarSettingsClick,
-  legendHeader,
-}) => {
-  const { isMobile } = useApp();
-  const { customTheme } = useTheme();
-  const svgRef = useRef<SVGSVGElement>(null);
-  const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
-  const [scrollContainerNode, setScrollContainerNode] =
-    useState<HTMLDivElement | null>(null);
-  const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
-    if (node) {
-      setScrollContainerNode(node);
-    }
-  }, []);
-  const dimensionsRef = useRef({ width: 0, height: 0 });
-  const hasAnimatedRef = useRef(false);
-  const [dimensionsKey, setDimensionsKey] = useState(0);
-  const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
-  const [yAxisWidth, setYAxisWidth] = useState(50); // Dynamic width for Y-axis area
-  const [hoveredBar, setHoveredBar] = useState<number | null>(null);
-  const [hoveredLegendItem, setHoveredLegendItem] =
-    useState<TreeLegendItem | null>(null);
-  const [tooltipData, setTooltipData] = useState<{
-    visible: boolean;
-    position: TooltipPosition;
-    data: ChartDataItem | null;
-  }>({ visible: false, position: { x: 0, y: 0 }, data: null });
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+const D3UpcomingBillsChart = forwardRef<
+  D3UpcomingBillsChartHandle,
+  UpcomingBillsChartProps
+>(
+  (
+    {
+      itemEvents: gridItemEvents,
+      categories,
+      currency,
+      selectedPeriod = 'weekly',
+      periodOffset = 0,
+      onDateRangeChange,
+      onNavigationStateChange,
+      onToolbarSettingsClick,
+      legendHeader,
+      onSelectionChange,
+      onEventDoubleClick,
+    },
+    ref,
+  ) => {
+    const { isMobile } = useApp();
+    const { customTheme } = useTheme();
+    const svgRef = useRef<SVGSVGElement>(null);
+    const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
+    const [scrollContainerNode, setScrollContainerNode] =
+      useState<HTMLDivElement | null>(null);
+    const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
+      if (node) {
+        setScrollContainerNode(node);
+      }
+    }, []);
+    const dimensionsRef = useRef({ width: 0, height: 0 });
+    const hasAnimatedRef = useRef(false);
+    const [dimensionsKey, setDimensionsKey] = useState(0);
+    const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
+    const [yAxisWidth, setYAxisWidth] = useState(50); // Dynamic width for Y-axis area
+    const [hoveredBar, setHoveredBar] = useState<number | null>(null);
+    const [hoveredLegendItem, setHoveredLegendItem] =
+      useState<TreeLegendItem | null>(null);
+    const [tooltipData, setTooltipData] = useState<{
+      visible: boolean;
+      position: TooltipPosition;
+      data: ChartDataItem | null;
+    }>({ visible: false, position: { x: 0, y: 0 }, data: null });
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+
+    // Selection state
+    const [selectedNode, setSelectedNode] =
+      useState<UpcomingExpenseSelection | null>(null);
+
+    // Expose deselect method via ref
+    useImperativeHandle(
+      ref,
+      () => ({
+        deselect: () => {
+          setSelectedNode(null);
+          onSelectionChange?.(null);
+        },
+      }),
+      [onSelectionChange],
+    );
+
+    // Clear selection when period changes
+    useEffect(() => {
+      setSelectedNode(null);
+      onSelectionChange?.(null);
+    }, [selectedPeriod, periodOffset, onSelectionChange]);
 
   // Filter out header events and optionally transaction tracked items
   const itemEvents = useMemo(
@@ -305,6 +357,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         name: item.displayName, // Use displayName to show unique instances
         value: item.amount,
         color: getBarColor(urgency),
+        metadata: {
+          entityType: 'itemEvent' as const,
+          entity: item.event,
+        },
       }));
 
       return {
@@ -318,6 +374,38 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     return groups.filter((group): group is TreeLegendItem => group !== null);
   }, [chartData]);
+
+  // Handle legend item click for selection
+  const handleLegendItemClick = useCallback(
+    (item: TreeLegendItem | null) => {
+      if (!item || !item.metadata?.entity) {
+        // Clicked on group or background - clear selection
+        setSelectedNode(null);
+        onSelectionChange?.(null);
+        return;
+      }
+
+      const selection: UpcomingExpenseSelection = {
+        type: 'itemEvent',
+        id: item.id,
+        nodeId: item.id,
+        legendId: item.id,
+        entity: item.metadata.entity as ItemEvent,
+      };
+      setSelectedNode(selection);
+      onSelectionChange?.(selection);
+    },
+    [onSelectionChange],
+  );
+
+  // Handle legend item double-click for editing
+  const handleLegendItemDoubleClick = useCallback(
+    (item: TreeLegendItem) => {
+      if (!item.metadata?.entity) return;
+      onEventDoubleClick?.(item.metadata.entity as ItemEvent);
+    },
+    [onEventDoubleClick],
+  );
 
   // Render chart with D3
   useEffect(() => {
@@ -344,8 +432,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     const isMobile = dimensions.width < 768;
 
-    // Minimum bar width for horizontal scrolling
-    const MIN_BAR_WIDTH = 50; // Minimum width per bar in pixels
+    // Minimum bar width for horizontal scrolling (em-based for accessibility)
+    const MIN_BAR_WIDTH_EM = 3; // Minimum width per bar in em units
+    const MIN_BAR_WIDTH = MIN_BAR_WIDTH_EM * scaledFontSizes.xAxisTick; // Convert to pixels
     const BAR_PADDING = 0.2; // Padding between bars (20%)
 
     // Calculate required width based on number of bars
@@ -544,7 +633,69 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           .duration(150)
           .attr('stroke', 'none')
           .attr('stroke-width', 0);
+      })
+      // Click handler for selection
+      .on('click', (event: any, d: any) => {
+        event.stopPropagation();
+        const selection: UpcomingExpenseSelection = {
+          type: 'itemEvent',
+          id: d.id,
+          nodeId: d.id,
+          legendId: d.id,
+          entity: d.event,
+        };
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
+      })
+      // Double-click handler for editing
+      .on('dblclick', (event: any, d: any) => {
+        event.stopPropagation();
+        onEventDoubleClick?.(d.event);
+      })
+      // Prevent iOS double-tap zoom
+      .style('touch-action', 'manipulation');
+
+    // iOS touch support for tap and double-tap
+    const DOUBLE_TAP_THRESHOLD = 300;
+    bars.each(function () {
+      let lastTapTime = 0;
+      let singleTapTimeout: ReturnType<typeof setTimeout> | null = null;
+
+      select(this).on('touchend', (event: any, d: any) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const currentTime = Date.now();
+        const timeSinceLastTap = currentTime - lastTapTime;
+
+        if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
+          // Double-tap detected - cancel pending single tap
+          if (singleTapTimeout) {
+            clearTimeout(singleTapTimeout);
+            singleTapTimeout = null;
+          }
+          // Open edit modal
+          onEventDoubleClick?.(d.event);
+          lastTapTime = 0; // Reset for next tap
+        } else {
+          // Potential single tap - wait to see if double-tap follows
+          lastTapTime = currentTime;
+          singleTapTimeout = setTimeout(() => {
+            // Single tap - select the bar
+            const selection: UpcomingExpenseSelection = {
+              type: 'itemEvent',
+              id: d.id,
+              nodeId: d.id,
+              legendId: d.id,
+              entity: d.event,
+            };
+            setSelectedNode(selection);
+            onSelectionChange?.(selection);
+            singleTapTimeout = null;
+          }, DOUBLE_TAP_THRESHOLD);
+        }
       });
+    });
 
     // Animate bars only on first render
     if (shouldAnimate) {
@@ -665,18 +816,45 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     yAxisWidth,
   ]);
 
-  // Separate effect for hover opacity updates (doesn't trigger re-render of entire chart)
+  // Separate effect for hover/selection opacity updates (doesn't trigger re-render of entire chart)
+  // Selection takes priority over hover
   useEffect(() => {
     if (!svgRef.current) return;
 
     const svg = select(svgRef.current);
+    const bars = svg.selectAll('.bar');
 
     // Build set of highlighted indices
     const highlightedIndices = new Set<number>();
     let scrollToIndex: number | null = null;
 
-    // If hovering a legend item
-    if (hoveredLegendItem) {
+    // Selection takes priority over hover
+    if (selectedNode) {
+      const index = chartData.findIndex(
+        (chartItem) => chartItem.id === selectedNode.nodeId,
+      );
+      if (index !== -1) {
+        highlightedIndices.add(index);
+        scrollToIndex = index;
+      }
+
+      // Apply stroke to selected bar
+      bars.each(function (_d: any, i: number) {
+        const bar = select(this);
+        if (i === index) {
+          bar
+            .attr('stroke', 'var(--ion-color-primary)')
+            .attr('stroke-width', 3);
+        } else {
+          bar.attr('stroke', 'none').attr('stroke-width', 0);
+        }
+      });
+    }
+    // If hovering a legend item (and no selection)
+    else if (hoveredLegendItem) {
+      // Clear any strokes
+      bars.attr('stroke', 'none').attr('stroke-width', 0);
+
       // If it has children, highlight all bars for those children (group hover)
       if (hoveredLegendItem.children) {
         // For groups, match children by ID
@@ -699,22 +877,22 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         }
       }
     }
-    // If hovering a bar directly
+    // If hovering a bar directly (and no selection)
     else if (hoveredBar !== null) {
+      // Clear any strokes (hover stroke is handled in mouseenter/leave)
       highlightedIndices.add(hoveredBar);
+    } else {
+      // No selection or hover - clear all strokes
+      bars.attr('stroke', 'none').attr('stroke-width', 0);
     }
 
-    svg
-      .selectAll('.bar')
-      .attr('fill-opacity', (_d: any, i: number) =>
-        highlightedIndices.size === 0 || highlightedIndices.has(i) ? 1 : 0.3,
-      );
+    bars.attr('fill-opacity', (_d: any, i: number) =>
+      highlightedIndices.size === 0 || highlightedIndices.has(i) ? 1 : 0.3,
+    );
 
     // Scroll the highlighted bar into view
     if (scrollToIndex !== null && scrollContainerNode) {
-      const bar = svg.selectAll('.bar').nodes()[
-        scrollToIndex
-      ] as SVGRectElement;
+      const bar = bars.nodes()[scrollToIndex] as SVGRectElement;
       if (bar) {
         const barBBox = bar.getBBox();
         const barX = barBBox.x;
@@ -738,7 +916,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         }
       }
     }
-  }, [hoveredBar, hoveredLegendItem, chartData]);
+  }, [hoveredBar, hoveredLegendItem, selectedNode, chartData, scrollContainerNode]);
 
   const hasData = chartData.length > 0;
   const today = DateUtils.toDateAtNoon(new Date());
@@ -1036,6 +1214,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           NumberUtils.getFormatter(currency).format(value)
         }
         onItemHover={setHoveredLegendItem}
+        onItemClick={handleLegendItemClick}
+        onItemDoubleClick={handleLegendItemDoubleClick}
+        selectedItemId={selectedNode?.legendId ?? null}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}
       />
@@ -1074,6 +1255,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       </StandardModalLayout>
     </>
   );
-};
+  },
+);
+
+D3UpcomingBillsChart.displayName = 'D3UpcomingBillsChart';
 
 export default D3UpcomingBillsChart;

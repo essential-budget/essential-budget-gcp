@@ -1415,6 +1415,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             selectedPeriod !== 'yearly' &&
             showIndividualExpenseEvents,
           includeExpenseEventName,
+          isDark,
         });
 
         // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
@@ -1895,6 +1896,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       includeIncomeEventName,
       showIndividualExpenseEvents,
       includeExpenseEventName,
+      isDark,
     ]);
 
     // Handle hover effects
