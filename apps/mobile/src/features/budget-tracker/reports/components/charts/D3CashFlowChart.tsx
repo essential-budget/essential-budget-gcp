@@ -85,6 +85,8 @@ interface CashFlowChartProps {
   onToolbarSettingsClick?: (handler: (() => void) | null) => void;
   /** Callback when resolved count changes (for displaying in page title) */
   onResolvedCountChange?: (count: number) => void;
+  /** Callback when history loading state changes */
+  onLoadingStateChange?: (isLoading: boolean) => void;
   /** Chart display mode - 'bars' for bar chart, 'sankey' for flow diagram */
   chartMode: 'bars' | 'sankey';
   /** Callback when selection changes in Sankey mode */
@@ -123,6 +125,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onNavigationStateChange,
       onToolbarSettingsClick,
       onResolvedCountChange,
+      onLoadingStateChange,
       chartMode,
       onSelectionChange,
       legendHeader,
@@ -423,6 +426,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       historyItems,
       isLoadingHistory,
       error,
+      // Year-based loading state for cache
+      isLoadingYears,
+      loadingYearsMessage,
     } = useChartDataWithHistory(
       itemEvents,
       selectedPeriod,
@@ -436,6 +442,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     useEffect(() => {
       onResolvedCountChange?.(historyItems.length);
     }, [historyItems.length, onResolvedCountChange]);
+
+    // Notify parent of loading state changes
+    useEffect(() => {
+      onLoadingStateChange?.(isLoadingYears);
+    }, [isLoadingYears, onLoadingStateChange]);
 
     // Filter out header events for utility functions
     const nonHeaderMergedEvents = useMemo(
@@ -711,7 +722,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           if (event) {
             // History-derived events should open HistoryViewModal instead of ItemEventEditModal
             if (event.fromHistory) {
-              setViewingHistoryEventId(event.id);
+              // Use historyId (database UUID) from cache lookup
+              if (event.historyId) {
+                setViewingHistoryEventId(event.historyId);
+              } else {
+                // History item not yet in cache - show info message
+                presentInfo('Please wait, the item is still being saved...');
+              }
             } else {
               // Validate event has required data for editing/resolving
               if (!event.schId) {
@@ -808,7 +825,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           if (event) {
             // History-derived events should open HistoryViewModal instead of ItemEventEditModal
             if (event.fromHistory) {
-              setViewingHistoryEventId(event.id);
+              // Use historyId (database UUID) from cache lookup
+              if (event.historyId) {
+                setViewingHistoryEventId(event.historyId);
+              } else {
+                // History item not yet in cache - show info message
+                presentInfo('Please wait, the item is still being saved...');
+              }
             } else {
               // Validate event has required data for editing/resolving
               if (!event.schId) {
@@ -2887,7 +2910,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           legendHeader={legendHeader}
           chart={renderChartContent}
           legend={legendContent}
-          isLoading={isLoadingHistory}
+          isLoading={isLoadingYears || isLoadingHistory}
+          loadingMessage={loadingYearsMessage}
           isEmpty={!hasData}
           emptyMessage={emptyMessage}
         />

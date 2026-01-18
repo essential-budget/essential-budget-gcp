@@ -80,6 +80,8 @@ interface CategoryBreakdown3LevelChartProps {
   onToolbarSettingsClick?: (handler: (() => void) | null) => void;
   /** Callback when selection changes */
   onSelectionChange?: (selection: SunburstSelection | null) => void;
+  /** Callback when history loading state changes */
+  onLoadingStateChange?: (isLoading: boolean) => void;
 }
 
 /** Handle for imperative actions on the chart */
@@ -143,6 +145,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
       legendHeader,
       onToolbarSettingsClick,
       onSelectionChange,
+      onLoadingStateChange,
     },
     ref,
   ) => {
@@ -253,7 +256,28 @@ const CategoryBreakdown3LevelChart = forwardRef<
       onSelectionChange?.(null);
     }, [selectedPeriod, periodOffset, onSelectionChange]);
 
+    // Get history data and loading state (must be before ResizeObserver effect that depends on isLoadingYears)
+    const {
+      events: mergedEvents,
+      historyItems,
+      error,
+      // Year-based loading state for cache
+      isLoadingYears,
+      loadingYearsMessage,
+      loadingYearsError,
+    } = useChartDataWithHistory(
+      itemEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      budgetTrackerService,
+      accounts,
+    );
+
     // Handle container resize for chart dimensions
+    // NOTE: isLoadingYears is in dependencies so ResizeObserver re-attaches when loading completes.
+    // Without this, the observer would never attach if loading is true on mount
+    // (because containerRef.current would be null - only the spinner is rendered).
     useEffect(() => {
       const updateDimensions = () => {
         if (!containerRef.current) return;
@@ -285,21 +309,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
       }
 
       return () => resizeObserver.disconnect();
-    }, [isMobile, fontSize]);
-
-    const {
-      events: mergedEvents,
-      historyItems,
-      isLoadingHistory,
-      error,
-    } = useChartDataWithHistory(
-      itemEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      budgetTrackerService,
-      accounts,
-    );
+    }, [isMobile, fontSize, isLoadingYears]);
 
     const dateRangeText = useMemo(() => {
       const { startDate, endDate } = getDateRangeForPeriod(
@@ -315,6 +325,11 @@ const CategoryBreakdown3LevelChart = forwardRef<
     useEffect(() => {
       onDateRangeChange?.(dateRangeText);
     }, [dateRangeText, onDateRangeChange]);
+
+    // Notify parent of loading state changes
+    useEffect(() => {
+      onLoadingStateChange?.(isLoadingYears);
+    }, [isLoadingYears, onLoadingStateChange]);
 
     const canNavigatePrevious = useMemo(() => {
       const nonHeaderEvents = mergedEvents.filter(
@@ -424,7 +439,14 @@ const CategoryBreakdown3LevelChart = forwardRef<
           subcategoryId: category.par ? category.id : undefined,
           itemName: itemName,
         };
-        existingItemEvents.events.push(event);
+        // Deduplicate by item.id + pos to prevent duplicate React keys
+        const eventKey = `${event.item?.id}_${event.pos}`;
+        const isDuplicate = existingItemEvents.events.some(
+          (e) => `${e.item?.id}_${e.pos}` === eventKey,
+        );
+        if (!isDuplicate) {
+          existingItemEvents.events.push(event);
+        }
         // Update item name in case it changed
         existingItemEvents.itemName = itemName;
         itemEventsMap.set(itemKey, existingItemEvents);
@@ -524,7 +546,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
                 const itemEventData = itemEventsMap.get(itemKey);
                 if (itemEventData && itemEventData.events.length > 0) {
                   itemNode.children = itemEventData.events.map((event) => {
-                    const eventNodeId = `event-${event.item?.id}-${event.pos}`;
+                    // Use event.id for unique key (matches Sankey chart pattern)
+                    const eventNodeId = `event-${event.id}`;
                     // Use fresh item reference for up-to-date names
                     const freshItem = fullItems.find((i) => i.id === event.item?.id);
                     const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
@@ -570,7 +593,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
               const itemEventData = itemEventsMap.get(itemKey);
               if (itemEventData && itemEventData.events.length > 0) {
                 itemNode.children = itemEventData.events.map((event) => {
-                  const eventNodeId = `event-${event.item?.id}-${event.pos}`;
+                  // Use event.id for unique key (matches Sankey chart pattern)
+                  const eventNodeId = `event-${event.id}`;
                   // Use fresh item reference for up-to-date names
                   const freshItem = fullItems.find((i) => i.id === event.item?.id);
                   const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
@@ -852,7 +876,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
       );
     };
 
-    if (isLoadingHistory) {
+    // Handle year-based loading state (blocking UI while fetching years)
+    if (isLoadingYears) {
       return (
         <div
           style={{
@@ -867,12 +892,50 @@ const CategoryBreakdown3LevelChart = forwardRef<
               left: '50%',
               top: '50%',
               transform: 'translate(-50%, -50%)',
+              textAlign: 'center',
             }}
           >
             <IonSpinner
               name="lines-sharp-small"
               style={{ transform: 'scale(2)' }}
             />
+            {loadingYearsMessage && (
+              <p
+                style={{
+                  marginTop: '16px',
+                  color: 'var(--ion-color-medium)',
+                  fontSize: `${scaledFontSizes.legend}px`,
+                }}
+              >
+                {loadingYearsMessage}
+              </p>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Handle year loading errors
+    if (loadingYearsError) {
+      return (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flex: 1,
+            color: 'var(--ion-color-danger)',
+          }}
+        >
+          <div style={{ textAlign: 'center' }}>
+            <p
+              style={{
+                margin: 0,
+                fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+              }}
+            >
+              Failed to load history: {loadingYearsError.message}
+            </p>
           </div>
         </div>
       );

@@ -164,6 +164,9 @@ export class ApiStateManager {
   // BudgetTrackerService subscribes to this and calls refreshCurrentBudget() which properly
   // sets isLoadingBudget flag to prevent multiple ItemEventState recalculations
   private budgetRefreshRequiredSubject = new Subject<void>();
+  // Signal for ANY SSE reconnection - used by ResolvedHistoryCache to clear cache
+  // This fires on every reconnection regardless of whether a budget is selected
+  private sseReconnectedSubject = new Subject<void>();
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -192,6 +195,8 @@ export class ApiStateManager {
     this.budgetAccessRevokedSubject.asObservable();
   public readonly budgetRefreshRequired$ =
     this.budgetRefreshRequiredSubject.asObservable();
+  /** Emits on ANY SSE reconnection - used by ResolvedHistoryCache to clear cache */
+  public readonly sseReconnected$ = this.sseReconnectedSubject.asObservable();
 
   // ============= SAFETY GUARDS =============
 
@@ -441,6 +446,10 @@ export class ApiStateManager {
    * isLoadingBudget flag to prevent the chart spinner getting stuck.
    */
   private handleReconnection(): void {
+    // Always emit SSE reconnection signal - used by ResolvedHistoryCache to clear cache
+    // This fires regardless of whether a budget is selected
+    this.sseReconnectedSubject.next();
+
     // Get the currently selected budget
     const currentBudget = this.selectedBudgetSubject.value;
     if (!currentBudget) {

@@ -91,6 +91,8 @@ export function mergeResolvedItemsIntoEvents(
         des: historyItem.des !== undefined ? historyItem.des : event.des,
         // Mark as history-derived so charts can style resolved events differently
         fromHistory: true,
+        // Store the database UUID for HistoryViewModal
+        historyId: historyItem.id,
       };
 
       // Update account if it was changed
@@ -229,6 +231,8 @@ export function mergeResolvedItemsIntoEvents(
       item: {} as Item, // Will be populated below
       // Mark as history-derived so UI opens HistoryViewModal instead of ItemEventEditModal
       fromHistory: true,
+      // Store the database UUID for HistoryViewModal
+      historyId: historyItem.id,
     };
 
     // Determine account for the item

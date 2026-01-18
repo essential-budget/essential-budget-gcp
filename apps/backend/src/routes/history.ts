@@ -113,6 +113,35 @@ historyApp.get('/budgets/:budgetId/history/chart', requireBudgetAccess(), async 
   }
 });
 
+// GET /api/budgets/:budgetId/history/year/:year - Get resolved history for a calendar year (for chart caching)
+historyApp.get('/budgets/:budgetId/history/year/:year', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!;
+  const pgUserId = c.get('pgUserId')!;
+  const yearParam = c.req.param('year');
+
+  try {
+    const year = parseInt(yearParam, 10);
+
+    if (isNaN(year) || year < 1900 || year > 2100) {
+      return c.json({ error: 'Invalid year parameter' }, 400);
+    }
+
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
+
+    const history = await historyRepository.getResolvedForYear(
+      pgUserId,
+      budgetId,
+      year
+    );
+
+    return c.json(history);
+  } catch (error) {
+    console.error('Error fetching year history:', error);
+    return c.json({ error: 'Failed to fetch year history' }, 500);
+  }
+});
+
 // GET /api/budgets/:budgetId/history/status - Get history status (count, limit, warning)
 historyApp.get('/budgets/:budgetId/history/status', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId')!;

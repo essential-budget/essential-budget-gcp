@@ -74,6 +74,8 @@ export class ApiService {
   public readonly iconGenerationProgress$ = this.stateManager.iconGenerationProgress$;
   public readonly budgetAccessRevoked$ = this.stateManager.budgetAccessRevoked$;
   public readonly budgetRefreshRequired$ = this.stateManager.budgetRefreshRequired$;
+  /** Emits on ANY SSE reconnection - used by ResolvedHistoryCache to clear cache */
+  public readonly sseReconnected$ = this.stateManager.sseReconnected$;
 
   // Synchronous getter for current changes (no Promise overhead)
   public get currentChanges(): ItemEventChange[] {
@@ -274,6 +276,10 @@ export class ApiService {
 
   async getResolvedHistoryForDateRange(startDate: Date, endDate: Date): Promise<HistoryItem[]> {
     return this.historyService.getResolvedHistoryForDateRange(startDate, endDate);
+  }
+
+  async getResolvedHistoryForYear(year: number): Promise<HistoryItem[]> {
+    return this.historyService.getResolvedHistoryForYear(year);
   }
 
   async getHistoryById(historyId: string): Promise<HistoryItem | null> {

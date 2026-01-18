@@ -99,6 +99,7 @@ const ChartsPage: React.FC = () => {
   >(null);
   const [forecastYears, setForecastYears] = useState<number>(1);
   const [resolvedCount, setResolvedCount] = useState<number>(0);
+  const [isHistoryLoading, setIsHistoryLoading] = useState<boolean>(false);
 
   // Sankey selection state
   const [sankeySelection, setSankeySelection] =
@@ -754,6 +755,7 @@ const ChartsPage: React.FC = () => {
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
             onResolvedCountChange={setResolvedCount}
+            onLoadingStateChange={setIsHistoryLoading}
             chartMode="bars"
             legendHeader={legendHeader}
           />
@@ -776,6 +778,7 @@ const ChartsPage: React.FC = () => {
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
             onResolvedCountChange={setResolvedCount}
+            onLoadingStateChange={setIsHistoryLoading}
             chartMode="sankey"
             onSelectionChange={handleSankeySelectionChange}
             legendHeader={legendHeader}
@@ -799,6 +802,7 @@ const ChartsPage: React.FC = () => {
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
             onSelectionChange={handleSunburstSelectionChange}
+            onLoadingStateChange={setIsHistoryLoading}
             legendHeader={legendHeader}
           />
         );
@@ -882,7 +886,7 @@ const ChartsPage: React.FC = () => {
           onNextPeriod={handleNextPeriod}
           canGoPrevious={canGoPrevious}
           canGoNext={canGoNext}
-          disabled={filteredEvents.length === 0}
+          disabled={filteredEvents.length === 0 || isHistoryLoading}
           onSettingsClick={toolbarSettingsClick ?? undefined}
           excludePeriods={['daily']}
           showForecastPeriod

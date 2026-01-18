@@ -26,6 +26,8 @@ interface DateRangeNavigatorProps {
   isAtToday?: boolean;
   /** Hide the previous (left arrow) button entirely - used for charts that don't support history */
   hidePrevious?: boolean;
+  /** Disable all navigation controls (e.g., while loading data) */
+  disabled?: boolean;
 }
 
 const PERIOD_LABELS: Record<PeriodType, string> = {
@@ -49,6 +51,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   onGoToToday,
   isAtToday = false,
   hidePrevious = false,
+  disabled = false,
 }) => {
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
@@ -62,12 +65,15 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   const hasPeriodSelector = selectedPeriod && onPeriodChange;
 
   return (
-    <div className="date-range-navigator">
+    <div
+      className="date-range-navigator"
+      style={disabled ? { opacity: 0.5, pointerEvents: 'none' } : undefined}
+    >
       {!hidePrevious && (
         <IconButton
           ionIcon={chevronBackOutline}
           onClick={onPrevious}
-          disabled={!canGoPrevious}
+          disabled={!canGoPrevious || disabled}
           ariaLabel="Previous Period"
         />
       )}
@@ -75,7 +81,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         <IconButton
           src="/assets/icons/calendar-1.svg"
           onClick={onGoToToday}
-          disabled={isAtToday}
+          disabled={isAtToday || disabled}
           ariaLabel="Go to Today"
           title="Go to Today"
         />
@@ -88,6 +94,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
             className="date-range-navigator__title-btn"
             aria-label="Change time period"
             style={{ fontSize: `${scaledFontSizes.legend}px` }}
+            disabled={disabled}
           >
             {dateRangeText}
           </button>
@@ -130,7 +137,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
       <IconButton
         ionIcon={chevronForwardOutline}
         onClick={onNext}
-        disabled={!canGoNext}
+        disabled={!canGoNext || disabled}
         ariaLabel="Next Period"
       />
     </div>

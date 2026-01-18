@@ -141,6 +141,27 @@ export class HistoryApiService {
     }
   }
 
+  /**
+   * Get resolved history items for a calendar year
+   * Used by the resolved history cache for year-based caching
+   * Filters by created_at (resolution timestamp) on the backend
+   * @param year - Calendar year (e.g., 2025)
+   */
+  async getResolvedHistoryForYear(year: number): Promise<HistoryItem[]> {
+    if (!this.stateManager.budgetId) return [];
+
+    try {
+      const items = await this.apiClient.request<Record<string, unknown>[]>(
+        'GET',
+        `/api/budgets/${this.stateManager.budgetId}/history/year/${year}`,
+      );
+      return items.map(transformHistoryItem);
+    } catch (error) {
+      console.error('Failed to load year history:', error);
+      return [];
+    }
+  }
+
   async getHistoryById(historyId: string): Promise<HistoryItem | null> {
     if (!this.stateManager.budgetId) return null;
 
