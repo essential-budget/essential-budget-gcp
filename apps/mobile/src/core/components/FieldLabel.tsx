@@ -75,7 +75,7 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
           )}
         </span>
         {icon && (
-          <Icon ionIcon={icon} size="0.75rem" color="var(--ion-color-medium)" />
+          <Icon ionIcon={icon} size="1rem" color="var(--ion-color-medium)" />
         )}
       </span>
       {info && (
