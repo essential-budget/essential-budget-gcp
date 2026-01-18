@@ -812,6 +812,8 @@ interface RenderSankeyChartOptions {
   showIndividualExpenseEvents?: boolean;
   /** Include event/item name in individual expense event labels */
   includeExpenseEventName?: boolean;
+  /** Whether dark theme is active (affects stripe pattern color) */
+  isDark?: boolean;
 }
 
 export interface SankeyChartElements {
@@ -865,6 +867,7 @@ export function renderSankeyChart(
     includeIncomeEventName = false,
     showIndividualExpenseEvents = false,
     includeExpenseEventName = false,
+    isDark = false,
   } = options;
 
   // Helper to format percentage with configurable decimals and "<X%" for tiny values
@@ -1080,7 +1083,7 @@ export function renderSankeyChart(
   const defs = svg.append('defs');
 
   // Create diagonal stripe pattern for resolved (history) events
-  // Semi-transparent light stripes overlay on the disabled-color node
+  // Semi-transparent dark stripes work on both light and dark colors
   const stripePattern = defs
     .append('pattern')
     .attr('id', 'resolved-stripes')
@@ -1096,12 +1099,13 @@ export function renderSankeyChart(
     .attr('height', 6)
     .attr('fill', 'transparent');
 
-  // Semi-transparent light stripe for contrast on disabled grey
+  // Use white stripes for dark theme, dark stripes for light theme
+  const stripeColor = isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.15)';
   stripePattern
     .append('rect')
     .attr('width', 2)
     .attr('height', 6)
-    .attr('fill', 'rgba(255, 255, 255, 0.4)');
+    .attr('fill', stripeColor);
 
   graph.links.forEach((link, i) => {
     const sourceNode = link.source as SankeyNode<

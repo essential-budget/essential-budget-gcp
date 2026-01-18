@@ -47,6 +47,8 @@ export function useChartDataWithHistory(
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const lastPeriodRef = useRef<string | null>(null);
+  // Track if current period has been fetched (successfully or with error) to prevent re-fetching loops
+  const hasFetchedCurrentPeriodRef = useRef(false);
 
   // Store previous merged events to avoid unnecessary re-renders
   const prevMergedEventsRef = useRef<GridItemEvent[]>([]);
@@ -123,21 +125,26 @@ export function useChartDataWithHistory(
 
   // Fetch history data when period changes and history is needed
   useEffect(() => {
-    // Create a key that identifies the current period selection
-    const periodKey = `${period}-${offset}`;
+    // Create a key that identifies the current period and date range
+    // Include date range because it can change even with same period/offset (e.g., pay period shifts)
+    const periodKey = `${period}-${offset}-${startDate.getTime()}-${endDate.getTime()}`;
     const isPeriodChange = lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
 
-    // Clear stale history from previous period (don't show old history with new events)
+    // Clear stale history and error from previous period (don't show old data with new events)
     if (isPeriodChange) {
       setHistoryItems([]);
+      setError(null);
+      hasFetchedCurrentPeriodRef.current = false;
     }
     lastPeriodRef.current = periodKey;
 
-    // Clear error
-    setError(null);
-
     // Skip if we shouldn't fetch history or service is not available
     if (!shouldFetchHistory || !budgetTrackerService) {
+      return;
+    }
+
+    // Skip if we've already fetched (or errored) for this period to prevent loops
+    if (hasFetchedCurrentPeriodRef.current) {
       return;
     }
 
@@ -165,15 +172,17 @@ export function useChartDataWithHistory(
         if (!cancelled) {
           setHistoryItems(items);
           setError(null);
+          hasFetchedCurrentPeriodRef.current = true;
         }
       } catch (err) {
         if (!cancelled) {
-          console.error('Error fetching history for charts:', err);
           setError(
             err instanceof Error
               ? err.message
               : 'Failed to load resolved transactions',
           );
+          // Mark as fetched even on error to prevent re-fetch loops
+          hasFetchedCurrentPeriodRef.current = true;
         }
       }
     };

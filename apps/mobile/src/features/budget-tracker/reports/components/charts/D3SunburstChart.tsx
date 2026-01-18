@@ -9,6 +9,7 @@ import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import ChartLayout from './ChartLayout';
 
@@ -188,6 +189,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     useState<TreeLegendItem | null>(null);
 
   const { isMobile } = useApp();
+  const { isDark } = useTheme();
 
   // Convert partitioned data to TreeLegendItem format for the legend
   const legendItems = useMemo<TreeLegendItem[]>(() => {
@@ -261,11 +263,13 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .attr('width', 6)
       .attr('height', 6)
       .attr('patternTransform', 'rotate(45)');
+    // Use white stripes for dark theme, dark stripes for light theme
+    const stripeColor = isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.15)';
     stripePattern
       .append('rect')
       .attr('width', 2)
       .attr('height', 6)
-      .attr('fill', 'rgba(255, 255, 255, 0.4)');
+      .attr('fill', stripeColor);
 
     // Create arcs group
     const arcsGroup = svg.append('g').attr('class', 'sunburst-arcs');
@@ -463,6 +467,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     scaledFontSizes,
     dimensionsKey,
     selectedNodeId,
+    isDark,
   ]);
 
   // Effect to handle legend item hover
