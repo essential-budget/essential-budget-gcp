@@ -133,6 +133,10 @@ export class ApiHistoryService implements HistoryService {
     return this.apiService.getResolvedHistoryForDateRange(startDate, endDate);
   }
 
+  async getResolvedItemsForYear(year: number): Promise<HistoryItem[]> {
+    return this.apiService.getResolvedHistoryForYear(year);
+  }
+
   async getById(historyId: string): Promise<HistoryItem | null> {
     return this.apiService.getHistoryById(historyId);
   }

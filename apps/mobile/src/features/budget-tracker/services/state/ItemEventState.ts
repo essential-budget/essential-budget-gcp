@@ -86,10 +86,18 @@ export class ItemEventState {
     // and changes in parallel), we only recalculate once after all have updated.
     this.subscriptions.push(
       combineLatest([
-        this.deps.accounts$.pipe(tap(() => console.info('[ItemEventState] accounts$ emitted'))),
-        this.deps.categories$.pipe(tap(() => console.info('[ItemEventState] categories$ emitted'))),
-        this.deps.items$.pipe(tap(() => console.info('[ItemEventState] items$ emitted'))),
-        this.deps.changes$.pipe(tap(() => console.info('[ItemEventState] changes$ emitted'))),
+        this.deps.accounts$.pipe(
+          // tap(() => console.info('[ItemEventState] accounts$ emitted')),
+        ),
+        this.deps.categories$.pipe(
+          // tap(() => console.info('[ItemEventState] categories$ emitted')),
+        ),
+        this.deps.items$.pipe(
+          // tap(() => console.info('[ItemEventState] items$ emitted')),
+        ),
+        this.deps.changes$.pipe(
+          // tap(() => console.info('[ItemEventState] changes$ emitted')),
+        ),
       ])
         .pipe(
           // Track emissions before debounce
@@ -97,17 +105,20 @@ export class ItemEventState {
             const now = Date.now();
             if (firstEmitTime === null) {
               firstEmitTime = now;
-              console.info('[ItemEventState] First emission, starting debounce');
-            } else {
-              console.info(`[ItemEventState] Emission +${now - firstEmitTime}ms, debounce reset`);
+              // console.info('[ItemEventState] First emission, starting debounce');
             }
+            // } else {
+            //   console.info(`[ItemEventState] Emission +${now - firstEmitTime}ms, debounce reset`);
+            // }
           }),
           // Debounce to coalesce rapid updates from parallel loads
           debounceTime(50),
           // Log when debounce fires
           tap(() => {
             const elapsed = firstEmitTime ? Date.now() - firstEmitTime : 0;
-            console.info(`[ItemEventState] Debounce fired after ${elapsed}ms total`);
+            // console.info(
+            //   `[ItemEventState] Debounce fired after ${elapsed}ms total`,
+            // );
             firstEmitTime = null; // Reset for next batch
           }),
         )
@@ -196,7 +207,7 @@ export class ItemEventState {
     }
 
     const eventToMove = currentEvents[eventIndex] as ItemEvent;
-    
+
     // Create updated event
     const updatedEvent: ItemEvent = {
       ...eventToMove,
@@ -213,16 +224,18 @@ export class ItemEventState {
     if (insertAfterEventId) {
       // Case 1: Dropped after a specific event
       // We must find the index in the *new* array (after removal)
-      const afterIndex = newEvents.findIndex((e) => e.id === insertAfterEventId);
+      const afterIndex = newEvents.findIndex(
+        (e) => e.id === insertAfterEventId,
+      );
       if (afterIndex !== -1) {
         insertIndex = afterIndex + 1;
       }
-    } 
-    
+    }
+
     if (insertIndex === -1) {
       // Case 2: Dropped at start of day (insertAfterEventId is null)
       // OR insertAfterEventId was not found (fallback)
-      
+
       const targetDateNoon = new Date(targetDate);
       targetDateNoon.setHours(12, 0, 0, 0);
 
@@ -230,12 +243,13 @@ export class ItemEventState {
       insertIndex = newEvents.findIndex((e) => {
         // Skip headers? No, we might want to insert after a header if it exists
         // But headers typically have the date of the group.
-        const eDate = 'header' in e && e.header === true 
-          ? (e as any).payOn 
-          : (e as ItemEvent).payOn;
-          
+        const eDate =
+          'header' in e && e.header === true
+            ? (e as any).payOn
+            : (e as ItemEvent).payOn;
+
         const eTime = new Date(eDate).setHours(12, 0, 0, 0);
-        
+
         // If we found an event on the same day (and we are inserting at start),
         // or an event on a later day, this is our spot.
         return eTime >= targetDateNoon.getTime();

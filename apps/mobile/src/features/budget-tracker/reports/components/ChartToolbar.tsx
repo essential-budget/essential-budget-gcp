@@ -46,6 +46,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   onNextPeriod,
   canGoPrevious = true,
   canGoNext = true,
+  disabled = false,
   onSettingsClick,
   excludePeriods = [],
   showForecastPeriod = false,
@@ -103,6 +104,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         onNext={onNextPeriod}
         canGoPrevious={canGoPrevious}
         canGoNext={canGoNext}
+        disabled={disabled}
         selectedPeriod={selectedPeriod}
         onPeriodChange={onPeriodChange}
         excludePeriods={excludePeriods}
@@ -117,6 +119,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
       onNextPeriod,
       canGoPrevious,
       canGoNext,
+      disabled,
       selectedPeriod,
       onPeriodChange,
       excludePeriods,

@@ -24,6 +24,8 @@ interface ChartLayoutProps {
   legend: ReactNode;
   /** Loading state */
   isLoading?: boolean;
+  /** Loading state message (displayed below spinner) */
+  loadingMessage?: string | null;
   /** Empty state flag */
   isEmpty?: boolean;
   /** Empty state message */
@@ -46,6 +48,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   chart,
   legend,
   isLoading = false,
+  loadingMessage,
   isEmpty = false,
   emptyMessage,
   chartStyle,
@@ -118,6 +121,14 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     loadLegendDimensions();
   }, []);
 
+  // Reset animation state when loading starts (so fade-in plays after loading completes)
+  useEffect(() => {
+    if (isLoading) {
+      setReadyToAnimate(false);
+      setDimensions({ width: 0, height: 0 });
+    }
+  }, [isLoading]);
+
   // Delay fade-in animation until layout has settled
   useEffect(() => {
     if (dimensions.width > 0 && dimensions.height > 0 && !readyToAnimate) {
@@ -129,6 +140,9 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   }, [dimensions.width, dimensions.height, readyToAnimate]);
 
   // Handle container resize and orientation changes
+  // NOTE: isLoading is in dependencies so ResizeObserver re-attaches when loading completes.
+  // Without this, the observer would never attach if the component mounts while loading
+  // (because containerRef.current would be null - only the spinner is rendered).
   useEffect(() => {
     const updateDimensions = () => {
       if (!containerRef.current) return;
@@ -192,7 +206,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
       resizeObserver.disconnect();
       window.removeEventListener('resize', debouncedWindowResize);
     };
-  }, []);
+  }, [isLoading]);
 
   // Save legend dimensions to Capacitor Preferences
   useEffect(() => {
@@ -463,12 +477,24 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               left: '50%',
               top: '50%',
               transform: 'translate(-50%, -50%)',
+              textAlign: 'center',
             }}
           >
             <IonSpinner
               name="lines-sharp-small"
               style={{ transform: 'scale(2)' }}
             />
+            {loadingMessage && (
+              <p
+                style={{
+                  marginTop: '16px',
+                  color: 'var(--ion-color-medium)',
+                  fontSize: '0.875rem',
+                }}
+              >
+                {loadingMessage}
+              </p>
+            )}
           </div>
         </div>
       ) : (

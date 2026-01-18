@@ -71,21 +71,38 @@ function createItemEvent(overrides: Partial<ItemEvent> = {}): ItemEvent {
 function createMockService(options: {
   historyItems?: HistoryItem[];
   optimisticallyResolved?: Map<string, ItemEvent>;
+  /** If true, simulate cache miss (requires fetching). Default: true (already cached) */
+  yearsCached?: boolean;
+  /** If true, ensureHistoryYearsCached will reject with an error */
+  fetchError?: Error;
 } = {}) {
   const optimisticSubject = new BehaviorSubject<Map<string, ItemEvent>>(
     options.optimisticallyResolved || new Map()
   );
   const historyAddedSubject = new Subject<HistoryItem[]>();
+  const historyRemovedSubject = new Subject<string[]>();
+  const historyItems = options.historyItems || [];
+  const yearsCached = options.yearsCached ?? true; // Default to cached for simplicity
 
   return {
     optimisticallyResolved$: optimisticSubject.asObservable(),
     getOptimisticallyResolved: vi.fn().mockReturnValue(optimisticSubject.value),
     historyItemsAdded$: historyAddedSubject.asObservable(),
+    historyItemsRemoved$: historyRemovedSubject.asObservable(),
     getHistoryRepository: vi.fn().mockReturnValue({
-      getResolvedItemsForDateRange: vi.fn().mockResolvedValue(options.historyItems || []),
+      getResolvedItemsForDateRange: vi.fn().mockResolvedValue(historyItems),
     }),
+    // Cache-based history methods (Phase 3)
+    areHistoryYearsCached: vi.fn().mockReturnValue(yearsCached),
+    areHistoryYearsFetching: vi.fn().mockReturnValue(false),
+    ensureHistoryYearsCached: options.fetchError
+      ? vi.fn().mockResolvedValue({ success: false, items: [], error: options.fetchError })
+      : vi.fn().mockResolvedValue({ success: true, items: historyItems }),
+    getHistoryItemsForYears: vi.fn().mockReturnValue(historyItems),
+    clearResolvedHistoryCache: vi.fn(),
     _optimisticSubject: optimisticSubject,
     _historyAddedSubject: historyAddedSubject,
+    _historyRemovedSubject: historyRemovedSubject,
   };
 }
 
@@ -306,12 +323,10 @@ describe('useChartDataWithHistory', () => {
     });
 
     it('should handle fetch errors gracefully', async () => {
-      const mockService = {
-        ...createMockService(),
-        getHistoryRepository: vi.fn().mockReturnValue({
-          getResolvedItemsForDateRange: vi.fn().mockRejectedValue(new Error('Network error')),
-        }),
-      };
+      const mockService = createMockService({
+        yearsCached: false,
+        fetchError: new Error('Network error'),
+      });
 
       const { result } = renderHook(() =>
         useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
@@ -418,11 +433,117 @@ describe('useChartDataWithHistory', () => {
         expect(result.current.historyItems).toHaveLength(1);
       });
     });
+
+    it('should remove history items when SSE fires historyItemsRemoved$', async () => {
+      const existingHistory = [
+        {
+          id: 'h-to-remove',
+          itmId: 'item1',
+          pos: 1,
+          nm: 'Item To Remove',
+          amt: 5000,
+          due: new Date('2025-01-15'),
+          pd: new Date('2025-01-15'),
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+        {
+          id: 'h-to-keep',
+          itmId: 'item2',
+          pos: 1,
+          nm: 'Item To Keep',
+          amt: 3000,
+          due: new Date('2025-01-16'),
+          pd: new Date('2025-01-16'),
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+      ];
+      const mockService = createMockService({ historyItems: existingHistory as any });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        expect(result.current.historyItems).toHaveLength(2);
+      });
+
+      // SSE fires historyItemsRemoved$ with ID of item to remove
+      act(() => {
+        mockService._historyRemovedSubject.next(['h-to-remove']);
+      });
+
+      // Should have 1 item remaining
+      await waitFor(() => {
+        expect(result.current.historyItems).toHaveLength(1);
+        expect(result.current.historyItems[0].id).toBe('h-to-keep');
+      });
+    });
+
+    it('should not update state when removed IDs do not match any items', async () => {
+      const existingHistory = [
+        {
+          id: 'h-existing',
+          itmId: 'item1',
+          pos: 1,
+          nm: 'Existing',
+          amt: 5000,
+          due: new Date('2025-01-15'),
+          pd: new Date('2025-01-15'),
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+      ];
+      const mockService = createMockService({ historyItems: existingHistory as any });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        expect(result.current.historyItems).toHaveLength(1);
+      });
+
+      const historyRef = result.current.historyItems;
+
+      // SSE fires with non-existent ID
+      act(() => {
+        mockService._historyRemovedSubject.next(['non-existent-id']);
+      });
+
+      // Should still have same item and same reference (no state update)
+      await waitFor(() => {
+        expect(result.current.historyItems).toHaveLength(1);
+        expect(result.current.historyItems).toBe(historyRef);
+      });
+    });
   });
 
   describe('Period changes', () => {
     it('should clear history when period changes', async () => {
-      const historyItems = [{ id: 'h1' }];
+      const historyItems = [
+        {
+          id: 'h1',
+          itmId: 'item1',
+          pos: 0,
+          nm: 'Test History',
+          amt: 5000,
+          due: new Date('2025-01-10'),
+          pd: new Date('2025-01-10'),
+          cre: new Date('2025-01-10'),
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+      ];
       const mockService = createMockService({ historyItems: historyItems as any });
 
       const { result, rerender } = renderHook(
@@ -439,9 +560,9 @@ describe('useChartDataWithHistory', () => {
       rerender({ offset: -1 });
 
       // History should be cleared immediately (before new fetch completes)
-      // Note: Due to the async nature, we verify the fetch is called again
+      // Note: Due to the async nature, we verify the cache methods are called again
       await waitFor(() => {
-        expect(mockService.getHistoryRepository).toHaveBeenCalled();
+        expect(mockService.areHistoryYearsCached).toHaveBeenCalled();
       });
     });
   });

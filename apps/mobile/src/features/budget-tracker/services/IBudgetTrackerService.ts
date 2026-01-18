@@ -18,6 +18,7 @@ import {
   HistoryOptions,
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
+import { FetchResult } from '@/features/budget-tracker/history/cache/ResolvedHistoryCache';
 import type {
   BudgetShareResponse,
   PermissionLevel,
@@ -55,6 +56,8 @@ export interface IBudgetTrackerService {
   getOptimisticallyResolved(): Map<string, ItemEvent>;
   /** Emits when new history items are added (via SSE after resolution) */
   readonly historyItemsAdded$: Observable<HistoryItem[]>;
+  /** Emits when history items are removed (via SSE after undo) */
+  readonly historyItemsRemoved$: Observable<string[]>;
 
   // User Operations
   setUser(fbUser: FirebaseUser): Promise<void>;
@@ -159,6 +162,18 @@ export interface IBudgetTrackerService {
   // History Operations
   selectHistoryItem(historyItemId: string | null): void;
   // createHistoryItem(event: ItemEvent, deleted?: boolean): Promise<void>;
+
+  // Resolved History Cache Operations
+  /** Check if all specified years are cached in the resolved history cache */
+  areHistoryYearsCached(years: number[]): boolean;
+  /** Check if any of the specified years are currently being fetched */
+  areHistoryYearsFetching(years: number[]): boolean;
+  /** Ensure the specified years are cached, fetching if needed */
+  ensureHistoryYearsCached(years: number[]): Promise<FetchResult>;
+  /** Get cached resolved history items for multiple years */
+  getHistoryItemsForYears(years: number[]): HistoryItem[];
+  /** Clear the resolved history cache */
+  clearResolvedHistoryCache(): void;
 
   recalculateItemEvents(
     headerType?: PlannerHeaderType,

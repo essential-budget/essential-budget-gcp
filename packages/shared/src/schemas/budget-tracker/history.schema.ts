@@ -11,6 +11,10 @@ export const ItemEventStatusSchema = z.enum(['S', 'P', 'R', 'D']); // Scheduled,
 export const HistoryItemBaseSchema = z.object({
   sts: ItemEventStatusSchema,
   dt: z.date().or(z.string().transform(val => new Date(val))),
+  // cre: created_at / resolution timestamp (when event was resolved)
+  // Used by year cache to determine which year an item belongs to
+  // Optional for backward compatibility with existing records
+  cre: z.date().or(z.string().transform(val => new Date(val))).optional(),
   // item
   bgtId: z.string().optional(),
   itmId: z.string(),

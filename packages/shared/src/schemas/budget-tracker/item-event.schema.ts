@@ -65,6 +65,8 @@ export const ItemEventSchema = z.object({
   // True if this event was created from a history record (via chartDataMerger)
   // History-derived events should open HistoryViewModal instead of ItemEventEditModal
   fromHistory: z.boolean().optional(),
+  // The database UUID of the history record - used to open HistoryViewModal
+  historyId: z.string().optional(),
 });
 
 // GridItemEvent is a union of ItemEvent and ItemEventHeader

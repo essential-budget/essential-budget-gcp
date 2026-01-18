@@ -1282,6 +1282,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         id: historyRecord.id,
         sts: historyRecord.sts,
         dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
+        cre: this.normalizeDateToNoonUTC(historyRecord.created_at)!, // Resolution timestamp for year cache
         itmId: historyRecord.itmId,
         ...(historyRecord.schId && { schId: historyRecord.schId }),
         pos: historyRecord.pos,
@@ -2298,6 +2299,101 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.catPar && { catPar: h.catPar }),
       ...(h.schHash && { schHash: h.schHash }),
       upd: (h.dt as Date).toISOString(), // dt is created_at, aliased in SELECT
+    }));
+  }
+
+  /**
+   * Get resolved history for a calendar year (for chart caching)
+   * Filters by created_at (resolution timestamp) to match frontend year calculation.
+   * Defense-in-depth: RLS via budget_access OR public_budget_users
+   *
+   * @param pgUserId - PostgreSQL user ID for RLS
+   * @param budgetId - Budget ID to filter by
+   * @param year - Calendar year (e.g., 2025)
+   * @returns Array of resolved history items for the year
+   */
+  async getResolvedForYear(
+    pgUserId: string,
+    budgetId: string,
+    year: number,
+  ): Promise<HistoryItem[]> {
+    // Create year boundaries in UTC
+    // Frontend uses DateUtils.toDateAtNoon() which converts UTC to local timezone,
+    // so we filter by UTC year boundaries and let the frontend handle timezone
+    const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
+    const yearEnd = new Date(Date.UTC(year + 1, 0, 1, 0, 0, 0));
+
+    // Defense-in-depth: RLS via budget_access OR public_budget_users
+    const result = await this.sqlClient`
+      SELECT
+        h.id,
+        h.created_at as cre,
+        h.item_id as "itmId",
+        h.schedule_id as "schId",
+        h.position as pos,
+        h.due_date as due,
+        h.name as nm,
+        h.amount as amt,
+        h.budgeted_amount as "bgtAmt",
+        h.account_id as "actId",
+        h.account_name as "actNm",
+        h.category_id as "catId",
+        h.category_type as "catTyp",
+        h.category_name as "catNm",
+        h.paid_date as pd,
+        h.icon_name as icn,
+        h.palette_index as "palIdx",
+        h.category_parent_id as "catPar",
+        h.schedule_hash as "schHash"
+      FROM history h
+      WHERE h.budget_id = ${budgetId}
+        AND h.status = ${ItemEventStatus.Resolved}
+        AND h.created_at >= ${yearStart}
+        AND h.created_at < ${yearEnd}
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
+          )
+        )
+      ORDER BY h.created_at ASC
+    `;
+
+    return result.map((h) => ({
+      id: h.id,
+      sts: ItemEventStatus.Resolved,
+      cre: this.normalizeDateToNoonUTC(h.cre)!, // created_at - resolution timestamp
+      dt: this.normalizeDateToNoonUTC(h.cre)!, // dt alias for backward compat
+      itmId: h.itmId,
+      schId: h.schId,
+      pos: h.pos,
+      due: this.normalizeDateToNoonUTC(h.due)!,
+      nm: h.nm,
+      amt: Number(h.amt),
+      ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.actId && { actId: h.actId }),
+      ...(h.actNm && { actNm: h.actNm }),
+      catId: h.catId,
+      catTyp: h.catTyp,
+      catNm: h.catNm,
+      ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
+      ...(h.icn && { icn: h.icn }),
+      ...(h.palIdx !== null && h.palIdx !== undefined && { palIdx: h.palIdx }),
+      ...(h.catPar && { catPar: h.catPar }),
+      ...(h.schHash && { schHash: h.schHash }),
+      upd: (h.cre as Date).toISOString(),
     }));
   }
 

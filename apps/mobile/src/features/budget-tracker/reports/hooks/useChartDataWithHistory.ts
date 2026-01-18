@@ -13,14 +13,34 @@ import {
   shouldQueryHistory,
   normalizeDateRange,
 } from '../utils/chartDataMerger';
+import {
+  getYearsForDateRange,
+  formatYearsForDisplay,
+} from '../utils/yearRangeUtils';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { DateUtils } from '@my-eb-app/shared';
+
+/**
+ * Loading state for year-based history cache operations.
+ */
+export interface ChartHistoryLoadingState {
+  isLoading: boolean;
+  message: string | null;
+  error: Error | null;
+}
 
 interface UseChartDataWithHistoryResult {
   events: GridItemEvent[];
   historyItems: HistoryItem[];
+  /** @deprecated Use historyLoadingState.isLoading instead */
   isLoadingHistory: boolean;
   error: string | null;
+  // Year-based loading state
+  historyLoadingState: ChartHistoryLoadingState;
+  // Convenience accessors
+  isLoadingYears: boolean;
+  loadingYearsMessage: string | null;
+  loadingYearsError: Error | null;
 }
 
 /**
@@ -49,6 +69,13 @@ export function useChartDataWithHistory(
   const lastPeriodRef = useRef<string | null>(null);
   // Track if current period has been fetched (successfully or with error) to prevent re-fetching loops
   const hasFetchedCurrentPeriodRef = useRef(false);
+
+  // New state for year-based loading
+  const [historyLoadingState, setHistoryLoadingState] = useState<ChartHistoryLoadingState>({
+    isLoading: false,
+    message: null,
+    error: null,
+  });
 
   // Store previous merged events to avoid unnecessary re-renders
   const prevMergedEventsRef = useRef<GridItemEvent[]>([]);
@@ -92,6 +119,41 @@ export function useChartDataWithHistory(
     return shouldQueryHistory(startDate);
   }, [startDate]);
 
+  // Calculate years needed for the current period (for cache-based fetching)
+  const yearsNeeded = useMemo(() => {
+    if (!startDate || !endDate || !shouldFetchHistory) return [];
+    return getYearsForDateRange(startDate, endDate);
+  }, [startDate, endDate, shouldFetchHistory]);
+
+  // === CRITICAL: Compute loading state SYNCHRONOUSLY ===
+  // This must be computed during render (not in an effect) so that the chart
+  // shows a loading spinner immediately when navigating to an uncached year,
+  // preventing the flash of empty/stale data before the spinner appears.
+  //
+  // NOTE: historyItems is included as a dependency even though it's not directly used.
+  // This is intentional - when the fetch completes, the effect updates historyItems,
+  // which triggers this useMemo to re-run and detect that the cache is now populated.
+  // Without this dependency, isCacheMiss would stay true forever after page refresh.
+  const isCacheMiss = useMemo(() => {
+    // Don't need to fetch history - not loading
+    if (!shouldFetchHistory || yearsNeeded.length === 0) {
+      return false;
+    }
+    // Service not ready yet but we need history - treat as loading
+    if (!budgetTrackerService) {
+      return true;
+    }
+    // Service ready - check cache
+    return !budgetTrackerService.areHistoryYearsCached(yearsNeeded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldFetchHistory, yearsNeeded, budgetTrackerService, historyItems]);
+
+  // Compute loading message synchronously for cache miss
+  const cacheMissMessage = useMemo(() => {
+    if (!isCacheMiss) return null;
+    return `Loading history for ${formatYearsForDisplay(yearsNeeded)}...`;
+  }, [isCacheMiss, yearsNeeded]);
+
   // Subscribe to SSE history updates to immediately incorporate new resolved items
   // This prevents race conditions where optimistic state is stale
   useEffect(() => {
@@ -123,80 +185,167 @@ export function useChartDataWithHistory(
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, startDate, endDate]);
 
-  // Fetch history data when period changes and history is needed
+  // Subscribe to SSE history removals to immediately remove undone items from local state
+  useEffect(() => {
+    if (!budgetTrackerService) return;
+
+    const subscription = budgetTrackerService.historyItemsRemoved$.subscribe({
+      next: (removedIds: string[]) => {
+        if (removedIds.length === 0) return;
+
+        // Remove items from local state
+        setHistoryItems((prev) => {
+          const idsToRemove = new Set(removedIds);
+          const filtered = prev.filter((h) => !idsToRemove.has(h.id));
+          // Only update if something was actually removed
+          if (filtered.length === prev.length) return prev;
+          return filtered;
+        });
+      },
+    });
+
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+
+  // Load history from cache when period changes (cache-based approach)
   useEffect(() => {
     // Create a key that identifies the current period and date range
     // Include date range because it can change even with same period/offset (e.g., pay period shifts)
     const periodKey = `${period}-${offset}-${startDate.getTime()}-${endDate.getTime()}`;
     const isPeriodChange = lastPeriodRef.current !== null && lastPeriodRef.current !== periodKey;
 
-    // Clear stale history and error from previous period (don't show old data with new events)
+    // Skip if we shouldn't fetch history, no years needed, or service is not available
+    if (!shouldFetchHistory || yearsNeeded.length === 0 || !budgetTrackerService) {
+      // Clear stale history on period change when not fetching
+      if (isPeriodChange) {
+        setHistoryItems([]);
+        setError(null);
+        setHistoryLoadingState({ isLoading: false, message: null, error: null });
+        hasFetchedCurrentPeriodRef.current = false;
+      }
+      lastPeriodRef.current = periodKey;
+      return;
+    }
+
+    // === CRITICAL: Check cache SYNCHRONOUSLY before clearing history ===
+    // This prevents the double-render issue where charts first render without
+    // resolved events, then re-render with them after async state update.
+    if (isPeriodChange && budgetTrackerService.areHistoryYearsCached(yearsNeeded)) {
+      // Cache hit - read synchronously and update state directly
+      const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+      const { start, end } = normalizeDateRange(startDate, endDate);
+      const filteredItems = cachedItems.filter((item) => {
+        const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+        return itemDate >= start && itemDate < end;
+      });
+
+      // Update history directly (no intermediate empty state)
+      setHistoryItems(filteredItems);
+      setError(null);
+      setHistoryLoadingState({ isLoading: false, message: null, error: null });
+      hasFetchedCurrentPeriodRef.current = true;
+      lastPeriodRef.current = periodKey;
+      return;
+    }
+
+    // Cache miss - clear stale history and fetch asynchronously
     if (isPeriodChange) {
       setHistoryItems([]);
       setError(null);
+      setHistoryLoadingState({ isLoading: false, message: null, error: null });
       hasFetchedCurrentPeriodRef.current = false;
     }
     lastPeriodRef.current = periodKey;
-
-    // Skip if we shouldn't fetch history or service is not available
-    if (!shouldFetchHistory || !budgetTrackerService) {
-      return;
-    }
 
     // Skip if we've already fetched (or errored) for this period to prevent loops
     if (hasFetchedCurrentPeriodRef.current) {
       return;
     }
 
-    // Fetch history data
-    let cancelled = false;
+    let isCancelled = false;
 
-    const fetchHistory = async () => {
-      try {
-        // Normalize date range for consistent queries
+    const loadFromCache = async () => {
+      // Check if all years are already cached (may have been cached since effect started)
+      if (budgetTrackerService.areHistoryYearsCached(yearsNeeded)) {
+        // Read from cache and filter to current period
+        const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
         const { start, end } = normalizeDateRange(startDate, endDate);
+        const filteredItems = cachedItems.filter((item) => {
+          const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+          return itemDate >= start && itemDate < end;
+        });
 
-        // Get the history repository from the service
-        const historyRepo = budgetTrackerService.getHistoryRepository();
-
-        if (!historyRepo) {
-          throw new Error('History repository not available');
-        }
-
-        // Fetch resolved items for the date range
-        const items = await historyRepo.getResolvedItemsForDateRange(
-          start,
-          end,
-        );
-
-        if (!cancelled) {
-          setHistoryItems(items);
+        if (!isCancelled) {
+          setHistoryItems(filteredItems);
           setError(null);
+          setHistoryLoadingState({ isLoading: false, message: null, error: null });
+          hasFetchedCurrentPeriodRef.current = true;
+        }
+        return;
+      }
+
+      // Show loading state while fetching years
+      const yearsDisplay = formatYearsForDisplay(yearsNeeded);
+      if (!isCancelled) {
+        setHistoryLoadingState({
+          isLoading: true,
+          message: `Loading history for ${yearsDisplay}...`,
+          error: null,
+        });
+      }
+
+      try {
+        const result = await budgetTrackerService.ensureHistoryYearsCached(yearsNeeded);
+
+        if (isCancelled) return;
+
+        if (result.success) {
+          // Read from cache and filter to current period
+          const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+          const { start, end } = normalizeDateRange(startDate, endDate);
+          const filteredItems = cachedItems.filter((item) => {
+            const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+            return itemDate >= start && itemDate < end;
+          });
+
+          setHistoryItems(filteredItems);
+          setError(null);
+          setHistoryLoadingState({ isLoading: false, message: null, error: null });
+          hasFetchedCurrentPeriodRef.current = true;
+        } else {
+          setHistoryLoadingState({
+            isLoading: false,
+            message: null,
+            error: result.error ?? new Error('Failed to load history'),
+          });
+          setError(result.error?.message ?? 'Failed to load history');
           hasFetchedCurrentPeriodRef.current = true;
         }
       } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Failed to load resolved transactions',
-          );
-          // Mark as fetched even on error to prevent re-fetch loops
-          hasFetchedCurrentPeriodRef.current = true;
-        }
+        if (isCancelled) return;
+
+        const error = err instanceof Error ? err : new Error(String(err));
+        console.error('[useChartDataWithHistory] Failed to load from cache:', error);
+
+        setHistoryLoadingState({
+          isLoading: false,
+          message: null,
+          error,
+        });
+        setError(error.message);
+        hasFetchedCurrentPeriodRef.current = true;
       }
     };
 
-    // Small debounce to catch rapid period changes
+    // Small debounce to catch rapid period changes (only when fetching from network)
     const debounceMs = isPeriodChange ? 100 : 0;
-    const debounceTimeout = setTimeout(fetchHistory, debounceMs);
+    const debounceTimeout = setTimeout(loadFromCache, debounceMs);
 
-    // Cleanup: cancel pending fetch and clear timeout
     return () => {
-      cancelled = true;
+      isCancelled = true;
       clearTimeout(debounceTimeout);
     };
-  }, [shouldFetchHistory, startDate, endDate, budgetTrackerService, period, offset]);
+  }, [shouldFetchHistory, yearsNeeded, startDate, endDate, budgetTrackerService, period, offset]);
 
   // Merge history items and apply optimistic resolutions
   const mergedEvents = useMemo(() => {
@@ -204,12 +353,29 @@ export function useChartDataWithHistory(
     const nonHeaderEvents = itemEvents.filter((e): e is ItemEvent => !e.header);
     const headerEvents = itemEvents.filter((e) => e.header);
 
+    // === CRITICAL: Read history from cache synchronously ===
+    // This prevents the double-render flicker when navigating between cached periods.
+    // Without this, the sequence would be:
+    //   1. itemEvents changes → useMemo runs with stale historyItems
+    //   2. Effect runs → updates historyItems state
+    //   3. useMemo runs again with correct historyItems
+    // By reading from cache here, we get correct data on the first render.
+    let currentHistoryItems = historyItems;
+    if (shouldFetchHistory && budgetTrackerService?.areHistoryYearsCached(yearsNeeded)) {
+      const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+      const { start, end } = normalizeDateRange(startDate, endDate);
+      currentHistoryItems = cachedItems.filter((item) => {
+        const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+        return itemDate >= start && itemDate < end;
+      });
+    }
+
     // Step 1: Merge history items if available
     let processedEvents: ItemEvent[];
-    if (shouldFetchHistory && historyItems.length > 0) {
+    if (shouldFetchHistory && currentHistoryItems.length > 0) {
       processedEvents = mergeResolvedItemsIntoEvents(
         nonHeaderEvents,
-        historyItems,
+        currentHistoryItems,
         accounts,
         categories,
       );
@@ -221,8 +387,9 @@ export function useChartDataWithHistory(
     // This provides immediate UI feedback before the API/SSE cycle completes
     if (optimisticallyResolved.size > 0) {
       // Build map of history items by key for data lookup
+      // Use currentHistoryItems (from cache) to ensure consistency
       const historyByKey = new Map(
-        historyItems.map((h) => [`${h.itmId}_${h.pos}`, h]),
+        currentHistoryItems.map((h) => [`${h.itmId}_${h.pos}`, h]),
       );
 
       // Build maps for current account/category data
@@ -260,6 +427,8 @@ export function useChartDataWithHistory(
             sts: ItemEventStatus.Resolved,
             stsFormatted: 'Resolved',
             fromHistory: true,
+            // Store the database UUID for HistoryViewModal
+            historyId: historyItem?.id,
             item: {
               ...optimisticEvent.item,
               account: currentAccount ?? optimisticEvent.item.account,
@@ -294,6 +463,8 @@ export function useChartDataWithHistory(
           sts: ItemEventStatus.Resolved,
           stsFormatted: 'Resolved',
           fromHistory: true,
+          // Store the database UUID for HistoryViewModal
+          historyId: historyItem?.id,
           item: {
             ...optimisticEvent.item,
             account: currentAccount ?? optimisticEvent.item.account,
@@ -352,6 +523,7 @@ export function useChartDataWithHistory(
           prevEvent.item?.account?.nm !== currEvent.item?.account?.nm ||
           prevEvent.item?.category?.nm !== currEvent.item?.category?.nm ||
           prevEvent.fromHistory !== currEvent.fromHistory ||
+          prevEvent.historyId !== currEvent.historyId || // DB UUID for HistoryViewModal
           // Compare change object - any change field could affect display
           prevEvent.change?.nm !== currEvent.change?.nm ||
           prevEvent.change?.des !== currEvent.change?.des ||
@@ -379,7 +551,12 @@ export function useChartDataWithHistory(
     // Update ref with new events
     prevMergedEventsRef.current = newMergedEvents;
     return newMergedEvents;
-  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories, optimisticallyResolved]);
+  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories, optimisticallyResolved, budgetTrackerService, yearsNeeded, startDate, endDate]);
+
+  // Combine synchronous cache-miss detection with async loading state
+  // isCacheMiss is computed during render (immediate), historyLoadingState is set by effect (delayed)
+  const isLoadingYears = isCacheMiss || historyLoadingState.isLoading;
+  const loadingYearsMessage = cacheMissMessage || historyLoadingState.message;
 
   return {
     events: mergedEvents,
@@ -387,5 +564,13 @@ export function useChartDataWithHistory(
     // Never show loading spinner - history loads in background
     isLoadingHistory: false,
     error,
+
+    // Year-based loading state
+    historyLoadingState,
+
+    // Convenience accessors - use synchronous cache-miss detection for immediate loading state
+    isLoadingYears,
+    loadingYearsMessage,
+    loadingYearsError: historyLoadingState.error,
   };
 }

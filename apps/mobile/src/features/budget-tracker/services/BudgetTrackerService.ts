@@ -89,6 +89,10 @@ import { ItemEventState } from './state/ItemEventState';
 import { BudgetPermissionState } from './state/BudgetPermissionState';
 import { HeaderTypeState } from './state/HeaderTypeState';
 import { ForecastMonthsState } from './state/ForecastMonthsState';
+import {
+  ResolvedHistoryCache,
+  FetchResult,
+} from '@/features/budget-tracker/history/cache/ResolvedHistoryCache';
 
 export class BudgetTrackerService implements IBudgetTrackerService {
   private static instance: BudgetTrackerService;
@@ -101,6 +105,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private budgetPermissionState!: BudgetPermissionState;
   private headerTypeState!: HeaderTypeState;
   private forecastMonthsState!: ForecastMonthsState;
+
+  // Cache for resolved history items by year (for chart optimizations)
+  private resolvedHistoryCache!: ResolvedHistoryCache;
 
   // Public observables for header type and forecast years
   public readonly headerType$!: Observable<PlannerHeaderType>;
@@ -163,6 +170,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.forecastMonths$ = this.forecastMonthsState.forecastMonths$; // deprecated
     this.forecastYears$ = this.forecastMonthsState.forecastYears$;
 
+    // Initialize ResolvedHistoryCache with fetcher callback
+    this.resolvedHistoryCache = new ResolvedHistoryCache(
+      (year: number) => this.historyRepository.getResolvedItemsForYear(year),
+    );
+
     // Initialize BudgetPermissionState with dependencies
     this.budgetPermissionState = new BudgetPermissionState({
       selectedBudget$: this.budgetRepository.selectedBudget$,
@@ -211,6 +223,63 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       this.apiService.budgetRefreshRequired$.subscribe({
         next: () => {
           this.refreshCurrentBudget();
+        },
+      }),
+    );
+
+    // SSE subscriptions for resolved history cache maintenance
+    // historyItemsAdded$ → cache.addItems() (filter to resolved status 'R')
+    this.subscriptions.push(
+      this.apiService.historyItemsAdded$.subscribe({
+        next: (items) => {
+          console.log(`[BudgetTrackerService] SSE historyItemsAdded$: received ${items.length} items`);
+          const resolvedItems = items.filter((item) => item.sts === 'R');
+          if (resolvedItems.length > 0) {
+            console.log(`[BudgetTrackerService] SSE historyItemsAdded$: forwarding ${resolvedItems.length} resolved items to cache`);
+            this.resolvedHistoryCache.addItems(resolvedItems);
+          }
+        },
+      }),
+    );
+
+    // historyItemsRemoved$ → cache.removeItems() + clear optimistic state
+    this.subscriptions.push(
+      this.apiService.historyItemsRemoved$.subscribe({
+        next: (ids) => {
+          if (ids.length > 0) {
+            console.log(`[BudgetTrackerService] SSE historyItemsRemoved$: forwarding ${ids.length} ids to cache`);
+
+            // Find items before removal to get their itemId_pos keys for optimistic state cleanup
+            const itemsToRemove = this.resolvedHistoryCache.findItemsByIds(ids);
+            const keysToRemove = itemsToRemove.map((item) => `${item.itmId}_${item.pos}`);
+
+            // Clear optimistic state for removed items
+            if (keysToRemove.length > 0 && this.optimisticallyResolvedSubject.value.size > 0) {
+              const currentMap = new Map(this.optimisticallyResolvedSubject.value);
+              let changed = false;
+              for (const key of keysToRemove) {
+                if (currentMap.has(key)) {
+                  currentMap.delete(key);
+                  changed = true;
+                }
+              }
+              if (changed) {
+                this.optimisticallyResolvedSubject.next(currentMap);
+              }
+            }
+
+            this.resolvedHistoryCache.removeItems(ids);
+          }
+        },
+      }),
+    );
+
+    // sseReconnected$ → cache.clear() (cache is either empty or fully synced)
+    this.subscriptions.push(
+      this.apiService.sseReconnected$.subscribe({
+        next: () => {
+          console.log('[HistoryCache] SSE reconnected, clearing cache');
+          this.resolvedHistoryCache.clear();
         },
       }),
     );
@@ -437,6 +506,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.budgetId = null;
     // Clear all cached data from ApiService
     this.budgetRepository.clearAllData();
+    // Clear resolved history cache and budget context
+    this.resolvedHistoryCache.clearBudgetContext();
   }
 
   public getCurrentBudgetId = (): string | null => {
@@ -579,6 +650,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // CRITICAL: Must set budget FIRST before loading child data
     // If we run these in parallel, child repositories may load data using the OLD budgetId
     await this.budgetRepository.selectBudget(budgetId);
+
+    // Set budget context for resolved history cache
+    // This clears the cache if budget changed, preventing cross-budget data contamination
+    this.resolvedHistoryCache.setBudgetContext(budgetId);
 
     // Now load all child data in parallel (budgetId is already set)
     await Promise.all([
@@ -2134,6 +2209,47 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   async selectHistoryItem(historyItemId: string): Promise<void> {
     await this.historyRepository.selectHistoryItem(historyItemId);
+  }
+
+  // === Resolved History Cache Methods ===
+
+  /**
+   * Check if all specified years are cached in the resolved history cache.
+   */
+  areHistoryYearsCached(years: number[]): boolean {
+    return this.resolvedHistoryCache.areYearsCached(years);
+  }
+
+  /**
+   * Check if any of the specified years are currently being fetched.
+   */
+  areHistoryYearsFetching(years: number[]): boolean {
+    return years.some((year) => this.resolvedHistoryCache.isYearFetching(year));
+  }
+
+  /**
+   * Ensure the specified years are cached.
+   * Fetches any years that are not already cached or being fetched.
+   * Waits for any in-flight fetches to complete.
+   */
+  async ensureHistoryYearsCached(years: number[]): Promise<FetchResult> {
+    return this.resolvedHistoryCache.ensureYearsCached(years);
+  }
+
+  /**
+   * Get cached resolved history items for multiple years, combined into a single array.
+   * Only includes items from years that are actually cached.
+   */
+  getHistoryItemsForYears(years: number[]): HistoryItem[] {
+    return this.resolvedHistoryCache.getItemsForYears(years);
+  }
+
+  /**
+   * Clear the resolved history cache.
+   * Use this when the cache data may be stale.
+   */
+  clearResolvedHistoryCache(): void {
+    this.resolvedHistoryCache.clear();
   }
 
   /**

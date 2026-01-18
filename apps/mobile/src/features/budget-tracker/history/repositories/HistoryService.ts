@@ -135,6 +135,15 @@ export interface HistoryService {
   ): Promise<HistoryItem[]>;
 
   /**
+   * Gets resolved history items for a calendar year
+   * Used by the resolved history cache for year-based caching
+   * Filters by created_at (resolution timestamp) to determine year
+   * @param year - Calendar year (e.g., 2025)
+   * @returns Promise of history items resolved in that year
+   */
+  getResolvedItemsForYear(year: number): Promise<HistoryItem[]>;
+
+  /**
    * Gets a single history item by ID with full details
    * Used by HistoryViewModal to fetch complete data for display and undo
    * @param historyId - The history item ID
