@@ -19,7 +19,6 @@ import {
   of,
   Subscription,
   debounceTime,
-  tap,
 } from 'rxjs';
 
 import type {
@@ -77,51 +76,18 @@ export class ItemEventState {
    * This prevents race conditions during parallel loads (e.g., SSE staleness refetch).
    */
   private setupSubscriptions(): void {
-    // Track timing for debugging parallel load coalescing
-    let firstEmitTime: number | null = null;
-
     // Combine all entity streams and debounce to wait for parallel loads to settle.
     // The 50ms debounce ensures that when multiple streams update in rapid succession
     // (e.g., during SSE refetchCurrentBudget which loads items, accounts, categories,
     // and changes in parallel), we only recalculate once after all have updated.
     this.subscriptions.push(
       combineLatest([
-        this.deps.accounts$.pipe(
-          // tap(() => console.info('[ItemEventState] accounts$ emitted')),
-        ),
-        this.deps.categories$.pipe(
-          // tap(() => console.info('[ItemEventState] categories$ emitted')),
-        ),
-        this.deps.items$.pipe(
-          // tap(() => console.info('[ItemEventState] items$ emitted')),
-        ),
-        this.deps.changes$.pipe(
-          // tap(() => console.info('[ItemEventState] changes$ emitted')),
-        ),
+        this.deps.accounts$,
+        this.deps.categories$,
+        this.deps.items$,
+        this.deps.changes$,
       ])
-        .pipe(
-          // Track emissions before debounce
-          tap(() => {
-            const now = Date.now();
-            if (firstEmitTime === null) {
-              firstEmitTime = now;
-              // console.info('[ItemEventState] First emission, starting debounce');
-            }
-            // } else {
-            //   console.info(`[ItemEventState] Emission +${now - firstEmitTime}ms, debounce reset`);
-            // }
-          }),
-          // Debounce to coalesce rapid updates from parallel loads
-          debounceTime(50),
-          // Log when debounce fires
-          tap(() => {
-            const elapsed = firstEmitTime ? Date.now() - firstEmitTime : 0;
-            // console.info(
-            //   `[ItemEventState] Debounce fired after ${elapsed}ms total`,
-            // );
-            firstEmitTime = null; // Reset for next batch
-          }),
-        )
+        .pipe(debounceTime(50))
         .subscribe({
           next: async ([accounts, categories, items, _changes]) => {
             if (this.deps.isLoadingBudget()) return;

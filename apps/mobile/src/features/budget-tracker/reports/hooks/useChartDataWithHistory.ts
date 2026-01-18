@@ -145,7 +145,6 @@ export function useChartDataWithHistory(
     }
     // Service ready - check cache
     return !budgetTrackerService.areHistoryYearsCached(yearsNeeded);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldFetchHistory, yearsNeeded, budgetTrackerService, historyItems]);
 
   // Compute loading message synchronously for cache miss
