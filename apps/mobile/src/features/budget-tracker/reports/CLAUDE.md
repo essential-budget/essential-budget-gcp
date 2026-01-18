@@ -891,6 +891,12 @@ const { startDate, endDate } = getDateRangeForPeriod(
 );
 ```
 
+11. **Incomplete equivalence check in useChartDataWithHistory** → The hook's `areEventsEquivalent()` function compares events to determine if a new array reference is needed. If any property that can be modified (via ItemEventEditModal or change records) is missing from the comparison, changes won't appear in charts until page refresh. The comparison must include:
+    - Event-level: `nm`, `des`, `sort`, `payOn`, `pdOn`, `sts`, `amt`
+    - Item-level: `id`, `nm`, `act`, `cat`, `account.nm`, `category.nm`
+    - Change object: `nm`, `des`, `amt`, `sts`, `sort`, `cat`, `act`, `payOn`, `pdOn`, `txs`
+    - See `resolved-items-integration.md` for the complete comparison code.
+
 ---
 
 ## 📚 Example Charts

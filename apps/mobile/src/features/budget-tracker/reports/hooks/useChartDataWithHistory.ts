@@ -326,17 +326,36 @@ export function useChartDataWithHistory(
         const currEvent = curr as ItemEvent;
 
         // Compare key properties that affect chart layout and display
+        // These include both base properties and change-overridden properties
         if (
           prevEvent.id !== currEvent.id ||
           prevEvent.amt !== currEvent.amt ||
           prevEvent.sts !== currEvent.sts ||
+          prevEvent.nm !== currEvent.nm || // Event name (can be overridden by change)
+          prevEvent.des !== currEvent.des || // Description (can be overridden by change)
+          prevEvent.sort !== currEvent.sort || // Sort order (can be overridden by change)
+          prevEvent.payOn?.getTime() !== currEvent.payOn?.getTime() || // Pay date (can be overridden by change)
+          prevEvent.pdOn?.getTime() !== currEvent.pdOn?.getTime() || // Paid date
           prevEvent.item?.id !== currEvent.item?.id ||
           prevEvent.item?.nm !== currEvent.item?.nm ||
           prevEvent.item?.act !== currEvent.item?.act ||
           prevEvent.item?.cat !== currEvent.item?.cat ||
           prevEvent.item?.account?.nm !== currEvent.item?.account?.nm ||
           prevEvent.item?.category?.nm !== currEvent.item?.category?.nm ||
-          prevEvent.fromHistory !== currEvent.fromHistory
+          prevEvent.fromHistory !== currEvent.fromHistory ||
+          // Compare change object - any change field could affect display
+          prevEvent.change?.nm !== currEvent.change?.nm ||
+          prevEvent.change?.des !== currEvent.change?.des ||
+          prevEvent.change?.amt !== currEvent.change?.amt ||
+          prevEvent.change?.sts !== currEvent.change?.sts ||
+          prevEvent.change?.sort !== currEvent.change?.sort ||
+          prevEvent.change?.cat !== currEvent.change?.cat ||
+          prevEvent.change?.act !== currEvent.change?.act ||
+          prevEvent.change?.payOn?.getTime() !== currEvent.change?.payOn?.getTime() ||
+          prevEvent.change?.pdOn?.getTime() !== currEvent.change?.pdOn?.getTime() ||
+          // Deep compare transactions (check length and content)
+          prevEvent.change?.txs?.length !== currEvent.change?.txs?.length ||
+          JSON.stringify(prevEvent.change?.txs) !== JSON.stringify(currEvent.change?.txs)
         ) {
           return false;
         }

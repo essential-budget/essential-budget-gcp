@@ -457,15 +457,32 @@ const ChartsPage: React.FC = () => {
   );
 
   // Handle click on chart container background to deselect
-  const handleChartContainerClick = useCallback(() => {
-    if (selectedChart === 'cashflow-sankey') {
-      cashFlowChartRef.current?.deselect();
-    } else if (selectedChart === 'category') {
-      sunburstChartRef.current?.deselect();
-    } else if (selectedChart === 'unpaid-expenses') {
-      upcomingExpensesChartRef.current?.deselect();
-    }
-  }, [selectedChart]);
+  // Only deselect if clicking directly on the container, not on chart elements or modals
+  const handleChartContainerClick = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement;
+
+      // Don't deselect if clicking inside a modal (modals are portaled but events still bubble)
+      if (target.closest('ion-modal')) {
+        return;
+      }
+
+      // Don't deselect if clicking on chart segment paths (let D3 handle segment clicks)
+      // But DO deselect if clicking on SVG background or other non-segment areas
+      if (target.tagName.toLowerCase() === 'path') {
+        return;
+      }
+
+      if (selectedChart === 'cashflow-sankey') {
+        cashFlowChartRef.current?.deselect();
+      } else if (selectedChart === 'category') {
+        sunburstChartRef.current?.deselect();
+      } else if (selectedChart === 'unpaid-expenses') {
+        upcomingExpensesChartRef.current?.deselect();
+      }
+    },
+    [selectedChart],
+  );
 
   // Action handlers for Sankey toolbar
   const handleAddItem = useCallback(() => {

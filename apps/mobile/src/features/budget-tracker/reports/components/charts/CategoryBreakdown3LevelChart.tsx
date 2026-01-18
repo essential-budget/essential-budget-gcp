@@ -669,6 +669,20 @@ const CategoryBreakdown3LevelChart = forwardRef<
       (node: any) => {
         if (!node.entityType || node.id === 'root') return;
 
+        // Explicitly set selection before opening modal
+        // This ensures the slice stays highlighted regardless of whether
+        // the click event fired (iOS double-tap cancels the single-tap click)
+        const selection: SunburstSelection = {
+          type: node.entityType,
+          id: node.entity?.id || node.id,
+          nodeId: node.id,
+          legendId: node.id,
+          entity: node.entity,
+          fromHistory: node.fromHistory,
+        };
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
+
         switch (node.entityType) {
           case 'category':
           case 'subcategory':
@@ -700,7 +714,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
             break;
         }
       },
-      [historyItems, budgetTrackerService],
+      [historyItems, budgetTrackerService, onSelectionChange],
     );
 
     // Handle legend item click
@@ -732,6 +746,20 @@ const CategoryBreakdown3LevelChart = forwardRef<
       (item: TreeLegendItem) => {
         if (!item.metadata?.entityType || item.id === 'root') return;
 
+        // Explicitly set selection before opening modal
+        // This ensures the slice stays highlighted regardless of whether
+        // the click event fired (iOS double-tap cancels the single-tap click)
+        const selection: SunburstSelection = {
+          type: item.metadata.entityType,
+          id: item.metadata.entity?.id || item.id,
+          nodeId: item.id,
+          legendId: item.id,
+          entity: item.metadata.entity,
+          fromHistory: item.metadata.fromHistory,
+        };
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
+
         switch (item.metadata.entityType) {
           case 'category':
           case 'subcategory':
@@ -762,7 +790,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
             break;
         }
       },
-      [historyItems, budgetTrackerService],
+      [historyItems, budgetTrackerService, onSelectionChange],
     );
 
     // Render settings modal
