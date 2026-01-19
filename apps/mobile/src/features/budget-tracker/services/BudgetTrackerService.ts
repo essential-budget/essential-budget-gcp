@@ -130,6 +130,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private optimisticallyResolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
   public readonly optimisticallyResolved$ = this.optimisticallyResolvedSubject.asObservable();
 
+  // Optimistic undo tracking - stores events being undone to show as scheduled
+  // Key format: `${itemId}_${pos}` to uniquely identify event positions
+  // Value: The ItemEvent to display as scheduled while undo is processing
+  private optimisticallyUnresolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
+  public readonly optimisticallyUnresolved$ = this.optimisticallyUnresolvedSubject.asObservable();
+
   // Public observables
   public readonly user$: Observable<User | null>;
   public readonly budgets$: Observable<Budget[] | null>;
@@ -253,7 +259,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             const itemsToRemove = this.resolvedHistoryCache.findItemsByIds(ids);
             const keysToRemove = itemsToRemove.map((item) => `${item.itmId}_${item.pos}`);
 
-            // Clear optimistic state for removed items
+            // Clear optimistic resolved state for removed items
             if (keysToRemove.length > 0 && this.optimisticallyResolvedSubject.value.size > 0) {
               const currentMap = new Map(this.optimisticallyResolvedSubject.value);
               let changed = false;
@@ -268,18 +274,39 @@ export class BudgetTrackerService implements IBudgetTrackerService {
               }
             }
 
+            // Remove from cache FIRST, before clearing optimistic state
+            // This ensures React renders see the updated cache
             this.resolvedHistoryCache.removeItems(ids);
+
+            // NOTE: optimisticUnresolved is NOT cleared here.
+            // It's cleared by the items$ subscription below when schedule.res is updated.
           }
         },
       }),
     );
 
-    // sseReconnected$ → cache.clear() (cache is either empty or fully synced)
+    // Note: optimisticUnresolved is NOT cleared when items$ emits.
+    // Reason: The SSE clears optimistic synchronously, but the hook's itemEvents
+    // state update is async. This creates a race where optimistic is cleared
+    // before the scheduled event appears in itemEvents, causing a flash.
+    // Instead, the merge logic in useChartDataWithHistory handles it:
+    // - If scheduled event exists in itemEvents → use it (optimistic ignored via existingEventKeys check)
+    // - If no scheduled event yet → use optimistic
+    // Optimistic state is cleared on budget switch (in loadBudgetData).
+
+    // sseReconnected$ → clear cache and optimistic states (ensure consistency after connection loss)
     this.subscriptions.push(
       this.apiService.sseReconnected$.subscribe({
         next: () => {
-          console.log('[HistoryCache] SSE reconnected, clearing cache');
+          console.log('[BudgetTrackerService] SSE reconnected, clearing cache and optimistic states');
           this.resolvedHistoryCache.clear();
+          // Clear optimistic states to ensure consistency - API calls completed during disconnect
+          if (this.optimisticallyResolvedSubject.value.size > 0) {
+            this.optimisticallyResolvedSubject.next(new Map());
+          }
+          if (this.optimisticallyUnresolvedSubject.value.size > 0) {
+            this.optimisticallyUnresolvedSubject.next(new Map());
+          }
         },
       }),
     );
@@ -501,6 +528,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return this.optimisticallyResolvedSubject.value;
   }
 
+  /** Synchronous access to current optimistic undo state (for useSyncExternalStore) */
+  public getOptimisticallyUnresolved(): Map<string, ItemEvent> {
+    return this.optimisticallyUnresolvedSubject.value;
+  }
+
+  /** Clears a specific entry from optimisticallyUnresolved (called when scheduled event appears in itemEvents) */
+  public clearOptimisticUndo(eventKey: string): void {
+    if (this.optimisticallyUnresolvedSubject.value.has(eventKey)) {
+      const currentMap = new Map(this.optimisticallyUnresolvedSubject.value);
+      currentMap.delete(eventKey);
+      this.optimisticallyUnresolvedSubject.next(currentMap);
+    }
+  }
+
   public clearUser(): void {
     this.userId = null;
     this.budgetId = null;
@@ -508,6 +549,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.budgetRepository.clearAllData();
     // Clear resolved history cache and budget context
     this.resolvedHistoryCache.clearBudgetContext();
+    // Clear optimistic states
+    if (this.optimisticallyResolvedSubject.value.size > 0) {
+      this.optimisticallyResolvedSubject.next(new Map());
+    }
+    if (this.optimisticallyUnresolvedSubject.value.size > 0) {
+      this.optimisticallyUnresolvedSubject.next(new Map());
+    }
   }
 
   public getCurrentBudgetId = (): string | null => {
@@ -641,9 +689,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // This prevents the "No Item Events Found" flash when returning to an inactive tab
     if (!preserveExistingEvents) {
       this.itemEventState.clearItemEvents();
-      // Clear optimistic resolution state for the old budget
+      // Clear optimistic state for the old budget
       if (this.optimisticallyResolvedSubject.value.size > 0) {
         this.optimisticallyResolvedSubject.next(new Map());
+      }
+      if (this.optimisticallyUnresolvedSubject.value.size > 0) {
+        this.optimisticallyUnresolvedSubject.next(new Map());
       }
     }
 
@@ -1838,6 +1889,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       currentMap.set(eventKey, itemEvent);
       this.optimisticallyResolvedSubject.next(currentMap);
 
+      // Clear from optimisticallyUnresolved if present (e.g., resolve after undo)
+      if (this.optimisticallyUnresolvedSubject.value.has(eventKey)) {
+        const unresolvedMap = new Map(this.optimisticallyUnresolvedSubject.value);
+        unresolvedMap.delete(eventKey);
+        this.optimisticallyUnresolvedSubject.next(unresolvedMap);
+      }
+
       try {
         // Use atomic endpoint to handle everything in a single ACID transaction:
         // 1. Marks position as resolved
@@ -2271,18 +2329,114 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`Cannot undo: ${validation.reason}`);
       }
 
-      // Call backend API to handle the undo
-      // This will:
-      // - Remove from item_resolved_positions or item_deleted_positions tables
-      // - Update account balance if reverseBalance is true
-      // - Restore the change record if it exists
-      // - Delete the history entry
-      // - Update item's res/del arrays in the database
-      await this.apiService.undoHistoryEntry(historyItem.id, reverseBalance);
+      // Add optimistic undo BEFORE API call for immediate UI feedback
+      // Store the event to display as scheduled while undo is processing
+      const eventKey = `${historyItem.itmId}_${historyItem.pos}`;
+      const resolvedEvent = this.optimisticallyResolvedSubject.value.get(eventKey);
 
-      // The API service reloads items and changes, so we just need to trigger
-      // event recalculation by reloading the planner grid data
-      // This ensures ItemEventCalculator recalculates all events with the updated data
+      // Create the scheduled event to show during undo
+      // Use the event from optimisticallyResolved if available (preserves full event data)
+      // CRITICAL: Use the history item's pd (paid date) as payOn so the event stays in the same
+      // bar position as the resolved event. Otherwise it would jump to its original scheduled date.
+      let scheduledEvent: ItemEvent | null = null;
+      if (resolvedEvent) {
+        // Transform resolved event back to scheduled, keeping same payOn as history item
+        const resolvedPayOn = historyItem.pd
+          ? DateUtils.toDateAtNoon(historyItem.pd)
+          : resolvedEvent.payOn;
+        scheduledEvent = {
+          ...resolvedEvent,
+          payOn: resolvedPayOn,
+          sts: ItemEventStatus.Scheduled,
+          stsFormatted: 'Scheduled',
+          fromHistory: false,
+          historyId: undefined,
+        };
+      } else {
+        // Resolved in a previous session - construct scheduled event from history data
+        // This prevents the event from disappearing while undo is processing
+        const payOn = historyItem.pd
+          ? DateUtils.toDateAtNoon(historyItem.pd)
+          : DateUtils.toDateAtNoon(historyItem.due);
+        const dueOn = DateUtils.toDateAtNoon(historyItem.due);
+
+        scheduledEvent = {
+          header: false as const,
+          id: `${historyItem.itmId}_${historyItem.pos}`,
+          index: 0,
+          schId: historyItem.schId || '',
+          pos: historyItem.pos,
+          nm: historyItem.nm,
+          displayName: historyItem.nm,
+          des: historyItem.des,
+          sort: 0,
+          amt: historyItem.amt,
+          sts: ItemEventStatus.Scheduled,
+          stsFormatted: 'Scheduled',
+          dueOn,
+          payOn,
+          adj: Math.round((payOn.getTime() - dueOn.getTime()) / (1000 * 60 * 60 * 24)),
+          totals: [],
+          item: {
+            id: historyItem.itmId,
+            nm: historyItem.nm,
+            des: historyItem.des,
+            cat: historyItem.catId,
+            act: historyItem.actId,
+            category: {
+              id: historyItem.catId,
+              nm: historyItem.catNm,
+              typ: historyItem.catTyp,
+              icn: historyItem.icn,
+            },
+            account: historyItem.actId
+              ? {
+                  id: historyItem.actId,
+                  nm: historyItem.actNm || 'Unknown Account',
+                }
+              : undefined,
+          },
+          schedule: { amt: historyItem.bgtAmt ?? historyItem.amt },
+          fromHistory: false,
+          historyId: undefined,
+        };
+      }
+
+      // Store the scheduled event in optimisticallyUnresolved
+      if (scheduledEvent) {
+        const currentMap = new Map(this.optimisticallyUnresolvedSubject.value);
+        currentMap.set(eventKey, scheduledEvent);
+        this.optimisticallyUnresolvedSubject.next(currentMap);
+      }
+
+      // Also remove from optimisticallyResolved to prevent double-counting
+      if (resolvedEvent) {
+        const resolvedMap = new Map(this.optimisticallyResolvedSubject.value);
+        resolvedMap.delete(eventKey);
+        this.optimisticallyResolvedSubject.next(resolvedMap);
+      }
+
+      try {
+        // Call backend API to handle the undo
+        // This will:
+        // - Remove from item_resolved_positions or item_deleted_positions tables
+        // - Update account balance if reverseBalance is true
+        // - Restore the change record if it exists
+        // - Delete the history entry
+        // - Update item's res/del arrays in the database
+        await this.apiService.undoHistoryEntry(historyItem.id, reverseBalance);
+
+        // SSE historyItemsRemoved$ will clear the optimistic state
+        // The API service reloads items and changes, so we just need to trigger
+        // event recalculation by reloading the planner grid data
+        // This ensures ItemEventCalculator recalculates all events with the updated data
+      } catch (apiError) {
+        // Rollback optimistic update on failure
+        const rollbackMap = new Map(this.optimisticallyUnresolvedSubject.value);
+        rollbackMap.delete(eventKey);
+        this.optimisticallyUnresolvedSubject.next(rollbackMap);
+        throw apiError;
+      }
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'undoHistoryItem',

@@ -54,6 +54,16 @@ export interface IBudgetTrackerService {
   readonly optimisticallyResolved$: Observable<Map<string, ItemEvent>>;
   /** Synchronous access to current optimistic state (for useSyncExternalStore) */
   getOptimisticallyResolved(): Map<string, ItemEvent>;
+  /**
+   * Map of event keys (`${itemId}_${pos}`) to ItemEvent for events being undone.
+   * Used by charts to show the scheduled event while undo is processing.
+   * Stores full event data so charts can display the event immediately.
+   */
+  readonly optimisticallyUnresolved$: Observable<Map<string, ItemEvent>>;
+  /** Synchronous access to current optimistic undo state (for useSyncExternalStore) */
+  getOptimisticallyUnresolved(): Map<string, ItemEvent>;
+  /** Clears a specific entry from optimisticallyUnresolved (called when scheduled event appears in itemEvents) */
+  clearOptimisticUndo(eventKey: string): void;
   /** Emits when new history items are added (via SSE after resolution) */
   readonly historyItemsAdded$: Observable<HistoryItem[]>;
   /** Emits when history items are removed (via SSE after undo) */

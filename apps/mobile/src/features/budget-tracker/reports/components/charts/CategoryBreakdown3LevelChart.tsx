@@ -1053,7 +1053,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         <HistoryViewModal
           isOpen={viewingHistoryEventId !== null}
           onClose={() => setViewingHistoryEventId(null)}
-          historyItemId={viewingHistoryEventId ?? undefined}
+          historyItem={historyItems.find((h) => h.id === viewingHistoryEventId)}
           parentItem={(() => {
             const historyItem = historyItems.find(
               (h) => h.id === viewingHistoryEventId,

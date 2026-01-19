@@ -7,7 +7,7 @@ import React, {
   forwardRef,
   useImperativeHandle,
 } from 'react';
-import { select } from 'd3-selection';
+import { select, Selection } from 'd3-selection';
 import { scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
@@ -111,6 +111,22 @@ interface ChartDataPoint {
   expenseEvents: ItemEvent[];
 }
 
+/** A single segment in a stacked bar representing one event */
+interface StackSegment {
+  eventId: string;
+  stableKey: string; // Stable key for D3 data join (item.id + pos, never changes)
+  amount: number; // Major units (dollars)
+  yStart: number; // Cumulative start position
+  yEnd: number; // Cumulative end position
+  fromHistory: boolean; // For stripe pattern (resolved events)
+  event: ItemEvent; // Reference to original event
+}
+
+interface StackedChartDataPoint extends ChartDataPoint {
+  incomeStack: StackSegment[];
+  expenseStack: StackSegment[];
+}
+
 const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
   (
     {
@@ -143,6 +159,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const { presentInfo } = useAppToast();
     const svgRef = useRef<SVGSVGElement>(null);
     const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
+    const chartContainerRef = useRef<HTMLDivElement>(null); // Parent container for tooltip positioning
     const [scrollContainerNode, setScrollContainerNode] =
       useState<HTMLDivElement | null>(null);
 
@@ -180,6 +197,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const dimensionsRef = useRef({ width: 0, height: 0 });
     const [dimensionsKey, setDimensionsKey] = useState(0);
     const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
+    const hasAnimatedBarChartRef = useRef(false); // Track if initial bar chart animation has run
     const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
     const [sankeyDimensions, setSankeyDimensions] = useState({
       width: 0,
@@ -189,6 +207,18 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const [hoveredLegendItem, setHoveredLegendItem] =
       useState<TreeLegendItem | null>(null);
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+    // State for hovered bar segment (for bar chart mode)
+    const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(
+      null,
+    );
+    // Info bar state for bar segment hover (shows above chart)
+    const [hoveredSegmentInfo, setHoveredSegmentInfo] = useState<{
+      segment: StackSegment | null;
+      barType: 'income' | 'expense';
+      barTotal: number;
+      eventDate: Date | null;
+      barCenterX: number | null; // X position for desktop tooltip positioning
+    } | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [displayLevels, setDisplayLevels] = useState({
       incomeCategories: false,
@@ -228,7 +258,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const [nodeWidthEm, setNodeWidthEm] = useState(DEFAULT_NODE_WIDTH_EM);
     const [nodePaddingEm, setNodePaddingEm] = useState(DEFAULT_NODE_PADDING_EM);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
-    const [tooltipData, setTooltipData] = useState<{
+    const [tooltipData, _setTooltipData] = useState<{
       visible: boolean;
       position: TooltipPosition;
       data: ChartDataPoint | null;
@@ -517,6 +547,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onSelectionChange?.(null);
     }, [selectedPeriod, periodOffset, chartMode, onSelectionChange]);
 
+    // Reset bar chart animation ref when structural changes occur (period, offset, chart mode)
+    // This ensures the initial animation plays when navigating periods or switching modes,
+    // but NOT when just resolving an event (which only changes fromHistory flag)
+    useEffect(() => {
+      hasAnimatedBarChartRef.current = false;
+    }, [selectedPeriod, periodOffset, chartMode]);
+
     // Register settings click handler with toolbar when in sankey mode
     // Note: We wrap in () => () => to avoid React's functional update pattern
     // which would call the inner function immediately as a state updater
@@ -666,6 +703,77 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         displayLevels,
         periodDateRange,
       ]);
+
+    // Compute stacked bar data from chartData for bar chart mode
+    const stackedChartData = useMemo((): StackedChartDataPoint[] => {
+      return chartData.map((dataPoint) => {
+        // Sort events by amount (largest first) with stable secondary sort by item+position
+        // Using item.id + pos as the key ensures stability across resolution status changes
+        // (event.id changes when transitioning from scheduled to history-backed)
+        const sortedIncome = [...dataPoint.incomeEvents].sort((a, b) => {
+          const amountCompare = Math.abs(b.amt) - Math.abs(a.amt);
+          if (amountCompare !== 0) return amountCompare;
+          // Stable key: item ID + position (never changes regardless of resolution)
+          const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
+          const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
+          return aKey.localeCompare(bKey);
+        });
+        const sortedExpense = [...dataPoint.expenseEvents].sort((a, b) => {
+          const amountCompare = Math.abs(b.amt) - Math.abs(a.amt);
+          if (amountCompare !== 0) return amountCompare;
+          // Stable key: item ID + position (never changes regardless of resolution)
+          const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
+          const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
+          return aKey.localeCompare(bKey);
+        });
+
+        // Build income stack
+        let yAccumulator = 0;
+        const incomeStack: StackSegment[] = sortedIncome.map((event) => {
+          const amount = NumberUtils.currencyToMajorUnits(
+            Math.abs(event.amt),
+            currency,
+          );
+          const segment: StackSegment = {
+            eventId: event.id,
+            stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
+            amount,
+            yStart: yAccumulator,
+            yEnd: yAccumulator + amount,
+            fromHistory: event.fromHistory ?? false,
+            event,
+          };
+          yAccumulator += amount;
+          return segment;
+        });
+
+        // Build expense stack (same logic)
+        yAccumulator = 0;
+        const expenseStack: StackSegment[] = sortedExpense.map((event) => {
+          const amount = NumberUtils.currencyToMajorUnits(
+            Math.abs(event.amt),
+            currency,
+          );
+          const segment: StackSegment = {
+            eventId: event.id,
+            stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
+            amount,
+            yStart: yAccumulator,
+            yEnd: yAccumulator + amount,
+            fromHistory: event.fromHistory ?? false,
+            event,
+          };
+          yAccumulator += amount;
+          return segment;
+        });
+
+        return {
+          ...dataPoint,
+          incomeStack,
+          expenseStack,
+        };
+      });
+    }, [chartData, currency]);
 
     // Double-click handler for Sankey nodes
     const handleNodeDoubleClick = useCallback(
@@ -975,6 +1083,74 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onSelectionChange?.(null);
     }, [onSelectionChange]);
 
+    // Single-click handler for bar chart segment selection
+    const handleBarSegmentClick = useCallback(
+      (
+        event: MouseEvent,
+        segment: StackSegment,
+        _dataPoint: StackedChartDataPoint,
+      ) => {
+        event.stopPropagation();
+
+        // Build selection object
+        const selection: SankeySelection = {
+          type: 'itemEvent',
+          id: segment.eventId,
+          nodeId: segment.eventId,
+          entity: segment.event,
+        };
+
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
+      },
+      [onSelectionChange],
+    );
+
+    // Double-click handler for bar chart segments (opens edit modal)
+    const handleBarSegmentDoubleClick = useCallback(
+      (event: MouseEvent, segment: StackSegment) => {
+        event.stopPropagation();
+
+        // Set selection BEFORE opening modal (iOS fix)
+        const selection: SankeySelection = {
+          type: 'itemEvent',
+          id: segment.eventId,
+          nodeId: segment.eventId,
+          entity: segment.event,
+        };
+        setSelectedNode(selection);
+        onSelectionChange?.(selection);
+
+        // Open appropriate modal
+        if (segment.fromHistory) {
+          // History-derived events should open HistoryViewModal
+          if (segment.event.historyId) {
+            setViewingHistoryEventId(segment.event.historyId);
+          } else {
+            // History item not yet in cache - show info message
+            presentInfo('Please wait, the item is still being saved...');
+          }
+        } else {
+          // Validate event has required data for editing/resolving
+          if (!segment.event.schId) {
+            console.error(
+              '[D3CashFlowChart] Cannot edit bar segment event: missing schId',
+              {
+                eventId: segment.event.id,
+                itemId: segment.event.item?.id,
+                pos: segment.event.pos,
+              },
+            );
+            return;
+          }
+          // Select the item event in the service before opening the modal
+          budgetTrackerService.selectItemEvent(segment.event);
+          setEditingItemEvent(segment.event);
+        }
+      },
+      [onSelectionChange, budgetTrackerService, presentInfo],
+    );
+
     // Expose deselect method to parent via ref
     useImperativeHandle(
       ref,
@@ -1187,6 +1363,60 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         onSelectionChange,
         scrollToChartNode,
       ],
+    );
+
+    // Handle legend clicks in bar chart mode - select the corresponding bar segment
+    const handleBarLegendClick = useCallback(
+      (legendItem: TreeLegendItem | null) => {
+        if (!legendItem) {
+          // Background click - deselect
+          setSelectedNode(null);
+          setHoveredSegmentId(null);
+          onSelectionChange?.(null);
+          return;
+        }
+
+        const allEvents = [...allIncomeEvents, ...allExpenseEvents];
+
+        // Check if this is an individual event
+        if (legendItem.metadata?.isEvent) {
+          const event = allEvents.find((e) => e.id === legendItem.id);
+          if (event) {
+            const selection: SankeySelection = {
+              type: 'itemEvent',
+              id: event.id,
+              nodeId: event.id,
+              legendId: event.id,
+              entity: event,
+            };
+            setSelectedNode(selection);
+            setHoveredSegmentId(event.id);
+            onSelectionChange?.(selection);
+          }
+        } else {
+          // Grouped item - find first event and select it
+          const rawId = legendItem.id.startsWith('item__')
+            ? legendItem.id.slice(6)
+            : legendItem.id;
+          const eventIds = rawId.split(',');
+          const firstEventId = eventIds[0];
+          const event = allEvents.find((e) => e.id === firstEventId);
+
+          if (event) {
+            const selection: SankeySelection = {
+              type: 'itemEvent',
+              id: event.id,
+              nodeId: event.id,
+              legendId: legendItem.id,
+              entity: event,
+            };
+            setSelectedNode(selection);
+            setHoveredSegmentId(event.id);
+            onSelectionChange?.(selection);
+          }
+        }
+      },
+      [allIncomeEvents, allExpenseEvents, onSelectionChange],
     );
 
     // Chart colors from theme - use direct theme colors for consistency with other charts
@@ -1491,8 +1721,52 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       // Update SVG width ref for horizontal scrolling (use ref to avoid triggering renderChartContent recreation)
       svgWidthRef.current = chartContentWidth;
 
-      // Clear previous content
-      svg.selectAll('*').remove();
+      // Track if this is a data-only update (for preventing animations and flicker)
+      const isDataUpdate = hasAnimatedBarChartRef.current;
+
+      // Only clear on initial render - data updates use D3 data joins to update in place
+      if (!isDataUpdate) {
+        svg.selectAll('*').remove();
+      }
+
+      // Attach background click handler to SVG (like Sankey does)
+      // Segments call stopPropagation() so this only fires on empty space
+      svg.on('click', () => {
+        handleBackgroundClick();
+      });
+
+      // Create or update defs for stripe pattern (resolved events)
+      // Use selectAll/data/join pattern to avoid duplicates on updates
+      const defs = svg.selectAll('defs').data([null]).join('defs');
+      const stripePattern = defs
+        .selectAll('#cashflow-resolved-stripes')
+        .data([null])
+        .join('pattern')
+        .attr('id', 'cashflow-resolved-stripes')
+        .attr('patternUnits', 'userSpaceOnUse')
+        .attr('width', 6)
+        .attr('height', 6)
+        .attr('patternTransform', 'rotate(45)');
+
+      // Clear pattern children and recreate (simpler than individual joins)
+      stripePattern.selectAll('*').remove();
+
+      // Transparent background (shows underlying fill)
+      stripePattern
+        .append('rect')
+        .attr('width', 6)
+        .attr('height', 6)
+        .attr('fill', 'transparent');
+
+      // Theme-adaptive stripe color
+      const stripeColor = isDark
+        ? 'rgba(255, 255, 255, 0.4)'
+        : 'rgba(0, 0, 0, 0.15)';
+      stripePattern
+        .append('rect')
+        .attr('width', 2)
+        .attr('height', 6)
+        .attr('fill', stripeColor);
 
       // Create scales
       // Band scale for bars (discrete positioning)
@@ -1516,14 +1790,22 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         [dims.innerHeight, 0],
       );
 
-      // Create chart group
+      // Create or update chart group using data join pattern
       const g = svg
-        .append('g')
+        .selectAll('g.chart-content')
+        .data([null])
+        .join('g')
+        .attr('class', 'chart-content')
         .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
 
-      // Add grid lines
-      g.append('g')
-        .attr('class', 'grid')
+      // Add grid lines using data join
+      const gridGroup = g
+        .selectAll('g.grid')
+        .data([null])
+        .join('g')
+        .attr('class', 'grid');
+
+      gridGroup
         .selectAll('line')
         .data(yScale.ticks())
         .join('line')
@@ -1535,8 +1817,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .attr('stroke-dasharray', '3,3')
         .attr('stroke-width', 1);
 
-      // Add zero line
-      g.append('line')
+      // Add zero line using data join
+      g.selectAll('line.zero-line')
+        .data([null])
+        .join('line')
+        .attr('class', 'zero-line')
         .attr('x1', 0)
         .attr('x2', dims.innerWidth)
         .attr('y1', yScale(0))
@@ -1549,63 +1834,359 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       const barWidth = bandWidth / 2;
       const barGap = 4;
 
-      // Draw income bars
-      const incomeBars = g
-        .selectAll('.bar-income')
-        .data(chartData)
-        .join('rect')
-        .attr('class', 'bar-income')
-        .attr(
-          'x',
-          (d) =>
-            (xBandScale(d.label) ?? 0) +
-            (bandWidth - 2 * barWidth - barGap) / 2,
-        )
-        .attr('width', barWidth)
-        .attr('y', yScale(0))
-        .attr('height', 0)
-        .attr('fill', incomeBarColor)
-        .attr('rx', 4)
-        .attr('ry', 4)
-        .style('pointer-events', 'none');
+      // Create groups for each period's bars (stacked segments) using data join
+      const periodGroups = g
+        .selectAll('.period-group')
+        .data(stackedChartData, (d) => (d as StackedChartDataPoint).label)
+        .join('g')
+        .attr('class', 'period-group')
+        .attr('transform', (d) => {
+          const x = xBandScale(d.label) ?? 0;
+          return `translate(${x}, 0)`;
+        });
 
-      // Animate income bars
-      incomeBars
-        .transition()
-        .duration(600)
-        .delay((d, i) => i * 50)
-        .attr('y', (d) => yScale(d.income))
-        .attr('height', (d) => Math.max(0, yScale(0) - yScale(d.income)));
+      // Draw stacked segments within each period group
+      periodGroups.each(function (dataPoint, periodIndex) {
+        const group = select(this);
+        const incomeX = (bandWidth - 2 * barWidth - barGap) / 2;
+        const expenseX = incomeX + barWidth + barGap;
 
-      // Draw expense bars
-      const expenseBars = g
-        .selectAll('.bar-expense')
-        .data(chartData)
-        .join('rect')
-        .attr('class', 'bar-expense')
-        .attr(
-          'x',
-          (d) =>
+        // Create or update income bar group using data join
+        const incomeGroup = group
+          .selectAll('g.income-bar-group')
+          .data([null])
+          .join('g')
+          .attr('class', 'income-bar-group')
+          .append('g')
+          .attr('class', 'income-bar-group')
+          .attr('transform', `translate(${incomeX}, 0)`);
+
+        // Draw base segments for income (solid color)
+        const incomeSegments = incomeGroup
+          .selectAll('.segment-income')
+          .data(dataPoint.incomeStack, (d) => (d as StackSegment).stableKey)
+          .join('rect')
+          .attr('class', 'segment-income bar-income')
+          .attr('data-event-id', (d) => d.eventId)
+          .attr('x', 0)
+          .attr('width', barWidth)
+          .attr('fill', incomeBarColor)
+          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .style('cursor', 'pointer')
+          .on('mouseenter', (event: MouseEvent, d: StackSegment) => {
+            setHoveredSegmentId(d.eventId);
+            // Get bar center X position for desktop tooltip positioning
+            const rect = (event.target as SVGRectElement).getBoundingClientRect();
+            const containerRect = chartContainerRef.current?.getBoundingClientRect();
+            const barCenterX = containerRect
+              ? rect.left - containerRect.left + rect.width / 2
+              : null;
+            setHoveredSegmentInfo({
+              segment: d,
+              barType: 'income',
+              barTotal: dataPoint.income,
+              eventDate: dataPoint.date,
+              barCenterX,
+            });
+          })
+          .on('mouseleave', () => {
+            setHoveredSegmentId(null);
+            setHoveredSegmentInfo(null);
+          })
+          .on('click', (event, d) => {
+            event.stopPropagation();
+            handleBarSegmentClick(event, d, dataPoint);
+          })
+          .on('dblclick', (event, d) => {
+            event.stopPropagation();
+            handleBarSegmentDoubleClick(event, d);
+          });
+
+        // Apply position: animate on first render, immediate on subsequent renders
+        if (hasAnimatedBarChartRef.current) {
+          incomeSegments
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        } else {
+          incomeSegments
+            .attr('y', yScale(0))
+            .attr('height', 0)
+            .transition()
+            .duration(600)
+            .delay(periodIndex * 50)
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        }
+
+        // Draw stripe overlays for resolved income segments
+        const incomeStripes = incomeGroup
+          .selectAll('.segment-income-stripe')
+          .data(
+            dataPoint.incomeStack.filter((s) => s.fromHistory),
+            (d) => (d as StackSegment).stableKey,
+          )
+          .join('rect')
+          .attr('class', 'segment-income-stripe')
+          .attr('x', 0)
+          .attr('width', barWidth)
+          .attr('fill', 'url(#cashflow-resolved-stripes)')
+          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .style('pointer-events', 'none');
+
+        if (hasAnimatedBarChartRef.current) {
+          incomeStripes
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        } else {
+          incomeStripes
+            .attr('y', yScale(0))
+            .attr('height', 0)
+            .transition()
+            .duration(600)
+            .delay(periodIndex * 50)
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        }
+
+        // Draw separator lines between income segments (skip first segment)
+        const incomeSeparators = incomeGroup
+          .selectAll('.segment-income-separator')
+          .data(
+            dataPoint.incomeStack.filter((_, i) => i > 0),
+            (d) => (d as StackSegment).stableKey,
+          )
+          .join('line')
+          .attr('class', 'segment-income-separator')
+          .attr('x1', 0)
+          .attr('x2', barWidth)
+          .attr('stroke', 'var(--ion-background-color)')
+          .attr('stroke-width', 1)
+          .style('pointer-events', 'none');
+
+        if (hasAnimatedBarChartRef.current) {
+          incomeSeparators
+            .attr('y1', (d) => yScale(d.yStart))
+            .attr('y2', (d) => yScale(d.yStart));
+        } else {
+          incomeSeparators
+            .attr('y1', yScale(0))
+            .attr('y2', yScale(0))
+            .transition()
+            .duration(600)
+            .delay(periodIndex * 50)
+            .attr('y1', (d) => yScale(d.yStart))
+            .attr('y2', (d) => yScale(d.yStart));
+        }
+
+        // Create or update expense bar group using data join
+        const expenseGroup = group
+          .selectAll('g.expense-bar-group')
+          .data([null])
+          .join('g')
+          .attr('class', 'expense-bar-group')
+          .attr('transform', `translate(${expenseX}, 0)`);
+
+        // Draw base segments for expense (solid color)
+        const expenseSegments = expenseGroup
+          .selectAll('.segment-expense')
+          .data(dataPoint.expenseStack, (d) => (d as StackSegment).stableKey)
+          .join('rect')
+          .attr('class', 'segment-expense bar-expense')
+          .attr('data-event-id', (d) => d.eventId)
+          .attr('x', 0)
+          .attr('width', barWidth)
+          .attr('fill', expenseBarColor)
+          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .style('cursor', 'pointer')
+          .on('mouseenter', (event: MouseEvent, d: StackSegment) => {
+            setHoveredSegmentId(d.eventId);
+            // Get bar center X position for desktop tooltip positioning
+            const rect = (event.target as SVGRectElement).getBoundingClientRect();
+            const containerRect = chartContainerRef.current?.getBoundingClientRect();
+            const barCenterX = containerRect
+              ? rect.left - containerRect.left + rect.width / 2
+              : null;
+            setHoveredSegmentInfo({
+              segment: d,
+              barType: 'expense',
+              barTotal: dataPoint.expense,
+              eventDate: dataPoint.date,
+              barCenterX,
+            });
+          })
+          .on('mouseleave', () => {
+            setHoveredSegmentId(null);
+            setHoveredSegmentInfo(null);
+          })
+          .on('click', (event, d) => {
+            event.stopPropagation();
+            handleBarSegmentClick(event, d, dataPoint);
+          })
+          .on('dblclick', (event, d) => {
+            event.stopPropagation();
+            handleBarSegmentDoubleClick(event, d);
+          });
+
+        if (hasAnimatedBarChartRef.current) {
+          expenseSegments
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        } else {
+          expenseSegments
+            .attr('y', yScale(0))
+            .attr('height', 0)
+            .transition()
+            .duration(600)
+            .delay(periodIndex * 50)
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        }
+
+        // Draw stripe overlays for resolved expense segments
+        const expenseStripes = expenseGroup
+          .selectAll('.segment-expense-stripe')
+          .data(
+            dataPoint.expenseStack.filter((s) => s.fromHistory),
+            (d) => (d as StackSegment).stableKey,
+          )
+          .join('rect')
+          .attr('class', 'segment-expense-stripe')
+          .attr('x', 0)
+          .attr('width', barWidth)
+          .attr('fill', 'url(#cashflow-resolved-stripes)')
+          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
+          .style('pointer-events', 'none');
+
+        if (hasAnimatedBarChartRef.current) {
+          expenseStripes
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        } else {
+          expenseStripes
+            .attr('y', yScale(0))
+            .attr('height', 0)
+            .transition()
+            .duration(600)
+            .delay(periodIndex * 50)
+            .attr('y', (d) => yScale(d.yEnd))
+            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+        }
+
+        // Draw separator lines between expense segments (skip first segment)
+        const expenseSeparators = expenseGroup
+          .selectAll('.segment-expense-separator')
+          .data(
+            dataPoint.expenseStack.filter((_, i) => i > 0),
+            (d) => (d as StackSegment).stableKey,
+          )
+          .join('line')
+          .attr('class', 'segment-expense-separator')
+          .attr('x1', 0)
+          .attr('x2', barWidth)
+          .attr('stroke', 'var(--ion-background-color)')
+          .attr('stroke-width', 1)
+          .style('pointer-events', 'none');
+
+        if (hasAnimatedBarChartRef.current) {
+          expenseSeparators
+            .attr('y1', (d) => yScale(d.yStart))
+            .attr('y2', (d) => yScale(d.yStart));
+        } else {
+          expenseSeparators
+            .attr('y1', yScale(0))
+            .attr('y2', yScale(0))
+            .transition()
+            .duration(600)
+            .delay(periodIndex * 50)
+            .attr('y1', (d) => yScale(d.yStart))
+            .attr('y2', (d) => yScale(d.yStart));
+        }
+      });
+
+      // Add income total labels above bars
+      const incomeLabels = g
+        .selectAll('.label-income')
+        .data(stackedChartData)
+        .join('text')
+        .attr('class', 'label-income')
+        .attr('x', (d) => {
+          const barX =
+            (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2;
+          return barX + barWidth / 2;
+        })
+        .attr('y', (d) => (d.income > 0 ? yScale(d.income) - 8 : yScale(0) - 8))
+        .attr('text-anchor', 'middle')
+        .attr('fill', 'var(--ion-text-color)')
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style('font-weight', '500')
+        .text((d) =>
+          d.income > 0
+            ? new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency,
+                notation: 'compact',
+                maximumFractionDigits: 1,
+              }).format(d.income)
+            : '',
+        );
+
+      if (hasAnimatedBarChartRef.current) {
+        incomeLabels.style('opacity', 1);
+      } else {
+        incomeLabels
+          .style('opacity', 0)
+          .transition()
+          .duration(600)
+          .delay((_d, i) => i * 50 + 300)
+          .style('opacity', 1);
+      }
+
+      // Add expense total labels above bars
+      const expenseLabels = g
+        .selectAll('.label-expense')
+        .data(stackedChartData)
+        .join('text')
+        .attr('class', 'label-expense')
+        .attr('x', (d) => {
+          const barX =
             (xBandScale(d.label) ?? 0) +
             (bandWidth - 2 * barWidth - barGap) / 2 +
             barWidth +
-            barGap,
+            barGap;
+          return barX + barWidth / 2;
+        })
+        .attr('y', (d) =>
+          d.expense > 0 ? yScale(d.expense) - 8 : yScale(0) - 8,
         )
-        .attr('width', barWidth)
-        .attr('y', yScale(0))
-        .attr('height', 0)
-        .attr('fill', expenseBarColor)
-        .attr('rx', 4)
-        .attr('ry', 4)
-        .style('pointer-events', 'none');
+        .attr('text-anchor', 'middle')
+        .attr('fill', 'var(--ion-text-color)')
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style('font-weight', '500')
+        .text((d) =>
+          d.expense > 0
+            ? new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency,
+                notation: 'compact',
+                maximumFractionDigits: 1,
+              }).format(d.expense)
+            : '',
+        );
 
-      // Animate expense bars
-      expenseBars
-        .transition()
-        .duration(600)
-        .delay((d, i) => i * 50)
-        .attr('y', (d) => yScale(d.expense))
-        .attr('height', (d) => Math.max(0, yScale(0) - yScale(d.expense)));
+      if (hasAnimatedBarChartRef.current) {
+        expenseLabels.style('opacity', 1);
+      } else {
+        expenseLabels
+          .style('opacity', 0)
+          .transition()
+          .duration(600)
+          .delay((_d, i) => i * 50 + 300)
+          .style('opacity', 1);
+      }
 
       // Draw net flow line (using band scale centers for alignment)
       const netLine = line<ChartDataPoint>()
@@ -1613,9 +2194,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .x((d) => (xBandScale(d.label) ?? 0) + bandWidth / 2)
         .y((d) => yScale(d.net));
 
+      // Use data join for net path to avoid duplicates on updates
       const netPath = g
-        .append('path')
-        .datum(chartData)
+        .selectAll('path.line-net')
+        .data([chartData])
+        .join('path')
         .attr('class', 'line-net')
         .attr('fill', 'none')
         .attr('stroke', netLineColor)
@@ -1623,15 +2206,21 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .attr('d', netLine)
         .style('filter', `drop-shadow(0 2px 4px ${netLineColor}4D)`);
 
-      // Animate net line
+      // Animate net line (only on initial render)
       const totalLength = (netPath.node() as SVGPathElement).getTotalLength();
-      netPath
-        .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
-        .attr('stroke-dashoffset', totalLength)
-        .transition()
-        .duration(1000)
-        .delay(300)
-        .attr('stroke-dashoffset', 0);
+      if (hasAnimatedBarChartRef.current) {
+        netPath
+          .attr('stroke-dasharray', 'none')
+          .attr('stroke-dashoffset', 0);
+      } else {
+        netPath
+          .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
+          .attr('stroke-dashoffset', totalLength)
+          .transition()
+          .duration(1000)
+          .delay(300)
+          .attr('stroke-dashoffset', 0);
+      }
 
       // Add net flow dots with count badges (using band scale centers for alignment)
       const dotGroups = g
@@ -1651,55 +2240,71 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         })
         .style('pointer-events', 'none');
 
-      // Add main dot
-      dotGroups
-        .append('circle')
+      // Add main dot using data join to avoid duplicates
+      const dots = dotGroups
+        .selectAll('circle.dot-net')
+        .data((d) => [d])
+        .join('circle')
         .attr('class', 'dot-net')
-        .attr('r', 0)
         .attr('fill', (d) => (d.net >= 0 ? netLineColor : expenseBarColor))
         .attr('stroke', 'var(--ion-background-color)')
-        .attr('stroke-width', 2)
-        .transition()
-        .duration(400)
-        .delay((d, i) => 1000 + i * 50)
-        .attr('r', 4);
+        .attr('stroke-width', 2);
 
-      // Add count badge if more than one event
-      dotGroups
-        .filter((d) => d.totalEvents > 1)
-        .append('g')
-        .attr('transform', 'translate(6, -6)')
-        .each(function (d) {
-          const badge = select(this);
-          const badgeColor = d.net >= 0 ? netLineColor : expenseBarColor;
+      if (hasAnimatedBarChartRef.current) {
+        dots.attr('r', 4);
+      } else {
+        dots
+          .attr('r', 0)
+          .transition()
+          .duration(400)
+          .delay((_d, i) => 1000 + i * 50)
+          .attr('r', 4);
+      }
 
-          // Background circle for count
-          badge
-            .append('circle')
-            .attr('r', 8)
-            .attr('fill', badgeColor)
-            .attr('stroke', 'var(--ion-background-color)')
-            .attr('stroke-width', 1.5);
+      // Add count badge if more than one event - use data join pattern
+      const badgeGroups = dotGroups
+        .selectAll('g.badge-group')
+        .data((d) => (d.totalEvents > 1 ? [d] : []))
+        .join('g')
+        .attr('class', 'badge-group')
+        .attr('transform', 'translate(6, -6)');
 
-          // Count text
-          badge
-            .append('text')
-            .attr('text-anchor', 'middle')
-            .attr('dy', '0.35em')
-            .attr('fill', 'var(--ion-background-color)')
-            .style('font-size', '10px')
-            .style('font-weight', '600')
-            .text(d.totalEvents);
-        });
+      // Badge circle
+      badgeGroups
+        .selectAll('circle')
+        .data((d) => [d])
+        .join('circle')
+        .attr('r', 8)
+        .attr('fill', (d) => (d.net >= 0 ? netLineColor : expenseBarColor))
+        .attr('stroke', 'var(--ion-background-color)')
+        .attr('stroke-width', 1.5);
+
+      // Badge text
+      badgeGroups
+        .selectAll('text')
+        .data((d) => [d])
+        .join('text')
+        .attr('text-anchor', 'middle')
+        .attr('dy', '0.35em')
+        .attr('fill', 'var(--ion-background-color)')
+        .style('font-size', '10px')
+        .style('font-weight', '600')
+        .text((d) => d.totalEvents);
 
       // Add X axis using band scale for proper alignment
       const xAxis = axisBottom(xBandScale).tickFormat((d) => d as string);
 
+      // Use data join for x-axis group
       const xAxisGroup = g
-        .append('g')
+        .selectAll<SVGGElement, unknown>('g.x-axis')
+        .data([null])
+        .join('g')
         .attr('class', 'x-axis')
-        .attr('transform', `translate(0,${dims.innerHeight})`)
-        .call(xAxis);
+        .attr('transform', `translate(0,${dims.innerHeight})`);
+
+      // Clear and recreate axis content (simpler than updating)
+      xAxisGroup.selectAll('*').remove();
+      (xAxisGroup as Selection<SVGGElement, unknown, SVGGElement, unknown>).call(xAxis);
 
       xAxisGroup
         .selectAll('text')
@@ -1793,103 +2398,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         yAxisGroup.selectAll('.tick line').remove();
       }
 
-      // Add vertical crosshair line (hidden by default)
-      const crosshair = g
-        .append('line')
-        .attr('class', 'crosshair')
-        .attr('y1', 0)
-        .attr('y2', dims.innerHeight)
-        .attr('stroke', 'var(--ion-color-medium)')
-        .attr('stroke-width', 1)
-        .attr('stroke-dasharray', '4,4')
-        .style('opacity', 0)
-        .style('pointer-events', 'none');
-
-      // Add invisible overlay for hover detection
-      if (dims.innerWidth > 0 && dims.innerHeight > 0) {
-        g.append('rect')
-          .attr('class', 'hover-overlay')
-          .attr('width', dims.innerWidth)
-          .attr('height', dims.innerHeight)
-          .style('fill', 'none')
-          .style('pointer-events', 'all')
-          .on('mousemove', (event) => {
-            // Get mouse position relative to the group element
-            const svgRect = svgElement.getBoundingClientRect();
-            const xPos = event.clientX - svgRect.left - dims.marginLeft;
-
-            if (xPos < 0 || xPos > dims.innerWidth) {
-              crosshair.style('opacity', 0);
-              setTooltipData({
-                visible: false,
-                position: { x: 0, y: 0 },
-                data: null,
-                type: null,
-              });
-              return;
-            }
-
-            // Find closest data point by band position
-            const labels = chartData.map((d) => d.label);
-            let closestIndex = 0;
-            let minDistance = Infinity;
-
-            labels.forEach((label, i) => {
-              const bandCenter = (xBandScale(label) ?? 0) + bandWidth / 2;
-              const distance = Math.abs(xPos - bandCenter);
-              if (distance < minDistance) {
-                minDistance = distance;
-                closestIndex = i;
-              }
-            });
-
-            const d = chartData[closestIndex];
-            const dataPointX = (xBandScale(d.label) ?? 0) + bandWidth / 2;
-            const threshold = bandWidth / 2;
-
-            if (minDistance <= threshold && d) {
-              // Snap crosshair to the band center
-              crosshair
-                .attr('x1', dataPointX)
-                .attr('x2', dataPointX)
-                .style('opacity', 0.5);
-
-              const container =
-                svgElement.parentElement?.getBoundingClientRect();
-              if (container) {
-                setTooltipData({
-                  visible: true,
-                  position: {
-                    x: event.clientX - container.left,
-                    y: event.clientY - container.top,
-                  },
-                  data: d,
-                  type: 'net',
-                });
-              }
-            } else {
-              crosshair.style('opacity', 0);
-              setTooltipData({
-                visible: false,
-                position: { x: 0, y: 0 },
-                data: null,
-                type: null,
-              });
-            }
-          })
-          .on('mouseleave', () => {
-            crosshair.style('opacity', 0);
-            setTooltipData({
-              visible: false,
-              position: { x: 0, y: 0 },
-              data: null,
-              type: null,
-            });
-          });
+      // Mark that initial animation has completed (for bar chart mode)
+      // This must be at the end of the bar chart rendering section
+      if (chartMode === 'bars' && !hasAnimatedBarChartRef.current) {
+        hasAnimatedBarChartRef.current = true;
       }
+
     }, [
       svgElement,
       chartData,
+      stackedChartData,
       fontSize,
       scaledFontSizes,
       currency,
@@ -1908,13 +2426,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       nodeWidthEm,
       nodePaddingEm,
       palette,
-      hoveredLegendItem,
-      hoveredNodeId,
-      selectedNode,
+      // Note: hoveredLegendItem, hoveredNodeId, selectedNode intentionally excluded
+      // to prevent re-animation. Opacity updates handled in separate effect below.
       handleNodeClick,
       handleNodeDoubleClick,
       handleBackgroundClick,
       handleNodeHover,
+      handleBarSegmentClick,
+      handleBarSegmentDoubleClick,
       showIndividualIncomeEvents,
       includeIncomeEventName,
       showIndividualExpenseEvents,
@@ -1922,83 +2441,111 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       isDark,
     ]);
 
-    // Handle hover effects
+    // Handle hover and selection effects for bar chart mode
+    // This is a separate effect to avoid re-animating the chart on hover/selection changes
     useEffect(() => {
       if (!svgRef.current || !chartData.length) return;
+      if (chartMode !== 'bars') return; // Only for bar chart mode
 
       const svg = select(svgRef.current);
 
+      // Determine what should be highlighted
+      // Priority: selection > segment hover > legend hover
+      const selectedEventId = selectedNode?.id ?? null;
+      const isEventSelection = selectedNode?.type === 'itemEvent';
+
+      // Get event IDs from legend hover (if any)
+      let legendEventIds: Set<string> | null = null;
       if (hoveredLegendItem) {
         const type = hoveredLegendItem.id;
-
-        // Check if this is a parent item (income, expense, net) or a child item (individual event)
-        const isParent =
-          type === 'income' || type === 'expense' || type === 'net';
-
-        if (isParent) {
-          // Hovering over parent - highlight all bars of that type
-          svg
-            .selectAll('.bar-income')
-            .style('opacity', type === 'income' ? 1 : 0.3);
-          svg
-            .selectAll('.bar-expense')
-            .style('opacity', type === 'expense' ? 1 : 0.3);
-          svg.select('.line-net').style('opacity', type === 'net' ? 1 : 0.3);
-          svg
-            .selectAll('.dot-group')
-            .style('opacity', type === 'net' ? 1 : 0.3);
-        } else {
-          // Hovering over child (grouped item or individual event) - find which periods contain these events
-          // Strip 'item__' prefix if present, then parse comma-separated event IDs
+        // Skip parent items (income, expense, net) - they highlight entire bars, not segments
+        if (type !== 'income' && type !== 'expense' && type !== 'net') {
           const rawId = type.startsWith('item__') ? type.slice(6) : type;
-          const eventIds = new Set(rawId.split(','));
-          let periodIndex = -1;
-          let eventType: 'income' | 'expense' | null = null;
-
-          // Find which period contains any of these events
-          chartData.forEach((d, i) => {
-            const hasIncomeEvent = d.incomeEvents.some((e) =>
-              eventIds.has(e.id),
-            );
-            const hasExpenseEvent = d.expenseEvents.some((e) =>
-              eventIds.has(e.id),
-            );
-
-            if (hasIncomeEvent) {
-              periodIndex = i;
-              eventType = 'income';
-            } else if (hasExpenseEvent) {
-              periodIndex = i;
-              eventType = 'expense';
-            }
-          });
-
-          if (periodIndex >= 0) {
-            // Highlight only the bars for this period
-            svg
-              .selectAll('.bar-income')
-              .style('opacity', (d, i) =>
-                i === periodIndex && eventType === 'income' ? 1 : 0.3,
-              );
-            svg
-              .selectAll('.bar-expense')
-              .style('opacity', (d, i) =>
-                i === periodIndex && eventType === 'expense' ? 1 : 0.3,
-              );
-            svg.select('.line-net').style('opacity', 0.3);
-            svg
-              .selectAll('.dot-group')
-              .style('opacity', (d, i) => (i === periodIndex ? 1 : 0.3));
-          }
+          legendEventIds = new Set(rawId.split(','));
         }
+      }
+
+      // Determine if parent legend item is hovered
+      const hoveredParent = hoveredLegendItem?.id;
+      const isParentHover =
+        hoveredParent === 'income' ||
+        hoveredParent === 'expense' ||
+        hoveredParent === 'net';
+
+      // Calculate opacity for each segment
+      const getSegmentOpacity = (eventId: string, isIncome: boolean): number => {
+        // If something is selected
+        if (selectedEventId && isEventSelection) {
+          // Selected segment is always full opacity
+          if (eventId === selectedEventId) return 1;
+          // Hovered segment also full opacity (even when something else selected)
+          if (hoveredSegmentId === eventId) return 1;
+          // Legend-hovered segment also full opacity
+          if (legendEventIds?.has(eventId)) return 1;
+          // Everything else dimmed
+          return 0.3;
+        }
+
+        // If hovering over a segment in chart
+        if (hoveredSegmentId) {
+          return eventId === hoveredSegmentId ? 1 : 0.3;
+        }
+
+        // If hovering over specific event(s) in legend
+        if (legendEventIds) {
+          return legendEventIds.has(eventId) ? 1 : 0.3;
+        }
+
+        // If hovering over parent in legend (income/expense)
+        if (isParentHover) {
+          if (hoveredParent === 'income' && isIncome) return 1;
+          if (hoveredParent === 'expense' && !isIncome) return 1;
+          return 0.3;
+        }
+
+        // No hover or selection - full opacity
+        return 1;
+      };
+
+      // Apply opacity to all income segments
+      svg.selectAll('.segment-income').each(function () {
+        const element = select(this);
+        const eventId = element.attr('data-event-id');
+        if (eventId) {
+          element.style('opacity', getSegmentOpacity(eventId, true));
+        }
+      });
+
+      // Apply opacity to all expense segments
+      svg.selectAll('.segment-expense').each(function () {
+        const element = select(this);
+        const eventId = element.attr('data-event-id');
+        if (eventId) {
+          element.style('opacity', getSegmentOpacity(eventId, false));
+        }
+      });
+
+      // Net line and dots - dim when hovering over income/expense parents
+      if (isParentHover && hoveredParent !== 'net') {
+        svg.select('.line-net').style('opacity', 0.3);
+        svg.selectAll('.dot-group').style('opacity', 0.3);
+      } else if (isParentHover && hoveredParent === 'net') {
+        svg.select('.line-net').style('opacity', 1);
+        svg.selectAll('.dot-group').style('opacity', 1);
+        // Dim bars when net is highlighted
+        svg.selectAll('.segment-income').style('opacity', 0.3);
+        svg.selectAll('.segment-expense').style('opacity', 0.3);
       } else {
-        // No hover - reset all to full opacity
-        svg.selectAll('.bar-income').style('opacity', 1);
-        svg.selectAll('.bar-expense').style('opacity', 1);
         svg.select('.line-net').style('opacity', 1);
         svg.selectAll('.dot-group').style('opacity', 1);
       }
-    }, [hoveredLegendItem, chartData]);
+    }, [
+      chartMode,
+      chartData,
+      selectedNode,
+      hoveredSegmentId,
+      hoveredLegendItem,
+    ]);
 
     if (error) {
       console.error('Chart history error:', error);
@@ -2066,6 +2613,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
       return (
         <div
+          ref={chartContainerRef}
           style={{
             position: 'relative',
             width: layoutDimensions.width,
@@ -2087,6 +2635,95 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               }}
             />
           )}
+
+          {/* Info bar for hovered segment (bars mode only) */}
+          {chartMode === 'bars' && hoveredSegmentInfo?.segment && (() => {
+            // Position tooltip above the hovered bar, but shift when near edges
+            const margin = 8;
+            const estimatedWidth = 450; // Conservative estimate for long item names
+            const barCenterX = hoveredSegmentInfo.barCenterX ?? layoutDimensions.width / 2;
+
+            // Calculate where edges would be if centered above bar
+            const leftEdge = barCenterX - estimatedWidth / 2;
+            const rightEdge = barCenterX + estimatedWidth / 2;
+
+            // Determine positioning strategy
+            let left: number | string;
+            let right: number | string | undefined;
+            let transform: string | undefined;
+
+            if (leftEdge < margin) {
+              // Near left edge - pin to left, no transform
+              left = margin;
+              right = undefined;
+              transform = undefined;
+            } else if (rightEdge > layoutDimensions.width - margin) {
+              // Near right edge - pin to right
+              left = 'auto';
+              right = margin;
+              transform = undefined;
+            } else {
+              // Normal case - center above bar
+              left = barCenterX;
+              right = undefined;
+              transform = 'translateX(-50%)';
+            }
+
+            return (
+            <div
+              style={{
+                position: 'absolute',
+                top: 8,
+                left: !isMobile ? left : '50%',
+                right: !isMobile ? right : undefined,
+                transform: !isMobile ? transform : 'translateX(-50%)',
+                width: 'fit-content',
+                maxWidth: isMobile ? 'calc(100% - 16px)' : `calc(100% - ${margin * 2}px)`,
+                backgroundColor: 'var(--ion-background-color)',
+                border: '1px solid var(--ion-color-light)',
+                borderRadius: '4px',
+                padding: '8px 12px',
+                zIndex: 10,
+                display: 'flex',
+                flexDirection: isMobile ? 'column' : 'row',
+                alignItems: 'center',
+                gap: isMobile ? '4px' : '16px',
+                whiteSpace: 'nowrap',
+                fontSize: `${scaledFontSizes.tooltip}px`,
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+              }}
+            >
+              <span style={{ fontWeight: 600 }}>
+                {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <span style={{ color: 'var(--ion-color-medium)' }}>
+                  {hoveredSegmentInfo.eventDate
+                    ? DateUtils.formatDate(hoveredSegmentInfo.eventDate)
+                    : ''}
+                </span>
+                <span
+                  style={{
+                    fontWeight: 600,
+                    color:
+                      hoveredSegmentInfo.barType === 'income'
+                        ? chartColors.income
+                        : chartColors.expense,
+                  }}
+                >
+                  {NumberUtils.getFormatter(currency).format(
+                    hoveredSegmentInfo.segment.amount,
+                  )}
+                </span>
+                <span style={{ color: 'var(--ion-color-medium)' }}>
+                  {hoveredSegmentInfo.barTotal > 0
+                    ? `${((hoveredSegmentInfo.segment.amount / hoveredSegmentInfo.barTotal) * 100).toFixed(1)}%`
+                    : '0%'}
+                </span>
+              </div>
+            </div>
+            );
+          })()}
 
           {/* Chart scroll container */}
           <div
@@ -2890,13 +3527,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           items={legendItems}
           formatValue={(value) => NumberUtils.formatCurrency(value, currency)}
           onItemHover={setHoveredLegendItem}
-          onItemClick={chartMode === 'sankey' ? handleLegendClick : undefined}
-          onItemDoubleClick={handleLegendDoubleClick}
-          selectedItemId={
-            chartMode === 'sankey'
-              ? selectedNode?.legendId || selectedNode?.id || null
-              : undefined
+          onItemClick={
+            chartMode === 'sankey' ? handleLegendClick : handleBarLegendClick
           }
+          onItemDoubleClick={handleLegendDoubleClick}
+          selectedItemId={selectedNode?.legendId || selectedNode?.id || null}
           isMobile={isMobile}
           fontSize={scaledFontSizes.summaryValue}
           defaultExpandLevel={1}
@@ -2961,7 +3596,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         <HistoryViewModal
           isOpen={viewingHistoryEventId !== null}
           onClose={() => setViewingHistoryEventId(null)}
-          historyItemId={viewingHistoryEventId ?? undefined}
+          historyItem={historyItems.find((h) => h.id === viewingHistoryEventId)}
           parentItem={(() => {
             // Try to find the parent item from the history item's itemId
             const historyItem = historyItems.find(
