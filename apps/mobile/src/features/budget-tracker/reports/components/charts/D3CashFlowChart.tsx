@@ -155,7 +155,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     );
 
     const { isMobile } = useApp();
-    const { palette, customTheme, isDark } = useTheme();
+    const { palette, customTheme, isDark, backgroundColor } = useTheme();
     const { presentInfo } = useAppToast();
     const svgRef = useRef<SVGSVGElement>(null);
     const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
@@ -240,7 +240,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const [includeIncomeEventName, setIncludeIncomeEventName] = useState(false);
     const [showIndividualExpenseEvents, setShowIndividualExpenseEvents] =
       useState(true);
-    const [includeExpenseEventName, setIncludeExpenseEventName] = useState(false);
+    const [includeExpenseEventName, setIncludeExpenseEventName] =
+      useState(false);
     // Layout settings stored in em for font-size scaling
     // Defaults:
     // Node Spacing: 10% of range [0.9375, 3.75] = 1.21875em
@@ -442,7 +443,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     }, [scrollContainerNode]);
 
     const { fontSize } = useFontSize();
-    const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
+    const scaledFontSizes = useMemo(
+      () => getScaledChartFonts(fontSize),
+      [fontSize],
+    );
 
     // Callback ref to capture SVG element
     const svgCallbackRef = useCallback((node: SVGSVGElement | null) => {
@@ -1877,8 +1881,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .on('mouseenter', (event: MouseEvent, d: StackSegment) => {
             setHoveredSegmentId(d.eventId);
             // Get bar center X position for desktop tooltip positioning
-            const rect = (event.target as SVGRectElement).getBoundingClientRect();
-            const containerRect = chartContainerRef.current?.getBoundingClientRect();
+            const rect = (
+              event.target as SVGRectElement
+            ).getBoundingClientRect();
+            const containerRect =
+              chartContainerRef.current?.getBoundingClientRect();
             const barCenterX = containerRect
               ? rect.left - containerRect.left + rect.width / 2
               : null;
@@ -1907,7 +1914,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         if (hasAnimatedBarChartRef.current) {
           incomeSegments
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         } else {
           incomeSegments
             .attr('y', yScale(0))
@@ -1916,7 +1925,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         }
 
         // Draw stripe overlays for resolved income segments
@@ -1938,7 +1949,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         if (hasAnimatedBarChartRef.current) {
           incomeStripes
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         } else {
           incomeStripes
             .attr('y', yScale(0))
@@ -1947,7 +1960,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         }
 
         // Draw separator lines between income segments (skip first segment)
@@ -1959,10 +1974,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           )
           .join('line')
           .attr('class', 'segment-income-separator')
-          .attr('x1', 0)
-          .attr('x2', barWidth)
-          .attr('stroke', 'var(--ion-background-color)')
-          .attr('stroke-width', 1)
+          .attr('x1', -1)
+          .attr('x2', barWidth + 1)
+          .attr('stroke', backgroundColor)
+          .attr('stroke-width', 2)
           .style('pointer-events', 'none');
 
         if (hasAnimatedBarChartRef.current) {
@@ -2004,8 +2019,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .on('mouseenter', (event: MouseEvent, d: StackSegment) => {
             setHoveredSegmentId(d.eventId);
             // Get bar center X position for desktop tooltip positioning
-            const rect = (event.target as SVGRectElement).getBoundingClientRect();
-            const containerRect = chartContainerRef.current?.getBoundingClientRect();
+            const rect = (
+              event.target as SVGRectElement
+            ).getBoundingClientRect();
+            const containerRect =
+              chartContainerRef.current?.getBoundingClientRect();
             const barCenterX = containerRect
               ? rect.left - containerRect.left + rect.width / 2
               : null;
@@ -2033,7 +2051,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         if (hasAnimatedBarChartRef.current) {
           expenseSegments
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         } else {
           expenseSegments
             .attr('y', yScale(0))
@@ -2042,7 +2062,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         }
 
         // Draw stripe overlays for resolved expense segments
@@ -2064,7 +2086,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         if (hasAnimatedBarChartRef.current) {
           expenseStripes
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         } else {
           expenseStripes
             .attr('y', yScale(0))
@@ -2073,7 +2097,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) => Math.max(0, yScale(d.yStart) - yScale(d.yEnd)));
+            .attr('height', (d) =>
+              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
+            );
         }
 
         // Draw separator lines between expense segments (skip first segment)
@@ -2085,10 +2111,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           )
           .join('line')
           .attr('class', 'segment-expense-separator')
-          .attr('x1', 0)
-          .attr('x2', barWidth)
-          .attr('stroke', 'var(--ion-background-color)')
-          .attr('stroke-width', 1)
+          .attr('x1', -1)
+          .attr('x2', barWidth + 1)
+          .attr('stroke', backgroundColor)
+          .attr('stroke-width', 2)
           .style('pointer-events', 'none');
 
         if (hasAnimatedBarChartRef.current) {
@@ -2115,7 +2141,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .attr('class', 'label-income')
         .attr('x', (d) => {
           const barX =
-            (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2;
+            (xBandScale(d.label) ?? 0) +
+            (bandWidth - 2 * barWidth - barGap) / 2;
           return barX + barWidth / 2;
         })
         .attr('y', (d) => (d.income > 0 ? yScale(d.income) - 8 : yScale(0) - 8))
@@ -2209,9 +2236,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       // Animate net line (only on initial render)
       const totalLength = (netPath.node() as SVGPathElement).getTotalLength();
       if (hasAnimatedBarChartRef.current) {
-        netPath
-          .attr('stroke-dasharray', 'none')
-          .attr('stroke-dashoffset', 0);
+        netPath.attr('stroke-dasharray', 'none').attr('stroke-dashoffset', 0);
       } else {
         netPath
           .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
@@ -2304,7 +2329,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
       // Clear and recreate axis content (simpler than updating)
       xAxisGroup.selectAll('*').remove();
-      (xAxisGroup as Selection<SVGGElement, unknown, SVGGElement, unknown>).call(xAxis);
+      (
+        xAxisGroup as Selection<SVGGElement, unknown, SVGGElement, unknown>
+      ).call(xAxis);
 
       xAxisGroup
         .selectAll('text')
@@ -2403,7 +2430,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       if (chartMode === 'bars' && !hasAnimatedBarChartRef.current) {
         hasAnimatedBarChartRef.current = true;
       }
-
     }, [
       svgElement,
       chartData,
@@ -2439,6 +2465,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       showIndividualExpenseEvents,
       includeExpenseEventName,
       isDark,
+      backgroundColor,
     ]);
 
     // Handle hover and selection effects for bar chart mode
@@ -2473,7 +2500,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         hoveredParent === 'net';
 
       // Calculate opacity for each segment
-      const getSegmentOpacity = (eventId: string, isIncome: boolean): number => {
+      const getSegmentOpacity = (
+        eventId: string,
+        isIncome: boolean,
+      ): number => {
         // If something is selected
         if (selectedEventId && isEventSelection) {
           // Selected segment is always full opacity
@@ -2637,93 +2667,104 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           )}
 
           {/* Info bar for hovered segment (bars mode only) */}
-          {chartMode === 'bars' && hoveredSegmentInfo?.segment && (() => {
-            // Position tooltip above the hovered bar, but shift when near edges
-            const margin = 8;
-            const estimatedWidth = 450; // Conservative estimate for long item names
-            const barCenterX = hoveredSegmentInfo.barCenterX ?? layoutDimensions.width / 2;
+          {chartMode === 'bars' &&
+            hoveredSegmentInfo?.segment &&
+            (() => {
+              // Position tooltip above the hovered bar, but shift when near edges
+              const margin = 8;
+              const estimatedWidth = 450; // Conservative estimate for long item names
+              const barCenterX =
+                hoveredSegmentInfo.barCenterX ?? layoutDimensions.width / 2;
 
-            // Calculate where edges would be if centered above bar
-            const leftEdge = barCenterX - estimatedWidth / 2;
-            const rightEdge = barCenterX + estimatedWidth / 2;
+              // Calculate where edges would be if centered above bar
+              const leftEdge = barCenterX - estimatedWidth / 2;
+              const rightEdge = barCenterX + estimatedWidth / 2;
 
-            // Determine positioning strategy
-            let left: number | string;
-            let right: number | string | undefined;
-            let transform: string | undefined;
+              // Determine positioning strategy
+              let left: number | string;
+              let right: number | string | undefined;
+              let transform: string | undefined;
 
-            if (leftEdge < margin) {
-              // Near left edge - pin to left, no transform
-              left = margin;
-              right = undefined;
-              transform = undefined;
-            } else if (rightEdge > layoutDimensions.width - margin) {
-              // Near right edge - pin to right
-              left = 'auto';
-              right = margin;
-              transform = undefined;
-            } else {
-              // Normal case - center above bar
-              left = barCenterX;
-              right = undefined;
-              transform = 'translateX(-50%)';
-            }
+              if (leftEdge < margin) {
+                // Near left edge - pin to left, no transform
+                left = margin;
+                right = undefined;
+                transform = undefined;
+              } else if (rightEdge > layoutDimensions.width - margin) {
+                // Near right edge - pin to right
+                left = 'auto';
+                right = margin;
+                transform = undefined;
+              } else {
+                // Normal case - center above bar
+                left = barCenterX;
+                right = undefined;
+                transform = 'translateX(-50%)';
+              }
 
-            return (
-            <div
-              style={{
-                position: 'absolute',
-                top: 8,
-                left: !isMobile ? left : '50%',
-                right: !isMobile ? right : undefined,
-                transform: !isMobile ? transform : 'translateX(-50%)',
-                width: 'fit-content',
-                maxWidth: isMobile ? 'calc(100% - 16px)' : `calc(100% - ${margin * 2}px)`,
-                backgroundColor: 'var(--ion-background-color)',
-                border: '1px solid var(--ion-color-light)',
-                borderRadius: '4px',
-                padding: '8px 12px',
-                zIndex: 10,
-                display: 'flex',
-                flexDirection: isMobile ? 'column' : 'row',
-                alignItems: 'center',
-                gap: isMobile ? '4px' : '16px',
-                whiteSpace: 'nowrap',
-                fontSize: `${scaledFontSizes.tooltip}px`,
-                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>
-                {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <span style={{ color: 'var(--ion-color-medium)' }}>
-                  {hoveredSegmentInfo.eventDate
-                    ? DateUtils.formatDate(hoveredSegmentInfo.eventDate)
-                    : ''}
-                </span>
-                <span
+              return (
+                <div
                   style={{
-                    fontWeight: 600,
-                    color:
-                      hoveredSegmentInfo.barType === 'income'
-                        ? chartColors.income
-                        : chartColors.expense,
+                    position: 'absolute',
+                    top: 8,
+                    left: !isMobile ? left : '50%',
+                    right: !isMobile ? right : undefined,
+                    transform: !isMobile ? transform : 'translateX(-50%)',
+                    width: 'fit-content',
+                    maxWidth: isMobile
+                      ? 'calc(100% - 16px)'
+                      : `calc(100% - ${margin * 2}px)`,
+                    backgroundColor: 'var(--ion-background-color)',
+                    border: '1px solid var(--ion-color-light)',
+                    borderRadius: '4px',
+                    padding: '8px 12px',
+                    zIndex: 10,
+                    display: 'flex',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    alignItems: 'center',
+                    gap: isMobile ? '4px' : '16px',
+                    whiteSpace: 'nowrap',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
                   }}
                 >
-                  {NumberUtils.getFormatter(currency).format(
-                    hoveredSegmentInfo.segment.amount,
-                  )}
-                </span>
-                <span style={{ color: 'var(--ion-color-medium)' }}>
-                  {hoveredSegmentInfo.barTotal > 0
-                    ? `${((hoveredSegmentInfo.segment.amount / hoveredSegmentInfo.barTotal) * 100).toFixed(1)}%`
-                    : '0%'}
-                </span>
-              </div>
-            </div>
-            );
-          })()}
+                  <span style={{ fontWeight: 600 }}>
+                    {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
+                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '16px',
+                    }}
+                  >
+                    <span style={{ color: 'var(--ion-color-medium)' }}>
+                      {hoveredSegmentInfo.eventDate
+                        ? DateUtils.formatDate(hoveredSegmentInfo.eventDate)
+                        : ''}
+                    </span>
+                    <span
+                      style={{
+                        fontWeight: 600,
+                        color:
+                          hoveredSegmentInfo.barType === 'income'
+                            ? chartColors.income
+                            : chartColors.expense,
+                      }}
+                    >
+                      {NumberUtils.getFormatter(currency).format(
+                        hoveredSegmentInfo.segment.amount,
+                      )}
+                    </span>
+                    <span style={{ color: 'var(--ion-color-medium)' }}>
+                      {hoveredSegmentInfo.barTotal > 0
+                        ? `${((hoveredSegmentInfo.segment.amount / hoveredSegmentInfo.barTotal) * 100).toFixed(1)}%`
+                        : '0%'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* Chart scroll container */}
           <div
@@ -2773,8 +2814,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   position: 'absolute',
                   top: 0,
                   left: 0,
-                  width: Math.max(layoutDimensions.width, sankeyDimensions.width) * zoomLevel,
-                  height: Math.max(layoutDimensions.height, sankeyDimensions.height) * zoomLevel,
+                  width:
+                    Math.max(layoutDimensions.width, sankeyDimensions.width) *
+                    zoomLevel,
+                  height:
+                    Math.max(layoutDimensions.height, sankeyDimensions.height) *
+                    zoomLevel,
                   pointerEvents: 'none',
                 }}
               />
