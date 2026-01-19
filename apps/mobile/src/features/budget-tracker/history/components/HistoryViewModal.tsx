@@ -38,7 +38,8 @@ import './HistoryViewModal.scss';
 interface HistoryViewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  historyItemId?: string; // ID of history item to fetch and display
+  historyItemId?: string; // ID of history item to fetch and display (only used if historyItem not provided)
+  historyItem?: HistoryItem; // Pre-fetched history item from cache (skip API call if provided)
   parentItem?: Item; // Parent item for the second tab
   accounts: Account[]; // Current accounts for icon/color lookup
   categories: Category[]; // Current categories for icon/color lookup
@@ -49,6 +50,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   isOpen,
   onClose,
   historyItemId,
+  historyItem: cachedHistoryItem,
   parentItem,
   accounts,
   categories,
@@ -121,21 +123,28 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   const [isValidating, setIsValidating] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
 
-  // Fetch history item when modal opens
+  // Fetch history item when modal opens (or use cached data if provided)
   useEffect(() => {
-    if (isOpen && historyItemId) {
+    if (isOpen && (historyItemId || cachedHistoryItem)) {
       // Reset state when modal opens
       setActiveTab('history');
       setHistoryItem(null);
       setUndoValidation(null);
       setIsValidating(false);
-      setIsLoadingHistoryItem(true);
 
-      // Fetch the full history item data
+      // If cached history item is provided, use it directly (no API call needed)
+      if (cachedHistoryItem) {
+        setHistoryItem(cachedHistoryItem);
+        setIsLoadingHistoryItem(false);
+        return;
+      }
+
+      // Otherwise fetch from API
+      setIsLoadingHistoryItem(true);
       const fetchHistoryItem = async () => {
         try {
           const historyRepo = budgetTrackerService.getHistoryRepository();
-          if (historyRepo) {
+          if (historyRepo && historyItemId) {
             const item = await historyRepo.getById(historyItemId);
             setHistoryItem(item);
           }
@@ -157,7 +166,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       shouldCloseParentRef.current = false;
       setIsLoadingHistoryItem(false);
     }
-  }, [isOpen, historyItemId, budgetTrackerService]);
+  }, [isOpen, historyItemId, cachedHistoryItem, budgetTrackerService]);
 
   // Validate undo eligibility when history item is loaded
   useEffect(() => {

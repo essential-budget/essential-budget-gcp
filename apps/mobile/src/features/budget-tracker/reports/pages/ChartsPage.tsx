@@ -599,11 +599,12 @@ const ChartsPage: React.FC = () => {
     [budgetTrackerService],
   );
 
-  // Build right toolbar items for charts with selection support (Sankey, Sunburst, Upcoming Expenses)
+  // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
   const chartRightItems = useMemo((): EBToolbarItem[] | undefined => {
     // Get the active selection based on the current chart
+    // Both cashflow-bars and cashflow-sankey use sankeySelection (same D3CashFlowChart component)
     const activeSelection =
-      selectedChart === 'cashflow-sankey'
+      selectedChart === 'cashflow-sankey' || selectedChart === 'cashflow-bars'
         ? sankeySelection
         : selectedChart === 'category'
           ? sunburstSelection
@@ -614,6 +615,7 @@ const ChartsPage: React.FC = () => {
     // Only show toolbar items for charts that support selection
     if (
       selectedChart !== 'cashflow-sankey' &&
+      selectedChart !== 'cashflow-bars' &&
       selectedChart !== 'category' &&
       selectedChart !== 'unpaid-expenses'
     ) {
@@ -626,10 +628,12 @@ const ChartsPage: React.FC = () => {
     const selectedEvent = isEventSelected
       ? (activeSelection?.entity as ItemEvent)
       : null;
+    // Check if selected event is from history (resolved) - these cannot be modified
+    const isFromHistory = selectedEvent?.fromHistory === true;
     const canResolve =
       isEventSelected &&
       selectedEvent &&
-      !selectedEvent.fromHistory &&
+      !isFromHistory &&
       !budgetTrackerService.needsBalanceConfirmation(selectedEvent);
 
     return [
@@ -643,33 +647,45 @@ const ChartsPage: React.FC = () => {
       {
         id: 'pay',
         icon: checkmarkOutline,
-        label: 'Mark Event as Paid',
+        label: isFromHistory
+          ? 'Cannot modify resolved event'
+          : 'Mark Event as Paid',
         onClick: handlePayEvent,
-        disabled: !canEditContent || !isEventSelected,
+        disabled: !canEditContent || !isEventSelected || isFromHistory,
       },
       {
         id: 'resolve',
         icon: '/assets/icons/circle-check-big.svg',
         label: canResolve
           ? 'Resolve Event'
-          : 'Cannot resolve - no transactions recorded',
+          : isFromHistory
+            ? 'Cannot modify resolved event'
+            : 'Cannot resolve - no transactions recorded',
         onClick: handleResolveEvent,
         disabled: !canEditContent || !canResolve,
       },
       {
         id: 'edit',
         icon: '/assets/icons/pencil.svg',
-        label: activeSelection ? `Edit ${activeSelection.type}` : 'Edit',
+        label: isFromHistory
+          ? 'Cannot modify resolved event'
+          : activeSelection
+            ? `Edit ${activeSelection.type}`
+            : 'Edit',
         onClick: handleEditSelection,
-        disabled: !canEditContent || !activeSelection,
+        disabled: !canEditContent || !activeSelection || isFromHistory,
       },
       {
         id: 'delete',
         icon: 'Trash',
         isLucideIcon: true,
-        label: activeSelection ? `Delete ${activeSelection.type}` : 'Delete',
+        label: isFromHistory
+          ? 'Cannot modify resolved event'
+          : activeSelection
+            ? `Delete ${activeSelection.type}`
+            : 'Delete',
         onClick: handleDeleteSelection,
-        disabled: !canEditContent || !activeSelection,
+        disabled: !canEditContent || !activeSelection || isFromHistory,
       },
     ];
   }, [
@@ -757,6 +773,7 @@ const ChartsPage: React.FC = () => {
             onResolvedCountChange={setResolvedCount}
             onLoadingStateChange={setIsHistoryLoading}
             chartMode="bars"
+            onSelectionChange={handleSankeySelectionChange}
             legendHeader={legendHeader}
           />
         );

@@ -83,6 +83,8 @@ export function useChartDataWithHistory(
   // Track optimistically resolved events for immediate UI feedback
   // Uses useSyncExternalStore for synchronous reads from the BehaviorSubject
   const emptyMap = useMemo(() => new Map<string, ItemEvent>(), []);
+  // Second empty map for optimistic undo state (now also stores full events)
+  const emptyUndoMap = useMemo(() => new Map<string, ItemEvent>(), []);
 
   const subscribeToOptimistic = useCallback(
     (onStoreChange: () => void) => {
@@ -101,6 +103,26 @@ export function useChartDataWithHistory(
   const optimisticallyResolved = useSyncExternalStore(
     subscribeToOptimistic,
     getOptimisticSnapshot,
+  );
+
+  // Subscribe to optimistically unresolved events (events being undone)
+  const subscribeToOptimisticUndo = useCallback(
+    (onStoreChange: () => void) => {
+      if (!budgetTrackerService) return () => {};
+      const subscription = budgetTrackerService.optimisticallyUnresolved$.subscribe(onStoreChange);
+      return () => subscription.unsubscribe();
+    },
+    [budgetTrackerService],
+  );
+
+  const getOptimisticUndoSnapshot = useCallback(() => {
+    if (!budgetTrackerService) return emptyUndoMap;
+    return budgetTrackerService.getOptimisticallyUnresolved();
+  }, [budgetTrackerService, emptyUndoMap]);
+
+  const optimisticallyUnresolved = useSyncExternalStore(
+    subscribeToOptimisticUndo,
+    getOptimisticUndoSnapshot,
   );
 
   // Calculate date range for the selected period
@@ -134,9 +156,21 @@ export function useChartDataWithHistory(
   // This is intentional - when the fetch completes, the effect updates historyItems,
   // which triggers this useMemo to re-run and detect that the cache is now populated.
   // Without this dependency, isCacheMiss would stay true forever after page refresh.
+  // Track if we've completed a fetch for the current period (to avoid showing spinner after tab switch)
+  const [hasFetchedForPeriod, setHasFetchedForPeriod] = useState(false);
+
   const isCacheMiss = useMemo(() => {
     // Don't need to fetch history - not loading
     if (!shouldFetchHistory || yearsNeeded.length === 0) {
+      return false;
+    }
+    // If we already have history items loaded, don't show loading state
+    // This prevents spinner from appearing on tab switch when data is already loaded
+    if (historyItems.length > 0) {
+      return false;
+    }
+    // If we've already fetched for this period (even if no items), don't show loading
+    if (hasFetchedForPeriod) {
       return false;
     }
     // Service not ready yet but we need history - treat as loading
@@ -145,7 +179,7 @@ export function useChartDataWithHistory(
     }
     // Service ready - check cache
     return !budgetTrackerService.areHistoryYearsCached(yearsNeeded);
-  }, [shouldFetchHistory, yearsNeeded, budgetTrackerService, historyItems]);
+  }, [shouldFetchHistory, yearsNeeded, budgetTrackerService, historyItems, hasFetchedForPeriod]);
 
   // Compute loading message synchronously for cache miss
   const cacheMissMessage = useMemo(() => {
@@ -221,6 +255,7 @@ export function useChartDataWithHistory(
         setError(null);
         setHistoryLoadingState({ isLoading: false, message: null, error: null });
         hasFetchedCurrentPeriodRef.current = false;
+        setHasFetchedForPeriod(false);
       }
       lastPeriodRef.current = periodKey;
       return;
@@ -243,6 +278,7 @@ export function useChartDataWithHistory(
       setError(null);
       setHistoryLoadingState({ isLoading: false, message: null, error: null });
       hasFetchedCurrentPeriodRef.current = true;
+      setHasFetchedForPeriod(true);
       lastPeriodRef.current = periodKey;
       return;
     }
@@ -253,11 +289,20 @@ export function useChartDataWithHistory(
       setError(null);
       setHistoryLoadingState({ isLoading: false, message: null, error: null });
       hasFetchedCurrentPeriodRef.current = false;
+      setHasFetchedForPeriod(false);
     }
     lastPeriodRef.current = periodKey;
 
     // Skip if we've already fetched (or errored) for this period to prevent loops
     if (hasFetchedCurrentPeriodRef.current) {
+      // Ensure loading state is cleared and hasFetchedForPeriod is set
+      // (handles edge case where cache might report miss after tab switch in Ionic)
+      if (historyLoadingState.isLoading) {
+        setHistoryLoadingState({ isLoading: false, message: null, error: null });
+      }
+      if (!hasFetchedForPeriod) {
+        setHasFetchedForPeriod(true);
+      }
       return;
     }
 
@@ -279,6 +324,7 @@ export function useChartDataWithHistory(
           setError(null);
           setHistoryLoadingState({ isLoading: false, message: null, error: null });
           hasFetchedCurrentPeriodRef.current = true;
+          setHasFetchedForPeriod(true);
         }
         return;
       }
@@ -311,6 +357,7 @@ export function useChartDataWithHistory(
           setError(null);
           setHistoryLoadingState({ isLoading: false, message: null, error: null });
           hasFetchedCurrentPeriodRef.current = true;
+          setHasFetchedForPeriod(true);
         } else {
           setHistoryLoadingState({
             isLoading: false,
@@ -319,6 +366,7 @@ export function useChartDataWithHistory(
           });
           setError(result.error?.message ?? 'Failed to load history');
           hasFetchedCurrentPeriodRef.current = true;
+          setHasFetchedForPeriod(true);
         }
       } catch (err) {
         if (isCancelled) return;
@@ -333,6 +381,7 @@ export function useChartDataWithHistory(
         });
         setError(error.message);
         hasFetchedCurrentPeriodRef.current = true;
+        setHasFetchedForPeriod(true);
       }
     };
 
@@ -370,11 +419,17 @@ export function useChartDataWithHistory(
     }
 
     // Step 1: Merge history items if available
+    // Filter out items that are being undone (optimistically unresolved)
     let processedEvents: ItemEvent[];
     if (shouldFetchHistory && currentHistoryItems.length > 0) {
+      // Exclude history items that are being undone to prevent double-counting
+      const filteredHistoryItems = optimisticallyUnresolved.size > 0
+        ? currentHistoryItems.filter((h) => !optimisticallyUnresolved.has(`${h.itmId}_${h.pos}`))
+        : currentHistoryItems;
+
       processedEvents = mergeResolvedItemsIntoEvents(
         nonHeaderEvents,
-        currentHistoryItems,
+        filteredHistoryItems,
         accounts,
         categories,
       );
@@ -405,6 +460,12 @@ export function useChartDataWithHistory(
       // chart re-layout when history confirms an optimistic resolution.
       processedEvents = processedEvents.map((event) => {
         const eventKey = `${event.item.id}_${event.pos}`;
+
+        // Skip optimistic resolution if this event is being undone
+        if (optimisticallyUnresolved.has(eventKey)) {
+          return event;
+        }
+
         const optimisticEvent = optimisticallyResolved.get(eventKey);
 
         if (optimisticEvent) {
@@ -444,7 +505,14 @@ export function useChartDataWithHistory(
       // This happens when ItemEventState recalculates after SSE updates the item's res array
       for (const [eventKey, optimisticEvent] of optimisticallyResolved) {
         // Skip if already in processed list
-        if (existingEventKeys.has(eventKey)) continue;
+        if (existingEventKeys.has(eventKey)) {
+          continue;
+        }
+
+        // Skip if this event is being undone
+        if (optimisticallyUnresolved.has(eventKey)) {
+          continue;
+        }
 
         // Update account and category to current data (avoids stale object references)
         const currentAccount = accountMap.get(optimisticEvent.item.act);
@@ -471,7 +539,43 @@ export function useChartDataWithHistory(
           },
         });
       }
+    }
 
+    // Step 3: Add events from optimisticallyUnresolved (events being undone)
+    // These are scheduled events to show while the undo is processing
+    if (optimisticallyUnresolved.size > 0) {
+      // Track which events are already in the processed list
+      const existingEventKeys = new Set(
+        processedEvents.map((e) => `${e.item.id}_${e.pos}`),
+      );
+
+      // Build maps for current account/category data
+      const accountMap = new Map(accounts?.map((a) => [a.id, a]) ?? []);
+      const categoryMap = new Map(categories?.map((c) => [c.id, c]) ?? []);
+
+      for (const [eventKey, undoEvent] of optimisticallyUnresolved) {
+        // Skip if already in processed list (shouldn't happen, but safety check)
+        if (existingEventKeys.has(eventKey)) {
+          continue;
+        }
+
+        // Update account and category to current data
+        const currentAccount = accountMap.get(undoEvent.item.act);
+        const currentCategory = categoryMap.get(undoEvent.item.cat);
+
+        processedEvents.push({
+          ...undoEvent,
+          item: {
+            ...undoEvent.item,
+            account: currentAccount ?? undoEvent.item.account,
+            category: currentCategory ?? undoEvent.item.category,
+          },
+        });
+      }
+    }
+
+    // Step 4: Sort by payOn date
+    if (optimisticallyResolved.size > 0 || optimisticallyUnresolved.size > 0) {
       // Re-sort by payOn date with stable secondary key to ensure deterministic order
       // This prevents layout changes when events with same payOn are reordered
       processedEvents.sort((a, b) => {
@@ -550,7 +654,27 @@ export function useChartDataWithHistory(
     // Update ref with new events
     prevMergedEventsRef.current = newMergedEvents;
     return newMergedEvents;
-  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories, optimisticallyResolved, budgetTrackerService, yearsNeeded, startDate, endDate]);
+  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories, optimisticallyResolved, optimisticallyUnresolved, budgetTrackerService, yearsNeeded, startDate, endDate]);
+
+  // Clean up stale optimistic undo entries when scheduled events appear in itemEvents
+  // This runs after render to avoid modifying external state during useMemo
+  useEffect(() => {
+    if (!budgetTrackerService || optimisticallyUnresolved.size === 0) return;
+
+    // Build set of event keys that exist in itemEvents (scheduled events from ItemEventCalculator)
+    const itemEventKeys = new Set(
+      itemEvents
+        .filter((e): e is ItemEvent => !e.header)
+        .map((e) => `${e.item.id}_${e.pos}`),
+    );
+
+    // Clear any optimistic undo entries that now exist in itemEvents
+    for (const eventKey of optimisticallyUnresolved.keys()) {
+      if (itemEventKeys.has(eventKey)) {
+        budgetTrackerService.clearOptimisticUndo(eventKey);
+      }
+    }
+  }, [itemEvents, optimisticallyUnresolved, budgetTrackerService]);
 
   // Combine synchronous cache-miss detection with async loading state
   // isCacheMiss is computed during render (immediate), historyLoadingState is set by effect (delayed)

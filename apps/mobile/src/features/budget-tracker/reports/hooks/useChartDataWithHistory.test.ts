@@ -71,6 +71,7 @@ function createItemEvent(overrides: Partial<ItemEvent> = {}): ItemEvent {
 function createMockService(options: {
   historyItems?: HistoryItem[];
   optimisticallyResolved?: Map<string, ItemEvent>;
+  optimisticallyUnresolved?: Map<string, ItemEvent>;
   /** If true, simulate cache miss (requires fetching). Default: true (already cached) */
   yearsCached?: boolean;
   /** If true, ensureHistoryYearsCached will reject with an error */
@@ -78,6 +79,9 @@ function createMockService(options: {
 } = {}) {
   const optimisticSubject = new BehaviorSubject<Map<string, ItemEvent>>(
     options.optimisticallyResolved || new Map()
+  );
+  const optimisticUndoSubject = new BehaviorSubject<Map<string, ItemEvent>>(
+    options.optimisticallyUnresolved || new Map()
   );
   const historyAddedSubject = new Subject<HistoryItem[]>();
   const historyRemovedSubject = new Subject<string[]>();
@@ -87,6 +91,8 @@ function createMockService(options: {
   return {
     optimisticallyResolved$: optimisticSubject.asObservable(),
     getOptimisticallyResolved: vi.fn().mockReturnValue(optimisticSubject.value),
+    optimisticallyUnresolved$: optimisticUndoSubject.asObservable(),
+    getOptimisticallyUnresolved: vi.fn().mockReturnValue(optimisticUndoSubject.value),
     historyItemsAdded$: historyAddedSubject.asObservable(),
     historyItemsRemoved$: historyRemovedSubject.asObservable(),
     getHistoryRepository: vi.fn().mockReturnValue({

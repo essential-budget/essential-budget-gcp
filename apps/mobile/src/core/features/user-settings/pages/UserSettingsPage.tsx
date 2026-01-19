@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   IonContent,
   IonPage,
@@ -42,10 +42,26 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
 import type { BlockedUser } from '@my-eb-app/shared/schemas';
 import './UserSettingsPage.scss';
 
+// Max width for mobile phones (excludes tablets)
+const MOBILE_PHONE_MAX_WIDTH = 480;
+
 export const UserSettingsPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
   const { refreshSettings } = useApp();
+
+  // Hide font scaling on mobile phones - larger fonts don't fit on small screens
+  const [isMobilePhone, setIsMobilePhone] = useState(
+    () => window.innerWidth <= MOBILE_PHONE_MAX_WIDTH,
+  );
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobilePhone(window.innerWidth <= MOBILE_PHONE_MAX_WIDTH);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   const { fontSize, setFontSize, isLoading: savingFontSize } = useFontSize();
   const {
     dateFormat,
@@ -293,7 +309,16 @@ export const UserSettingsPage: React.FC = () => {
     icon?: string;
     lucideIcon?: string;
   }> = [
-    { id: 'accessibility', label: 'Accessibility', icon: accessibilityOutline },
+    // Font scaling hidden on mobile phones - larger fonts don't fit on small screens
+    ...(!isMobilePhone
+      ? [
+          {
+            id: 'accessibility',
+            label: 'Accessibility',
+            icon: accessibilityOutline,
+          },
+        ]
+      : []),
     { id: 'theme', label: 'Theme Variant', icon: isDark ? moon : sunny },
     { id: 'timezone', label: 'Timezone', icon: timeOutline },
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
@@ -328,49 +353,52 @@ export const UserSettingsPage: React.FC = () => {
             </ul>
           </nav>
           <div className="app-settings-page">
-            <IonCard id="accessibility">
-              <IonCardHeader>
-                <IonCardTitle>
-                  <div className="section-header">
-                    <Icon ionIcon={accessibilityOutline} />
-                    <span>Accessibility</span>
-                  </div>
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                <p
-                  style={{
-                    color: 'var(--ion-color-medium)',
-                    marginBottom: '16px',
-                  }}
-                >
-                  Adjust text size for better readability
-                </p>
-                <IonList lines="none">
-                  <IonItem>
-                    <IonLabel position="stacked">
-                      Text Size: {Math.round(localFontSize * 100)}%
-                    </IonLabel>
+            {/* Font scaling hidden on mobile phones - larger fonts don't fit on small screens */}
+            {!isMobilePhone && (
+              <IonCard id="accessibility">
+                <IonCardHeader>
+                  <IonCardTitle>
+                    <div className="section-header">
+                      <Icon ionIcon={accessibilityOutline} />
+                      <span>Accessibility</span>
+                    </div>
+                  </IonCardTitle>
+                </IonCardHeader>
+                <IonCardContent>
+                  <p
+                    style={{
+                      color: 'var(--ion-color-medium)',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    Adjust text size for better readability
+                  </p>
+                  <IonList lines="none">
+                    <IonItem>
+                      <IonLabel position="stacked">
+                        Text Size: {Math.round(localFontSize * 100)}%
+                      </IonLabel>
 
-                    <IonRange
-                      min={0.75}
-                      max={2.0}
-                      step={0.05}
-                      value={localFontSize}
-                      ticks={true}
-                      snaps={true}
-                      onIonInput={(e) =>
-                        handleFontSizeInput(e.detail.value as number)
-                      }
-                      onIonChange={(e) =>
-                        handleFontSizeChange(e.detail.value as number)
-                      }
-                      disabled={savingFontSize}
-                    />
-                  </IonItem>
-                </IonList>
-              </IonCardContent>
-            </IonCard>
+                      <IonRange
+                        min={0.75}
+                        max={2.0}
+                        step={0.05}
+                        value={localFontSize}
+                        ticks={true}
+                        snaps={true}
+                        onIonInput={(e) =>
+                          handleFontSizeInput(e.detail.value as number)
+                        }
+                        onIonChange={(e) =>
+                          handleFontSizeChange(e.detail.value as number)
+                        }
+                        disabled={savingFontSize}
+                      />
+                    </IonItem>
+                  </IonList>
+                </IonCardContent>
+              </IonCard>
+            )}
 
             <IonCard id="theme">
               <IonCardHeader>
