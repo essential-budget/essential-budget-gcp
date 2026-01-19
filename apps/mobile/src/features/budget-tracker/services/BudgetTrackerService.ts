@@ -2341,8 +2341,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       let scheduledEvent: ItemEvent | null = null;
       if (resolvedEvent) {
         // Transform resolved event back to scheduled, keeping same payOn as history item
-        const resolvedPayOn = historyItem.pd
-          ? DateUtils.toDateAtNoon(historyItem.pd)
+        // Use payOn (effective/displayed date), not pd (paid date), for sort stability
+        const resolvedPayOn = historyItem.payOn
+          ? DateUtils.toDateAtNoon(historyItem.payOn)
           : resolvedEvent.payOn;
         scheduledEvent = {
           ...resolvedEvent,
@@ -2355,8 +2356,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       } else {
         // Resolved in a previous session - construct scheduled event from history data
         // This prevents the event from disappearing while undo is processing
-        const payOn = historyItem.pd
-          ? DateUtils.toDateAtNoon(historyItem.pd)
+        // Use payOn (effective/displayed date), not pd (paid date), for sort stability
+        const payOn = historyItem.payOn
+          ? DateUtils.toDateAtNoon(historyItem.payOn)
           : DateUtils.toDateAtNoon(historyItem.due);
         const dueOn = DateUtils.toDateAtNoon(historyItem.due);
 

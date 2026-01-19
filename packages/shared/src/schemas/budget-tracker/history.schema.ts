@@ -21,6 +21,9 @@ export const HistoryItemBaseSchema = z.object({
   schId: z.string().optional(), // Schedule ID (optional for backward compatibility with existing records)
   pos: z.number(),
   due: z.date().or(z.string().transform(val => new Date(val))),
+  // payOn: Effective/displayed date (user-adjusted via change record, or same as due if not moved)
+  // Charts use this to show resolved items on the same date where they appeared on the planner
+  payOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
   // item's or change's data
   nm: z.string(),
   des: z.string().optional(),
@@ -85,6 +88,7 @@ export const CreateHistoryEntrySchema = z.object({
     schId: z.string(), // Schedule ID (required for schedule-level positions)
     pos: z.number(),   // Schedule-local position
     dueOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
+    payOn: z.date().or(z.string().transform(val => new Date(val))).optional(), // Effective date (user-adjusted or same as dueOn)
     amt: z.number().optional(),
     schedule: z.object({
       amt: z.number().optional(),

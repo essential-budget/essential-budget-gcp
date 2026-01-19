@@ -897,6 +897,20 @@ const { startDate, endDate } = getDateRangeForPeriod(
     - Change object: `nm`, `des`, `amt`, `sts`, `sort`, `cat`, `act`, `payOn`, `pdOn`, `txs`
     - See `resolved-items-integration.md` for the complete comparison code.
 
+12. **Using `pd` (paid date) instead of `payOn` (effective date) for history items** → When filtering or sorting history items by date, always use `payOn` (effective/displayed date), not `pd` (paid date). The `payOn` date determines where the item appeared on the planner; `pd` is when the user actually marked it resolved. Using `pd` causes items to appear in wrong periods and causes undo flicker bugs. See `/docs/issues/history-date-mismatch.md` for details.
+
+```typescript
+// ❌ WRONG - Uses paid date, causes sort instability
+const payOn = historyItem.pd
+  ? DateUtils.toDateAtNoon(historyItem.pd)
+  : DateUtils.toDateAtNoon(historyItem.due);
+
+// ✅ CORRECT - Uses effective/displayed date
+const payOn = historyItem.payOn
+  ? DateUtils.toDateAtNoon(historyItem.payOn)
+  : DateUtils.toDateAtNoon(historyItem.due);
+```
+
 ---
 
 ## 📚 Example Charts

@@ -77,10 +77,10 @@ export function mergeResolvedItemsIntoEvents(
         // Use actual amount from history
         amt: historyItem.amt,
         // Keep the original due date for pay period grouping
-        // but update payOn if it was changed
+        // but update payOn if it was changed (payOn is the effective/displayed date)
         // Normalize to local noon for consistent comparison with period boundaries
-        payOn: historyItem.pd
-          ? DateUtils.toDateAtNoon(historyItem.pd)
+        payOn: historyItem.payOn
+          ? DateUtils.toDateAtNoon(historyItem.payOn)
           : event.payOn,
         // Add paid date if available
         pdOn: historyItem.pd,
@@ -222,7 +222,8 @@ export function mergeResolvedItemsIntoEvents(
       // Normalize dates to local noon for consistent comparison with period boundaries
       // (history items come from backend as UTC noon)
       dueOn: DateUtils.toDateAtNoon(historyItem.due), // Use the original scheduled due date
-      payOn: DateUtils.toDateAtNoon(historyItem.pd || historyItem.due), // Use paid date if available
+      // payOn is the effective/displayed date (user-adjusted, or same as due if not moved)
+      payOn: DateUtils.toDateAtNoon(historyItem.payOn || historyItem.due),
       adj: 0, // Difference between dueOn and payOn in days
       pdOn: historyItem.pd,
       des: historyItem.des,
@@ -282,8 +283,10 @@ export function mergeResolvedItemsIntoEvents(
   allEvents.sort((a, b) => {
     const dateCompare = a.payOn.getTime() - b.payOn.getTime();
     if (dateCompare !== 0) return dateCompare;
-    // Secondary sort by event ID for stability
-    return a.id.localeCompare(b.id);
+    // Secondary sort by itemId_pos for stability (event.id can change between sources)
+    const aKey = `${a.item.id}_${a.pos}`;
+    const bKey = `${b.item.id}_${b.pos}`;
+    return aKey.localeCompare(bKey);
   });
 
   return allEvents;

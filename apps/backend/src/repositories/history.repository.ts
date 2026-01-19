@@ -50,6 +50,7 @@ interface SearchHistoryRow {
   status: string;
   created_at: Date | string; // Changed from 'date' - this is TIMESTAMPTZ
   due_date: Date | string;
+  pay_on_date: Date | string | null; // Effective date (user-adjusted or same as due_date)
   name: string;
   description: string | null;
   amount: number;
@@ -96,6 +97,7 @@ interface HistoryRow {
   schId: string | null;
   pos: number;
   due: Date | string;
+  payOn: Date | string | null; // Effective date (user-adjusted or same as due)
   nm: string;
   des: string | null;
   amt: number;
@@ -286,6 +288,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
+        h.pay_on_date as "payOn",
         h.name as nm,
         h.description as des,
         h.amount as amt,
@@ -501,6 +504,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.schedule_id && { schId: h.schedule_id }),
         pos: h.position,
         due: this.normalizeDateToNoonUTC(h.due_date)!, // DATE field - no timezone needed
+        // payOn: Effective date (user-adjusted or same as due). Use for chart date filtering.
+        ...(h.pay_on_date
+          ? { payOn: this.normalizeDateToNoonUTC(h.pay_on_date)! }
+          : {}),
         nm: h.name,
         ...(h.description && { des: h.description }),
         amt: Number(h.amount),
@@ -715,6 +722,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       schId: string; // Schedule ID (required for schedule-level positions)
       pos: number;   // Schedule-local position
       dueOn?: Date;
+      payOn?: Date; // Effective date (user-adjusted via change, or same as dueOn)
       amt?: number;
       actualAmount?: number; // For tracked spending: actual amount spent (sum of transactions)
       schedule?: {
@@ -957,6 +965,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           position,
           status,
           due_date,
+          pay_on_date,
           name,
           description,
           amount,
@@ -983,6 +992,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${itemEvent.pos},
           ${status},
           ${itemEvent.dueOn || null},
+          ${itemEvent.payOn || itemEvent.dueOn || null},
           ${name},
           ${change?.des || item.des || null},
           ${amount},
@@ -1254,6 +1264,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.schedule_id as "schId",
           h.position as pos,
           h.due_date as due,
+          h.pay_on_date as "payOn",
           h.name as nm,
           h.description as des,
           h.amount as amt,
@@ -1287,6 +1298,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(historyRecord.schId && { schId: historyRecord.schId }),
         pos: historyRecord.pos,
         due: this.normalizeDateToNoonUTC(historyRecord.due)!,
+        ...(historyRecord.payOn && { payOn: this.normalizeDateToNoonUTC(historyRecord.payOn)! }),
         nm: historyRecord.nm,
         ...(historyRecord.des && { des: historyRecord.des }),
         amt: Number(historyRecord.amt),
@@ -2167,6 +2179,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.created_at as dt,
         h.position as pos,
         h.due_date as due,
+        h.pay_on_date as "payOn",
         h.name as nm,
         h.description as des,
         h.amount as amt,
@@ -2206,6 +2219,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       itmId: itemId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
+      ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
       nm: h.nm,
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),
@@ -2238,6 +2252,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
+        h.pay_on_date as "payOn",
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
@@ -2254,8 +2269,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       FROM history h
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
-        AND h.due_date >= ${startDate}::date
-        AND h.due_date < ${endDate}::date
+        -- Use pay_on_date for filtering so resolved items appear where they were displayed on planner
+        AND COALESCE(h.pay_on_date, h.due_date) >= ${startDate}::date
+        AND COALESCE(h.pay_on_date, h.due_date) < ${endDate}::date
         AND (
           -- User has access via budget_access (owned or shared)
           EXISTS (
@@ -2274,7 +2290,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           )
         )
-      ORDER BY h.due_date ASC
+      ORDER BY COALESCE(h.pay_on_date, h.due_date) ASC
     `;
 
     return result.map((h) => ({
@@ -2285,6 +2301,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       schId: h.schId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
+      ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
       nm: h.nm,
       amt: Number(h.amt),
       ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
@@ -2332,6 +2349,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
+        h.pay_on_date as "payOn",
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
@@ -2380,6 +2398,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       schId: h.schId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
+      ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
       nm: h.nm,
       amt: Number(h.amt),
       ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
@@ -2418,6 +2437,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
+        h.pay_on_date as "payOn",
         h.name as nm,
         h.description as des,
         h.amount as amt,
@@ -2544,6 +2564,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       schId: h.schId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
+      ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
       nm: h.nm,
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),

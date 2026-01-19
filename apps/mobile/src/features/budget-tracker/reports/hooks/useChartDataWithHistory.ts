@@ -199,7 +199,8 @@ export function useChartDataWithHistory(
         // Filter to only items within our date range
         const { start, end } = normalizeDateRange(startDate, endDate);
         const relevantItems = newHistoryItems.filter((item: HistoryItem) => {
-          const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+          // Use payOn (effective/displayed date) for filtering, falling back to due
+          const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
           return itemDate >= start && itemDate < end;
         });
 
@@ -226,12 +227,21 @@ export function useChartDataWithHistory(
       next: (removedIds: string[]) => {
         if (removedIds.length === 0) return;
 
+        console.log('[useChartDataWithHistory] SSE historyItemsRemoved:', removedIds);
+
         // Remove items from local state
         setHistoryItems((prev) => {
           const idsToRemove = new Set(removedIds);
           const filtered = prev.filter((h) => !idsToRemove.has(h.id));
           // Only update if something was actually removed
-          if (filtered.length === prev.length) return prev;
+          if (filtered.length === prev.length) {
+            console.log('[useChartDataWithHistory] No items removed from local state (not found)');
+            return prev;
+          }
+          console.log('[useChartDataWithHistory] Removed from local state:', {
+            before: prev.length,
+            after: filtered.length,
+          });
           return filtered;
         });
       },
@@ -269,7 +279,8 @@ export function useChartDataWithHistory(
       const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
       const { start, end } = normalizeDateRange(startDate, endDate);
       const filteredItems = cachedItems.filter((item) => {
-        const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+        // Use payOn (effective/displayed date) for filtering, falling back to due
+        const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
         return itemDate >= start && itemDate < end;
       });
 
@@ -315,7 +326,8 @@ export function useChartDataWithHistory(
         const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
         const { start, end } = normalizeDateRange(startDate, endDate);
         const filteredItems = cachedItems.filter((item) => {
-          const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+          // Use payOn (effective/displayed date) for filtering, falling back to due
+          const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
           return itemDate >= start && itemDate < end;
         });
 
@@ -349,7 +361,8 @@ export function useChartDataWithHistory(
           const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
           const { start, end } = normalizeDateRange(startDate, endDate);
           const filteredItems = cachedItems.filter((item) => {
-            const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+            // Use payOn (effective/displayed date) for filtering, falling back to due
+            const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
             return itemDate >= start && itemDate < end;
           });
 
@@ -413,7 +426,8 @@ export function useChartDataWithHistory(
       const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
       const { start, end } = normalizeDateRange(startDate, endDate);
       currentHistoryItems = cachedItems.filter((item) => {
-        const itemDate = DateUtils.toDateAtNoon(item.pd || item.due);
+        // Use payOn (effective/displayed date) for filtering, falling back to due
+        const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
         return itemDate >= start && itemDate < end;
       });
     }
@@ -480,8 +494,10 @@ export function useChartDataWithHistory(
             ...optimisticEvent,
             // Apply actual data from history if confirmed
             amt: historyItem?.amt ?? optimisticEvent.amt,
-            payOn: historyItem?.pd
-              ? DateUtils.toDateAtNoon(historyItem.pd)
+            // Use payOn from history if available, otherwise keep optimisticEvent.payOn
+            // (ItemEventGenerator already coalesces change.payOn with schedule.dueOn)
+            payOn: historyItem?.payOn
+              ? DateUtils.toDateAtNoon(historyItem.payOn)
               : optimisticEvent.payOn,
             pdOn: historyItem?.pd ?? optimisticEvent.pdOn,
             sts: ItemEventStatus.Resolved,
@@ -523,8 +539,10 @@ export function useChartDataWithHistory(
         processedEvents.push({
           ...optimisticEvent,
           amt: historyItem?.amt ?? optimisticEvent.amt,
-          payOn: historyItem?.pd
-            ? DateUtils.toDateAtNoon(historyItem.pd)
+          // Use payOn from history if available, otherwise keep optimisticEvent.payOn
+          // (ItemEventGenerator already coalesces change.payOn with schedule.dueOn)
+          payOn: historyItem?.payOn
+            ? DateUtils.toDateAtNoon(historyItem.payOn)
             : optimisticEvent.payOn,
           pdOn: historyItem?.pd ?? optimisticEvent.pdOn,
           sts: ItemEventStatus.Resolved,
@@ -554,8 +572,19 @@ export function useChartDataWithHistory(
       const categoryMap = new Map(categories?.map((c) => [c.id, c]) ?? []);
 
       for (const [eventKey, undoEvent] of optimisticallyUnresolved) {
-        // Skip if already in processed list (shouldn't happen, but safety check)
+        // If the event already exists in processedEvents (from itemEvents), update its payOn
+        // to match the undo event's payOn for sort stability during the transition
         if (existingEventKeys.has(eventKey)) {
+          const existingIndex = processedEvents.findIndex(
+            (e) => `${e.item.id}_${e.pos}` === eventKey
+          );
+          if (existingIndex !== -1) {
+            // Update payOn to match undo event for sort stability
+            processedEvents[existingIndex] = {
+              ...processedEvents[existingIndex],
+              payOn: undoEvent.payOn,
+            };
+          }
           continue;
         }
 
@@ -581,8 +610,10 @@ export function useChartDataWithHistory(
       processedEvents.sort((a, b) => {
         const dateCompare = a.payOn.getTime() - b.payOn.getTime();
         if (dateCompare !== 0) return dateCompare;
-        // Secondary sort by event ID for stability
-        return a.id.localeCompare(b.id);
+        // Secondary sort by itemId_pos for stability (event.id can change between sources)
+        const aKey = `${a.item.id}_${a.pos}`;
+        const bKey = `${b.item.id}_${b.pos}`;
+        return aKey.localeCompare(bKey);
       });
     }
 
