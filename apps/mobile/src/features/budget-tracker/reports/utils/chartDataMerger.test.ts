@@ -128,7 +128,7 @@ describe('chartDataMerger', () => {
       expect(result[0].fromHistory).toBe(true);
     });
 
-    it('should update payOn date from history pd field', () => {
+    it('should update payOn date from history payOn field', () => {
       const itemEvents = [
         createItemEvent({
           item: { id: 'item1' },
@@ -140,7 +140,8 @@ describe('chartDataMerger', () => {
         createHistoryItem({
           itmId: 'item1',
           pos: 0,
-          pd: new Date('2025-09-05'), // Paid later
+          payOn: new Date('2025-09-05'), // Effective/displayed date changed
+          pd: new Date('2025-09-05'), // Paid date (separate from payOn)
         }),
       ];
 
@@ -266,6 +267,63 @@ describe('chartDataMerger', () => {
       expect(result[0].item.id).toBe('item2'); // Sep 1
       expect(result[1].item.id).toBe('item3'); // Sep 10
       expect(result[2].item.id).toBe('item1'); // Sep 15
+    });
+
+    it('should use itemId_pos as secondary sort key for stability (not event.id)', () => {
+      // Two events with same payOn date but different item IDs
+      // The order should be stable based on itemId_pos, not event.id
+      const itemEvents = [
+        createItemEvent({
+          id: 'z-event-id', // event.id starts with 'z' (would sort last alphabetically)
+          item: { id: 'a-item' }, // item.id starts with 'a' (should sort first)
+          pos: 0,
+          payOn: new Date('2025-09-15'),
+        }),
+        createItemEvent({
+          id: 'a-event-id', // event.id starts with 'a' (would sort first alphabetically)
+          item: { id: 'z-item' }, // item.id starts with 'z' (should sort last)
+          pos: 0,
+          payOn: new Date('2025-09-15'),
+        }),
+      ];
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, []);
+
+      // Should sort by itemId_pos, so a-item comes before z-item
+      expect(result[0].item.id).toBe('a-item');
+      expect(result[1].item.id).toBe('z-item');
+    });
+
+    it('should maintain stable sort across different event sources (history vs calculated)', () => {
+      // One event from itemEvents, one from history, same payOn date
+      // Sort should be consistent regardless of where the event came from
+      // Use DateUtils.toDateAtNoon to ensure both dates have the same time component
+      const sameDate = DateUtils.toDateAtNoon(new Date('2025-09-15'));
+
+      const itemEvents = [
+        createItemEvent({
+          id: 'calculated-event',
+          item: { id: 'item-b' },
+          pos: 0,
+          payOn: sameDate,
+        }),
+      ];
+
+      const historyItems = [
+        createHistoryItem({
+          id: 'history-event',
+          itmId: 'item-a', // 'item-a' < 'item-b' alphabetically
+          pos: 0,
+          due: new Date('2025-09-15'),
+          payOn: new Date('2025-09-15'), // Same date - will be normalized to noon
+        }),
+      ];
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
+
+      // item-a should come before item-b due to itemId_pos sorting
+      expect(result[0].item.id).toBe('item-a');
+      expect(result[1].item.id).toBe('item-b');
     });
 
     // ===================
@@ -589,12 +647,13 @@ describe('chartDataMerger', () => {
       expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-09-01')));
     });
 
-    it('should use pd as payOn for new events when pd is provided', () => {
+    it('should use payOn for new events when payOn is provided', () => {
       const historyItems = [
         createHistoryItem({
           itmId: 'new-item',
           due: new Date('2025-09-01'),
-          pd: new Date('2025-09-05'),
+          payOn: new Date('2025-09-05'), // Effective/displayed date
+          pd: new Date('2025-09-05'), // Paid date (separate from payOn)
         }),
       ];
 

@@ -227,21 +227,12 @@ export function useChartDataWithHistory(
       next: (removedIds: string[]) => {
         if (removedIds.length === 0) return;
 
-        console.log('[useChartDataWithHistory] SSE historyItemsRemoved:', removedIds);
-
         // Remove items from local state
         setHistoryItems((prev) => {
           const idsToRemove = new Set(removedIds);
           const filtered = prev.filter((h) => !idsToRemove.has(h.id));
           // Only update if something was actually removed
-          if (filtered.length === prev.length) {
-            console.log('[useChartDataWithHistory] No items removed from local state (not found)');
-            return prev;
-          }
-          console.log('[useChartDataWithHistory] Removed from local state:', {
-            before: prev.length,
-            after: filtered.length,
-          });
+          if (filtered.length === prev.length) return prev;
           return filtered;
         });
       },
