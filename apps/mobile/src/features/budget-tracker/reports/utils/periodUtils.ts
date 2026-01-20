@@ -66,11 +66,8 @@ export function getEventsForPeriod(
       // Normalize payOn to local noon for consistent comparison with period boundaries
       // This handles history items that may have UTC noon dates
       const eventDate = DateUtils.toDateAtNoon(event.payOn);
-      return (
-        event.sts !== ItemEventStatus.Deleted &&
-        eventDate >= periodStart &&
-        eventDate < periodEnd
-      );
+      // Include deleted events so they can be shown with X pattern on chart
+      return eventDate >= periodStart && eventDate < periodEnd;
     })
     .forEach((event) => {
       const date = event.payOn;

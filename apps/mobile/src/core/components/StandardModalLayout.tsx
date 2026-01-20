@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { IonContent, IonModal, IonSpinner, IonIcon } from '@ionic/react';
-import { closeOutline, checkmarkOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
+import { closeOutline, saveOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -163,7 +163,7 @@ export default function StandardModalLayout({
     if (wrappedOnSave && !hideSave) {
       items.push({
         id: 'save',
-        icon: checkmarkOutline,
+        icon: saveOutline,
         label: 'Save',
         onClick: wrappedOnSave,
         disabled: saveDisabled || isLoading,

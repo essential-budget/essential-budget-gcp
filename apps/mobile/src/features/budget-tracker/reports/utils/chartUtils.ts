@@ -103,7 +103,18 @@ export function getDateRangeForPeriod(
             const category =
               event.item?.category ||
               categories.find((c) => c.id === event.item?.cat);
-            return category?.typ === 'I';
+            // Only include income events that aren't deleted
+            if (category?.typ !== 'I') return false;
+
+            // Check schedule.del (source of truth) - convert display pos to raw pos
+            const startPos = event.schedule?.startPos || 1;
+            const rawPos = event.pos - startPos + 1;
+            if (event.schedule?.del?.includes(rawPos)) return false;
+
+            // Check event status (for history-merged events)
+            if (event.sts === ItemEventStatus.Deleted) return false;
+
+            return true;
           })
           .forEach((event) => {
             const date = event.payOn;
@@ -141,16 +152,25 @@ export function getDateRangeForPeriod(
 
           // If today is before all income dates, we're in a "period -1" (before the first income)
           if (currentPeriodIndex === -1 && today < allIncomeDates[0]) {
-            // Calculate the period length from first two income dates
+            // Calculate the period length from first two income dates (for navigation)
             const avgDays = allIncomeDates.length > 1
               ? (allIncomeDates[1].getTime() - allIncomeDates[0].getTime()) / (24 * 60 * 60 * 1000)
               : 14; // Default to 14 days (bi-weekly)
 
-            // Create a synthetic period that ends at the first income date
-            // and starts avgDays before it
-            const syntheticStart = DateUtils.toDateAtNoon(
-              DateUtils.addTime(allIncomeDates[0], -Math.round(avgDays), TimeUnit.Day)
-            );
+            // Find the earliest event date before the first income
+            // This ensures events that occurred before today are included
+            const eventsBeforeFirstIncome = itemEvents
+              .filter((e): e is ItemEvent => !('header' in e) || !e.header)
+              .filter((e) => e.payOn < allIncomeDates[0])
+              .map((e) => e.payOn);
+
+            // Synthetic period starts from the earlier of:
+            // 1. Today (for forward-looking periods)
+            // 2. Earliest event before first income (to include past unanchored events)
+            const earliestEventDate = eventsBeforeFirstIncome.length > 0
+              ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
+              : today;
+            const syntheticStart = earliestEventDate < today ? earliestEventDate : today;
 
             // Treat this as "period -1" - before the first income period
             currentPeriodIndex = -1;
@@ -158,8 +178,9 @@ export function getDateRangeForPeriod(
             // Apply offset from this virtual period -1
             const targetIndex = currentPeriodIndex + offset;
 
-            if (targetIndex === -1) {
-              // Still in the synthetic period
+            if (targetIndex <= -1) {
+              // Stay in the synthetic period - no backwards navigation past it
+              // The synthetic period contains ALL events before the first income
               startDate.setTime(syntheticStart.getTime());
               endDate.setTime(allIncomeDates[0].getTime());
               return { startDate, endDate };
@@ -176,18 +197,6 @@ export function getDateRangeForPeriod(
                 );
                 endDate.setTime(adjustedEnd.getTime());
               }
-              return { startDate, endDate };
-            } else if (targetIndex < -1) {
-              // Navigated backward before the synthetic period
-              const periodsBack = Math.abs(targetIndex + 1);
-              const adjustedStart = DateUtils.toDateAtNoon(
-                DateUtils.addTime(syntheticStart, -periodsBack * Math.round(avgDays), TimeUnit.Day)
-              );
-              const adjustedEnd = DateUtils.toDateAtNoon(
-                DateUtils.addTime(adjustedStart, Math.round(avgDays), TimeUnit.Day)
-              );
-              startDate.setTime(adjustedStart.getTime());
-              endDate.setTime(adjustedEnd.getTime());
               return { startDate, endDate };
             } else {
               // targetIndex >= allIncomeDates.length - navigated way into the future
@@ -510,6 +519,7 @@ export function canNavigateToPreviousPeriod(
   offset: number,
   categories?: Category[],
   _options: NavigationCheckOptions = {},
+  dataEvents?: ItemEvent[],
 ): boolean {
   // Calculate the earliest allowed date: 5 years before Jan 1 of current year
   const now = new Date();
@@ -518,17 +528,48 @@ export function canNavigateToPreviousPeriod(
     new Date(currentYear - 5, 0, 1),
   );
 
-  // Get the date range for the PREVIOUS period (offset - 1)
-  const { startDate: prevPeriodStart } = getDateRangeForPeriod(
-    period,
-    DateUtils.toDateAtNoon(now),
-    events,
-    categories,
-    offset - 1,
-  );
+  // Get the date range for the CURRENT period
+  const { startDate: currentPeriodStart } =
+    getDateRangeForPeriod(
+      period,
+      DateUtils.toDateAtNoon(now),
+      events,
+      categories,
+      offset,
+    );
 
-  // Allow navigation if the previous period starts on or after the earliest allowed date
-  return prevPeriodStart >= earliestAllowedDate;
+  // Get the date range for the PREVIOUS period (offset - 1)
+  const { startDate: prevPeriodStart, endDate: prevPeriodEnd } =
+    getDateRangeForPeriod(
+      period,
+      DateUtils.toDateAtNoon(now),
+      events,
+      categories,
+      offset - 1,
+    );
+
+  // If current and previous period have the same start date, we're at the boundary
+  // (e.g., synthetic period before first income - can't go back further)
+  if (currentPeriodStart.getTime() === prevPeriodStart.getTime()) {
+    return false;
+  }
+
+  // Don't allow navigation if previous period starts before earliest allowed date
+  if (prevPeriodStart < earliestAllowedDate) {
+    return false;
+  }
+
+  // If dataEvents provided, also check that there's actual data in the previous period
+  // This prevents navigating to empty periods (e.g., December 2025 with no history)
+  if (dataEvents && dataEvents.length > 0) {
+    const hasDataInPreviousPeriod = dataEvents.some((event) => {
+      const eventDate = DateUtils.toDateAtNoon(event.payOn);
+      return eventDate >= prevPeriodStart && eventDate < prevPeriodEnd;
+    });
+    return hasDataInPreviousPeriod;
+  }
+
+  return true;
 }
 
 export function canNavigateToNextPeriod(

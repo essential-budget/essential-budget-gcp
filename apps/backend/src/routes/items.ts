@@ -41,6 +41,11 @@ const ResolveEventSchema = z.object({
     dueOn: z.string().or(z.date()).transform(val =>
       typeof val === 'string' ? new Date(val) : val
     ),
+    // payOn: effective/displayed date (user-adjusted via change record, or same as dueOn if not moved)
+    // Charts use this to show resolved items on the same date where they appeared on the planner
+    payOn: nullToUndefined(z.string().or(z.date()).transform(val =>
+      typeof val === 'string' ? new Date(val) : val
+    )),
     amt: nullToUndefined(z.number()),
     actualAmount: nullToUndefined(z.number()),
     schedule: nullToUndefined(z.object({

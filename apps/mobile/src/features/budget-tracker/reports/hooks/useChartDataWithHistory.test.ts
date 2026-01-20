@@ -106,7 +106,9 @@ function createMockService(options: {
       : vi.fn().mockResolvedValue({ success: true, items: historyItems }),
     getHistoryItemsForYears: vi.fn().mockReturnValue(historyItems),
     clearResolvedHistoryCache: vi.fn(),
+    clearOptimisticUndo: vi.fn(),
     _optimisticSubject: optimisticSubject,
+    _optimisticUndoSubject: optimisticUndoSubject,
     _historyAddedSubject: historyAddedSubject,
     _historyRemovedSubject: historyRemovedSubject,
   };
@@ -569,6 +571,217 @@ describe('useChartDataWithHistory', () => {
       // Note: Due to the async nature, we verify the cache methods are called again
       await waitFor(() => {
         expect(mockService.areHistoryYearsCached).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('Optimistic undo (optimisticallyUnresolved)', () => {
+    it('should add undo events from optimisticallyUnresolved when not in itemEvents', async () => {
+      // Create an undo event that's being restored
+      const undoEvent = createItemEvent({
+        id: 'undo-event-1',
+        item: { ...createItemEvent().item, id: 'item-undo' } as any,
+        pos: 0,
+        sts: ItemEventStatus.Scheduled,
+        payOn: new Date('2025-01-15'),
+      });
+
+      const undoMap = new Map([['item-undo_0', undoEvent]]);
+      const mockService = createMockService({ optimisticallyUnresolved: undoMap });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        // The undo event should appear in the merged events
+        const events = result.current.events.filter((e): e is ItemEvent => !e.header);
+        expect(events.some(e => e.item.id === 'item-undo')).toBe(true);
+      });
+    });
+
+    it('should filter out history items that are being undone', async () => {
+      // History item that will be filtered out because it's being undone
+      const historyItems = [
+        {
+          id: 'h-undo',
+          itmId: 'item-undo',
+          pos: 0,
+          nm: 'Undo Item',
+          amt: 5000,
+          due: new Date('2025-01-15'),
+          payOn: new Date('2025-01-15'),
+          pd: new Date('2025-01-15'),
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+      ];
+
+      const undoEvent = createItemEvent({
+        id: 'undo-event-1',
+        item: { ...createItemEvent().item, id: 'item-undo' } as any,
+        pos: 0,
+        sts: ItemEventStatus.Scheduled,
+        payOn: new Date('2025-01-15'),
+      });
+
+      const undoMap = new Map([['item-undo_0', undoEvent]]);
+      const mockService = createMockService({
+        historyItems: historyItems as any,
+        optimisticallyUnresolved: undoMap,
+      });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        // The history item should be filtered out (not appear as resolved)
+        const events = result.current.events.filter((e): e is ItemEvent => !e.header);
+        const undoItemEvents = events.filter(e => e.item.id === 'item-undo');
+        // Should have 1 event (the undo event), and it should be scheduled, not resolved
+        expect(undoItemEvents.length).toBe(1);
+        expect(undoItemEvents[0].sts).toBe(ItemEventStatus.Scheduled);
+      });
+    });
+
+    it('should update existing event payOn to match undo event for sort stability', async () => {
+      // Scheduled event from itemEvents
+      const scheduledEvent = createItemEvent({
+        id: 'scheduled-1',
+        item: { ...createItemEvent().item, id: 'item-1' } as any,
+        pos: 0,
+        sts: ItemEventStatus.Scheduled,
+        payOn: new Date('2025-01-15T12:00:00'), // Original payOn
+      });
+
+      // Undo event with different payOn (e.g., from history item)
+      const undoEvent = createItemEvent({
+        id: 'undo-1',
+        item: { ...createItemEvent().item, id: 'item-1' } as any,
+        pos: 0,
+        sts: ItemEventStatus.Scheduled,
+        payOn: new Date('2025-01-20T12:00:00'), // Different payOn
+      });
+
+      const undoMap = new Map([['item-1_0', undoEvent]]);
+      const mockService = createMockService({ optimisticallyUnresolved: undoMap });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([scheduledEvent], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        const events = result.current.events.filter((e): e is ItemEvent => !e.header);
+        const event = events.find(e => e.item.id === 'item-1');
+        // The existing event's payOn should be updated to match the undo event's payOn
+        expect(event?.payOn.getTime()).toBe(new Date('2025-01-20T12:00:00').getTime());
+      });
+    });
+
+    it('should clear optimistic undo state when event appears in itemEvents', async () => {
+      // Start with undo event
+      const undoEvent = createItemEvent({
+        id: 'undo-1',
+        item: { ...createItemEvent().item, id: 'item-1' } as any,
+        pos: 0,
+        sts: ItemEventStatus.Scheduled,
+        payOn: new Date('2025-01-15'),
+      });
+
+      const undoMap = new Map([['item-1_0', undoEvent]]);
+      const mockService = createMockService({ optimisticallyUnresolved: undoMap });
+
+      const { result, rerender } = renderHook(
+        ({ events }) =>
+          useChartDataWithHistory(events, 'monthly', 0, categories, mockService as any, accounts),
+        { initialProps: { events: [] as ItemEvent[] } }
+      );
+
+      await waitFor(() => {
+        expect(result.current.events.filter((e): e is ItemEvent => !e.header).length).toBe(1);
+      });
+
+      // Now itemEvents includes the event (backend responded)
+      const scheduledEvent = createItemEvent({
+        id: 'scheduled-1',
+        item: { ...createItemEvent().item, id: 'item-1' } as any,
+        pos: 0,
+        sts: ItemEventStatus.Scheduled,
+        payOn: new Date('2025-01-15'),
+      });
+
+      rerender({ events: [scheduledEvent] });
+
+      // The cleanup effect should call clearOptimisticUndo
+      await waitFor(() => {
+        expect(mockService.clearOptimisticUndo).toHaveBeenCalledWith('item-1_0');
+      });
+    });
+  });
+
+  describe('payOn filtering', () => {
+    it('should filter history items by payOn date, not pd date', async () => {
+      // History item with payOn inside the period but pd outside
+      const historyItems = [
+        {
+          id: 'h1',
+          itmId: 'item1',
+          pos: 0,
+          nm: 'PayOn In Range',
+          amt: 5000,
+          due: new Date('2025-01-10'),
+          payOn: new Date('2025-01-15'), // Inside Jan 1-31 range
+          pd: new Date('2025-02-05'), // Outside range (Feb)
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+      ];
+
+      const mockService = createMockService({ historyItems: historyItems as any });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        // Item should be included because payOn is in range (even though pd is not)
+        expect(result.current.historyItems).toHaveLength(1);
+      });
+    });
+
+    it('should use due date as fallback when payOn is not set', async () => {
+      // History item without payOn, but due is in range
+      const historyItems = [
+        {
+          id: 'h1',
+          itmId: 'item1',
+          pos: 0,
+          nm: 'Due In Range',
+          amt: 5000,
+          due: new Date('2025-01-15'), // Inside Jan 1-31 range
+          // payOn not set
+          pd: new Date('2025-02-05'), // Outside range
+          catId: 'cat1',
+          catNm: 'Groceries',
+          catTyp: 'E',
+          sts: ItemEventStatus.Resolved,
+        },
+      ];
+
+      const mockService = createMockService({ historyItems: historyItems as any });
+
+      const { result } = renderHook(() =>
+        useChartDataWithHistory([], 'monthly', 0, categories, mockService as any, accounts)
+      );
+
+      await waitFor(() => {
+        // Item should be included because due (fallback) is in range
+        expect(result.current.historyItems).toHaveLength(1);
       });
     });
   });

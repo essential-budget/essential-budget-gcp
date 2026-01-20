@@ -1,10 +1,12 @@
 import {
   ItemEvent,
+  GridItemEvent,
   HistoryItem,
   ItemEventStatus,
   Category,
   Item,
   Account,
+  formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 
@@ -71,16 +73,16 @@ export function mergeResolvedItemsIntoEvents(
       // Create a new event with actual amount from history
       const updatedEvent: ItemEvent = {
         ...event,
-        // Update status to resolved
-        sts: ItemEventStatus.Resolved,
-        stsFormatted: 'Resolved',
+        // Update status from history (Resolved 'R' or Deleted 'D')
+        sts: historyItem.sts as ItemEventStatus,
+        stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
         // Use actual amount from history
         amt: historyItem.amt,
         // Keep the original due date for pay period grouping
-        // but update payOn if it was changed
+        // but update payOn if it was changed (payOn is the effective/displayed date)
         // Normalize to local noon for consistent comparison with period boundaries
-        payOn: historyItem.pd
-          ? DateUtils.toDateAtNoon(historyItem.pd)
+        payOn: historyItem.payOn
+          ? DateUtils.toDateAtNoon(historyItem.payOn)
           : event.payOn,
         // Add paid date if available
         pdOn: historyItem.pd,
@@ -172,9 +174,9 @@ export function mergeResolvedItemsIntoEvents(
   });
 
   // Second pass: Add new events for history items that didn't match any calculated events
-  // These are resolved items where ALL positions were resolved, so ItemEventCalculator skipped them entirely
-  // Note: The API query (getResolvedForDateRange) already filters by status='R',
-  // so only resolved items are returned - deleted items are never fetched.
+  // These are resolved/deleted items where ALL positions were resolved/deleted,
+  // so ItemEventCalculator skipped them entirely.
+  // Note: The API query returns both resolved ('R') and deleted ('D') items.
   const addedEvents: ItemEvent[] = [];
   historyMap.forEach((historyItem) => {
     // Determine category: 1) by ID, 2) by name+type, 3) create placeholder
@@ -217,12 +219,14 @@ export function mergeResolvedItemsIntoEvents(
       displayName: historyItem.nm,
       sort: 0, // Will be set by sorting/display logic
       amt: historyItem.amt,
-      sts: ItemEventStatus.Resolved,
-      stsFormatted: 'Resolved',
+      // Use actual status from history (Resolved 'R' or Deleted 'D')
+      sts: historyItem.sts as ItemEventStatus,
+      stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
       // Normalize dates to local noon for consistent comparison with period boundaries
       // (history items come from backend as UTC noon)
       dueOn: DateUtils.toDateAtNoon(historyItem.due), // Use the original scheduled due date
-      payOn: DateUtils.toDateAtNoon(historyItem.pd || historyItem.due), // Use paid date if available
+      // payOn is the effective/displayed date (user-adjusted, or same as due if not moved)
+      payOn: DateUtils.toDateAtNoon(historyItem.payOn || historyItem.due),
       adj: 0, // Difference between dueOn and payOn in days
       pdOn: historyItem.pd,
       des: historyItem.des,
@@ -257,6 +261,8 @@ export function mergeResolvedItemsIntoEvents(
     }
 
     // Now populate the item with all required fields
+    // Mark position as resolved or deleted based on history status
+    const isDeleted = historyItem.sts === ItemEventStatus.Deleted;
     newEvent.item = {
       id: historyItem.itmId,
       nm: historyItem.nm,
@@ -265,7 +271,8 @@ export function mergeResolvedItemsIntoEvents(
       category: category,
       des: historyItem.des,
       bgt: '', // Budget ID not stored in history
-      res: [historyItem.pos], // Mark as resolved
+      res: isDeleted ? [] : [historyItem.pos], // Mark as resolved
+      del: isDeleted ? [historyItem.pos] : [], // Mark as deleted
       auto: false,
       sch: [],
       sort: 0,
@@ -282,8 +289,10 @@ export function mergeResolvedItemsIntoEvents(
   allEvents.sort((a, b) => {
     const dateCompare = a.payOn.getTime() - b.payOn.getTime();
     if (dateCompare !== 0) return dateCompare;
-    // Secondary sort by event ID for stability
-    return a.id.localeCompare(b.id);
+    // Secondary sort by itemId_pos for stability (event.id can change between sources)
+    const aKey = `${a.item.id}_${a.pos}`;
+    const bKey = `${b.item.id}_${b.pos}`;
+    return aKey.localeCompare(bKey);
   });
 
   return allEvents;
@@ -301,6 +310,141 @@ export function shouldQueryHistory(_startDate: Date): boolean {
   // including future events that they've paid early. The query already
   // filters by date range, so there's no performance concern.
   return true;
+}
+
+/**
+ * Creates a combined list of income events for pay period calculation.
+ *
+ * This combines:
+ * 1. Scheduled income events from itemEvents (future events not yet resolved/deleted)
+ * 2. RESOLVED historical income events (status 'R') - these represent actual paychecks received
+ *
+ * IMPORTANT: Scheduled income events are EXCLUDED if there's a corresponding DELETED history entry.
+ * This ensures that deleted income events don't anchor pay periods even if the schedule
+ * still generates them (due to timing/sync issues).
+ *
+ * Deleted historical events (status 'D') are NOT included because:
+ * - A deleted event means "this won't happen" and shouldn't anchor a pay period
+ * - If all income for a period is deleted, the period boundaries should naturally shift
+ *
+ * @param itemEvents - Calculated item events from ItemEventCalculator
+ * @param historyItems - History items (resolved/deleted) from the cache
+ * @param categories - Categories for determining income type
+ * @returns Combined GridItemEvent array for pay period calculation
+ */
+export function combineEventsForPayPeriodCalculation(
+  itemEvents: GridItemEvent[],
+  historyItems: HistoryItem[],
+  categories: Category[],
+): GridItemEvent[] {
+  // Build a set of DELETED income event keys - these should NOT anchor pay periods
+  const deletedIncomeKeys = new Set<string>();
+  historyItems
+    .filter((h) => h.sts === 'D' && h.catTyp === 'I')
+    .forEach((h) => {
+      deletedIncomeKeys.add(`${h.itmId}_${h.pos}`);
+    });
+
+  // Start with scheduled events, but EXCLUDE those that have been deleted
+  const combinedEvents: GridItemEvent[] = [];
+  const existingKeys = new Set<string>();
+
+  itemEvents
+    .filter((e): e is ItemEvent => !('header' in e) || !e.header)
+    .forEach((e) => {
+      const key = `${e.item?.id}_${e.pos}`;
+      const category =
+        e.item?.category || categories.find((c) => c.id === e.item?.cat);
+
+      // Skip deleted income events - they shouldn't anchor pay periods
+      if (category?.typ === 'I') {
+        // Check schedule.del (source of truth for scheduled events)
+        // Note: schedule.del uses raw positions, e.pos is display position
+        const startPos = e.schedule?.startPos || 1;
+        const rawPos = e.pos - startPos + 1;
+        if (e.schedule?.del?.includes(rawPos)) return;
+
+        // Check event status (for history-merged events)
+        if (e.sts === ItemEventStatus.Deleted) return;
+
+        // Check history records (backup for timing issues when schedule cache not yet updated)
+        if (deletedIncomeKeys.has(key)) return;
+      }
+
+      existingKeys.add(key);
+      combinedEvents.push(e);
+    });
+
+  // Also add header events back
+  itemEvents
+    .filter((e) => 'header' in e && e.header)
+    .forEach((e) => combinedEvents.push(e));
+
+  // Add resolved historical income events that aren't already in itemEvents
+  historyItems
+    .filter((h) => {
+      // Only include RESOLVED events (not deleted)
+      if (h.sts !== 'R') return false;
+      // Only include income events
+      if (h.catTyp !== 'I') return false;
+      // Skip if already in itemEvents
+      const key = `${h.itmId}_${h.pos}`;
+      if (existingKeys.has(key)) return false;
+      return true;
+    })
+    .forEach((h) => {
+      // Create a minimal ItemEvent structure for pay period calculation
+      // Only needs: payOn date, item.category.typ = 'I'
+      const category = categories.find((c) => c.id === h.catId) || {
+        id: h.catId,
+        nm: h.catNm || 'Income',
+        typ: 'I' as const,
+        bgt: '',
+        sort: 0,
+      };
+
+      const syntheticEvent: ItemEvent = {
+        header: false,
+        id: h.id,
+        index: 0,
+        schId: h.schId || '',
+        pos: h.pos,
+        nm: h.nm,
+        displayName: h.nm,
+        sort: 0,
+        amt: h.amt,
+        sts: ItemEventStatus.Resolved,
+        stsFormatted: 'Resolved',
+        dueOn: DateUtils.toDateAtNoon(h.due),
+        payOn: DateUtils.toDateAtNoon(h.payOn || h.due),
+        adj: 0,
+        des: h.des,
+        totals: [],
+        schedule: {} as any,
+        item: {
+          id: h.itmId,
+          nm: h.nm,
+          act: h.actId || '',
+          cat: h.catId,
+          category,
+          bgt: '',
+          sch: [],
+          sort: 0,
+          // Required fields for Item type - using placeholder values
+          // since this is only used for pay period boundary calculation
+          account: undefined as unknown as Account,
+          auto: false,
+          upd: new Date().toISOString(),
+        } as Item,
+        fromHistory: true,
+        historyId: h.id,
+      };
+
+      combinedEvents.push(syntheticEvent);
+      existingKeys.add(`${h.itmId}_${h.pos}`);
+    });
+
+  return combinedEvents;
 }
 
 /**

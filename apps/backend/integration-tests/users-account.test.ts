@@ -603,7 +603,7 @@ describe('User Account Management', () => {
       expect([401, 404, 500]).toContain(budgetsResponse.status);
 
       // Note: Firebase cleanup is handled by the test framework
-    });
+    }, { timeout: 120000 }); // Extended timeout: creates multiple resources then deletes
 
     it('should remove user from shared budgets', async () => {
       // Create a user to delete

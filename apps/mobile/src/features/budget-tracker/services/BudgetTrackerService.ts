@@ -234,15 +234,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     );
 
     // SSE subscriptions for resolved history cache maintenance
-    // historyItemsAdded$ → cache.addItems() (filter to resolved status 'R')
+    // historyItemsAdded$ → cache.addItems() (filter to resolved 'R' or deleted 'D' status)
+    // Both statuses need caching: resolved for striped pattern, deleted for removal from scheduled events
     this.subscriptions.push(
       this.apiService.historyItemsAdded$.subscribe({
         next: (items) => {
           console.log(`[BudgetTrackerService] SSE historyItemsAdded$: received ${items.length} items`);
-          const resolvedItems = items.filter((item) => item.sts === 'R');
-          if (resolvedItems.length > 0) {
-            console.log(`[BudgetTrackerService] SSE historyItemsAdded$: forwarding ${resolvedItems.length} resolved items to cache`);
-            this.resolvedHistoryCache.addItems(resolvedItems);
+          const historyItems = items.filter((item) => item.sts === 'R' || item.sts === 'D');
+          if (historyItems.length > 0) {
+            console.log(`[BudgetTrackerService] SSE historyItemsAdded$: forwarding ${historyItems.length} history items to cache`);
+            this.resolvedHistoryCache.addItems(historyItems);
           }
         },
       }),
@@ -356,21 +357,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       dys: schedule.dys,
     };
 
-    console.log('[generateScheduleHash] Timing props for schedule:', schedule.id, {
-      rep: timingProps.rep,
-      weekly: timingProps.weekly,
-      evy: timingProps.evy,
-      on: timingProps.on?.toISOString?.() ?? timingProps.on,
-      beg: timingProps.beg?.toISOString?.() ?? timingProps.beg,
-      end: timingProps.end?.toISOString?.() ?? timingProps.end,
-      hasEnd: timingProps.hasEnd,
-      dts: timingProps.dts,
-      dys: timingProps.dys,
-    });
-
     // Hash only the timing-critical schedule properties
     const hash = await EntityHasher.hash(timingProps);
-    console.log('[generateScheduleHash] Generated hash:', `${hash.slice(0, 12)}...`);
     return hash;
   }
 
@@ -383,21 +371,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     reason?: string;
   }> {
     try {
-      console.log('[canUndoHistoryItem] Starting validation:', {
-        historyId: historyItem.id,
-        itmId: historyItem.itmId,
-        schId: historyItem.schId,
-        schHash: `${historyItem.schHash?.slice(0, 12)}...`,
-        pos: historyItem.pos,
-        sts: historyItem.sts,
-      });
-
       // Only allow undo for resolved and deleted items
       if (
         historyItem.sts !== ItemEventStatus.Resolved &&
         historyItem.sts !== ItemEventStatus.Deleted
       ) {
-        console.log('[canUndoHistoryItem] BLOCKED: Invalid status:', historyItem.sts);
         return {
           canUndo: false,
           reason: 'Only resolved and deleted events can be undone',
@@ -414,22 +392,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       ]);
 
       if (!currentItem) {
-        console.log('[canUndoHistoryItem] BLOCKED: Item not found:', historyItem.itmId);
         return {
           canUndo: false,
           reason: 'The parent item no longer exists.',
         };
       }
 
-      console.log('[canUndoHistoryItem] Item found:', {
-        itemId: currentItem.id,
-        itemName: currentItem.nm,
-        scheduleCount: currentItem.sch?.length ?? 0,
-        scheduleIds: currentItem.sch?.map(s => s.id) ?? [],
-      });
-
       if (historyItem.actId && !currentAccount) {
-        console.log('[canUndoHistoryItem] BLOCKED: Account not found:', historyItem.actId);
         return {
           canUndo: false,
           reason: 'Original account no longer exists',
@@ -437,7 +406,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       if (!currentCategory) {
-        console.log('[canUndoHistoryItem] BLOCKED: Category not found:', historyItem.catId);
         return {
           canUndo: false,
           reason: 'Original category no longer exists',
@@ -446,7 +414,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // For older history items without hashes, we cannot safely validate changes
       if (!historyItem.schHash) {
-        console.log('[canUndoHistoryItem] BLOCKED: No schHash on history item');
         return {
           canUndo: false,
           reason:
@@ -456,7 +423,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // For schedule-independent positions, we need the schedule ID to validate
       if (!historyItem.schId) {
-        console.log('[canUndoHistoryItem] BLOCKED: No schId on history item');
         return {
           canUndo: false,
           reason:
@@ -467,40 +433,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Find the specific schedule this history item belongs to
       const currentSchedule = currentItem.sch?.find(s => s.id === historyItem.schId);
       if (!currentSchedule) {
-        console.log('[canUndoHistoryItem] BLOCKED: Schedule not found in item:', {
-          lookingFor: historyItem.schId,
-          availableSchedules: currentItem.sch?.map(s => s.id) ?? [],
-        });
         return {
           canUndo: false,
           reason: 'The schedule for this event has been deleted.',
         };
       }
 
-      console.log('[canUndoHistoryItem] Schedule found:', {
-        scheduleId: currentSchedule.id,
-        rep: currentSchedule.rep,
-        weekly: currentSchedule.weekly,
-      });
-
       // Check if schedule timing has been modified since resolution
       const currentScheduleHash = await this.generateScheduleHash(currentSchedule);
 
-      console.log('[canUndoHistoryItem] Hash comparison:', {
-        storedHash: `${historyItem.schHash?.slice(0, 12)}...`,
-        currentHash: `${currentScheduleHash.slice(0, 12)}...`,
-        match: historyItem.schHash === currentScheduleHash,
-      });
-
       if (historyItem.schHash !== currentScheduleHash) {
-        console.log('[canUndoHistoryItem] BLOCKED: Hash mismatch');
         return {
           canUndo: false,
           reason: `The schedule's timing has been modified since this event was ${historyItem.sts === 'R' ? 'resolved' : 'deleted'}.`,
         };
       }
 
-      console.log('[canUndoHistoryItem] All validations passed - undo allowed');
       return { canUndo: true };
     } catch (error) {
       console.error('[canUndoHistoryItem] Error:', error);
@@ -1957,18 +1905,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     const itemEvent = this.itemEventState.getSelectedItemEvent();
 
-    console.log('[resolveItemEvent] Selected item event:', {
-      hasItemEvent: !!itemEvent,
-      itemId: itemEvent?.item?.id,
-      itemName: itemEvent?.item?.nm,
-      pos: itemEvent?.pos,
-      schId: itemEvent?.schId,
-      eventId: itemEvent?.id,
-    });
-
     try {
       if (!itemEvent) {
-        console.log('[resolveItemEvent] No selected item event, returning');
         return;
       }
 
@@ -2341,8 +2279,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       let scheduledEvent: ItemEvent | null = null;
       if (resolvedEvent) {
         // Transform resolved event back to scheduled, keeping same payOn as history item
-        const resolvedPayOn = historyItem.pd
-          ? DateUtils.toDateAtNoon(historyItem.pd)
+        // Use payOn (effective/displayed date), not pd (paid date), for sort stability
+        const resolvedPayOn = historyItem.payOn
+          ? DateUtils.toDateAtNoon(historyItem.payOn)
           : resolvedEvent.payOn;
         scheduledEvent = {
           ...resolvedEvent,
@@ -2355,8 +2294,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       } else {
         // Resolved in a previous session - construct scheduled event from history data
         // This prevents the event from disappearing while undo is processing
-        const payOn = historyItem.pd
-          ? DateUtils.toDateAtNoon(historyItem.pd)
+        // Use payOn (effective/displayed date), not pd (paid date), for sort stability
+        const payOn = historyItem.payOn
+          ? DateUtils.toDateAtNoon(historyItem.payOn)
           : DateUtils.toDateAtNoon(historyItem.due);
         const dueOn = DateUtils.toDateAtNoon(historyItem.due);
 

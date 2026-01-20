@@ -47,7 +47,8 @@ export interface ItemEventData {
   id: string;
   schId: string;  // Schedule ID (required for schedule-level positions)
   pos: number;    // Schedule-local position
-  dueOn: Date;
+  dueOn: Date;    // Original scheduled date
+  payOn?: Date;   // Effective date (user-adjusted via change, or same as dueOn)
   amt: number;
   actualAmount?: number;
   schedule: { amt: number };
@@ -98,7 +99,12 @@ export function buildFromChangeRecord(
   const effectiveName = change.name || change.item_name;
   const effectiveDescription =
     overrides?.notes || change.description || change.item_description || undefined;
+  // NOTE: This fallback to new Date() is a known bug when pay_on_date is null.
+  // The original scheduled date should be fetched from the schedule, but we don't have access to it here.
+  // See docs/issues/history-date-mismatch.md for details.
   const effectiveDueOn = change.pay_on_date || new Date();
+  // payOn is the user-adjusted date (only set if event was moved)
+  const effectivePayOn = change.pay_on_date ? new Date(change.pay_on_date) : undefined;
   const effectiveAmount = overrides?.actualAmount ?? scheduledAmount;
   const effectivePaidDate = overrides?.actualDate
     ? new Date(overrides.actualDate)
@@ -111,6 +117,7 @@ export function buildFromChangeRecord(
     schId: change.schedule_id,  // Schedule ID from change record
     pos: position,
     dueOn: effectiveDueOn,
+    ...(effectivePayOn && { payOn: effectivePayOn }),
     amt: effectiveAmount,
     ...(overrides?.actualAmount !== undefined && { actualAmount: overrides.actualAmount }),
     schedule: { amt: scheduledAmount },
@@ -171,11 +178,14 @@ export function buildFromBulkEventData(
   const effectiveDescription =
     eventData.description || eventData.item_description || undefined;
 
+  // For bulk operations, dueDate is the scheduled date
+  // payOn would come from change.pay_on_date if the event was moved, but bulk ops don't handle that yet
   return {
     id: itemId,
     schId: scheduleId,  // Schedule ID for schedule-level positions
     pos: position,
     dueOn: new Date(dueDate),
+    // payOn not set here - bulk ops resolve events at their scheduled date
     amt: budgetedAmount,
     actualAmount: totalSpent,
     schedule: { amt: budgetedAmount },
