@@ -359,6 +359,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const lastTapRowId = useRef<string | null>(null);
   // Ref to track touch vs mouse input for proper event handling
   const isTouchDevice = useRef<boolean>(false);
+  // Ref to track selected row for toggle-selection logic in onRowClicked
+  const selectedRowRef = useRef<unknown>(selectedRow);
+  selectedRowRef.current = selectedRow;
 
   // Calculate scaled row height based on font size (3rem = 48px at 100%)
   const scaledRowHeight = rowHeight ?? getScaledPixels(3);
@@ -866,7 +869,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         mode: 'singleRow',
         checkboxes: false,
         headerCheckbox: false,
-        enableClickSelection: true,
+        enableClickSelection: false, // We handle selection manually in onRowClicked for toggle behavior
         isRowSelectable: (params) => !params.data?.header,
       },
       suppressTouch: false,
@@ -1001,18 +1004,33 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onRowClicked: (event: RowClickedEvent) => {
         if (event.data.header) return;
 
+        const rowId = event.data.id;
+        const currentSelectedId = (selectedRowRef.current as { id: string } | null)?.id;
+        const isAlreadySelected = currentSelectedId === rowId;
+
+        // Handle selection toggle manually (since enableClickSelection is false)
+        // Tap on selected row = deselect, tap on unselected row = select
+        const handleSelection = () => {
+          if (isAlreadySelected) {
+            // Deselect the row
+            event.node.setSelected(false);
+            onRowClick?.(null);
+          } else {
+            // Select the row
+            event.node.setSelected(true);
+            onRowClick?.(event.data);
+          }
+        };
+
         // On touch devices, double-tap is handled by the touchend listener
         // Skip double-tap detection here to avoid duplicate handling
         if (isTouchDevice.current) {
-          if (onRowClick) {
-            onRowClick(event.data);
-          }
+          handleSelection();
           return;
         }
 
         // Mouse/trackpad: use click-based double-tap detection as fallback
         const now = Date.now();
-        const rowId = event.data.id;
         const timeSinceLastTap = now - lastTapTime.current;
         const isSameRow = lastTapRowId.current === rowId;
 
@@ -1027,9 +1045,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
           // Single click - record for potential double-click
           lastTapTime.current = now;
           lastTapRowId.current = rowId;
-          if (onRowClick) {
-            onRowClick(event.data);
-          }
+          handleSelection();
         }
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
