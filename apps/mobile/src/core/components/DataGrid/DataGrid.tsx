@@ -1104,29 +1104,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onGridReady(params);
     }
 
-    // Setup background click detection
+    // Setup touch event handler for double-tap detection
     const gridElement = document.querySelector(
       '.ag-root-wrapper',
     ) as HTMLElement;
-
-    const handleClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-
-      // Check for clicks on cells, rows, headers, or other grid UI elements
-      const isGridElement =
-        target.closest('.ag-cell') ||
-        target.closest('.ag-row') ||
-        target.closest('.ag-header-cell') ||
-        target.closest('.ag-header-row');
-
-      if (!isGridElement) {
-        params.api.deselectAll(); // Clear AG Grid's selection
-        params.api.refreshCells(); // Refresh the grid cells
-        if (onRowClick) {
-          onRowClick(null);
-        }
-      }
-    };
 
     // Touch event handler for iOS double-tap detection
     // Native dblclick and AG Grid's onRowClicked don't work reliably on iOS Safari
@@ -1167,12 +1148,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
     };
 
     if (gridElement) {
-      gridElement.addEventListener('click', handleClick);
       gridElement.addEventListener('touchend', handleTouchEnd, { passive: false });
 
       // Store cleanup function
       clickListenerCleanup.current = () => {
-        gridElement.removeEventListener('click', handleClick);
         gridElement.removeEventListener('touchend', handleTouchEnd);
       };
     }

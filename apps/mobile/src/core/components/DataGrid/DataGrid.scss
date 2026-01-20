@@ -353,17 +353,20 @@
       --current-border-color: var(--border-color-normal);
     }
 
-    // Hover state - invert colors/borders (disabled while dragging)
-    &:hover:not(.ag-row-dragging) .icon-cell .drag-handle.default-grip {
-      --current-icon-color: var(--icon-color-inverted);
+    // Hover state - invert colors/borders (disabled while dragging and for header rows)
+    // Only apply on devices with true hover (mouse/trackpad), not touch
+    @media (hover: hover) {
+      &:hover:not(.ag-row-dragging):not(.header-row) .icon-cell .drag-handle.default-grip {
+        --current-icon-color: var(--icon-color-inverted);
 
-      svg {
-        color: var(--current-icon-color) !important;
+        svg {
+          color: var(--current-icon-color) !important;
+        }
       }
-    }
 
-    &:hover:not(.ag-row-dragging) .icon-cell .drag-handle.custom-icon {
-      --current-border-color: var(--border-color-inverted);
+      &:hover:not(.ag-row-dragging):not(.header-row) .icon-cell .drag-handle.custom-icon {
+        --current-border-color: var(--border-color-inverted);
+      }
     }
 
     // Selected state - invert colors/borders
@@ -379,17 +382,19 @@
       --current-border-color: var(--border-color-inverted);
     }
 
-    // Both selected and hover - keep inverted
-    &.ag-row-selected:hover .icon-cell .drag-handle.default-grip {
-      --current-icon-color: var(--icon-color-inverted);
+    // Both selected and hover - keep inverted (only on devices with true hover)
+    @media (hover: hover) {
+      &.ag-row-selected:hover .icon-cell .drag-handle.default-grip {
+        --current-icon-color: var(--icon-color-inverted);
 
-      svg {
-        color: var(--current-icon-color) !important;
+        svg {
+          color: var(--current-icon-color) !important;
+        }
       }
-    }
 
-    &.ag-row-selected:hover .icon-cell .drag-handle.custom-icon {
-      --current-border-color: var(--border-color-inverted);
+      &.ag-row-selected:hover .icon-cell .drag-handle.custom-icon {
+        --current-border-color: var(--border-color-inverted);
+      }
     }
 
     // Row State Modifiers
@@ -413,21 +418,25 @@
       }
     }
 
-    &:hover:not(.ag-row-dragging):not(.ag-row-selected) {
-      background-color: var(--eb-theme-grid-row-hover, #fff3cd) !important;
+    // Row hover background - only on devices with true hover (mouse/trackpad), not touch
+    // Excludes header rows which should never show hover
+    @media (hover: hover) {
+      &:hover:not(.ag-row-dragging):not(.ag-row-selected):not(.header-row) {
+        background-color: var(--eb-theme-grid-row-hover, #fff3cd) !important;
 
-      // Ensure ALL cells have transparent background so row hover color shows through
-      .ag-cell,
-      .ag-cell[aria-colindex],
-      .ag-cell[aria-colindex]:nth-child(odd),
-      .ag-cell[aria-colindex]:nth-child(even) {
-        background-color: transparent !important;
-      }
+        // Ensure ALL cells have transparent background so row hover color shows through
+        .ag-cell,
+        .ag-cell[aria-colindex],
+        .ag-cell[aria-colindex]:nth-child(odd),
+        .ag-cell[aria-colindex]:nth-child(even) {
+          background-color: transparent !important;
+        }
 
-      // Override AG Grid's default hover overlay
-      &.ag-row-group::before,
-      &:not(.ag-full-width-row)::before {
-        display: none !important;
+        // Override AG Grid's default hover overlay
+        &.ag-row-group::before,
+        &:not(.ag-full-width-row)::before {
+          display: none !important;
+        }
       }
     }
 
@@ -781,10 +790,14 @@
     background-color: var(--eb-theme-grid-row-selected, #ffd966) !important;
   }
 
-  .ag-row:hover:not(.ag-row-dragging):not(.ag-row-selected)
-    .ag-pinned-right-cols-container
-    .ag-cell {
-    background-color: var(--eb-theme-grid-row-hover, #fff3cd) !important;
+  // Only apply hover on devices with true hover (mouse/trackpad), not touch
+  // Excludes header rows which should never show hover
+  @media (hover: hover) {
+    .ag-row:hover:not(.ag-row-dragging):not(.ag-row-selected):not(.header-row)
+      .ag-pinned-right-cols-container
+      .ag-cell {
+      background-color: var(--eb-theme-grid-row-hover, #fff3cd) !important;
+    }
   }
 
   // Dark theme adjustments for pinned column shadow
@@ -803,21 +816,24 @@
     transform: translateY(-99999px);
   }
 
-  // Disable hover effects on all rows while dragging
-  &.is-dragging .ag-row:hover:not(.ag-row-selected):not(.ag-row-dragging) {
-    background-color: var(--ion-background-color) !important;
-    color: var(--ion-text-color) !important;
+  // Disable hover effects on all rows while dragging (only on devices with true hover)
+  // Excludes header rows which should never show hover
+  @media (hover: hover) {
+    &.is-dragging .ag-row:hover:not(.ag-row-selected):not(.ag-row-dragging):not(.header-row) {
+      background-color: var(--ion-background-color) !important;
+      color: var(--ion-text-color) !important;
 
-    svg {
-      color: var(--icon-color-normal) !important;
-    }
+      svg {
+        color: var(--icon-color-normal) !important;
+      }
 
-    .icon-cell .drag-handle.default-grip {
-      --current-icon-color: var(--icon-color-normal);
-    }
+      .icon-cell .drag-handle.default-grip {
+        --current-icon-color: var(--icon-color-normal);
+      }
 
-    .icon-cell .drag-handle.custom-icon {
-      --current-border-color: var(--border-color-normal);
+      .icon-cell .drag-handle.custom-icon {
+        --current-border-color: var(--border-color-normal);
+      }
     }
   }
 
