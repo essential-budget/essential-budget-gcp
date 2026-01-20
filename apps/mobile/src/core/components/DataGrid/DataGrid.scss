@@ -292,6 +292,8 @@
     // Prevent double-tap zoom on iOS Safari while keeping double-tap for row editing
     // Without this, iOS delays tap events ~300ms to detect double-tap-to-zoom gestures
     touch-action: manipulation;
+    // Disable tap highlight on mobile (appears as selection flash on iOS/Android)
+    -webkit-tap-highlight-color: transparent;
   }
 
   // =====================================
@@ -461,6 +463,8 @@
     // color: var(--ion-text-color) !important;
     // Prevent double-tap zoom on iOS Safari - allows double-tap for row editing
     touch-action: manipulation;
+    // Disable tap highlight on mobile (appears as selection flash on iOS/Android)
+    -webkit-tap-highlight-color: transparent;
 
     // Column divider (right border) - color set by theme
     // Note: We don't remove border from last cell because AG Grid preserves DOM order
