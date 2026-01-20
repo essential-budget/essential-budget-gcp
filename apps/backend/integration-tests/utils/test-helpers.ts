@@ -209,6 +209,7 @@ export async function apiRequest<T = unknown>(options: {
   user?: TestUser;
   correlationId?: string;
   testName?: string;
+  timeout?: number; // Request timeout in milliseconds (default: 30000)
 }): Promise<{
   status: number;
   data: T;
@@ -231,16 +232,35 @@ export async function apiRequest<T = unknown>(options: {
     headers['Authorization'] = `Bearer ${options.user.token}`;
   }
 
+  // Add timeout using AbortController to prevent indefinite hangs
+  const timeoutMs = options.timeout ?? 30000; // Default 30 second timeout
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
   const requestInit: RequestInit = {
     method: options.method,
     headers,
+    signal: controller.signal,
   };
 
   if (options.body && options.method !== 'GET') {
     requestInit.body = JSON.stringify(options.body);
   }
 
-  const response = await fetch(url, requestInit);
+  let response: Response;
+  try {
+    response = await fetch(url, requestInit);
+  } catch (error) {
+    clearTimeout(timeoutId);
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error(
+        `Request timeout after ${timeoutMs}ms: ${options.method} ${options.path} (correlationId: ${correlationId})`,
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   let data: unknown;
   const contentType = response.headers.get('content-type');

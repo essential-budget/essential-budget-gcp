@@ -190,13 +190,23 @@ describe('Budget Sharing Security Tests', () => {
       budgetId = await createTestBudget(premiumOwner);
 
       // Add second owner
-      await apiRequest({
+      const shareResponse = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${budgetId}/share`,
         user: premiumOwner,
         body: { email: premiumOwner2.email, permission: 'owner' },
       });
-      await acceptBudgetInvite(premiumOwner2, budgetId);
+      if (shareResponse.status !== 201) {
+        throw new Error(
+          `Failed to share budget with premiumOwner2: ${shareResponse.status} - ${JSON.stringify(shareResponse.data)}`,
+        );
+      }
+      const accepted = await acceptBudgetInvite(premiumOwner2, budgetId);
+      if (!accepted) {
+        throw new Error(
+          `Failed to accept invite for premiumOwner2 on budget ${budgetId}`,
+        );
+      }
     });
 
     describe('Cannot Modify Other Owners', () => {
@@ -243,13 +253,23 @@ describe('Budget Sharing Security Tests', () => {
     describe('Owners Can Manage Non-Owners', () => {
       beforeEach(async () => {
         // Add editor
-        await apiRequest({
+        const shareResponse = await apiRequest({
           method: 'POST',
           path: `/api/budgets/${budgetId}/share`,
           user: premiumOwner,
           body: { email: editor.email, permission: 'edit' },
         });
-        await acceptBudgetInvite(editor, budgetId);
+        if (shareResponse.status !== 201) {
+          throw new Error(
+            `Failed to share budget with editor: ${shareResponse.status} - ${JSON.stringify(shareResponse.data)}`,
+          );
+        }
+        const accepted = await acceptBudgetInvite(editor, budgetId);
+        if (!accepted) {
+          throw new Error(
+            `Failed to accept invite for editor on budget ${budgetId}`,
+          );
+        }
       });
 
       it('should allow owner to demote editor to viewer', async () => {
