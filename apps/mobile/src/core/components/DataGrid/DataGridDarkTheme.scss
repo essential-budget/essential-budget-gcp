@@ -27,14 +27,18 @@
       background-color: transparent;
     }
 
-    &:hover:not(.ag-row-dragging):not(.ag-row-selected) {
-      // Lighten the background by mixing with white (15% lighter)
-      background: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
-      background-color: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
+    // Only apply hover on devices with true hover (mouse/trackpad), not touch
+    // Excludes header rows which should never show hover
+    @media (hover: hover) {
+      &:hover:not(.ag-row-dragging):not(.ag-row-selected):not(.header-row) {
+        // Lighten the background by mixing with white (15% lighter)
+        background: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
+        background-color: color-mix(in srgb, var(--grid-row-bg) 85%, white) !important;
 
-      > .ag-cell {
-        background: transparent !important;
-        background-color: transparent !important;
+        > .ag-cell {
+          background: transparent !important;
+          background-color: transparent !important;
+        }
       }
     }
 

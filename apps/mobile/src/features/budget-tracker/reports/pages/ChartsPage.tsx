@@ -29,10 +29,11 @@ import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
-import D3CashFlowChart, {
+import D3CashFlowChart from '../components/charts/D3CashFlowChart';
+import D3CashFlowSankeyChart, {
   type SankeySelection,
   type D3CashFlowChartHandle,
-} from '../components/charts/D3CashFlowChart';
+} from '../components/charts/D3CashFlowSankeyChart';
 import CategoryBreakdown3LevelChart, {
   type SunburstSelection,
   type CategoryBreakdown3LevelChartHandle,
@@ -602,7 +603,7 @@ const ChartsPage: React.FC = () => {
   // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
   const chartRightItems = useMemo((): EBToolbarItem[] | undefined => {
     // Get the active selection based on the current chart
-    // Both cashflow-bars and cashflow-sankey use sankeySelection (same D3CashFlowChart component)
+    // Both cashflow-bars and cashflow-sankey use sankeySelection
     const activeSelection =
       selectedChart === 'cashflow-sankey' || selectedChart === 'cashflow-bars'
         ? sankeySelection
@@ -779,7 +780,7 @@ const ChartsPage: React.FC = () => {
         );
       case 'cashflow-sankey':
         return (
-          <D3CashFlowChart
+          <D3CashFlowSankeyChart
             key="cashflow-sankey"
             ref={cashFlowChartRef}
             itemEvents={filteredEvents}
