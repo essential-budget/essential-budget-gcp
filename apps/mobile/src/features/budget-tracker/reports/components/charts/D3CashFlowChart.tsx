@@ -725,7 +725,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               const periodEvents = eventsByPeriod.get(period.label)!;
 
               // Categorize each event from this day
+              // Skip deleted events (status 'D') - they should not appear in the chart
               dayData.events.forEach((event) => {
+                if (event.sts === ItemEventStatus.Deleted) {
+                  return; // Skip deleted events
+                }
+
                 const catId = event.item?.cat || event.item?.category?.id;
                 const category =
                   event.item?.category ||
