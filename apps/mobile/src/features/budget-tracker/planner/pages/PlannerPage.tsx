@@ -28,6 +28,7 @@ import {
   GridItemEvent,
   ItemEvent,
   ItemEventHeader,
+  ItemEventStatus,
   PlannerHeaderType,
   Item,
   Account,
@@ -55,6 +56,11 @@ import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
   return 'header' in event && event.header === true;
+};
+
+// Check if an event is resolved (should be hidden from planner, shown via history)
+const isResolvedEvent = (event: GridItemEvent): boolean => {
+  return !isItemEventHeader(event) && event.sts === ItemEventStatus.Resolved;
 };
 
 
@@ -654,11 +660,15 @@ const PlannerPage: React.FC = () => {
     [itemEvents],
   );
 
+  // Filter out resolved events - they're shown via history, not in the planner
+  const eventsToDisplay = useMemo(() => {
+    const baseEvents = searchQuery.trim() ? filteredEvents : itemEvents;
+    return baseEvents.filter((e) => !isResolvedEvent(e));
+  }, [searchQuery, filteredEvents, itemEvents]);
+
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
   }
-
-  const eventsToDisplay = searchQuery.trim() ? filteredEvents : itemEvents;
 
   // In calendar view, show empty calendar instead of "No Results" message
   // The calendar provides useful context (dates, navigation) even with no events

@@ -462,11 +462,6 @@ export function useChartDataWithHistory(
       const accountMap = new Map(accounts?.map((a) => [a.id, a]) ?? []);
       const categoryMap = new Map(categories?.map((c) => [c.id, c]) ?? []);
 
-      // Track which events are already in the processed list (by itemId_pos key)
-      const existingEventKeys = new Set(
-        processedEvents.map((e) => `${e.item.id}_${e.pos}`),
-      );
-
       // Replace history-derived events with optimistic events when we have both.
       // This preserves the original event structure (especially `id`) to prevent
       // chart re-layout when history confirms an optimistic resolution.
@@ -517,24 +512,63 @@ export function useChartDataWithHistory(
 
       // Add back any optimistic events that were removed from itemEvents
       // This happens when ItemEventState recalculates after SSE updates the item's res array
-      for (const [eventKey, optimisticEvent] of optimisticallyResolved) {
-        // Skip if already in processed list
-        if (existingEventKeys.has(eventKey)) {
-          continue;
-        }
+      //
+      // IMPORTANT: Build a fresh map of existing events AFTER the .map() transform above,
+      // keyed by item.id_pos. This handles race conditions where:
+      // 1. A history-derived event exists with potentially different key or account data
+      // 2. We need to either skip the optimistic event OR update the existing event's account
+      const existingEventsByItemPos = new Map<string, { event: ItemEvent; index: number }>();
+      processedEvents.forEach((event, index) => {
+        const key = `${event.item.id}_${event.pos}`;
+        existingEventsByItemPos.set(key, { event, index });
+      });
 
+      for (const [eventKey, optimisticEvent] of optimisticallyResolved) {
         // Skip if this event is being undone
         if (optimisticallyUnresolved.has(eventKey)) {
           continue;
         }
 
-        // Update account and category to current data (avoids stale object references)
+        // Use the optimistic event's actual item.id and pos for duplicate checking
+        // This handles cases where the optimistic map key might differ from event data
+        const itemPosKey = `${optimisticEvent.item.id}_${optimisticEvent.pos}`;
+        const existing = existingEventsByItemPos.get(itemPosKey);
+
+        if (existing) {
+          // Event already exists - check if it needs account data fixed
+          // This handles the race condition where history-derived events have empty account IDs
+          const existingAccountId = existing.event.item?.account?.id;
+          const optimisticAccountId = optimisticEvent.item?.account?.id;
+
+          if (!existingAccountId && optimisticAccountId) {
+            // Existing event has missing account data - update it with optimistic data
+            const currentAccount = accountMap.get(optimisticEvent.item.act);
+            const currentCategory = categoryMap.get(optimisticEvent.item.cat);
+            const historyItem = historyByKey.get(eventKey);
+
+            processedEvents[existing.index] = {
+              ...existing.event,
+              // Preserve history data but fix account/category
+              item: {
+                ...existing.event.item,
+                act: optimisticEvent.item.act,
+                account: currentAccount ?? optimisticEvent.item.account,
+                cat: optimisticEvent.item.cat,
+                category: currentCategory ?? optimisticEvent.item.category,
+              },
+              // Also ensure history ID is set if available
+              historyId: existing.event.historyId ?? historyItem?.id,
+            };
+          }
+          continue; // Skip adding duplicate
+        }
+
+        // Event doesn't exist - add it back with resolved status and history data if available
         const currentAccount = accountMap.get(optimisticEvent.item.act);
         const currentCategory = categoryMap.get(optimisticEvent.item.cat);
         const historyItem = historyByKey.get(eventKey);
 
-        // Event was removed - add it back with resolved status and history data if available
-        processedEvents.push({
+        const newEvent: ItemEvent = {
           ...optimisticEvent,
           amt: historyItem?.amt ?? optimisticEvent.amt,
           // Use payOn from history if available, otherwise keep optimisticEvent.payOn
@@ -553,7 +587,10 @@ export function useChartDataWithHistory(
             account: currentAccount ?? optimisticEvent.item.account,
             category: currentCategory ?? optimisticEvent.item.category,
           },
-        });
+        };
+
+        processedEvents.push(newEvent);
+        existingEventsByItemPos.set(itemPosKey, { event: newEvent, index: processedEvents.length - 1 });
       }
     }
 

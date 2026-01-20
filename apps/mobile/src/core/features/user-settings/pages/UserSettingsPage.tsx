@@ -28,6 +28,7 @@ import {
   calendarOutline,
   sunny,
   moon,
+  starOutline,
 } from 'ionicons/icons';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -48,7 +49,7 @@ const MOBILE_PHONE_MAX_WIDTH = 480;
 export const UserSettingsPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
-  const { refreshSettings } = useApp();
+  const { refreshSettings, canAccessPremiumFeatures } = useApp();
 
   // Hide font scaling on mobile phones - larger fonts don't fit on small screens
   const [isMobilePhone, setIsMobilePhone] = useState(
@@ -90,6 +91,8 @@ export const UserSettingsPage: React.FC = () => {
   } | null>(null);
   const [showClearDataAlert, setShowClearDataAlert] = React.useState(false);
   const [clearingData, setClearingData] = React.useState(false);
+  const [hideOffers, setHideOffers] = React.useState(false);
+  const [savingHideOffers, setSavingHideOffers] = React.useState(false);
 
   const fontSizeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -148,6 +151,11 @@ export const UserSettingsPage: React.FC = () => {
               svcUpdates: settings.emlPref.svcUpdates || false,
               features: settings.emlPref.features || false,
             });
+          }
+
+          // Load hide offers preference
+          if (settings?.hideOffers !== undefined) {
+            setHideOffers(settings.hideOffers);
           }
         } catch (error) {
           console.error('Failed to load user data:', error);
@@ -301,6 +309,27 @@ export const UserSettingsPage: React.FC = () => {
     }
   };
 
+  const handleHideOffersChange = async (value: boolean) => {
+    try {
+      setSavingHideOffers(true);
+      setHideOffers(value);
+
+      if (user) {
+        await userRepository.setUser(user);
+        await userRepository.updateSettings({
+          hideOffers: value,
+        });
+        // Refresh global settings so TabsContainer picks up the change
+        await refreshSettings();
+      }
+    } catch (error) {
+      console.error('Failed to save hide offers preference:', error);
+      setShowErrorToast(true);
+    } finally {
+      setSavingHideOffers(false);
+    }
+  };
+
   const contentRef = useRef<HTMLIonContentElement>(null);
 
   const sections: Array<{
@@ -324,6 +353,10 @@ export const UserSettingsPage: React.FC = () => {
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
     { id: 'email', label: 'Email Preferences', icon: mailOutline },
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
+    // Premium settings section - only shown for premium users
+    ...(canAccessPremiumFeatures
+      ? [{ id: 'premium', label: 'Premium Settings', icon: starOutline }]
+      : []),
     { id: 'clear-data', label: 'Clear Local Data', lucideIcon: 'Trash' },
   ];
 
@@ -704,6 +737,49 @@ export const UserSettingsPage: React.FC = () => {
                 )}
               </IonCardContent>
             </IonCard>
+
+            {/* Premium Settings - only visible for premium users */}
+            {canAccessPremiumFeatures && (
+              <IonCard id="premium">
+                <IonCardHeader>
+                  <IonCardTitle>
+                    <div className="section-header">
+                      <Icon ionIcon={starOutline} />
+                      <span>Premium Settings</span>
+                    </div>
+                  </IonCardTitle>
+                </IonCardHeader>
+                <IonCardContent>
+                  <p
+                    style={{
+                      color: 'var(--ion-color-medium)',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    Customize your premium experience
+                  </p>
+                  <IonList lines="none">
+                    <IonItem lines="none">
+                      <IonLabel>
+                        <h3>Hide Picks Tab</h3>
+                        <IonNote color="medium">
+                          Hide the Picks tab from the bottom navigation
+                        </IonNote>
+                      </IonLabel>
+                      <EBToggle
+                        slot="end"
+                        checked={hideOffers}
+                        onIonChange={(e) =>
+                          handleHideOffersChange(e.detail.checked)
+                        }
+                        disabled={savingHideOffers}
+                        aria-label="Hide Picks Tab"
+                      />
+                    </IonItem>
+                  </IonList>
+                </IonCardContent>
+              </IonCard>
+            )}
 
             <IonCard id="clear-data">
               <IonCardHeader>

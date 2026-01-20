@@ -152,7 +152,10 @@ export const calculateItemEvents = ({
         const deleted = info.schedule.del?.includes(rawPos);
         const resolved = info.schedule.res?.includes(rawPos);
 
-        if (!deleted && !resolved) {
+        // Skip deleted events, but include resolved events (with sts='R')
+        // Resolved events are needed by charts to anchor pay period boundaries
+        // PlannerGrid and PlannerCalendar filter them out since they're shown via history
+        if (!deleted) {
           // Apply starting position offset for display
           // Formula: startPos + rawPos - 1 (e.g., startPos=5, rawPos=1 -> displayPos=5)
           const startPos = info.schedule.startPos || 1;
@@ -171,6 +174,7 @@ export const calculateItemEvents = ({
             change,
             accounts,
             categories,
+            resolved,
           );
           event.change = change;
           itemEvents.push(event);
@@ -307,6 +311,7 @@ function createEvent(
   change?: ItemEventChange,
   accounts?: Account[],
   categories?: Category[],
+  isResolved?: boolean,
 ): ItemEvent {
   // Resolve account and category objects from their IDs
   const account = accounts?.find((a) => a.id === item.act);
@@ -357,7 +362,7 @@ function createEvent(
     des: item.des,
     sort: computedSort,
     amt: schedule.amt, // Already in cents
-    sts: ItemEventStatus.Scheduled,
+    sts: isResolved ? ItemEventStatus.Resolved : ItemEventStatus.Scheduled,
     adj: 0,
     totals: [],
     dueOn: dueDate,

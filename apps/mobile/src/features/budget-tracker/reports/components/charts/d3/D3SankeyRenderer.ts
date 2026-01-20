@@ -153,7 +153,6 @@ function buildSankeyData(
     allExpenseEvents.push(...period.expenseEvents);
   });
 
-
   // Group events by account
   interface AccountData {
     accountId: string;
