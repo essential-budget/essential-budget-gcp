@@ -1414,8 +1414,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   id: event.id,
                   name: formatEventDate(event.payOn),
                   value: event.amt || 0,
-                  // Use disabled color for resolved events
-                  color: event.fromHistory ? chartColors.disabled : color,
+                  color,
                   metadata: {
                     isEvent: true,
                     isIncome: data.isIncome,

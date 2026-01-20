@@ -877,31 +877,28 @@ const itemEvents = useMemo(
 7. **Duplicating utility functions** → Use `d3ChartUtils.ts`
 8. **Not filtering header events** → Check for `!e.header` when using GridItemEvent[]
 9. **Comparing history dates without normalization** → Backend uses noon UTC, frontend uses noon local. Use `DateUtils.toDateAtNoon()` before comparing to period boundaries. See `/docs/core-platform/development/patterns/date-patterns.md` for details.
-10. **Pay period calculation with deleted/resolved income events** → For pay period mode, use `combineEventsForPayPeriodCalculation()` to include RESOLVED historical income events. This ensures:
-    - Resolved income events (actual paychecks received) still anchor pay periods
-    - Deleted income events (status 'D') do NOT anchor periods - if all income is deleted, boundaries should shift
-    - Past history income events from old periods are not included (would shift current boundaries)
+10. **Pay period calculation** → `ItemEventCalculator` is the single source of truth. Extract income dates from `itemEvents` using `extractIncomeDatesFromEvents()`:
+    - Resolved income events (with `sts: 'R'`) are included in `itemEvents` and still anchor pay periods
+    - Deleted income events (status 'D') do NOT anchor periods - `ItemEventCalculator` excludes deleted positions
+    - Do NOT recalculate dates from Item schedules - this duplicates `ItemEventCalculator` logic
 
 ```typescript
-// ❌ WRONG - Using mergedEvents includes ALL history (past periods shift boundaries)
-const { startDate, endDate } = getDateRangeForPeriod(
-  selectedPeriod, today, mergedEvents, categories, periodOffset
-);
+// ❌ WRONG - Recalculates from Item schedules, can produce different results
+const incomeDates = getPayPeriodIncomeDates(items, categories); // DEPRECATED
 
-// ❌ WRONG - Using itemEvents alone excludes resolved income (period shifts when event is resolved)
-const { startDate, endDate } = getDateRangeForPeriod(
-  selectedPeriod, today, itemEvents, categories, periodOffset
-);
-
-// ✅ CORRECT - Combine scheduled + resolved historical income for pay period
-const eventsForPeriodCalc = selectedPeriod === 'payperiod'
-  ? combineEventsForPayPeriodCalculation(itemEvents, historyItems, categories)
-  : itemEvents;
+// ✅ CORRECT - Extract income dates from itemEvents (single source of truth)
+const payPeriodIncomeDates = useMemo(() => {
+  if (selectedPeriod !== 'payperiod') return [];
+  return extractIncomeDatesFromEvents(itemEvents, categories);
+}, [selectedPeriod, itemEvents, categories]);
 
 const { startDate, endDate } = getDateRangeForPeriod(
-  selectedPeriod, today, eventsForPeriodCalc, categories, periodOffset
+  selectedPeriod, today, itemEvents, categories, periodOffset,
+  selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined
 );
 ```
+
+**Key insight (January 2026):** `ItemEventCalculator` now includes resolved events with `sts: 'R'`. Charts use all events directly. PlannerGrid/Calendar filter out resolved events before display.
 
 11. **Incomplete equivalence check in useChartDataWithHistory** → The hook's `areEventsEquivalent()` function compares events to determine if a new array reference is needed. If any property that can be modified (via ItemEventEditModal or change records) is missing from the comparison, changes won't appear in charts until page refresh. The comparison must include:
     - Event-level: `nm`, `des`, `sort`, `payOn`, `pdOn`, `sts`, `amt`
@@ -1060,7 +1057,7 @@ Before submitting a new chart:
 - [ ] No duplicate utility functions
 - [ ] If has settings: implements toolbar settings pattern with `onToolbarSettingsClick`
 - [ ] If using history data: normalizes dates with `DateUtils.toDateAtNoon()` before comparing to period boundaries
-- [ ] If calculating pay periods: uses original `itemEvents` (not merged events) with `getDateRangeForPeriod()`
+- [ ] If calculating pay periods: uses `extractIncomeDatesFromEvents(itemEvents, categories)` to get income dates, NOT `getPayPeriodIncomeDates()` (deprecated)
 - [ ] If adding zoom: uses `useChartZoom` hook with CSS transform scaling
 - [ ] History support decision documented (see below)
 
