@@ -251,7 +251,7 @@ export async function apiRequest<T = unknown>(options: {
   try {
     response = await fetch(url, requestInit);
   } catch (error) {
-    clearTimeout(timeoutId);
+    globalThis.clearTimeout(timeoutId);
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error(
         `Request timeout after ${timeoutMs}ms: ${options.method} ${options.path} (correlationId: ${correlationId})`,
@@ -259,7 +259,7 @@ export async function apiRequest<T = unknown>(options: {
     }
     throw error;
   } finally {
-    clearTimeout(timeoutId);
+    globalThis.clearTimeout(timeoutId);
   }
 
   let data: unknown;
