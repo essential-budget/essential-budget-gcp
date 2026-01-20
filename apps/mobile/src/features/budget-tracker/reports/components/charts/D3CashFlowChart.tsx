@@ -6,6 +6,7 @@ import React, {
   useCallback,
   forwardRef,
   useImperativeHandle,
+  useSyncExternalStore,
 } from 'react';
 import { select, Selection } from 'd3-selection';
 import { scaleBand } from 'd3-scale';
@@ -36,10 +37,12 @@ import {
   GridItemEvent,
   Account,
   Item,
+  ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { combineEventsForPayPeriodCalculation } from '../../utils/chartDataMerger';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -118,7 +121,8 @@ interface StackSegment {
   amount: number; // Major units (dollars)
   yStart: number; // Cumulative start position
   yEnd: number; // Cumulative end position
-  fromHistory: boolean; // For stripe pattern (resolved events)
+  fromHistory: boolean; // For stripe pattern (resolved/deleted events)
+  isDeleted: boolean; // True for deleted events (X pattern), false for resolved (stripe pattern)
   event: ItemEvent; // Reference to original event
 }
 
@@ -454,23 +458,115 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       setSvgElement(node);
     }, []);
 
-    // Fetch and merge resolved items from history
+    // === PAY PERIOD BOUNDARY CALCULATION ===
+    // Circular dependency: useChartDataWithHistory needs a date range to filter history,
+    // but for pay period mode, we need history to know which income events anchor periods.
+    // Solution: fetch ALL history first (unfiltered), calculate boundaries, then pass to hook.
+    //
+    // Cache reactivity: The service cache isn't reactive, so we use historyItems.length
+    // as a signal that SSE updated the cache, triggering a re-read via cacheVersion.
+    const [cacheVersion, setCacheVersion] = useState(0);
+
+    // Subscribe to optimistically unresolved events (events being undone) for pay period calculation
+    // This ensures pay period boundaries update immediately when an income event is undone
+    const emptyUndoMap = useMemo(() => new Map<string, ItemEvent>(), []);
+    const subscribeToOptimisticUndo = useCallback(
+      (onStoreChange: () => void) => {
+        if (!budgetTrackerService) return () => {};
+        const subscription = budgetTrackerService.optimisticallyUnresolved$.subscribe(onStoreChange);
+        return () => subscription.unsubscribe();
+      },
+      [budgetTrackerService],
+    );
+    const getOptimisticUndoSnapshot = useCallback(() => {
+      if (!budgetTrackerService) return emptyUndoMap;
+      return budgetTrackerService.getOptimisticallyUnresolved();
+    }, [budgetTrackerService, emptyUndoMap]);
+    const optimisticallyUnresolved = useSyncExternalStore(
+      subscribeToOptimisticUndo,
+      getOptimisticUndoSnapshot,
+    );
+
+    const allCachedHistoryForPayPeriod = useMemo(() => {
+      if (selectedPeriod !== 'payperiod' || !budgetTrackerService) return [];
+      const currentYear = new Date().getFullYear();
+      return budgetTrackerService.getHistoryItemsForYears([currentYear, currentYear + 1, currentYear + 2]);
+    }, [selectedPeriod, budgetTrackerService, cacheVersion]);
+
+    // Combine scheduled + resolved income (excluding deleted) for period boundary calculation
+    // Also include optimistically unresolved income events (being undone) so boundaries update immediately
+    const eventsForPeriodCalc = useMemo(() => {
+      if (selectedPeriod !== 'payperiod') return itemEvents;
+      const baseEvents = combineEventsForPayPeriodCalculation(itemEvents, allCachedHistoryForPayPeriod, categories);
+
+      // Add income events from optimisticallyUnresolved that aren't already in baseEvents
+      if (optimisticallyUnresolved.size === 0) return baseEvents;
+
+      const existingKeys = new Set(
+        baseEvents
+          .filter((e): e is ItemEvent => !e.header)
+          .map((e) => `${e.item?.id}_${e.pos}`),
+      );
+
+      const undoIncomeEvents: ItemEvent[] = [];
+      for (const [eventKey, undoEvent] of optimisticallyUnresolved) {
+        // Skip if already in base events
+        if (existingKeys.has(eventKey)) continue;
+        // Only include income events for pay period calculation
+        const category = undoEvent.item?.category || categories.find((c) => c.id === undoEvent.item?.cat);
+        if (category?.typ === 'I') {
+          undoIncomeEvents.push(undoEvent);
+        }
+      }
+
+      if (undoIncomeEvents.length === 0) return baseEvents;
+      return [...baseEvents, ...undoIncomeEvents];
+    }, [selectedPeriod, itemEvents, allCachedHistoryForPayPeriod, categories, optimisticallyUnresolved]);
+
+    const periodDateRange = useMemo(
+      () => getDateRangeForPeriod(selectedPeriod, DateUtils.toDateAtNoon(new Date()), eventsForPeriodCalc, categories, periodOffset),
+      [selectedPeriod, eventsForPeriodCalc, categories, periodOffset],
+    );
+
+    // Show toast when pay period boundaries shift automatically (e.g., after delete/undo of income event)
+    // Only show if offset didn't change (i.e., not normal navigation)
+    const prevPeriodStateRef = useRef<{ startDate: Date; endDate: Date; offset: number } | null>(null);
+    const toast = useAppToast();
+    useEffect(() => {
+      if (selectedPeriod !== 'payperiod') {
+        prevPeriodStateRef.current = null;
+        return;
+      }
+
+      const prev = prevPeriodStateRef.current;
+      const dateRangeChanged = prev && (
+        prev.startDate.getTime() !== periodDateRange.startDate.getTime() ||
+        prev.endDate.getTime() !== periodDateRange.endDate.getTime()
+      );
+      const offsetUnchanged = prev && prev.offset === periodOffset;
+
+      // Only show toast if boundaries shifted but user didn't navigate (offset unchanged)
+      if (dateRangeChanged && offsetUnchanged) {
+        toast.presentInfo('Pay period boundaries updated', 2000);
+      }
+      prevPeriodStateRef.current = { ...periodDateRange, offset: periodOffset };
+    }, [selectedPeriod, periodDateRange, periodOffset, toast]);
+
+    // Fetch and merge resolved items from history (pass calculated date range for pay period mode)
     const {
       events: mergedEvents,
       historyItems,
       isLoadingHistory,
       error,
-      // Year-based loading state for cache
       isLoadingYears,
       loadingYearsMessage,
     } = useChartDataWithHistory(
-      itemEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      budgetTrackerService,
-      accounts,
+      itemEvents, selectedPeriod, periodOffset, categories, budgetTrackerService, accounts,
+      selectedPeriod === 'payperiod' ? periodDateRange : undefined,
     );
+
+    // Trigger cache re-read when SSE updates history
+    useEffect(() => { setCacheVersion((v) => v + 1); }, [historyItems.length]);
 
     // Notify parent of resolved count changes
     useEffect(() => {
@@ -488,22 +584,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       [mergedEvents],
     );
 
-    // Calculate date range ONCE using original itemEvents (not merged events)
-    // IMPORTANT: Use itemEvents because getDateRangeForPeriod uses income events to determine
-    // pay period boundaries. History items would add extra income events from past periods,
-    // shifting the calculated boundaries unexpectedly.
-    const periodDateRange = useMemo(
-      () =>
-        getDateRangeForPeriod(
-          selectedPeriod,
-          DateUtils.toDateAtNoon(new Date()),
-          itemEvents,
-          categories,
-          periodOffset,
-        ),
-      [selectedPeriod, itemEvents, categories, periodOffset],
-    );
-
     // Format date range for display
     const dateRangeText = useMemo(() => {
       return formatDateRange(
@@ -516,30 +596,42 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onDateRangeChange?.(dateRangeText);
     }, [dateRangeText, onDateRangeChange]);
 
-    // Navigation state - use itemEvents for consistent period boundaries
+    // Filter out headers from eventsForPeriodCalc for navigation functions
+    const nonHeaderEventsForPeriodCalc = useMemo(
+      () => eventsForPeriodCalc.filter((e): e is ItemEvent => !e.header),
+      [eventsForPeriodCalc],
+    );
+
+    // Navigation state - use eventsForPeriodCalc for consistent period boundaries
+    // This ensures navigation matches the displayed period boundaries
+    // Pass nonHeaderMergedEvents as dataEvents to check for actual data in previous periods
     const canNavigatePrevious = useMemo(() => {
-      const nonHeaderEvents = itemEvents.filter(
-        (e): e is ItemEvent => !e.header,
-      );
       return canNavigateToPreviousPeriod(
-        nonHeaderEvents,
+        nonHeaderEventsForPeriodCalc,
         selectedPeriod,
         periodOffset,
         categories,
         { dataType: 'all' },
+        nonHeaderMergedEvents,
       );
-    }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    }, [
+      nonHeaderEventsForPeriodCalc,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      nonHeaderMergedEvents,
+    ]);
 
-    // IMPORTANT: Use itemEvents (not nonHeaderMergedEvents) for same reason as dateRangeText
+    // Use eventsForPeriodCalc for consistent navigation with displayed period boundaries
     const canNavigateNext = useMemo(() => {
       return canNavigateToNextPeriod(
-        itemEvents,
+        nonHeaderEventsForPeriodCalc,
         selectedPeriod,
         periodOffset,
         categories,
         { dataType: 'all', checkFutureData: true },
       );
-    }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    }, [nonHeaderEventsForPeriodCalc, selectedPeriod, periodOffset, categories]);
 
     useEffect(() => {
       onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
@@ -745,6 +837,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             yStart: yAccumulator,
             yEnd: yAccumulator + amount,
             fromHistory: event.fromHistory ?? false,
+            isDeleted: event.sts === ItemEventStatus.Deleted,
             event,
           };
           yAccumulator += amount;
@@ -765,6 +858,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             yStart: yAccumulator,
             yEnd: yAccumulator + amount,
             fromHistory: event.fromHistory ?? false,
+            isDeleted: event.sts === ItemEventStatus.Deleted,
             event,
           };
           yAccumulator += amount;
@@ -1772,6 +1866,46 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .attr('height', 6)
         .attr('fill', stripeColor);
 
+      // Create cross-hatch pattern for deleted events (X pattern - stripes in both directions)
+      const crossHatchPattern = defs
+        .selectAll('#cashflow-deleted-crosshatch')
+        .data([null])
+        .join('pattern')
+        .attr('id', 'cashflow-deleted-crosshatch')
+        .attr('patternUnits', 'userSpaceOnUse')
+        .attr('width', 8)
+        .attr('height', 8);
+
+      // Clear pattern children and recreate
+      crossHatchPattern.selectAll('*').remove();
+
+      // Transparent background (shows underlying fill)
+      crossHatchPattern
+        .append('rect')
+        .attr('width', 8)
+        .attr('height', 8)
+        .attr('fill', 'transparent');
+
+      // First diagonal (top-left to bottom-right)
+      crossHatchPattern
+        .append('line')
+        .attr('x1', 0)
+        .attr('y1', 0)
+        .attr('x2', 8)
+        .attr('y2', 8)
+        .attr('stroke', stripeColor)
+        .attr('stroke-width', 1.5);
+
+      // Second diagonal (top-right to bottom-left)
+      crossHatchPattern
+        .append('line')
+        .attr('x1', 8)
+        .attr('y1', 0)
+        .attr('x2', 0)
+        .attr('y2', 8)
+        .attr('stroke', stripeColor)
+        .attr('stroke-width', 1.5);
+
       // Create scales
       // Band scale for bars (discrete positioning)
       const xBandScale = scaleBand()
@@ -1930,7 +2064,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             );
         }
 
-        // Draw stripe overlays for resolved income segments
+        // Draw stripe overlays for resolved/deleted income segments
+        // Use diagonal stripes for resolved, cross-hatch (X) for deleted
         const incomeStripes = incomeGroup
           .selectAll('.segment-income-stripe')
           .data(
@@ -1941,7 +2076,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('class', 'segment-income-stripe')
           .attr('x', 0)
           .attr('width', barWidth)
-          .attr('fill', 'url(#cashflow-resolved-stripes)')
+          .attr('fill', (d) =>
+            d.isDeleted
+              ? 'url(#cashflow-deleted-crosshatch)'
+              : 'url(#cashflow-resolved-stripes)',
+          )
           .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .style('pointer-events', 'none');
@@ -2067,7 +2206,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             );
         }
 
-        // Draw stripe overlays for resolved expense segments
+        // Draw stripe overlays for resolved/deleted expense segments
+        // Use diagonal stripes for resolved, cross-hatch (X) for deleted
         const expenseStripes = expenseGroup
           .selectAll('.segment-expense-stripe')
           .data(
@@ -2078,7 +2218,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('class', 'segment-expense-stripe')
           .attr('x', 0)
           .attr('width', barWidth)
-          .attr('fill', 'url(#cashflow-resolved-stripes)')
+          .attr('fill', (d) =>
+            d.isDeleted
+              ? 'url(#cashflow-deleted-crosshatch)'
+              : 'url(#cashflow-resolved-stripes)',
+          )
           .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .style('pointer-events', 'none');
@@ -2581,13 +2725,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       console.error('Chart history error:', error);
     }
 
-    // IMPORTANT: Use itemEvents (not nonHeaderMergedEvents) for period boundary calculation
-    // History items may contain income events that would shift pay period boundaries
+    // Use eventsForPeriodCalc for consistent period boundaries (includes resolved income from history)
     const today = DateUtils.toDateAtNoon(new Date());
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       today,
-      itemEvents,
+      eventsForPeriodCalc,
       categories,
       periodOffset,
     );
@@ -2730,6 +2873,20 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 >
                   <span style={{ fontWeight: 600 }}>
                     {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
+                    {(hoveredSegmentInfo.segment.event.sts ===
+                      ItemEventStatus.Resolved ||
+                      hoveredSegmentInfo.segment.event.sts ===
+                        ItemEventStatus.Paid) && (
+                      <span style={{ color: 'var(--ion-color-success)', marginLeft: '6px' }}>
+                        ✓
+                      </span>
+                    )}
+                    {hoveredSegmentInfo.segment.event.sts ===
+                      ItemEventStatus.Deleted && (
+                      <span style={{ color: 'var(--ion-color-danger)', marginLeft: '6px' }}>
+                        ✗
+                      </span>
+                    )}
                   </span>
                   <div
                     style={{

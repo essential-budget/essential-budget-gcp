@@ -341,6 +341,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         periodOffset,
         categories,
         { dataType: 'expenses' },
+        nonHeaderEvents, // Also pass as dataEvents to check for actual data
       );
     }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 

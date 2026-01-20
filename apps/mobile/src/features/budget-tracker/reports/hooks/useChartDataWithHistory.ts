@@ -62,6 +62,9 @@ export function useChartDataWithHistory(
   categories: Category[],
   budgetTrackerService: IBudgetTrackerService | null,
   accounts?: any[],
+  /** Optional date range override - when provided, uses this instead of calculating from itemEvents.
+   * Useful for pay period mode where the caller has already calculated boundaries using combined events. */
+  dateRangeOverride?: { startDate: Date; endDate: Date },
 ): UseChartDataWithHistoryResult {
   // Never show spinner - fetch history in background and merge when ready
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -126,7 +129,11 @@ export function useChartDataWithHistory(
   );
 
   // Calculate date range for the selected period
+  // Use override if provided (e.g., for pay period mode with resolved income)
   const { startDate, endDate } = useMemo(() => {
+    if (dateRangeOverride) {
+      return dateRangeOverride;
+    }
     return getDateRangeForPeriod(
       period,
       DateUtils.toDateAtNoon(new Date()),
@@ -134,7 +141,7 @@ export function useChartDataWithHistory(
       categories,
       offset,
     );
-  }, [period, offset, itemEvents, categories]);
+  }, [period, offset, itemEvents, categories, dateRangeOverride]);
 
   // Determine if we should query history
   const shouldFetchHistory = useMemo(() => {

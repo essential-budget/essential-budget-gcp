@@ -851,12 +851,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (category?.type === 'T') {
         // Get transfer destination account from change or item
         const transferToAccountId = change?.xfr || item.xfr;
-        console.log('[HISTORY] Transfer category detected, looking for destination account:', {
-          categoryType: category.type,
-          changeXfr: change?.xfr,
-          itemXfr: item.xfr,
-          resolvedTransferToAccountId: transferToAccountId,
-        });
         if (transferToAccountId) {
           const [toAccount] = await this.sqlClient`
             SELECT a.id, a.name FROM accounts a
@@ -1094,20 +1088,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           // Expense: negative amount → subtracts from balance
           // Income: positive amount → adds to balance
           balanceChange = transactionSum;
-          console.log('[HISTORY] Using pre-signed bank transaction sum:', {
-            transactionSum,
-            transactionCount: transactions.length,
-          });
         } else {
           // Manual transactions: apply sign based on category type
           const absSum = Math.abs(transactionSum);
           balanceChange = category?.type === 'I' ? absSum : -absSum;
-          console.log('[HISTORY] Applying sign to manual transaction sum:', {
-            transactionSum,
-            absSum,
-            categoryType: category?.type,
-            balanceChange,
-          });
         }
       } else {
         // No transactions: use the budgeted amount with category sign
@@ -1128,14 +1112,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }
 
           const transferAmount = Math.abs(balanceChange) || amount;
-
-          console.log('[HISTORY] Updating transfer accounts:', {
-            fromAccountId: account.id,
-            fromAccountName: account.name,
-            toAccountId: transferToAccount.id,
-            toAccountName: transferToAccount.name,
-            amount: transferAmount,
-          });
 
           // Debit source account with RLS check
           // toctou-ignore: UPDATE with atomic EXISTS check embedded
@@ -1169,16 +1145,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               )
           `;
 
-          console.log('[HISTORY] Transfer accounts updated successfully');
         } else {
           // INCOME/EXPENSE: Update ONE account with RLS check
           // balanceChange is already correctly signed
-          console.log('[HISTORY] Updating account balance:', {
-            accountId: account.id,
-            accountName: account.name,
-            categoryType: category?.type,
-            balanceChange,
-          });
           // toctou-ignore: UPDATE with atomic EXISTS check embedded
           await this.sqlClient`
             UPDATE accounts a
@@ -1193,7 +1162,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                   AND ba.permission IN ('edit', 'owner')
               )
           `;
-          console.log('[HISTORY] Account balance updated successfully');
         }
       }
 
@@ -1350,20 +1318,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Add destination account for transfers
         if (category?.type === 'T' && transferToAccount) {
           entities.push({ entityType: 'account', entityId: transferToAccount.id });
-          console.log('[HISTORY] Publishing SSE event with transfer accounts:', {
-            eventType: 'itemResolved',
-            fromAccountId: account.id,
-            toAccountId: transferToAccount.id,
-            amount,
-            entities: entities.map(e => `${e.entityType}:${e.entityId}`)
-          });
-        } else {
-          console.log('[HISTORY] Publishing SSE event with account:', {
-            eventType: 'itemResolved',
-            accountId: account.id,
-            balanceChange: category?.type === 'I' ? amount : -amount,
-            entities: entities.map(e => `${e.entityType}:${e.entityId}`)
-          });
         }
       }
 
@@ -1486,8 +1440,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     changeRestored: boolean;
   }> {
     return await this.executeInTransaction(async () => {
-      console.log(`>>> [HISTORY-UNDO] Starting undo: historyId=${historyId}, budgetId=${budgetId}, reverseBalance=${reverseBalance}`);
-
       // Atomic: Lock history record with RLS check in single query
       const [history] = await this.sqlClient`
         SELECT h.* FROM history h
@@ -1504,8 +1456,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         throw new Error('History item not found or access denied');
       }
 
-      console.log(`>>> [HISTORY-UNDO] Found history: status=${history.status}, itemId=${history.item_id}, pos=${history.position}, changeId=${history.change_id}`);
-
       // === VALIDATION: Match frontend canUndoHistoryItem checks for defense in depth ===
 
       // 1. Status must be Resolved or Deleted
@@ -1513,7 +1463,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         history.status !== ItemEventStatus.Resolved &&
         history.status !== ItemEventStatus.Deleted
       ) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: Invalid status ${history.status}`);
         throw new Error('Only resolved and deleted events can be undone');
       }
 
@@ -1529,7 +1478,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       `;
 
       if (!itemStillExists) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: Item ${history.item_id} was deleted - cannot undo`);
         throw new Error(
           'Cannot undo: The budget item has been deleted. ' +
             'This history entry is preserved for reference but cannot be undone.',
@@ -1549,7 +1497,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       `;
 
       if (!scheduleStillExists) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: Schedule ${history.schedule_id} was deleted - cannot undo`);
         throw new Error(
           'Cannot undo: The schedule for this event has been deleted. ' +
             'This history entry is preserved for reference but cannot be undone.',
@@ -1568,7 +1515,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           FOR UPDATE OF a NOWAIT
         `;
         if (!accountExists) {
-          console.log(`>>> [HISTORY-UNDO] BLOCKED: Account ${history.account_id} no longer exists`);
           throw new Error('Cannot undo: The original account no longer exists.');
         }
       }
@@ -1585,14 +1531,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           FOR UPDATE OF c NOWAIT
         `;
         if (!categoryExists) {
-          console.log(`>>> [HISTORY-UNDO] BLOCKED: Category ${history.category_id} no longer exists`);
           throw new Error('Cannot undo: The original category no longer exists.');
         }
       }
 
       // 6. Schedule hash must exist (legacy records without hash cannot be undone)
       if (!history.schedule_hash) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: No schedule_hash - legacy record`);
         throw new Error(
           'Cannot undo: This event was created before undo support was introduced.',
         );
@@ -1601,17 +1545,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // 7. Schedule hash must match (schedule timing hasn't been modified)
       const currentScheduleHash = await this.generateScheduleHash(history.schedule_id, budgetId);
       if (history.schedule_hash !== currentScheduleHash) {
-        console.log(`>>> [HISTORY-UNDO] BLOCKED: Schedule hash mismatch - stored=${history.schedule_hash?.slice(0, 12)}..., current=${currentScheduleHash.slice(0, 12)}...`);
         throw new Error(
           `Cannot undo: The schedule's timing has been modified since this event was ${history.status === ItemEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
         );
       }
 
-      console.log(`>>> [HISTORY-UNDO] All validations passed - proceeding with undo`);
-
       // If there's an associated change, mark it as not in history
       if (history.change_id) {
-        console.log(`>>> [HISTORY-UNDO] Marking change ${history.change_id} as not in history`);
         // Defense-in-depth: RLS check embedded in WHERE clause
         await this.sqlClient`
           UPDATE item_event_changes iec
@@ -1630,7 +1570,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Remove from resolved/deleted positions (schedule-level)
       if (history.status === ItemEventStatus.Resolved) {
-        console.log(`>>> [HISTORY-UNDO] Removing from schedule resolved positions`);
         // Defense-in-depth: RLS check via schedule → item → budget_access
         await this.sqlClient`
           DELETE FROM schedule_resolved_positions srp
@@ -1674,17 +1613,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 0,
               );
               transferAmount = Math.abs(transactionSum);
-              console.log('[HISTORY UNDO] Transfer with transactions:', {
-                historyId,
-                transactionSum,
-                transferAmount,
-              });
             } else {
               transferAmount = Number(history.amount);
-              console.log('[HISTORY UNDO] Transfer without transactions:', {
-                historyId,
-                transferAmount,
-              });
             }
 
             // Reverse the debit (add back to source account)
@@ -1763,14 +1693,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 balanceChange =
                   history.category_type === 'I' ? -absSum : absSum;
               }
-
-              console.log('[HISTORY UNDO] Reversing tracked spending balance:', {
-                historyId,
-                bankReconciledSum,
-                manualSum,
-                categoryType: history.category_type,
-                balanceChange,
-              });
             } else {
               // No transactions: reverse using stored amount and category type
               const amount = Number(history.amount);
@@ -1778,13 +1700,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               // To reverse: negate that
               balanceChange =
                 history.category_type === 'I' ? -amount : amount;
-
-              console.log('[HISTORY UNDO] Reversing non-tracked balance:', {
-                historyId,
-                amount,
-                categoryType: history.category_type,
-                balanceChange,
-              });
             }
 
             // Defense-in-depth: RLS check embedded in WHERE clause
@@ -1804,7 +1719,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }
         }
       } else if (history.status === ItemEventStatus.Deleted) {
-        console.log(`>>> [HISTORY-UNDO] Removing from schedule deleted positions`);
         // Defense-in-depth: RLS check via schedule → item → budget_access
         await this.sqlClient`
           DELETE FROM schedule_deleted_positions sdp
@@ -1832,8 +1746,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // 1. Check if the original hashes have been re-matched to other items (conflict)
       // 2. Restore the original hashes to transaction_hashes
       if (history.status === ItemEventStatus.Deleted) {
-        console.log(`>>> [HISTORY-UNDO] Processing DELETED event hash restoration`);
-
         // Get archived bank-reconciled transactions with their stored hashes
         // Defense-in-depth: RLS check via budget_access
         const bankReconciledWithHashes = await this.sqlClient`
@@ -1849,11 +1761,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             AND ba.accepted_at IS NOT NULL
         `;
 
-        console.log(`>>> [HISTORY-UNDO] Found ${bankReconciledWithHashes.length} bank-reconciled txs with hashes`);
-
         if (bankReconciledWithHashes.length > 0) {
           const hashes = bankReconciledWithHashes.map((h) => h.hash);
-          console.log(`>>> [HISTORY-UNDO] Checking for hash conflicts: ${hashes.map(h => h.slice(0, 12) + '...').join(', ')}`);
 
           // Check if any of these hashes have been re-matched to different items
           // Defense-in-depth: RLS check via items → budget_access
@@ -1870,14 +1779,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           `;
 
           if (conflicts.length > 0) {
-            console.log(`>>> [HISTORY-UNDO] CONFLICT DETECTED: ${conflicts.length} hashes re-matched to other items`);
             throw new Error(
               'Cannot undo: Bank transactions have been matched to other events. ' +
                 'Please remove those matches before undoing this deletion.',
             );
           }
-
-          console.log(`>>> [HISTORY-UNDO] No conflicts - restoring ${hashes.length} hashes`);
 
           // No conflicts - restore the transaction hashes for this item
           // Defense-in-depth: RLS check via items → budget_access
@@ -1896,8 +1802,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             )
             ON CONFLICT (item_id, hash) DO NOTHING
           `;
-
-          console.log(`>>> [HISTORY-UNDO] Restored ${hashes.length} transaction hashes`);
         } else {
           // Check if there are bank-reconciled transactions without hashes (legacy data)
           // toctou-ignore: Informational query only; logs warning but takes no state-changing action
@@ -1938,19 +1842,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           AND ba.accepted_at IS NOT NULL
       `;
 
-      console.log(`>>> [HISTORY-UNDO] Found ${archivedTransactions.length} archived transactions to restore`);
-
       if (archivedTransactions.length > 0) {
-        console.log('[HISTORY UNDO] Restoring transactions:', {
-          historyId,
-          transactionCount: archivedTransactions.length,
-          transactions: archivedTransactions.map((t) => ({
-            amount: t.amount,
-            date: t.date,
-            source: t.source,
-            hasHash: !!t.hash,
-          })),
-        });
 
         // Restore transactions by clearing in_history flag
         // IMPORTANT: Must clear history_id BEFORE deleting history record to avoid CASCADE delete
@@ -1970,8 +1862,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             )
         `;
 
-        console.log('[HISTORY UNDO] Transactions restored successfully');
-
         // Ensure an item_event_change record exists for these transactions
         // The frontend displays transactions via item_event_changes, so we need a change record
         // If the event was resolved without a change record (e.g., via AI bulk matching),
@@ -1979,7 +1869,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Use atomic INSERT ... WHERE NOT EXISTS to prevent TOCTOU race condition
         // Defense-in-depth: RLS check embedded in WHERE clause
         if (!history.change_id) {
-          const inserted = await this.sqlClient`
+          await this.sqlClient`
             INSERT INTO item_event_changes (
               budget_id, item_id, schedule_id, position, in_history
             )
@@ -1999,15 +1889,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
                 AND ba.permission IN ('edit', 'owner')
             )
           `;
-          if (inserted.count > 0) {
-            console.log('[HISTORY UNDO] Created item_event_change record for restored transactions');
-          }
         }
       }
 
       // Delete the history record (transactions already restored above)
       // Defense-in-depth: RLS check embedded in WHERE clause
-      console.log(`>>> [HISTORY-UNDO] Deleting history record ${historyId}`);
       await this.sqlClient`
         DELETE FROM history h
         WHERE h.id = ${historyId}
@@ -2027,8 +1913,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         position: history.position,
         changeRestored: !!history.change_id,
       };
-
-      console.log(`>>> [HISTORY-UNDO] COMPLETE: itemId=${result.itemId}, pos=${result.position}, changeRestored=${result.changeRestored}`);
 
       this.emit('history:undone', result);
 
@@ -2320,14 +2204,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   }
 
   /**
-   * Get resolved history for a calendar year (for chart caching)
-   * Filters by created_at (resolution timestamp) to match frontend year calculation.
+   * Get resolved and deleted history for a calendar year (for chart caching)
+   * Filters by created_at (resolution/deletion timestamp) to match frontend year calculation.
+   * Includes both Resolved ('R') and Deleted ('D') status items - both needed for chart display.
    * Defense-in-depth: RLS via budget_access OR public_budget_users
    *
    * @param pgUserId - PostgreSQL user ID for RLS
    * @param budgetId - Budget ID to filter by
    * @param year - Calendar year (e.g., 2025)
-   * @returns Array of resolved history items for the year
+   * @returns Array of resolved and deleted history items for the year
    */
   async getResolvedForYear(
     pgUserId: string,
@@ -2335,8 +2220,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     year: number,
   ): Promise<HistoryItem[]> {
     // Create year boundaries in UTC
-    // Frontend uses DateUtils.toDateAtNoon() which converts UTC to local timezone,
-    // so we filter by UTC year boundaries and let the frontend handle timezone
+    // Filter by pay_on_date (effective/displayed date) so items appear in the year
+    // they were scheduled for, not when they were resolved. This ensures:
+    // - Income resolved in Dec 2025 with payOn in Jan 2026 is in the 2026 cache
+    // - Deleted income with payOn in 2026 is in 2026 cache (for proper exclusion)
     const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
     const yearEnd = new Date(Date.UTC(year + 1, 0, 1, 0, 0, 0));
 
@@ -2344,6 +2231,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const result = await this.sqlClient`
       SELECT
         h.id,
+        h.status as sts,
         h.created_at as cre,
         h.item_id as "itmId",
         h.schedule_id as "schId",
@@ -2365,9 +2253,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_hash as "schHash"
       FROM history h
       WHERE h.budget_id = ${budgetId}
-        AND h.status = ${ItemEventStatus.Resolved}
-        AND h.created_at >= ${yearStart}
-        AND h.created_at < ${yearEnd}
+        AND h.status IN (${ItemEventStatus.Resolved}, ${ItemEventStatus.Deleted})
+        -- Filter by payOn (effective date) not created_at (resolution time)
+        -- This ensures items appear in the year they were scheduled for
+        AND COALESCE(h.pay_on_date, h.due_date) >= ${yearStart}
+        AND COALESCE(h.pay_on_date, h.due_date) < ${yearEnd}
         AND (
           -- User has access via budget_access (owned or shared)
           EXISTS (
@@ -2386,13 +2276,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               AND b.access_type = ${ACCESS_TYPE.PUBLIC}
           )
         )
-      ORDER BY h.created_at ASC
+      ORDER BY COALESCE(h.pay_on_date, h.due_date) ASC
     `;
 
     return result.map((h) => ({
       id: h.id,
-      sts: ItemEventStatus.Resolved,
-      cre: this.normalizeDateToNoonUTC(h.cre)!, // created_at - resolution timestamp
+      sts: h.sts as ItemEventStatus,
+      cre: this.normalizeDateToNoonUTC(h.cre)!, // created_at - resolution/deletion timestamp
       dt: this.normalizeDateToNoonUTC(h.cre)!, // dt alias for backward compat
       itmId: h.itmId,
       schId: h.schId,

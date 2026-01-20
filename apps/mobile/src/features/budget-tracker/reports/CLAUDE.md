@@ -877,17 +877,29 @@ const itemEvents = useMemo(
 7. **Duplicating utility functions** → Use `d3ChartUtils.ts`
 8. **Not filtering header events** → Check for `!e.header` when using GridItemEvent[]
 9. **Comparing history dates without normalization** → Backend uses noon UTC, frontend uses noon local. Use `DateUtils.toDateAtNoon()` before comparing to period boundaries. See `/docs/core-platform/development/patterns/date-patterns.md` for details.
-10. **Using merged events for pay period calculation** → History items include income events from past periods, which shifts pay period boundaries. Always use original `itemEvents` (not `mergedEvents` or `nonHeaderMergedEvents`) when calling `getDateRangeForPeriod()`.
+10. **Pay period calculation with deleted/resolved income events** → For pay period mode, use `combineEventsForPayPeriodCalculation()` to include RESOLVED historical income events. This ensures:
+    - Resolved income events (actual paychecks received) still anchor pay periods
+    - Deleted income events (status 'D') do NOT anchor periods - if all income is deleted, boundaries should shift
+    - Past history income events from old periods are not included (would shift current boundaries)
 
 ```typescript
-// ❌ WRONG - History income events shift pay period boundaries
+// ❌ WRONG - Using mergedEvents includes ALL history (past periods shift boundaries)
 const { startDate, endDate } = getDateRangeForPeriod(
   selectedPeriod, today, mergedEvents, categories, periodOffset
 );
 
-// ✅ CORRECT - Use original events for consistent boundaries
+// ❌ WRONG - Using itemEvents alone excludes resolved income (period shifts when event is resolved)
 const { startDate, endDate } = getDateRangeForPeriod(
   selectedPeriod, today, itemEvents, categories, periodOffset
+);
+
+// ✅ CORRECT - Combine scheduled + resolved historical income for pay period
+const eventsForPeriodCalc = selectedPeriod === 'payperiod'
+  ? combineEventsForPayPeriodCalculation(itemEvents, historyItems, categories)
+  : itemEvents;
+
+const { startDate, endDate } = getDateRangeForPeriod(
+  selectedPeriod, today, eventsForPeriodCalc, categories, periodOffset
 );
 ```
 
