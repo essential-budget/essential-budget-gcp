@@ -806,10 +806,8 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
-            onToolbarSettingsClick={setToolbarSettingsClick}
             onResolvedCountChange={setResolvedCount}
             onLoadingStateChange={setIsHistoryLoading}
-            chartMode="bars"
             onSelectionChange={handleSankeySelectionChange}
             legendHeader={legendHeader}
           />
@@ -833,7 +831,6 @@ const ChartsPage: React.FC = () => {
             onToolbarSettingsClick={setToolbarSettingsClick}
             onResolvedCountChange={setResolvedCount}
             onLoadingStateChange={setIsHistoryLoading}
-            chartMode="sankey"
             onSelectionChange={handleSankeySelectionChange}
             legendHeader={legendHeader}
           />

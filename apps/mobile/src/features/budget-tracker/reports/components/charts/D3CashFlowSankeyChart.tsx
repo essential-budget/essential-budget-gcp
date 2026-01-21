@@ -8,23 +8,14 @@ import React, {
   useImperativeHandle,
 } from 'react';
 import { select } from 'd3-selection';
-import { scaleBand } from 'd3-scale';
-import { axisBottom, axisLeft } from 'd3-axis';
-import { line, curveMonotoneX } from 'd3-shape';
+// Note: scaleBand, axisBottom, axisLeft, line, curveMonotoneX were removed - they were only used by bar chart mode
 import 'd3-transition';
-import { IonLabel } from '@ionic/react';
-import { Icon } from '@/core/components/Icon';
-import { EBToggle } from '@/core/components/EBToggle';
-import { refreshOutline } from 'ionicons/icons';
+import { SankeySettingsModal, SANKEY_DEFAULTS, SankeyDisplayLevels } from './SankeySettingsModal';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
-import {
-  getDateRangeForPeriod,
-  formatDateRange,
-  canNavigateToNextPeriod,
-  canNavigateToPreviousPeriod,
-} from '../../utils/chartUtils';
+import { useCashFlowPeriod } from '../../hooks/useCashFlowPeriod';
+import { useCashFlowNavigation } from '../../hooks/useCashFlowNavigation';
 import {
   getEventsForPeriod,
   aggregatePeriodData,
@@ -41,25 +32,21 @@ import {
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
-import { extractIncomeDatesFromEvents } from '../../utils/chartDataMerger';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
-import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
+// Note: calculateDimensions and createLinearScale were removed - they were only used by bar chart mode
 import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
-import StandardModalLayout from '@/core/components/StandardModalLayout';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import './D3CashFlowChart.scss';
-import { IonItem, IonList, IonListHeader, IonRange } from '@ionic/react';
 
 /** Selection type for Sankey nodes */
 export type SankeySelectionType = 'account' | 'category' | 'item' | 'itemEvent';
@@ -89,9 +76,7 @@ interface CashFlowChartProps {
   onResolvedCountChange?: (count: number) => void;
   /** Callback when history loading state changes */
   onLoadingStateChange?: (isLoading: boolean) => void;
-  /** Chart display mode - 'bars' for bar chart, 'sankey' for flow diagram */
-  chartMode: 'bars' | 'sankey';
-  /** Callback when selection changes in Sankey mode */
+  /** Callback when selection changes */
   onSelectionChange?: (selection: SankeySelection | null) => void;
   /** Header content rendered at top of legend area (desktop only) */
   legendHeader?: React.ReactNode;
@@ -128,7 +113,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onToolbarSettingsClick,
       onResolvedCountChange,
       onLoadingStateChange,
-      chartMode,
       onSelectionChange,
       legendHeader,
     },
@@ -144,7 +128,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const { palette, customTheme, isDark } = useTheme();
     const { presentInfo } = useAppToast();
     const svgRef = useRef<SVGSVGElement>(null);
-    const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
     const [scrollContainerNode, setScrollContainerNode] =
       useState<HTMLDivElement | null>(null);
 
@@ -169,20 +152,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       setScrollContainerNode(node);
     }, []);
 
-    // Effect to attach/detach zoom behavior based on chart mode
-    // This ensures proper cleanup when switching between modes
+    // Attach zoom behavior to scroll container
     useEffect(() => {
-      if (chartMode === 'sankey' && scrollContainerNode) {
+      if (scrollContainerNode) {
         zoomContainerRef(scrollContainerNode);
       } else {
-        // Detach zoom behavior in non-Sankey modes
         zoomContainerRef(null);
       }
-    }, [chartMode, scrollContainerNode, zoomContainerRef]);
+    }, [scrollContainerNode, zoomContainerRef]);
     const dimensionsRef = useRef({ width: 0, height: 0 });
     const [dimensionsKey, setDimensionsKey] = useState(0);
-    const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
-    const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
     const [sankeyDimensions, setSankeyDimensions] = useState({
       width: 0,
       height: 0,
@@ -192,15 +171,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       useState<TreeLegendItem | null>(null);
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [displayLevels, setDisplayLevels] = useState({
-      incomeCategories: false,
-      incomeSubcategories: false,
-      incomeItems: true,
-      accounts: true,
-      expenseCategories: true,
-      expenseSubcategories: true,
-      expenseItems: true,
-    });
+    const [displayLevels, setDisplayLevels] = useState<SankeyDisplayLevels>(
+      SANKEY_DEFAULTS.DISPLAY_LEVELS,
+    );
     const [hiddenAccounts, setHiddenAccounts] = useState<string[]>([]);
     const [showInnerLabels, setShowInnerLabels] = useState(true);
     const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
@@ -214,29 +187,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       useState(true);
     const [includeExpenseEventName, setIncludeExpenseEventName] =
       useState(false);
-    // Layout settings stored in em for font-size scaling
-    // Defaults:
-    // Node Spacing: 10% of range [0.9375, 3.75] = 1.21875em
-    // Node Width: 10% of range [0.625, 12.5] = 1.8125em
-    // Column Spacing: 30% desktop (13.75em), 15% mobile (10em) of range [6.25, 31.25]
-    const DEFAULT_NODE_PADDING_EM = 1.21875;
-    const DEFAULT_NODE_WIDTH_EM = 1.8125;
-    const DEFAULT_COLUMN_SPACING_EM_DESKTOP = 13.75; // 30%
-    const DEFAULT_COLUMN_SPACING_EM_MOBILE = 10; // 15%
+    // Layout settings stored in em for font-size scaling (defaults from SANKEY_DEFAULTS)
     const [columnSpacingEm, setColumnSpacingEm] = useState(
       isMobile
-        ? DEFAULT_COLUMN_SPACING_EM_MOBILE
-        : DEFAULT_COLUMN_SPACING_EM_DESKTOP,
+        ? SANKEY_DEFAULTS.COLUMN_SPACING_EM_MOBILE
+        : SANKEY_DEFAULTS.COLUMN_SPACING_EM_DESKTOP,
     );
-    const [nodeWidthEm, setNodeWidthEm] = useState(DEFAULT_NODE_WIDTH_EM);
-    const [nodePaddingEm, setNodePaddingEm] = useState(DEFAULT_NODE_PADDING_EM);
+    const [nodeWidthEm, setNodeWidthEm] = useState(SANKEY_DEFAULTS.NODE_WIDTH_EM);
+    const [nodePaddingEm, setNodePaddingEm] = useState(SANKEY_DEFAULTS.NODE_PADDING_EM);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
-    const [tooltipData, setTooltipData] = useState<{
-      visible: boolean;
-      position: TooltipPosition;
-      data: ChartDataPoint | null;
-      type: 'income' | 'expense' | 'net' | null;
-    }>({ visible: false, position: { x: 0, y: 0 }, data: null, type: null });
 
     // Edit modal state
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -426,74 +385,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       setSvgElement(node);
     }, []);
 
-    // === PAY PERIOD BOUNDARY CALCULATION ===
-    // For pay period mode, calculate income dates directly from the Items themselves.
-    // This is the source of truth because:
-    // 1. Item schedules define when income events occur
-    // 2. Item's del array defines which positions are DELETED (should NOT anchor periods)
-    // 3. Item's res array is IRRELEVANT (resolved events STILL anchor periods)
-    //
-    // Income dates are extracted directly from itemEvents calculated by ItemEventCalculator.
-    // This is the single source of truth - do NOT recalculate from Item schedules.
-    const payPeriodIncomeDates = useMemo(() => {
-      if (selectedPeriod !== 'payperiod') return [];
-      return extractIncomeDatesFromEvents(itemEvents, categories);
-    }, [selectedPeriod, itemEvents, categories]);
-
-    // For pay period calculation, we pass incomeDates directly to getDateRangeForPeriod.
-    // itemEvents is still passed for finding earliest event before first income (period -1).
-
-    // Calculate date range for the selected period.
-    // NOTE: This must be calculated BEFORE useChartDataWithHistory and passed as dateRangeOverride
-    // to ensure history is fetched for the correct period boundaries.
-    // For pay periods, we pass incomeDates directly (6th param) calculated from Items.
-    // itemEvents is still passed to find earliest event before first income (for period -1).
-    const periodDateRange = useMemo(
-      () =>
-        getDateRangeForPeriod(
-          selectedPeriod,
-          DateUtils.toDateAtNoon(new Date()),
-          itemEvents, // Used to find earliest event before first income
-          categories,
-          periodOffset,
-          selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
-        ),
-      [selectedPeriod, itemEvents, categories, periodOffset, payPeriodIncomeDates],
-    );
-
-    // Show toast when pay period boundaries shift automatically (e.g., after delete/undo of income event)
-    // Only show if offset didn't change (i.e., not normal navigation)
-    const prevPeriodStateRef = useRef<{
-      startDate: Date;
-      endDate: Date;
-      offset: number;
-    } | null>(null);
-    const hasInitializedRef = useRef(false);
-    useEffect(() => {
-      if (selectedPeriod !== 'payperiod') {
-        prevPeriodStateRef.current = null;
-        hasInitializedRef.current = false;
-        return;
-      }
-
-      const prev = prevPeriodStateRef.current;
-      const dateRangeChanged =
-        prev &&
-        (prev.startDate.getTime() !== periodDateRange.startDate.getTime() ||
-          prev.endDate.getTime() !== periodDateRange.endDate.getTime());
-      const offsetUnchanged = prev && prev.offset === periodOffset;
-
-      // Only show toast if:
-      // 1. We've already initialized (not first render or data loading)
-      // 2. Boundaries actually shifted
-      // 3. User didn't navigate (offset unchanged)
-      if (hasInitializedRef.current && dateRangeChanged && offsetUnchanged) {
-        presentInfo('Pay period boundaries updated', 2000);
-      }
-
-      prevPeriodStateRef.current = { ...periodDateRange, offset: periodOffset };
-      hasInitializedRef.current = true;
-    }, [selectedPeriod, periodDateRange, periodOffset, presentInfo]);
+    // Use shared hook for period calculation, date range formatting, and pay period boundary toast
+    const { periodDateRange, dateRangeText, payPeriodIncomeDates } = useCashFlowPeriod({
+      itemEvents,
+      categories,
+      selectedPeriod,
+      periodOffset,
+    });
 
     // Fetch and merge resolved items from history
     // IMPORTANT: Pass periodDateRange as dateRangeOverride to ensure history is fetched for
@@ -502,7 +400,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const {
       events: mergedEvents,
       historyItems,
-      isLoadingHistory,
       error,
       // Year-based loading state for cache
       isLoadingYears,
@@ -533,73 +430,38 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       [mergedEvents],
     );
 
-    // Format date range for display
-    const dateRangeText = useMemo(() => {
-      return formatDateRange(
-        periodDateRange.startDate,
-        periodDateRange.endDate,
-      );
-    }, [periodDateRange]);
-
+    // Notify parent of date range changes (dateRangeText comes from useCashFlowPeriod)
     useEffect(() => {
       onDateRangeChange?.(dateRangeText);
     }, [dateRangeText, onDateRangeChange]);
 
-    // Navigation state - pass payPeriodIncomeDates for consistent pay period boundaries
-    const canNavigatePrevious = useMemo(() => {
-      const nonHeaderEvents = itemEvents.filter(
-        (e): e is ItemEvent => !e.header,
-      );
-      return canNavigateToPreviousPeriod(
-        nonHeaderEvents,
-        selectedPeriod,
-        periodOffset,
-        categories,
-        { dataType: 'all' },
-        undefined,
-        selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
-      );
-    }, [itemEvents, selectedPeriod, periodOffset, categories, payPeriodIncomeDates]);
+    // Use shared hook for navigation state calculation
+    // Note: Sankey chart doesn't pass mergedEvents - it doesn't need to check for actual data in previous periods
+    useCashFlowNavigation({
+      itemEvents,
+      categories,
+      selectedPeriod,
+      periodOffset,
+      payPeriodIncomeDates,
+      onNavigationStateChange,
+    });
 
-    // Pass payPeriodIncomeDates for consistent navigation with pay period boundaries
-    const canNavigateNext = useMemo(() => {
-      const nonHeaderEvents = itemEvents.filter(
-        (e): e is ItemEvent => !e.header,
-      );
-      return canNavigateToNextPeriod(
-        nonHeaderEvents,
-        selectedPeriod,
-        periodOffset,
-        categories,
-        { dataType: 'all', checkFutureData: true },
-        selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
-      );
-    }, [itemEvents, selectedPeriod, periodOffset, categories, payPeriodIncomeDates]);
-
-    useEffect(() => {
-      onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
-    }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
-
-    // Clear selection when period, offset, or chart mode changes
+    // Clear selection when period or offset changes
     useEffect(() => {
       setSelectedNode(null);
       onSelectionChange?.(null);
-    }, [selectedPeriod, periodOffset, chartMode, onSelectionChange]);
+    }, [selectedPeriod, periodOffset, onSelectionChange]);
 
-    // Register settings click handler with toolbar when in sankey mode
+    // Register settings click handler with toolbar
     // Note: We wrap in () => () => to avoid React's functional update pattern
     // which would call the inner function immediately as a state updater
     useEffect(() => {
-      if (chartMode === 'sankey') {
-        onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
-      } else {
-        onToolbarSettingsClick?.(() => null);
-      }
+      onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
 
       return () => {
         onToolbarSettingsClick?.(() => null);
       };
-    }, [chartMode, onToolbarSettingsClick]);
+    }, [onToolbarSettingsClick]);
 
     // Process data
     const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } =
@@ -1459,20 +1321,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
       if (!chartData.length) {
         svg.selectAll('*').remove();
-        if (yAxisSvgRef.current) {
-          select(yAxisSvgRef.current).selectAll('*').remove();
-        }
         return;
       }
 
-      // Handle Sankey mode
-      if (chartMode === 'sankey') {
-        // Clear Y-axis SVG in Sankey mode (not used)
-        if (yAxisSvgRef.current) {
-          select(yAxisSvgRef.current).selectAll('*').remove();
-        }
-
-        // Convert em values to px using scaled base font (16px × user font scale)
+      // Convert em values to px using scaled base font (16px × user font scale)
         // This ensures the layout scales with the user's accessibility font size setting
         const fontScale = getFontScale();
         const baseFontPx = 16 * fontScale;
@@ -1529,441 +1381,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             height: result.effectiveHeight,
           });
         }
-        return;
-      }
-
-      // Handle bars mode (original implementation)
-      // Use theme colors from chartColors useMemo
-      const incomeBarColor = chartColors.income;
-      const expenseBarColor = chartColors.expense;
-      const netLineColor = chartColors.net;
-
-      const isMobileView = dimensions.width < 768;
-
-      // Calculate required width based on number of data points
-      const MIN_GROUP_WIDTH = 80; // Minimum width per group (two bars + gap)
-      const numGroups = chartData.length;
-      const totalRequiredWidth = numGroups * MIN_GROUP_WIDTH;
-
-      // Available width for chart content (excluding fixed Y-axis)
-      const availableWidth = dimensions.width - yAxisWidth;
-
-      // Use either available width or calculated width (whichever is larger)
-      const chartContentWidth = Math.max(availableWidth, totalRequiredWidth);
-
-      // Margins for scrollable chart (no left margin - Y-axis is separate)
-      const margins = {
-        top: 30,
-        right: isMobileView ? 10 : 20,
-        bottom: 70,
-        left: 0,
-      };
-
-      const dims = calculateDimensions(
-        chartContentWidth,
-        dimensions.height,
-        margins,
-      );
-
-      // Update SVG width ref for horizontal scrolling (use ref to avoid triggering renderChartContent recreation)
-      svgWidthRef.current = chartContentWidth;
-
-      // Clear previous content
-      svg.selectAll('*').remove();
-
-      // Create scales
-      // Band scale for bars (discrete positioning)
-      const xBandScale = scaleBand()
-        .domain(chartData.map((d) => d.label))
-        .range([0, dims.innerWidth])
-        .padding(0.3);
-
-      // Calculate Y-axis domain to include all data points (bars and line)
-      const maxPositive = Math.max(
-        ...chartData.map((d) => Math.max(d.income, d.expense, d.net)),
-      );
-      const minNegative = Math.min(
-        ...chartData.map((d) => d.net),
-        0, // Always include zero
-      );
-
-      // Add 15% padding on both ends for visual breathing room
-      const yScale = createLinearScale(
-        [minNegative * 1.15, maxPositive * 1.15],
-        [dims.innerHeight, 0],
-      );
-
-      // Create chart group
-      const g = svg
-        .append('g')
-        .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
-
-      // Add grid lines
-      g.append('g')
-        .attr('class', 'grid')
-        .selectAll('line')
-        .data(yScale.ticks())
-        .join('line')
-        .attr('x1', 0)
-        .attr('x2', dims.innerWidth)
-        .attr('y1', (d) => yScale(d))
-        .attr('y2', (d) => yScale(d))
-        .attr('stroke', 'var(--ion-color-light)')
-        .attr('stroke-dasharray', '3,3')
-        .attr('stroke-width', 1);
-
-      // Add zero line
-      g.append('line')
-        .attr('x1', 0)
-        .attr('x2', dims.innerWidth)
-        .attr('y1', yScale(0))
-        .attr('y2', yScale(0))
-        .attr('stroke', 'var(--ion-color-medium)')
-        .attr('stroke-width', 2);
-
-      // Calculate bar width from band scale
-      const bandWidth = xBandScale.bandwidth();
-      const barWidth = bandWidth / 2;
-      const barGap = 4;
-
-      // Draw income bars
-      const incomeBars = g
-        .selectAll('.bar-income')
-        .data(chartData)
-        .join('rect')
-        .attr('class', 'bar-income')
-        .attr(
-          'x',
-          (d) =>
-            (xBandScale(d.label) ?? 0) +
-            (bandWidth - 2 * barWidth - barGap) / 2,
-        )
-        .attr('width', barWidth)
-        .attr('y', yScale(0))
-        .attr('height', 0)
-        .attr('fill', incomeBarColor)
-        .attr('rx', 4)
-        .attr('ry', 4)
-        .style('pointer-events', 'none');
-
-      // Animate income bars
-      incomeBars
-        .transition()
-        .duration(600)
-        .delay((d, i) => i * 50)
-        .attr('y', (d) => yScale(d.income))
-        .attr('height', (d) => Math.max(0, yScale(0) - yScale(d.income)));
-
-      // Draw expense bars
-      const expenseBars = g
-        .selectAll('.bar-expense')
-        .data(chartData)
-        .join('rect')
-        .attr('class', 'bar-expense')
-        .attr(
-          'x',
-          (d) =>
-            (xBandScale(d.label) ?? 0) +
-            (bandWidth - 2 * barWidth - barGap) / 2 +
-            barWidth +
-            barGap,
-        )
-        .attr('width', barWidth)
-        .attr('y', yScale(0))
-        .attr('height', 0)
-        .attr('fill', expenseBarColor)
-        .attr('rx', 4)
-        .attr('ry', 4)
-        .style('pointer-events', 'none');
-
-      // Animate expense bars
-      expenseBars
-        .transition()
-        .duration(600)
-        .delay((d, i) => i * 50)
-        .attr('y', (d) => yScale(d.expense))
-        .attr('height', (d) => Math.max(0, yScale(0) - yScale(d.expense)));
-
-      // Draw net flow line (using band scale centers for alignment)
-      const netLine = line<ChartDataPoint>()
-        .curve(curveMonotoneX)
-        .x((d) => (xBandScale(d.label) ?? 0) + bandWidth / 2)
-        .y((d) => yScale(d.net));
-
-      const netPath = g
-        .append('path')
-        .datum(chartData)
-        .attr('class', 'line-net')
-        .attr('fill', 'none')
-        .attr('stroke', netLineColor)
-        .attr('stroke-width', 3)
-        .attr('d', netLine)
-        .style('filter', `drop-shadow(0 2px 4px ${netLineColor}4D)`);
-
-      // Animate net line
-      const totalLength = (netPath.node() as SVGPathElement).getTotalLength();
-      netPath
-        .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
-        .attr('stroke-dashoffset', totalLength)
-        .transition()
-        .duration(1000)
-        .delay(300)
-        .attr('stroke-dashoffset', 0);
-
-      // Add net flow dots with count badges (using band scale centers for alignment)
-      const dotGroups = g
-        .selectAll('.dot-group')
-        .data(
-          chartData.map((d) => ({
-            ...d,
-            totalEvents: d.incomeEvents.length + d.expenseEvents.length,
-          })),
-        )
-        .join('g')
-        .attr('class', 'dot-group')
-        .attr('transform', (d) => {
-          const cx = (xBandScale(d.label) ?? 0) + bandWidth / 2;
-          const cy = yScale(d.net);
-          return `translate(${cx},${cy})`;
-        })
-        .style('pointer-events', 'none');
-
-      // Add main dot
-      dotGroups
-        .append('circle')
-        .attr('class', 'dot-net')
-        .attr('r', 0)
-        .attr('fill', (d) => (d.net >= 0 ? netLineColor : expenseBarColor))
-        .attr('stroke', 'var(--ion-background-color)')
-        .attr('stroke-width', 2)
-        .transition()
-        .duration(400)
-        .delay((d, i) => 1000 + i * 50)
-        .attr('r', 4);
-
-      // Add count badge if more than one event
-      dotGroups
-        .filter((d) => d.totalEvents > 1)
-        .append('g')
-        .attr('transform', 'translate(6, -6)')
-        .each(function (d) {
-          const badge = select(this);
-          const badgeColor = d.net >= 0 ? netLineColor : expenseBarColor;
-
-          // Background circle for count
-          badge
-            .append('circle')
-            .attr('r', 8)
-            .attr('fill', badgeColor)
-            .attr('stroke', 'var(--ion-background-color)')
-            .attr('stroke-width', 1.5);
-
-          // Count text
-          badge
-            .append('text')
-            .attr('text-anchor', 'middle')
-            .attr('dy', '0.35em')
-            .attr('fill', 'var(--ion-background-color)')
-            .style('font-size', '10px')
-            .style('font-weight', '600')
-            .text(d.totalEvents);
-        });
-
-      // Add X axis using band scale for proper alignment
-      const xAxis = axisBottom(xBandScale).tickFormat((d) => d as string);
-
-      const xAxisGroup = g
-        .append('g')
-        .attr('class', 'x-axis')
-        .attr('transform', `translate(0,${dims.innerHeight})`)
-        .call(xAxis);
-
-      xAxisGroup
-        .selectAll('text')
-        .style('text-anchor', 'end')
-        .attr('dx', '-.8em')
-        .attr('dy', '.15em')
-        .attr('transform', 'rotate(-45)')
-        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
-        .style('fill', 'var(--ion-text-color)');
-
-      g.select('.x-axis').select('.domain').remove();
-
-      // Render Y-axis in fixed SVG
-      // Y-axis values are in major units (dollars) from chartData
-      // Use compact formatter for large values
-      const formatYAxisValue = (d: number) => {
-        const value = d as number;
-        // For values >= 1000, use compact notation
-        if (Math.abs(value) >= 1000) {
-          return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency,
-            notation: 'compact',
-            maximumFractionDigits: 1,
-          }).format(value);
-        }
-        // For smaller values, use standard formatting with no decimals
-        return new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency,
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
-        }).format(value);
-      };
-
-      if (yAxisSvgRef.current) {
-        const yAxisSvg = select(yAxisSvgRef.current);
-        yAxisSvg.selectAll('*').remove();
-
-        // Measure the widest Y-axis label to determine axis width
-        const yTickValues = yScale.ticks(5);
-        let maxLabelWidth = 0;
-        yTickValues.forEach((tickValue) => {
-          const labelText = formatYAxisValue(tickValue);
-          const tempText = yAxisSvg
-            .append('text')
-            .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-            .style(
-              'font-family',
-              'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-            )
-            .style('visibility', 'hidden')
-            .text(labelText);
-          const labelWidth =
-            (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-          maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-          tempText.remove();
-        });
-
-        // Calculate Y-axis width: label width + padding
-        // Use a small multiplier (1.1) to account for any font rendering differences
-        const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-        const leftPadding = 10; // Enough space so "-$" isn't cropped
-        const rightPadding = 6;
-        const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
-
-        // Update Y-axis width state if changed
-        if (calculatedYAxisWidth !== yAxisWidth) {
-          setYAxisWidth(calculatedYAxisWidth);
-        }
-
-        const yAxis = axisLeft(yScale)
-          .ticks(5)
-          .tickFormat((d) => formatYAxisValue(d as number));
-
-        // Position axis so labels are right-aligned within the Y-axis area
-        const yAxisGroup = yAxisSvg
-          .append('g')
-          .attr(
-            'transform',
-            `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
-          );
-
-        yAxisGroup
-          .call(yAxis)
-          .selectAll('text')
-          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .style('fill', 'var(--ion-text-color)');
-
-        yAxisGroup.select('.domain').remove();
-        yAxisGroup.selectAll('.tick line').remove();
-      }
-
-      // Add vertical crosshair line (hidden by default)
-      const crosshair = g
-        .append('line')
-        .attr('class', 'crosshair')
-        .attr('y1', 0)
-        .attr('y2', dims.innerHeight)
-        .attr('stroke', 'var(--ion-color-medium)')
-        .attr('stroke-width', 1)
-        .attr('stroke-dasharray', '4,4')
-        .style('opacity', 0)
-        .style('pointer-events', 'none');
-
-      // Add invisible overlay for hover detection
-      if (dims.innerWidth > 0 && dims.innerHeight > 0) {
-        g.append('rect')
-          .attr('class', 'hover-overlay')
-          .attr('width', dims.innerWidth)
-          .attr('height', dims.innerHeight)
-          .style('fill', 'none')
-          .style('pointer-events', 'all')
-          .on('mousemove', (event) => {
-            // Get mouse position relative to the group element
-            const svgRect = svgElement.getBoundingClientRect();
-            const xPos = event.clientX - svgRect.left - dims.marginLeft;
-
-            if (xPos < 0 || xPos > dims.innerWidth) {
-              crosshair.style('opacity', 0);
-              setTooltipData({
-                visible: false,
-                position: { x: 0, y: 0 },
-                data: null,
-                type: null,
-              });
-              return;
-            }
-
-            // Find closest data point by band position
-            const labels = chartData.map((d) => d.label);
-            let closestIndex = 0;
-            let minDistance = Infinity;
-
-            labels.forEach((label, i) => {
-              const bandCenter = (xBandScale(label) ?? 0) + bandWidth / 2;
-              const distance = Math.abs(xPos - bandCenter);
-              if (distance < minDistance) {
-                minDistance = distance;
-                closestIndex = i;
-              }
-            });
-
-            const d = chartData[closestIndex];
-            const dataPointX = (xBandScale(d.label) ?? 0) + bandWidth / 2;
-            const threshold = bandWidth / 2;
-
-            if (minDistance <= threshold && d) {
-              // Snap crosshair to the band center
-              crosshair
-                .attr('x1', dataPointX)
-                .attr('x2', dataPointX)
-                .style('opacity', 0.5);
-
-              const container =
-                svgElement.parentElement?.getBoundingClientRect();
-              if (container) {
-                setTooltipData({
-                  visible: true,
-                  position: {
-                    x: event.clientX - container.left,
-                    y: event.clientY - container.top,
-                  },
-                  data: d,
-                  type: 'net',
-                });
-              }
-            } else {
-              crosshair.style('opacity', 0);
-              setTooltipData({
-                visible: false,
-                position: { x: 0, y: 0 },
-                data: null,
-                type: null,
-              });
-            }
-          })
-          .on('mouseleave', () => {
-            crosshair.style('opacity', 0);
-            setTooltipData({
-              visible: false,
-              position: { x: 0, y: 0 },
-              data: null,
-              type: null,
-            });
-          });
-      }
     }, [
       svgElement,
       chartData,
@@ -1971,8 +1388,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       scaledFontSizes,
       currency,
       dimensionsKey,
-      chartMode,
-      yAxisWidth,
       categories,
       displayLevels,
       hiddenAccounts,
@@ -1980,7 +1395,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       showAmountsInDiagram,
       showPercentagesInDiagram,
       percentDecimals,
-      chartColors,
       columnSpacingEm,
       nodeWidthEm,
       nodePaddingEm,
@@ -1999,99 +1413,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       isDark,
     ]);
 
-    // Handle hover effects
-    useEffect(() => {
-      if (!svgRef.current || !chartData.length) return;
-
-      const svg = select(svgRef.current);
-
-      if (hoveredLegendItem) {
-        const type = hoveredLegendItem.id;
-
-        // Check if this is a parent item (income, expense, net) or a child item (individual event)
-        const isParent =
-          type === 'income' || type === 'expense' || type === 'net';
-
-        if (isParent) {
-          // Hovering over parent - highlight all bars of that type
-          svg
-            .selectAll('.bar-income')
-            .style('opacity', type === 'income' ? 1 : 0.3);
-          svg
-            .selectAll('.bar-expense')
-            .style('opacity', type === 'expense' ? 1 : 0.3);
-          svg.select('.line-net').style('opacity', type === 'net' ? 1 : 0.3);
-          svg
-            .selectAll('.dot-group')
-            .style('opacity', type === 'net' ? 1 : 0.3);
-        } else {
-          // Hovering over child (grouped item or individual event) - find which periods contain these events
-          // Strip 'item__' prefix if present, then parse comma-separated event IDs
-          const rawId = type.startsWith('item__') ? type.slice(6) : type;
-          const eventIds = new Set(rawId.split(','));
-          let periodIndex = -1;
-          let eventType: 'income' | 'expense' | null = null;
-
-          // Find which period contains any of these events
-          chartData.forEach((d, i) => {
-            const hasIncomeEvent = d.incomeEvents.some((e) =>
-              eventIds.has(e.id),
-            );
-            const hasExpenseEvent = d.expenseEvents.some((e) =>
-              eventIds.has(e.id),
-            );
-
-            if (hasIncomeEvent) {
-              periodIndex = i;
-              eventType = 'income';
-            } else if (hasExpenseEvent) {
-              periodIndex = i;
-              eventType = 'expense';
-            }
-          });
-
-          if (periodIndex >= 0) {
-            // Highlight only the bars for this period
-            svg
-              .selectAll('.bar-income')
-              .style('opacity', (d, i) =>
-                i === periodIndex && eventType === 'income' ? 1 : 0.3,
-              );
-            svg
-              .selectAll('.bar-expense')
-              .style('opacity', (d, i) =>
-                i === periodIndex && eventType === 'expense' ? 1 : 0.3,
-              );
-            svg.select('.line-net').style('opacity', 0.3);
-            svg
-              .selectAll('.dot-group')
-              .style('opacity', (d, i) => (i === periodIndex ? 1 : 0.3));
-          }
-        }
-      } else {
-        // No hover - reset all to full opacity
-        svg.selectAll('.bar-income').style('opacity', 1);
-        svg.selectAll('.bar-expense').style('opacity', 1);
-        svg.select('.line-net').style('opacity', 1);
-        svg.selectAll('.dot-group').style('opacity', 1);
-      }
-    }, [hoveredLegendItem, chartData]);
-
     if (error) {
       console.error('Chart history error:', error);
     }
 
-    // IMPORTANT: Use itemEvents (not nonHeaderMergedEvents) for period boundary calculation
-    // History items may contain income events that would shift pay period boundaries
+    // Check if we're in the current period (using periodDateRange from useCashFlowPeriod hook)
     const today = DateUtils.toDateAtNoon(new Date());
-    const { startDate, endDate } = getDateRangeForPeriod(
-      selectedPeriod,
-      today,
-      itemEvents,
-      categories,
-      periodOffset,
-    );
-    const isCurrentPeriod = today >= startDate && today < endDate;
+    const isCurrentPeriod = today >= periodDateRange.startDate && today < periodDateRange.endDate;
     // Check if there's actual cash flow data (non-zero income or expenses)
     const hasData =
       chartData.length > 0 &&
@@ -2118,8 +1446,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           No cash flow data for{' '}
           {getPeriodDisplayName(
             selectedPeriod,
-            startDate,
-            endDate,
+            periodDateRange.startDate,
+            periodDateRange.endDate,
             isCurrentPeriod,
           )}
         </p>
@@ -2149,29 +1477,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             height: layoutDimensions.height,
           }}
         >
-          {/* Fixed Y-axis SVG (only for bars mode) */}
-          {chartMode === 'bars' && (
-            <svg
-              ref={yAxisSvgRef}
-              width={yAxisWidth}
-              height={layoutDimensions.height}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                zIndex: 2,
-                backgroundColor: 'var(--ion-background-color)',
-              }}
-            />
-          )}
-
           {/* Chart scroll container */}
           <div
             ref={scrollContainerRef}
             style={{
               position: 'absolute',
               top: 0,
-              left: chartMode === 'bars' ? yAxisWidth : 0,
+              left: 0,
               right: 0,
               bottom: 0,
               overflow: 'auto',
@@ -2181,24 +1493,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           >
             <svg
               ref={svgCallbackRef}
-              width={
-                chartMode === 'sankey'
-                  ? Math.max(layoutDimensions.width, sankeyDimensions.width)
-                  : svgWidthRef.current
-              }
-              height={
-                chartMode === 'sankey'
-                  ? Math.max(layoutDimensions.height, sankeyDimensions.height)
-                  : layoutDimensions.height
-              }
+              width={Math.max(layoutDimensions.width, sankeyDimensions.width)}
+              height={Math.max(layoutDimensions.height, sankeyDimensions.height)}
               style={{
                 display: 'block',
-                minWidth:
-                  chartMode === 'sankey'
-                    ? 'auto'
-                    : layoutDimensions.width - yAxisWidth,
-                // Apply zoom transform in Sankey mode - scales everything including click targets
-                ...(chartMode === 'sankey' && zoomLevel !== 1
+                minWidth: 'auto',
+                // Apply zoom transform - scales everything including click targets
+                ...(zoomLevel !== 1
                   ? {
                       transform: `scale(${zoomLevel})`,
                       transformOrigin: 'top left',
@@ -2207,7 +1508,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               }}
             />
             {/* Spacer div to make scroll container aware of zoomed SVG size */}
-            {chartMode === 'sankey' && zoomLevel > 1 && (
+            {zoomLevel > 1 && (
               <div
                 style={{
                   position: 'absolute',
@@ -2224,717 +1525,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               />
             )}
           </div>
-
-          {/* Scroll indicators - fade gradients on edges (only for bars mode) */}
-          {chartMode === 'bars' &&
-            svgWidthRef.current > layoutDimensions.width - yAxisWidth && (
-              <>
-                {/* Right scroll indicator */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: '40px',
-                    background:
-                      'linear-gradient(to left, var(--ion-background-color), transparent)',
-                    pointerEvents: 'none',
-                    zIndex: 1,
-                  }}
-                />
-              </>
-            )}
-
-          <D3Tooltip
-            visible={tooltipData.visible}
-            position={tooltipData.position}
-            containerWidth={layoutDimensions.width}
-            containerHeight={layoutDimensions.height}
-          >
-            {tooltipData.data && tooltipData.type && (
-              <>
-                <p style={{ margin: 0, fontWeight: 600, marginBottom: '8px' }}>
-                  {tooltipData.data.label}
-                </p>
-                {tooltipData.type === 'income' && (
-                  <p
-                    style={{
-                      margin: '4px 0',
-                      fontSize: `${scaledFontSizes.tooltip}px`,
-                      color: chartColors.income,
-                      fontWeight: 600,
-                    }}
-                  >
-                    Income:{' '}
-                    {NumberUtils.getFormatter(currency).format(
-                      tooltipData.data.income,
-                    )}
-                  </p>
-                )}
-                {tooltipData.type === 'expense' && (
-                  <p
-                    style={{
-                      margin: '4px 0',
-                      fontSize: `${scaledFontSizes.tooltip}px`,
-                      color: chartColors.expense,
-                      fontWeight: 600,
-                    }}
-                  >
-                    Expenses:{' '}
-                    {NumberUtils.getFormatter(currency).format(
-                      tooltipData.data.expense,
-                    )}
-                  </p>
-                )}
-                {tooltipData.type === 'net' && (
-                  <>
-                    {/* Income Events */}
-                    {tooltipData.data.incomeEvents.length > 0 && (
-                      <div style={{ marginBottom: '8px' }}>
-                        <p
-                          style={{
-                            margin: '4px 0',
-                            fontSize: `${scaledFontSizes.tooltip}px`,
-                            color: chartColors.income,
-                            fontWeight: 600,
-                          }}
-                        >
-                          Income:{' '}
-                          {NumberUtils.getFormatter(currency).format(
-                            tooltipData.data.income,
-                          )}
-                        </p>
-                        {(() => {
-                          // Group events by name and count occurrences
-                          const nameCounts = new Map<string, number>();
-                          tooltipData.data.incomeEvents.forEach((event) => {
-                            const name = event.item?.nm || 'Unknown';
-                            nameCounts.set(
-                              name,
-                              (nameCounts.get(name) || 0) + 1,
-                            );
-                          });
-
-                          // Sort by count (descending) then by name
-                          const sortedNames = Array.from(
-                            nameCounts.entries(),
-                          ).sort(
-                            (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-                          );
-
-                          const MAX_ITEMS = 3;
-                          const displayItems = sortedNames.slice(0, MAX_ITEMS);
-                          const remainingCount = sortedNames.length - MAX_ITEMS;
-
-                          return (
-                            <>
-                              {displayItems.map(([name, count], idx) => (
-                                <p
-                                  key={idx}
-                                  style={{
-                                    margin: '1px 0 1px 12px',
-                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                    color: 'var(--ion-text-color)',
-                                  }}
-                                >
-                                  • {name}
-                                  {count > 1 ? ` (${count})` : ''}
-                                </p>
-                              ))}
-                              {remainingCount > 0 && (
-                                <p
-                                  style={{
-                                    margin: '1px 0 1px 12px',
-                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                    color: 'var(--ion-color-medium)',
-                                    fontStyle: 'italic',
-                                  }}
-                                >
-                                  ...and {remainingCount} more
-                                </p>
-                              )}
-                            </>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                    {/* Expense Events */}
-                    {tooltipData.data.expenseEvents.length > 0 && (
-                      <div style={{ marginBottom: '8px' }}>
-                        <p
-                          style={{
-                            margin: '4px 0',
-                            fontSize: `${scaledFontSizes.tooltip}px`,
-                            color: chartColors.expense,
-                            fontWeight: 600,
-                          }}
-                        >
-                          Expenses:{' '}
-                          {NumberUtils.getFormatter(currency).format(
-                            tooltipData.data.expense,
-                          )}
-                        </p>
-                        {(() => {
-                          // Group events by name and count occurrences
-                          const nameCounts = new Map<string, number>();
-                          tooltipData.data.expenseEvents.forEach((event) => {
-                            const name = event.item?.nm || 'Unknown';
-                            nameCounts.set(
-                              name,
-                              (nameCounts.get(name) || 0) + 1,
-                            );
-                          });
-
-                          // Sort by count (descending) then by name
-                          const sortedNames = Array.from(
-                            nameCounts.entries(),
-                          ).sort(
-                            (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-                          );
-
-                          const MAX_ITEMS = 3;
-                          const displayItems = sortedNames.slice(0, MAX_ITEMS);
-                          const remainingCount = sortedNames.length - MAX_ITEMS;
-
-                          return (
-                            <>
-                              {displayItems.map(([name, count], idx) => (
-                                <p
-                                  key={idx}
-                                  style={{
-                                    margin: '1px 0 1px 12px',
-                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                    color: 'var(--ion-text-color)',
-                                  }}
-                                >
-                                  • {name}
-                                  {count > 1 ? ` (${count})` : ''}
-                                </p>
-                              ))}
-                              {remainingCount > 0 && (
-                                <p
-                                  style={{
-                                    margin: '1px 0 1px 12px',
-                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                                    color: 'var(--ion-color-medium)',
-                                    fontStyle: 'italic',
-                                  }}
-                                >
-                                  ...and {remainingCount} more
-                                </p>
-                              )}
-                            </>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                    {/* Net Flow Total */}
-                    <p
-                      style={{
-                        margin: '4px 0',
-                        fontSize: `${scaledFontSizes.tooltip}px`,
-                        fontWeight: 600,
-                        color:
-                          tooltipData.data.net >= 0
-                            ? chartColors.net
-                            : chartColors.expense,
-                        borderTop: '1px solid var(--ion-color-light)',
-                        paddingTop: '4px',
-                        marginTop: '8px',
-                      }}
-                    >
-                      Net Flow:{' '}
-                      {NumberUtils.getFormatter(currency).format(
-                        tooltipData.data.net,
-                      )}
-                    </p>
-                  </>
-                )}
-              </>
-            )}
-          </D3Tooltip>
         </div>
-      );
-    };
-
-    const renderSettingsModal = () => {
-      const incomeLevels = [
-        'incomeCategories',
-        'incomeSubcategories',
-        'incomeItems',
-      ] as const;
-      const expenseLevels = [
-        'expenseCategories',
-        'expenseSubcategories',
-        'expenseItems',
-      ] as const;
-
-      const formatLevelName = (level: string) => {
-        const nameMap: Record<string, string> = {
-          incomeCategories: 'Show categories',
-          incomeSubcategories: 'Show subcategories',
-          incomeItems: 'Show items',
-          expenseCategories: 'Show categories',
-          expenseSubcategories: 'Show subcategories',
-          expenseItems: 'Show items',
-        };
-        return nameMap[level] || level;
-      };
-
-      const nestedItemStyle = { paddingLeft: '24px' };
-
-      return (
-        <StandardModalLayout
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-          title="Chart Settings - Flow Diagram"
-          hideSave
-          className="cash-flow-settings-modal"
-        >
-          <IonList>
-            <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
-              General
-            </IonListHeader>
-            <IonItem
-              button
-              style={nestedItemStyle}
-              onClick={() => setShowInnerLabels((prev) => !prev)}
-            >
-              <IonLabel style={{ fontSize: '1rem' }}>
-                Show inner labels
-              </IonLabel>
-              <EBToggle slot="end" checked={showInnerLabels} />
-            </IonItem>
-            <IonItem
-              button
-              style={nestedItemStyle}
-              onClick={() => setShowAmountsInDiagram((prev) => !prev)}
-            >
-              <IonLabel style={{ fontSize: '1rem' }}>Show amounts</IonLabel>
-              <EBToggle slot="end" checked={showAmountsInDiagram} />
-            </IonItem>
-            <IonItem
-              button
-              style={nestedItemStyle}
-              onClick={() => setShowPercentagesInDiagram((prev) => !prev)}
-            >
-              <IonLabel style={{ fontSize: '1rem' }}>Show percentages</IonLabel>
-              <EBToggle slot="end" checked={showPercentagesInDiagram} />
-            </IonItem>
-            {showPercentagesInDiagram && (
-              <IonItem style={{ paddingLeft: '40px' }}>
-                <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
-                  Decimal places: {percentDecimals}
-                </IonLabel>
-                <IonRange
-                  min={0}
-                  max={4}
-                  step={1}
-                  value={percentDecimals}
-                  snaps
-                  ticks
-                  onIonChange={(e) =>
-                    setPercentDecimals(e.detail.value as number)
-                  }
-                />
-              </IonItem>
-            )}
-            <IonItem style={nestedItemStyle}>
-              <IonLabel style={{ fontSize: '1rem' }}>
-                Zoom: {Math.round(zoomLevel * 100)}%
-              </IonLabel>
-              <div
-                slot="end"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                }}
-              >
-                <button
-                  onClick={zoomOut}
-                  disabled={!canZoomOut}
-                  style={{
-                    padding: '4px 12px',
-                    fontSize: '1rem',
-                    borderRadius: '4px',
-                    border: '1px solid var(--ion-color-medium)',
-                    background: 'var(--ion-background-color)',
-                    color: canZoomOut
-                      ? 'var(--ion-text-color)'
-                      : 'var(--ion-color-medium)',
-                    cursor: canZoomOut ? 'pointer' : 'not-allowed',
-                  }}
-                >
-                  −
-                </button>
-                <button
-                  onClick={zoomIn}
-                  disabled={!canZoomIn}
-                  style={{
-                    padding: '4px 12px',
-                    fontSize: '1rem',
-                    borderRadius: '4px',
-                    border: '1px solid var(--ion-color-medium)',
-                    background: 'var(--ion-background-color)',
-                    color: canZoomIn
-                      ? 'var(--ion-text-color)'
-                      : 'var(--ion-color-medium)',
-                    cursor: canZoomIn ? 'pointer' : 'not-allowed',
-                  }}
-                >
-                  +
-                </button>
-                {!isDefaultZoom && (
-                  <button
-                    onClick={resetZoom}
-                    style={{
-                      padding: '4px 8px',
-                      fontSize: '0.85rem',
-                      borderRadius: '4px',
-                      border: '1px solid var(--ion-color-medium)',
-                      background: 'var(--ion-background-color)',
-                      color: 'var(--ion-text-color)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-            </IonItem>
-            <IonItem style={nestedItemStyle}>
-              {(() => {
-                // Node Spacing: 0% = 0.9375em (min, prevents text overlap), 100% = 3.75em (max)
-                const minEm = 0.9375;
-                const maxEm = 3.75;
-                const percent = Math.round(
-                  ((nodePaddingEm - minEm) / (maxEm - minEm)) * 100,
-                );
-                return (
-                  <>
-                    <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
-                      Node Spacing: {percent}%
-                    </IonLabel>
-                    <IonRange
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={percent}
-                      onIonChange={(e) => {
-                        const newPercent = e.detail.value as number;
-                        setNodePaddingEm(
-                          minEm + (newPercent / 100) * (maxEm - minEm),
-                        );
-                      }}
-                    />
-                  </>
-                );
-              })()}
-            </IonItem>
-            <IonItem style={nestedItemStyle}>
-              {(() => {
-                // Node Width: 0% = 0.625em (min), 100% = 12.5em (max)
-                const minEm = 0.625;
-                const maxEm = 12.5;
-                const percent = Math.round(
-                  ((nodeWidthEm - minEm) / (maxEm - minEm)) * 100,
-                );
-                return (
-                  <>
-                    <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
-                      Node Width: {percent}%
-                    </IonLabel>
-                    <IonRange
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={percent}
-                      onIonChange={(e) => {
-                        const newPercent = e.detail.value as number;
-                        const newNodeWidthEm =
-                          minEm + (newPercent / 100) * (maxEm - minEm);
-                        setNodeWidthEm(newNodeWidthEm);
-                        // Ensure column spacing stays above minimum (nodeWidth + 3em, min 6.25em)
-                        const minColumnSpacingEm = Math.max(
-                          6.25,
-                          newNodeWidthEm + 3,
-                        );
-                        if (columnSpacingEm < minColumnSpacingEm) {
-                          setColumnSpacingEm(minColumnSpacingEm);
-                        }
-                      }}
-                    />
-                  </>
-                );
-              })()}
-            </IonItem>
-            <IonItem style={nestedItemStyle}>
-              {(() => {
-                // Column Spacing: 0% = minRequired, 100% = 31.25em (max)
-                const maxEm = 31.25;
-                const minRequiredEm = Math.max(6.25, nodeWidthEm + 3);
-                const effectiveEm = Math.max(columnSpacingEm, minRequiredEm);
-                const range = maxEm - minRequiredEm;
-                const percent =
-                  range > 0
-                    ? Math.round(((effectiveEm - minRequiredEm) / range) * 100)
-                    : 0;
-                return (
-                  <>
-                    <IonLabel position="stacked" style={{ fontSize: '1rem' }}>
-                      Column Spacing: {percent}%
-                    </IonLabel>
-                    <IonRange
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={percent}
-                      onIonChange={(e) => {
-                        const newPercent = e.detail.value as number;
-                        setColumnSpacingEm(
-                          minRequiredEm + (newPercent / 100) * range,
-                        );
-                      }}
-                    />
-                  </>
-                );
-              })()}
-            </IonItem>
-
-            <IonListHeader
-              style={{
-                fontSize: '1.125rem',
-                fontWeight: 500,
-                marginTop: '8px',
-              }}
-            >
-              Accounts
-            </IonListHeader>
-            <IonItem
-              button
-              style={nestedItemStyle}
-              onClick={() =>
-                setDisplayLevels((prev) => ({
-                  ...prev,
-                  accounts: !prev.accounts,
-                }))
-              }
-            >
-              <IonLabel style={{ fontSize: '1rem' }}>
-                Show account level
-              </IonLabel>
-              <EBToggle slot="end" checked={displayLevels.accounts} />
-            </IonItem>
-            {accounts.length > 1 && (
-              <>
-                <IonItem style={nestedItemStyle} lines="none">
-                  <IonLabel
-                    style={{
-                      fontSize: '0.8125rem',
-                      fontWeight: 500,
-                      color: 'var(--ion-color-medium)',
-                    }}
-                  >
-                    Data Filters
-                  </IonLabel>
-                </IonItem>
-                {accounts
-                  .filter((account) => account.id)
-                  .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
-                  .map((account) => {
-                    const accountId = account.id!;
-                    const isVisible = !hiddenAccounts.includes(accountId);
-                    return (
-                      <IonItem
-                        key={accountId}
-                        button
-                        style={{ paddingLeft: '40px' }}
-                        onClick={() => {
-                          if (isVisible) {
-                            setHiddenAccounts((prev) => [...prev, accountId]);
-                          } else {
-                            setHiddenAccounts((prev) =>
-                              prev.filter((id) => id !== accountId),
-                            );
-                          }
-                        }}
-                      >
-                        <IonLabel style={{ fontSize: '1rem' }}>
-                          {account.nm}
-                        </IonLabel>
-                        <EBToggle slot="end" checked={isVisible} />
-                      </IonItem>
-                    );
-                  })}
-              </>
-            )}
-
-            <IonListHeader
-              style={{
-                fontSize: '1.125rem',
-                fontWeight: 500,
-                marginTop: '8px',
-              }}
-            >
-              Income
-            </IonListHeader>
-            {incomeLevels.map((level) => (
-              <IonItem
-                key={level}
-                button
-                style={nestedItemStyle}
-                onClick={() =>
-                  setDisplayLevels((prev) => ({
-                    ...prev,
-                    [level]: !prev[level],
-                  }))
-                }
-              >
-                <IonLabel style={{ fontSize: '1rem' }}>
-                  {formatLevelName(level)}
-                </IonLabel>
-                <EBToggle slot="end" checked={displayLevels[level]} />
-              </IonItem>
-            ))}
-            <IonItem
-              button
-              style={nestedItemStyle}
-              onClick={() => setShowIndividualIncomeEvents((prev) => !prev)}
-            >
-              <IonLabel className="ion-text-wrap" style={{ fontSize: '1rem' }}>
-                Show individual events
-                <p
-                  style={{
-                    fontSize: '0.75rem',
-                    color: 'var(--ion-color-medium)',
-                    marginTop: '4px',
-                  }}
-                >
-                  Disabled for quarterly and yearly chart views.
-                </p>
-              </IonLabel>
-              <EBToggle slot="end" checked={showIndividualIncomeEvents} />
-            </IonItem>
-            {showIndividualIncomeEvents && (
-              <IonItem
-                button
-                style={{ paddingLeft: '40px' }}
-                onClick={() => setIncludeIncomeEventName((prev) => !prev)}
-              >
-                <IonLabel style={{ fontSize: '1rem' }}>
-                  Include event name
-                </IonLabel>
-                <EBToggle slot="end" checked={includeIncomeEventName} />
-              </IonItem>
-            )}
-
-            <IonListHeader
-              style={{
-                fontSize: '1.125rem',
-                fontWeight: 500,
-                marginTop: '8px',
-              }}
-            >
-              Expenses
-            </IonListHeader>
-            {expenseLevels.map((level) => (
-              <IonItem
-                key={level}
-                button
-                style={nestedItemStyle}
-                onClick={() =>
-                  setDisplayLevels((prev) => ({
-                    ...prev,
-                    [level]: !prev[level],
-                  }))
-                }
-              >
-                <IonLabel style={{ fontSize: '1rem' }}>
-                  {formatLevelName(level)}
-                </IonLabel>
-                <EBToggle slot="end" checked={displayLevels[level]} />
-              </IonItem>
-            ))}
-            <IonItem
-              button
-              style={nestedItemStyle}
-              onClick={() => setShowIndividualExpenseEvents((prev) => !prev)}
-            >
-              <IonLabel className="ion-text-wrap" style={{ fontSize: '1rem' }}>
-                Show individual events
-                <p
-                  style={{
-                    fontSize: '0.75rem',
-                    color: 'var(--ion-color-medium)',
-                    marginTop: '4px',
-                  }}
-                >
-                  Disabled for quarterly and yearly chart views.
-                </p>
-              </IonLabel>
-              <EBToggle slot="end" checked={showIndividualExpenseEvents} />
-            </IonItem>
-            {showIndividualExpenseEvents && (
-              <IonItem
-                button
-                style={{ paddingLeft: '40px' }}
-                onClick={() => setIncludeExpenseEventName((prev) => !prev)}
-              >
-                <IonLabel style={{ fontSize: '1rem' }}>
-                  Include event name
-                </IonLabel>
-                <EBToggle slot="end" checked={includeExpenseEventName} />
-              </IonItem>
-            )}
-
-            <IonItem lines="none" />
-
-            <IonItem
-              button
-              onClick={() => {
-                setNodePaddingEm(DEFAULT_NODE_PADDING_EM);
-                setNodeWidthEm(DEFAULT_NODE_WIDTH_EM);
-                setColumnSpacingEm(
-                  isMobile
-                    ? DEFAULT_COLUMN_SPACING_EM_MOBILE
-                    : DEFAULT_COLUMN_SPACING_EM_DESKTOP,
-                );
-                setShowAmountsInDiagram(false);
-                setShowPercentagesInDiagram(true);
-                setPercentDecimals(1);
-                setShowIndividualIncomeEvents(true);
-                setIncludeIncomeEventName(false);
-                setShowIndividualExpenseEvents(true);
-                setIncludeExpenseEventName(false);
-                setDisplayLevels({
-                  incomeCategories: false,
-                  incomeSubcategories: false,
-                  incomeItems: true,
-                  accounts: true,
-                  expenseCategories: true,
-                  expenseSubcategories: true,
-                  expenseItems: true,
-                });
-                setHiddenAccounts([]);
-              }}
-              detail={false}
-              lines="none"
-              className="ion-text-center"
-            >
-              <IonLabel color="primary">
-                <Icon
-                  ionIcon={refreshOutline}
-                  style={{ verticalAlign: 'middle', marginRight: '8px' }}
-                />
-                Reset to Defaults
-              </IonLabel>
-            </IonItem>
-          </IonList>
-        </StandardModalLayout>
       );
     };
 
@@ -2971,13 +1562,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           items={legendItems}
           formatValue={(value) => NumberUtils.formatCurrency(value, currency)}
           onItemHover={setHoveredLegendItem}
-          onItemClick={chartMode === 'sankey' ? handleLegendClick : undefined}
+          onItemClick={handleLegendClick}
           onItemDoubleClick={handleLegendDoubleClick}
-          selectedItemId={
-            chartMode === 'sankey'
-              ? selectedNode?.legendId || selectedNode?.id || null
-              : undefined
-          }
+          selectedItemId={selectedNode?.legendId || selectedNode?.id || null}
           isMobile={isMobile}
           fontSize={scaledFontSizes.summaryValue}
           defaultExpandLevel={1}
@@ -2991,12 +1578,50 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           legendHeader={legendHeader}
           chart={renderChartContent}
           legend={legendContent}
-          isLoading={isLoadingYears || isLoadingHistory}
+          isLoading={isLoadingYears}
           loadingMessage={loadingYearsMessage}
           isEmpty={!hasData}
           emptyMessage={emptyMessage}
         />
-        {renderSettingsModal()}
+        <SankeySettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          isMobile={isMobile}
+          accounts={accounts}
+          showInnerLabels={showInnerLabels}
+          onShowInnerLabelsChange={setShowInnerLabels}
+          showAmountsInDiagram={showAmountsInDiagram}
+          onShowAmountsInDiagramChange={setShowAmountsInDiagram}
+          showPercentagesInDiagram={showPercentagesInDiagram}
+          onShowPercentagesInDiagramChange={setShowPercentagesInDiagram}
+          percentDecimals={percentDecimals}
+          onPercentDecimalsChange={setPercentDecimals}
+          zoomLevel={zoomLevel}
+          canZoomIn={canZoomIn}
+          canZoomOut={canZoomOut}
+          isDefaultZoom={isDefaultZoom}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
+          onResetZoom={resetZoom}
+          nodePaddingEm={nodePaddingEm}
+          onNodePaddingEmChange={setNodePaddingEm}
+          nodeWidthEm={nodeWidthEm}
+          onNodeWidthEmChange={setNodeWidthEm}
+          columnSpacingEm={columnSpacingEm}
+          onColumnSpacingEmChange={setColumnSpacingEm}
+          displayLevels={displayLevels}
+          onDisplayLevelsChange={setDisplayLevels}
+          hiddenAccounts={hiddenAccounts}
+          onHiddenAccountsChange={setHiddenAccounts}
+          showIndividualIncomeEvents={showIndividualIncomeEvents}
+          onShowIndividualIncomeEventsChange={setShowIndividualIncomeEvents}
+          includeIncomeEventName={includeIncomeEventName}
+          onIncludeIncomeEventNameChange={setIncludeIncomeEventName}
+          showIndividualExpenseEvents={showIndividualExpenseEvents}
+          onShowIndividualExpenseEventsChange={setShowIndividualExpenseEvents}
+          includeExpenseEventName={includeExpenseEventName}
+          onIncludeExpenseEventNameChange={setIncludeExpenseEventName}
+        />
 
         {/* Edit Modals */}
         <AccountEditModal
