@@ -749,7 +749,7 @@ describe('ItemEventCalculator', () => {
       expect(positions).toContain(3);
     });
 
-    it('should exclude resolved events (schedule-level positions)', () => {
+    it('should include resolved events with status R (schedule-level positions)', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
 
@@ -778,12 +778,21 @@ describe('ItemEventCalculator', () => {
       const events = getEvents(result);
       const positions = events.map((e) => e.pos);
 
-      // Positions 1 and 2 should be missing
-      expect(positions).not.toContain(1);
-      expect(positions).not.toContain(2);
+      // Resolved events ARE included (needed by charts for pay period boundaries)
+      // but they have sts='R' so PlannerGrid/PlannerCalendar can filter them
+      expect(positions).toContain(1);
+      expect(positions).toContain(2);
 
-      // Position 3 (March) should be the first event
-      expect(positions[0]).toBe(3);
+      // Verify resolved events have status 'R'
+      const resolvedEvents = events.filter((e) => e.pos === 1 || e.pos === 2);
+      expect(resolvedEvents).toHaveLength(2);
+      resolvedEvents.forEach((e) => {
+        expect(e.sts).toBe('R');
+      });
+
+      // Position 3 (March) should be scheduled (not resolved)
+      const position3Event = events.find((e) => e.pos === 3);
+      expect(position3Event?.sts).toBe('S');
     });
 
     it('should not include deleted events in balance calculations', () => {

@@ -177,13 +177,12 @@ export function getDateRangeForPeriod(
 
             // Synthetic period starts from the earlier of:
             // 1. Today (for forward-looking periods)
-            // 2. Earliest scheduled event before first income
-            // 3. Earliest allowed date (to capture history events)
-            const currentYear = new Date().getFullYear();
-            const earliestAllowedDate = DateUtils.toDateAtNoon(new Date(currentYear - 5, 0, 1));
+            // 2. Earliest event before first income (from itemEvents, which includes history)
+            // Note: itemEvents already contains history events via ItemEventCalculator,
+            // so no need for arbitrary lookback - just use actual events
             const earliestEventDate = eventsBeforeFirstIncome.length > 0
               ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
-              : earliestAllowedDate; // Use earliest allowed to capture history events
+              : today; // No events before first income, start from today
             const syntheticStart = earliestEventDate < today ? earliestEventDate : today;
 
             // Treat this as "period -1" - before the first income period
@@ -276,18 +275,12 @@ export function getDateRangeForPeriod(
               .filter((e) => e.payOn < firstIncomeDate)
               .map((e) => e.payOn);
 
-            // Period starts from earliest scheduled event, or extends back to the navigation limit
-            // to ensure ALL history events before first income are captured.
-            // The navigation limit is 5 years before Jan 1 of current year.
-            let syntheticStart: Date;
-            if (eventsBeforeFirstIncome.length > 0) {
-              syntheticStart = eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min);
-            } else {
-              // No scheduled events before first income - use earliest allowed date
-              // This ensures any history events before first income are included
-              const currentYear = new Date().getFullYear();
-              syntheticStart = DateUtils.toDateAtNoon(new Date(currentYear - 5, 0, 1));
-            }
+            // Period starts from earliest event before first income (from itemEvents,
+            // which already includes history via ItemEventCalculator).
+            // If no events exist, use today as the start.
+            const syntheticStart = eventsBeforeFirstIncome.length > 0
+              ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
+              : DateUtils.toDateAtNoon(new Date()); // No events, use today
 
             startDate.setTime(syntheticStart.getTime());
             endDate.setTime(firstIncomeDate.getTime());
@@ -527,12 +520,7 @@ export function canNavigateToPreviousPeriod(
   dataEvents?: ItemEvent[],
   incomeDates?: Date[],
 ): boolean {
-  // Calculate the earliest allowed date: 5 years before Jan 1 of current year
   const now = new Date();
-  const currentYear = now.getFullYear();
-  const earliestAllowedDate = DateUtils.toDateAtNoon(
-    new Date(currentYear - 5, 0, 1),
-  );
 
   // Get the date range for the CURRENT period
   const { startDate: currentPeriodStart } =
@@ -559,11 +547,6 @@ export function canNavigateToPreviousPeriod(
   // If current and previous period have the same start date, we're at the boundary
   // (e.g., synthetic period before first income - can't go back further)
   if (currentPeriodStart.getTime() === prevPeriodStart.getTime()) {
-    return false;
-  }
-
-  // Don't allow navigation if previous period starts before earliest allowed date
-  if (prevPeriodStart < earliestAllowedDate) {
     return false;
   }
 
