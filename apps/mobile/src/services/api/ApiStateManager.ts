@@ -1220,6 +1220,8 @@ export class ApiStateManager {
       event.operation === 'updated' ||
       event.operation === 'created' ||
       event.operation === 'historyUndone' ||
+      event.operation === 'itemResolved' ||
+      event.operation === 'itemDeleted' ||
       (event.operation === 'deleted' && hasDataUpdates)
     ) {
       // If event includes data, update state directly (SCALABILITY: prevents N clients × M requests)

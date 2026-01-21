@@ -106,7 +106,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
     const edgeScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null); // Pending edge scroll (cancelled on drop)
     const [isCalendarReady, setIsCalendarReady] = React.useState(false);
-    const [navAnimation, setNavAnimation] = React.useState<'slide-left' | 'slide-right' | null>(null);
 
     // Track event being saved - disables dragging and shows spinner until recalculation completes
     const [savingEventId, setSavingEventId] = React.useState<string | null>(null);
@@ -223,7 +222,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         },
         next: () => {
           if (calendarRef.current) {
-            setNavAnimation('slide-left');
             const calendarApi = calendarRef.current.getApi();
             calendarApi.next();
             // Update title after navigation
@@ -235,7 +233,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         },
         prev: () => {
           if (calendarRef.current) {
-            setNavAnimation('slide-right');
             const calendarApi = calendarRef.current.getApi();
             calendarApi.prev();
             // Update title after navigation
@@ -680,13 +677,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               lastEdgeScrollTime = Date.now();
 
               if (direction === 'left' && calendarRef.current) {
-                setNavAnimation('slide-right');
                 calendarRef.current.getApi().prev();
                 if (onTitleChange) {
                   onTitleChange(calendarRef.current.getApi().view.title);
                 }
               } else if (direction === 'right' && calendarRef.current) {
-                setNavAnimation('slide-left');
                 calendarRef.current.getApi().next();
                 if (onTitleChange) {
                   onTitleChange(calendarRef.current.getApi().view.title);
@@ -1133,12 +1128,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
     return (
       <div
-        className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''} ${navAnimation ? `nav-${navAnimation}` : ''}`}
+        className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''}`}
         style={{
           opacity: isCalendarReady ? 1 : 0,
           transition: 'opacity 0.5s ease-in',
         }}
-        onAnimationEnd={() => setNavAnimation(null)}
       >
         <FullCalendar
           ref={calendarRef}
