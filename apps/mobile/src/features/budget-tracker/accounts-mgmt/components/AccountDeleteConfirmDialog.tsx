@@ -183,8 +183,9 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
             <IonText color="danger">
               <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
                 Warning: {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
-                permanently deleted with this account.
+                {analysis.affectedItemsCount !== 1 ? 's' : ''}, along with all
+                scheduled events and transaction history, will be permanently
+                deleted with this account.
               </p>
             </IonText>
           )}
@@ -194,8 +195,9 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
             <IonText color="warning">
               <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
                 Warning: {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
-                permanently deleted if you proceed without selecting a replacement.
+                {analysis.affectedItemsCount !== 1 ? 's' : ''}, along with all
+                scheduled events and transaction history, will be permanently
+                deleted if you proceed without selecting a replacement.
               </p>
             </IonText>
           )}

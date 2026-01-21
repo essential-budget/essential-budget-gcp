@@ -22,7 +22,7 @@ interface SunburstNode {
   /** Whether this node represents data from history (resolved events) */
   fromHistory?: boolean;
   /** The type of entity this node represents */
-  entityType?: 'category' | 'subcategory' | 'item' | 'event';
+  entityType?: 'account' | 'category' | 'subcategory' | 'item' | 'event';
   /** Reference to the underlying entity for editing */
   entity?: unknown;
 }

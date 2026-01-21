@@ -50,6 +50,7 @@ import { getEffectiveForecastMonths } from '../../services/state';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
+import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import './ChartsPage.scss';
@@ -128,6 +129,7 @@ const ChartsPage: React.FC = () => {
   const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   const { canEditContent } = useBudgetPermission();
 
@@ -571,8 +573,9 @@ const ChartsPage: React.FC = () => {
 
     switch (selection.type) {
       case 'account':
-        budgetTrackerService.deleteAccount((selection.entity as Account).id!);
-        break;
+        // Show confirmation dialog for accounts (handles item reassignment warning)
+        setDeletingAccount(selection.entity as Account);
+        return; // Don't clear selection yet - dialog will handle it
       case 'category':
       case 'subcategory':
         // Show confirmation dialog for categories (handles subcategory checks and item reassignment)
@@ -631,6 +634,31 @@ const ChartsPage: React.FC = () => {
       setUpcomingExpenseSelection(null);
     },
     [deletingCategory, budgetTrackerService],
+  );
+
+  const handleDeleteAccountConfirm = useCallback(
+    async (replacementAccountId?: string) => {
+      if (!deletingAccount) return;
+
+      // Check if this is the last account - if so, redirect to setup after deletion
+      const isLastAccount = accounts.length === 1;
+
+      await budgetTrackerService.deleteAccount(
+        deletingAccount.id!,
+        replacementAccountId,
+      );
+      setDeletingAccount(null);
+      setSankeySelection(null);
+      setSunburstSelection(null);
+      setUpcomingExpenseSelection(null);
+
+      // Redirect to setup tab if last account was deleted
+      if (isLastAccount && budgetId) {
+        const setupRoute = ROUTES.BUDGET_TRACKER_SETUP.replace(':budgetId', budgetId);
+        navigate(setupRoute);
+      }
+    },
+    [deletingAccount, accounts.length, budgetTrackerService, budgetId, navigate],
   );
 
   // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
@@ -985,6 +1013,15 @@ const ChartsPage: React.FC = () => {
           onClose={() => setDeletingCategory(null)}
           onConfirm={handleDeleteCategoryConfirm}
           category={deletingCategory}
+        />
+      )}
+
+      {deletingAccount && (
+        <AccountDeleteConfirmDialog
+          isOpen={!!deletingAccount}
+          onClose={() => setDeletingAccount(null)}
+          onConfirm={handleDeleteAccountConfirm}
+          account={deletingAccount}
         />
       )}
 
