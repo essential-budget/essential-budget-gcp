@@ -269,6 +269,18 @@ export class CategoryApiService {
 
     await this.apiClient.request('DELETE', url);
 
+    // Optimistic update: update items FIRST, then remove category
+    // This prevents ItemEventCalculator crashes from items referencing deleted category
+    if (replacementCategoryId) {
+      const items = this.stateManager.currentItems;
+      if (items) {
+        const updatedItems = items.map((item) =>
+          item.cat === id ? { ...item, cat: replacementCategoryId } : item,
+        );
+        this.stateManager.setItems(updatedItems);
+      }
+    }
+
     const categories = this.stateManager.currentCategories;
     if (categories) {
       const updated = rebuildHierarchy(categories.filter((c) => c.id !== id));

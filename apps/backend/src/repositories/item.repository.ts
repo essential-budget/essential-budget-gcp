@@ -1187,15 +1187,16 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Bulk update category references
+   * Bulk update category references (DB work only - caller sends SSE event)
    * Uses a single SQL UPDATE for all items (fast!)
+   * @returns Object with count and the updated items data for SSE events
    */
   async updateCategoryReferences(
     pgUserId: string,
     budgetId: string,
     oldCategoryId: string,
     newCategoryId?: string,
-  ) {
+  ): Promise<{ count: number; items: Item[] }> {
     // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
     // toctou-ignore: UPDATE with atomic EXISTS check embedded
     const updated = await this.sqlClient<Array<{ id: string }>>`
@@ -1214,33 +1215,58 @@ export class ItemRepository extends BaseRepository<Item> {
 
     const updatedCount = updated.length;
 
-    // Fetch updated items with full relations using batched queries and send bulk event
-    if (updatedCount > 0 && this.firebaseUid) {
-      const itemIds = updated.map((i) => i.id);
+    if (updatedCount === 0) {
+      return { count: 0, items: [] };
+    }
 
-      // Fetch raw items that were updated (with RLS)
-      const rawItems = await this.sqlClient<DbItem[]>`
-        SELECT i.* FROM items i
-        INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-        WHERE i.id = ANY(${itemIds}::uuid[])
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-      `;
+    const itemIds = updated.map((i) => i.id);
 
-      // Use batched fetch for all relations (8 queries total vs N*7)
-      const updatedItems =
-        await this.getMultipleItemsWithRelationsBatched(rawItems);
+    // Fetch raw items that were updated (with RLS)
+    const rawItems = await this.sqlClient<DbItem[]>`
+      SELECT i.* FROM items i
+      INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+      WHERE i.id = ANY(${itemIds}::uuid[])
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    `;
 
-      // Get shared users for SSE event distribution
+    // Use batched fetch for all relations (8 queries total vs N*7)
+    const updatedItems =
+      await this.getMultipleItemsWithRelationsBatched(rawItems);
+
+    // Transform to frontend format (filter out nulls from invalid items)
+    const transformedItems = updatedItems
+      .map((item) => this.transformToFrontend(item))
+      .filter((item): item is Item => item !== null);
+
+    return { count: updatedCount, items: transformedItems };
+  }
+
+  /**
+   * Bulk update category references and send SSE event
+   * Convenience method for direct API calls (not part of larger operations)
+   */
+  async updateCategoryReferencesWithEvent(
+    pgUserId: string,
+    budgetId: string,
+    oldCategoryId: string,
+    newCategoryId?: string,
+  ): Promise<{ count: number }> {
+    const { count, items } = await this.updateCategoryReferences(
+      pgUserId,
+      budgetId,
+      oldCategoryId,
+      newCategoryId,
+    );
+
+    // Send bulk event if items were updated
+    if (items.length > 0 && this.firebaseUid) {
       const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
-
-      // Transform to frontend format and prepare entities array
-      const entities = updatedItems.map((item) => ({
+      const entities = items.map((item) => ({
         id: item.id,
-        data: this.transformToFrontend(item),
+        data: item,
       }));
 
-      // Send ONE bulk event with all full entities
       await this.publishEvent(
         createBulkEvent(
           'item',
@@ -1255,7 +1281,7 @@ export class ItemRepository extends BaseRepository<Item> {
       );
     }
 
-    return updatedCount;
+    return { count };
   }
 
   /**

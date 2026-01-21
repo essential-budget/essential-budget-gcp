@@ -267,7 +267,7 @@ itemsApp.put(
     try {
       const options = getRepositoryOptions(c);
       const itemRepository = createItemRepository(options);
-      const updatedCount = await itemRepository.updateCategoryReferences(
+      const { count: updatedCount } = await itemRepository.updateCategoryReferencesWithEvent(
         pgUserId,
         budgetId,
         oldCategoryId,

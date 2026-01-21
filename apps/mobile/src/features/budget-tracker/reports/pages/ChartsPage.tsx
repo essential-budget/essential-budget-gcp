@@ -50,6 +50,7 @@ import { calculateItemEvents } from '@my-eb-app/shared';
 import { getEffectiveForecastMonths } from '../../services/state';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
+import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import './ChartsPage.scss';
@@ -127,6 +128,7 @@ const ChartsPage: React.FC = () => {
   );
   const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
 
   const { canEditContent } = useBudgetPermission();
 
@@ -573,10 +575,9 @@ const ChartsPage: React.FC = () => {
         break;
       case 'category':
       case 'subcategory':
-        budgetTrackerService.deleteCategory(
-          (selection.entity as Category).id!,
-        );
-        break;
+        // Show confirmation dialog for categories (handles subcategory checks and item reassignment)
+        setDeletingCategory(selection.entity as Category);
+        return; // Don't clear selection yet - dialog will handle it
       case 'item':
         budgetTrackerService.deleteItem((selection.entity as Item).id!);
         break;
@@ -615,6 +616,21 @@ const ChartsPage: React.FC = () => {
       }
     },
     [budgetTrackerService],
+  );
+
+  const handleDeleteCategoryConfirm = useCallback(
+    async (replacementCategoryId?: string) => {
+      if (!deletingCategory) return;
+      await budgetTrackerService.deleteCategory(
+        deletingCategory.id!,
+        replacementCategoryId,
+      );
+      setDeletingCategory(null);
+      setSankeySelection(null);
+      setSunburstSelection(null);
+      setUpcomingExpenseSelection(null);
+    },
+    [deletingCategory, budgetTrackerService],
   );
 
   // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
@@ -965,6 +981,15 @@ const ChartsPage: React.FC = () => {
         category={editingCategory || undefined}
         isSaving={isSavingCategory}
       />
+
+      {deletingCategory && (
+        <CategoryDeleteConfirmDialog
+          isOpen={!!deletingCategory}
+          onClose={() => setDeletingCategory(null)}
+          onConfirm={handleDeleteCategoryConfirm}
+          category={deletingCategory}
+        />
+      )}
 
       <ItemEditModal
         isOpen={!!editingItem}

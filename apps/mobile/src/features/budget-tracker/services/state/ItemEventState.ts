@@ -89,7 +89,7 @@ export class ItemEventState {
       ])
         .pipe(debounceTime(50))
         .subscribe({
-          next: async ([accounts, categories, items, changes]) => {
+          next: async ([accounts, categories, items, _changes]) => {
             if (this.deps.isLoadingBudget()) {
               return;
             }

@@ -162,21 +162,21 @@ const CategoryDeleteConfirmDialog: React.FC<
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning */}
-          <IonText>
-            <p style={{ marginBottom: '1rem' }}>
-              Are you sure you want to permanently delete "{category.nm}"?
-            </p>
-          </IonText>
-
-          {/* Subcategories blocking message */}
-          {hasBlockingSubcategories && (
+          {/* Subcategories blocking message - different flow when deletion is blocked */}
+          {hasBlockingSubcategories ? (
             <IonText>
-              <p>
-                <strong>Note:</strong> This category has {analysis.subcategoriesCount} subcategor
+              <p style={{ marginBottom: '1rem' }}>
+                <strong>"{category.nm}"</strong> has {analysis.subcategoriesCount} subcategor
                 {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. Please delete
                 or move the subcategor
                 {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
+              </p>
+            </IonText>
+          ) : (
+            /* Confirmation message - only shown when deletion is possible */
+            <IonText>
+              <p style={{ marginBottom: '1rem' }}>
+                Are you sure you want to permanently delete "{category.nm}"?
               </p>
             </IonText>
           )}

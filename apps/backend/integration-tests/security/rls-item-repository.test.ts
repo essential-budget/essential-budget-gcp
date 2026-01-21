@@ -652,7 +652,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
             fixture.categories[1].id,
           );
 
-          expect(updated).toBe(0); // Should update 0 items
+          expect(updated.count).toBe(0); // Should update 0 items
 
           // Verify unchanged
           const afterItem = await itemRepo.findById(

@@ -2,7 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
-import { createCategoryEvent } from '../types/events';
+import { createCategoryEvent, createCompositeEvent } from '../types/events';
 import type { CategoryRow } from '../db/types.generated';
 
 /**
@@ -389,9 +389,19 @@ export class CategoryRepository extends BaseRepository<Category> {
         suppressEvents: false,
       });
 
+      // Track updated items for composite event (when replacement category provided)
+      let updatedItems: import('@my-eb-app/shared/types/budget-tracker').Item[] | undefined;
+
       if (replacementCategoryId) {
         // Replacement category provided - bulk update all items to use the new category
-        await itemRepository.updateCategoryReferences(pgUserId, budgetId, categoryId, replacementCategoryId);
+        // We'll send a composite event with both items and category delete
+        const result = await itemRepository.updateCategoryReferences(
+          pgUserId,
+          budgetId,
+          categoryId,
+          replacementCategoryId,
+        );
+        updatedItems = result.items;
       } else {
         // No replacement category - bulk delete all items associated with this category
         await itemRepository.bulkDeleteByCategoryId(pgUserId, budgetId, categoryId);
@@ -435,7 +445,38 @@ export class CategoryRepository extends BaseRepository<Category> {
       if (!this.firebaseUid) {
         throw new Error('[CATEGORY DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.');
       }
-      await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, budgetId, categoryId, {} as Category, this.correlationId, sharedUsers));
+
+      // Use composite event when items were updated - ensures atomic frontend processing
+      // This prevents race conditions where category delete arrives before item updates
+      if (updatedItems && updatedItems.length > 0) {
+        const affectedEntities: Array<{ entityType: string; entityId: string; data?: unknown }> = [
+          // Category being deleted
+          { entityType: 'category', entityId: categoryId },
+          // Items that were updated with new category
+          ...updatedItems.map((item) => ({
+            entityType: 'item',
+            entityId: item.id,
+            data: item,
+          })),
+        ];
+
+        await this.publishEvent(
+          createCompositeEvent(
+            'deleted',
+            affectedEntities,
+            budgetId,
+            this.firebaseUid,
+            this.correlationId,
+            {
+              items: updatedItems,
+            },
+            sharedUsers,
+          ),
+        );
+      } else {
+        // No items to update - just send category delete event
+        await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, budgetId, categoryId, {} as Category, this.correlationId, sharedUsers));
+      }
     });
   }
 
