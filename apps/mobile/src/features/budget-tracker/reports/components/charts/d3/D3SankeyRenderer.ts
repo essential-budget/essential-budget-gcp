@@ -1309,7 +1309,6 @@ export function renderSankeyChart(
   });
 
   graph.nodes.forEach((d) => {
-    const x0 = d.x0 || 0;
     const x1 = d.x1 || 0;
     const y0 = d.y0 || 0;
     const y1 = d.y1 || 0;

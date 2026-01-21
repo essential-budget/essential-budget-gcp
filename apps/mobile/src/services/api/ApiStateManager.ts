@@ -1210,15 +1210,22 @@ export class ApiStateManager {
 
     // Handle updates/creations - use data from event if available, otherwise fetch
     // This handles operations like resolve/delete where multiple entities are updated
+    // Note: Even 'deleted' operations may include item updates (e.g., category delete with item reassignment)
+    const hasDataUpdates = event.data && (
+      (event.data.items && event.data.items.length > 0) ||
+      (event.data.accounts && event.data.accounts.length > 0) ||
+      (event.data.history && event.data.history.length > 0)
+    );
     if (
       event.operation === 'updated' ||
       event.operation === 'created' ||
-      event.operation === 'historyUndone'
+      event.operation === 'historyUndone' ||
+      (event.operation === 'deleted' && hasDataUpdates)
     ) {
       // If event includes data, update state directly (SCALABILITY: prevents N clients × M requests)
       if (event.data) {
 
-        // Update items from event data (for undo operations where items reappear)
+        // Update items from event data (for undo operations, category reassignment, etc.)
         if (event.data.items && event.data.items.length > 0) {
           const items = this.itemsSubject.value || [];
           // Normalize dates in incoming items
