@@ -28,7 +28,6 @@ import {
   GridItemEvent,
   ItemEvent,
   ItemEventHeader,
-  ItemEventStatus,
   PlannerHeaderType,
   Item,
   Account,
@@ -57,12 +56,6 @@ import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
   return 'header' in event && event.header === true;
 };
-
-// Check if an event is resolved (should be hidden from planner, shown via history)
-const isResolvedEvent = (event: GridItemEvent): boolean => {
-  return !isItemEventHeader(event) && event.sts === ItemEventStatus.Resolved;
-};
-
 
 /**
  * Finds the nearest non-header ItemEvent from a given index
@@ -415,8 +408,8 @@ const PlannerPage: React.FC = () => {
         setSelectedBudgetId(budget?.id);
       }),
 
-      // Watch for recalculated events
-      budgetTrackerService.itemEvents$.subscribe({
+      // Watch for planner events (resolved filtered out + headers added by service)
+      budgetTrackerService.plannerEvents$.subscribe({
         next: (events) => {
           setItemEvents(events);
           // Update filtered events when all events change
@@ -431,7 +424,7 @@ const PlannerPage: React.FC = () => {
           setIsLoading(false);
         },
         error: (error) => {
-          console.error('Error loading item events:', error);
+          console.error('Error loading planner events:', error);
         },
       }),
     ];
@@ -514,7 +507,7 @@ const PlannerPage: React.FC = () => {
     try {
       // Call the service method to handle the complex reordering logic
       budgetTrackerService.reorderItemEvent(draggedData.id, toIndex);
-      // The UI will update automatically through the itemEvents$ subscription
+      // The UI will update automatically through the plannerEvents$ subscription
     } catch (error) {
       console.error('Error reordering item event:', error);
     }
@@ -660,10 +653,25 @@ const PlannerPage: React.FC = () => {
     [itemEvents],
   );
 
-  // Filter out resolved events - they're shown via history, not in the planner
+  // Events to display: resolved events are already filtered out by the service.
+  // When searching, filter out orphan headers (headers with no matching events).
   const eventsToDisplay = useMemo(() => {
     const baseEvents = searchQuery.trim() ? filteredEvents : itemEvents;
-    return baseEvents.filter((e) => !isResolvedEvent(e));
+
+    // If not searching, use events directly (service already filters resolved)
+    if (!searchQuery.trim()) {
+      return baseEvents;
+    }
+
+    // When searching, filter out orphan headers (headers followed by another header or end of list)
+    return baseEvents.filter((event, index, arr) => {
+      if (!isItemEventHeader(event)) {
+        return true; // Keep all non-header events
+      }
+      // For headers, check if the next item exists and is not a header
+      const nextItem = arr[index + 1];
+      return nextItem !== undefined && !isItemEventHeader(nextItem);
+    });
   }, [searchQuery, filteredEvents, itemEvents]);
 
   if (isLoading) {

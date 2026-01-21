@@ -147,7 +147,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedCategory$: Observable<Category | null>;
   public readonly items$: Observable<Item[] | null>;
   public readonly selectedItem$: Observable<Item | null>;
-  public readonly itemEvents$!: Observable<GridItemEvent[]>;
+  // Raw item events (no headers, includes resolved) - for charts
+  public readonly itemEvents$!: Observable<ItemEvent[]>;
+  // Planner events (resolved filtered out + headers) - for PlannerGrid
+  public readonly plannerEvents$!: Observable<GridItemEvent[]>;
   public readonly selectedItemEvent$!: Observable<ItemEvent | null>;
   public readonly itemChanges$: Observable<ItemEventChange[] | null>;
   public readonly selectedHistoryItem$: Observable<HistoryItem | null>;
@@ -219,6 +222,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       isLoadingBudget: () => this.isLoadingBudget,
     });
     this.itemEvents$ = this.itemEventState.itemEvents$;
+    this.plannerEvents$ = this.itemEventState.plannerEvents$;
     this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
 
     // Subscribe to budget refresh signals from ApiStateManager
@@ -1434,8 +1438,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     try {
       this.isReordering = true;
 
-      // Get the current events to pass to the repository
-      const currentEvents = this.getCurrentItemEvents();
+      // Get the current planner events (with headers) to pass to the repository
+      // The toIndex is based on the planner grid array which includes headers
+      const currentEvents = this.getCurrentPlannerEvents();
       // Call the repository method to handle the reordering logic
       await this.itemChangeRepository.reorderItemEvent(
         eventId,
@@ -1479,29 +1484,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`Invalid eventId format: ${eventId}`);
       }
 
-      // Find the event in our current events
+      // Find the event in our current events (raw events, no headers)
       const currentEvents = this.getCurrentItemEvents();
-      const event = currentEvents.find((e) => e.id === eventId);
+      let itemEvent = currentEvents.find((e) => e.id === eventId);
 
-      if (!event || event.header === true) {
+      if (!itemEvent) {
         // Try to find by item ID and position as fallback
-        const eventByParts = currentEvents.find((e) => {
-          if ('header' in e && e.header === true) return false;
-          const evt = e as ItemEvent;
-          return evt.item?.id === itemId && evt.pos === position;
-        });
+        itemEvent = currentEvents.find(
+          (e) => e.item?.id === itemId && e.pos === position,
+        );
 
-        if (eventByParts && eventByParts.header !== true) {
-          // Found event by item ID and position, use that instead
-          const itemEvent = eventByParts as ItemEvent;
-          await this.saveItemEventChange(itemEvent, { payOn: targetDate });
-          return;
+        if (!itemEvent) {
+          throw new Error(`Event with ID ${eventId} not found`);
         }
-
-        throw new Error(`Event with ID ${eventId} not found or is a header`);
       }
-
-      const itemEvent = event as ItemEvent;
 
       // Create or update the change for this event
       await this.saveItemEventChange(itemEvent, { payOn: targetDate });
@@ -1527,40 +1523,25 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     insertAfterEventId: string | null,
   ): Promise<void> {
     try {
-      // Find the dragged event
-      const currentEvents = this.getCurrentItemEvents();
-      const draggedEvent = currentEvents.find(
-        (e) => !('header' in e && e.header === true) && e.id === eventId,
-      ) as ItemEvent | undefined;
+      // Use planner events (which reflect the visual order after optimistic update)
+      // Don't re-sort by sort value - that would give us the old order before the drag
+      const plannerEvents = this.getCurrentPlannerEvents();
+      const draggedEvent = plannerEvents.find(
+        (e): e is ItemEvent => !('header' in e && e.header === true) && e.id === eventId,
+      );
 
       if (!draggedEvent) {
         console.error('Could not find dragged event:', eventId);
         return;
       }
 
-      // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
-      const allEventsOnTargetDate = currentEvents
-        .filter((event) => {
+      // Find all events on the target date in their VISUAL order (from planner events)
+      // This preserves the order from the optimistic update
+      const allEventsOnTargetDate = plannerEvents
+        .filter((event): event is ItemEvent => {
           if ('header' in event && event.header === true) return false;
-          const itemEvent = event as ItemEvent;
-          const eventDate = DateUtils.toDateAtNoon(itemEvent.payOn);
+          const eventDate = DateUtils.toDateAtNoon(event.payOn);
           return eventDate.getTime() === targetDate.getTime();
-        })
-        .map((e) => e as ItemEvent)
-        // Sort strictly by the backend logic to ensure our index calculations are correct
-        .sort((a, b) => {
-           // Sort by type: Income (0), Transfer (1), Expense/Other (2)
-           const getPriority = (type: string) => {
-             if (type === INCOME_CATEGORY) return 0;
-             if (type === TRANSFER_CATEGORY) return 1;
-             return 2;
-           };
-           const pA = getPriority(a.item.category.typ || '');
-           const pB = getPriority(b.item.category.typ || '');
-           if (pA !== pB) return pA - pB;
-           
-           // Then sort value
-           return (a.sort ?? 0) - (b.sort ?? 0);
         });
 
       // Remove dragged event from list for calculation
@@ -1773,19 +1754,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     position: number,
     schId: string,
   ): ItemEvent | null {
+    // getCurrentItemEvents() returns ItemEvent[] (no headers)
     const events = this.itemEventState.getCurrentItemEvents();
 
-    const itemEvent = events.find((event) => {
-      const isHeader = 'header' in event && event.header === true;
-      if (isHeader) return false;
-
-      const evt = event as ItemEvent;
-      // Must match item ID, position, AND schedule ID to uniquely identify the event
-      // An item can have multiple schedules with the same position number
-      return evt.item?.id === itemId && evt.pos === position && evt.schId === schId;
-    }) as ItemEvent | undefined;
-
-    return itemEvent || null;
+    // Must match item ID, position, AND schedule ID to uniquely identify the event
+    // An item can have multiple schedules with the same position number
+    return (
+      events.find(
+        (event) =>
+          event.item?.id === itemId &&
+          event.pos === position &&
+          event.schId === schId,
+      ) ?? null
+    );
   }
 
   /**
@@ -2481,8 +2462,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return this.itemEventState.recalculateItemEvents(headerType, forecastMonths);
   }
 
-  getCurrentItemEvents(): GridItemEvent[] {
+  // Returns raw item events (no headers, includes resolved) - for general lookups
+  getCurrentItemEvents(): ItemEvent[] {
     return this.itemEventState.getCurrentItemEvents();
+  }
+
+  // Returns planner events (resolved filtered out + headers) - for PlannerGrid/export
+  getCurrentPlannerEvents(): GridItemEvent[] {
+    return this.itemEventState.getCurrentPlannerEvents();
   }
 
   /**
@@ -2490,14 +2477,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
 
   async getItemEventsExportData(columns: ColDef[]): Promise<any[]> {
+    // Use raw events for export data (no headers to filter)
     const events = this.itemEventState.getCurrentItemEvents();
     const accounts = await firstValueFrom(this.accounts$);
     const selectedBudget = await firstValueFrom(this.selectedBudget$);
 
-    return events
-      .filter((event) => !event.header)
-      .map((event) => {
-        const itemEvent = event as ItemEvent;
+    return events.map((itemEvent) => {
 
         const row: Record<string, any> = {};
         for (const col of columns) {

@@ -31,8 +31,11 @@ import type {
   GridItemEvent,
   PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { PlannerHeaderType as PlannerHeaderTypeEnum } from '@my-eb-app/shared/types/budget-tracker';
-import { calculateItemEvents } from '@my-eb-app/shared';
+import {
+  PlannerHeaderType as PlannerHeaderTypeEnum,
+  ItemEventStatus,
+} from '@my-eb-app/shared/types/budget-tracker';
+import { calculateItemEvents, addPlannerHeaders } from '@my-eb-app/shared';
 
 /**
  * Dependencies required for ItemEventState
@@ -53,11 +56,19 @@ export interface ItemEventStateDependencies {
  * State manager for item events
  */
 export class ItemEventState {
-  private readonly itemEventsSubject = new BehaviorSubject<GridItemEvent[]>([]);
+  // Raw events without headers (includes resolved events for charts)
+  private readonly itemEventsSubject = new BehaviorSubject<ItemEvent[]>([]);
+  // Planner events: resolved events filtered out + headers added
+  private readonly plannerEventsSubject = new BehaviorSubject<GridItemEvent[]>(
+    [],
+  );
   private readonly selectedItemEventSubject =
     new BehaviorSubject<ItemEvent | null>(null);
 
+  // Raw events for charts (includes resolved events, no headers)
   public readonly itemEvents$ = this.itemEventsSubject.asObservable();
+  // Planner events for PlannerGrid (resolved filtered out + headers)
+  public readonly plannerEvents$ = this.plannerEventsSubject.asObservable();
   public readonly selectedItemEvent$ =
     this.selectedItemEventSubject.asObservable();
 
@@ -144,15 +155,22 @@ export class ItemEventState {
   }
 
   /**
-   * Get current item events synchronously
+   * Get current item events synchronously (raw, no headers)
    */
-  getCurrentItemEvents(): GridItemEvent[] {
+  getCurrentItemEvents(): ItemEvent[] {
     return this.itemEventsSubject.value;
   }
 
   /**
+   * Get current planner events synchronously (filtered + headers)
+   */
+  getCurrentPlannerEvents(): GridItemEvent[] {
+    return this.plannerEventsSubject.value;
+  }
+
+  /**
    * Optimistically move an item event to a new date/position.
-   * Updates the itemEventsSubject immediately for instant UI feedback.
+   * Updates the plannerEventsSubject immediately for instant UI feedback.
    * STRICTLY visual: inserts the event exactly where the user dropped it.
    * Recalculation happens later when the backend processes the change.
    *
@@ -165,16 +183,17 @@ export class ItemEventState {
     targetDate: Date,
     insertAfterEventId: string | null,
   ): void {
-    const currentEvents = this.itemEventsSubject.value;
-    const eventIndex = currentEvents.findIndex(
+    // Update planner events (with headers) for visual feedback
+    const currentPlannerEvents = this.plannerEventsSubject.value;
+    const plannerEventIndex = currentPlannerEvents.findIndex(
       (e) => !('header' in e && e.header === true) && e.id === eventId,
     );
 
-    if (eventIndex === -1) {
+    if (plannerEventIndex === -1) {
       return;
     }
 
-    const eventToMove = currentEvents[eventIndex] as ItemEvent;
+    const eventToMove = currentPlannerEvents[plannerEventIndex] as ItemEvent;
 
     // Create updated event
     const updatedEvent: ItemEvent = {
@@ -182,17 +201,16 @@ export class ItemEventState {
       payOn: targetDate,
     };
 
-    // Remove the event from its current position
-    const newEvents = [...currentEvents];
-    newEvents.splice(eventIndex, 1);
+    // Remove the event from its current position in planner events
+    const newPlannerEvents = [...currentPlannerEvents];
+    newPlannerEvents.splice(plannerEventIndex, 1);
 
     // Determine insertion index
     let insertIndex = -1;
 
     if (insertAfterEventId) {
       // Case 1: Dropped after a specific event
-      // We must find the index in the *new* array (after removal)
-      const afterIndex = newEvents.findIndex(
+      const afterIndex = newPlannerEvents.findIndex(
         (e) => e.id === insertAfterEventId,
       );
       if (afterIndex !== -1) {
@@ -202,38 +220,40 @@ export class ItemEventState {
 
     if (insertIndex === -1) {
       // Case 2: Dropped at start of day (insertAfterEventId is null)
-      // OR insertAfterEventId was not found (fallback)
-
       const targetDateNoon = new Date(targetDate);
       targetDateNoon.setHours(12, 0, 0, 0);
 
-      // Find the first event on or after the target date to insert before
-      insertIndex = newEvents.findIndex((e) => {
-        // Skip headers? No, we might want to insert after a header if it exists
-        // But headers typically have the date of the group.
+      // Find the first event on or after the target date
+      insertIndex = newPlannerEvents.findIndex((e) => {
         const eDate =
           'header' in e && e.header === true
-            ? (e as any).payOn
+            ? (e as { payOn: Date }).payOn
             : (e as ItemEvent).payOn;
 
         const eTime = new Date(eDate).setHours(12, 0, 0, 0);
-
-        // If we found an event on the same day (and we are inserting at start),
-        // or an event on a later day, this is our spot.
         return eTime >= targetDateNoon.getTime();
       });
 
       // If no event found after target date, insert at end
       if (insertIndex === -1) {
-        insertIndex = newEvents.length;
+        insertIndex = newPlannerEvents.length;
       }
     }
 
     // Insert at the calculated position
-    newEvents.splice(insertIndex, 0, updatedEvent);
+    newPlannerEvents.splice(insertIndex, 0, updatedEvent);
 
-    // Update state immediately
-    this.itemEventsSubject.next(newEvents);
+    // Update planner events state immediately
+    this.plannerEventsSubject.next(newPlannerEvents);
+
+    // Also update raw events for consistency
+    const currentRawEvents = this.itemEventsSubject.value;
+    const rawEventIndex = currentRawEvents.findIndex((e) => e.id === eventId);
+    if (rawEventIndex !== -1) {
+      const newRawEvents = [...currentRawEvents];
+      newRawEvents[rawEventIndex] = updatedEvent;
+      this.itemEventsSubject.next(newRawEvents);
+    }
   }
 
   /**
@@ -241,6 +261,7 @@ export class ItemEventState {
    */
   clearItemEvents(): void {
     this.itemEventsSubject.next([]);
+    this.plannerEventsSubject.next([]);
     this.selectedItemEventSubject.next(null);
   }
 
@@ -369,14 +390,12 @@ export class ItemEventState {
             return;
           }
 
-          const events = calculateItemEvents({
+          // Calculate raw events (no headers, includes resolved)
+          const rawEvents = calculateItemEvents({
             items,
             accounts,
             categories,
             changes: changes ?? [],
-            settings: {
-              plnHd: headerType,
-            },
             forecastMonths,
           });
 
@@ -394,20 +413,29 @@ export class ItemEventState {
             return;
           }
 
-          this.itemEventsSubject.next(events);
+          // Store raw events (for charts - includes resolved events)
+          this.itemEventsSubject.next(rawEvents);
+
+          // Filter out resolved events for planner display
+          const nonResolvedEvents = rawEvents.filter(
+            (event) => event.sts !== ItemEventStatus.Resolved,
+          );
+
+          // Add headers for planner display
+          const plannerEvents = addPlannerHeaders(nonResolvedEvents, headerType);
+          this.plannerEventsSubject.next(plannerEvents);
 
           // Update selected item event if one is currently selected
           // Must match on item.id, pos, AND schId to uniquely identify the event
           // An item can have multiple schedules with the same position number
           const currentSelected = this.selectedItemEventSubject.value;
-          if (currentSelected && events) {
-            const updatedSelected = events.find(
+          if (currentSelected && rawEvents) {
+            const updatedSelected = rawEvents.find(
               (event) =>
-                !event.header &&
-                (event as ItemEvent).item.id === currentSelected.item.id &&
-                (event as ItemEvent).pos === currentSelected.pos &&
-                (event as ItemEvent).schId === currentSelected.schId,
-            ) as ItemEvent | undefined;
+                event.item.id === currentSelected.item.id &&
+                event.pos === currentSelected.pos &&
+                event.schId === currentSelected.schId,
+            );
             if (updatedSelected) {
               this.selectedItemEventSubject.next(updatedSelected);
             }
@@ -432,6 +460,7 @@ export class ItemEventState {
     this.cancelCurrentCalculation();
     this.subscriptions.forEach((sub) => sub.unsubscribe());
     this.itemEventsSubject.complete();
+    this.plannerEventsSubject.complete();
     this.selectedItemEventSubject.complete();
   }
 }

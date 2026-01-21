@@ -102,17 +102,17 @@ interface HeaderInfo {
 }
 
 /**
- * Main function to calculate item events based on schedules and generate headers if needed.
- * All monetary calculations are performed in lowest currrency unit (cents, etc.) for precision.
+ * Main function to calculate item events based on schedules.
+ * Returns ItemEvent[] without headers - use addPlannerHeaders() to add headers for display.
+ * All monetary calculations are performed in lowest currency unit (cents, etc.) for precision.
  */
 export const calculateItemEvents = ({
   items,
   changes,
   accounts,
   categories,
-  settings,
   forecastMonths = 12, // Default to 1 year; callers should use getEffectiveForecastMonths(years)
-}: CalculateItemEventsParams): GridItemEvent[] => {
+}: Omit<CalculateItemEventsParams, 'settings'>): ItemEvent[] => {
   if (!items?.length) {
     return [];
   }
@@ -186,26 +186,12 @@ export const calculateItemEvents = ({
   // Sort all events
   itemEvents = sortItemEvents(itemEvents);
 
-  // Calculate running totals and add headers if needed
+  // Calculate running totals
   const totals = accounts.map((act) => ({
     id: act.id,
     nm: act.nm,
     bal: act.bal,
   })); // Already in cents
-  const itemEventsWithHeaders: GridItemEvent[] = [];
-  let currentHeader: ItemEventHeader | undefined;
-
-  // For pay periods, pre-identify all income event dates
-  let incomeDates: Set<string> | undefined;
-  if (settings?.plnHd === PlannerHeaderType.PayPeriod) {
-    incomeDates = new Set<string>();
-    itemEvents.forEach((event) => {
-      if (event.item.category.typ === INCOME_CATEGORY) {
-        const dateKey = event.payOn.toDateString();
-        incomeDates!.add(dateKey);
-      }
-    });
-  }
 
   itemEvents.forEach((event, index) => {
     // Update running totals (all values already in cents)
@@ -249,55 +235,92 @@ export const calculateItemEvents = ({
     event.index = index;
     // Create new instances of both the array and each object inside it
     event.totals = totals.map((total) => ({ ...total }));
-
-    // Add headers if enabled
-    if (settings?.plnHd) {
-      const headerInfo = getHeaderInfo(event, settings.plnHd, incomeDates);
-
-      if (
-        headerInfo &&
-        (!currentHeader || currentHeader.nm !== headerInfo.nm)
-      ) {
-        if (currentHeader) {
-          currentHeader.diff = currentHeader.inc + currentHeader.exp;
-        }
-
-        // Start a new header
-        currentHeader = {
-          header: true,
-          id: headerInfo.id,
-          nm: headerInfo.nm,
-          inc: 0,
-          exp: 0,
-          diff: 0,
-          payOn: event.payOn,
-        };
-
-        // Insert header
-        itemEventsWithHeaders.push(currentHeader);
-      }
-
-      if (currentHeader) {
-        if (event.item.category.typ === INCOME_CATEGORY) {
-          currentHeader.inc += amount;
-        } else if (event.item.category.typ === 'E') {
-          // Only count Expenses, NOT Transfers
-          currentHeader.exp -= amount;
-        }
-        // Transfers (typ === 'T') don't affect budget totals
-      }
-    }
-
-    // Insert event
-    itemEventsWithHeaders.push(event);
   });
 
-  // Calculate final header difference
+  return itemEvents;
+};
+
+/**
+ * Adds planner headers to a list of item events for display in PlannerGrid.
+ * Headers group events by time period (month, week, pay period, etc.) and show totals.
+ *
+ * IMPORTANT: Filter out resolved events BEFORE calling this function to ensure
+ * header totals are correct and orphan headers are not created.
+ *
+ * @param events - ItemEvent[] (should be pre-filtered to exclude resolved events)
+ * @param headerType - PlannerHeaderType enum value
+ * @returns GridItemEvent[] with headers inserted
+ */
+export const addPlannerHeaders = (
+  events: ItemEvent[],
+  headerType: number,
+): GridItemEvent[] => {
+  if (!events.length || headerType === PlannerHeaderType.None) {
+    return events;
+  }
+
+  const result: GridItemEvent[] = [];
+  let currentHeader: ItemEventHeader | undefined;
+
+  // For pay periods, pre-identify all income event dates
+  let incomeDates: Set<string> | undefined;
+  if (headerType === PlannerHeaderType.PayPeriod) {
+    incomeDates = new Set<string>();
+    events.forEach((event) => {
+      if (event.item.category.typ === INCOME_CATEGORY) {
+        const dateKey = event.payOn.toDateString();
+        incomeDates!.add(dateKey);
+      }
+    });
+  }
+
+  events.forEach((event) => {
+    const headerInfo = getHeaderInfo(event, headerType, incomeDates);
+
+    if (
+      headerInfo &&
+      (!currentHeader || currentHeader.nm !== headerInfo.nm)
+    ) {
+      // Finalize previous header
+      if (currentHeader) {
+        currentHeader.diff = currentHeader.inc + currentHeader.exp;
+      }
+
+      // Start a new header
+      currentHeader = {
+        header: true,
+        id: headerInfo.id,
+        nm: headerInfo.nm,
+        inc: 0,
+        exp: 0,
+        diff: 0,
+        payOn: event.payOn,
+      };
+
+      result.push(currentHeader);
+    }
+
+    // Update header totals
+    if (currentHeader) {
+      const amount = event.change?.amt ?? event.amt;
+      if (event.item.category.typ === INCOME_CATEGORY) {
+        currentHeader.inc += amount;
+      } else if (event.item.category.typ === 'E') {
+        // Only count Expenses, NOT Transfers
+        currentHeader.exp -= amount;
+      }
+      // Transfers (typ === 'T') don't affect budget totals
+    }
+
+    result.push(event);
+  });
+
+  // Finalize last header
   if (currentHeader) {
     currentHeader.diff = currentHeader.inc + currentHeader.exp;
   }
 
-  return itemEventsWithHeaders;
+  return result;
 };
 
 /**

@@ -16,7 +16,6 @@ import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
-  GridItemEvent,
   ItemEvent,
   ItemEventChange,
   Account,
@@ -46,7 +45,7 @@ import D3UpcomingBillsChart, {
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
-import { calculateItemEvents } from '@my-eb-app/shared';
+import { calculateItemEvents, addPlannerHeaders } from '@my-eb-app/shared';
 import { getEffectiveForecastMonths } from '../../services/state';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -85,7 +84,7 @@ const ChartsPage: React.FC = () => {
 
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('payperiod');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
-  const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
+  const [itemEvents, setItemEvents] = useState<ItemEvent[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [itemChanges, setItemChanges] = useState<ItemEventChange[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -248,27 +247,28 @@ const ChartsPage: React.FC = () => {
 
     const forecastMonths = getEffectiveForecastMonths(forecastYears);
 
-    return calculateItemEvents({
+    // Calculate raw events first
+    const rawEvents = calculateItemEvents({
       items,
       accounts,
       categories,
       changes: itemChanges,
-      settings: {
-        plnHd: PlannerHeaderType.Week,
-      },
       forecastMonths,
     });
+
+    // Add headers for account balance chart
+    return addPlannerHeaders(rawEvents, PlannerHeaderType.Week);
   }, [items, accounts, categories, itemChanges, forecastYears]);
 
   // For account balance chart, use independently calculated events with headers
-  // For other charts, use itemEvents$ from service and filter out headers
+  // For other charts, use itemEvents$ from service (no headers, includes resolved for pay period boundaries)
   const filteredEvents = useMemo(() => {
     if (selectedChart === 'account-balance') {
       // Use events with headers for account balance chart
       return eventsWithHeaders;
     }
-    // Filter out headers for other charts
-    return itemEvents.filter((event): event is ItemEvent => !event.header);
+    // itemEvents$ now returns ItemEvent[] without headers
+    return itemEvents;
   }, [eventsWithHeaders, itemEvents, selectedChart]);
 
   const currentChartTitle = useMemo(() => {

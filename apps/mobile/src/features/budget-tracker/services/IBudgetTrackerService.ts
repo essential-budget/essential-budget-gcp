@@ -36,7 +36,10 @@ export interface IBudgetTrackerService {
   readonly selectedCategory$: Observable<Category | null>;
   readonly items$: Observable<Item[] | null>;
   readonly selectedItem$: Observable<Item | null>;
-  readonly itemEvents$: Observable<GridItemEvent[]>;
+  // Raw item events (no headers, includes resolved) - for charts
+  readonly itemEvents$: Observable<ItemEvent[]>;
+  // Planner events (resolved filtered out + headers) - for PlannerGrid
+  readonly plannerEvents$: Observable<GridItemEvent[]>;
   readonly selectedItemEvent$: Observable<ItemEvent | null>;
   readonly itemChanges$: Observable<ItemEventChange[] | null>;
   readonly selectedHistoryItem$: Observable<HistoryItem | null>;

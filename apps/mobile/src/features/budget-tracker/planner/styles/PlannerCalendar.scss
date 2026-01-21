@@ -17,21 +17,6 @@
   position: relative;
   overflow: hidden; // Prevent any overflow
 
-  // Navigation slide animations
-  &.nav-slide-left .fc-view-harness {
-    animation: slideFromRight 0.5s ease-out;
-    // Prevent content flash during animation
-    backface-visibility: hidden;
-    transform: translateZ(0);
-  }
-
-  &.nav-slide-right .fc-view-harness {
-    animation: slideFromLeft 0.5s ease-out;
-    // Prevent content flash during animation
-    backface-visibility: hidden;
-    transform: translateZ(0);
-  }
-
   // FullCalendar overrides to match Ionic theme
   .fc {
     // Use body font for calendar labels and text
@@ -941,24 +926,4 @@
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
-}
-
-// Navigation slide animations
-// Position-only animation to prevent content flash during FullCalendar re-render
-@keyframes slideFromRight {
-  from {
-    transform: translateX(15px);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@keyframes slideFromLeft {
-  from {
-    transform: translateX(-15px);
-  }
-  to {
-    transform: translateX(0);
-  }
 }
