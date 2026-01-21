@@ -153,7 +153,6 @@ function buildSankeyData(
     allExpenseEvents.push(...period.expenseEvents);
   });
 
-
   // Group events by account
   interface AccountData {
     accountId: string;
@@ -407,7 +406,7 @@ function buildSankeyData(
             nodes.push({
               id: eventNodeId,
               name: eventName,
-              color: event.fromHistory ? palette.dis : incomeColors[incomeColorIndex % incomeColors.length],
+              color: incomeColors[incomeColorIndex % incomeColors.length],
               depth: 2,
               fromHistory: event.fromHistory,
             });
@@ -570,7 +569,7 @@ function buildSankeyData(
             nodes.push({
               id: eventNodeId,
               name: eventName,
-              color: event.fromHistory ? palette.dis : categoryColors[categoryColorIndex % categoryColors.length],
+              color: categoryColors[categoryColorIndex % categoryColors.length],
               depth: 7, // Events at depth 7 (rightmost)
               fromHistory: event.fromHistory,
             });
@@ -1311,6 +1310,7 @@ export function renderSankeyChart(
 
   graph.nodes.forEach((d) => {
     const x0 = d.x0 || 0;
+    const x1 = d.x1 || 0;
     const y0 = d.y0 || 0;
     const y1 = d.y1 || 0;
     const y = (y0 + y1) / 2;
@@ -1334,8 +1334,8 @@ export function renderSankeyChart(
       return;
     }
 
-    // All labels left-aligned in node segments, theme-dependent color with stroke for readability
-    const labelX = x0 + 8; // 8px padding from left edge
+    // Labels positioned to the right of nodes
+    const labelX = x1 + 8; // 8px padding from right edge of node
 
     // Build label text based on display options
     let labelText = nodeName;

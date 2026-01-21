@@ -52,9 +52,10 @@ import { DateUtils, TimeUnit } from '@my-eb-app/shared';
  *
  * @param period - The period type (daily, weekly, monthly, etc.)
  * @param baseDate - The base date to calculate from (defaults to today at noon)
- * @param itemEvents - Item events for pay period calculation
- * @param categories - Categories for determining income events
+ * @param itemEvents - Item events for pay period calculation (used to find earliest event before first income)
+ * @param categories - Categories for determining income events (only needed if incomeDates not provided)
  * @param offset - Number of periods to offset (negative = past, positive = future)
+ * @param incomeDates - Optional pre-calculated income dates (sorted). If provided, used directly instead of extracting from itemEvents.
  * @returns Object with startDate (inclusive) and endDate (exclusive)
  */
 export function getDateRangeForPeriod(
@@ -63,6 +64,7 @@ export function getDateRangeForPeriod(
   itemEvents?: GridItemEvent[],
   categories?: Category[],
   offset: number = 0,
+  incomeDates?: Date[],
 ): { startDate: Date; endDate: Date } {
   const today = DateUtils.toDateAtNoon(baseDate);
 
@@ -93,8 +95,14 @@ export function getDateRangeForPeriod(
       return { startDate: adjustedStart, endDate: adjustedEnd };
     }
     case 'payperiod': {
-      // Find unique income dates (group same-day incomes)
-      if (itemEvents && categories) {
+      // Use pre-calculated income dates if provided, otherwise extract from itemEvents
+      let allIncomeDates: Date[];
+
+      if (incomeDates && incomeDates.length > 0) {
+        // Use provided income dates directly (already sorted)
+        allIncomeDates = incomeDates;
+      } else if (itemEvents && categories) {
+        // Extract income dates from itemEvents (legacy path)
         const incomeEventsMap = new Map<string, Date>();
 
         itemEvents
@@ -124,11 +132,14 @@ export function getDateRangeForPeriod(
             }
           });
 
-        const allIncomeDates = Array.from(incomeEventsMap.values()).sort(
+        allIncomeDates = Array.from(incomeEventsMap.values()).sort(
           (a, b) => a.getTime() - b.getTime(),
         );
+      } else {
+        allIncomeDates = [];
+      }
 
-        if (allIncomeDates.length === 0) {
+      if (allIncomeDates.length === 0) {
           // No income events, default to monthly periods
           startDate.setDate(startDate.getDate() + offset * 30);
           endDate.setDate(endDate.getDate() + offset * 30 + 30);
@@ -159,17 +170,19 @@ export function getDateRangeForPeriod(
 
             // Find the earliest event date before the first income
             // This ensures events that occurred before today are included
-            const eventsBeforeFirstIncome = itemEvents
+            const eventsBeforeFirstIncome = (itemEvents ?? [])
               .filter((e): e is ItemEvent => !('header' in e) || !e.header)
               .filter((e) => e.payOn < allIncomeDates[0])
               .map((e) => e.payOn);
 
             // Synthetic period starts from the earlier of:
             // 1. Today (for forward-looking periods)
-            // 2. Earliest event before first income (to include past unanchored events)
+            // 2. Earliest event before first income (from itemEvents, which includes history)
+            // Note: itemEvents already contains history events via ItemEventCalculator,
+            // so no need for arbitrary lookback - just use actual events
             const earliestEventDate = eventsBeforeFirstIncome.length > 0
               ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
-              : today;
+              : today; // No events before first income, start from today
             const syntheticStart = earliestEventDate < today ? earliestEventDate : today;
 
             // Treat this as "period -1" - before the first income period
@@ -252,30 +265,25 @@ export function getDateRangeForPeriod(
               }
             }
           } else if (targetIndex < 0) {
-            // Before first income - estimate backwards
+            // Before first income - return "period -1" containing ALL events before first income
+            // This is a single synthetic period, not multiple estimated periods
             const firstIncomeDate = allIncomeDates[0];
-            const avgDays =
-              allIncomeDates.length > 1
-                ? (allIncomeDates[1].getTime() - allIncomeDates[0].getTime()) /
-                  (24 * 60 * 60 * 1000)
-                : 30;
 
-            const adjustedStart = DateUtils.toDateAtNoon(
-              DateUtils.addTime(
-                firstIncomeDate,
-                targetIndex * Math.round(avgDays),
-                TimeUnit.Day,
-              ),
-            );
-            const adjustedEnd = DateUtils.toDateAtNoon(
-              DateUtils.addTime(
-                adjustedStart,
-                Math.round(avgDays),
-                TimeUnit.Day,
-              ),
-            );
-            startDate.setTime(adjustedStart.getTime());
-            endDate.setTime(adjustedEnd.getTime());
+            // Find the earliest SCHEDULED event date before the first income
+            const eventsBeforeFirstIncome = (itemEvents ?? [])
+              .filter((e): e is ItemEvent => !('header' in e) || !e.header)
+              .filter((e) => e.payOn < firstIncomeDate)
+              .map((e) => e.payOn);
+
+            // Period starts from earliest event before first income (from itemEvents,
+            // which already includes history via ItemEventCalculator).
+            // If no events exist, use today as the start.
+            const syntheticStart = eventsBeforeFirstIncome.length > 0
+              ? eventsBeforeFirstIncome.reduce((min, d) => d < min ? d : min)
+              : DateUtils.toDateAtNoon(new Date()); // No events, use today
+
+            startDate.setTime(syntheticStart.getTime());
+            endDate.setTime(firstIncomeDate.getTime());
           } else {
             // After last income - estimate forwards
             const lastIncomeDate = allIncomeDates[allIncomeDates.length - 1];
@@ -306,18 +314,8 @@ export function getDateRangeForPeriod(
             endDate.setTime(adjustedEnd.getTime());
           }
         }
-      } else {
-        const adjustedStart = DateUtils.toDateAtNoon(
-          DateUtils.addTime(startDate, offset * 30, TimeUnit.Day),
-        );
-        const adjustedEnd = DateUtils.toDateAtNoon(
-          DateUtils.addTime(adjustedStart, 30, TimeUnit.Day),
-        );
-        startDate.setTime(adjustedStart.getTime());
-        endDate.setTime(adjustedEnd.getTime());
       }
       break;
-    }
     case 'monthly': {
       // Monthly starts from the 1st of the current month
       const adjustedStart = DateUtils.toDateAtNoon(
@@ -520,13 +518,9 @@ export function canNavigateToPreviousPeriod(
   categories?: Category[],
   _options: NavigationCheckOptions = {},
   dataEvents?: ItemEvent[],
+  incomeDates?: Date[],
 ): boolean {
-  // Calculate the earliest allowed date: 5 years before Jan 1 of current year
   const now = new Date();
-  const currentYear = now.getFullYear();
-  const earliestAllowedDate = DateUtils.toDateAtNoon(
-    new Date(currentYear - 5, 0, 1),
-  );
 
   // Get the date range for the CURRENT period
   const { startDate: currentPeriodStart } =
@@ -536,6 +530,7 @@ export function canNavigateToPreviousPeriod(
       events,
       categories,
       offset,
+      incomeDates,
     );
 
   // Get the date range for the PREVIOUS period (offset - 1)
@@ -546,16 +541,12 @@ export function canNavigateToPreviousPeriod(
       events,
       categories,
       offset - 1,
+      incomeDates,
     );
 
   // If current and previous period have the same start date, we're at the boundary
   // (e.g., synthetic period before first income - can't go back further)
   if (currentPeriodStart.getTime() === prevPeriodStart.getTime()) {
-    return false;
-  }
-
-  // Don't allow navigation if previous period starts before earliest allowed date
-  if (prevPeriodStart < earliestAllowedDate) {
     return false;
   }
 
@@ -578,6 +569,7 @@ export function canNavigateToNextPeriod(
   offset: number,
   categories?: Category[],
   options: NavigationCheckOptions = {},
+  incomeDates?: Date[],
 ): boolean {
   const { dataType = 'all', checkFutureData = true } = options;
 
@@ -589,6 +581,7 @@ export function canNavigateToNextPeriod(
       events,
       categories,
       offset + 1,
+      incomeDates,
     );
 
     return events.some((event) => {
@@ -622,6 +615,7 @@ export function canNavigateToNextPeriod(
     events,
     categories,
     offset + 1,
+    incomeDates,
   );
 
   return events.some((event) => {

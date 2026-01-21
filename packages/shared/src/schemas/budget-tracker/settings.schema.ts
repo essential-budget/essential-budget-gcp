@@ -69,6 +69,8 @@ export const SettingsSchema = z.object({
   welcomeComplete: z.boolean().optional(),
   /** Onboarding checklist progress */
   onboarding: OnboardingChecklistSchema.optional(),
+  /** Hide the Offers/Picks tab (premium feature) */
+  hideOffers: z.boolean().optional(),
 });
 
 // Type exports

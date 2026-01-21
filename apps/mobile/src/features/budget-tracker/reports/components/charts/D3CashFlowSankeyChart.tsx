@@ -41,6 +41,7 @@ import {
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { extractIncomeDatesFromEvents } from '../../utils/chartDataMerger';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -425,7 +426,79 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       setSvgElement(node);
     }, []);
 
+    // === PAY PERIOD BOUNDARY CALCULATION ===
+    // For pay period mode, calculate income dates directly from the Items themselves.
+    // This is the source of truth because:
+    // 1. Item schedules define when income events occur
+    // 2. Item's del array defines which positions are DELETED (should NOT anchor periods)
+    // 3. Item's res array is IRRELEVANT (resolved events STILL anchor periods)
+    //
+    // Income dates are extracted directly from itemEvents calculated by ItemEventCalculator.
+    // This is the single source of truth - do NOT recalculate from Item schedules.
+    const payPeriodIncomeDates = useMemo(() => {
+      if (selectedPeriod !== 'payperiod') return [];
+      return extractIncomeDatesFromEvents(itemEvents, categories);
+    }, [selectedPeriod, itemEvents, categories]);
+
+    // For pay period calculation, we pass incomeDates directly to getDateRangeForPeriod.
+    // itemEvents is still passed for finding earliest event before first income (period -1).
+
+    // Calculate date range for the selected period.
+    // NOTE: This must be calculated BEFORE useChartDataWithHistory and passed as dateRangeOverride
+    // to ensure history is fetched for the correct period boundaries.
+    // For pay periods, we pass incomeDates directly (6th param) calculated from Items.
+    // itemEvents is still passed to find earliest event before first income (for period -1).
+    const periodDateRange = useMemo(
+      () =>
+        getDateRangeForPeriod(
+          selectedPeriod,
+          DateUtils.toDateAtNoon(new Date()),
+          itemEvents, // Used to find earliest event before first income
+          categories,
+          periodOffset,
+          selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
+        ),
+      [selectedPeriod, itemEvents, categories, periodOffset, payPeriodIncomeDates],
+    );
+
+    // Show toast when pay period boundaries shift automatically (e.g., after delete/undo of income event)
+    // Only show if offset didn't change (i.e., not normal navigation)
+    const prevPeriodStateRef = useRef<{
+      startDate: Date;
+      endDate: Date;
+      offset: number;
+    } | null>(null);
+    const hasInitializedRef = useRef(false);
+    useEffect(() => {
+      if (selectedPeriod !== 'payperiod') {
+        prevPeriodStateRef.current = null;
+        hasInitializedRef.current = false;
+        return;
+      }
+
+      const prev = prevPeriodStateRef.current;
+      const dateRangeChanged =
+        prev &&
+        (prev.startDate.getTime() !== periodDateRange.startDate.getTime() ||
+          prev.endDate.getTime() !== periodDateRange.endDate.getTime());
+      const offsetUnchanged = prev && prev.offset === periodOffset;
+
+      // Only show toast if:
+      // 1. We've already initialized (not first render or data loading)
+      // 2. Boundaries actually shifted
+      // 3. User didn't navigate (offset unchanged)
+      if (hasInitializedRef.current && dateRangeChanged && offsetUnchanged) {
+        presentInfo('Pay period boundaries updated', 2000);
+      }
+
+      prevPeriodStateRef.current = { ...periodDateRange, offset: periodOffset };
+      hasInitializedRef.current = true;
+    }, [selectedPeriod, periodDateRange, periodOffset, presentInfo]);
+
     // Fetch and merge resolved items from history
+    // IMPORTANT: Pass periodDateRange as dateRangeOverride to ensure history is fetched for
+    // the correct period boundaries. Without this, the hook calculates its own date range
+    // using itemEvents alone, which doesn't include resolved income events for pay periods.
     const {
       events: mergedEvents,
       historyItems,
@@ -441,6 +514,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       categories,
       budgetTrackerService,
       accounts,
+      periodDateRange, // Pass pre-calculated date range to ensure consistent filtering
     );
 
     // Notify parent of resolved count changes
@@ -459,22 +533,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       [mergedEvents],
     );
 
-    // Calculate date range ONCE using original itemEvents (not merged events)
-    // IMPORTANT: Use itemEvents because getDateRangeForPeriod uses income events to determine
-    // pay period boundaries. History items would add extra income events from past periods,
-    // shifting the calculated boundaries unexpectedly.
-    const periodDateRange = useMemo(
-      () =>
-        getDateRangeForPeriod(
-          selectedPeriod,
-          DateUtils.toDateAtNoon(new Date()),
-          itemEvents,
-          categories,
-          periodOffset,
-        ),
-      [selectedPeriod, itemEvents, categories, periodOffset],
-    );
-
     // Format date range for display
     const dateRangeText = useMemo(() => {
       return formatDateRange(
@@ -487,7 +545,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onDateRangeChange?.(dateRangeText);
     }, [dateRangeText, onDateRangeChange]);
 
-    // Navigation state - use itemEvents for consistent period boundaries
+    // Navigation state - pass payPeriodIncomeDates for consistent pay period boundaries
     const canNavigatePrevious = useMemo(() => {
       const nonHeaderEvents = itemEvents.filter(
         (e): e is ItemEvent => !e.header,
@@ -498,19 +556,25 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         periodOffset,
         categories,
         { dataType: 'all' },
+        undefined,
+        selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
       );
-    }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    }, [itemEvents, selectedPeriod, periodOffset, categories, payPeriodIncomeDates]);
 
-    // IMPORTANT: Use itemEvents (not nonHeaderMergedEvents) for same reason as dateRangeText
+    // Pass payPeriodIncomeDates for consistent navigation with pay period boundaries
     const canNavigateNext = useMemo(() => {
+      const nonHeaderEvents = itemEvents.filter(
+        (e): e is ItemEvent => !e.header,
+      );
       return canNavigateToNextPeriod(
-        itemEvents,
+        nonHeaderEvents,
         selectedPeriod,
         periodOffset,
         categories,
         { dataType: 'all', checkFutureData: true },
+        selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
       );
-    }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    }, [itemEvents, selectedPeriod, periodOffset, categories, payPeriodIncomeDates]);
 
     useEffect(() => {
       onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
@@ -603,11 +667,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   return; // Skip deleted events
                 }
 
+                // Get category type - try embedded category first, then fall back to lookup
+                // IMPORTANT: Check typ specifically because event.item?.category might be a
+                // partial object without typ (e.g., from history-derived events during SSE refresh)
                 const catId = event.item?.cat || event.item?.category?.id;
-                const category =
-                  event.item?.category ||
-                  categories.find((c) => c.id === catId);
-                const categoryType = category?.typ;
+                const categoryType =
+                  event.item?.category?.typ ||
+                  categories.find((c) => c.id === catId)?.typ;
 
                 if (categoryType === 'I') {
                   periodEvents.income.push(event);
@@ -618,6 +684,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               break; // Day can only belong to one period
             }
           }
+
         });
 
         // Create chart data points using the pre-grouped events
@@ -1347,8 +1414,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   id: event.id,
                   name: formatEventDate(event.payOn),
                   value: event.amt || 0,
-                  // Use disabled color for resolved events
-                  color: event.fromHistory ? chartColors.disabled : color,
+                  color,
                   metadata: {
                     isEvent: true,
                     isIncome: data.isIncome,
@@ -1384,6 +1450,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     // Render chart
     useEffect(() => {
       const dimensions = dimensionsRef.current;
+
       if (!svgElement || dimensions.width === 0) {
         return;
       }

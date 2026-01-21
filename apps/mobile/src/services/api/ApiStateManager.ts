@@ -167,6 +167,9 @@ export class ApiStateManager {
   // Signal for ANY SSE reconnection - used by ResolvedHistoryCache to clear cache
   // This fires on every reconnection regardless of whether a budget is selected
   private sseReconnectedSubject = new Subject<void>();
+  // Signal for when an item is deleted - used to clear history cache for that item
+  // (History items are CASCADE deleted in DB, so cache must also be invalidated)
+  private itemDeletedSubject = new Subject<string>();
 
   // ============= PUBLIC OBSERVABLES =============
 
@@ -197,6 +200,8 @@ export class ApiStateManager {
     this.budgetRefreshRequiredSubject.asObservable();
   /** Emits on ANY SSE reconnection - used by ResolvedHistoryCache to clear cache */
   public readonly sseReconnected$ = this.sseReconnectedSubject.asObservable();
+  /** Emits item ID when an item is deleted - used to clear history cache for that item */
+  public readonly itemDeleted$ = this.itemDeletedSubject.asObservable();
 
   // ============= SAFETY GUARDS =============
 
@@ -787,6 +792,9 @@ export class ApiStateManager {
         if (this.selectedItemSubject.value?.id === event.entityId) {
           this.selectedItemSubject.next(null);
         }
+        // Emit item deletion for history cache invalidation
+        // (History items are CASCADE deleted in DB, so cache must be cleared)
+        this.itemDeletedSubject.next(event.entityId);
         break;
     }
   }

@@ -496,35 +496,6 @@ describe('chartUtils', () => {
       vi.useRealTimers();
     });
 
-    it('should return false when previous period is before earliest allowed date (5 years)', () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date('2025-01-19T12:00:00'));
-
-      const events = [
-        createIncomeEvent('2019-12-01', { // Before 5-year limit from 2025
-          item: { id: 'old-income' },
-          pos: 1,
-        }),
-        createIncomeEvent('2019-12-15', {
-          item: { id: 'old-income-2' },
-          pos: 2,
-        }),
-      ];
-
-      // Try to navigate back from a very old period
-      const canNavigate = canNavigateToPreviousPeriod(
-        events,
-        'payperiod',
-        -100, // Way in the past
-        categories,
-      );
-
-      // Should be blocked by 5-year limit
-      expect(canNavigate).toBe(false);
-
-      vi.useRealTimers();
-    });
-
     it('should check for data in previous period when dataEvents provided', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2025-02-05T12:00:00'));

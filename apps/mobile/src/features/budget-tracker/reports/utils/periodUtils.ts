@@ -84,10 +84,22 @@ export function getEventsForPeriod(
       }
 
       const dayData = dataMap.get(dateKey)!;
-      const category =
-        event.item?.category ||
-        categories.find((c) => c.id === event.item?.cat);
-      const categoryType = category?.typ;
+
+      // Always push event to array (deleted events can be shown with X pattern)
+      dayData.events.push(event);
+
+      // Skip deleted events when calculating totals - they shouldn't contribute to values
+      // but are kept in events array for potential visualization (e.g., X pattern on bar chart)
+      if (event.sts === ItemEventStatus.Deleted) {
+        return;
+      }
+
+      // Get category type - try embedded category first, then fall back to lookup
+      // IMPORTANT: Check typ specifically because event.item?.category might be a
+      // partial object without typ (e.g., from history-derived events during SSE refresh)
+      const categoryType =
+        event.item?.category?.typ ||
+        categories.find((c) => c.id === event.item?.cat)?.typ;
       const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
         Math.abs(event.amt),
         currency,
@@ -102,7 +114,6 @@ export function getEventsForPeriod(
       // Transfer (typ === 'T') is intentionally excluded from income/expense totals
 
       dayData.net = dayData.income - dayData.expense;
-      dayData.events.push(event);
     });
 
   return { dailyData: dataMap, periodStart, periodEnd };
@@ -595,8 +606,8 @@ export function getUpcomingBills(
   const bills = itemEvents
     .filter((event) => {
       if (event.sts === ItemEventStatus.Deleted) return false;
-      // Include scheduled and paid events; resolved events are removed from the
-      // calculated events (they come from history merge if history is enabled)
+      // Filter out resolved events - they're already paid and should not appear in unpaid expenses
+      if (event.sts === ItemEventStatus.Resolved) return false;
       const category =
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);

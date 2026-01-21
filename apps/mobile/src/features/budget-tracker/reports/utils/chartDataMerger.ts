@@ -6,9 +6,11 @@ import {
   Category,
   Item,
   Account,
+  Schedule,
   formatItemEventStatus,
+  DAYS_IN_WEEK,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 
 /**
  * Merges resolved items from history into calculated item events for charts.
@@ -476,4 +478,214 @@ export function normalizeDateRange(
   }
 
   return { start, end };
+}
+
+/**
+ * Extracts income dates from itemEvents for pay period boundaries.
+ *
+ * This is the source of truth for pay period boundaries because it uses
+ * the events already correctly calculated by ItemEventCalculator.
+ *
+ * IMPORTANT: Do NOT recalculate dates from Item schedules - that duplicates
+ * ItemEventCalculator logic and can produce different results.
+ *
+ * @param itemEvents - Item events already calculated by ItemEventCalculator
+ * @param categories - Categories for determining income type
+ * @returns Sorted array of unique income dates
+ */
+export function extractIncomeDatesFromEvents(
+  itemEvents: ItemEvent[],
+  categories: Category[],
+): Date[] {
+  const incomeDatesMap = new Map<string, Date>();
+
+  // Filter to income events and extract unique dates
+  itemEvents.forEach((event) => {
+    // Check if this is an income event
+    const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
+    if (category?.typ !== 'I') return;
+
+    // Use payOn date (the effective date for display/calculation)
+    const dateKey = event.payOn.toISOString().split('T')[0];
+    if (!incomeDatesMap.has(dateKey)) {
+      incomeDatesMap.set(dateKey, DateUtils.toDateAtNoon(event.payOn));
+    }
+  });
+
+  // Return sorted dates
+  return Array.from(incomeDatesMap.values()).sort(
+    (a, b) => a.getTime() - b.getTime(),
+  );
+}
+
+/**
+ * @deprecated Use extractIncomeDatesFromEvents instead.
+ * This function duplicates ItemEventCalculator logic and can produce different results.
+ *
+ * Calculates income dates for pay period boundaries directly from Items.
+ *
+ * This is the source of truth for pay period boundaries because:
+ * 1. It uses the Item's schedules to calculate when income events occur
+ * 2. It only excludes positions in the `del` array (truly deleted)
+ * 3. Resolved positions (in `res` array) STILL anchor pay periods
+ *
+ * This bypasses all race conditions that occur when trying to merge:
+ * - itemEvents (which excludes resolved positions)
+ * - history cache (which updates asynchronously)
+ * - optimistic state (which is cleared at unpredictable times)
+ *
+ * @param items - All items in the budget
+ * @param categories - Categories for determining income type
+ * @param forecastYears - How many years to calculate (default: 3)
+ * @returns Sorted array of unique income dates
+ */
+export function getPayPeriodIncomeDates(
+  items: Item[],
+  categories: Category[],
+  forecastYears: number = 3,
+): Date[] {
+  const incomeDatesMap = new Map<string, Date>();
+  const today = DateUtils.toDateAtNoon(new Date());
+  const endOfForecast = DateUtils.addTime(today, forecastYears * 12, TimeUnit.Month);
+
+  // Process each item
+  items.forEach((item) => {
+    // Check if this is an income item
+    const category = item.category || categories.find((c) => c.id === item.cat);
+    if (category?.typ !== 'I') return;
+
+    // Process each schedule for this income item
+    item.sch.forEach((schedule) => {
+      const eventDates = generateScheduleEventDates(schedule, endOfForecast);
+
+      // Add dates that aren't deleted
+      eventDates.forEach(({ date, rawPos }) => {
+        // Only exclude if this position is DELETED
+        // Resolved positions (in schedule.res) should STILL anchor pay periods
+        if (schedule.del?.includes(rawPos)) return;
+
+        const dateKey = date.toISOString().split('T')[0];
+        if (!incomeDatesMap.has(dateKey)) {
+          incomeDatesMap.set(dateKey, date);
+        }
+      });
+    });
+  });
+
+  // Return sorted dates
+  return Array.from(incomeDatesMap.values()).sort(
+    (a, b) => a.getTime() - b.getTime(),
+  );
+}
+
+/**
+ * Generates event dates from a schedule (mirrors ItemEventCalculator logic).
+ * Returns dates with their raw position numbers for deletion checking.
+ */
+function generateScheduleEventDates(
+  schedule: Schedule,
+  endOfForecast: Date,
+): Array<{ date: Date; rawPos: number }> {
+  const events: Array<{ date: Date; rawPos: number }> = [];
+  let rawPos = 0;
+
+  if (!schedule.rep) {
+    // One-time occurrence
+    if (schedule.on) {
+      const dueOn = DateUtils.toDateAtNoon(schedule.on);
+      if (dueOn <= endOfForecast) {
+        rawPos++;
+        events.push({ date: dueOn, rawPos });
+      }
+    }
+    return events;
+  }
+
+  // Repeating schedule
+  const increment = schedule.evy || 1;
+  const begDate = schedule.beg
+    ? DateUtils.toDateAtNoon(schedule.beg)
+    : DateUtils.toDateAtNoon(new Date());
+  const endDate = schedule.end
+    ? DateUtils.toDateAtNoon(schedule.end)
+    : endOfForecast;
+
+  if (!endDate) return events;
+
+  if (schedule.weekly && schedule.dys?.length) {
+    // Weekly schedule
+    const weekDays = [...schedule.dys].sort((a, b) => a - b);
+    const currentDay = begDate.getDay();
+
+    // Find first weekday that's >= current day (converted to 1-based)
+    let firstDay = weekDays.find((d) => d - 1 >= currentDay);
+    const startDate = new Date(begDate);
+
+    if (!firstDay) {
+      firstDay = weekDays[0];
+      startDate.setDate(
+        startDate.getDate() + (DAYS_IN_WEEK - currentDay) + (firstDay - 1),
+      );
+    } else {
+      startDate.setDate(startDate.getDate() + (firstDay - 1 - currentDay));
+    }
+
+    const currentDate = new Date(DateUtils.toDateAtNoon(startDate));
+    let isFirstWeek = true;
+
+    while (currentDate <= endDate) {
+      weekDays.forEach((day) => {
+        if (isFirstWeek && day - 1 < startDate.getDay()) {
+          return;
+        }
+
+        const dueOn = new Date(currentDate);
+        dueOn.setDate(dueOn.getDate() - dueOn.getDay() + (day - 1));
+        const normalizedDueOn = DateUtils.toDateAtNoon(dueOn);
+
+        if (normalizedDueOn <= endOfForecast && normalizedDueOn >= begDate) {
+          rawPos++;
+          events.push({ date: normalizedDueOn, rawPos });
+        }
+      });
+
+      isFirstWeek = false;
+      currentDate.setDate(currentDate.getDate() + DAYS_IN_WEEK * increment);
+    }
+  } else if (!schedule.weekly && schedule.dts?.length) {
+    // Monthly schedule
+    const dayNums = schedule.dts.sort((a, b) => a - b);
+    const startMonth = new Date(begDate);
+    startMonth.setDate(1);
+
+    const currentMonth = new Date(startMonth);
+    let isFirstMonth = true;
+
+    while (currentMonth <= endDate) {
+      dayNums.forEach((dayNum) => {
+        const year = currentMonth.getFullYear();
+        const month = currentMonth.getMonth();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const effectiveDay = Math.min(dayNum, daysInMonth);
+
+        const dueOn = DateUtils.toDateAtNoon(
+          new Date(year, month, effectiveDay),
+        );
+
+        if (isFirstMonth && dueOn < begDate) {
+          return;
+        }
+
+        if (dueOn <= endOfForecast && dueOn <= endDate) {
+          rawPos++;
+          events.push({ date: dueOn, rawPos });
+        }
+      });
+
+      isFirstMonth = false;
+      currentMonth.setMonth(currentMonth.getMonth() + increment);
+    }
+  }
+
+  return events;
 }

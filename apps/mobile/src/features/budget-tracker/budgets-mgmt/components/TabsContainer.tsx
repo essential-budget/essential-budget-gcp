@@ -57,7 +57,7 @@ interface RouteParams {
 type LoadingState = 'loading' | 'ready' | 'error';
 
 const TabsContainer: React.FC = () => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
   const { budgetId } = useParams<RouteParams>();
   const history = useHistory();
   const location = useLocation();
@@ -212,10 +212,11 @@ const TabsContainer: React.FC = () => {
   const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
   const isOffersTabEnabled = isDataTabsEnabled; // Offers need budget data to analyze
 
+  // Hide Offers tab if premium user has opted to hide it
+  const shouldShowOffersTab = !(canAccessPremiumFeatures && settings?.hideOffers);
+
   const handleTabClick = (url: string) => {
-    if (isOffersTabEnabled) {
-      history.push(url.replace(':budgetId', budgetId));
-    }
+    history.push(url.replace(':budgetId', budgetId));
   };
 
   return (
@@ -332,18 +333,20 @@ const TabsContainer: React.FC = () => {
           <Icon ionIcon={timeOutline} />
           <IonLabel>History</IonLabel>
         </IonTabButton>
-        <IonTabButton
-          key={`offers-${isOffersTabEnabled}`}
-          tab="offers"
-          selected={selectedTab === 'offers'}
-          href="#"
-          onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_OFFERS)}
-          disabled={!isOffersTabEnabled}
-          className={!isOffersTabEnabled ? 'tab-disabled' : ''}
-        >
-          <Icon ionIcon={starOutline} />
-          <IonLabel>Picks</IonLabel>
-        </IonTabButton>
+        {shouldShowOffersTab && (
+          <IonTabButton
+            key={`offers-${isOffersTabEnabled}`}
+            tab="offers"
+            selected={selectedTab === 'offers'}
+            href="#"
+            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_OFFERS)}
+            disabled={!isOffersTabEnabled}
+            className={!isOffersTabEnabled ? 'tab-disabled' : ''}
+          >
+            <Icon ionIcon={starOutline} />
+            <IonLabel>Picks</IonLabel>
+          </IonTabButton>
+        )}
         {/* <IonTabButton
           tab="more"
           href="#"

@@ -6,7 +6,6 @@ import React, {
   useCallback,
   forwardRef,
   useImperativeHandle,
-  useSyncExternalStore,
 } from 'react';
 import { select, Selection } from 'd3-selection';
 import { scaleBand } from 'd3-scale';
@@ -42,7 +41,7 @@ import {
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
-import { combineEventsForPayPeriodCalculation } from '../../utils/chartDataMerger';
+import { extractIncomeDatesFromEvents } from '../../utils/chartDataMerger';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -459,82 +458,48 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     }, []);
 
     // === PAY PERIOD BOUNDARY CALCULATION ===
-    // Circular dependency: useChartDataWithHistory needs a date range to filter history,
-    // but for pay period mode, we need history to know which income events anchor periods.
-    // Solution: fetch ALL history first (unfiltered), calculate boundaries, then pass to hook.
+    // For pay period mode, calculate income dates directly from the Items themselves.
+    // This is the source of truth because:
+    // 1. Item schedules define when income events occur
+    // 2. Item's del array defines which positions are DELETED (should NOT anchor periods)
+    // 3. Item's res array is IRRELEVANT (resolved events STILL anchor periods)
     //
-    // Cache reactivity: The service cache isn't reactive, so we use historyItems.length
-    // as a signal that SSE updated the cache, triggering a re-read via cacheVersion.
-    const [cacheVersion, setCacheVersion] = useState(0);
+    // Income dates are extracted directly from itemEvents calculated by ItemEventCalculator.
+    // This is the single source of truth - do NOT recalculate from Item schedules.
+    const payPeriodIncomeDates = useMemo(() => {
+      if (selectedPeriod !== 'payperiod') return [];
+      return extractIncomeDatesFromEvents(itemEvents, categories);
+    }, [selectedPeriod, itemEvents, categories]);
 
-    // Subscribe to optimistically unresolved events (events being undone) for pay period calculation
-    // This ensures pay period boundaries update immediately when an income event is undone
-    const emptyUndoMap = useMemo(() => new Map<string, ItemEvent>(), []);
-    const subscribeToOptimisticUndo = useCallback(
-      (onStoreChange: () => void) => {
-        if (!budgetTrackerService) return () => {};
-        const subscription = budgetTrackerService.optimisticallyUnresolved$.subscribe(onStoreChange);
-        return () => subscription.unsubscribe();
-      },
-      [budgetTrackerService],
-    );
-    const getOptimisticUndoSnapshot = useCallback(() => {
-      if (!budgetTrackerService) return emptyUndoMap;
-      return budgetTrackerService.getOptimisticallyUnresolved();
-    }, [budgetTrackerService, emptyUndoMap]);
-    const optimisticallyUnresolved = useSyncExternalStore(
-      subscribeToOptimisticUndo,
-      getOptimisticUndoSnapshot,
-    );
+    // For pay period calculation, we pass incomeDates directly to getDateRangeForPeriod.
+    // itemEvents is still passed for finding earliest event before first income (period -1).
 
-    const allCachedHistoryForPayPeriod = useMemo(() => {
-      if (selectedPeriod !== 'payperiod' || !budgetTrackerService) return [];
-      const currentYear = new Date().getFullYear();
-      return budgetTrackerService.getHistoryItemsForYears([currentYear, currentYear + 1, currentYear + 2]);
-    }, [selectedPeriod, budgetTrackerService, cacheVersion]);
-
-    // Combine scheduled + resolved income (excluding deleted) for period boundary calculation
-    // Also include optimistically unresolved income events (being undone) so boundaries update immediately
-    const eventsForPeriodCalc = useMemo(() => {
-      if (selectedPeriod !== 'payperiod') return itemEvents;
-      const baseEvents = combineEventsForPayPeriodCalculation(itemEvents, allCachedHistoryForPayPeriod, categories);
-
-      // Add income events from optimisticallyUnresolved that aren't already in baseEvents
-      if (optimisticallyUnresolved.size === 0) return baseEvents;
-
-      const existingKeys = new Set(
-        baseEvents
-          .filter((e): e is ItemEvent => !e.header)
-          .map((e) => `${e.item?.id}_${e.pos}`),
-      );
-
-      const undoIncomeEvents: ItemEvent[] = [];
-      for (const [eventKey, undoEvent] of optimisticallyUnresolved) {
-        // Skip if already in base events
-        if (existingKeys.has(eventKey)) continue;
-        // Only include income events for pay period calculation
-        const category = undoEvent.item?.category || categories.find((c) => c.id === undoEvent.item?.cat);
-        if (category?.typ === 'I') {
-          undoIncomeEvents.push(undoEvent);
-        }
-      }
-
-      if (undoIncomeEvents.length === 0) return baseEvents;
-      return [...baseEvents, ...undoIncomeEvents];
-    }, [selectedPeriod, itemEvents, allCachedHistoryForPayPeriod, categories, optimisticallyUnresolved]);
-
+    // Calculate date range for the selected period.
+    // For pay periods, we pass incomeDates directly (6th param) calculated from Items.
+    // itemEvents is still passed to find earliest event before first income (for period -1).
     const periodDateRange = useMemo(
-      () => getDateRangeForPeriod(selectedPeriod, DateUtils.toDateAtNoon(new Date()), eventsForPeriodCalc, categories, periodOffset),
-      [selectedPeriod, eventsForPeriodCalc, categories, periodOffset],
+      () => {
+        return getDateRangeForPeriod(
+          selectedPeriod,
+          DateUtils.toDateAtNoon(new Date()),
+          itemEvents, // Used to find earliest event before first income
+          categories,
+          periodOffset,
+          selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
+        );
+      },
+      [selectedPeriod, itemEvents, categories, periodOffset, payPeriodIncomeDates],
     );
 
     // Show toast when pay period boundaries shift automatically (e.g., after delete/undo of income event)
     // Only show if offset didn't change (i.e., not normal navigation)
     const prevPeriodStateRef = useRef<{ startDate: Date; endDate: Date; offset: number } | null>(null);
+    const hasInitializedRef = useRef(false);
     const toast = useAppToast();
     useEffect(() => {
       if (selectedPeriod !== 'payperiod') {
         prevPeriodStateRef.current = null;
+        hasInitializedRef.current = false;
         return;
       }
 
@@ -545,11 +510,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       );
       const offsetUnchanged = prev && prev.offset === periodOffset;
 
-      // Only show toast if boundaries shifted but user didn't navigate (offset unchanged)
-      if (dateRangeChanged && offsetUnchanged) {
+      // Only show toast if:
+      // 1. We've already initialized (not first render or data loading)
+      // 2. Boundaries actually shifted
+      // 3. User didn't navigate (offset unchanged)
+      if (hasInitializedRef.current && dateRangeChanged && offsetUnchanged) {
         toast.presentInfo('Pay period boundaries updated', 2000);
       }
+
       prevPeriodStateRef.current = { ...periodDateRange, offset: periodOffset };
+      hasInitializedRef.current = true;
     }, [selectedPeriod, periodDateRange, periodOffset, toast]);
 
     // Fetch and merge resolved items from history (pass calculated date range for pay period mode)
@@ -564,9 +534,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       itemEvents, selectedPeriod, periodOffset, categories, budgetTrackerService, accounts,
       selectedPeriod === 'payperiod' ? periodDateRange : undefined,
     );
-
-    // Trigger cache re-read when SSE updates history
-    useEffect(() => { setCacheVersion((v) => v + 1); }, [historyItems.length]);
 
     // Notify parent of resolved count changes
     useEffect(() => {
@@ -596,42 +563,44 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onDateRangeChange?.(dateRangeText);
     }, [dateRangeText, onDateRangeChange]);
 
-    // Filter out headers from eventsForPeriodCalc for navigation functions
-    const nonHeaderEventsForPeriodCalc = useMemo(
-      () => eventsForPeriodCalc.filter((e): e is ItemEvent => !e.header),
-      [eventsForPeriodCalc],
+    // Filter out headers from itemEvents for navigation functions
+    const nonHeaderItemEvents = useMemo(
+      () => itemEvents.filter((e): e is ItemEvent => !e.header),
+      [itemEvents],
     );
 
-    // Navigation state - use eventsForPeriodCalc for consistent period boundaries
-    // This ensures navigation matches the displayed period boundaries
+    // Navigation state - pass payPeriodIncomeDates for consistent pay period boundaries
     // Pass nonHeaderMergedEvents as dataEvents to check for actual data in previous periods
     const canNavigatePrevious = useMemo(() => {
       return canNavigateToPreviousPeriod(
-        nonHeaderEventsForPeriodCalc,
+        nonHeaderItemEvents,
         selectedPeriod,
         periodOffset,
         categories,
         { dataType: 'all' },
         nonHeaderMergedEvents,
+        selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
       );
     }, [
-      nonHeaderEventsForPeriodCalc,
+      nonHeaderItemEvents,
       selectedPeriod,
       periodOffset,
       categories,
       nonHeaderMergedEvents,
+      payPeriodIncomeDates,
     ]);
 
-    // Use eventsForPeriodCalc for consistent navigation with displayed period boundaries
+    // Pass payPeriodIncomeDates for consistent navigation with pay period boundaries
     const canNavigateNext = useMemo(() => {
       return canNavigateToNextPeriod(
-        nonHeaderEventsForPeriodCalc,
+        nonHeaderItemEvents,
         selectedPeriod,
         periodOffset,
         categories,
         { dataType: 'all', checkFutureData: true },
+        selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
       );
-    }, [nonHeaderEventsForPeriodCalc, selectedPeriod, periodOffset, categories]);
+    }, [nonHeaderItemEvents, selectedPeriod, periodOffset, categories, payPeriodIncomeDates]);
 
     useEffect(() => {
       onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
@@ -2730,14 +2699,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       console.error('Chart history error:', error);
     }
 
-    // Use eventsForPeriodCalc for consistent period boundaries (includes resolved income from history)
+    // Use itemEvents with payPeriodIncomeDates for consistent period boundaries
     const today = DateUtils.toDateAtNoon(new Date());
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       today,
-      eventsForPeriodCalc,
+      itemEvents,
       categories,
       periodOffset,
+      selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
     );
     const isCurrentPeriod = today >= startDate && today < endDate;
     // Check if there's actual cash flow data (non-zero income or expenses)
