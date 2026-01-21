@@ -163,6 +163,7 @@ const D3UpcomingBillsChart = forwardRef<
     }, [selectedPeriod, periodOffset, onSelectionChange]);
 
   // Filter out header events and optionally transaction tracked items
+  // Note: Resolved events are filtered centrally in ItemEventState
   const itemEvents = useMemo(
     () =>
       gridItemEvents.filter((e): e is ItemEvent => {
@@ -583,7 +584,7 @@ const D3UpcomingBillsChart = forwardRef<
       .attr('rx', 4)
       .attr('ry', 4)
       .style('cursor', 'pointer')
-      .on('mouseenter', function (event: any, d: any) {
+      .on('mouseenter', (event: any, d: any) => {
         const index = chartDataWithTruncated.findIndex((item) => item === d);
         setHoveredBar(index);
 
@@ -600,11 +601,6 @@ const D3UpcomingBillsChart = forwardRef<
           });
         }
 
-        select(this)
-          .transition()
-          .duration(150)
-          .attr('stroke', getBarColor(d.urgency))
-          .attr('stroke-width', 2);
       })
       .on('mousemove', (event: any, d: any) => {
         const container = scrollContainerNode?.getBoundingClientRect();
@@ -620,19 +616,13 @@ const D3UpcomingBillsChart = forwardRef<
           });
         }
       })
-      .on('mouseleave', function () {
+      .on('mouseleave', () => {
         setHoveredBar(null);
         setTooltipData({
           visible: false,
           position: { x: 0, y: 0 },
           data: null,
         });
-
-        select(this)
-          .transition()
-          .duration(150)
-          .attr('stroke', 'none')
-          .attr('stroke-width', 0);
       })
       // Click handler for selection
       .on('click', (event: any, d: any) => {
@@ -838,17 +828,8 @@ const D3UpcomingBillsChart = forwardRef<
         scrollToIndex = index;
       }
 
-      // Apply stroke to selected bar
-      bars.each(function (_d: any, i: number) {
-        const bar = select(this);
-        if (i === index) {
-          bar
-            .attr('stroke', 'var(--ion-color-primary)')
-            .attr('stroke-width', 3);
-        } else {
-          bar.attr('stroke', 'none').attr('stroke-width', 0);
-        }
-      });
+      // Clear any strokes - selection is indicated by opacity only
+      bars.attr('stroke', 'none').attr('stroke-width', 0);
     }
     // If hovering a legend item (and no selection)
     else if (hoveredLegendItem) {

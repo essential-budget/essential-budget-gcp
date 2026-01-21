@@ -321,6 +321,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // - If no history yet → use optimistic
     // Optimistic state is cleared on budget switch (in loadBudgetData).
 
+    // itemDeleted$ → clear history cache for that item
+    // (History items are CASCADE deleted in DB when item is deleted)
+    this.subscriptions.push(
+      this.apiService.itemDeleted$.subscribe({
+        next: (itemId) => {
+          this.resolvedHistoryCache.removeItemsByItemId(itemId);
+        },
+      }),
+    );
+
     // Note: Entity subscriptions for item event calculation are now handled by ItemEventState
     // Note: Budget permission subscription is now handled by BudgetPermissionState
     // Note: Header type loading from storage is now handled by HeaderTypeState

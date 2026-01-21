@@ -533,13 +533,19 @@ const CategoryBreakdown3LevelChart = forwardRef<
             const subcatChildren: any[] = [];
 
             subcatItems.forEach(([itemKey, itemData]) => {
+              // Get the item entity from the events (source of truth from ItemEventCalculator)
+              // Fall back to fullItems lookup for backwards compatibility
+              const itemEventData = itemEventsMap.get(itemKey);
+              const itemEntity = itemEventData?.events[0]?.item ||
+                fullItems.find((i) => i.id === itemData.itemId);
+
               const itemNode: any = {
                 id: `item-${itemKey}`,
                 name: itemData.itemName,
                 value: showIndividualEvents ? undefined : itemData.value,
                 color: adjustColor(subcatColor, colorDir * 18),
                 entityType: 'item' as const,
-                entity: fullItems.find((i) => i.id === itemData.itemId),
+                entity: itemEntity,
               };
 
               // Add events as children if enabled
@@ -580,18 +586,24 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
           // Add category-level items as children
           categoryItems.forEach(([itemKey, itemData]) => {
+            // Get the item entity from the events (source of truth from ItemEventCalculator)
+            // Fall back to fullItems lookup for backwards compatibility
+            const catItemEventData = itemEventsMap.get(itemKey);
+            const catItemEntity = catItemEventData?.events[0]?.item ||
+              fullItems.find((i) => i.id === itemData.itemId);
+
             const itemNode: any = {
               id: `item-${itemKey}`,
               name: itemData.itemName,
               value: showIndividualEvents ? undefined : itemData.value,
               color: adjustColor(baseColor, colorDir * 18),
               entityType: 'item' as const,
-              entity: fullItems.find((i) => i.id === itemData.itemId),
+              entity: catItemEntity,
             };
 
             // Add events as children if enabled
             if (showIndividualEvents) {
-              const itemEventData = itemEventsMap.get(itemKey);
+              const itemEventData = catItemEventData;
               if (itemEventData && itemEventData.events.length > 0) {
                 itemNode.children = itemEventData.events.map((event) => {
                   // Use event.id for unique key (matches Sankey chart pattern)

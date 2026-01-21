@@ -606,8 +606,8 @@ export function getUpcomingBills(
   const bills = itemEvents
     .filter((event) => {
       if (event.sts === ItemEventStatus.Deleted) return false;
-      // Include scheduled and paid events; resolved events are removed from the
-      // calculated events (they come from history merge if history is enabled)
+      // Filter out resolved events - they're already paid and should not appear in unpaid expenses
+      if (event.sts === ItemEventStatus.Resolved) return false;
       const category =
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);

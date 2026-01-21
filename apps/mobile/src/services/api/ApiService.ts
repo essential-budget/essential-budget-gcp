@@ -76,6 +76,8 @@ export class ApiService {
   public readonly budgetRefreshRequired$ = this.stateManager.budgetRefreshRequired$;
   /** Emits on ANY SSE reconnection - used by ResolvedHistoryCache to clear cache */
   public readonly sseReconnected$ = this.stateManager.sseReconnected$;
+  /** Emits item ID when an item is deleted - used to clear history cache for that item */
+  public readonly itemDeleted$ = this.stateManager.itemDeleted$;
 
   // Synchronous getter for current changes (no Promise overhead)
   public get currentChanges(): ItemEventChange[] {

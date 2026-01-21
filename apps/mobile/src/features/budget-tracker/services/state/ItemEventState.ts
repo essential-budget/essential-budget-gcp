@@ -89,8 +89,10 @@ export class ItemEventState {
       ])
         .pipe(debounceTime(50))
         .subscribe({
-          next: async ([accounts, categories, items, _changes]) => {
-            if (this.deps.isLoadingBudget()) return;
+          next: async ([accounts, categories, items, changes]) => {
+            if (this.deps.isLoadingBudget()) {
+              return;
+            }
 
             // Check if any required data is missing
             if (!accounts || !categories || !items) {

@@ -148,19 +148,20 @@ export const calculateItemEvents = ({
         const rawPos = (schedulePositions.get(scheduleId) || 0) + 1;
         schedulePositions.set(scheduleId, rawPos);
 
-        // Check if this event is deleted or resolved (using schedule-level positions)
-        const deleted = info.schedule.del?.includes(rawPos);
-        const resolved = info.schedule.res?.includes(rawPos);
+        // Apply starting position offset for display
+        // Formula: startPos + rawPos - 1 (e.g., startPos=5, rawPos=1 -> displayPos=5)
+        const startPos = info.schedule.startPos || 1;
+        const displayPos = startPos + rawPos - 1;
+
+        // Check if this event is deleted or resolved
+        // del and res arrays store displayPos values (the position sent to/from the API)
+        const deleted = info.schedule.del?.includes(displayPos);
+        const resolved = info.schedule.res?.includes(displayPos);
 
         // Skip deleted events, but include resolved events (with sts='R')
         // Resolved events are needed by charts to anchor pay period boundaries
         // PlannerGrid and PlannerCalendar filter them out since they're shown via history
         if (!deleted) {
-          // Apply starting position offset for display
-          // Formula: startPos + rawPos - 1 (e.g., startPos=5, rawPos=1 -> displayPos=5)
-          const startPos = info.schedule.startPos || 1;
-          const displayPos = startPos + rawPos - 1;
-
           // Find change by schedule ID and DISPLAY position (position in changes reflects display position)
           const change = changes.find(
             (c) => c.schId === scheduleId && c.pos === displayPos,
@@ -395,7 +396,11 @@ function createEvent(
     if (change.sort !== undefined) {
       event.sort = change.sort;
     }
-    if (change.sts) event.sts = change.sts;
+    // Don't let change override resolved status - resolved events must stay 'R'
+    // (change record may not be deleted yet due to SSE race condition)
+    if (change.sts && !isResolved) {
+      event.sts = change.sts;
+    }
     if (change.payOn) {
       // Ensure payOn is a Date object (API returns string)
       event.payOn = DateUtils.toDateAtNoon(change.payOn);

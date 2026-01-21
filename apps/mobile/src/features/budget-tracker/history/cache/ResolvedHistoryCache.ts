@@ -274,6 +274,28 @@ export class ResolvedHistoryCache {
   }
 
   /**
+   * Remove items from the cache by item ID (itmId).
+   * Called when an item is deleted - its history items should also be removed
+   * since they're deleted via CASCADE in the database.
+   */
+  public removeItemsByItemId(itemId: string): void {
+    let removedCount = 0;
+
+    // Remove from all cached years
+    for (const [year, items] of this.cache) {
+      const filtered = items.filter((item) => item.itmId !== itemId);
+      if (filtered.length !== items.length) {
+        removedCount += items.length - filtered.length;
+        this.cache.set(year, filtered);
+      }
+    }
+
+    if (removedCount > 0) {
+      console.log(`[HistoryCache] Removed ${removedCount} history items for deleted item ${itemId}`);
+    }
+  }
+
+  /**
    * Clear the entire cache.
    * Called on budget switch and SSE reconnection.
    * Does NOT cancel in-flight fetches - they will complete but their results

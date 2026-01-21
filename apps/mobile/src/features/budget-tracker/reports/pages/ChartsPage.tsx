@@ -494,7 +494,10 @@ const ChartsPage: React.FC = () => {
 
   const handlePayEvent = useCallback(() => {
     const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
-    if (selection?.type === 'itemEvent' || selection?.type === 'event') {
+    if (!selection?.entity) return;
+    // History items (sunburst only) cannot be paid
+    if ('fromHistory' in selection && selection.fromHistory) return;
+    if (selection.type === 'itemEvent' || selection.type === 'event') {
       budgetTrackerService.selectItemEvent(selection.entity as ItemEvent);
       budgetTrackerService.payItemEvent();
     }
@@ -502,7 +505,14 @@ const ChartsPage: React.FC = () => {
 
   const handleResolveEvent = useCallback(async () => {
     const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
-    if (selection?.type === 'itemEvent' || selection?.type === 'event') {
+    if (!selection?.entity) {
+      return;
+    }
+    // History items (sunburst only) cannot be resolved
+    if ('fromHistory' in selection && selection.fromHistory) {
+      return;
+    }
+    if (selection.type === 'itemEvent' || selection.type === 'event') {
       const event = selection.entity as ItemEvent;
 
       // Validate event has required data for resolve
@@ -523,7 +533,10 @@ const ChartsPage: React.FC = () => {
 
   const handleEditSelection = useCallback(() => {
     const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
-    if (!selection) return;
+    if (!selection || !selection.entity) return;
+
+    // History items (sunburst only) are handled by HistoryViewModal in the chart component
+    if ('fromHistory' in selection && selection.fromHistory) return;
 
     switch (selection.type) {
       case 'account':
@@ -549,6 +562,10 @@ const ChartsPage: React.FC = () => {
   const handleDeleteSelection = useCallback(() => {
     const selection = sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection) return;
+
+    // Cannot delete items from history (sunburst only) or with missing entity data
+    if (!selection.entity) return;
+    if ('fromHistory' in selection && selection.fromHistory) return;
 
     switch (selection.type) {
       case 'account':
@@ -631,11 +648,14 @@ const ChartsPage: React.FC = () => {
       : null;
     // Check if selected event is from history (resolved) - these cannot be modified
     const isFromHistory = selectedEvent?.fromHistory === true;
+    const needsConfirmation = selectedEvent
+      ? budgetTrackerService.needsBalanceConfirmation(selectedEvent)
+      : false;
     const canResolve =
       isEventSelected &&
       selectedEvent &&
       !isFromHistory &&
-      !budgetTrackerService.needsBalanceConfirmation(selectedEvent);
+      !needsConfirmation;
 
     return [
       {
