@@ -58,10 +58,7 @@ import { EBToggle } from '@/core/components/EBToggle';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { IonList, IonListHeader, IonItem, IonLabel } from '@ionic/react';
 import './D3CashFlowChart.scss';
-import {
-  SankeySelection,
-  D3CashFlowChartHandle,
-} from './cashFlowTypes';
+import { SankeySelection, D3CashFlowChartHandle } from './cashFlowTypes';
 
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
@@ -89,7 +86,11 @@ interface CashFlowChartProps {
 
 // D3CashFlowChartHandle and SankeySelection are imported from cashFlowTypes.ts
 // Re-export for backwards compatibility
-export type { D3CashFlowChartHandle, SankeySelection, SankeySelectionType } from './cashFlowTypes';
+export type {
+  D3CashFlowChartHandle,
+  SankeySelection,
+  SankeySelectionType,
+} from './cashFlowTypes';
 
 interface ChartDataPoint {
   label: string;
@@ -269,7 +270,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         showTrendLine,
         normalizeBarHeights,
       });
-    }, [hiddenAccountIds, showTrendLine, normalizeBarHeights, isSettingsLoaded]);
+    }, [
+      hiddenAccountIds,
+      showTrendLine,
+      normalizeBarHeights,
+      isSettingsLoaded,
+    ]);
 
     // Toggle account visibility
     const toggleAccountVisibility = useCallback((accountId: string) => {
@@ -342,12 +348,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     }, []);
 
     // Use shared hook for period calculation, date range formatting, and pay period boundary toast
-    const { periodDateRange, dateRangeText, payPeriodIncomeDates } = useCashFlowPeriod({
-      itemEvents,
-      categories,
-      selectedPeriod,
-      periodOffset,
-    });
+    const { periodDateRange, dateRangeText, payPeriodIncomeDates } =
+      useCashFlowPeriod({
+        itemEvents,
+        categories,
+        selectedPeriod,
+        periodOffset,
+      });
 
     // Fetch and merge resolved items from history (pass calculated date range for pay period mode)
     const {
@@ -358,7 +365,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       isLoadingYears,
       loadingYearsMessage,
     } = useChartDataWithHistory(
-      itemEvents, selectedPeriod, periodOffset, categories, budgetTrackerService, accounts,
+      itemEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      budgetTrackerService,
+      accounts,
       selectedPeriod === 'payperiod' ? periodDateRange : undefined,
     );
 
@@ -394,7 +406,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Fetch earliest history date for navigation bounds (single API call per budget)
     // Also updates locally if historyItems contains an earlier date than what was fetched
-    const { earliestHistoryDate } = useHistoryDateRange(budgetTrackerService, historyItems);
+    const { earliestHistoryDate } = useHistoryDateRange(
+      budgetTrackerService,
+      historyItems,
+    );
 
     // Use shared hook for navigation state calculation
     useCashFlowNavigation({
@@ -582,11 +597,20 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         );
 
         const rawIncomeTotal = incomeAmounts.reduce((sum, amt) => sum + amt, 0);
-        const rawExpenseTotal = expenseAmounts.reduce((sum, amt) => sum + amt, 0);
-        const rawScaledIncome = normalizeBarHeights ? sqrtScale(rawIncomeTotal) : rawIncomeTotal;
-        const rawScaledExpense = normalizeBarHeights ? sqrtScale(rawExpenseTotal) : rawExpenseTotal;
+        const rawExpenseTotal = expenseAmounts.reduce(
+          (sum, amt) => sum + amt,
+          0,
+        );
+        const rawScaledIncome = normalizeBarHeights
+          ? sqrtScale(rawIncomeTotal)
+          : rawIncomeTotal;
+        const rawScaledExpense = normalizeBarHeights
+          ? sqrtScale(rawExpenseTotal)
+          : rawExpenseTotal;
         // Net is signed (can be negative) - scale uses sqrtScaleSigned
-        const rawScaledNet = normalizeBarHeights ? sqrtScaleSigned(dataPoint.net) : dataPoint.net;
+        const rawScaledNet = normalizeBarHeights
+          ? sqrtScaleSigned(dataPoint.net)
+          : dataPoint.net;
 
         return {
           dataPoint,
@@ -605,91 +629,103 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       // Calculate cap based on median × 4 (only when normalized and enough data points)
       // Use INDIVIDUAL event amounts, not period totals, to get a meaningful median
       const scaledCap = normalizeBarHeights
-        ? calculateOutlierCap(preProcessed.flatMap((p) => [...p.incomeAmounts, ...p.expenseAmounts]))
+        ? calculateOutlierCap(
+            preProcessed.flatMap((p) => [
+              ...p.incomeAmounts,
+              ...p.expenseAmounts,
+            ]),
+          )
         : Infinity;
 
       // Second pass: apply cap and build stacks
-      return preProcessed.map(({
-        dataPoint,
-        sortedIncome,
-        sortedExpense,
-        incomeAmounts,
-        expenseAmounts,
-        rawIncomeTotal,
-        rawExpenseTotal,
-        rawScaledIncome,
-        rawScaledExpense,
-        rawScaledNet,
-      }) => {
-        const isIncomeCapped = rawScaledIncome > scaledCap;
-        const isExpenseCapped = rawScaledExpense > scaledCap;
-        const scaledIncomeTotal = Math.min(rawScaledIncome, scaledCap);
-        const scaledExpenseTotal = Math.min(rawScaledExpense, scaledCap);
-        // Cap net values (signed) - use scaledCap for positive, -scaledCap for negative
-        const isNetCapped = Math.abs(rawScaledNet) > scaledCap;
-        const scaledNet = rawScaledNet >= 0
-          ? Math.min(rawScaledNet, scaledCap)
-          : Math.max(rawScaledNet, -scaledCap);
-
-        // Build income stack - capped sqrt-weighted distribution when normalized
-        const incomeWeights = normalizeBarHeights
-          ? calculateCappedSqrtWeights(incomeAmounts)
-          : incomeAmounts.map((amt) => rawIncomeTotal > 0 ? amt / rawIncomeTotal : 0);
-        let yAccumulator = 0;
-        const incomeStack: StackSegment[] = sortedIncome.map((event, i) => {
-          const amount = incomeAmounts[i];
-          const visualHeight = incomeWeights[i] * scaledIncomeTotal;
-          const segment: StackSegment = {
-            eventId: event.id,
-            stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
-            amount,
-            yStart: yAccumulator,
-            yEnd: yAccumulator + visualHeight,
-            fromHistory: event.fromHistory ?? false,
-            isDeleted: event.sts === ItemEventStatus.Deleted,
-            event,
-          };
-          yAccumulator += visualHeight;
-          return segment;
-        });
-
-        // Build expense stack - capped sqrt-weighted distribution when normalized
-        const expenseWeights = normalizeBarHeights
-          ? calculateCappedSqrtWeights(expenseAmounts)
-          : expenseAmounts.map((amt) => rawExpenseTotal > 0 ? amt / rawExpenseTotal : 0);
-        yAccumulator = 0;
-        const expenseStack: StackSegment[] = sortedExpense.map((event, i) => {
-          const amount = expenseAmounts[i];
-          const visualHeight = expenseWeights[i] * scaledExpenseTotal;
-          const segment: StackSegment = {
-            eventId: event.id,
-            stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
-            amount,
-            yStart: yAccumulator,
-            yEnd: yAccumulator + visualHeight,
-            fromHistory: event.fromHistory ?? false,
-            isDeleted: event.sts === ItemEventStatus.Deleted,
-            event,
-          };
-          yAccumulator += visualHeight;
-          return segment;
-        });
-
-        return {
-          ...dataPoint,
-          incomeStack,
-          expenseStack,
-          scaledIncomeTotal,
-          scaledExpenseTotal,
-          scaledNet,
-          rawScaledIncomeTotal: rawScaledIncome,
-          rawScaledExpenseTotal: rawScaledExpense,
+      return preProcessed.map(
+        ({
+          dataPoint,
+          sortedIncome,
+          sortedExpense,
+          incomeAmounts,
+          expenseAmounts,
+          rawIncomeTotal,
+          rawExpenseTotal,
+          rawScaledIncome,
+          rawScaledExpense,
           rawScaledNet,
-          isIncomeCapped,
-          isExpenseCapped,
-          isNetCapped,
-        };
-      });
+        }) => {
+          const isIncomeCapped = rawScaledIncome > scaledCap;
+          const isExpenseCapped = rawScaledExpense > scaledCap;
+          const scaledIncomeTotal = Math.min(rawScaledIncome, scaledCap);
+          const scaledExpenseTotal = Math.min(rawScaledExpense, scaledCap);
+          // Cap net values (signed) - use scaledCap for positive, -scaledCap for negative
+          const isNetCapped = Math.abs(rawScaledNet) > scaledCap;
+          const scaledNet =
+            rawScaledNet >= 0
+              ? Math.min(rawScaledNet, scaledCap)
+              : Math.max(rawScaledNet, -scaledCap);
+
+          // Build income stack - capped sqrt-weighted distribution when normalized
+          const incomeWeights = normalizeBarHeights
+            ? calculateCappedSqrtWeights(incomeAmounts)
+            : incomeAmounts.map((amt) =>
+                rawIncomeTotal > 0 ? amt / rawIncomeTotal : 0,
+              );
+          let yAccumulator = 0;
+          const incomeStack: StackSegment[] = sortedIncome.map((event, i) => {
+            const amount = incomeAmounts[i];
+            const visualHeight = incomeWeights[i] * scaledIncomeTotal;
+            const segment: StackSegment = {
+              eventId: event.id,
+              stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
+              amount,
+              yStart: yAccumulator,
+              yEnd: yAccumulator + visualHeight,
+              fromHistory: event.fromHistory ?? false,
+              isDeleted: event.sts === ItemEventStatus.Deleted,
+              event,
+            };
+            yAccumulator += visualHeight;
+            return segment;
+          });
+
+          // Build expense stack - capped sqrt-weighted distribution when normalized
+          const expenseWeights = normalizeBarHeights
+            ? calculateCappedSqrtWeights(expenseAmounts)
+            : expenseAmounts.map((amt) =>
+                rawExpenseTotal > 0 ? amt / rawExpenseTotal : 0,
+              );
+          yAccumulator = 0;
+          const expenseStack: StackSegment[] = sortedExpense.map((event, i) => {
+            const amount = expenseAmounts[i];
+            const visualHeight = expenseWeights[i] * scaledExpenseTotal;
+            const segment: StackSegment = {
+              eventId: event.id,
+              stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
+              amount,
+              yStart: yAccumulator,
+              yEnd: yAccumulator + visualHeight,
+              fromHistory: event.fromHistory ?? false,
+              isDeleted: event.sts === ItemEventStatus.Deleted,
+              event,
+            };
+            yAccumulator += visualHeight;
+            return segment;
+          });
+
+          return {
+            ...dataPoint,
+            incomeStack,
+            expenseStack,
+            scaledIncomeTotal,
+            scaledExpenseTotal,
+            scaledNet,
+            rawScaledIncomeTotal: rawScaledIncome,
+            rawScaledExpenseTotal: rawScaledExpense,
+            rawScaledNet,
+            isIncomeCapped,
+            isExpenseCapped,
+            isNetCapped,
+          };
+        },
+      );
     }, [chartData, currency, normalizeBarHeights]);
 
     // Double-click handler for legend items
@@ -1098,9 +1134,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             const isIncome = categoryData.categoryType === 'I';
 
             // Sort items alphabetically by name
-            const sortedItemNames = Array.from(
-              categoryData.items.keys(),
-            ).sort((a, b) => a.localeCompare(b));
+            const sortedItemNames = Array.from(categoryData.items.keys()).sort(
+              (a, b) => a.localeCompare(b),
+            );
 
             // Build item children with unique IDs (prefixed with account and category)
             const itemChildren: TreeLegendItem[] = sortedItemNames.map(
@@ -1128,7 +1164,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                     name: formatEventDate(event.payOn),
                     value: event.amt || 0,
                     // Use disabled color for resolved events
-                    color: event.fromHistory ? chartColors.disabled : categoryColor,
+                    color: event.fromHistory
+                      ? chartColors.disabled
+                      : categoryColor,
                     metadata: {
                       isEvent: true,
                       isIncome: data.isIncome,
@@ -1167,7 +1205,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       });
 
       return items;
-    }, [allIncomeEvents, allExpenseEvents, accounts, categories, chartColors, palette.pal]);
+    }, [
+      allIncomeEvents,
+      allExpenseEvents,
+      accounts,
+      categories,
+      chartColors,
+      palette.pal,
+    ]);
 
     // Render chart
     useEffect(() => {
@@ -1313,33 +1358,31 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .attr('stroke', stripeColor)
         .attr('stroke-width', 1.5);
 
-      // Create gradients for capped bars (fade to white at top to indicate truncation)
-      const createCappedGradient = (id: string, color: string) => {
-        const gradient = defs
-          .selectAll(`#${id}`)
-          .data([null])
-          .join('linearGradient')
-          .attr('id', id)
-          .attr('x1', '0%')
-          .attr('y1', '0%')
-          .attr('x2', '0%')
-          .attr('y2', '100%');
-        gradient.selectAll('*').remove();
-        gradient.append('stop')
-          .attr('offset', '0%')
-          .attr('stop-color', '#ffffff')
-          .attr('stop-opacity', 0.6);
-        gradient.append('stop')
-          .attr('offset', '15%')
-          .attr('stop-color', color)
-          .attr('stop-opacity', 1);
-        gradient.append('stop')
-          .attr('offset', '100%')
-          .attr('stop-color', color)
-          .attr('stop-opacity', 1);
+      // Helper to create clip-path with jagged top edge for capped bars
+      // Returns a rectangle path with zigzag top edge
+      const createJaggedClipPath = (
+        width: number,
+        height: number,
+        teethHeight: number,
+        teethCount: number,
+      ): string => {
+        const teethWidth = width / teethCount;
+        // Start at bottom-left, go up to jagged edge start
+        let path = `M 0 ${height}`;
+        // Up the left side to the jagged edge
+        path += ` L 0 ${teethHeight}`;
+        // Zigzag across the top
+        for (let i = 0; i < teethCount; i++) {
+          const x1 = i * teethWidth + teethWidth / 2;
+          const x2 = (i + 1) * teethWidth;
+          path += ` L ${x1} 0 L ${x2} ${teethHeight}`;
+        }
+        // Down the right side
+        path += ` L ${width} ${height}`;
+        // Close the path
+        path += ' Z';
+        return path;
       };
-      createCappedGradient('cashflow-capped-income', chartColors.income);
-      createCappedGradient('cashflow-capped-expense', chartColors.expense);
 
       // Create scales
       // Band scale for bars (discrete positioning)
@@ -1431,13 +1474,53 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const incomeX = (bandWidth - 2 * barWidth - barGap) / 2;
         const expenseX = incomeX + barWidth + barGap;
 
+        // Create clip-path for jagged top edge on capped bars
+        const jaggedTeethHeight = 6;
+        const jaggedTeethCount = Math.max(3, Math.floor(barWidth / 12));
+        const incomeClipId = `clip-income-${periodIndex}`;
+        const expenseClipId = `clip-expense-${periodIndex}`;
+
+        // Create/update clip paths in defs
+        if (dataPoint.isIncomeCapped && dataPoint.scaledIncomeTotal > 0) {
+          const barTop = yScale(dataPoint.scaledIncomeTotal);
+          const barBottom = yScale(0);
+          const barHeight = barBottom - barTop + jaggedTeethHeight;
+
+          const clipPath = defs
+            .selectAll(`#${incomeClipId}`)
+            .data([dataPoint])
+            .join('clipPath')
+            .attr('id', incomeClipId);
+          clipPath.selectAll('*').remove();
+          clipPath
+            .append('path')
+            .attr(
+              'd',
+              createJaggedClipPath(
+                barWidth,
+                barHeight,
+                jaggedTeethHeight,
+                jaggedTeethCount,
+              ),
+            )
+            .attr('transform', `translate(0, ${barTop})`);
+        } else {
+          defs.selectAll(`#${incomeClipId}`).remove();
+        }
+
         // Create or update income bar group using data join
         const incomeGroup = group
           .selectAll('g.income-bar-group')
           .data([null])
           .join('g')
           .attr('class', 'income-bar-group')
-          .attr('transform', `translate(${incomeX}, 0)`);
+          .attr('transform', `translate(${incomeX}, 0)`)
+          .attr(
+            'clip-path',
+            dataPoint.isIncomeCapped && dataPoint.scaledIncomeTotal > 0
+              ? `url(#${incomeClipId})`
+              : null,
+          );
 
         // Draw base segments for income (solid color)
         const incomeSegments = incomeGroup
@@ -1574,13 +1657,50 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .attr('y2', (d) => yScale(d.yStart));
         }
 
+        // Create clip-path for expense bar if capped
+        if (dataPoint.isExpenseCapped && dataPoint.scaledExpenseTotal > 0) {
+          const barTop = yScale(dataPoint.scaledExpenseTotal);
+          const barBottom = yScale(0);
+          const barHeight = barBottom - barTop + jaggedTeethHeight;
+
+          // Jagged clip-path for the bar itself
+          const clipPath = defs
+            .selectAll(`#${expenseClipId}`)
+            .data([dataPoint])
+            .join('clipPath')
+            .attr('id', expenseClipId);
+          clipPath.selectAll('*').remove();
+          clipPath
+            .append('path')
+            .attr(
+              'd',
+              createJaggedClipPath(
+                barWidth,
+                barHeight,
+                jaggedTeethHeight,
+                jaggedTeethCount,
+              ),
+            )
+            .attr('transform', `translate(0, ${barTop})`);
+
+          // Flat clip-path for stripes (starts below jagged area)
+        } else {
+          defs.selectAll(`#${expenseClipId}`).remove();
+        }
+
         // Create or update expense bar group using data join
         const expenseGroup = group
           .selectAll('g.expense-bar-group')
           .data([null])
           .join('g')
           .attr('class', 'expense-bar-group')
-          .attr('transform', `translate(${expenseX}, 0)`);
+          .attr('transform', `translate(${expenseX}, 0)`)
+          .attr(
+            'clip-path',
+            dataPoint.isExpenseCapped && dataPoint.scaledExpenseTotal > 0
+              ? `url(#${expenseClipId})`
+              : null,
+          );
 
         // Draw base segments for expense (solid color)
         const expenseSegments = expenseGroup
@@ -1715,74 +1835,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .attr('y1', (d) => yScale(d.yStart))
             .attr('y2', (d) => yScale(d.yStart));
         }
-
-        // Add cap indicator overlays for capped bars (gradient fade at top)
-        const capOverlayHeight = 20; // Height of the fade effect
-
-        // Income cap overlay
-        if (dataPoint.isIncomeCapped && dataPoint.scaledIncomeTotal > 0) {
-          const capOverlay = incomeGroup
-            .selectAll('.cap-overlay-income')
-            .data([dataPoint])
-            .join('rect')
-            .attr('class', 'cap-overlay-income')
-            .attr('x', 0)
-            .attr('width', barWidth)
-            .attr('fill', 'url(#cashflow-capped-income)')
-            .attr('rx', 4)
-            .attr('ry', 4)
-            .style('pointer-events', 'none');
-
-          if (hasAnimatedBarChartRef.current) {
-            capOverlay
-              .attr('y', yScale(dataPoint.scaledIncomeTotal))
-              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledIncomeTotal)));
-          } else {
-            capOverlay
-              .attr('y', yScale(0))
-              .attr('height', 0)
-              .transition()
-              .duration(600)
-              .delay(periodIndex * 50)
-              .attr('y', yScale(dataPoint.scaledIncomeTotal))
-              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledIncomeTotal)));
-          }
-        } else {
-          incomeGroup.selectAll('.cap-overlay-income').remove();
-        }
-
-        // Expense cap overlay
-        if (dataPoint.isExpenseCapped && dataPoint.scaledExpenseTotal > 0) {
-          const capOverlay = expenseGroup
-            .selectAll('.cap-overlay-expense')
-            .data([dataPoint])
-            .join('rect')
-            .attr('class', 'cap-overlay-expense')
-            .attr('x', 0)
-            .attr('width', barWidth)
-            .attr('fill', 'url(#cashflow-capped-expense)')
-            .attr('rx', 4)
-            .attr('ry', 4)
-            .style('pointer-events', 'none');
-
-          if (hasAnimatedBarChartRef.current) {
-            capOverlay
-              .attr('y', yScale(dataPoint.scaledExpenseTotal))
-              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledExpenseTotal)));
-          } else {
-            capOverlay
-              .attr('y', yScale(0))
-              .attr('height', 0)
-              .transition()
-              .duration(600)
-              .delay(periodIndex * 50)
-              .attr('y', yScale(dataPoint.scaledExpenseTotal))
-              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledExpenseTotal)));
-          }
-        } else {
-          expenseGroup.selectAll('.cap-overlay-expense').remove();
-        }
       });
+
+      // Remove any old cap indicators (we now use clip-paths instead)
+      svg.selectAll('.cap-indicators-group').remove();
 
       // Add income total labels above bars
       // Position uses scaledIncomeTotal (visual bar top), text shows raw income
@@ -2050,7 +2106,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
           const leftPadding = 10;
           const rightPadding = 6;
-          const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
+          const calculatedYAxisWidth =
+            measuredWidth + leftPadding + rightPadding;
 
           if (calculatedYAxisWidth !== yAxisWidth) {
             setYAxisWidth(calculatedYAxisWidth);
@@ -2137,20 +2194,26 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             // Extract item IDs from the format: ...item__id1,id2,id3
             const itemPart = id.split('__item__')[1];
             if (itemPart) {
-              itemPart.split(',').forEach(itemId => legendEventIds!.add(itemId));
+              itemPart
+                .split(',')
+                .forEach((itemId) => legendEventIds!.add(itemId));
             }
           }
           // If it's a category or account level, get event IDs from children recursively
           else if (hoveredLegendItem.children) {
-            const collectEventIds = (items: typeof hoveredLegendItem.children): void => {
-              items?.forEach(child => {
+            const collectEventIds = (
+              items: typeof hoveredLegendItem.children,
+            ): void => {
+              items?.forEach((child) => {
                 if (child.id.includes('__event__')) {
                   const eventId = child.id.split('__event__')[1];
                   if (eventId) legendEventIds!.add(eventId);
                 } else if (child.id.includes('__item__')) {
                   const itemPart = child.id.split('__item__')[1];
                   if (itemPart) {
-                    itemPart.split(',').forEach(itemId => legendEventIds!.add(itemId));
+                    itemPart
+                      .split(',')
+                      .forEach((itemId) => legendEventIds!.add(itemId));
                   }
                 }
                 if (child.children) collectEventIds(child.children);
@@ -2224,12 +2287,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         }
       });
 
-      // Cap overlays should dim when any segment is selected/hovered
-      const hasActiveSelection = !!(selectedEventId || hoveredSegmentId || legendEventIds || isParentHover);
-      const capOverlayOpacity = hasActiveSelection ? 0.3 : 1;
-      svg.selectAll('.cap-overlay-income').style('opacity', capOverlayOpacity);
-      svg.selectAll('.cap-overlay-expense').style('opacity', capOverlayOpacity);
-
       // Net line and dots - dim when hovering over income/expense parents
       if (isParentHover && hoveredParent !== 'net') {
         svg.select('.line-net').style('opacity', 0.3);
@@ -2240,8 +2297,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Dim bars when net is highlighted
         svg.selectAll('.segment-income').style('opacity', 0.3);
         svg.selectAll('.segment-expense').style('opacity', 0.3);
-        svg.selectAll('.cap-overlay-income').style('opacity', 0.3);
-        svg.selectAll('.cap-overlay-expense').style('opacity', 0.3);
       } else {
         svg.select('.line-net').style('opacity', 1);
         svg.selectAll('.dot-group').style('opacity', 1);
@@ -2254,7 +2309,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Check if we're in the current period (using periodDateRange from useCashFlowPeriod hook)
     const today = DateUtils.toDateAtNoon(new Date());
-    const isCurrentPeriod = today >= periodDateRange.startDate && today < periodDateRange.endDate;
+    const isCurrentPeriod =
+      today >= periodDateRange.startDate && today < periodDateRange.endDate;
     // Check if there's actual cash flow data (non-zero income or expenses)
     const hasData =
       chartData.length > 0 &&
@@ -2385,13 +2441,23 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                       ItemEventStatus.Resolved ||
                       hoveredSegmentInfo.segment.event.sts ===
                         ItemEventStatus.Paid) && (
-                      <span style={{ color: 'var(--ion-color-success)', marginLeft: '6px' }}>
+                      <span
+                        style={{
+                          color: 'var(--ion-color-success)',
+                          marginLeft: '6px',
+                        }}
+                      >
                         ✓
                       </span>
                     )}
                     {hoveredSegmentInfo.segment.event.sts ===
                       ItemEventStatus.Deleted && (
-                      <span style={{ color: 'var(--ion-color-danger)', marginLeft: '6px' }}>
+                      <span
+                        style={{
+                          color: 'var(--ion-color-danger)',
+                          marginLeft: '6px',
+                        }}
+                      >
                         ✗
                       </span>
                     )}
@@ -2459,23 +2525,23 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
           {/* Scroll indicators - fade gradients on edges */}
           {svgWidth > layoutDimensions.width - yAxisWidth && (
-              <>
-                {/* Right scroll indicator */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: '40px',
-                    background:
-                      'linear-gradient(to left, var(--ion-background-color), transparent)',
-                    pointerEvents: 'none',
-                    zIndex: 1,
-                  }}
-                />
-              </>
-            )}
+            <>
+              {/* Right scroll indicator */}
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: '40px',
+                  background:
+                    'linear-gradient(to left, var(--ion-background-color), transparent)',
+                  pointerEvents: 'none',
+                  zIndex: 1,
+                }}
+              />
+            </>
+          )}
         </div>
       );
     };
@@ -2518,7 +2584,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           selectedItemId={selectedNode?.legendId || selectedNode?.id || null}
           isMobile={isMobile}
           fontSize={scaledFontSizes.summaryValue}
-                  />
+        />
       </>
     );
 
@@ -2620,16 +2686,24 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               detail={false}
               onClick={() => setNormalizeBarHeights((prev) => !prev)}
             >
-              <IonLabel className="ion-text-wrap">
-                <h2>Normalize bar heights</h2>
-                <p>Makes smaller amounts easier to see and tap</p>
+              <IonLabel
+                className="ion-text-wrap"
+                style={{ paddingRight: '50px' }}
+              >
+                <h2>Normalize bar heights (recommended)</h2>
+                <p>
+                  Compresses large values so smaller ones stay visible. Bars
+                  with jagged tops exceed their displayed height.
+                </p>
               </IonLabel>
               <EBToggle slot="end" checked={normalizeBarHeights} />
             </IonItem>
 
             {accounts.length > 1 && (
               <>
-                <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
+                <IonListHeader
+                  style={{ fontSize: '1.125rem', fontWeight: 500 }}
+                >
                   Visible Accounts
                 </IonListHeader>
                 {accounts
@@ -2655,7 +2729,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             {accounts.length <= 1 && (
               <IonItem lines="none">
                 <IonLabel className="ion-text-wrap" color="medium">
-                  Account filtering is available when you have multiple accounts.
+                  Account filtering is available when you have multiple
+                  accounts.
                 </IonLabel>
               </IonItem>
             )}

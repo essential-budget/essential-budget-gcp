@@ -11,11 +11,3 @@
   }
 }
 
-// Hide cap overlays when a selection is active
-// This prevents the capped bar indicator from appearing highlighted when another bar is selected
-.cash-flow-chart-svg.has-selection {
-  .cap-overlay-income,
-  .cap-overlay-expense {
-    visibility: hidden;
-  }
-}
