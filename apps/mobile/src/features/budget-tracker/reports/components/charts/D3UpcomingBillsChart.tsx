@@ -575,7 +575,6 @@ const D3UpcomingBillsChart = forwardRef<
         return;
       }
 
-      const defs = svg.append('defs');
       const jaggedTeethHeight = 6;
 
       const isMobile = dimensions.width < 768;

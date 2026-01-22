@@ -1185,10 +1185,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                     id: `${itemId}__event__${event.id}`,
                     name: formatEventDate(event.payOn),
                     value: event.amt || 0,
-                    // Use disabled color for resolved events
-                    color: event.fromHistory
-                      ? chartColors.disabled
-                      : categoryColor,
+                    // Use normal color - TreeLegend adds stripes for fromHistory items
+                    color: categoryColor,
                     metadata: {
                       isEvent: true,
                       isIncome: data.isIncome,
@@ -1279,7 +1277,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       const margins = {
         top: 30,
         right: isMobileView ? 10 : 20,
-        bottom: 70,
+        bottom: 90,
         left: 0,
       };
 
@@ -1495,6 +1493,41 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const group = select(this);
         const incomeX = (bandWidth - 2 * barWidth - barGap) / 2;
         const expenseX = incomeX + barWidth + barGap;
+
+        // Add placeholder rectangles for empty income/expense bars
+        // Income placeholder (shown when no income)
+        group
+          .selectAll('.placeholder-income')
+          .data(dataPoint.income === 0 ? [dataPoint] : [])
+          .join('rect')
+          .attr('class', 'placeholder-income')
+          .attr('x', incomeX)
+          .attr('width', barWidth)
+          .attr('y', yScale(0) - 8)
+          .attr('height', 8)
+          .attr('fill', 'none')
+          .attr('stroke', '#888')
+          .attr('stroke-width', 1)
+          .attr('stroke-dasharray', '3,2')
+          .attr('rx', 2)
+          .attr('ry', 2);
+
+        // Expense placeholder (shown when no expense)
+        group
+          .selectAll('.placeholder-expense')
+          .data(dataPoint.expense === 0 ? [dataPoint] : [])
+          .join('rect')
+          .attr('class', 'placeholder-expense')
+          .attr('x', expenseX)
+          .attr('width', barWidth)
+          .attr('y', yScale(0) - 8)
+          .attr('height', 8)
+          .attr('fill', 'none')
+          .attr('stroke', '#888')
+          .attr('stroke-width', 1)
+          .attr('stroke-dasharray', '3,2')
+          .attr('rx', 2)
+          .attr('ry', 2);
 
         // For yearly/quarterly periods, show solid bars without individual event segments
         // (too many events to display meaningfully)
@@ -2047,6 +2080,56 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .style('opacity', 1);
       }
 
+      // Add net flow labels below the bars (centered between income and expense)
+      const netFlowLabels = g
+        .selectAll('.label-net-flow')
+        .data(stackedChartData)
+        .join('text')
+        .attr('class', 'label-net-flow')
+        .attr('x', (d) => (xBandScale(d.label) ?? 0) + bandWidth / 2)
+        .attr('y', yScale(0) + 16)
+        .attr('text-anchor', 'middle')
+        .attr('fill', (d) => (d.net >= 0 ? incomeBarColor : expenseBarColor))
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style('font-weight', '600')
+        .text((d) => {
+          if (d.net === 0) return '';
+          const prefix = d.net >= 0 ? '+' : '-';
+          const absValue = Math.abs(d.net);
+          // Format without the function that filters out <= 0
+          if (absValue >= 1000) {
+            return (
+              prefix +
+              new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency,
+                notation: 'compact',
+                maximumFractionDigits: 1,
+              }).format(absValue)
+            );
+          }
+          return (
+            prefix +
+            new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency,
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }).format(absValue)
+          );
+        });
+
+      if (hasAnimatedBarChartRef.current) {
+        netFlowLabels.style('opacity', 1);
+      } else {
+        netFlowLabels
+          .style('opacity', 0)
+          .transition()
+          .duration(600)
+          .delay((_d, i) => i * 50 + 300)
+          .style('opacity', 1);
+      }
+
       // Draw net flow line (using band scale centers for alignment) - only if showTrendLine is true
       // Uses pre-computed scaledNet (capped and sqrt-transformed) for visual consistency with bars
       if (showTrendLine) {
@@ -2530,39 +2613,45 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                     display: 'flex',
                     flexDirection: isMobile ? 'column' : 'row',
                     alignItems: 'center',
-                    gap: isMobile ? '4px' : '16px',
+                    gap: isMobile ? '4px' : '0',
                     whiteSpace: 'nowrap',
                     fontSize: `${scaledFontSizes.tooltip}px`,
                     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
                   }}
                 >
-                  <span style={{ fontWeight: 600 }}>
-                    {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontWeight: 600,
+                      flexShrink: 0,
+                      marginRight: isMobile ? 0 : '12px',
+                    }}
+                  >
+                    <span>
+                      {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
+                    </span>
                     {(hoveredSegmentInfo.segment.event.sts ===
                       ItemEventStatus.Resolved ||
                       hoveredSegmentInfo.segment.event.sts ===
                         ItemEventStatus.Paid) && (
-                      <span
+                      <img
+                        src="/assets/icons/circle-check-big.svg"
+                        alt="Resolved"
                         style={{
-                          color: 'var(--ion-color-success)',
-                          marginLeft: '6px',
+                          width: '16px',
+                          height: '16px',
+                          filter:
+                            'invert(52%) sepia(87%) saturate(398%) hue-rotate(93deg) brightness(97%) contrast(92%)',
                         }}
-                      >
-                        ✓
-                      </span>
+                      />
                     )}
                     {hoveredSegmentInfo.segment.event.sts ===
                       ItemEventStatus.Deleted && (
-                      <span
-                        style={{
-                          color: 'var(--ion-color-danger)',
-                          marginLeft: '6px',
-                        }}
-                      >
-                        ✗
-                      </span>
+                      <span style={{ color: 'var(--ion-color-danger)' }}>✗</span>
                     )}
-                  </span>
+                  </div>
                   <div
                     style={{
                       display: 'flex',

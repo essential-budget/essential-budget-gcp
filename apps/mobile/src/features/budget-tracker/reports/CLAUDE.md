@@ -123,7 +123,23 @@ const legendItems = useMemo<TreeLegendItem[]>(() => {
 - **Hover highlighting** - Calls `onItemHover` when user hovers over items
 - **Position badge support** - Automatically detects and extracts `"Name (1)"` format
 - **Color coding** - Each item displays a colored square
+- **Resolved/history stripe pattern** - Items with `metadata.fromHistory: true` show diagonal stripes over the color square
 - **Responsive font sizes** - Uses scaled font sizes from `getScaledChartFonts()`
+
+**Resolved Events Pattern:** For resolved/history items, use the normal category color and set `metadata.fromHistory: true`. TreeLegend automatically adds diagonal stripes (-45deg direction to match SVG chart patterns):
+
+```typescript
+// Legend item for resolved event - use normal color, let TreeLegend add stripes
+{
+  id: `event-${event.id}`,
+  name: formatEventDate(event.payOn),
+  value: event.amt,
+  color: categoryColor,  // Normal color, NOT chartColors.disabled
+  metadata: {
+    fromHistory: event.fromHistory,  // TreeLegend adds stripes when true
+  },
+}
+```
 
 **Pattern:** Use legend hover to highlight corresponding chart elements (see Account Balance chart for example).
 
@@ -510,11 +526,17 @@ const scaledCap = normalizeBarHeights
 // 2. Apply sqrt scaling + capping to bar heights
 const scaledHeight = Math.min(sqrtScale(amount), scaledCap);
 
-// 3. For net values (can be negative), use signed version
+// 3. For trend line net values, use SEPARATE cap based on period nets
+// This is critical for yearly periods where individual transactions are small
+// but period totals are much larger
+const netCap = normalizeBarHeights
+  ? calculateOutlierCap(periodData.map(p => Math.abs(p.net)))
+  : Infinity;
+
 const scaledNet = sqrtScaleSigned(netValue);
 const cappedNet = scaledNet >= 0
-  ? Math.min(scaledNet, scaledCap)
-  : Math.max(scaledNet, -scaledCap);
+  ? Math.min(scaledNet, netCap)  // Note: uses netCap, not scaledCap
+  : Math.max(scaledNet, -netCap);
 
 // 4. Mark bars that were capped (for visual indicator)
 const isCapped = sqrtScale(amount) > scaledCap;
@@ -579,6 +601,21 @@ setNormalizeBarHeights(saved?.normalizeBarHeights ?? true);  // Default ON
 // Save setting when changed
 await StorageUtils.saveCashFlowBarSettings({ normalizeBarHeights });
 ```
+
+### Aggregated Period Display (Yearly/Quarterly)
+
+For yearly and quarterly periods, showing individual event segments is impractical—there are too many transactions. These periods show **solid bars representing totals**:
+
+```typescript
+const isAggregatedPeriod =
+  selectedPeriod === 'yearly' || selectedPeriod === 'quarterly';
+
+const displayIncomeStack: StackSegment[] = isAggregatedPeriod
+  ? [{ stableKey: `income-total-${periodIndex}`, ... }]  // Single segment
+  : dataPoint.incomeStack;  // Individual events
+```
+
+When users double-click bars in aggregated views, `AggregatedPeriodInfoModal` explains why individual events aren't shown and suggests switching to weekly, pay period, or monthly views.
 
 See **[Chart Bar Height Normalization](/docs/core-platform/features/charts/chart-normalization.md)** for full documentation.
 
@@ -1073,10 +1110,11 @@ processedEvents = mergeResolvedItemsIntoEvents(
 
 **Study these examples:**
 
-- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders
+- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders, aggregated period display (yearly/quarterly show totals)
 - **D3AccountBalanceChart.tsx** - Multi-line chart, interpolation, transaction tooltips
 - **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding, toolbar settings integration
 - **CategoryBreakdown3LevelChart.tsx** - Sunburst chart with selection, editing, history-derived events (striped pattern), toolbar integration
+- **AggregatedPeriodInfoModal.tsx** - Info modal for yearly/quarterly views explaining aggregated totals
 
 ---
 
