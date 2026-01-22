@@ -2447,6 +2447,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           >
             <svg
               ref={svgCallbackRef}
+              className={`cash-flow-chart-svg${selectedNode || hoveredSegmentId || hoveredLegendItem ? ' has-selection' : ''}`}
               width={svgWidth}
               height={layoutDimensions.height}
               style={{
