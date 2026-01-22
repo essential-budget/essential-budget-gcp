@@ -574,15 +574,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const stackedChartData = useMemo((): StackedChartDataPoint[] => {
       // First pass: calculate all raw scaled totals to determine cap
       const preProcessed = chartData.map((dataPoint) => {
+        // Sort ascending by amount so largest ends up at top of bar (in jagged area if capped)
         const sortedIncome = [...dataPoint.incomeEvents].sort((a, b) => {
-          const amountCompare = Math.abs(b.amt) - Math.abs(a.amt);
+          const amountCompare = Math.abs(a.amt) - Math.abs(b.amt);
           if (amountCompare !== 0) return amountCompare;
           const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
           const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
           return aKey.localeCompare(bKey);
         });
         const sortedExpense = [...dataPoint.expenseEvents].sort((a, b) => {
-          const amountCompare = Math.abs(b.amt) - Math.abs(a.amt);
+          const amountCompare = Math.abs(a.amt) - Math.abs(b.amt);
           if (amountCompare !== 0) return amountCompare;
           const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
           const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
