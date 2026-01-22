@@ -11,7 +11,7 @@ import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
 import { IonItem, IonLabel, IonList, IonListHeader } from '@ionic/react';
-import { checkmarkCircleOutline } from 'ionicons/icons';
+import { checkmarkCircleOutline, checkmarkOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -1436,9 +1436,20 @@ const D3UpcomingBillsChart = forwardRef<
                       fontSize: `${scaledFontSizes.tooltip}px`,
                       fontWeight: 600,
                       color: '#10b981',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
                     }}
                   >
-                    ✓ Resolved
+                    <Icon
+                      ionIcon={checkmarkOutline}
+                      style={{
+                        fontSize: `${scaledFontSizes.tooltip}px`,
+                        width: `${scaledFontSizes.tooltip}px`,
+                        height: `${scaledFontSizes.tooltip}px`,
+                      }}
+                    />
+                    Paid
                   </p>
                 )}
               </>
