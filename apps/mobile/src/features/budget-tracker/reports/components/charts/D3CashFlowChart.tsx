@@ -59,6 +59,7 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
 import { IonList, IonListHeader, IonItem, IonLabel } from '@ionic/react';
 import './D3CashFlowChart.scss';
 import { SankeySelection, D3CashFlowChartHandle } from './cashFlowTypes';
+import AggregatedPeriodInfoModal from './AggregatedPeriodInfoModal';
 
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
@@ -121,7 +122,7 @@ interface StackedChartDataPoint extends ChartDataPoint {
   scaledIncomeTotal: number;
   /** Sqrt-transformed and capped expense total for bar visual height */
   scaledExpenseTotal: number;
-  /** Sqrt-transformed and capped net value for trend line */
+  /** Sqrt-transformed net value capped using netCap (based on period nets, not transactions) */
   scaledNet: number;
   /** Raw sqrt-transformed income total (uncapped) for Y-axis domain */
   rawScaledIncomeTotal: number;
@@ -222,6 +223,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isAggregatedPeriodInfoOpen, setIsAggregatedPeriodInfoOpen] = useState(false);
     const [showTrendLine, setShowTrendLine] = useState(true);
     const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
@@ -638,6 +640,17 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           )
         : Infinity;
 
+      // Calculate SEPARATE cap for trend line based on PERIOD NET values
+      // This is critical for yearly periods where individual transactions are small
+      // but period totals (net = income - expense) are much larger.
+      // Without this, all yearly nets would be capped to the same small value,
+      // making the trend line appear flat even with varying net values.
+      const netCap = normalizeBarHeights
+        ? calculateOutlierCap(
+            preProcessed.map((p) => Math.abs(p.dataPoint.net)),
+          )
+        : Infinity;
+
       // Second pass: apply cap and build stacks
       return preProcessed.map(
         ({
@@ -656,12 +669,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const isExpenseCapped = rawScaledExpense > scaledCap;
           const scaledIncomeTotal = Math.min(rawScaledIncome, scaledCap);
           const scaledExpenseTotal = Math.min(rawScaledExpense, scaledCap);
-          // Cap net values (signed) - use scaledCap for positive, -scaledCap for negative
-          const isNetCapped = Math.abs(rawScaledNet) > scaledCap;
+          // Cap net values using netCap (based on period nets, not individual transactions)
+          // This ensures the trend line shows relative differences even for yearly periods
+          const isNetCapped = Math.abs(rawScaledNet) > netCap;
           const scaledNet =
             rawScaledNet >= 0
-              ? Math.min(rawScaledNet, scaledCap)
-              : Math.max(rawScaledNet, -scaledCap);
+              ? Math.min(rawScaledNet, netCap)
+              : Math.max(rawScaledNet, -netCap);
 
           // Build income stack - capped sqrt-weighted distribution when normalized
           const incomeWeights = normalizeBarHeights
@@ -861,6 +875,13 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       (event: MouseEvent, segment: StackSegment) => {
         event.stopPropagation();
 
+        // For yearly/quarterly periods, show info modal instead of edit modal
+        // (bars show totals, not individual events)
+        if (selectedPeriod === 'yearly' || selectedPeriod === 'quarterly') {
+          setIsAggregatedPeriodInfoOpen(true);
+          return;
+        }
+
         // Set selection BEFORE opening modal (iOS fix)
         const selection: SankeySelection = {
           type: 'itemEvent',
@@ -898,7 +919,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           setEditingItemEvent(segment.event);
         }
       },
-      [onSelectionChange, budgetTrackerService, presentInfo],
+      [onSelectionChange, budgetTrackerService, presentInfo, selectedPeriod],
     );
 
     // Expose deselect method to parent via ref
@@ -1475,6 +1496,43 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const incomeX = (bandWidth - 2 * barWidth - barGap) / 2;
         const expenseX = incomeX + barWidth + barGap;
 
+        // For yearly/quarterly periods, show solid bars without individual event segments
+        // (too many events to display meaningfully)
+        const isAggregatedPeriod =
+          selectedPeriod === 'yearly' || selectedPeriod === 'quarterly';
+        const displayIncomeStack: StackSegment[] = isAggregatedPeriod
+          ? dataPoint.scaledIncomeTotal > 0
+            ? [
+                {
+                  stableKey: `income-total-${periodIndex}`,
+                  eventId: '',
+                  amount: dataPoint.income,
+                  yStart: 0,
+                  yEnd: dataPoint.scaledIncomeTotal,
+                  fromHistory: false,
+                  isDeleted: false,
+                  event: dataPoint.incomeEvents[0] || null,
+                },
+              ]
+            : []
+          : dataPoint.incomeStack;
+        const displayExpenseStack: StackSegment[] = isAggregatedPeriod
+          ? dataPoint.scaledExpenseTotal > 0
+            ? [
+                {
+                  stableKey: `expense-total-${periodIndex}`,
+                  eventId: '',
+                  amount: dataPoint.expense,
+                  yStart: 0,
+                  yEnd: dataPoint.scaledExpenseTotal,
+                  fromHistory: false,
+                  isDeleted: false,
+                  event: dataPoint.expenseEvents[0] || null,
+                },
+              ]
+            : []
+          : dataPoint.expenseStack;
+
         // Create clip-path for jagged top edge on capped bars
         const jaggedTeethHeight = 6;
         const jaggedTeethCount = Math.max(3, Math.floor(barWidth / 12));
@@ -1526,7 +1584,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Draw base segments for income (solid color)
         const incomeSegments = incomeGroup
           .selectAll('.segment-income')
-          .data(dataPoint.incomeStack, (d) => (d as StackSegment).stableKey)
+          .data(displayIncomeStack, (d) => (d as StackSegment).stableKey)
           .join('rect')
           .attr('class', 'segment-income bar-income')
           .attr('data-event-id', (d) => d.eventId)
@@ -1593,7 +1651,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const incomeStripes = incomeGroup
           .selectAll('.segment-income-stripe')
           .data(
-            dataPoint.incomeStack.filter((s) => s.fromHistory),
+            displayIncomeStack.filter((s) => s.fromHistory),
             (d) => (d as StackSegment).stableKey,
           )
           .join('rect')
@@ -1632,7 +1690,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const incomeSeparators = incomeGroup
           .selectAll('.segment-income-separator')
           .data(
-            dataPoint.incomeStack.filter((_, i) => i > 0),
+            displayIncomeStack.filter((_, i) => i > 0),
             (d) => (d as StackSegment).stableKey,
           )
           .join('line')
@@ -1706,7 +1764,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Draw base segments for expense (solid color)
         const expenseSegments = expenseGroup
           .selectAll('.segment-expense')
-          .data(dataPoint.expenseStack, (d) => (d as StackSegment).stableKey)
+          .data(displayExpenseStack, (d) => (d as StackSegment).stableKey)
           .join('rect')
           .attr('class', 'segment-expense bar-expense')
           .attr('data-event-id', (d) => d.eventId)
@@ -1772,7 +1830,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const expenseStripes = expenseGroup
           .selectAll('.segment-expense-stripe')
           .data(
-            dataPoint.expenseStack.filter((s) => s.fromHistory),
+            displayExpenseStack.filter((s) => s.fromHistory),
             (d) => (d as StackSegment).stableKey,
           )
           .join('rect')
@@ -1811,7 +1869,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const expenseSeparators = expenseGroup
           .selectAll('.segment-expense-separator')
           .data(
-            dataPoint.expenseStack.filter((_, i) => i > 0),
+            displayExpenseStack.filter((_, i) => i > 0),
             (d) => (d as StackSegment).stableKey,
           )
           .join('line')
@@ -2737,6 +2795,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             )}
           </IonList>
         </StandardModalLayout>
+
+        <AggregatedPeriodInfoModal
+          isOpen={isAggregatedPeriodInfoOpen}
+          onClose={() => setIsAggregatedPeriodInfoOpen(false)}
+        />
       </>
     );
   },
