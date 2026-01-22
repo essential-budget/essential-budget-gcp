@@ -6,10 +6,13 @@ import { scaleOrdinal } from 'd3-scale';
 import { quantize } from 'd3-interpolate';
 import { interpolateRainbow } from 'd3-scale-chromatic';
 import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
+import { checkmarkOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import ChartLayout from './ChartLayout';
 
@@ -90,6 +93,7 @@ interface UpdateCenterTextParams {
   };
   scaledFontSizes: ReturnType<typeof getScaledChartFonts>;
   formatValue: (value: number) => string;
+  onStatusChange?: (status: 'paid' | 'resolved' | null) => void;
 }
 
 // Helper to update center text with node info
@@ -99,6 +103,7 @@ const updateCenterText = ({
   selections,
   scaledFontSizes,
   formatValue,
+  onStatusChange,
 }: UpdateCenterTextParams): void => {
   const { eventLabel, name, value, percentage } = selections;
 
@@ -109,7 +114,12 @@ const updateCenterText = ({
     // For events, show event name above the date
     // event.nm respects change overrides, fallback to item.nm
     if (node.data.entityType === 'event' && node.data.entity) {
-      const event = node.data.entity as { nm?: string; item?: { nm?: string }; payOn?: Date };
+      const event = node.data.entity as {
+        nm?: string;
+        item?: { nm?: string };
+        payOn?: Date;
+        sts?: string;
+      };
       const eventName = event.nm || event.item?.nm || '';
       const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
       eventLabel.text(eventName);
@@ -119,8 +129,18 @@ const updateCenterText = ({
         .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
         .style('font-weight', '500')
         .style('fill', 'var(--ion-color-medium)');
+
+      // Notify about paid/resolved status for React overlay
+      if (event.sts === ItemEventStatus.Paid) {
+        onStatusChange?.('paid');
+      } else if (event.sts === ItemEventStatus.Resolved) {
+        onStatusChange?.('resolved');
+      } else {
+        onStatusChange?.(null);
+      }
     } else {
       eventLabel.text('');
+      onStatusChange?.(null);
       // Restore primary styling for non-events
       name
         .text(node.data.name)
@@ -135,6 +155,7 @@ const updateCenterText = ({
     name.text('');
     value.text('');
     percentage.text('');
+    onStatusChange?.(null);
   }
 };
 
@@ -187,6 +208,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     useState<any>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
+  const [centerStatus, setCenterStatus] = useState<'paid' | 'resolved' | null>(null);
 
   const { isMobile } = useApp();
   const { isDark } = useTheme();
@@ -398,6 +420,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         selections,
         scaledFontSizes,
         formatValue,
+        onStatusChange: setCenterStatus,
       });
     };
 
@@ -475,6 +498,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         centerName.text('');
         centerValue.text('');
         centerPercentage.text('');
+        setCenterStatus(null);
       }
     });
   }, [
@@ -517,6 +541,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         selections,
         scaledFontSizes,
         formatValue,
+        onStatusChange: setCenterStatus,
       });
     };
 
@@ -585,6 +610,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
           alignItems: 'center',
           width: '100%',
           height: '100%',
+          position: 'relative',
         }}
       >
         <svg
@@ -592,6 +618,47 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
           width={layoutDimensions.width}
           height={layoutDimensions.height}
         />
+        {/* Status indicator overlay - positioned at center below SVG text */}
+        {centerStatus && (
+          <div
+            style={{
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
+              transform: 'translate(-50%, 3.2em)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              color: '#10b981',
+              fontSize: `${scaledFontSizes.sunburstCenterPercentage}px`,
+              fontWeight: 600,
+              pointerEvents: 'none',
+            }}
+          >
+            {centerStatus === 'paid' ? (
+              <Icon
+                ionIcon={checkmarkOutline}
+                style={{
+                  fontSize: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
+                  width: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
+                  height: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
+                }}
+              />
+            ) : (
+              <img
+                src="/assets/icons/circle-check-big.svg"
+                alt="Resolved"
+                style={{
+                  width: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
+                  height: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
+                  filter:
+                    'invert(52%) sepia(87%) saturate(398%) hue-rotate(93deg) brightness(97%) contrast(92%)',
+                }}
+              />
+            )}
+            {centerStatus === 'paid' ? 'Paid' : 'Resolved'}
+          </div>
+        )}
       </div>
     );
   };

@@ -12,6 +12,8 @@ import { scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
+import { checkmarkOutline } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { PeriodType } from './PeriodSelector';
@@ -2632,16 +2634,26 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                     <span>
                       {hoveredSegmentInfo.segment.event.item?.nm || 'Unknown'}
                     </span>
-                    {(hoveredSegmentInfo.segment.event.sts ===
-                      ItemEventStatus.Resolved ||
-                      hoveredSegmentInfo.segment.event.sts ===
-                        ItemEventStatus.Paid) && (
+                    {hoveredSegmentInfo.segment.event.sts ===
+                      ItemEventStatus.Paid && (
+                      <Icon
+                        ionIcon={checkmarkOutline}
+                        style={{
+                          fontSize: `${scaledFontSizes.tooltip}px`,
+                          width: `${scaledFontSizes.tooltip}px`,
+                          height: `${scaledFontSizes.tooltip}px`,
+                          color: '#10b981',
+                        }}
+                      />
+                    )}
+                    {hoveredSegmentInfo.segment.event.sts ===
+                      ItemEventStatus.Resolved && (
                       <img
                         src="/assets/icons/circle-check-big.svg"
                         alt="Resolved"
                         style={{
-                          width: '16px',
-                          height: '16px',
+                          width: `${scaledFontSizes.tooltip}px`,
+                          height: `${scaledFontSizes.tooltip}px`,
                           filter:
                             'invert(52%) sepia(87%) saturate(398%) hue-rotate(93deg) brightness(97%) contrast(92%)',
                         }}
