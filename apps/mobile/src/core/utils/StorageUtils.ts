@@ -12,6 +12,8 @@ const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
 const SUNBURST_SETTINGS_KEY = 'sunburst-chart-settings';
 const IMAGEN_QUALITY_KEY = 'imagen-quality';
 const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
+const CASH_FLOW_BAR_SETTINGS_KEY = 'cash-flow-bar-chart-settings';
+const UNPAID_EXPENSES_SETTINGS_KEY = 'unpaid-expenses-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
 
 export const StorageUtils = {
@@ -351,6 +353,13 @@ export const StorageUtils = {
   saveSunburstSettings: async (settings: {
     showIndividualEvents?: boolean;
     includeEventName?: boolean;
+    hiddenAccountIds?: string[];
+    displayLevels?: {
+      accounts?: boolean;
+      categories?: boolean;
+      subcategories?: boolean;
+      items?: boolean;
+    };
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -368,6 +377,13 @@ export const StorageUtils = {
   getSunburstSettings: async (): Promise<{
     showIndividualEvents?: boolean;
     includeEventName?: boolean;
+    hiddenAccountIds?: string[];
+    displayLevels?: {
+      accounts?: boolean;
+      categories?: boolean;
+      subcategories?: boolean;
+      items?: boolean;
+    };
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: SUNBURST_SETTINGS_KEY });
@@ -436,6 +452,72 @@ export const StorageUtils = {
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving Account Balance settings:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves Cash Flow Bar chart settings
+   */
+  saveCashFlowBarSettings: async (settings: {
+    hiddenAccountIds?: string[];
+    showTrendLine?: boolean;
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: CASH_FLOW_BAR_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving Cash Flow Bar settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves Cash Flow Bar chart settings
+   */
+  getCashFlowBarSettings: async (): Promise<{
+    hiddenAccountIds?: string[];
+    showTrendLine?: boolean;
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({ key: CASH_FLOW_BAR_SETTINGS_KEY });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving Cash Flow Bar settings:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves Unpaid Expenses chart settings
+   */
+  saveUnpaidExpensesSettings: async (settings: {
+    hiddenAccountIds?: string[];
+    showTransactionTracked?: boolean;
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: UNPAID_EXPENSES_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving Unpaid Expenses settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves Unpaid Expenses chart settings
+   */
+  getUnpaidExpensesSettings: async (): Promise<{
+    hiddenAccountIds?: string[];
+    showTransactionTracked?: boolean;
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({ key: UNPAID_EXPENSES_SETTINGS_KEY });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving Unpaid Expenses settings:', error);
       return null;
     }
   },

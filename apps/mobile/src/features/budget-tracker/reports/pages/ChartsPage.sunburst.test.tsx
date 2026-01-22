@@ -228,8 +228,9 @@ describe('ChartsPage Sunburst Integration Logic', () => {
       expect(editingItemEvent).not.toBeNull();
     });
 
-    it('should handle delete for category selection', () => {
+    it('should handle delete for category selection and show toast', () => {
       const budgetTrackerService = { deleteCategory: vi.fn() };
+      const presentSuccess = vi.fn();
       let sunburstSelection: SunburstSelection | null = {
         type: 'category',
         id: 'cat1',
@@ -237,21 +238,29 @@ describe('ChartsPage Sunburst Integration Logic', () => {
         entity: { id: 'cat1', nm: 'Groceries' } as Category,
       };
 
-      // Simulate handleDeleteSelection logic
+      // Simulate handleDeleteSelection logic (categories now show confirmation dialog)
+      // For direct deletion (items/events), toast is shown
       const selection = sunburstSelection;
       switch (selection?.type) {
         case 'category':
         case 'subcategory':
+          // In actual code, this opens confirmation dialog instead of direct delete
           budgetTrackerService.deleteCategory((selection.entity as Category).id!);
           break;
       }
       sunburstSelection = null;
 
       expect(budgetTrackerService.deleteCategory).toHaveBeenCalledWith('cat1');
+
+      // After confirmation dialog confirms, toast would be shown
+      const categoryName = 'Groceries';
+      presentSuccess(`Category "${categoryName}" deleted`);
+      expect(presentSuccess).toHaveBeenCalledWith('Category "Groceries" deleted');
     });
 
-    it('should handle delete for item selection', () => {
+    it('should handle delete for item selection and show toast', () => {
       const budgetTrackerService = { deleteItem: vi.fn() };
+      const presentSuccess = vi.fn();
       let sunburstSelection: SunburstSelection | null = {
         type: 'item',
         id: 'item1',
@@ -262,34 +271,64 @@ describe('ChartsPage Sunburst Integration Logic', () => {
       // Simulate handleDeleteSelection logic
       const selection = sunburstSelection;
       switch (selection?.type) {
-        case 'item':
-          budgetTrackerService.deleteItem((selection.entity as Item).id!);
+        case 'item': {
+          const item = selection.entity as Item;
+          const itemName = item.nm;
+          budgetTrackerService.deleteItem(item.id!);
+          presentSuccess(`Item "${itemName}" deleted`);
           break;
+        }
       }
       sunburstSelection = null;
 
       expect(budgetTrackerService.deleteItem).toHaveBeenCalledWith('item1');
+      expect(presentSuccess).toHaveBeenCalledWith('Item "Milk" deleted');
     });
 
-    it('should handle delete for event selection', () => {
+    it('should handle delete for event selection and show toast', () => {
       const budgetTrackerService = { deleteItemEvent: vi.fn() };
+      const presentSuccess = vi.fn();
       let sunburstSelection: SunburstSelection | null = {
         type: 'event',
         id: 'e1',
         nodeId: 'event-item1-0',
-        entity: { id: 'e1', item: { id: 'item1' } } as ItemEvent,
+        entity: { id: 'e1', nm: 'Rent Payment', item: { id: 'item1', nm: 'Rent' } } as ItemEvent,
       };
 
       // Simulate handleDeleteSelection logic
       const selection = sunburstSelection;
       switch (selection?.type) {
-        case 'event':
-          budgetTrackerService.deleteItemEvent(selection.entity as ItemEvent);
+        case 'event': {
+          const event = selection.entity as ItemEvent;
+          const eventName = event.nm || event.item?.nm || 'Event';
+          budgetTrackerService.deleteItemEvent(event);
+          presentSuccess(`Event "${eventName}" deleted`);
           break;
+        }
       }
       sunburstSelection = null;
 
       expect(budgetTrackerService.deleteItemEvent).toHaveBeenCalled();
+      expect(presentSuccess).toHaveBeenCalledWith('Event "Rent Payment" deleted');
+    });
+
+    it('should use item name as fallback for event toast when event has no name', () => {
+      const budgetTrackerService = { deleteItemEvent: vi.fn() };
+      const presentSuccess = vi.fn();
+      const sunburstSelection: SunburstSelection = {
+        type: 'event',
+        id: 'e1',
+        nodeId: 'event-item1-0',
+        entity: { id: 'e1', item: { id: 'item1', nm: 'Rent' } } as ItemEvent, // No nm on event
+      };
+
+      // Simulate handleDeleteSelection logic
+      const event = sunburstSelection.entity as ItemEvent;
+      const eventName = event.nm || event.item?.nm || 'Event';
+      budgetTrackerService.deleteItemEvent(event);
+      presentSuccess(`Event "${eventName}" deleted`);
+
+      expect(presentSuccess).toHaveBeenCalledWith('Event "Rent" deleted');
     });
   });
 

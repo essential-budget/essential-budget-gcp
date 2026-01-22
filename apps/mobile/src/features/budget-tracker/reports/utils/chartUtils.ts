@@ -519,6 +519,7 @@ export function canNavigateToPreviousPeriod(
   _options: NavigationCheckOptions = {},
   dataEvents?: ItemEvent[],
   incomeDates?: Date[],
+  earliestHistoryDate?: Date | null,
 ): boolean {
   const now = new Date();
 
@@ -550,17 +551,63 @@ export function canNavigateToPreviousPeriod(
     return false;
   }
 
-  // If dataEvents provided, also check that there's actual data in the previous period
-  // This prevents navigating to empty periods (e.g., December 2025 with no history)
-  if (dataEvents && dataEvents.length > 0) {
-    const hasDataInPreviousPeriod = dataEvents.some((event) => {
-      const eventDate = DateUtils.toDateAtNoon(event.payOn);
-      return eventDate >= prevPeriodStart && eventDate < prevPeriodEnd;
-    });
-    return hasDataInPreviousPeriod;
+  // Hard limit: never go back more than 5 years from Jan 1st of current year
+  const currentYear = now.getFullYear();
+  const fiveYearsAgo = DateUtils.toDateAtNoon(`${currentYear - 5}-01-01`);
+  if (prevPeriodStart < fiveYearsAgo) {
+    return false;
   }
 
-  return true;
+  // If earliestHistoryDate is provided (from API), use it as the boundary
+  // This is more accurate than checking loaded events since history is lazy-loaded
+  if (earliestHistoryDate !== undefined) {
+    // If null, there's no history data at all
+    if (earliestHistoryDate === null) {
+      // Fall back to checking scheduled events only
+      const earliestScheduledDate = events
+        .filter((event) => event.sts !== ItemEventStatus.Deleted)
+        .map((event) => DateUtils.toDateAtNoon(event.payOn).getTime())
+        .reduce((min, date) => Math.min(min, date), Infinity);
+
+      if (earliestScheduledDate === Infinity) {
+        return false;
+      }
+      return prevPeriodEnd.getTime() > earliestScheduledDate;
+    }
+
+    // Use the earliest of: scheduled events or history date
+    const earliestScheduledDate = events
+      .filter((event) => event.sts !== ItemEventStatus.Deleted)
+      .map((event) => DateUtils.toDateAtNoon(event.payOn).getTime())
+      .reduce((min, date) => Math.min(min, date), Infinity);
+
+    const historyTime = DateUtils.toDateAtNoon(earliestHistoryDate).getTime();
+    const earliestDataTime =
+      earliestScheduledDate === Infinity
+        ? historyTime
+        : Math.min(earliestScheduledDate, historyTime);
+
+    return prevPeriodEnd.getTime() > earliestDataTime;
+  }
+
+  // Legacy path: use dataEvents if provided (for charts that haven't migrated yet)
+  const eventsToCheck = dataEvents && dataEvents.length > 0 ? dataEvents : events;
+
+  // Find the earliest date that has any data
+  const eventDates = eventsToCheck
+    .filter((event) => event.sts !== ItemEventStatus.Deleted)
+    .map((event) => DateUtils.toDateAtNoon(event.payOn).getTime());
+
+  // If there's no data at all, can't navigate back
+  if (eventDates.length === 0) {
+    return false;
+  }
+
+  const earliestDataTime = Math.min(...eventDates);
+
+  // Allow navigation if the previous period could contain data
+  // (previous period's end date is after the earliest data date)
+  return prevPeriodEnd.getTime() > earliestDataTime;
 }
 
 export function canNavigateToNextPeriod(

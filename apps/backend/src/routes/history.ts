@@ -142,6 +142,27 @@ historyApp.get('/budgets/:budgetId/history/year/:year', requireBudgetAccess(), a
   }
 });
 
+// GET /api/budgets/:budgetId/history/date-range - Get earliest and latest history dates
+historyApp.get('/budgets/:budgetId/history/date-range', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!;
+  const pgUserId = c.get('pgUserId')!;
+
+  try {
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
+
+    const dateRange = await historyRepository.getHistoryDateRange(pgUserId, budgetId);
+
+    return c.json({
+      earliestDate: dateRange.earliestDate?.toISOString() || null,
+      latestDate: dateRange.latestDate?.toISOString() || null,
+    });
+  } catch (error) {
+    console.error('Error fetching history date range:', error);
+    return c.json({ error: 'Failed to fetch history date range' }, 500);
+  }
+});
+
 // GET /api/budgets/:budgetId/history/status - Get history status (count, limit, warning)
 historyApp.get('/budgets/:budgetId/history/status', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId')!;

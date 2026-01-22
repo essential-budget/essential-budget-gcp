@@ -18,9 +18,13 @@ import { DateUtils, TimeUnit } from '@my-eb-app/shared';
  * while maintaining pay period boundaries based on the original due dates.
  *
  * @param itemEvents - Calculated item events from ItemEventCalculator
- * @param historyItems - Resolved items from history within the date range
+ * @param historyItems - Resolved items from history within the date range (used for adding history-only events)
  * @param accounts - Current accounts in the budget (optional, for validation)
  * @param categories - Current categories in the budget (optional, for validation)
+ * @param allHistoryLookup - Optional map of ALL history items by key (itemId_pos) for payOn lookup.
+ *                           Used to correct payOn on resolved events whose history is in a different period.
+ *                           When a resolved event's change record is archived, its payOn reverts to dueOn.
+ *                           This lookup allows finding the correct payOn from history regardless of period.
  * @returns Item events with resolved amounts replaced from history
  */
 export function mergeResolvedItemsIntoEvents(
@@ -28,9 +32,12 @@ export function mergeResolvedItemsIntoEvents(
   historyItems: HistoryItem[],
   accounts?: any[],
   categories?: Category[],
+  allHistoryLookup?: Map<string, HistoryItem>,
 ): ItemEvent[] {
-  // If no history items, return original events
-  if (!historyItems || historyItems.length === 0) {
+  // If no history items AND no allHistoryLookup, return original events
+  // We need to process even with empty historyItems if allHistoryLookup is provided
+  // for cross-period payOn correction on resolved/deleted events.
+  if ((!historyItems || historyItems.length === 0) && !allHistoryLookup) {
     return itemEvents;
   }
 
@@ -60,9 +67,10 @@ export function mergeResolvedItemsIntoEvents(
   });
 
   // First pass: Update existing events that have matching history
-  // Note: ItemEventGenerator does NOT generate events for resolved/deleted positions,
-  // so itemEvents only contains SCHEDULED events. History items for resolved/deleted
-  // positions will be handled in the second pass (adding new events).
+  // Note: ItemEventCalculator INCLUDES resolved events (with sts='R'), and their
+  // payOn may be wrong if the change record was archived (losing the payOn override).
+  // We use the history's payOn to correct the event's date, ensuring it appears
+  // in the correct period.
   const updatedEvents = itemEvents.map((event) => {
     // Look for matching history item
     const key = `${event.item.id}_${event.pos}`;
@@ -170,6 +178,28 @@ export function mergeResolvedItemsIntoEvents(
       }
 
       return updatedEvent;
+    }
+
+    // No matching history in the current period's filtered list.
+    // For resolved/deleted events, check allHistoryLookup to find their history in a different period.
+    // This handles the case where a resolved event's change record was archived, causing payOn to
+    // revert to dueOn. The history's payOn has the correct date.
+    if (
+      allHistoryLookup &&
+      (event.sts === ItemEventStatus.Resolved || event.sts === ItemEventStatus.Deleted)
+    ) {
+      const historyFromAllPeriods = allHistoryLookup.get(key);
+      if (historyFromAllPeriods?.payOn) {
+        // Found history in a different period - update payOn to correct the event's date.
+        // The event will then be filtered to the correct period by getEventsForPeriod.
+        return {
+          ...event,
+          payOn: DateUtils.toDateAtNoon(historyFromAllPeriods.payOn),
+          // Also update fromHistory and historyId so the event is recognized as resolved
+          fromHistory: true,
+          historyId: historyFromAllPeriods.id,
+        };
+      }
     }
 
     return event;

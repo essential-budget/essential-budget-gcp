@@ -407,12 +407,18 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     try {
       setIsSaving(true);
+      const itemName = item!.nm;
       const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('Delete operation timed out')), 5000)
       );
       await Promise.race([budgetTrackerService.deleteItem(item!.id), timeoutPromise]);
       setShowDeleteConfirmDialog(false);
       markAsClosing();
+      await presentToast({
+        message: `Item "${itemName}" deleted`,
+        color: 'success',
+        duration: 2000,
+      });
       onClose();
     } catch (error) {
       console.error('Error deleting item:', error);

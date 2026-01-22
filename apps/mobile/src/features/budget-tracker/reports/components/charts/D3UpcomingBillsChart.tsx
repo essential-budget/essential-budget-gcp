@@ -30,6 +30,7 @@ import {
   ItemEvent,
   Category,
   GridItemEvent,
+  Account,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -40,9 +41,11 @@ import {
   calculateDimensions,
   createLinearScale,
   createBandScale,
+  formatBarLabel,
 } from './d3/d3ChartUtils';
 import ChartLayout from './ChartLayout';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 // Selection type for upcoming expenses chart
 export interface UpcomingExpenseSelection {
@@ -61,6 +64,7 @@ export interface D3UpcomingBillsChartHandle {
 interface UpcomingBillsChartProps {
   itemEvents: GridItemEvent[];
   categories: Category[];
+  accounts: Account[];
   currency: string;
   selectedPeriod?: PeriodType;
   onPeriodChange?: (period: PeriodType) => void;
@@ -75,6 +79,8 @@ interface UpcomingBillsChartProps {
   onSelectionChange?: (selection: UpcomingExpenseSelection | null) => void;
   /** Callback when user double-clicks/taps to edit an event */
   onEventDoubleClick?: (event: ItemEvent) => void;
+  /** Callback when user double-clicks/taps to edit an account */
+  onAccountDoubleClick?: (account: Account) => void;
 }
 
 interface ChartDataItem {
@@ -101,6 +107,7 @@ const D3UpcomingBillsChart = forwardRef<
     {
       itemEvents: gridItemEvents,
       categories,
+      accounts,
       currency,
       selectedPeriod = 'weekly',
       periodOffset = 0,
@@ -110,11 +117,12 @@ const D3UpcomingBillsChart = forwardRef<
       legendHeader,
       onSelectionChange,
       onEventDoubleClick,
+      onAccountDoubleClick,
     },
     ref,
   ) => {
     const { isMobile } = useApp();
-    const { customTheme } = useTheme();
+    const { customTheme, palette } = useTheme();
     const svgRef = useRef<SVGSVGElement>(null);
     const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
     const [scrollContainerNode, setScrollContainerNode] =
@@ -139,6 +147,8 @@ const D3UpcomingBillsChart = forwardRef<
     }>({ visible: false, position: { x: 0, y: 0 }, data: null });
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+    const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
+    const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
     // Selection state
     const [selectedNode, setSelectedNode] =
@@ -162,7 +172,7 @@ const D3UpcomingBillsChart = forwardRef<
       onSelectionChange?.(null);
     }, [selectedPeriod, periodOffset, onSelectionChange]);
 
-  // Filter out header events and optionally transaction tracked items
+  // Filter out header events, optionally transaction tracked items, and hidden accounts
   // Note: Resolved events are filtered centrally in ItemEventState
   const itemEvents = useMemo(
     () =>
@@ -170,9 +180,14 @@ const D3UpcomingBillsChart = forwardRef<
         if (e.header) return false;
         // Filter out transaction tracked items unless toggle is on
         if (!showTransactionTracked && e.item?.trk) return false;
+        // Filter out hidden accounts
+        if (hiddenAccountIds.length > 0) {
+          const accountId = e.item?.account?.id || e.item?.act;
+          if (accountId && hiddenAccountIds.includes(accountId)) return false;
+        }
         return true;
       }),
-    [gridItemEvents, showTransactionTracked],
+    [gridItemEvents, showTransactionTracked, hiddenAccountIds],
   );
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
@@ -273,6 +288,41 @@ const D3UpcomingBillsChart = forwardRef<
     };
   }, [onToolbarSettingsClick]);
 
+  // Load settings from storage
+  useEffect(() => {
+    const loadSettings = async () => {
+      const saved = await StorageUtils.getUnpaidExpensesSettings();
+      if (saved) {
+        if (saved.hiddenAccountIds) {
+          setHiddenAccountIds(saved.hiddenAccountIds);
+        }
+        if (saved.showTransactionTracked !== undefined) {
+          setShowTransactionTracked(saved.showTransactionTracked);
+        }
+      }
+      setIsSettingsLoaded(true);
+    };
+    loadSettings();
+  }, []);
+
+  // Save settings to storage when they change
+  useEffect(() => {
+    if (!isSettingsLoaded) return;
+    StorageUtils.saveUnpaidExpensesSettings({
+      hiddenAccountIds,
+      showTransactionTracked,
+    });
+  }, [hiddenAccountIds, showTransactionTracked, isSettingsLoaded]);
+
+  // Toggle account visibility
+  const toggleAccountVisibility = useCallback((accountId: string) => {
+    setHiddenAccountIds((prev) =>
+      prev.includes(accountId)
+        ? prev.filter((id) => id !== accountId)
+        : [...prev, accountId],
+    );
+  }, []);
+
   const { chartData } = useMemo(() => {
     const { bills: allBills } = getUpcomingBills(
       itemEvents,
@@ -338,43 +388,86 @@ const D3UpcomingBillsChart = forwardRef<
     return urgencyColors.normal;
   };
 
-  // Convert chart data to TreeLegendItem format
+  // Convert chart data to TreeLegendItem format - grouped by account at top level
   const legendItems = useMemo<TreeLegendItem[]>(() => {
-    const urgencyOrder = ['overdue', 'critical', 'warning', 'normal'];
-    const urgencyLabels = {
-      overdue: 'Overdue',
-      critical: 'Due within 3 days',
-      warning: 'Due within 7 days',
-      normal: 'Not due yet',
+    const accountColors = palette.pal.slice(0, 4);
+
+    // Group items by account
+    type AccountData = {
+      accountName: string;
+      items: ChartDataItem[];
+      total: number;
     };
+    const itemsByAccount = new Map<string, AccountData>();
 
-    const groups: (TreeLegendItem | null)[] = urgencyOrder.map((urgency) => {
-      const items = chartData.filter((item) => item.urgency === urgency);
-      if (items.length === 0) return null;
+    chartData.forEach((item) => {
+      const accountId = item.event.item?.account?.id || item.event.item?.act || 'unknown';
+      const accountName =
+        item.event.item?.account?.nm ||
+        accounts.find((a) => a.id === accountId)?.nm ||
+        'Unknown Account';
 
-      const total = items.reduce((sum, item) => sum + item.amount, 0);
-      const children: TreeLegendItem[] = items.map((item) => ({
-        id: item.id,
-        name: item.displayName, // Use displayName to show unique instances
-        value: item.amount,
-        color: getBarColor(urgency),
-        metadata: {
-          entityType: 'itemEvent' as const,
-          entity: item.event,
-        },
-      }));
-
-      return {
-        id: `urgency-${urgency}`,
-        name: urgencyLabels[urgency as keyof typeof urgencyLabels],
-        value: total,
-        color: getBarColor(urgency),
-        children,
-      };
+      if (!itemsByAccount.has(accountId)) {
+        itemsByAccount.set(accountId, {
+          accountName,
+          items: [],
+          total: 0,
+        });
+      }
+      const accountData = itemsByAccount.get(accountId)!;
+      accountData.items.push(item);
+      accountData.total += item.amount;
     });
 
-    return groups.filter((group): group is TreeLegendItem => group !== null);
-  }, [chartData]);
+    // Sort accounts alphabetically by name
+    const sortedAccountIds = Array.from(itemsByAccount.keys()).sort((a, b) => {
+      const nameA = itemsByAccount.get(a)?.accountName || '';
+      const nameB = itemsByAccount.get(b)?.accountName || '';
+      return nameA.localeCompare(nameB);
+    });
+
+    // Build legend items
+    let accountColorIndex = 0;
+    return sortedAccountIds.map((accountId) => {
+      const accountData = itemsByAccount.get(accountId)!;
+      const accountColor = accountColors[accountColorIndex % accountColors.length];
+      accountColorIndex++;
+
+      // Sort items alphabetically by name
+      const sortedItems = [...accountData.items].sort((a, b) =>
+        a.displayName.localeCompare(b.displayName)
+      );
+
+      const children: TreeLegendItem[] = sortedItems.map((item) => {
+        // Format date as short date (e.g., "Jan 15")
+        const shortDate = item.event.payOn.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+        });
+        const eventName = `${item.event.item?.nm || item.displayName}: ${shortDate}`;
+
+        return {
+          id: `${accountId}__${item.id}`,
+          name: eventName,
+          value: item.amount,
+          color: getBarColor(item.urgency), // Use urgency color for individual items
+          metadata: {
+            entityType: 'itemEvent' as const,
+            entity: item.event,
+          },
+        };
+      });
+
+      return {
+        id: `account-${accountId}`,
+        name: accountData.accountName,
+        value: accountData.total,
+        color: accountColor,
+        children,
+        metadata: { isAccount: true },
+      };
+    });
+  }, [chartData, accounts, palette.pal]);
 
   // Handle legend item click for selection
   const handleLegendItemClick = useCallback(
@@ -402,10 +495,22 @@ const D3UpcomingBillsChart = forwardRef<
   // Handle legend item double-click for editing
   const handleLegendItemDoubleClick = useCallback(
     (item: TreeLegendItem) => {
-      if (!item.metadata?.entity) return;
-      onEventDoubleClick?.(item.metadata.entity as ItemEvent);
+      // Handle account nodes
+      if (item.metadata?.isAccount && item.id.startsWith('account-')) {
+        const accountId = item.id.replace('account-', '');
+        const account = accounts.find((a) => a.id === accountId);
+        if (account) {
+          onAccountDoubleClick?.(account);
+        }
+        return;
+      }
+
+      // Handle item event nodes
+      if (item.metadata?.entity) {
+        onEventDoubleClick?.(item.metadata.entity as ItemEvent);
+      }
     },
-    [onEventDoubleClick],
+    [accounts, onAccountDoubleClick, onEventDoubleClick],
   );
 
   // Render chart with D3
@@ -627,11 +732,13 @@ const D3UpcomingBillsChart = forwardRef<
       // Click handler for selection
       .on('click', (event: any, d: any) => {
         event.stopPropagation();
+        const accountId = d.event.item?.account?.id || d.event.item?.act || 'unknown';
+        const hierarchicalId = `${accountId}__${d.id}`;
         const selection: UpcomingExpenseSelection = {
           type: 'itemEvent',
           id: d.id,
           nodeId: d.id,
-          legendId: d.id,
+          legendId: hierarchicalId,
           entity: d.event,
         };
         setSelectedNode(selection);
@@ -672,11 +779,13 @@ const D3UpcomingBillsChart = forwardRef<
           lastTapTime = currentTime;
           singleTapTimeout = setTimeout(() => {
             // Single tap - select the bar
+            const accountId = d.event.item?.account?.id || d.event.item?.act || 'unknown';
+            const hierarchicalId = `${accountId}__${d.id}`;
             const selection: UpcomingExpenseSelection = {
               type: 'itemEvent',
               id: d.id,
               nodeId: d.id,
-              legendId: d.id,
+              legendId: hierarchicalId,
               entity: d.event,
             };
             setSelectedNode(selection);
@@ -696,6 +805,33 @@ const D3UpcomingBillsChart = forwardRef<
         .attr('y', (d: any) => yScale(d.amount))
         .attr('height', (d: any) => dims.innerHeight - yScale(d.amount));
       hasAnimatedRef.current = true;
+    }
+
+    // Add amount labels above bars
+    const barLabels = g
+      .selectAll('.bar-label')
+      .data(chartDataWithTruncated as any[])
+      .join('text')
+      .attr('class', 'bar-label')
+      .attr('x', (d: any) => xScale(d.displayName)! + xScale.bandwidth() / 2)
+      .attr('text-anchor', 'middle')
+      .attr('fill', 'var(--ion-text-color)')
+      .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+      .style('font-weight', '500')
+      .text((d: any) => formatBarLabel(d.amount, currency));
+
+    // Position labels - animate if bars are animating
+    if (shouldAnimate) {
+      barLabels
+        .attr('y', dims.innerHeight)
+        .style('opacity', 0)
+        .transition()
+        .duration(400)
+        .delay((_d: any, i: number) => i * 30)
+        .attr('y', (d: any) => yScale(d.amount) - 8)
+        .style('opacity', 1);
+    } else {
+      barLabels.attr('y', (d: any) => yScale(d.amount) - 8);
     }
 
     // Add X axis with truncated labels
@@ -814,14 +950,25 @@ const D3UpcomingBillsChart = forwardRef<
     const svg = select(svgRef.current);
     const bars = svg.selectAll('.bar');
 
+    // Helper to extract item ID from hierarchical legend ID
+    // Format: "accountId__itemId" → "itemId"
+    const extractItemId = (hierarchicalId: string): string => {
+      if (hierarchicalId.includes('__')) {
+        const parts = hierarchicalId.split('__');
+        return parts[parts.length - 1]; // Last part is the item ID
+      }
+      return hierarchicalId;
+    };
+
     // Build set of highlighted indices
     const highlightedIndices = new Set<number>();
     let scrollToIndex: number | null = null;
 
     // Selection takes priority over hover
     if (selectedNode) {
+      const itemId = extractItemId(selectedNode.nodeId);
       const index = chartData.findIndex(
-        (chartItem) => chartItem.id === selectedNode.nodeId,
+        (chartItem) => chartItem.id === itemId,
       );
       if (index !== -1) {
         highlightedIndices.add(index);
@@ -838,19 +985,21 @@ const D3UpcomingBillsChart = forwardRef<
 
       // If it has children, highlight all bars for those children (group hover)
       if (hoveredLegendItem.children) {
-        // For groups, match children by ID
+        // For groups, match children by ID (extract item ID from hierarchical format)
         hoveredLegendItem.children.forEach((child) => {
+          const itemId = extractItemId(child.id);
           const index = chartData.findIndex(
-            (chartItem) => chartItem.id === child.id,
+            (chartItem) => chartItem.id === itemId,
           );
           if (index !== -1) {
             highlightedIndices.add(index);
           }
         });
       } else {
-        // Single item hover - match by ID
+        // Single item hover - extract item ID from hierarchical format
+        const itemId = extractItemId(hoveredLegendItem.id);
         const index = chartData.findIndex(
-          (chartItem) => chartItem.id === hoveredLegendItem.id,
+          (chartItem) => chartItem.id === itemId,
         );
         if (index !== -1) {
           highlightedIndices.add(index);
@@ -1232,6 +1381,32 @@ const D3UpcomingBillsChart = forwardRef<
             </IonLabel>
             <EBToggle slot="end" checked={showTransactionTracked} />
           </IonItem>
+
+          {accounts.length > 1 && (
+            <>
+              <IonListHeader style={{ marginTop: '8px' }}>
+                Visible Accounts
+              </IonListHeader>
+              {accounts
+                .filter((account) => account.id)
+                .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+                .map((account) => {
+                  const accountId = account.id!;
+                  const isVisible = !hiddenAccountIds.includes(accountId);
+                  return (
+                    <IonItem
+                      key={accountId}
+                      button
+                      detail={false}
+                      onClick={() => toggleAccountVisibility(accountId)}
+                    >
+                      <IonLabel>{account.nm}</IonLabel>
+                      <EBToggle slot="end" checked={isVisible} />
+                    </IonItem>
+                  );
+                })}
+            </>
+          )}
         </IonList>
       </StandardModalLayout>
     </>

@@ -152,6 +152,16 @@ export interface HistoryService {
   getById(historyId: string): Promise<HistoryItem | null>;
 
   /**
+   * Gets the date range of history items for the current budget.
+   * Returns the earliest and latest pay_on_date (effective date) for resolved items.
+   * Used for chart navigation to determine how far back the user can navigate.
+   */
+  getHistoryDateRange(): Promise<{
+    earliestDate: Date | null;
+    latestDate: Date | null;
+  }>;
+
+  /**
    * Disposes of resources
    */
   dispose(): void;

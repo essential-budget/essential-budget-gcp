@@ -420,20 +420,28 @@ export function useChartDataWithHistory(
     //   3. useMemo runs again with correct historyItems
     // By reading from cache here, we get correct data on the first render.
     let currentHistoryItems = historyItems;
+    let allCachedHistory: HistoryItem[] = [];
     if (shouldFetchHistory && budgetTrackerService?.areHistoryYearsCached(yearsNeeded)) {
-      const cachedItems = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
+      allCachedHistory = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
       const { start, end } = normalizeDateRange(startDate, endDate);
-      currentHistoryItems = cachedItems.filter((item) => {
+      currentHistoryItems = allCachedHistory.filter((item) => {
         // Use payOn (effective/displayed date) for filtering, falling back to due
         const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
         return itemDate >= start && itemDate < end;
       });
     }
 
+    // Create a lookup map from ALL cached history for payOn correction.
+    // This handles resolved events whose history is in a different period
+    // (e.g., when an event was moved to an earlier period before being resolved).
+    const allHistoryLookup = allCachedHistory.length > 0
+      ? new Map(allCachedHistory.map((h) => [`${h.itmId}_${h.pos}`, h]))
+      : undefined;
+
     // Step 1: Merge history items if available
     // Filter out items that are being undone (optimistically unresolved)
     let processedEvents: ItemEvent[];
-    if (shouldFetchHistory && currentHistoryItems.length > 0) {
+    if (shouldFetchHistory && (currentHistoryItems.length > 0 || allHistoryLookup)) {
       // Exclude history items that are being undone to prevent double-counting
       const filteredHistoryItems = optimisticallyUnresolved.size > 0
         ? currentHistoryItems.filter((h) => !optimisticallyUnresolved.has(`${h.itmId}_${h.pos}`))
@@ -444,6 +452,7 @@ export function useChartDataWithHistory(
         filteredHistoryItems,
         accounts,
         categories,
+        allHistoryLookup,
       );
     } else {
       processedEvents = nonHeaderEvents;

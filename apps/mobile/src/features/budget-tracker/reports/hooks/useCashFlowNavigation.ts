@@ -15,6 +15,8 @@ interface UseCashFlowNavigationOptions {
   selectedPeriod: PeriodType;
   periodOffset: number;
   payPeriodIncomeDates: Date[];
+  /** Earliest date with history data (from API). Used to determine navigation bounds. */
+  earliestHistoryDate?: Date | null;
   /** Callback when navigation state changes */
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
@@ -40,10 +42,11 @@ export function useCashFlowNavigation({
   selectedPeriod,
   periodOffset,
   payPeriodIncomeDates,
+  earliestHistoryDate,
   onNavigationStateChange,
 }: UseCashFlowNavigationOptions): UseCashFlowNavigationResult {
   // Navigation state - pass payPeriodIncomeDates for consistent pay period boundaries
-  // Pass mergedEvents as dataEvents to check for actual data in previous periods (bar chart only)
+  // Pass earliestHistoryDate from API to determine how far back user can navigate
   const canNavigatePrevious = useMemo(() => {
     return canNavigateToPreviousPeriod(
       itemEvents,
@@ -53,6 +56,7 @@ export function useCashFlowNavigation({
       { dataType: 'all' },
       mergedEvents,
       selectedPeriod === 'payperiod' ? payPeriodIncomeDates : undefined,
+      earliestHistoryDate,
     );
   }, [
     itemEvents,
@@ -61,6 +65,7 @@ export function useCashFlowNavigation({
     categories,
     mergedEvents,
     payPeriodIncomeDates,
+    earliestHistoryDate,
   ]);
 
   // Pass payPeriodIncomeDates for consistent navigation with pay period boundaries

@@ -2239,6 +2239,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.resolvedHistoryCache.clear();
   }
 
+  async getHistoryDateRange(): Promise<{
+    earliestDate: Date | null;
+    latestDate: Date | null;
+  }> {
+    return this.historyRepository.getHistoryDateRange();
+  }
+
   /**
    * Undoes a resolved or deleted history item by reversing the actions.
    * Restores any associated change records and uses batched transactions for atomicity.

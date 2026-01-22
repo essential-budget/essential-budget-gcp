@@ -233,7 +233,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
             )}
           </div>
 
-          {/* Value */}
+          {/* Value - supports "startingValue → value" format via metadata */}
           <div
             style={{
               fontSize: `${fontSize}px`,
@@ -244,7 +244,15 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               flexShrink: 0,
             }}
           >
-            {formatValue(item.value)}
+            {item.metadata?.startingValue !== undefined ? (
+              <>
+                {formatValue(item.metadata.startingValue)}
+                <span style={{ margin: '0 4px' }}>→</span>
+                {formatValue(item.value)}
+              </>
+            ) : (
+              formatValue(item.value)
+            )}
           </div>
         </div>
       </div>

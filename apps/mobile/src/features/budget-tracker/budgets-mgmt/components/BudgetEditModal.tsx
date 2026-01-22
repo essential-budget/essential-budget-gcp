@@ -301,10 +301,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
     setIsDeleting(true);
     try {
+      const budgetName = budget.nm;
       await budgetTrackerService.deleteBudget(budget.id);
       setShowLastOwnerWarning(false);
       await presentToast({
-        message: 'Budget deleted successfully',
+        message: `Budget "${budgetName}" deleted`,
         color: 'success',
         duration: 2000,
       });

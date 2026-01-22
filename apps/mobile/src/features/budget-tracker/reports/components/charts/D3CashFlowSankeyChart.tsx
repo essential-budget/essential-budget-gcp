@@ -32,6 +32,7 @@ import {
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { useHistoryDateRange } from '../../hooks/useHistoryDateRange';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -435,14 +436,19 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       onDateRangeChange?.(dateRangeText);
     }, [dateRangeText, onDateRangeChange]);
 
+    // Fetch earliest history date for navigation bounds (single API call per budget)
+    // Also updates locally if historyItems contains an earlier date than what was fetched
+    const { earliestHistoryDate } = useHistoryDateRange(budgetTrackerService, historyItems);
+
     // Use shared hook for navigation state calculation
-    // Note: Sankey chart doesn't pass mergedEvents - it doesn't need to check for actual data in previous periods
     useCashFlowNavigation({
       itemEvents,
+      mergedEvents: nonHeaderMergedEvents,
       categories,
       selectedPeriod,
       periodOffset,
       payPeriodIncomeDates,
+      earliestHistoryDate,
       onNavigationStateChange,
     });
 
@@ -744,6 +750,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const handleLegendDoubleClick = useCallback(
       (legendItem: TreeLegendItem) => {
         // Handle account items - open AccountEditModal
+        // Format: account-{accountId}
         if (legendItem.id.startsWith('account-')) {
           const accountId = legendItem.id.replace('account-', '');
           const account = accounts.find((a) => a.id === accountId);
@@ -755,12 +762,42 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           return;
         }
 
+        // Handle category items - open CategoryEditModal
+        // Format: {accountId}__category__{categoryId}
+        if (legendItem.id.includes('__category__')) {
+          const categoryId = legendItem.id.split('__category__')[1];
+          const category = categories.find((c) => c.id === categoryId);
+          if (category) {
+            setEditingCategory(category);
+          } else {
+            presentInfo('This category no longer exists or has been renamed.');
+          }
+          return;
+        }
+
+        // Handle subcategory items - open CategoryEditModal (subcategories are categories)
+        // Format: {accountId}__subcategory__{subcategoryId}
+        if (legendItem.id.includes('__subcategory__')) {
+          const subcategoryId = legendItem.id.split('__subcategory__')[1];
+          const subcategory = categories.find((c) => c.id === subcategoryId);
+          if (subcategory) {
+            setEditingCategory(subcategory);
+          } else {
+            presentInfo('This subcategory no longer exists or has been renamed.');
+          }
+          return;
+        }
+
         const allEvents = [...allIncomeEvents, ...allExpenseEvents];
 
         // Check if this is an individual event child (has isEvent metadata)
+        // Format: {accountId}__{categoryId}__item__{eventIds}__event__{eventId}
         if (legendItem.metadata?.isEvent) {
-          // Find and open the ItemEvent for editing
-          const event = allEvents.find((e) => e.id === legendItem.id);
+          // Extract event ID from hierarchical format
+          const eventId = legendItem.id.includes('__event__')
+            ? legendItem.id.split('__event__')[1]
+            : legendItem.id;
+          const event = allEvents.find((e) => e.id === eventId);
           if (event) {
             // History-derived events should open HistoryViewModal instead of ItemEventEditModal
             if (event.fromHistory) {
@@ -790,12 +827,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               setEditingItemEvent(event);
             }
           }
-        } else {
-          // This is a grouped item - strip 'item__' prefix and parse comma-separated event IDs
-          const rawId = legendItem.id.startsWith('item__')
-            ? legendItem.id.slice(6) // Remove 'item__' prefix
-            : legendItem.id;
-          const eventIds = rawId.split(',');
+          return;
+        }
+
+        // This is an item - extract event IDs from hierarchical format
+        // Format: {accountId}__{categoryId}__item__{eventId1},{eventId2},...
+        // or with subcategory: {accountId}__{categoryId}__{subcategoryId}__item__{eventIds}
+        if (legendItem.id.includes('__item__')) {
+          const itemPart = legendItem.id.split('__item__')[1];
+          const eventIds = itemPart ? itemPart.split(',') : [];
           const firstEventId = eventIds[0];
           const event = allEvents.find((e) => e.id === firstEventId);
 
@@ -810,6 +850,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         allIncomeEvents,
         allExpenseEvents,
         accounts,
+        categories,
         fullItems,
         budgetTrackerService,
         presentInfo,
@@ -1068,9 +1109,67 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           return;
         }
 
+        // Handle category-level legend items
+        // Format: "accountId__category__categoryId"
+        if (legendItem.id.includes('__category__')) {
+          const parts = legendItem.id.split('__category__');
+          const accountId = parts[0];
+          const categoryId = parts[1];
+          const isIncome = legendItem.metadata?.isIncome;
+          selectCategory(accountId, categoryId, isIncome);
+          return;
+        }
+
+        // Handle subcategory-level legend items
+        // Format: "accountId__subcategory__subcategoryId"
+        if (legendItem.id.includes('__subcategory__')) {
+          const parts = legendItem.id.split('__subcategory__');
+          const accountId = parts[0];
+          const subcategoryId = parts[1];
+          const isIncome = legendItem.metadata?.isIncome;
+          const subcategoriesVisible = isIncome
+            ? displayLevels.incomeSubcategories
+            : displayLevels.expenseSubcategories;
+
+          if (!subcategoriesVisible) {
+            // Subcategory not visible, try to select parent category
+            const subcategory = categories.find((c) => c.id === subcategoryId);
+            if (subcategory?.par) {
+              selectCategory(accountId, subcategory.par, isIncome);
+            } else {
+              selectAccount(accountId);
+            }
+            return;
+          }
+
+          // Select the subcategory node in the chart
+          // Subcategory nodes use category__ prefix in the chart
+          const subcategory = categories.find((c) => c.id === subcategoryId);
+          if (subcategory) {
+            const prefix = isIncome ? 'income-category__' : 'category__';
+            const nodeId = `${prefix}${accountId}__${subcategoryId}`;
+            const selection: SankeySelection = {
+              type: 'category',
+              id: subcategoryId,
+              nodeId,
+              legendId: legendItem.id,
+              entity: subcategory,
+            };
+            setSelectedNode(selection);
+            onSelectionChange?.(selection);
+            scrollToChartNode(nodeId);
+          }
+          return;
+        }
+
         // Check if this is an individual event
+        // Format: "accountId__categoryId__item__eventIds__event__eventId"
         if (legendItem.metadata?.isEvent) {
-          const event = allEvents.find((e) => e.id === legendItem.id);
+          // Extract event ID from hierarchical format
+          const eventId = legendItem.id.includes('__event__')
+            ? legendItem.id.split('__event__')[1]
+            : legendItem.id;
+          const event = allEvents.find((e) => e.id === eventId);
           if (event) {
             const isIncome = legendItem.metadata.isIncome;
             // Events in legend are only shown when showIndividualIncomeEvents/showIndividualExpenseEvents is true
@@ -1089,7 +1188,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                 type: 'itemEvent',
                 id: event.id,
                 nodeId: eventNodeId,
-                legendId: event.id,
+                legendId: legendItem.id,
                 entity: event,
               };
               setSelectedNode(selection);
@@ -1101,11 +1200,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             }
           }
         } else {
-          // This is a grouped item - find the first event's item
-          const rawId = legendItem.id.startsWith('item__')
-            ? legendItem.id.slice(6)
-            : legendItem.id;
-          const eventIds = rawId.split(',');
+          // This is a grouped item - extract event IDs from hierarchical format
+          // Format: "accountId__categoryId__item__eventId1,eventId2,..."
+          let eventIds: string[];
+          if (legendItem.id.includes('__item__')) {
+            const itemPart = legendItem.id.split('__item__')[1];
+            eventIds = itemPart ? itemPart.split(',') : [];
+          } else {
+            // Legacy format fallback
+            eventIds = legendItem.id.split(',');
+          }
           const firstEventId = eventIds[0];
           const event = allEvents.find((e) => e.id === firstEventId);
 
@@ -1142,7 +1246,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       };
     }, [customTheme.themeData, isDark, palette]);
 
-    // Legend items grouped by account, with items sorted by type then name
+    // Legend items grouped by account → category → item → event
+    // Filtered based on displayLevels to match what's visible in the chart
     const legendItems = useMemo<TreeLegendItem[]>(() => {
       const incomeColor = chartColors.income;
       const expenseColor = chartColors.expense;
@@ -1171,47 +1276,134 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         return 2; // Expense or unknown
       };
 
-      // Group all events by account, then by item name
+      // Check if a category type is visible based on displayLevels
+      const isCategoryTypeVisible = (categoryType: string | undefined) => {
+        if (categoryType === 'I') return displayLevels.incomeCategories;
+        return displayLevels.expenseCategories; // Expense or Transfer
+      };
+
+      // Check if subcategories of a category type are visible
+      const areSubcategoriesVisible = (categoryType: string | undefined) => {
+        if (categoryType === 'I') return displayLevels.incomeSubcategories;
+        return displayLevels.expenseSubcategories; // Expense or Transfer
+      };
+
+      // Check if items of a category type are visible
+      const areItemsVisible = (categoryType: string | undefined) => {
+        if (categoryType === 'I') return displayLevels.incomeItems;
+        return displayLevels.expenseItems; // Expense or Transfer
+      };
+
+      // Nested structure: Account → Category → Subcategory → Item → Events
+      type ItemData = {
+        total: number;
+        ids: string[];
+        events: ItemEvent[];
+        isIncome: boolean;
+      };
+      type SubcategoryData = {
+        subcategoryName: string;
+        categoryType: string | undefined;
+        items: Map<string, ItemData>;
+      };
+      type CategoryData = {
+        categoryName: string;
+        categoryType: string | undefined;
+        subcategories: Map<string, SubcategoryData>;
+        items: Map<string, ItemData>; // Items directly under category (no subcategory)
+      };
+      type AccountData = {
+        accountName: string;
+        categories: Map<string, CategoryData>;
+      };
+
       const allEvents = [...allIncomeEvents, ...allExpenseEvents];
-      const eventsByAccount = new Map<
-        string,
-        Map<
-          string,
-          {
-            total: number;
-            ids: string[];
-            events: typeof allEvents;
-            categoryType: string | undefined;
-            isIncome: boolean;
-          }
-        >
-      >();
+      const eventsByAccount = new Map<string, AccountData>();
 
       allEvents.forEach((event) => {
         const accountId =
           event.item?.account?.id || event.item?.act || 'unknown';
+
+        // Skip hidden accounts
+        if (hiddenAccounts.includes(accountId)) return;
+
+        const accountName =
+          event.item?.account?.nm ||
+          accounts.find((a) => a.id === accountId)?.nm ||
+          'Unknown Account';
+        const categoryId =
+          event.item?.category?.id || event.item?.cat || 'unknown';
+        const category = event.item?.category || categories.find((c) => c.id === categoryId);
+        const categoryType = category?.typ;
         const itemName = event.item?.nm || 'Unknown';
-        const categoryType = event.item?.category?.typ;
         const isIncome = allIncomeEvents.includes(event);
 
-        if (!eventsByAccount.has(accountId)) {
-          eventsByAccount.set(accountId, new Map());
-        }
-        const accountItems = eventsByAccount.get(accountId)!;
+        // Determine if this is a subcategory (has parent)
+        const isSubcategory = !!category?.par;
+        const parentCategoryId = category?.par || categoryId;
+        const parentCategory = isSubcategory
+          ? categories.find((c) => c.id === parentCategoryId)
+          : category;
 
-        if (!accountItems.has(itemName)) {
-          accountItems.set(itemName, {
-            total: 0,
-            ids: [],
-            events: [],
-            categoryType,
-            isIncome,
+        // Initialize account
+        if (!eventsByAccount.has(accountId)) {
+          eventsByAccount.set(accountId, {
+            accountName,
+            categories: new Map(),
           });
         }
-        const itemData = accountItems.get(itemName)!;
-        itemData.total += event.amt || 0;
-        itemData.ids.push(event.id);
-        itemData.events.push(event);
+        const accountData = eventsByAccount.get(accountId)!;
+
+        // Initialize parent category within account
+        if (!accountData.categories.has(parentCategoryId)) {
+          accountData.categories.set(parentCategoryId, {
+            categoryName: parentCategory?.nm || 'Unknown Category',
+            categoryType: parentCategory?.typ || categoryType,
+            subcategories: new Map(),
+            items: new Map(),
+          });
+        }
+        const categoryData = accountData.categories.get(parentCategoryId)!;
+
+        if (isSubcategory) {
+          // Initialize subcategory within category
+          if (!categoryData.subcategories.has(categoryId)) {
+            categoryData.subcategories.set(categoryId, {
+              subcategoryName: category?.nm || 'Unknown Subcategory',
+              categoryType,
+              items: new Map(),
+            });
+          }
+          const subcategoryData = categoryData.subcategories.get(categoryId)!;
+
+          // Initialize item within subcategory
+          if (!subcategoryData.items.has(itemName)) {
+            subcategoryData.items.set(itemName, {
+              total: 0,
+              ids: [],
+              events: [],
+              isIncome,
+            });
+          }
+          const itemData = subcategoryData.items.get(itemName)!;
+          itemData.total += event.amt || 0;
+          itemData.ids.push(event.id);
+          itemData.events.push(event);
+        } else {
+          // Initialize item directly under category (no subcategory)
+          if (!categoryData.items.has(itemName)) {
+            categoryData.items.set(itemName, {
+              total: 0,
+              ids: [],
+              events: [],
+              isIncome,
+            });
+          }
+          const itemData = categoryData.items.get(itemName)!;
+          itemData.total += event.amt || 0;
+          itemData.ids.push(event.id);
+          itemData.events.push(event);
+        }
       });
 
       // Build legend items for each account
@@ -1236,66 +1428,182 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           accountColors[accountColorIndex % accountColors.length];
         accountColorIndex++;
 
-        const accountItems = eventsByAccount.get(accountId)!;
+        const accountData = eventsByAccount.get(accountId)!;
         let accountTotal = 0;
 
-        // Build item children, sorted by type then name
-        const itemChildren: TreeLegendItem[] = Array.from(
-          accountItems.entries(),
-        )
-          .sort(([nameA, dataA], [nameB, dataB]) => {
-            // First sort by type
-            const typeOrderA = getTypeSortOrder(dataA.categoryType);
-            const typeOrderB = getTypeSortOrder(dataB.categoryType);
-            if (typeOrderA !== typeOrderB) return typeOrderA - typeOrderB;
-            // Then sort alphabetically by name
-            return nameA.localeCompare(nameB);
-          })
-          .map(([name, data]) => {
-            accountTotal += data.isIncome ? data.total : -data.total;
-            const color = getTypeColor(data.categoryType);
-            const showIndividualEvents = data.isIncome
-              ? showIndividualIncomeEvents
-              : showIndividualExpenseEvents;
+        // Sort categories by type (Income, Transfer, Expense) then by name
+        const sortedCategoryIds = Array.from(
+          accountData.categories.keys(),
+        ).sort((a, b) => {
+          const catDataA = accountData.categories.get(a)!;
+          const catDataB = accountData.categories.get(b)!;
+          const typeOrderA = getTypeSortOrder(catDataA.categoryType);
+          const typeOrderB = getTypeSortOrder(catDataB.categoryType);
+          if (typeOrderA !== typeOrderB) return typeOrderA - typeOrderB;
+          return catDataA.categoryName.localeCompare(catDataB.categoryName);
+        });
 
-            const item: TreeLegendItem = {
-              id: `item__${data.ids.join(',')}`,
-              name,
+        // Build category children (filtered by displayLevels)
+        // When a level is hidden, its children are promoted to the parent
+        const categoryChildren: TreeLegendItem[] = [];
+
+        sortedCategoryIds.forEach((categoryId) => {
+          const categoryData = accountData.categories.get(categoryId)!;
+          const categoryColor = getTypeColor(categoryData.categoryType);
+          let categoryTotal = 0;
+          const isIncome = categoryData.categoryType === 'I';
+          const categoryVisible = isCategoryTypeVisible(categoryData.categoryType);
+          const subcategoriesVisible = areSubcategoriesVisible(categoryData.categoryType);
+          const itemsVisible = areItemsVisible(categoryData.categoryType);
+
+          // Helper to build item legend nodes
+          const buildItemNode = (
+            itemName: string,
+            data: ItemData,
+            parentId: string,
+          ): TreeLegendItem => {
+            // Individual events are disabled for quarterly/yearly periods (too many nodes)
+            const isLargePeriod = selectedPeriod === 'quarterly' || selectedPeriod === 'yearly';
+            const showIndividualEvents = !isLargePeriod && (data.isIncome
+              ? showIndividualIncomeEvents
+              : showIndividualExpenseEvents);
+
+            const itemId = `${parentId}__item__${data.ids.join(',')}`;
+
+            // Build event children for this item
+            // When items are hidden, include item name in event display: "ItemName: Date"
+            const eventChildren = showIndividualEvents
+              ? data.events
+                  .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
+                  .map((event) => ({
+                    id: `${itemId}__event__${event.id}`,
+                    name: itemsVisible
+                      ? formatEventDate(event.payOn)
+                      : `${itemName}: ${formatEventDate(event.payOn)}`,
+                    value: event.amt || 0,
+                    color: categoryColor,
+                    metadata: {
+                      isEvent: true,
+                      isIncome: data.isIncome,
+                      fromHistory: event.fromHistory,
+                    },
+                  }))
+              : undefined;
+
+            return {
+              id: itemId,
+              name: itemName,
               value: data.total,
-              color,
+              color: categoryColor,
+              children: eventChildren && eventChildren.length > 0 ? eventChildren : undefined,
               metadata: {
                 isIncome: data.isIncome,
-                categoryType: data.categoryType,
+                categoryType: categoryData.categoryType,
               },
             };
+          };
 
-            if (showIndividualEvents) {
-              item.children = data.events
-                .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
-                .map((event) => ({
-                  id: event.id,
-                  name: formatEventDate(event.payOn),
-                  value: event.amt || 0,
-                  color,
-                  metadata: {
-                    isEvent: true,
-                    isIncome: data.isIncome,
-                    fromHistory: event.fromHistory,
-                  },
-                }));
-            }
+          // Helper to collect and flatten item children based on visibility
+          const collectItemChildren = (
+            itemsMap: Map<string, ItemData>,
+            parentId: string,
+          ): TreeLegendItem[] => {
+            const result: TreeLegendItem[] = [];
+            const sortedItemNames = Array.from(itemsMap.keys()).sort((a, b) => a.localeCompare(b));
 
-            return item;
+            sortedItemNames.forEach((itemName) => {
+              const data = itemsMap.get(itemName)!;
+              categoryTotal += data.isIncome ? data.total : -data.total;
+
+              if (itemsVisible) {
+                result.push(buildItemNode(itemName, data, parentId));
+              } else {
+                // Items not visible - collect events for promotion
+                const itemNode = buildItemNode(itemName, data, parentId);
+                if (itemNode.children) {
+                  result.push(...itemNode.children);
+                }
+              }
+            });
+
+            return result;
+          };
+
+          // Build subcategory children
+          const subcategoryChildren: TreeLegendItem[] = [];
+          const sortedSubcategoryIds = Array.from(categoryData.subcategories.keys()).sort((a, b) => {
+            const subA = categoryData.subcategories.get(a)!;
+            const subB = categoryData.subcategories.get(b)!;
+            return subA.subcategoryName.localeCompare(subB.subcategoryName);
           });
 
-        items.push({
-          id: `account-${accountId}`,
-          name: accountName,
-          value: accountTotal,
-          color: accountColor,
-          children: itemChildren,
-          metadata: { isAccount: true },
+          sortedSubcategoryIds.forEach((subcategoryId) => {
+            const subcategoryData = categoryData.subcategories.get(subcategoryId)!;
+            const subcategoryParentId = `${accountId}__${categoryId}__${subcategoryId}`;
+            const itemNodes = collectItemChildren(subcategoryData.items, subcategoryParentId);
+
+            if (subcategoriesVisible) {
+              // Subcategory is visible - add as a node with item children
+              subcategoryChildren.push({
+                id: `${accountId}__subcategory__${subcategoryId}`,
+                name: subcategoryData.subcategoryName,
+                value: itemNodes.reduce((sum, item) => sum + (item.value || 0), 0),
+                color: categoryColor,
+                children: itemNodes.length > 0 ? itemNodes : undefined,
+                metadata: {
+                  isSubcategory: true,
+                  isIncome,
+                },
+              });
+            } else {
+              // Subcategories hidden - promote items/events to category level
+              subcategoryChildren.push(...itemNodes);
+            }
+          });
+
+          // Build direct item children (items not under a subcategory)
+          const directItemParentId = `${accountId}__${categoryId}`;
+          const directItemChildren = collectItemChildren(categoryData.items, directItemParentId);
+
+          // Combine subcategory children and direct items
+          const allCategoryChildren = [...subcategoryChildren, ...directItemChildren];
+
+          accountTotal += categoryTotal;
+
+          // If categories not visible, promote children to account level
+          if (!categoryVisible) {
+            categoryChildren.push(...allCategoryChildren);
+            return;
+          }
+
+          // Category is visible
+          categoryChildren.push({
+            id: `${accountId}__category__${categoryId}`,
+            name: categoryData.categoryName,
+            value: categoryTotal,
+            color: categoryColor,
+            children: allCategoryChildren.length > 0 ? allCategoryChildren : undefined,
+            metadata: {
+              isCategory: true,
+              isIncome,
+            },
+          });
         });
+
+        // Only add account if it has visible children or accounts are shown
+        if (displayLevels.accounts) {
+          items.push({
+            id: `account-${accountId}`,
+            name: accountName,
+            value: accountTotal,
+            color: accountColor,
+            children: categoryChildren.length > 0 ? categoryChildren : undefined,
+            metadata: { isAccount: true },
+          });
+        } else {
+          // Accounts hidden - add categories (or their promoted children) directly to top level
+          items.push(...categoryChildren);
+        }
       });
 
       return items;
@@ -1303,10 +1611,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       allIncomeEvents,
       allExpenseEvents,
       accounts,
+      categories,
       chartColors,
       palette.pal,
       showIndividualIncomeEvents,
       showIndividualExpenseEvents,
+      displayLevels,
+      hiddenAccounts,
+      selectedPeriod,
     ]);
 
     // Render chart
@@ -1346,7 +1658,66 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           percentDecimals,
           displayLevels: { ...displayLevels, hiddenAccounts },
           // Hover from legend or direct node hover (legend takes precedence for backwards compat)
-          hoveredEventId: hoveredLegendItem?.id || hoveredNodeId || null,
+          // Extract chart-relevant ID from hierarchical legend ID
+          // Chart node ID formats:
+          //   Account: account-{accountId}
+          //   Category: [income-]category__{accountId}__{categoryId}
+          //   Item: [income-]item__{accountId}__{categoryId}__{itemName}
+          //   Event: [income-]event-{eventId}
+          hoveredEventId: (() => {
+            if (hoveredNodeId) return hoveredNodeId;
+            if (!hoveredLegendItem) return null;
+            const id = hoveredLegendItem.id;
+            const isIncome = hoveredLegendItem.metadata?.isIncome;
+            const prefix = isIncome ? 'income-' : '';
+
+            // Account level: pass through (format: account-{accountId})
+            if (id.startsWith('account-')) return id;
+            // Special parent items
+            if (id === 'income' || id === 'expense') return id;
+
+            // Event level: extract event ID (format: ...item__ids__event__eventId)
+            // Chart node ID: income-event-{eventId} or expense-event-{eventId}
+            if (id.includes('__event__')) {
+              const eventId = id.split('__event__')[1];
+              const eventPrefix = isIncome ? 'income-' : 'expense-';
+              return eventId ? `${eventPrefix}event-${eventId}` : null;
+            }
+            // Item level (format: accountId__categoryId__item__eventIds)
+            // Chart node ID: [income-]item__{accountId}__{categoryId}__{itemName}
+            if (id.includes('__item__')) {
+              const beforeItem = id.split('__item__')[0]; // accountId__categoryId
+              const parts = beforeItem.split('__');
+              if (parts.length >= 2) {
+                const accountId = parts[0];
+                const categoryId = parts[1];
+
+                // Check if items are visible in the chart
+                const itemsVisible = isIncome
+                  ? displayLevels.incomeItems
+                  : displayLevels.expenseItems;
+
+                if (itemsVisible) {
+                  // Items are visible, highlight the item node
+                  const itemName = hoveredLegendItem.name;
+                  return `${prefix}item__${accountId}__${categoryId}__${itemName}`;
+                } else {
+                  // Items not visible, fall back to category
+                  return `${prefix}category__${accountId}__${categoryId}`;
+                }
+              }
+              return null;
+            }
+            // Category level (format: accountId__category__categoryId)
+            // Chart node ID: [income-]category__{accountId}__{categoryId}
+            if (id.includes('__category__')) {
+              const parts = id.split('__category__');
+              const accountId = parts[0];
+              const categoryId = parts[1];
+              return `${prefix}category__${accountId}__${categoryId}`;
+            }
+            return id;
+          })(),
           selectedNodeId: selectedNode?.nodeId || null,
           onNodeHover: handleNodeHover,
           palette,
@@ -1425,33 +1796,78 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       chartData.length > 0 &&
       (summaryStats.totalIncome > 0 || summaryStats.totalExpense > 0);
 
-    // Empty message for no data
-    const emptyMessage = (
-      <div
+    // Check if all accounts with data are hidden
+    const accountsWithData = useMemo(() => {
+      const allEvents = [...allIncomeEvents, ...allExpenseEvents];
+      const accountIds = new Set<string>();
+      allEvents.forEach((event) => {
+        const accountId = event.item?.account?.id || event.item?.act;
+        if (accountId) accountIds.add(accountId);
+      });
+      return accountIds;
+    }, [allIncomeEvents, allExpenseEvents]);
+
+    const allAccountsHidden =
+      accountsWithData.size > 0 &&
+      Array.from(accountsWithData).every((id) => hiddenAccounts.includes(id));
+
+    // Check if all display levels are off (nothing would be shown in the chart)
+    const allLevelsHidden =
+      !displayLevels.incomeCategories &&
+      !displayLevels.incomeSubcategories &&
+      !displayLevels.incomeItems &&
+      !displayLevels.expenseCategories &&
+      !displayLevels.expenseSubcategories &&
+      !displayLevels.expenseItems;
+
+    // Empty message - different messages for filtered vs no data
+    const emptyMessage = allLevelsHidden ? (
+      <p
         style={{
           textAlign: 'center',
-          height: '100%',
-          display: 'flex',
-          alignItems: 'start',
+          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+          fontWeight: 500,
+          margin: 0,
         }}
       >
-        <p
-          style={{
-            position: 'relative',
-            top: '2em',
-            fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-            fontWeight: 500,
-          }}
-        >
-          No cash flow data for{' '}
-          {getPeriodDisplayName(
-            selectedPeriod,
-            periodDateRange.startDate,
-            periodDateRange.endDate,
-            isCurrentPeriod,
-          )}
-        </p>
-      </div>
+        No data to display
+        <br />
+        <span style={{ fontWeight: 400, opacity: 0.7 }}>
+          All display levels are hidden in chart settings
+        </span>
+      </p>
+    ) : allAccountsHidden ? (
+      <p
+        style={{
+          textAlign: 'center',
+          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+          fontWeight: 500,
+          margin: 0,
+        }}
+      >
+        No data to display
+        <br />
+        <span style={{ fontWeight: 400, opacity: 0.7 }}>
+          Some accounts are hidden in chart settings
+        </span>
+      </p>
+    ) : (
+      <p
+        style={{
+          textAlign: 'center',
+          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+          fontWeight: 500,
+          margin: 0,
+        }}
+      >
+        No cash flow data for{' '}
+        {getPeriodDisplayName(
+          selectedPeriod,
+          periodDateRange.startDate,
+          periodDateRange.endDate,
+          isCurrentPeriod,
+        )}
+      </p>
     );
 
     // Render chart content
@@ -1567,8 +1983,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           selectedItemId={selectedNode?.legendId || selectedNode?.id || null}
           isMobile={isMobile}
           fontSize={scaledFontSizes.summaryValue}
-          defaultExpandLevel={1}
-        />
+                  />
       </>
     );
 
@@ -1580,7 +1995,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           legend={legendContent}
           isLoading={isLoadingYears}
           loadingMessage={loadingYearsMessage}
-          isEmpty={!hasData}
+          isEmpty={!hasData || allAccountsHidden || allLevelsHidden}
           emptyMessage={emptyMessage}
         />
         <SankeySettingsModal

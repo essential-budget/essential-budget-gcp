@@ -36,6 +36,8 @@ import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import ChartLayout from './ChartLayout';
 import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
+import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
+import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 
 interface AccountBalanceChartProps {
   itemEvents: GridItemEvent[]; // Changed to accept headers too
@@ -116,6 +118,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
   const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
+  // Editing state
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editingItemEvent, setEditingItemEvent] = useState<ItemEvent | null>(null);
+
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
 
@@ -150,9 +156,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     };
   }, [onToolbarSettingsClick]);
 
-  // Filter accounts based on hidden settings
+  // Filter accounts based on hidden settings and sort alphabetically
   const visibleAccounts = useMemo(
-    () => accounts.filter((account) => !hiddenAccountIds.includes(account.id)),
+    () => accounts
+      .filter((account) => !hiddenAccountIds.includes(account.id))
+      .sort((a, b) => (a.nm || '').localeCompare(b.nm || '')),
     [accounts, hiddenAccountIds],
   );
 
@@ -789,6 +797,27 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     }, 0);
   }, [finalBalances, visibleAccounts]);
 
+  // Calculate starting total for visible accounts (final balance - net change from events)
+  const visibleStartingTotal = useMemo(() => {
+    if (!finalBalances) return 0;
+    return visibleAccounts.slice(0, 5).reduce((sum, account) => {
+      const finalBalance = (finalBalances[account.nm] as number) || 0;
+      const accountEvents = allEventsByAccount?.get(account.nm) || [];
+
+      let netChange = 0;
+      accountEvents.forEach((itemEvent) => {
+        const amount = itemEvent.amt || 0;
+        if (itemEvent.item?.category?.typ === 'I') {
+          netChange += amount;
+        } else if (itemEvent.item?.category?.typ === 'E') {
+          netChange -= amount;
+        }
+      });
+
+      return sum + (finalBalance - netChange);
+    }, 0);
+  }, [finalBalances, visibleAccounts, allEventsByAccount]);
+
   // Total line color - use last palette color to be distinct from account colors
   const totalLineColor = useMemo(() => {
     return palette.pal.length > 0
@@ -802,26 +831,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
     const items: TreeLegendItem[] = [];
 
-    // Add total balance for visible accounts only (no children)
-    items.push({
-      id: 'total',
-      name: 'Total Balance',
-      value: visibleTotal,
-      color: totalLineColor,
-    });
+    // First pass: calculate starting balances for all visible accounts
+    // Starting balance = final balance - net change from events in period
+    const accountStartingBalances = new Map<string, number>();
 
-    // Process events to get starting balance and changes for each visible account
-    visibleAccounts.slice(0, 5).forEach((account, index) => {
+    visibleAccounts.slice(0, 5).forEach((account) => {
       const finalBalance = (finalBalances[account.nm] as number) || 0;
-      const color = accountColors(index.toString());
-
-      // Get the events for this account from our tracked data
       const accountEvents = allEventsByAccount?.get(account.nm) || [];
 
-      // Build children array
-      const children: TreeLegendItem[] = [];
-
-      // Calculate starting balance
       let netChange = 0;
       accountEvents.forEach((itemEvent) => {
         const amount = itemEvent.amt || 0;
@@ -832,15 +849,22 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         }
       });
 
-      const calculatedStartingBalance = finalBalance - netChange;
+      const startingBalance = finalBalance - netChange;
+      accountStartingBalances.set(account.id, startingBalance);
+    });
 
-      // Add starting balance as first child
-      children.push({
-        id: `${account.id}-starting`,
-        name: 'Starting balance',
-        value: calculatedStartingBalance,
-        color: color,
-      });
+    // Process events to get starting balance and changes for each visible account
+    visibleAccounts.slice(0, 5).forEach((account, index) => {
+      const finalBalance = (finalBalances[account.nm] as number) || 0;
+      const color = accountColors(index.toString());
+
+      // Get the events for this account from our tracked data
+      const accountEvents = allEventsByAccount?.get(account.nm) || [];
+
+      // Build children array (without starting balance - that goes on the account line)
+      const children: TreeLegendItem[] = [];
+
+      const calculatedStartingBalance = accountStartingBalances.get(account.id) || 0;
 
       // Add all individual events as children
       accountEvents.forEach((itemEvent) => {
@@ -848,36 +872,54 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         const displayAmount =
           itemEvent.item?.category?.typ === 'E' ? -amount : amount;
 
+        // Format date as short date (e.g., "Jan 15")
+        const shortDate = itemEvent.payOn.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+        });
+        const eventName = `${itemEvent.item?.nm || 'Unknown'}: ${shortDate}`;
+
         children.push({
           id: `${account.id}-event-${itemEvent.id}`,
-          name: itemEvent.item?.nm || '',
+          name: eventName,
           value: displayAmount,
           color: color,
-          // Store the event data for hover interaction
+          // Store the event data for hover interaction and editing
           metadata: {
             eventId: itemEvent.id,
             date: itemEvent.payOn,
             accountName: account.nm,
+            entity: itemEvent,
           },
         } as TreeLegendItem);
       });
 
-      // Only add the account with children if there are any events or a non-zero starting balance
-      if (children.length > 1 || calculatedStartingBalance !== 0) {
+      // Sort children alphabetically by name
+      children.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+      // Only add the account with children if there are any events
+      if (children.length > 0) {
         items.push({
           id: account.id,
           name: account.nm,
           value: finalBalance,
           color,
           children: children,
+          metadata: {
+            startingValue: calculatedStartingBalance,
+          },
         });
       } else {
         // Just show the account without children if no activity
+        // Still show starting → ending if they differ
         items.push({
           id: account.id,
           name: account.nm,
           value: finalBalance,
           color,
+          metadata: calculatedStartingBalance !== finalBalance
+            ? { startingValue: calculatedStartingBalance }
+            : undefined,
         });
       }
     });
@@ -892,6 +934,29 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     chartData,
     totalLineColor,
   ]);
+
+  // Handle legend item double-click for editing
+  const handleLegendDoubleClick = useCallback(
+    (item: TreeLegendItem) => {
+      // Check if this is an event node
+      if (item.id.includes('-event-') && item.metadata?.entity) {
+        const event = item.metadata.entity as ItemEvent;
+        // Validate event has required data for editing
+        if (event.schId) {
+          budgetTrackerService.selectItemEvent(event);
+          setEditingItemEvent(event);
+        }
+        return;
+      }
+
+      // Check if this is an account node (id is the account.id directly)
+      const account = accounts.find((a) => a.id === item.id);
+      if (account) {
+        setEditingAccount(account);
+      }
+    },
+    [accounts, budgetTrackerService],
+  );
 
   // Render chart
   useEffect(() => {
@@ -2151,14 +2216,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           <>
             <span>Total</span>
             <span>
-              {NumberUtils.formatCurrency(
-                // Starting visible total
-                visibleAccounts.reduce((sum, acc) => {
-                  const val = chartData[0][acc.nm] as number;
-                  return sum + (typeof val === 'number' ? val : 0);
-                }, 0),
-                currency,
-              )}{' '}
+              {NumberUtils.formatCurrency(visibleStartingTotal, currency)}{' '}
               → {NumberUtils.formatCurrency(visibleTotal, currency)}
             </span>
           </>
@@ -2168,6 +2226,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         items={legendItems}
         formatValue={(value) => NumberUtils.formatCurrency(value, currency)}
         onItemHover={setHoveredLegendItem}
+        onItemDoubleClick={handleLegendDoubleClick}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}
       />
@@ -2224,6 +2283,24 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         emptyMessage={emptyMessage}
       />
       {renderSettingsModal()}
+      <AccountEditModal
+        isOpen={editingAccount !== null}
+        onClose={() => setEditingAccount(null)}
+        onSave={async (account) => {
+          await budgetTrackerService.saveAccount(account);
+          setEditingAccount(null);
+        }}
+        isEditing={true}
+        account={editingAccount || undefined}
+        isSaving={false}
+      />
+      <ItemEventEditModal
+        isOpen={editingItemEvent !== null}
+        onClose={() => setEditingItemEvent(null)}
+        itemEvent={editingItemEvent || undefined}
+        accounts={accounts}
+        categories={categories}
+      />
     </>
   );
 };

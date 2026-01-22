@@ -288,6 +288,13 @@ export class ApiService {
     return this.historyService.getHistoryById(historyId);
   }
 
+  async getHistoryDateRange(): Promise<{
+    earliestDate: Date | null;
+    latestDate: Date | null;
+  }> {
+    return this.historyService.getHistoryDateRange();
+  }
+
   async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
     return this.historyService.createHistoryEntry(entry);
   }

@@ -1,13 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  IonContent,
-  IonText,
-  IonSelect,
-  IonSelectOption,
-  IonItem,
-  IonLabel,
-  IonButton,
-} from '@ionic/react';
+import { IonContent, IonText, IonButton, IonSpinner } from '@ionic/react';
 import { firstValueFrom, timeout } from 'rxjs';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -23,7 +15,6 @@ interface AccountDeleteConfirmDialogProps {
 
 interface DeleteAnalysisResult {
   affectedItemsCount: number;
-  canDeleteWithoutReplacement: boolean;
   isAnalyzing: boolean;
 }
 
@@ -36,12 +27,9 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult>({
     affectedItemsCount: 0,
-    canDeleteWithoutReplacement: true,
     isAnalyzing: true,
   });
-  const [availableAccounts, setAvailableAccounts] = useState<Account[]>([]);
-  const [selectedReplacementId, setSelectedReplacementId] =
-    useState<string>('');
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Analyze impact when dialog opens
   useEffect(() => {
@@ -52,41 +40,23 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
 
       try {
         // Get current values from observables with a 2-second timeout
-        const [items, accounts] = await Promise.all([
-          firstValueFrom(budgetTrackerService.items$.pipe(timeout(2000))).catch(
-            () => [],
-          ),
-          firstValueFrom(
-            budgetTrackerService.accounts$.pipe(timeout(2000)),
-          ).catch(() => []),
-        ]);
+        const items = await firstValueFrom(
+          budgetTrackerService.items$.pipe(timeout(2000)),
+        ).catch(() => []);
 
         // Calculate affected items
         const affectedItems = (items || []).filter(
           (item) => item.act === account.id,
         );
-        const affectedItemsCount = affectedItems.length;
-        const canDeleteWithoutReplacement = affectedItemsCount === 0;
-
-        // Get replacement accounts
-        const replacementOptions = (accounts || []).filter(
-          (acc) => acc.id !== account.id,
-        );
-        setAvailableAccounts(replacementOptions);
-
-        // Don't auto-select - let user choose to delete items or reassign them
-        setSelectedReplacementId('');
 
         setAnalysis({
-          affectedItemsCount,
-          canDeleteWithoutReplacement,
+          affectedItemsCount: affectedItems.length,
           isAnalyzing: false,
         });
       } catch (error) {
         console.error('Error analyzing account deletion impact:', error);
         setAnalysis({
           affectedItemsCount: 0,
-          canDeleteWithoutReplacement: true,
           isAnalyzing: false,
         });
       }
@@ -95,13 +65,17 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
     analyzeImpact();
   }, [isOpen, account, budgetTrackerService]);
 
-  const handleConfirm = () => {
-    // User can proceed with or without a replacement account
-    onConfirm(selectedReplacementId || undefined);
-  };
+  // Reset deleting state when dialog closes
+  useEffect(() => {
+    if (!isOpen) {
+      setIsDeleting(false);
+    }
+  }, [isOpen]);
 
-  // Always allow proceeding (deletion is always possible)
-  const canProceed = true;
+  const handleConfirm = () => {
+    setIsDeleting(true);
+    onConfirm();
+  };
 
   if (analysis.isAnalyzing) {
     return (
@@ -111,12 +85,10 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
         title="Delete Account"
       >
         <IonContent>
-          <div className="ion-padding">
+          <div className="ion-padding" style={{ textAlign: 'center', paddingTop: '2rem' }}>
+            <IonSpinner name="crescent" />
             <IonText>
-              <p>
-                Please wait while we analyze the impact of deleting this
-                account...
-              </p>
+              <p style={{ marginTop: '1rem' }}>Analyzing impact...</p>
             </IonText>
           </div>
         </IonContent>
@@ -127,91 +99,47 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
   return (
     <StandardModalLayout
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={isDeleting ? () => {} : onClose}
       title="Delete Account"
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning */}
-          <IonText>
+          <IonText color="danger">
             <p style={{ marginBottom: '1rem' }}>
-              Are you sure you want to permanently delete "{account.nm}"?
+              <strong>You are about to delete &quot;{account.nm}&quot;.</strong>
             </p>
           </IonText>
 
-          {/* Replacement Selection - only show if there are items AND other accounts */}
-          {!analysis.canDeleteWithoutReplacement && availableAccounts.length > 0 && (
-            <>
-              <IonText>
-                <p>
-                  {analysis.affectedItemsCount} item
-                  {analysis.affectedItemsCount !== 1 ? 's' : ''} currently{' '}
-                  {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
-                  account.
-                </p>
-              </IonText>
+          <IonText>
+            <p style={{ marginBottom: '1rem' }}>
+              Deleting this account will permanently remove:
+            </p>
+            <ul style={{ marginBottom: '1rem' }}>
+              <li>
+                {analysis.affectedItemsCount} budget item
+                {analysis.affectedItemsCount !== 1 ? 's' : ''} and schedules
+              </li>
+              <li>Scheduled events for those items</li>
+              <li>Transaction history for those items</li>
+            </ul>
+            <p>
+              <strong>This action cannot be undone.</strong>
+            </p>
+          </IonText>
 
-              <IonItem>
-                <IonLabel>Replacement Account (Optional)</IonLabel>
-                <IonSelect
-                  value={selectedReplacementId}
-                  onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
-                  placeholder="Select account"
-                  interface="alert"
-                  interfaceOptions={{ header: 'Replacement Account' }}
-                >
-                  {availableAccounts.map((acc) => (
-                    <IonSelectOption key={acc.id} value={acc.id}>
-                      {acc.nm}
-                    </IonSelectOption>
-                  ))}
-                </IonSelect>
-              </IonItem>
-
-              <IonText color="medium">
-                <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                  {selectedReplacementId
-                    ? 'Items will be reassigned to the selected account.'
-                    : 'If no replacement is selected, all items will be permanently deleted.'}
-                </p>
-              </IonText>
-            </>
-          )}
-
-          {/* Warning when items will be deleted */}
-          {!analysis.canDeleteWithoutReplacement && availableAccounts.length === 0 && (
-            <IonText color="danger">
-              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-                Warning: {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''}, along with all
-                scheduled events and transaction history, will be permanently
-                deleted with this account.
-              </p>
-            </IonText>
-          )}
-
-          {/* Warning when user chooses not to select a replacement */}
-          {!analysis.canDeleteWithoutReplacement && availableAccounts.length > 0 && !selectedReplacementId && (
-            <IonText color="warning">
-              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-                Warning: {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''}, along with all
-                scheduled events and transaction history, will be permanently
-                deleted if you proceed without selecting a replacement.
-              </p>
-            </IonText>
-          )}
-
-          {/* Delete button */}
           <div className="modal-action-buttons">
             <IonButton
               fill="clear"
               color="danger"
               onClick={handleConfirm}
-              disabled={!canProceed}
+              disabled={isDeleting}
             >
-              <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
-              Delete Account
+              {isDeleting ? (
+                <IonSpinner slot="start" name="crescent" />
+              ) : (
+                <Icon slot="start" icon="Trash" color="var(--ion-color-danger)" />
+              )}
+              {isDeleting ? 'Deleting...' : 'Delete Account'}
             </IonButton>
           </div>
         </div>

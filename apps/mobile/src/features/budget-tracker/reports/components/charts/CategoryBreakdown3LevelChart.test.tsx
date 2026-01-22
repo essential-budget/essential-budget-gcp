@@ -445,3 +445,447 @@ describe('Hierarchy building logic', () => {
     expect(expenseCategories[0].id).toBe('cat1');
   });
 });
+
+describe('Account visibility filtering', () => {
+  // Helper to create mock ItemEvent with account
+  const createEventWithAccount = (
+    eventId: string,
+    accountId: string,
+    accountName: string,
+  ): ItemEvent =>
+    ({
+      header: false,
+      id: eventId,
+      index: 0,
+      schId: 'sch1',
+      pos: 0,
+      nm: 'Test',
+      displayName: 'Test',
+      sort: 0,
+      amt: 1000,
+      sts: ItemEventStatus.Scheduled,
+      stsFormatted: 'Scheduled',
+      dueOn: new Date('2025-01-15'),
+      payOn: new Date('2025-01-15'),
+      adj: 0,
+      totals: [],
+      schedule: {} as any,
+      item: {
+        id: 'item1',
+        nm: 'Test Item',
+        cat: 'cat1',
+        act: accountId,
+        bgt: 'budget1',
+        category: { id: 'cat1', nm: 'Groceries', typ: 'E' } as Category,
+        account: { id: accountId, nm: accountName } as any,
+      } as any,
+    }) as ItemEvent;
+
+  it('should include events when no accounts are hidden', () => {
+    const events = [
+      createEventWithAccount('e1', 'acc1', 'Checking'),
+      createEventWithAccount('e2', 'acc2', 'Savings'),
+    ];
+    const hiddenAccountIds: string[] = [];
+
+    const filteredEvents = events.filter((event) => {
+      const accountId =
+        event.item?.account?.id || event.item?.act || 'unknown';
+      return !hiddenAccountIds.includes(accountId);
+    });
+
+    expect(filteredEvents).toHaveLength(2);
+  });
+
+  it('should exclude events from hidden accounts', () => {
+    const events = [
+      createEventWithAccount('e1', 'acc1', 'Checking'),
+      createEventWithAccount('e2', 'acc2', 'Savings'),
+      createEventWithAccount('e3', 'acc1', 'Checking'),
+    ];
+    const hiddenAccountIds = ['acc1'];
+
+    const filteredEvents = events.filter((event) => {
+      const accountId =
+        event.item?.account?.id || event.item?.act || 'unknown';
+      return !hiddenAccountIds.includes(accountId);
+    });
+
+    expect(filteredEvents).toHaveLength(1);
+    expect(filteredEvents[0].id).toBe('e2');
+  });
+
+  it('should exclude events from multiple hidden accounts', () => {
+    const events = [
+      createEventWithAccount('e1', 'acc1', 'Checking'),
+      createEventWithAccount('e2', 'acc2', 'Savings'),
+      createEventWithAccount('e3', 'acc3', 'Credit Card'),
+    ];
+    const hiddenAccountIds = ['acc1', 'acc3'];
+
+    const filteredEvents = events.filter((event) => {
+      const accountId =
+        event.item?.account?.id || event.item?.act || 'unknown';
+      return !hiddenAccountIds.includes(accountId);
+    });
+
+    expect(filteredEvents).toHaveLength(1);
+    expect(filteredEvents[0].id).toBe('e2');
+  });
+
+  it('should return empty array when all accounts are hidden', () => {
+    const events = [
+      createEventWithAccount('e1', 'acc1', 'Checking'),
+      createEventWithAccount('e2', 'acc2', 'Savings'),
+    ];
+    const hiddenAccountIds = ['acc1', 'acc2'];
+
+    const filteredEvents = events.filter((event) => {
+      const accountId =
+        event.item?.account?.id || event.item?.act || 'unknown';
+      return !hiddenAccountIds.includes(accountId);
+    });
+
+    expect(filteredEvents).toHaveLength(0);
+  });
+
+  it('should use item.act as fallback when item.account.id is not available', () => {
+    const eventWithoutAccountObject: ItemEvent = {
+      header: false,
+      id: 'e1',
+      index: 0,
+      schId: 'sch1',
+      pos: 0,
+      nm: 'Test',
+      displayName: 'Test',
+      sort: 0,
+      amt: 1000,
+      sts: ItemEventStatus.Scheduled,
+      stsFormatted: 'Scheduled',
+      dueOn: new Date('2025-01-15'),
+      payOn: new Date('2025-01-15'),
+      adj: 0,
+      totals: [],
+      schedule: {} as any,
+      item: {
+        id: 'item1',
+        nm: 'Test Item',
+        cat: 'cat1',
+        act: 'acc1', // Only act, no account object
+        bgt: 'budget1',
+        category: { id: 'cat1', nm: 'Groceries', typ: 'E' } as Category,
+      } as any,
+    } as ItemEvent;
+
+    const events = [eventWithoutAccountObject];
+    const hiddenAccountIds = ['acc1'];
+
+    const filteredEvents = events.filter((event) => {
+      const accountId =
+        event.item?.account?.id || event.item?.act || 'unknown';
+      return !hiddenAccountIds.includes(accountId);
+    });
+
+    expect(filteredEvents).toHaveLength(0);
+  });
+});
+
+describe('Toggle account visibility', () => {
+  it('should add account to hidden list when toggling off', () => {
+    let hiddenAccountIds: string[] = [];
+
+    const toggleAccountVisibility = (accountId: string) => {
+      hiddenAccountIds = hiddenAccountIds.includes(accountId)
+        ? hiddenAccountIds.filter((id) => id !== accountId)
+        : [...hiddenAccountIds, accountId];
+    };
+
+    toggleAccountVisibility('acc1');
+
+    expect(hiddenAccountIds).toContain('acc1');
+    expect(hiddenAccountIds).toHaveLength(1);
+  });
+
+  it('should remove account from hidden list when toggling on', () => {
+    let hiddenAccountIds: string[] = ['acc1', 'acc2'];
+
+    const toggleAccountVisibility = (accountId: string) => {
+      hiddenAccountIds = hiddenAccountIds.includes(accountId)
+        ? hiddenAccountIds.filter((id) => id !== accountId)
+        : [...hiddenAccountIds, accountId];
+    };
+
+    toggleAccountVisibility('acc1');
+
+    expect(hiddenAccountIds).not.toContain('acc1');
+    expect(hiddenAccountIds).toContain('acc2');
+    expect(hiddenAccountIds).toHaveLength(1);
+  });
+
+  it('should toggle multiple accounts independently', () => {
+    let hiddenAccountIds: string[] = [];
+
+    const toggleAccountVisibility = (accountId: string) => {
+      hiddenAccountIds = hiddenAccountIds.includes(accountId)
+        ? hiddenAccountIds.filter((id) => id !== accountId)
+        : [...hiddenAccountIds, accountId];
+    };
+
+    toggleAccountVisibility('acc1');
+    toggleAccountVisibility('acc2');
+    toggleAccountVisibility('acc1'); // Toggle back on
+
+    expect(hiddenAccountIds).not.toContain('acc1');
+    expect(hiddenAccountIds).toContain('acc2');
+    expect(hiddenAccountIds).toHaveLength(1);
+  });
+
+  it('should reset to empty array when resetting to defaults', () => {
+    let hiddenAccountIds: string[] = ['acc1', 'acc2', 'acc3'];
+
+    // Simulate reset to defaults
+    hiddenAccountIds = [];
+
+    expect(hiddenAccountIds).toHaveLength(0);
+  });
+});
+
+describe('Display levels', () => {
+  const defaultDisplayLevels = {
+    accounts: true,
+    categories: true,
+    subcategories: true,
+    items: true,
+  };
+
+  it('should have all levels enabled by default', () => {
+    expect(defaultDisplayLevels.accounts).toBe(true);
+    expect(defaultDisplayLevels.categories).toBe(true);
+    expect(defaultDisplayLevels.subcategories).toBe(true);
+    expect(defaultDisplayLevels.items).toBe(true);
+  });
+
+  it('should toggle accounts level independently', () => {
+    let displayLevels = { ...defaultDisplayLevels };
+
+    // Toggle accounts off
+    displayLevels = { ...displayLevels, accounts: !displayLevels.accounts };
+
+    expect(displayLevels.accounts).toBe(false);
+    expect(displayLevels.categories).toBe(true);
+    expect(displayLevels.subcategories).toBe(true);
+    expect(displayLevels.items).toBe(true);
+  });
+
+  it('should toggle categories level independently', () => {
+    let displayLevels = { ...defaultDisplayLevels };
+
+    displayLevels = { ...displayLevels, categories: !displayLevels.categories };
+
+    expect(displayLevels.accounts).toBe(true);
+    expect(displayLevels.categories).toBe(false);
+    expect(displayLevels.subcategories).toBe(true);
+    expect(displayLevels.items).toBe(true);
+  });
+
+  it('should toggle subcategories level independently', () => {
+    let displayLevels = { ...defaultDisplayLevels };
+
+    displayLevels = { ...displayLevels, subcategories: !displayLevels.subcategories };
+
+    expect(displayLevels.accounts).toBe(true);
+    expect(displayLevels.categories).toBe(true);
+    expect(displayLevels.subcategories).toBe(false);
+    expect(displayLevels.items).toBe(true);
+  });
+
+  it('should toggle items level independently', () => {
+    let displayLevels = { ...defaultDisplayLevels };
+
+    displayLevels = { ...displayLevels, items: !displayLevels.items };
+
+    expect(displayLevels.accounts).toBe(true);
+    expect(displayLevels.categories).toBe(true);
+    expect(displayLevels.subcategories).toBe(true);
+    expect(displayLevels.items).toBe(false);
+  });
+
+  it('should allow multiple levels to be toggled off', () => {
+    let displayLevels = { ...defaultDisplayLevels };
+
+    displayLevels = {
+      ...displayLevels,
+      accounts: false,
+      subcategories: false,
+    };
+
+    expect(displayLevels.accounts).toBe(false);
+    expect(displayLevels.categories).toBe(true);
+    expect(displayLevels.subcategories).toBe(false);
+    expect(displayLevels.items).toBe(true);
+  });
+
+  it('should reset all levels to true when resetting to defaults', () => {
+    let displayLevels = {
+      accounts: false,
+      categories: false,
+      subcategories: false,
+      items: false,
+    };
+
+    // Simulate reset to defaults
+    displayLevels = {
+      accounts: true,
+      categories: true,
+      subcategories: true,
+      items: true,
+    };
+
+    expect(displayLevels.accounts).toBe(true);
+    expect(displayLevels.categories).toBe(true);
+    expect(displayLevels.subcategories).toBe(true);
+    expect(displayLevels.items).toBe(true);
+  });
+});
+
+describe('Hierarchy flattening logic', () => {
+  // Helper to create mock hierarchy nodes
+  const createNode = (
+    id: string,
+    entityType: string,
+    children?: any[],
+  ): any => ({
+    id,
+    name: id,
+    entityType,
+    children,
+  });
+
+  it('should flatten children when parent level is hidden', () => {
+    const flattenChildren = (nodes: any[]): any[] => {
+      return nodes.flatMap((node) => node.children || [node]);
+    };
+
+    const accountNodes = [
+      createNode('acc1', 'account', [
+        createNode('cat1', 'category'),
+        createNode('cat2', 'category'),
+      ]),
+      createNode('acc2', 'account', [createNode('cat3', 'category')]),
+    ];
+
+    const flattened = flattenChildren(accountNodes);
+
+    expect(flattened).toHaveLength(3);
+    expect(flattened[0].id).toBe('cat1');
+    expect(flattened[1].id).toBe('cat2');
+    expect(flattened[2].id).toBe('cat3');
+  });
+
+  it('should keep node as-is when it has no children', () => {
+    const flattenChildren = (nodes: any[]): any[] => {
+      return nodes.flatMap((node) => node.children || [node]);
+    };
+
+    const nodes = [
+      createNode('item1', 'item'), // No children
+      createNode('item2', 'item', [createNode('event1', 'event')]),
+    ];
+
+    const flattened = flattenChildren(nodes);
+
+    expect(flattened).toHaveLength(2);
+    expect(flattened[0].id).toBe('item1');
+    expect(flattened[1].id).toBe('event1');
+  });
+
+  it('should flatten subcategories into category children', () => {
+    const flattenSubcategories = (children: any[]): any[] => {
+      return children.flatMap((child) => {
+        if (child.entityType === 'subcategory') {
+          return child.children || [];
+        }
+        return [child];
+      });
+    };
+
+    const categoryChildren = [
+      createNode('subcat1', 'subcategory', [
+        createNode('item1', 'item'),
+        createNode('item2', 'item'),
+      ]),
+      createNode('item3', 'item'), // Direct item under category
+    ];
+
+    const flattened = flattenSubcategories(categoryChildren);
+
+    expect(flattened).toHaveLength(3);
+    expect(flattened[0].id).toBe('item1');
+    expect(flattened[1].id).toBe('item2');
+    expect(flattened[2].id).toBe('item3');
+  });
+
+  it('should flatten items to show events directly', () => {
+    const flattenItems = (children: any[]): any[] => {
+      return children.flatMap((child) => {
+        if (child.entityType === 'item' && child.children) {
+          return child.children;
+        }
+        if (child.entityType === 'item') {
+          return [{ ...child, entityType: 'event', value: child.value || 0 }];
+        }
+        return [child];
+      });
+    };
+
+    const itemNodes = [
+      createNode('item1', 'item', [
+        createNode('event1', 'event'),
+        createNode('event2', 'event'),
+      ]),
+      createNode('item2', 'item'), // Item without event children
+    ];
+
+    const flattened = flattenItems(itemNodes);
+
+    expect(flattened).toHaveLength(3);
+    expect(flattened[0].id).toBe('event1');
+    expect(flattened[1].id).toBe('event2');
+    expect(flattened[2].entityType).toBe('event'); // Converted from item
+  });
+});
+
+describe('Reset to defaults', () => {
+  it('should reset all settings to default values', () => {
+    // Initial modified state
+    let showIndividualEvents = false;
+    let hiddenAccountIds: string[] = ['acc1', 'acc2'];
+    let displayLevels = {
+      accounts: false,
+      categories: false,
+      subcategories: true,
+      items: false,
+    };
+
+    // Simulate resetToDefaults function
+    const resetToDefaults = () => {
+      showIndividualEvents = true;
+      hiddenAccountIds = [];
+      displayLevels = {
+        accounts: true,
+        categories: true,
+        subcategories: true,
+        items: true,
+      };
+    };
+
+    resetToDefaults();
+
+    expect(showIndividualEvents).toBe(true);
+    expect(hiddenAccountIds).toHaveLength(0);
+    expect(displayLevels.accounts).toBe(true);
+    expect(displayLevels.categories).toBe(true);
+    expect(displayLevels.subcategories).toBe(true);
+    expect(displayLevels.items).toBe(true);
+  });
+});
