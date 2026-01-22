@@ -38,7 +38,15 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
-import { calculateDimensions, createLinearScale, formatBarLabel } from './d3/d3ChartUtils';
+import {
+  calculateDimensions,
+  createLinearScale,
+  formatBarLabel,
+  sqrtScale,
+  sqrtScaleSigned,
+  calculateOutlierCap,
+  calculateCappedSqrtWeights,
+} from './d3/d3ChartUtils';
 import ChartLayout from './ChartLayout';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -108,6 +116,24 @@ interface StackSegment {
 interface StackedChartDataPoint extends ChartDataPoint {
   incomeStack: StackSegment[];
   expenseStack: StackSegment[];
+  /** Sqrt-transformed and capped income total for bar visual height */
+  scaledIncomeTotal: number;
+  /** Sqrt-transformed and capped expense total for bar visual height */
+  scaledExpenseTotal: number;
+  /** Sqrt-transformed and capped net value for trend line */
+  scaledNet: number;
+  /** Raw sqrt-transformed income total (uncapped) for Y-axis domain */
+  rawScaledIncomeTotal: number;
+  /** Raw sqrt-transformed expense total (uncapped) for Y-axis domain */
+  rawScaledExpenseTotal: number;
+  /** Raw sqrt-transformed net (uncapped) for Y-axis domain */
+  rawScaledNet: number;
+  /** True if income bar was capped to prevent outlier dominance */
+  isIncomeCapped: boolean;
+  /** True if expense bar was capped to prevent outlier dominance */
+  isExpenseCapped: boolean;
+  /** True if net value was capped */
+  isNetCapped: boolean;
 }
 
 const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
@@ -196,6 +222,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [showTrendLine, setShowTrendLine] = useState(true);
+    const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
@@ -226,6 +253,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         if (saved?.showTrendLine !== undefined) {
           setShowTrendLine(saved.showTrendLine);
         }
+        if (saved?.normalizeBarHeights !== undefined) {
+          setNormalizeBarHeights(saved.normalizeBarHeights);
+        }
         setIsSettingsLoaded(true);
       };
       loadSettings();
@@ -234,8 +264,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     // Save settings to storage when they change
     useEffect(() => {
       if (!isSettingsLoaded) return;
-      StorageUtils.saveCashFlowBarSettings({ hiddenAccountIds, showTrendLine });
-    }, [hiddenAccountIds, showTrendLine, isSettingsLoaded]);
+      StorageUtils.saveCashFlowBarSettings({
+        hiddenAccountIds,
+        showTrendLine,
+        normalizeBarHeights,
+      });
+    }, [hiddenAccountIds, showTrendLine, normalizeBarHeights, isSettingsLoaded]);
 
     // Toggle account visibility
     const toggleAccountVisibility = useCallback((accountId: string) => {
@@ -518,15 +552,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       ]);
 
     // Compute stacked bar data from chartData for bar chart mode
+    // When normalizeBarHeights is enabled:
+    // 1. Total bar height = sqrt(total) - ensures $800 > $755 regardless of segment count
+    // 2. Segment distribution uses sqrt-weighting - smaller segments get more visual space
+    // 3. Outlier bars are capped at 4× median to prevent one large bar from dominating
     const stackedChartData = useMemo((): StackedChartDataPoint[] => {
-      return chartData.map((dataPoint) => {
-        // Sort events by amount (largest first) with stable secondary sort by item+position
-        // Using item.id + pos as the key ensures stability across resolution status changes
-        // (event.id changes when transitioning from scheduled to history-backed)
+      // First pass: calculate all raw scaled totals to determine cap
+      const preProcessed = chartData.map((dataPoint) => {
         const sortedIncome = [...dataPoint.incomeEvents].sort((a, b) => {
           const amountCompare = Math.abs(b.amt) - Math.abs(a.amt);
           if (amountCompare !== 0) return amountCompare;
-          // Stable key: item ID + position (never changes regardless of resolution)
           const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
           const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
           return aKey.localeCompare(bKey);
@@ -534,51 +569,109 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const sortedExpense = [...dataPoint.expenseEvents].sort((a, b) => {
           const amountCompare = Math.abs(b.amt) - Math.abs(a.amt);
           if (amountCompare !== 0) return amountCompare;
-          // Stable key: item ID + position (never changes regardless of resolution)
           const aKey = `${a.item?.id ?? ''}_${a.pos ?? 0}`;
           const bKey = `${b.item?.id ?? ''}_${b.pos ?? 0}`;
           return aKey.localeCompare(bKey);
         });
 
-        // Build income stack
+        const incomeAmounts = sortedIncome.map((e) =>
+          NumberUtils.currencyToMajorUnits(Math.abs(e.amt), currency),
+        );
+        const expenseAmounts = sortedExpense.map((e) =>
+          NumberUtils.currencyToMajorUnits(Math.abs(e.amt), currency),
+        );
+
+        const rawIncomeTotal = incomeAmounts.reduce((sum, amt) => sum + amt, 0);
+        const rawExpenseTotal = expenseAmounts.reduce((sum, amt) => sum + amt, 0);
+        const rawScaledIncome = normalizeBarHeights ? sqrtScale(rawIncomeTotal) : rawIncomeTotal;
+        const rawScaledExpense = normalizeBarHeights ? sqrtScale(rawExpenseTotal) : rawExpenseTotal;
+        // Net is signed (can be negative) - scale uses sqrtScaleSigned
+        const rawScaledNet = normalizeBarHeights ? sqrtScaleSigned(dataPoint.net) : dataPoint.net;
+
+        return {
+          dataPoint,
+          sortedIncome,
+          sortedExpense,
+          incomeAmounts,
+          expenseAmounts,
+          rawIncomeTotal,
+          rawExpenseTotal,
+          rawScaledIncome,
+          rawScaledExpense,
+          rawScaledNet,
+        };
+      });
+
+      // Calculate cap based on median × 4 (only when normalized and enough data points)
+      // Use INDIVIDUAL event amounts, not period totals, to get a meaningful median
+      const scaledCap = normalizeBarHeights
+        ? calculateOutlierCap(preProcessed.flatMap((p) => [...p.incomeAmounts, ...p.expenseAmounts]))
+        : Infinity;
+
+      // Second pass: apply cap and build stacks
+      return preProcessed.map(({
+        dataPoint,
+        sortedIncome,
+        sortedExpense,
+        incomeAmounts,
+        expenseAmounts,
+        rawIncomeTotal,
+        rawExpenseTotal,
+        rawScaledIncome,
+        rawScaledExpense,
+        rawScaledNet,
+      }) => {
+        const isIncomeCapped = rawScaledIncome > scaledCap;
+        const isExpenseCapped = rawScaledExpense > scaledCap;
+        const scaledIncomeTotal = Math.min(rawScaledIncome, scaledCap);
+        const scaledExpenseTotal = Math.min(rawScaledExpense, scaledCap);
+        // Cap net values (signed) - use scaledCap for positive, -scaledCap for negative
+        const isNetCapped = Math.abs(rawScaledNet) > scaledCap;
+        const scaledNet = rawScaledNet >= 0
+          ? Math.min(rawScaledNet, scaledCap)
+          : Math.max(rawScaledNet, -scaledCap);
+
+        // Build income stack - capped sqrt-weighted distribution when normalized
+        const incomeWeights = normalizeBarHeights
+          ? calculateCappedSqrtWeights(incomeAmounts)
+          : incomeAmounts.map((amt) => rawIncomeTotal > 0 ? amt / rawIncomeTotal : 0);
         let yAccumulator = 0;
-        const incomeStack: StackSegment[] = sortedIncome.map((event) => {
-          const amount = NumberUtils.currencyToMajorUnits(
-            Math.abs(event.amt),
-            currency,
-          );
+        const incomeStack: StackSegment[] = sortedIncome.map((event, i) => {
+          const amount = incomeAmounts[i];
+          const visualHeight = incomeWeights[i] * scaledIncomeTotal;
           const segment: StackSegment = {
             eventId: event.id,
             stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
             amount,
             yStart: yAccumulator,
-            yEnd: yAccumulator + amount,
+            yEnd: yAccumulator + visualHeight,
             fromHistory: event.fromHistory ?? false,
             isDeleted: event.sts === ItemEventStatus.Deleted,
             event,
           };
-          yAccumulator += amount;
+          yAccumulator += visualHeight;
           return segment;
         });
 
-        // Build expense stack (same logic)
+        // Build expense stack - capped sqrt-weighted distribution when normalized
+        const expenseWeights = normalizeBarHeights
+          ? calculateCappedSqrtWeights(expenseAmounts)
+          : expenseAmounts.map((amt) => rawExpenseTotal > 0 ? amt / rawExpenseTotal : 0);
         yAccumulator = 0;
-        const expenseStack: StackSegment[] = sortedExpense.map((event) => {
-          const amount = NumberUtils.currencyToMajorUnits(
-            Math.abs(event.amt),
-            currency,
-          );
+        const expenseStack: StackSegment[] = sortedExpense.map((event, i) => {
+          const amount = expenseAmounts[i];
+          const visualHeight = expenseWeights[i] * scaledExpenseTotal;
           const segment: StackSegment = {
             eventId: event.id,
             stableKey: `${event.item?.id ?? ''}_${event.pos ?? 0}`,
             amount,
             yStart: yAccumulator,
-            yEnd: yAccumulator + amount,
+            yEnd: yAccumulator + visualHeight,
             fromHistory: event.fromHistory ?? false,
             isDeleted: event.sts === ItemEventStatus.Deleted,
             event,
           };
-          yAccumulator += amount;
+          yAccumulator += visualHeight;
           return segment;
         });
 
@@ -586,9 +679,18 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           ...dataPoint,
           incomeStack,
           expenseStack,
+          scaledIncomeTotal,
+          scaledExpenseTotal,
+          scaledNet,
+          rawScaledIncomeTotal: rawScaledIncome,
+          rawScaledExpenseTotal: rawScaledExpense,
+          rawScaledNet,
+          isIncomeCapped,
+          isExpenseCapped,
+          isNetCapped,
         };
       });
-    }, [chartData, currency]);
+    }, [chartData, currency, normalizeBarHeights]);
 
     // Double-click handler for legend items
     // When showing individual events, open ItemEvent Edit; otherwise open Item Edit
@@ -1211,6 +1313,34 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .attr('stroke', stripeColor)
         .attr('stroke-width', 1.5);
 
+      // Create gradients for capped bars (fade to white at top to indicate truncation)
+      const createCappedGradient = (id: string, color: string) => {
+        const gradient = defs
+          .selectAll(`#${id}`)
+          .data([null])
+          .join('linearGradient')
+          .attr('id', id)
+          .attr('x1', '0%')
+          .attr('y1', '0%')
+          .attr('x2', '0%')
+          .attr('y2', '100%');
+        gradient.selectAll('*').remove();
+        gradient.append('stop')
+          .attr('offset', '0%')
+          .attr('stop-color', '#ffffff')
+          .attr('stop-opacity', 0.6);
+        gradient.append('stop')
+          .attr('offset', '15%')
+          .attr('stop-color', color)
+          .attr('stop-opacity', 1);
+        gradient.append('stop')
+          .attr('offset', '100%')
+          .attr('stop-color', color)
+          .attr('stop-opacity', 1);
+      };
+      createCappedGradient('cashflow-capped-income', chartColors.income);
+      createCappedGradient('cashflow-capped-expense', chartColors.expense);
+
       // Create scales
       // Band scale for bars (discrete positioning)
       const xBandScale = scaleBand()
@@ -1218,12 +1348,19 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         .range([0, dims.innerWidth])
         .padding(0.3);
 
-      // Calculate Y-axis domain to include all data points (bars and line)
+      // Calculate Y-axis domain using CAPPED values (bars and trend line use capped positions)
+      // When normalized, the Y-axis is hidden since sqrt+capping makes dollar labels misleading
       const maxPositive = Math.max(
-        ...chartData.map((d) => Math.max(d.income, d.expense, d.net)),
+        ...stackedChartData.map((d) =>
+          Math.max(
+            d.scaledIncomeTotal,
+            d.scaledExpenseTotal,
+            d.scaledNet > 0 ? d.scaledNet : 0,
+          ),
+        ),
       );
       const minNegative = Math.min(
-        ...chartData.map((d) => d.net),
+        ...stackedChartData.map((d) => (d.scaledNet < 0 ? d.scaledNet : 0)),
         0, // Always include zero
       );
 
@@ -1578,9 +1715,77 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .attr('y1', (d) => yScale(d.yStart))
             .attr('y2', (d) => yScale(d.yStart));
         }
+
+        // Add cap indicator overlays for capped bars (gradient fade at top)
+        const capOverlayHeight = 20; // Height of the fade effect
+
+        // Income cap overlay
+        if (dataPoint.isIncomeCapped && dataPoint.scaledIncomeTotal > 0) {
+          const capOverlay = incomeGroup
+            .selectAll('.cap-overlay-income')
+            .data([dataPoint])
+            .join('rect')
+            .attr('class', 'cap-overlay-income')
+            .attr('x', 0)
+            .attr('width', barWidth)
+            .attr('fill', 'url(#cashflow-capped-income)')
+            .attr('rx', 4)
+            .attr('ry', 4)
+            .style('pointer-events', 'none');
+
+          if (hasAnimatedBarChartRef.current) {
+            capOverlay
+              .attr('y', yScale(dataPoint.scaledIncomeTotal))
+              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledIncomeTotal)));
+          } else {
+            capOverlay
+              .attr('y', yScale(0))
+              .attr('height', 0)
+              .transition()
+              .duration(600)
+              .delay(periodIndex * 50)
+              .attr('y', yScale(dataPoint.scaledIncomeTotal))
+              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledIncomeTotal)));
+          }
+        } else {
+          incomeGroup.selectAll('.cap-overlay-income').remove();
+        }
+
+        // Expense cap overlay
+        if (dataPoint.isExpenseCapped && dataPoint.scaledExpenseTotal > 0) {
+          const capOverlay = expenseGroup
+            .selectAll('.cap-overlay-expense')
+            .data([dataPoint])
+            .join('rect')
+            .attr('class', 'cap-overlay-expense')
+            .attr('x', 0)
+            .attr('width', barWidth)
+            .attr('fill', 'url(#cashflow-capped-expense)')
+            .attr('rx', 4)
+            .attr('ry', 4)
+            .style('pointer-events', 'none');
+
+          if (hasAnimatedBarChartRef.current) {
+            capOverlay
+              .attr('y', yScale(dataPoint.scaledExpenseTotal))
+              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledExpenseTotal)));
+          } else {
+            capOverlay
+              .attr('y', yScale(0))
+              .attr('height', 0)
+              .transition()
+              .duration(600)
+              .delay(periodIndex * 50)
+              .attr('y', yScale(dataPoint.scaledExpenseTotal))
+              .attr('height', Math.min(capOverlayHeight, yScale(0) - yScale(dataPoint.scaledExpenseTotal)));
+          }
+        } else {
+          expenseGroup.selectAll('.cap-overlay-expense').remove();
+        }
       });
 
       // Add income total labels above bars
+      // Position uses scaledIncomeTotal (visual bar top), text shows raw income
       const incomeLabels = g
         .selectAll('.label-income')
         .data(stackedChartData)
@@ -1592,12 +1797,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             (bandWidth - 2 * barWidth - barGap) / 2;
           return barX + barWidth / 2;
         })
-        .attr('y', (d) => (d.income > 0 ? yScale(d.income) - 8 : yScale(0) - 8))
+        .attr('y', (d) =>
+          d.scaledIncomeTotal > 0
+            ? yScale(d.scaledIncomeTotal) - 8
+            : yScale(0) - 8,
+        )
         .attr('text-anchor', 'middle')
         .attr('fill', 'var(--ion-text-color)')
         .style('font-size', `${scaledFontSizes.xAxisTick}px`)
         .style('font-weight', '500')
-        .text((d) => formatBarLabel(d.income, currency));
+        .text((d) => formatBarLabel(d.income, currency)); // Raw amount for label text
 
       if (hasAnimatedBarChartRef.current) {
         incomeLabels.style('opacity', 1);
@@ -1611,6 +1820,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       }
 
       // Add expense total labels above bars
+      // Position uses scaledExpenseTotal (visual bar top), text shows raw expense
       const expenseLabels = g
         .selectAll('.label-expense')
         .data(stackedChartData)
@@ -1625,13 +1835,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           return barX + barWidth / 2;
         })
         .attr('y', (d) =>
-          d.expense > 0 ? yScale(d.expense) - 8 : yScale(0) - 8,
+          d.scaledExpenseTotal > 0
+            ? yScale(d.scaledExpenseTotal) - 8
+            : yScale(0) - 8,
         )
         .attr('text-anchor', 'middle')
         .attr('fill', 'var(--ion-text-color)')
         .style('font-size', `${scaledFontSizes.xAxisTick}px`)
         .style('font-weight', '500')
-        .text((d) => formatBarLabel(d.expense, currency));
+        .text((d) => formatBarLabel(d.expense, currency)); // Raw amount for label text
 
       if (hasAnimatedBarChartRef.current) {
         expenseLabels.style('opacity', 1);
@@ -1645,16 +1857,17 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       }
 
       // Draw net flow line (using band scale centers for alignment) - only if showTrendLine is true
+      // Uses pre-computed scaledNet (capped and sqrt-transformed) for visual consistency with bars
       if (showTrendLine) {
-        const netLine = line<ChartDataPoint>()
+        const netLine = line<StackedChartDataPoint>()
           .curve(curveMonotoneX)
           .x((d) => (xBandScale(d.label) ?? 0) + bandWidth / 2)
-          .y((d) => yScale(d.net));
+          .y((d) => yScale(d.scaledNet));
 
         // Use data join for net path to avoid duplicates on updates
         const netPath = g
           .selectAll('path.line-net')
-          .data([chartData])
+          .data([stackedChartData])
           .join('path')
           .attr('class', 'line-net')
           .attr('fill', 'none')
@@ -1681,7 +1894,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const dotGroups = g
           .selectAll('.dot-group')
           .data(
-            chartData.map((d) => ({
+            stackedChartData.map((d) => ({
               ...d,
               totalEvents: d.incomeEvents.length + d.expenseEvents.length,
             })),
@@ -1690,7 +1903,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('class', 'dot-group')
           .attr('transform', (d) => {
             const cx = (xBandScale(d.label) ?? 0) + bandWidth / 2;
-            const cy = yScale(d.net);
+            const cy = yScale(d.scaledNet);
             return `translate(${cx},${cy})`;
           })
           .style('pointer-events', 'none');
@@ -1780,84 +1993,89 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       g.select('.x-axis').select('.domain').remove();
 
       // Render Y-axis in fixed SVG
-      // Y-axis values are in major units (dollars) from chartData
-      // Use compact formatter for large values
-      const formatYAxisValue = (d: number) => {
-        const value = d as number;
-        // For values >= 1000, use compact notation
-        if (Math.abs(value) >= 1000) {
-          return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency,
-            notation: 'compact',
-            maximumFractionDigits: 1,
-          }).format(value);
-        }
-        // For smaller values, use standard formatting with no decimals
-        return new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency,
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
-        }).format(value);
-      };
-
+      // When normalized, hide the Y-axis since sqrt+capping makes dollar labels misleading
+      // (bar labels already show actual amounts)
       if (yAxisSvgRef.current) {
         const yAxisSvg = select(yAxisSvgRef.current);
         yAxisSvg.selectAll('*').remove();
 
-        // Measure the widest Y-axis label to determine axis width
-        const yTickValues = yScale.ticks(5);
-        let maxLabelWidth = 0;
-        yTickValues.forEach((tickValue) => {
-          const labelText = formatYAxisValue(tickValue);
-          const tempText = yAxisSvg
-            .append('text')
+        if (normalizeBarHeights) {
+          // When normalized, use minimal width and no labels
+          const minimalWidth = 16;
+          if (yAxisWidth !== minimalWidth) {
+            setYAxisWidth(minimalWidth);
+          }
+        } else {
+          // When not normalized, show Y-axis with dollar labels
+          const formatYAxisValue = (tickValue: number) => {
+            // For values >= 1000, use compact notation
+            if (Math.abs(tickValue) >= 1000) {
+              return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency,
+                notation: 'compact',
+                maximumFractionDigits: 1,
+              }).format(tickValue);
+            }
+            // For smaller values, use standard formatting with no decimals
+            return new Intl.NumberFormat('en-US', {
+              style: 'currency',
+              currency,
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 0,
+            }).format(tickValue);
+          };
+
+          // Measure the widest Y-axis label to determine axis width
+          const yTickValues = yScale.ticks(5);
+          let maxLabelWidth = 0;
+          yTickValues.forEach((tickValue) => {
+            const labelText = formatYAxisValue(tickValue);
+            const tempText = yAxisSvg
+              .append('text')
+              .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+              .style(
+                'font-family',
+                'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
+              )
+              .style('visibility', 'hidden')
+              .text(labelText);
+            const labelWidth =
+              (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+            maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
+            tempText.remove();
+          });
+
+          // Calculate Y-axis width: label width + padding
+          const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
+          const leftPadding = 10;
+          const rightPadding = 6;
+          const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
+
+          if (calculatedYAxisWidth !== yAxisWidth) {
+            setYAxisWidth(calculatedYAxisWidth);
+          }
+
+          const yAxis = axisLeft(yScale)
+            .ticks(5)
+            .tickFormat((d) => formatYAxisValue(d as number));
+
+          const yAxisGroup = yAxisSvg
+            .append('g')
+            .attr(
+              'transform',
+              `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+            );
+
+          yAxisGroup
+            .call(yAxis)
+            .selectAll('text')
             .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-            .style(
-              'font-family',
-              'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-            )
-            .style('visibility', 'hidden')
-            .text(labelText);
-          const labelWidth =
-            (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-          maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-          tempText.remove();
-        });
+            .style('fill', 'var(--ion-text-color)');
 
-        // Calculate Y-axis width: label width + padding
-        // Use a small multiplier (1.1) to account for any font rendering differences
-        const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-        const leftPadding = 10; // Enough space so "-$" isn't cropped
-        const rightPadding = 6;
-        const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
-
-        // Update Y-axis width state if changed
-        if (calculatedYAxisWidth !== yAxisWidth) {
-          setYAxisWidth(calculatedYAxisWidth);
+          yAxisGroup.select('.domain').remove();
+          yAxisGroup.selectAll('.tick line').remove();
         }
-
-        const yAxis = axisLeft(yScale)
-          .ticks(5)
-          .tickFormat((d) => formatYAxisValue(d as number));
-
-        // Position axis so labels are right-aligned within the Y-axis area
-        const yAxisGroup = yAxisSvg
-          .append('g')
-          .attr(
-            'transform',
-            `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
-          );
-
-        yAxisGroup
-          .call(yAxis)
-          .selectAll('text')
-          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .style('fill', 'var(--ion-text-color)');
-
-        yAxisGroup.select('.domain').remove();
-        yAxisGroup.selectAll('.tick line').remove();
       }
 
       // Mark that initial animation has completed
@@ -1885,6 +2103,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       isDark,
       backgroundColor,
       showTrendLine,
+      normalizeBarHeights,
     ]);
 
     // Handle hover and selection effects for bar chart
@@ -2005,6 +2224,12 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         }
       });
 
+      // Cap overlays should dim when any segment is selected/hovered
+      const hasActiveSelection = !!(selectedEventId || hoveredSegmentId || legendEventIds || isParentHover);
+      const capOverlayOpacity = hasActiveSelection ? 0.3 : 1;
+      svg.selectAll('.cap-overlay-income').style('opacity', capOverlayOpacity);
+      svg.selectAll('.cap-overlay-expense').style('opacity', capOverlayOpacity);
+
       // Net line and dots - dim when hovering over income/expense parents
       if (isParentHover && hoveredParent !== 'net') {
         svg.select('.line-net').style('opacity', 0.3);
@@ -2015,6 +2240,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Dim bars when net is highlighted
         svg.selectAll('.segment-income').style('opacity', 0.3);
         svg.selectAll('.segment-expense').style('opacity', 0.3);
+        svg.selectAll('.cap-overlay-income').style('opacity', 0.3);
+        svg.selectAll('.cap-overlay-expense').style('opacity', 0.3);
       } else {
         svg.select('.line-net').style('opacity', 1);
         svg.selectAll('.dot-group').style('opacity', 1);
@@ -2386,6 +2613,17 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             >
               <IonLabel>Show trend line</IonLabel>
               <EBToggle slot="end" checked={showTrendLine} />
+            </IonItem>
+            <IonItem
+              button
+              detail={false}
+              onClick={() => setNormalizeBarHeights((prev) => !prev)}
+            >
+              <IonLabel className="ion-text-wrap">
+                <h2>Normalize bar heights</h2>
+                <p>Makes smaller amounts easier to see and tap</p>
+              </IonLabel>
+              <EBToggle slot="end" checked={normalizeBarHeights} />
             </IonItem>
 
             {accounts.length > 1 && (

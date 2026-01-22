@@ -194,3 +194,145 @@ export function wrapText(text: string, maxWidth: number, fontSize: number): stri
 
   return lines;
 }
+
+// =============================================================================
+// SQRT SCALING UTILITIES
+// =============================================================================
+// These utilities apply square-root normalization to reduce visual dominance of
+// large values in charts. Smaller events become more readable and tappable.
+//
+// NORMALIZATION STRATEGY (when "Normalize bar heights" setting is enabled):
+//
+// 1. SQRT SCALING: Compresses large values so smaller ones are visible
+//    - Individual bars: height = sqrt(amount)
+//    - Stacked bars: total height = sqrt(sum), segments distributed by sqrt weight
+//
+// 2. OUTLIER CAPPING: Prevents one huge value from dominating the chart
+//    - Cap = median × 4 (calculated across all visible bars)
+//    - Bars exceeding cap are truncated and show a gradient fade at top
+//    - This ensures most bars are distinguishable even with outliers
+//
+// FOR INDIVIDUAL BARS (e.g., Unpaid Expenses):
+//   - Height = min(sqrt(amount), cap)
+//   - Capped bars show gradient fade to indicate truncation
+//
+// FOR STACKED BARS (e.g., Cash Flow):
+//   - Total height = min(sqrt(total), cap)
+//   - Segments distributed by sqrt-weight: (sqrt(amt) / sum(sqrt)) × cappedTotal
+//   - Capped bars show gradient overlay at top
+//
+// Example: median bar = sqrt($100) ≈ 10, cap = 10 × 4 = 40
+//   - $100 bar: sqrt(100) = 10 (normal)
+//   - $3000 bar: sqrt(3000) = 54.8 → capped to 40 (shows fade indicator)
+// =============================================================================
+
+/**
+ * Apply square-root scaling to a positive value for visual height calculation.
+ * Returns 0 for zero/negative inputs (use sqrtScaleSigned for signed values).
+ *
+ * @param value - The raw value (e.g., dollar amount)
+ * @returns The sqrt-scaled value for visual positioning
+ */
+export function sqrtScale(value: number): number {
+  return value > 0 ? Math.sqrt(value) : 0;
+}
+
+/**
+ * Apply square-root scaling while preserving sign.
+ * Use this for values that can be positive or negative (e.g., net flow).
+ *
+ * @param value - The raw value (can be positive or negative)
+ * @returns The sqrt-scaled value with original sign preserved
+ */
+export function sqrtScaleSigned(value: number): number {
+  if (value >= 0) {
+    return Math.sqrt(value);
+  }
+  return -Math.sqrt(Math.abs(value));
+}
+
+/**
+ * Convert a sqrt-scaled value back to its original value.
+ * Use this for Y-axis tick labels to show actual dollar amounts.
+ *
+ * @param sqrtValue - The sqrt-scaled value
+ * @returns The original value (sqrtValue squared)
+ */
+export function sqrtUnscale(sqrtValue: number): number {
+  return sqrtValue * sqrtValue;
+}
+
+/**
+ * Convert a sqrt-scaled value back to its original value, preserving sign.
+ * Use this for Y-axis tick labels when values can be negative.
+ *
+ * @param sqrtValue - The sqrt-scaled value (can be positive or negative)
+ * @returns The original value with sign preserved
+ */
+export function sqrtUnscaleSigned(sqrtValue: number): number {
+  if (sqrtValue >= 0) {
+    return sqrtValue * sqrtValue;
+  }
+  return -(sqrtValue * sqrtValue);
+}
+
+/**
+ * Calculate the outlier cap for normalized chart heights.
+ * Uses median × 4 of sqrt-scaled amounts to prevent extreme values from dominating.
+ *
+ * @param amounts - Array of raw amounts (in major units, e.g., dollars)
+ * @returns The cap value in sqrt-space, or Infinity if not enough data points
+ */
+export function calculateOutlierCap(amounts: number[]): number {
+  const scaledAmounts = amounts
+    .map((amt) => sqrtScale(amt))
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
+
+  if (scaledAmounts.length < 3) {
+    return Infinity;
+  }
+
+  const medianIdx = Math.floor(scaledAmounts.length / 2);
+  const median = scaledAmounts.length % 2 === 0
+    ? (scaledAmounts[medianIdx - 1] + scaledAmounts[medianIdx]) / 2
+    : scaledAmounts[medianIdx];
+
+  return median * 4;
+}
+
+/**
+ * Calculate capped sqrt weights for segment distribution within a bar.
+ * Applies outlier capping to individual segments so one huge segment doesn't
+ * dominate the bar, leaving more visual space for smaller segments.
+ *
+ * @param amounts - Array of raw amounts for segments in the bar
+ * @returns Array of weights (same length as amounts) that sum to 1
+ */
+export function calculateCappedSqrtWeights(amounts: number[]): number[] {
+  if (amounts.length === 0) return [];
+  if (amounts.length === 1) return [1];
+
+  // Calculate sqrt of each amount
+  const sqrtAmounts = amounts.map((amt) => sqrtScale(amt));
+
+  // Calculate per-segment cap (median × 4 of sqrt values)
+  const sortedSqrts = [...sqrtAmounts].filter((v) => v > 0).sort((a, b) => a - b);
+  let segmentCap = Infinity;
+  if (sortedSqrts.length >= 3) {
+    const medianIdx = Math.floor(sortedSqrts.length / 2);
+    const median = sortedSqrts.length % 2 === 0
+      ? (sortedSqrts[medianIdx - 1] + sortedSqrts[medianIdx]) / 2
+      : sortedSqrts[medianIdx];
+    segmentCap = median * 4;
+  }
+
+  // Apply cap to each sqrt value
+  const cappedSqrts = sqrtAmounts.map((v) => Math.min(v, segmentCap));
+
+  // Calculate total and return weights
+  const total = cappedSqrts.reduce((sum, v) => sum + v, 0);
+  if (total === 0) return amounts.map(() => 1 / amounts.length);
+
+  return cappedSqrts.map((v) => v / total);
+}
