@@ -405,6 +405,11 @@ import {
   getResponsiveFontSizes,         // Get font sizes based on screen width
   truncateText,                   // Truncate text to fit width
   wrapText,                       // Wrap text into multiple lines
+  // Bar height normalization utilities
+  sqrtScale,                      // Apply sqrt to positive values
+  sqrtScaleSigned,                // Apply sqrt preserving sign (for net values)
+  calculateOutlierCap,            // Calculate 4× median cap for outliers
+  calculateCappedSqrtWeights,     // Calculate segment weights within a bar
 } from './d3/d3ChartUtils';
 
 import { NumberUtils } from '@my-eb-app/shared';
@@ -473,6 +478,115 @@ const yAxis = axisLeft(yScale)
 ```
 
 **Never duplicate these functions.** If you need a new utility, add it to `d3ChartUtils.ts`.
+
+---
+
+## 📊 Bar Height Normalization
+
+Charts with financial bar data (Cash Flow, Unpaid Expenses) support bar height normalization to prevent large outliers from dominating the visualization.
+
+### When to Use
+
+Enable normalization when:
+- Charts display financial amounts with potential outliers (e.g., $3000 rent among $50 expenses)
+- Small values need to remain visible and tappable on mobile
+- The relative magnitude matters more than exact visual proportions
+
+### Implementation
+
+```typescript
+import {
+  sqrtScale,
+  sqrtScaleSigned,
+  calculateOutlierCap,
+} from './d3/d3ChartUtils';
+
+// 1. Calculate the cap from all amounts in the chart
+const allAmounts = chartData.flatMap(d => [...d.incomeAmounts, ...d.expenseAmounts]);
+const scaledCap = normalizeBarHeights
+  ? calculateOutlierCap(allAmounts)
+  : Infinity;
+
+// 2. Apply sqrt scaling + capping to bar heights
+const scaledHeight = Math.min(sqrtScale(amount), scaledCap);
+
+// 3. For net values (can be negative), use signed version
+const scaledNet = sqrtScaleSigned(netValue);
+const cappedNet = scaledNet >= 0
+  ? Math.min(scaledNet, scaledCap)
+  : Math.max(scaledNet, -scaledCap);
+
+// 4. Mark bars that were capped (for visual indicator)
+const isCapped = sqrtScale(amount) > scaledCap;
+```
+
+### Visual Indicators
+
+Capped bars display a gradient overlay at the top:
+
+```typescript
+// Create gradient for capped bars
+const gradient = defs.append('linearGradient')
+  .attr('id', 'cappedGradient')
+  .attr('x1', '0%').attr('y1', '0%')
+  .attr('x2', '0%').attr('y2', '100%');
+
+gradient.append('stop')
+  .attr('offset', '0%')
+  .attr('stop-color', '#ffffff')
+  .attr('stop-opacity', 0.6);
+
+gradient.append('stop')
+  .attr('offset', '15%')
+  .attr('stop-color', barColor)
+  .attr('stop-opacity', 1);
+```
+
+### Selection Handling for Cap Overlays
+
+When a bar is selected, cap overlays must be hidden via CSS (not D3 inline styles):
+
+```tsx
+// Add has-selection class to SVG when selection is active
+<svg
+  className={`my-chart-svg${selectedNode || hoveredSegmentId ? ' has-selection' : ''}`}
+/>
+```
+
+```scss
+// In chart SCSS file
+.my-chart-svg.has-selection {
+  .cap-overlay-income,
+  .cap-overlay-expense {
+    visibility: hidden;
+  }
+}
+```
+
+### Y-Axis Behavior
+
+When normalization is enabled, the Y-axis is hidden because dollar labels become meaningless (bar heights are sqrt-scaled). Bar labels above each bar show the actual amounts.
+
+```typescript
+if (normalizeBarHeights) {
+  setYAxisWidth(16);  // Minimal width, no labels
+} else {
+  renderYAxis();      // Show dollar labels
+}
+```
+
+### Settings Persistence
+
+```typescript
+// Load setting from storage
+const saved = await StorageUtils.getCashFlowBarSettings();
+setNormalizeBarHeights(saved?.normalizeBarHeights ?? true);  // Default ON
+
+// Save setting when changed
+await StorageUtils.saveCashFlowBarSettings({ normalizeBarHeights });
+```
+
+See **[Chart Bar Height Normalization](/docs/core-platform/features/charts/chart-normalization.md)** for full documentation.
 
 ---
 
@@ -1220,6 +1334,7 @@ Before submitting a new chart:
 - [ ] If using history data: normalizes dates with `DateUtils.toDateAtNoon()` before comparing to period boundaries
 - [ ] If calculating pay periods: uses `extractIncomeDatesFromEvents(itemEvents, categories)` to get income dates, NOT `getPayPeriodIncomeDates()` (deprecated)
 - [ ] If adding zoom: uses `useChartZoom` hook with CSS transform scaling
+- [ ] If displaying financial bars with outliers: considers bar height normalization (see section above)
 - [ ] History support decision documented (see below)
 
 ### History Support Decision
@@ -1274,6 +1389,7 @@ const canNavigatePrevious = useMemo(() => {
 For comprehensive architecture diagrams and system overview, see:
 
 - **[Charts Architecture](/docs/core-platform/features/charts/CHARTS_ARCHITECTURE.md)** - System diagrams, component hierarchy, data flow
+- **[Bar Height Normalization](/docs/core-platform/features/charts/chart-normalization.md)** - Sqrt scaling, outlier capping, visual indicators
 - **[Resolved Items Integration](/docs/core-platform/features/charts/resolved-items-integration.md)** - History merging architecture
 - **[Sunburst Chart Interactions](/docs/core-platform/features/visual-budgeting/sunburst-chart-interactions.md)** - Selection, editing, history integration
 - **[Sankey Chart Interactions](/docs/core-platform/features/visual-budgeting/sankey-chart-interactions.md)** - Sankey-specific interaction patterns
