@@ -462,6 +462,7 @@ export const StorageUtils = {
   saveCashFlowBarSettings: async (settings: {
     hiddenAccountIds?: string[];
     showTrendLine?: boolean;
+    normalizeBarHeights?: boolean;
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -479,6 +480,7 @@ export const StorageUtils = {
   getCashFlowBarSettings: async (): Promise<{
     hiddenAccountIds?: string[];
     showTrendLine?: boolean;
+    normalizeBarHeights?: boolean;
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: CASH_FLOW_BAR_SETTINGS_KEY });
@@ -495,6 +497,7 @@ export const StorageUtils = {
   saveUnpaidExpensesSettings: async (settings: {
     hiddenAccountIds?: string[];
     showTransactionTracked?: boolean;
+    normalizeBarHeights?: boolean;
   }): Promise<void> => {
     try {
       await Preferences.set({
@@ -512,6 +515,7 @@ export const StorageUtils = {
   getUnpaidExpensesSettings: async (): Promise<{
     hiddenAccountIds?: string[];
     showTransactionTracked?: boolean;
+    normalizeBarHeights?: boolean;
   } | null> => {
     try {
       const { value } = await Preferences.get({ key: UNPAID_EXPENSES_SETTINGS_KEY });

@@ -42,6 +42,9 @@ import {
   createLinearScale,
   createBandScale,
   formatBarLabel,
+  sqrtScale,
+  sqrtUnscale,
+  calculateOutlierCap,
 } from './d3/d3ChartUtils';
 import ChartLayout from './ChartLayout';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -88,6 +91,8 @@ interface ChartDataItem {
   name: string;
   displayName: string;
   amount: number;
+  scaledAmount: number; // Sqrt-scaled amount for visual height (when normalized)
+  isCapped: boolean; // True if amount was capped to prevent outlier dominance
   urgency: string;
   daysUntil: number;
   dueDate?: string;
@@ -147,6 +152,7 @@ const D3UpcomingBillsChart = forwardRef<
     }>({ visible: false, position: { x: 0, y: 0 }, data: null });
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+    const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
@@ -299,6 +305,9 @@ const D3UpcomingBillsChart = forwardRef<
         if (saved.showTransactionTracked !== undefined) {
           setShowTransactionTracked(saved.showTransactionTracked);
         }
+        if (saved.normalizeBarHeights !== undefined) {
+          setNormalizeBarHeights(saved.normalizeBarHeights);
+        }
       }
       setIsSettingsLoaded(true);
     };
@@ -311,8 +320,9 @@ const D3UpcomingBillsChart = forwardRef<
     StorageUtils.saveUnpaidExpensesSettings({
       hiddenAccountIds,
       showTransactionTracked,
+      normalizeBarHeights,
     });
-  }, [hiddenAccountIds, showTransactionTracked, isSettingsLoaded]);
+  }, [hiddenAccountIds, showTransactionTracked, normalizeBarHeights, isSettingsLoaded]);
 
   // Toggle account visibility
   const toggleAccountVisibility = useCallback((accountId: string) => {
@@ -348,11 +358,22 @@ const D3UpcomingBillsChart = forwardRef<
     // Track duplicate names to make them unique
     const nameCount = new Map<string, number>();
 
+    // Scale function: sqrt when normalized, identity when not
+    const scaleAmount = normalizeBarHeights ? sqrtScale : (v: number) => v;
+
+    // Calculate cap for outliers when normalized: median × 4 (in scaled space)
+    const scaledCap = normalizeBarHeights
+      ? calculateOutlierCap(sortedBills.map((b) => b.amount))
+      : Infinity;
+
     const displayData = sortedBills.map((bill, index) => {
       const count = nameCount.get(bill.name) || 0;
       nameCount.set(bill.name, count + 1);
       const uniqueDisplayName =
         count > 0 ? `${bill.name} (${count + 1})` : bill.name;
+
+      const rawScaled = scaleAmount(bill.amount);
+      const isCapped = rawScaled > scaledCap;
 
       return {
         ...bill,
@@ -360,6 +381,8 @@ const D3UpcomingBillsChart = forwardRef<
         displayName: uniqueDisplayName,
         originalName: bill.name,
         sortIndex: index,
+        scaledAmount: Math.min(rawScaled, scaledCap), // Cap to prevent outlier dominance
+        isCapped,
       };
     });
 
@@ -367,7 +390,7 @@ const D3UpcomingBillsChart = forwardRef<
       chartData: displayData,
       totalBills,
     };
-  }, [itemEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [itemEvents, categories, currency, selectedPeriod, periodOffset, normalizeBarHeights]);
 
   // Semantic colors for urgency - use theme colors if available, otherwise defaults
   const urgencyColors = useMemo(() => {
@@ -536,6 +559,36 @@ const D3UpcomingBillsChart = forwardRef<
       return;
     }
 
+    // Add gradient definitions for capped bars (fade to white at top to indicate truncation)
+    const defs = svg.append('defs');
+    // Create gradients for each urgency color
+    const urgencyGradients = [
+      { id: 'cappedGradient-overdue', color: urgencyColors.overdue },
+      { id: 'cappedGradient-critical', color: urgencyColors.critical },
+      { id: 'cappedGradient-warning', color: urgencyColors.warning },
+      { id: 'cappedGradient-normal', color: urgencyColors.normal },
+    ];
+    urgencyGradients.forEach(({ id, color }) => {
+      const gradient = defs.append('linearGradient')
+        .attr('id', id)
+        .attr('x1', '0%')
+        .attr('y1', '0%')
+        .attr('x2', '0%')
+        .attr('y2', '100%');
+      gradient.append('stop')
+        .attr('offset', '0%')
+        .attr('stop-color', '#ffffff')
+        .attr('stop-opacity', 0.6);
+      gradient.append('stop')
+        .attr('offset', '15%')
+        .attr('stop-color', color)
+        .attr('stop-opacity', 1);
+      gradient.append('stop')
+        .attr('offset', '100%')
+        .attr('stop-color', color)
+        .attr('stop-opacity', 1);
+    });
+
     const isMobile = dimensions.width < 768;
 
     // Minimum bar width for horizontal scrolling (em-based for accessibility)
@@ -644,8 +697,11 @@ const D3UpcomingBillsChart = forwardRef<
       BAR_PADDING,
     );
 
+    // Use scaledAmount for Y scale domain (sqrt-transformed when normalized)
+    // Add 5% padding to max to ensure bars don't overflow when .nice() rounds down
+    const maxScaled = Math.max(...chartData.map((d) => d.scaledAmount));
     const yScale = createLinearScale(
-      [0, Math.max(...chartData.map((d) => d.amount))],
+      [0, maxScaled * 1.05],
       [dims.innerHeight, 0],
     );
 
@@ -679,13 +735,19 @@ const D3UpcomingBillsChart = forwardRef<
       .attr('width', xScale.bandwidth())
       .attr(
         'y',
-        shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.amount),
+        shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.scaledAmount),
       )
       .attr(
         'height',
-        shouldAnimate ? 0 : (d: any) => dims.innerHeight - yScale(d.amount),
+        shouldAnimate ? 0 : (d: any) => dims.innerHeight - yScale(d.scaledAmount),
       )
-      .attr('fill', (d: any) => getBarColor(d.urgency))
+      .attr('fill', (d: any) => {
+        if (d.isCapped) {
+          // Use gradient for capped bars to indicate truncation
+          return `url(#cappedGradient-${d.urgency})`;
+        }
+        return getBarColor(d.urgency);
+      })
       .attr('rx', 4)
       .attr('ry', 4)
       .style('cursor', 'pointer')
@@ -802,12 +864,12 @@ const D3UpcomingBillsChart = forwardRef<
         .transition()
         .duration(400)
         .delay((_d: any, i: number) => i * 30)
-        .attr('y', (d: any) => yScale(d.amount))
-        .attr('height', (d: any) => dims.innerHeight - yScale(d.amount));
+        .attr('y', (d: any) => yScale(d.scaledAmount))
+        .attr('height', (d: any) => dims.innerHeight - yScale(d.scaledAmount));
       hasAnimatedRef.current = true;
     }
 
-    // Add amount labels above bars
+    // Add amount labels above bars (text shows raw amount, position uses scaledAmount)
     const barLabels = g
       .selectAll('.bar-label')
       .data(chartDataWithTruncated as any[])
@@ -818,9 +880,9 @@ const D3UpcomingBillsChart = forwardRef<
       .attr('fill', 'var(--ion-text-color)')
       .style('font-size', `${scaledFontSizes.xAxisTick}px`)
       .style('font-weight', '500')
-      .text((d: any) => formatBarLabel(d.amount, currency));
+      .text((d: any) => formatBarLabel(d.amount, currency)); // Raw amount for label text
 
-    // Position labels - animate if bars are animating
+    // Position labels - animate if bars are animating (use scaledAmount for positioning)
     if (shouldAnimate) {
       barLabels
         .attr('y', dims.innerHeight)
@@ -828,10 +890,10 @@ const D3UpcomingBillsChart = forwardRef<
         .transition()
         .duration(400)
         .delay((_d: any, i: number) => i * 30)
-        .attr('y', (d: any) => yScale(d.amount) - 8)
+        .attr('y', (d: any) => yScale(d.scaledAmount) - 8)
         .style('opacity', 1);
     } else {
-      barLabels.attr('y', (d: any) => yScale(d.amount) - 8);
+      barLabels.attr('y', (d: any) => yScale(d.scaledAmount) - 8);
     }
 
     // Add X axis with truncated labels
@@ -860,17 +922,18 @@ const D3UpcomingBillsChart = forwardRef<
     g.select('.x-axis').select('.domain').remove();
 
     // Render Y-axis in fixed SVG
-    // Y-axis values are in major units (dollars) from getUpcomingBills
-    const formatYAxisValue = (d: number) => {
-      const value = d as number;
+    // When normalized, tick values are in sqrt-space - convert back to dollars for display
+    const formatYAxisValue = (tickValue: number) => {
+      // If normalized, convert sqrt-space value back to dollar value
+      const dollarValue = normalizeBarHeights ? sqrtUnscale(tickValue) : tickValue;
       // For values >= 1000, use compact notation
-      if (Math.abs(value) >= 1000) {
+      if (Math.abs(dollarValue) >= 1000) {
         return new Intl.NumberFormat('en-US', {
           style: 'currency',
           currency,
           notation: 'compact',
           maximumFractionDigits: 1,
-        }).format(value);
+        }).format(dollarValue);
       }
       // For smaller values, use standard formatting with no decimals
       return new Intl.NumberFormat('en-US', {
@@ -878,61 +941,70 @@ const D3UpcomingBillsChart = forwardRef<
         currency,
         minimumFractionDigits: 0,
         maximumFractionDigits: 0,
-      }).format(value);
+      }).format(dollarValue);
     };
 
-    // Measure the widest Y-axis label to determine axis width
-    const yTickValues = yScale.ticks(5);
-    let maxLabelWidth = 0;
-    yTickValues.forEach((tickValue) => {
-      const labelText = formatYAxisValue(tickValue);
-      const tempText = yAxisSvg
-        .append('text')
+    // When normalized, hide Y-axis (sqrt+capping makes dollar labels misleading)
+    // Bar labels already show actual amounts
+    if (normalizeBarHeights) {
+      const minimalWidth = 16;
+      if (yAxisWidth !== minimalWidth) {
+        setYAxisWidth(minimalWidth);
+      }
+    } else {
+      // Measure the widest Y-axis label to determine axis width
+      const yTickValues = yScale.ticks(5);
+      let maxLabelWidth = 0;
+      yTickValues.forEach((tickValue) => {
+        const labelText = formatYAxisValue(tickValue);
+        const tempText = yAxisSvg
+          .append('text')
+          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+          .style(
+            'font-family',
+            'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
+          )
+          .style('visibility', 'hidden')
+          .text(labelText);
+        const labelWidth =
+          (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+        maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
+        tempText.remove();
+      });
+
+      // Calculate Y-axis width: label width + padding
+      // Use a small multiplier (1.1) to account for any font rendering differences
+      const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
+      const leftPadding = 10; // Enough space so "$" isn't cropped
+      const rightPadding = 6;
+      const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
+
+      // Update Y-axis width state if changed
+      if (calculatedYAxisWidth !== yAxisWidth) {
+        setYAxisWidth(calculatedYAxisWidth);
+      }
+
+      const yAxis = axisLeft(yScale)
+        .ticks(5)
+        .tickFormat((d) => formatYAxisValue(d as number));
+
+      // Position axis so labels are left-aligned with small padding
+      const yAxisGroup = yAxisSvg
+        .append('g')
+        .attr(
+          'transform',
+          `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+        );
+
+      yAxisGroup
+        .call(yAxis)
+        .selectAll('text')
         .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-        .style(
-          'font-family',
-          'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-        )
-        .style('visibility', 'hidden')
-        .text(labelText);
-      const labelWidth =
-        (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-      maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-      tempText.remove();
-    });
+        .style('fill', 'var(--ion-text-color)');
 
-    // Calculate Y-axis width: label width + padding
-    // Use a small multiplier (1.1) to account for any font rendering differences
-    const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-    const leftPadding = 10; // Enough space so "$" isn't cropped
-    const rightPadding = 6;
-    const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
-
-    // Update Y-axis width state if changed
-    if (calculatedYAxisWidth !== yAxisWidth) {
-      setYAxisWidth(calculatedYAxisWidth);
+      yAxisGroup.select('.domain').remove();
+      yAxisGroup.selectAll('.tick line').remove();
     }
-
-    const yAxis = axisLeft(yScale)
-      .ticks(5)
-      .tickFormat((d) => formatYAxisValue(d as number));
-
-    // Position axis so labels are left-aligned with small padding
-    const yAxisGroup = yAxisSvg
-      .append('g')
-      .attr(
-        'transform',
-        `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
-      );
-
-    yAxisGroup
-      .call(yAxis)
-      .selectAll('text')
-      .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-      .style('fill', 'var(--ion-text-color)');
-
-    yAxisGroup.select('.domain').remove();
-    yAxisGroup.selectAll('.tick line').remove();
   }, [
     chartData,
     fontSize,
@@ -940,6 +1012,7 @@ const D3UpcomingBillsChart = forwardRef<
     currency,
     dimensionsKey,
     yAxisWidth,
+    normalizeBarHeights,
   ]);
 
   // Separate effect for hover/selection opacity updates (doesn't trigger re-render of entire chart)
@@ -1380,6 +1453,17 @@ const D3UpcomingBillsChart = forwardRef<
               Show Transaction Tracked Events
             </IonLabel>
             <EBToggle slot="end" checked={showTransactionTracked} />
+          </IonItem>
+          <IonItem
+            button
+            detail={false}
+            onClick={() => setNormalizeBarHeights((prev) => !prev)}
+          >
+            <IonLabel className="ion-text-wrap">
+              <h2>Normalize bar heights</h2>
+              <p>Makes smaller amounts easier to see and tap</p>
+            </IonLabel>
+            <EBToggle slot="end" checked={normalizeBarHeights} />
           </IonItem>
 
           {accounts.length > 1 && (
