@@ -78,11 +78,17 @@ const CategoriesToolbar = forwardRef<
     if (!selectedCategory) return;
 
     try {
+      const categoryName = selectedCategory.nm;
       await budgetTrackerService.deleteCategory(
         selectedCategory.id,
         replacementCategoryId,
       );
       setIsDeleteDialogOpen(false);
+      await presentToast({
+        message: `Category "${categoryName}" deleted`,
+        color: 'success',
+        duration: 2000,
+      });
     } catch (error) {
       console.error('Error deleting category:', error);
       await presentToast({

@@ -1434,7 +1434,6 @@ export function renderSankeyChart(
       const matchingNode = graph.nodes.find(
         (n) => (n as SankeyNode<SankeyDataNode, SankeyDataLink>).id === highlightId,
       );
-
       if (matchingNode) {
         // Direct node selection - highlight this node and downstream flow only
         const nodeData = matchingNode as SankeyNode<SankeyDataNode, SankeyDataLink>;

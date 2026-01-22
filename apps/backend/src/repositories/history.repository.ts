@@ -2511,6 +2511,50 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     `;
     return result[0]?.count || 0;
   }
+
+  /**
+   * Get the date range of history items for a budget.
+   * Returns the earliest and latest pay_on_date (effective date) for resolved items.
+   * Used for chart navigation to determine how far back the user can navigate.
+   */
+  async getHistoryDateRange(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<{ earliestDate: Date | null; latestDate: Date | null }> {
+    // Defense-in-depth: RLS via budget_access OR public_budget_users
+    const result = await this.sqlClient`
+      SELECT
+        MIN(h.pay_on_date) as earliest_date,
+        MAX(h.pay_on_date) as latest_date
+      FROM history h
+      WHERE h.budget_id = ${budgetId}
+        AND h.status = 'R'
+        AND (
+          -- User has access via budget_access (owned or shared)
+          EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = h.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+          )
+          OR
+          -- User has access via public budget subscription
+          EXISTS (
+            SELECT 1 FROM budgets b
+            INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
+            WHERE b.id = h.budget_id
+              AND pbu.user_id = ${pgUserId}::uuid
+              AND b.access_type = ${ACCESS_TYPE.PUBLIC}
+          )
+        )
+    `;
+
+    const row = result[0];
+    return {
+      earliestDate: row?.earliest_date ? new Date(row.earliest_date) : null,
+      latestDate: row?.latest_date ? new Date(row.latest_date) : null,
+    };
+  }
 }
 
 // Export singleton instance

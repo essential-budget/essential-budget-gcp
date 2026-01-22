@@ -3,6 +3,7 @@ import { useIonAlert } from '@ionic/react';
 import { addOutline, settingsOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import {
   Item,
   Account,
@@ -32,6 +33,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEditContent } = useBudgetPermission();
+  const { present: presentToast } = useAppToast();
   const [presentAlert] = useIonAlert();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -71,8 +73,14 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const handleDeleteConfirm = async () => {
     if (selectedItem) {
       try {
+        const itemName = selectedItem.nm;
         await budgetTrackerService.deleteItem(selectedItem.id);
         setShowDeleteConfirmDialog(false);
+        await presentToast({
+          message: `Item "${itemName}" deleted`,
+          color: 'success',
+          duration: 2000,
+        });
       } catch (error) {
         console.error('Error deleting item:', error);
         // Keep dialog open on error

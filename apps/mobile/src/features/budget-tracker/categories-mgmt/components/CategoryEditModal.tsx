@@ -297,12 +297,18 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     try {
+      const categoryName = category!.nm;
       await budgetTrackerService.deleteCategory(
         category!.id,
         replacementCategoryId,
       );
       setShowDeleteConfirmDialog(false);
       markAsClosing();
+      await presentToast({
+        message: `Category "${categoryName}" deleted`,
+        color: 'success',
+        duration: 2000,
+      });
       onClose();
     } catch (error) {
       console.error('Error deleting category:', error);

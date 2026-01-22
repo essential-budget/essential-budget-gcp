@@ -349,6 +349,26 @@ yAxis.tickFormat((d) => {
   }).format(value);
 });
 
+// Bar labels above bars - compact for large values, full decimals for smaller:
+// This ensures "$30.14" displays correctly (not "$30.1") while keeping "$1.5K" for large values
+.text((d) => {
+  if (d.amount <= 0) return '';
+  if (Math.abs(d.amount) >= 1000) {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(d.amount);
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(d.amount);
+});
+
 // Tooltips - MAJOR units (already converted by periodUtils):
 {NumberUtils.getFormatter(currency).format(tooltipData.data.income)}
 
@@ -920,6 +940,25 @@ const payOn = historyItem.payOn
   : DateUtils.toDateAtNoon(historyItem.due);
 ```
 
+13. **Resolved events appearing in wrong period after drag+resolve** → When an event is dragged to a different period and then resolved, the change record is archived (`in_history = true`). After refresh, `ItemEventCalculator` sets `payOn = dueOn` (original date), but the history has the correct `payOn`. Solution: `mergeResolvedItemsIntoEvents()` accepts an optional `allHistoryLookup` map (ALL cached history, not period-filtered) to correct `payOn` on resolved events. See `resolved-items-integration.md` for details.
+
+```typescript
+// In useChartDataWithHistory.ts:
+// Create lookup from ALL cached history (not period-filtered)
+const allHistoryLookup = allCachedHistory.length > 0
+  ? new Map(allCachedHistory.map((h) => [`${h.itmId}_${h.pos}`, h]))
+  : undefined;
+
+// Pass to merge function
+processedEvents = mergeResolvedItemsIntoEvents(
+  nonHeaderEvents,
+  filteredHistoryItems,
+  accounts,
+  categories,
+  allHistoryLookup,  // ← Enables cross-period payOn correction
+);
+```
+
 ---
 
 ## 📚 Example Charts
@@ -1035,6 +1074,126 @@ useEffect(() => {
 - Use `hideSave` for settings modals (changes apply immediately)
 - Cleanup in useEffect ensures gear disappears when switching charts
 
+### Visible Accounts Pattern
+
+Multiple charts support hiding specific accounts. Use this pattern for consistency:
+
+```typescript
+// State
+const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
+
+// Toggle function
+const toggleAccountVisibility = (accountId: string) => {
+  setHiddenAccountIds((prev) =>
+    prev.includes(accountId)
+      ? prev.filter((id) => id !== accountId)
+      : [...prev, accountId],
+  );
+};
+
+// Load from storage
+useEffect(() => {
+  const loadSettings = async () => {
+    const saved = await StorageUtils.getChartSettings();  // e.g., getSunburstSettings()
+    if (saved?.hiddenAccountIds) {
+      setHiddenAccountIds(saved.hiddenAccountIds);
+    }
+    setIsSettingsLoaded(true);
+  };
+  loadSettings();
+}, []);
+
+// Save to storage
+useEffect(() => {
+  if (!isSettingsLoaded) return;
+  StorageUtils.saveChartSettings({ hiddenAccountIds, ...otherSettings });
+}, [hiddenAccountIds, isSettingsLoaded]);
+
+// Filter events by visible accounts
+const filteredEvents = events.filter((event) => {
+  const accountId = event.item?.account?.id || event.item?.act || 'unknown';
+  return !hiddenAccountIds.includes(accountId);
+});
+
+// Settings modal UI
+<IonListHeader>Visible Accounts</IonListHeader>
+{accounts.map((account) => (
+  <IonItem key={account.id} button onClick={() => toggleAccountVisibility(account.id)}>
+    <IonLabel>{account.nm}</IonLabel>
+    <EBToggle slot="end" checked={!hiddenAccountIds.includes(account.id)} />
+  </IonItem>
+))}
+```
+
+**Charts using this pattern:**
+- Account Balance Chart (`D3AccountBalanceChart.tsx`)
+- Cash Flow Sankey Chart (`D3CashFlowSankeyChart.tsx`)
+- Category Breakdown Chart (`CategoryBreakdown3LevelChart.tsx`)
+
+### Display Levels Pattern
+
+Charts with hierarchical data can allow users to show/hide specific levels. Use this pattern for consistency:
+
+```typescript
+// State
+const [displayLevels, setDisplayLevels] = useState({
+  accounts: true,
+  categories: true,
+  subcategories: true,
+  items: true,
+});
+
+// Load from storage
+useEffect(() => {
+  const loadSettings = async () => {
+    const saved = await StorageUtils.getChartSettings();
+    if (saved?.displayLevels) {
+      setDisplayLevels((prev) => ({ ...prev, ...saved.displayLevels }));
+    }
+  };
+  loadSettings();
+}, []);
+
+// Save to storage
+useEffect(() => {
+  if (!isSettingsLoaded) return;
+  StorageUtils.saveChartSettings({ displayLevels, ...otherSettings });
+}, [displayLevels, isSettingsLoaded]);
+
+// Toggle a level
+setDisplayLevels((prev) => ({ ...prev, accounts: !prev.accounts }));
+
+// Flatten hierarchy when level is hidden
+const flattenChildren = (nodes: any[]): any[] => {
+  return nodes.flatMap((node) => node.children || [node]);
+};
+
+if (!displayLevels.accounts) {
+  rootChildren = flattenChildren(rootChildren);
+}
+
+// Settings modal UI - organized into sections (Accounts, Expenses)
+<IonListHeader>Accounts</IonListHeader>
+<IonItem button onClick={() => setDisplayLevels(prev => ({ ...prev, accounts: !prev.accounts }))}>
+  <IonLabel>Show accounts</IonLabel>
+  <EBToggle slot="end" checked={displayLevels.accounts} />
+</IonItem>
+{displayLevels.accounts && (
+  // Individual account visibility toggles (nested)
+)}
+
+<IonListHeader>Expenses</IonListHeader>
+<IonItem button onClick={() => setDisplayLevels(prev => ({ ...prev, categories: !prev.categories }))}>
+  <IonLabel>Show categories</IonLabel>
+  <EBToggle slot="end" checked={displayLevels.categories} />
+</IonItem>
+// ... subcategories, items, individual events toggles
+```
+
+**Charts using this pattern:**
+- Cash Flow Sankey Chart (`D3CashFlowSankeyChart.tsx`) - income/expense levels
+- Category Breakdown Chart (`CategoryBreakdown3LevelChart.tsx`) - accounts, categories, subcategories, items
+
 ---
 
 ## ✅ Checklist for New Charts
@@ -1056,6 +1215,8 @@ Before submitting a new chart:
 - [ ] Legend hover highlights chart elements
 - [ ] No duplicate utility functions
 - [ ] If has settings: implements toolbar settings pattern with `onToolbarSettingsClick`
+- [ ] If has account filtering: implements Visible Accounts pattern with `hiddenAccountIds`
+- [ ] If has hierarchical data: considers Display Levels pattern with `displayLevels` state
 - [ ] If using history data: normalizes dates with `DateUtils.toDateAtNoon()` before comparing to period boundaries
 - [ ] If calculating pay periods: uses `extractIncomeDatesFromEvents(itemEvents, categories)` to get income dates, NOT `getPayPeriodIncomeDates()` (deprecated)
 - [ ] If adding zoom: uses `useChartZoom` hook with CSS transform scaling
@@ -1079,8 +1240,32 @@ When creating a new chart, decide if it should support history:
 
 **If YES history support:**
 1. Add chart ID to `CHARTS_WITH_HISTORY_SUPPORT` in ChartsPage
-2. Use `useChartDataWithHistory` hook
-3. Use `canNavigateToPreviousPeriod()` for navigation (allows 5 years before Jan 1 of current year)
+2. Use `useChartDataWithHistory` hook to get `mergedEvents` and `historyItems`
+3. Use `useHistoryDateRange(budgetTrackerService, historyItems)` to get navigation bounds
+4. Pass `earliestHistoryDate` to `canNavigateToPreviousPeriod()` for accurate navigation
+
+```typescript
+// Example pattern for history-enabled charts:
+const { events: mergedEvents, historyItems } = useChartDataWithHistory(...);
+const { earliestHistoryDate } = useHistoryDateRange(budgetTrackerService, historyItems);
+
+const canNavigatePrevious = useMemo(() => {
+  return canNavigateToPreviousPeriod(
+    itemEvents,
+    selectedPeriod,
+    periodOffset,
+    categories,
+    { dataType: 'all' },
+    mergedEvents,
+    payPeriodIncomeDates,
+    earliestHistoryDate,  // ← Determines how far back user can navigate
+  );
+}, [itemEvents, selectedPeriod, periodOffset, categories, mergedEvents, earliestHistoryDate]);
+```
+
+**Navigation constraints:**
+- 5-year hard limit from January 1st of current year
+- Can only navigate as far back as there is actual data (scheduled or history)
 
 ---
 

@@ -9,6 +9,7 @@ import { IonContent, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { analyticsOutline, addOutline, checkmarkOutline } from 'ionicons/icons';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import InfoPopover from '@/core/components/InfoPopover';
@@ -50,6 +51,7 @@ import { getEffectiveForecastMonths } from '../../services/state';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
+import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import './ChartsPage.scss';
@@ -75,6 +77,7 @@ const ChartsPage: React.FC = () => {
   const { budgetId, chartName } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
   const { navigate, replace } = useNavigation();
+  const { presentSuccess } = useAppToast();
 
   // URL is the source of truth for selected chart
   const selectedChart = chartName || DEFAULT_CHART;
@@ -128,6 +131,7 @@ const ChartsPage: React.FC = () => {
   const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   const { canEditContent } = useBudgetPermission();
 
@@ -571,25 +575,34 @@ const ChartsPage: React.FC = () => {
 
     switch (selection.type) {
       case 'account':
-        budgetTrackerService.deleteAccount((selection.entity as Account).id!);
-        break;
+        // Show confirmation dialog for accounts (handles item reassignment warning)
+        setDeletingAccount(selection.entity as Account);
+        return; // Don't clear selection yet - dialog will handle it
       case 'category':
       case 'subcategory':
         // Show confirmation dialog for categories (handles subcategory checks and item reassignment)
         setDeletingCategory(selection.entity as Category);
         return; // Don't clear selection yet - dialog will handle it
-      case 'item':
-        budgetTrackerService.deleteItem((selection.entity as Item).id!);
+      case 'item': {
+        const item = selection.entity as Item;
+        const itemName = item.nm;
+        budgetTrackerService.deleteItem(item.id!);
+        presentSuccess(`Item "${itemName}" deleted`);
         break;
+      }
       case 'itemEvent':
-      case 'event':
-        budgetTrackerService.deleteItemEvent(selection.entity as ItemEvent);
+      case 'event': {
+        const event = selection.entity as ItemEvent;
+        const eventName = event.nm || event.item?.nm || 'Event';
+        budgetTrackerService.deleteItemEvent(event);
+        presentSuccess(`Event "${eventName}" deleted`);
         break;
+      }
     }
     setSankeySelection(null);
     setSunburstSelection(null);
     setUpcomingExpenseSelection(null);
-  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
+  }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService, presentSuccess]);
 
   // Modal save handlers
   const handleSaveAccount = useCallback(
@@ -621,6 +634,7 @@ const ChartsPage: React.FC = () => {
   const handleDeleteCategoryConfirm = useCallback(
     async (replacementCategoryId?: string) => {
       if (!deletingCategory) return;
+      const categoryName = deletingCategory.nm;
       await budgetTrackerService.deleteCategory(
         deletingCategory.id!,
         replacementCategoryId,
@@ -629,8 +643,37 @@ const ChartsPage: React.FC = () => {
       setSankeySelection(null);
       setSunburstSelection(null);
       setUpcomingExpenseSelection(null);
+      presentSuccess(`Category "${categoryName}" deleted`);
     },
-    [deletingCategory, budgetTrackerService],
+    [deletingCategory, budgetTrackerService, presentSuccess],
+  );
+
+  const handleDeleteAccountConfirm = useCallback(
+    async (replacementAccountId?: string) => {
+      if (!deletingAccount) return;
+
+      // Check if this is the last account - if so, redirect to setup after deletion
+      const isLastAccount = accounts.length === 1;
+      const accountName = deletingAccount.nm;
+
+      await budgetTrackerService.deleteAccount(
+        deletingAccount.id!,
+        replacementAccountId,
+      );
+      setDeletingAccount(null);
+      setSankeySelection(null);
+      setSunburstSelection(null);
+      setUpcomingExpenseSelection(null);
+
+      presentSuccess(`Account "${accountName}" deleted`);
+
+      // Redirect to setup tab if last account was deleted
+      if (isLastAccount && budgetId) {
+        const setupRoute = ROUTES.BUDGET_TRACKER_SETUP.replace(':budgetId', budgetId);
+        navigate(setupRoute);
+      }
+    },
+    [deletingAccount, accounts.length, budgetTrackerService, budgetId, navigate, presentSuccess],
   );
 
   // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
@@ -809,7 +852,6 @@ const ChartsPage: React.FC = () => {
             onToolbarSettingsClick={setToolbarSettingsClick}
             onResolvedCountChange={setResolvedCount}
             onLoadingStateChange={setIsHistoryLoading}
-            chartMode="bars"
             onSelectionChange={handleSankeySelectionChange}
             legendHeader={legendHeader}
           />
@@ -833,7 +875,6 @@ const ChartsPage: React.FC = () => {
             onToolbarSettingsClick={setToolbarSettingsClick}
             onResolvedCountChange={setResolvedCount}
             onLoadingStateChange={setIsHistoryLoading}
-            chartMode="sankey"
             onSelectionChange={handleSankeySelectionChange}
             legendHeader={legendHeader}
           />
@@ -885,6 +926,7 @@ const ChartsPage: React.FC = () => {
             key="unpaid-expenses"
             itemEvents={filteredEvents}
             categories={categories}
+            accounts={accounts}
             currency={currency}
             selectedPeriod={selectedPeriod}
             onPeriodChange={handlePeriodChange}
@@ -896,6 +938,7 @@ const ChartsPage: React.FC = () => {
             legendHeader={legendHeader}
             onSelectionChange={handleUpcomingExpenseSelectionChange}
             onEventDoubleClick={handleUpcomingExpenseDoubleClick}
+            onAccountDoubleClick={setEditingAccount}
           />
         );
       default:
@@ -988,6 +1031,15 @@ const ChartsPage: React.FC = () => {
           onClose={() => setDeletingCategory(null)}
           onConfirm={handleDeleteCategoryConfirm}
           category={deletingCategory}
+        />
+      )}
+
+      {deletingAccount && (
+        <AccountDeleteConfirmDialog
+          isOpen={!!deletingAccount}
+          onClose={() => setDeletingAccount(null)}
+          onConfirm={handleDeleteAccountConfirm}
+          account={deletingAccount}
         />
       )}
 

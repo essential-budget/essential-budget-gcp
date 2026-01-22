@@ -113,6 +113,37 @@ export function formatTooltipCurrencyFromMajor(value: number, currency: string):
 }
 
 /**
+ * Format currency for bar labels above chart bars.
+ * Uses compact notation for large values (≥1000), full decimals for smaller values.
+ * Expects value in major units (dollars, not cents).
+ *
+ * @param value - Amount in major units (e.g., dollars)
+ * @param currency - Currency code (e.g., 'USD')
+ * @returns Formatted string (e.g., "$1.5K" or "$30.14")
+ */
+export function formatBarLabel(value: number, currency: string): string {
+  if (value <= 0) return '';
+
+  // Use compact notation for large values (≥$1,000)
+  if (Math.abs(value) >= 1000) {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(value);
+  }
+
+  // Full decimals for smaller values
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+/**
  * Truncate text to fit within a given width
  */
 export function truncateText(text: string, maxLength: number): string {

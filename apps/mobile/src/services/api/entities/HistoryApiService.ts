@@ -288,4 +288,36 @@ export class HistoryApiService {
   selectHistoryItem(historyItem: HistoryItem | null): void {
     this.stateManager.setSelectedHistoryItem(historyItem);
   }
+
+  /**
+   * Get the date range of history items for the current budget.
+   * Returns the earliest and latest pay_on_date (effective date) for resolved items.
+   * Used for chart navigation to determine how far back the user can navigate.
+   */
+  async getHistoryDateRange(): Promise<{
+    earliestDate: Date | null;
+    latestDate: Date | null;
+  }> {
+    if (!this.stateManager.budgetId) {
+      return { earliestDate: null, latestDate: null };
+    }
+
+    try {
+      const result = await this.apiClient.request<{
+        earliestDate: string | null;
+        latestDate: string | null;
+      }>(
+        'GET',
+        `/api/budgets/${this.stateManager.budgetId}/history/date-range`,
+      );
+
+      return {
+        earliestDate: result.earliestDate ? new Date(result.earliestDate) : null,
+        latestDate: result.latestDate ? new Date(result.latestDate) : null,
+      };
+    } catch (error) {
+      console.error('Failed to load history date range:', error);
+      return { earliestDate: null, latestDate: null };
+    }
+  }
 }

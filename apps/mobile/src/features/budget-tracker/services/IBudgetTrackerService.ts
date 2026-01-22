@@ -187,6 +187,8 @@ export interface IBudgetTrackerService {
   getHistoryItemsForYears(years: number[]): HistoryItem[];
   /** Clear the resolved history cache */
   clearResolvedHistoryCache(): void;
+  /** Get the date range of history items (earliest and latest dates) */
+  getHistoryDateRange(): Promise<{ earliestDate: Date | null; latestDate: Date | null }>;
 
   recalculateItemEvents(
     headerType?: PlannerHeaderType,

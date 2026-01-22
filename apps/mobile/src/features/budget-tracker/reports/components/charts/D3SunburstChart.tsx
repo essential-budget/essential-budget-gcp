@@ -22,7 +22,7 @@ interface SunburstNode {
   /** Whether this node represents data from history (resolved events) */
   fromHistory?: boolean;
   /** The type of entity this node represents */
-  entityType?: 'category' | 'subcategory' | 'item' | 'event';
+  entityType?: 'account' | 'category' | 'subcategory' | 'item' | 'event';
   /** Reference to the underlying entity for editing */
   entity?: unknown;
 }
@@ -245,7 +245,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       ),
     );
 
-    // Arc generator with increased padding between rings
+    // Arc generator with increased padding between rings (visual arcs)
     const arcGenerator = arc<HierarchyRectangularNode<SunburstNode>>()
       .startAngle((d) => d.x0)
       .endAngle((d) => d.x1)
@@ -253,6 +253,14 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .padRadius(radius / 2)
       .innerRadius((d) => d.y0 + d.depth * 3) // Add 3px gap per depth level
       .outerRadius((d) => d.y1 - 1);
+
+    // Hit area arc generator - no padding, extends to cover gaps between segments
+    const hitAreaArcGenerator = arc<HierarchyRectangularNode<SunburstNode>>()
+      .startAngle((d) => d.x0)
+      .endAngle((d) => d.x1)
+      .padAngle(0)
+      .innerRadius((d) => d.y0 + d.depth * 3 - 1) // Slightly larger to cover ring gaps
+      .outerRadius((d) => d.y1);
 
     // Create defs for patterns (stripes for history nodes)
     const defs = svg.append('defs');
@@ -274,15 +282,26 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Create arcs group
     const arcsGroup = svg.append('g').attr('class', 'sunburst-arcs');
 
-    // Create arcs
+    // Filter function for non-root nodes
+    const nonRootNodes = partitionedRoot.descendants().filter((d) => d.depth > 0);
+
+    // Create invisible hit area paths first (underneath visual arcs)
+    // These have no padding so they cover the gaps between segments
+    const hitAreaPaths = arcsGroup
+      .selectAll('path.arc-hit-area')
+      .data(nonRootNodes)
+      .join('path')
+      .attr('class', 'arc-hit-area')
+      .attr('data-node-id', (d) => d.data.id)
+      .attr('fill', 'transparent')
+      .attr('d', hitAreaArcGenerator as any)
+      .style('cursor', 'pointer')
+      .style('touch-action', 'manipulation');
+
+    // Create visual arcs (on top of hit areas)
     const path = arcsGroup
       .selectAll('path.arc-fill')
-      .data(
-        partitionedRoot.descendants().filter((d) => {
-          // Don't draw the root node
-          return d.depth > 0;
-        }),
-      )
+      .data(nonRootNodes)
       .join('path')
       .attr('class', 'arc-fill')
       .attr('data-node-id', (d) => d.data.id)
@@ -296,8 +315,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         return color(current.data.name);
       })
       .attr('d', arcGenerator as any)
-      .style('cursor', 'pointer')
-      .style('touch-action', 'manipulation') // Prevent iOS double-tap zoom
+      .style('pointer-events', 'none') // Visual arcs don't receive events
       .attr('opacity', (d) => {
         // Dim if there's a selection and this isn't selected
         if (selectedNodeId && d.data.id !== selectedNodeId) {
@@ -389,8 +407,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       updateCenter(selectedNode);
     }
 
-    // Add hover interactions
-    path
+    // Add hover/click interactions to hit area paths (not visual paths)
+    // Hit areas have no gaps, so hovering borders still counts as hovering a segment
+    hitAreaPaths
       .on('mouseover', (event, d) => {
         // Only update if nothing is selected
         if (!selectedNodeId) {

@@ -617,6 +617,250 @@ describe('chartUtils', () => {
 
       vi.useRealTimers();
     });
+
+    describe('with earliestHistoryDate parameter', () => {
+      it('should not allow navigation before earliestHistoryDate', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        const events = [
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-1' } }),
+        ];
+
+        // History only goes back to March 2025
+        const earliestHistoryDate = DateUtils.toDateAtNoon('2025-03-01');
+
+        // Try to navigate to February (before history exists)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'monthly',
+          -3, // March is offset -3 from June
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should NOT be able to navigate to February (before March history)
+        expect(canNavigate).toBe(false);
+
+        vi.useRealTimers();
+      });
+
+      it('should allow navigation when within earliestHistoryDate bounds', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        const events = [
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-1' } }),
+        ];
+
+        // History goes back to January 2025
+        const earliestHistoryDate = DateUtils.toDateAtNoon('2025-01-15');
+
+        // Try to navigate to March (within history bounds)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'monthly',
+          -2, // April is offset -2, checking if we can go to March
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should be able to navigate to March (after January history)
+        expect(canNavigate).toBe(true);
+
+        vi.useRealTimers();
+      });
+
+      it('should use scheduled events when earliestHistoryDate is null (no history)', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        // Scheduled event in April
+        const events = [
+          createExpenseEvent('2025-04-10', { item: { id: 'expense-april' } }),
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-june' } }),
+        ];
+
+        // No history exists (null)
+        const earliestHistoryDate = null;
+
+        // Try to navigate to April (where scheduled event exists)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'monthly',
+          -1, // May is offset -1, checking if we can go to April
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should be able to navigate because there's a scheduled event in April
+        expect(canNavigate).toBe(true);
+
+        vi.useRealTimers();
+      });
+
+      it('should not allow navigation when no history and no scheduled events in period', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        // Only scheduled event in June
+        const events = [
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-june' } }),
+        ];
+
+        // No history exists (null)
+        const earliestHistoryDate = null;
+
+        // Try to navigate to April (no data there)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'monthly',
+          -1, // May is offset -1, checking if we can go to April
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should NOT be able to navigate - no data in April
+        expect(canNavigate).toBe(false);
+
+        vi.useRealTimers();
+      });
+
+      it('should use earliest of scheduled events or history date', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        // Scheduled event in February (earlier than history)
+        const events = [
+          createExpenseEvent('2025-02-10', { item: { id: 'expense-feb' } }),
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-june' } }),
+        ];
+
+        // History starts in April (later than scheduled event)
+        const earliestHistoryDate = DateUtils.toDateAtNoon('2025-04-01');
+
+        // Try to navigate to February (where scheduled event exists)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'monthly',
+          -3, // March is offset -3, checking if we can go to February
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should be able to navigate because scheduled event is in February
+        expect(canNavigate).toBe(true);
+
+        vi.useRealTimers();
+      });
+    });
+
+    describe('5-year limit', () => {
+      it('should not allow navigation beyond 5 years from Jan 1 of current year', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        const events = [
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-1' } }),
+        ];
+
+        // History goes back very far (10 years)
+        const earliestHistoryDate = DateUtils.toDateAtNoon('2015-01-01');
+
+        // Try to navigate to 2019 (more than 5 years before 2025)
+        // 5 years before Jan 1, 2025 = Jan 1, 2020
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'yearly',
+          -6, // 2019 is 6 years before 2025
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should NOT be able to navigate beyond 5-year limit
+        expect(canNavigate).toBe(false);
+
+        vi.useRealTimers();
+      });
+
+      it('should allow navigation within 5-year limit', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        const events = [
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-1' } }),
+        ];
+
+        // History goes back to 2021
+        const earliestHistoryDate = DateUtils.toDateAtNoon('2021-01-01');
+
+        // Try to navigate to 2021 (within 5 years of 2025)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'yearly',
+          -3, // 2022 is offset -3, checking if we can go to 2021
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should be able to navigate (2021 is within 5 years of 2025)
+        expect(canNavigate).toBe(true);
+
+        vi.useRealTimers();
+      });
+
+      it('should enforce 5-year limit even with extensive history', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2025-06-15T12:00:00'));
+
+        // Events spanning many years
+        const events = [
+          createExpenseEvent('2018-06-10', { item: { id: 'expense-2018' } }),
+          createExpenseEvent('2025-06-10', { item: { id: 'expense-2025' } }),
+        ];
+
+        // History also goes back far
+        const earliestHistoryDate = DateUtils.toDateAtNoon('2018-01-01');
+
+        // Try to navigate to 2019 (beyond 5-year limit from Jan 1, 2025)
+        const canNavigate = canNavigateToPreviousPeriod(
+          events,
+          'yearly',
+          -6,
+          categories,
+          {},
+          undefined,
+          undefined,
+          earliestHistoryDate,
+        );
+
+        // Should NOT allow - 5-year limit takes precedence
+        expect(canNavigate).toBe(false);
+
+        vi.useRealTimers();
+      });
+    });
   });
 
   describe('canNavigateToNextPeriod', () => {

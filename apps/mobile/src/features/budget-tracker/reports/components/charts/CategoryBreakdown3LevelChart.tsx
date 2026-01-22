@@ -37,6 +37,7 @@ import {
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { useHistoryDateRange } from '../../hooks/useHistoryDateRange';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
@@ -44,6 +45,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
@@ -51,14 +53,14 @@ import HistoryViewModal from '@/features/budget-tracker/history/components/Histo
 import type { TreeLegendItem } from './d3/TreeLegend';
 
 /** Selection type for Sunburst nodes */
-export type SunburstSelectionType = 'category' | 'subcategory' | 'item' | 'event';
+export type SunburstSelectionType = 'account' | 'category' | 'subcategory' | 'item' | 'event';
 
 export interface SunburstSelection {
   type: SunburstSelectionType;
   id: string;
   nodeId: string;
   legendId?: string;
-  entity: Category | Item | ItemEvent;
+  entity: Account | Category | Item | ItemEvent;
   fromHistory?: boolean;
 }
 
@@ -175,6 +177,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
     // Settings state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [showIndividualEvents, setShowIndividualEvents] = useState(true);
+    const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
+    const [displayLevels, setDisplayLevels] = useState({
+      accounts: true,
+      categories: true,
+      subcategories: true,
+      items: true,
+    });
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
     // Refresh key to force chart rebuild after edits
@@ -186,6 +195,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
     );
 
     // Edit modal state
+    const [editingAccount, setEditingAccount] = useState<Account | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(
       null,
     );
@@ -220,6 +230,12 @@ const CategoryBreakdown3LevelChart = forwardRef<
           if (saved.showIndividualEvents !== undefined) {
             setShowIndividualEvents(saved.showIndividualEvents);
           }
+          if (saved.hiddenAccountIds) {
+            setHiddenAccountIds(saved.hiddenAccountIds);
+          }
+          if (saved.displayLevels) {
+            setDisplayLevels((prev) => ({ ...prev, ...saved.displayLevels }));
+          }
         }
         setIsSettingsLoaded(true);
       };
@@ -231,8 +247,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
       if (!isSettingsLoaded) return;
       StorageUtils.saveSunburstSettings({
         showIndividualEvents,
+        hiddenAccountIds,
+        displayLevels,
       });
-    }, [showIndividualEvents, isSettingsLoaded]);
+    }, [showIndividualEvents, hiddenAccountIds, displayLevels, isSettingsLoaded]);
 
     // Subscribe to full items list (with schedules) for editing
     useEffect(() => {
@@ -273,6 +291,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
       budgetTrackerService,
       accounts,
     );
+
+    // Fetch history date range for navigation bounds (once per budget)
+    // Also updates locally if historyItems contains an earlier date than what was fetched
+    const { earliestHistoryDate } = useHistoryDateRange(budgetTrackerService, historyItems);
 
     // Handle container resize for chart dimensions
     // NOTE: isLoadingYears is in dependencies so ResizeObserver re-attaches when loading completes.
@@ -342,8 +364,10 @@ const CategoryBreakdown3LevelChart = forwardRef<
         categories,
         { dataType: 'expenses' },
         nonHeaderEvents, // Also pass as dataEvents to check for actual data
+        undefined, // payPeriodIncomeDates - not needed for expenses chart
+        earliestHistoryDate,
       );
-    }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+    }, [mergedEvents, selectedPeriod, periodOffset, categories, earliestHistoryDate]);
 
     const canNavigateNext = useMemo(() => {
       const nonHeaderEvents = mergedEvents.filter(
@@ -363,6 +387,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
     }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
     // Build hierarchical data for D3 Sunburst with events support
+    // Hierarchy: Account → Category → Subcategory → Item → Event
     const { sunburstData, summaryStats } = useMemo(() => {
       const { startDate, endDate } = getDateRangeForPeriod(
         selectedPeriod,
@@ -372,37 +397,32 @@ const CategoryBreakdown3LevelChart = forwardRef<
         periodOffset,
       );
 
-      // Maps for aggregation (in minor units - cents)
-      const categoryTotals = new Map<string, number>();
-      const subcategoryTotals = new Map<
-        string,
-        { value: number; parentId: string }
-      >();
-      const categoryLevelItems = new Map<
-        string,
-        { value: number; categoryId: string; itemName: string; itemId?: string }
-      >();
-      const subcategoryLevelItems = new Map<
-        string,
-        {
-          value: number;
-          subcategoryId: string;
-          itemName: string;
-          itemId?: string;
-        }
-      >();
+      // Nested structure: Account → Category → Subcategory → Item → Events
+      type ItemData = {
+        value: number;
+        itemName: string;
+        itemId?: string;
+        events: ItemEvent[];
+        subcategoryId?: string;
+        categoryId: string;
+      };
+      type SubcategoryData = {
+        value: number;
+        parentCategoryId: string;
+        items: Map<string, ItemData>;
+      };
+      type CategoryData = {
+        value: number;
+        subcategories: Map<string, SubcategoryData>;
+        items: Map<string, ItemData>; // Items directly under category (no subcategory)
+      };
+      type AccountData = {
+        value: number;
+        accountName: string;
+        categories: Map<string, CategoryData>;
+      };
 
-      // Map to store events by item key for the events ring
-      const itemEventsMap = new Map<
-        string,
-        {
-          events: ItemEvent[];
-          categoryId: string;
-          subcategoryId?: string;
-          itemName: string;
-        }
-      >();
-
+      const accountsMap = new Map<string, AccountData>();
 
       // Filter and process events
       const filteredEvents = mergedEvents.filter(
@@ -412,11 +432,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
           const category =
             event.item?.category ||
             categories.find((c) => c.id === event.item?.cat);
+          const accountId = event.item?.account?.id || event.item?.act || 'unknown';
           return (
             event.sts !== ItemEventStatus.Deleted &&
             category?.typ === 'E' &&
             eventDate >= startDate &&
-            eventDate < endDate
+            eventDate < endDate &&
+            !hiddenAccountIds.includes(accountId)
           );
         },
       );
@@ -428,228 +450,339 @@ const CategoryBreakdown3LevelChart = forwardRef<
         if (!category) return;
 
         const amountInMinorUnits = Math.abs(event.amt);
-        // Look up current item name from fullItems to get latest name after edits
+        const accountId = event.item?.account?.id || event.item?.act || 'unknown';
+        const accountName = event.item?.account?.nm || accounts.find(a => a.id === accountId)?.nm || 'Unknown Account';
         const currentItem = event.item?.id ? fullItems.find((i) => i.id === event.item?.id) : null;
         const itemName = currentItem?.nm || event.item?.nm || event.displayName || 'Unknown Item';
-        const itemKey = `${category.id}-${event.item?.id || itemName}`;
 
-        // Track events for each item
-        const existingItemEvents = itemEventsMap.get(itemKey) || {
-          events: [] as ItemEvent[],
-          categoryId: category.par || category.id,
-          subcategoryId: category.par ? category.id : undefined,
-          itemName: itemName,
-        };
-        // Deduplicate by item.id + pos to prevent duplicate React keys
-        const eventKey = `${event.item?.id}_${event.pos}`;
-        const isDuplicate = existingItemEvents.events.some(
-          (e) => `${e.item?.id}_${e.pos}` === eventKey,
-        );
-        if (!isDuplicate) {
-          existingItemEvents.events.push(event);
+        // Get or create account
+        if (!accountsMap.has(accountId)) {
+          accountsMap.set(accountId, {
+            value: 0,
+            accountName,
+            categories: new Map(),
+          });
         }
-        // Update item name in case it changed
-        existingItemEvents.itemName = itemName;
-        itemEventsMap.set(itemKey, existingItemEvents);
+        const accountData = accountsMap.get(accountId)!;
+        accountData.value += amountInMinorUnits;
 
-        if (category.par) {
-          const existing = subcategoryLevelItems.get(itemKey) || {
+        // Determine parent category ID (for subcategories, use the parent; otherwise, the category itself)
+        const parentCategoryId = category.par || category.id;
+        const isSubcategory = !!category.par;
+
+        // Get or create category under this account
+        if (!accountData.categories.has(parentCategoryId)) {
+          accountData.categories.set(parentCategoryId, {
             value: 0,
-            subcategoryId: category.id,
-            itemName,
-            itemId: event.item?.id,
-          };
-          subcategoryLevelItems.set(itemKey, {
-            value: existing.value + amountInMinorUnits,
-            subcategoryId: category.id,
-            itemName,
-            itemId: event.item?.id || existing.itemId,
+            subcategories: new Map(),
+            items: new Map(),
           });
+        }
+        const categoryData = accountData.categories.get(parentCategoryId)!;
+        categoryData.value += amountInMinorUnits;
 
-          const existingSubcat = subcategoryTotals.get(category.id) || {
-            value: 0,
-            parentId: category.par,
-          };
-          subcategoryTotals.set(category.id, {
-            value: existingSubcat.value + amountInMinorUnits,
-            parentId: category.par,
-          });
+        // Item key includes account to keep items separate per account
+        const itemKey = `${accountId}-${category.id}-${event.item?.id || itemName}`;
 
-          categoryTotals.set(
-            category.par,
-            (categoryTotals.get(category.par) || 0) + amountInMinorUnits,
+        if (isSubcategory) {
+          // Get or create subcategory
+          if (!categoryData.subcategories.has(category.id)) {
+            categoryData.subcategories.set(category.id, {
+              value: 0,
+              parentCategoryId,
+              items: new Map(),
+            });
+          }
+          const subcategoryData = categoryData.subcategories.get(category.id)!;
+          subcategoryData.value += amountInMinorUnits;
+
+          // Get or create item under subcategory
+          if (!subcategoryData.items.has(itemKey)) {
+            subcategoryData.items.set(itemKey, {
+              value: 0,
+              itemName,
+              itemId: event.item?.id,
+              events: [],
+              subcategoryId: category.id,
+              categoryId: parentCategoryId,
+            });
+          }
+          const itemData = subcategoryData.items.get(itemKey)!;
+          itemData.value += amountInMinorUnits;
+          // Deduplicate events
+          const eventKey = `${event.item?.id}_${event.pos}`;
+          const isDuplicate = itemData.events.some(
+            (e) => `${e.item?.id}_${e.pos}` === eventKey,
           );
+          if (!isDuplicate) {
+            itemData.events.push(event);
+          }
         } else {
-          const existing = categoryLevelItems.get(itemKey) || {
-            value: 0,
-            categoryId: category.id,
-            itemName,
-            itemId: event.item?.id,
-          };
-          categoryLevelItems.set(itemKey, {
-            value: existing.value + amountInMinorUnits,
-            categoryId: category.id,
-            itemName,
-            itemId: event.item?.id || existing.itemId,
-          });
-
-          categoryTotals.set(
-            category.id,
-            (categoryTotals.get(category.id) || 0) + amountInMinorUnits,
+          // Get or create item directly under category
+          if (!categoryData.items.has(itemKey)) {
+            categoryData.items.set(itemKey, {
+              value: 0,
+              itemName,
+              itemId: event.item?.id,
+              events: [],
+              categoryId: category.id,
+            });
+          }
+          const itemData = categoryData.items.get(itemKey)!;
+          itemData.value += amountInMinorUnits;
+          // Deduplicate events
+          const eventKey = `${event.item?.id}_${event.pos}`;
+          const isDuplicate = itemData.events.some(
+            (e) => `${e.item?.id}_${e.pos}` === eventKey,
           );
+          if (!isDuplicate) {
+            itemData.events.push(event);
+          }
         }
       });
 
-      const totalExpensesInMinorUnits = Array.from(
-        categoryTotals.values(),
-      ).reduce((sum, val) => sum + val, 0);
+      const totalExpensesInMinorUnits = Array.from(accountsMap.values())
+        .reduce((sum, acc) => sum + acc.value, 0);
 
-      // Build hierarchical tree structure
-      const categoryEntries = Array.from(categoryTotals.entries())
-        .sort((a, b) => b[1] - a[1])
-        .map(([catId], index) => {
-          const cat = categories.find((c) => c.id === catId);
-          const baseColor = colors[index % colors.length];
+      // Build hierarchical tree structure: Account → Category → Subcategory → Item → Event
+      let accountColorIndex = 0;
+      const accountEntries = Array.from(accountsMap.entries())
+        .sort((a, b) => a[1].accountName.localeCompare(b[1].accountName))
+        .map(([accountId, accountData]) => {
+          const account = accounts.find((a) => a.id === accountId);
+          const accountColor = colors[accountColorIndex % colors.length];
+          accountColorIndex++;
 
-          const subcatsForThisCategory = Array.from(subcategoryTotals.entries())
-            .filter(([_, data]) => data.parentId === catId)
-            .sort((a, b) => b[1].value - a[1].value);
+          // Build category children for this account
+          let categoryColorIndex = 0;
+          const categoryChildren = Array.from(accountData.categories.entries())
+            .sort((a, b) => b[1].value - a[1].value)
+            .map(([catId, categoryData]) => {
+              const cat = categories.find((c) => c.id === catId);
+              const categoryColor = adjustColor(accountColor, colorDir * 8 + categoryColorIndex * 3);
+              categoryColorIndex++;
 
-          const categoryItems = Array.from(categoryLevelItems.entries())
-            .filter(([_, data]) => data.categoryId === catId)
-            .sort((a, b) => b[1].value - a[1].value);
+              const categoryChildren: any[] = [];
 
-          const children: any[] = [];
+              // Add subcategories
+              Array.from(categoryData.subcategories.entries())
+                .sort((a, b) => b[1].value - a[1].value)
+                .forEach(([subcatId, subcatData]) => {
+                  const subcat = categories.find((c) => c.id === subcatId);
+                  const subcatColor = adjustColor(categoryColor, colorDir * 10);
+                  const subcatIdPrefix = `${accountId}__${catId}__${subcatId}`;
 
-          // Add subcategories as children
-          subcatsForThisCategory.forEach(([subcatId]) => {
-            const subcat = categories.find((c) => c.id === subcatId);
-            const subcatColor = adjustColor(baseColor, colorDir * 10);
+                  // Build item children for subcategory
+                  const subcatItemChildren = Array.from(subcatData.items.entries())
+                    .sort((a, b) => b[1].value - a[1].value)
+                    .map(([itemKey, itemData]) => {
+                      const itemEntity = itemData.events[0]?.item ||
+                        fullItems.find((i) => i.id === itemData.itemId);
+                      const itemColor = adjustColor(subcatColor, colorDir * 12);
+                      const itemIdPrefix = `${subcatIdPrefix}__item__${itemKey}`;
 
-            const subcatItems = Array.from(subcategoryLevelItems.entries())
-              .filter(([_, itemData]) => itemData.subcategoryId === subcatId)
-              .sort((a, b) => b[1].value - a[1].value);
+                      const itemNode: any = {
+                        id: itemIdPrefix,
+                        name: itemData.itemName,
+                        value: showIndividualEvents ? undefined : itemData.value,
+                        color: itemColor,
+                        entityType: 'item' as const,
+                        entity: itemEntity,
+                      };
 
-            const subcatChildren: any[] = [];
+                      if (showIndividualEvents && itemData.events.length > 0) {
+                        itemNode.children = itemData.events
+                          .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
+                          .map((event) => {
+                            const freshItem = fullItems.find((i) => i.id === event.item?.id);
+                            const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
+                            // When items are hidden, include item name: "ItemName: Date"
+                            const eventName = displayLevels.items
+                              ? formatEventDate(event.payOn)
+                              : `${itemData.itemName}: ${formatEventDate(event.payOn)}`;
+                            return {
+                              id: `${itemIdPrefix}__event__${event.id}`,
+                              name: eventName,
+                              value: Math.abs(event.amt),
+                              color: adjustColor(itemColor, colorDir * 10),
+                              fromHistory: event.fromHistory,
+                              entityType: 'event' as const,
+                              entity: updatedEvent,
+                            };
+                          });
+                      }
 
-            subcatItems.forEach(([itemKey, itemData]) => {
-              // Get the item entity from the events (source of truth from ItemEventCalculator)
-              // Fall back to fullItems lookup for backwards compatibility
-              const itemEventData = itemEventsMap.get(itemKey);
-              const itemEntity = itemEventData?.events[0]?.item ||
-                fullItems.find((i) => i.id === itemData.itemId);
+                      return itemNode;
+                    });
 
-              const itemNode: any = {
-                id: `item-${itemKey}`,
-                name: itemData.itemName,
-                value: showIndividualEvents ? undefined : itemData.value,
-                color: adjustColor(subcatColor, colorDir * 18),
-                entityType: 'item' as const,
-                entity: itemEntity,
-              };
-
-              // Add events as children if enabled
-              if (showIndividualEvents) {
-                const itemEventData = itemEventsMap.get(itemKey);
-                if (itemEventData && itemEventData.events.length > 0) {
-                  itemNode.children = itemEventData.events.map((event) => {
-                    // Use event.id for unique key (matches Sankey chart pattern)
-                    const eventNodeId = `event-${event.id}`;
-                    // Use fresh item reference for up-to-date names
-                    const freshItem = fullItems.find((i) => i.id === event.item?.id);
-                    const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
-                    return {
-                      id: eventNodeId,
-                      name: formatEventDate(event.payOn),
-                      value: Math.abs(event.amt),
-                      color: adjustColor(subcatColor, colorDir * 25),
-                      fromHistory: event.fromHistory,
-                      entityType: 'event' as const,
-                      entity: updatedEvent,
-                    };
+                  categoryChildren.push({
+                    id: subcatIdPrefix,
+                    name: subcat?.nm || 'Unknown',
+                    color: subcatColor,
+                    entityType: 'subcategory' as const,
+                    entity: subcat,
+                    children: subcatItemChildren.length > 0 ? subcatItemChildren : undefined,
                   });
-                }
-              }
-
-              subcatChildren.push(itemNode);
-            });
-
-            children.push({
-              id: `cat-${subcatId}`,
-              name: subcat?.nm || 'Unknown',
-              color: subcatColor,
-              entityType: 'subcategory' as const,
-              entity: subcat,
-              children: subcatChildren.length > 0 ? subcatChildren : undefined,
-            });
-          });
-
-          // Add category-level items as children
-          categoryItems.forEach(([itemKey, itemData]) => {
-            // Get the item entity from the events (source of truth from ItemEventCalculator)
-            // Fall back to fullItems lookup for backwards compatibility
-            const catItemEventData = itemEventsMap.get(itemKey);
-            const catItemEntity = catItemEventData?.events[0]?.item ||
-              fullItems.find((i) => i.id === itemData.itemId);
-
-            const itemNode: any = {
-              id: `item-${itemKey}`,
-              name: itemData.itemName,
-              value: showIndividualEvents ? undefined : itemData.value,
-              color: adjustColor(baseColor, colorDir * 18),
-              entityType: 'item' as const,
-              entity: catItemEntity,
-            };
-
-            // Add events as children if enabled
-            if (showIndividualEvents) {
-              const itemEventData = catItemEventData;
-              if (itemEventData && itemEventData.events.length > 0) {
-                itemNode.children = itemEventData.events.map((event) => {
-                  // Use event.id for unique key (matches Sankey chart pattern)
-                  const eventNodeId = `event-${event.id}`;
-                  // Use fresh item reference for up-to-date names
-                  const freshItem = fullItems.find((i) => i.id === event.item?.id);
-                  const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
-                  return {
-                    id: eventNodeId,
-                    name: formatEventDate(event.payOn),
-                    value: Math.abs(event.amt),
-                    color: adjustColor(baseColor, colorDir * 25),
-                    fromHistory: event.fromHistory,
-                    entityType: 'event' as const,
-                    entity: updatedEvent,
-                  };
                 });
-              }
-            }
 
-            children.push(itemNode);
-          });
+              // Add category-level items (no subcategory)
+              const catIdPrefix = `${accountId}__${catId}`;
+              Array.from(categoryData.items.entries())
+                .sort((a, b) => b[1].value - a[1].value)
+                .forEach(([itemKey, itemData]) => {
+                  const itemEntity = itemData.events[0]?.item ||
+                    fullItems.find((i) => i.id === itemData.itemId);
+                  const itemColor = adjustColor(categoryColor, colorDir * 15);
+                  const itemIdPrefix = `${catIdPrefix}__item__${itemKey}`;
+
+                  const itemNode: any = {
+                    id: itemIdPrefix,
+                    name: itemData.itemName,
+                    value: showIndividualEvents ? undefined : itemData.value,
+                    color: itemColor,
+                    entityType: 'item' as const,
+                    entity: itemEntity,
+                  };
+
+                  if (showIndividualEvents && itemData.events.length > 0) {
+                    itemNode.children = itemData.events
+                      .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
+                      .map((event) => {
+                        const freshItem = fullItems.find((i) => i.id === event.item?.id);
+                        const updatedEvent = freshItem ? { ...event, item: freshItem } : event;
+                        // When items are hidden, include item name: "ItemName: Date"
+                        const eventName = displayLevels.items
+                          ? formatEventDate(event.payOn)
+                          : `${itemData.itemName}: ${formatEventDate(event.payOn)}`;
+                        return {
+                          id: `${itemIdPrefix}__event__${event.id}`,
+                          name: eventName,
+                          value: Math.abs(event.amt),
+                          color: adjustColor(itemColor, colorDir * 10),
+                          fromHistory: event.fromHistory,
+                          entityType: 'event' as const,
+                          entity: updatedEvent,
+                        };
+                      });
+                  }
+
+                  categoryChildren.push(itemNode);
+                });
+
+              return {
+                id: catIdPrefix,
+                name: cat?.nm || 'Unknown',
+                color: categoryColor,
+                entityType: 'category' as const,
+                entity: cat,
+                children: categoryChildren.length > 0 ? categoryChildren : undefined,
+              };
+            });
 
           return {
-            id: `cat-${catId}`,
-            name: cat?.nm || 'Unknown',
-            color: baseColor,
-            entityType: 'category' as const,
-            entity: cat,
-            children: children.length > 0 ? children : undefined,
+            id: `account-${accountId}`,
+            name: accountData.accountName,
+            color: accountColor,
+            entityType: 'account' as const,
+            entity: account,
+            children: categoryChildren.length > 0 ? categoryChildren : undefined,
           };
         });
+
+      // Helper to flatten children when a level is hidden
+      const flattenChildren = (nodes: any[]): any[] => {
+        return nodes.flatMap((node) => node.children || [node]);
+      };
+
+      // Apply display level settings to build final hierarchy
+      let rootChildren = accountEntries;
+
+      // If accounts level is hidden, flatten to show categories directly
+      if (!displayLevels.accounts) {
+        rootChildren = flattenChildren(rootChildren);
+      }
+
+      // If categories level is hidden, flatten to show subcategories/items
+      if (!displayLevels.categories) {
+        rootChildren = rootChildren.map((node) => ({
+          ...node,
+          children: node.children ? flattenChildren(node.children) : undefined,
+        }));
+      }
+
+      // If subcategories level is hidden, flatten subcategory children into their parent category
+      if (!displayLevels.subcategories) {
+        const flattenSubcategoriesInCategory = (categoryChildren: any[]): any[] => {
+          return categoryChildren.flatMap((child) => {
+            if (child.entityType === 'subcategory') {
+              return child.children || [];
+            }
+            return [child];
+          });
+        };
+        // Apply to each category's children (subcategories are children of categories)
+        const processNode = (node: any): any => {
+          if (!node.children) return node;
+          if (node.entityType === 'category') {
+            // Flatten subcategories within this category
+            return {
+              ...node,
+              children: flattenSubcategoriesInCategory(node.children),
+            };
+          }
+          // Recurse into accounts to find categories
+          return {
+            ...node,
+            children: node.children.map(processNode),
+          };
+        };
+        rootChildren = rootChildren.map(processNode);
+      }
+
+      // If items level is hidden, flatten item children (events) into their parent
+      if (!displayLevels.items) {
+        const flattenItems = (children: any[]): any[] => {
+          return children.flatMap((child) => {
+            if (child.entityType === 'item' && child.children) {
+              return child.children;
+            }
+            if (child.entityType === 'item') {
+              // Item with no event children - convert to event-like leaf
+              return [{
+                ...child,
+                entityType: 'event' as const,
+                value: child.value || 0,
+              }];
+            }
+            // Recursively handle nested structures (categories, subcategories)
+            if (child.children) {
+              return [{
+                ...child,
+                children: flattenItems(child.children),
+              }];
+            }
+            return [child];
+          });
+        };
+        rootChildren = rootChildren.map((node) => ({
+          ...node,
+          children: node.children ? flattenItems(node.children) : undefined,
+        }));
+      }
 
       const sunburstRoot = {
         id: 'root',
         name: 'Expenses',
         color: 'transparent',
-        children: categoryEntries,
+        children: rootChildren,
       };
 
       const avgCategoryInMinorUnits =
-        categoryEntries.length > 0
-          ? totalExpensesInMinorUnits / categoryEntries.length
+        accountEntries.length > 0
+          ? totalExpensesInMinorUnits / accountEntries.length
           : 0;
       const topCategory =
-        categoryEntries.length > 0 ? categoryEntries[0] : null;
+        accountEntries.length > 0 ? accountEntries[0] : null;
 
       return {
         sunburstData: sunburstRoot,
@@ -657,18 +790,21 @@ const CategoryBreakdown3LevelChart = forwardRef<
           totalExpensesInMinorUnits,
           avgCategoryInMinorUnits,
           topCategory,
-          categoryCount: categoryEntries.length,
+          categoryCount: accountEntries.length,
         },
       };
     }, [
       mergedEvents,
       categories,
+      accounts,
       selectedPeriod,
       periodOffset,
       colors,
       colorDir,
       itemEvents,
       showIndividualEvents,
+      hiddenAccountIds,
+      displayLevels,
       fullItems,
       refreshKey,
     ]);
@@ -721,6 +857,11 @@ const CategoryBreakdown3LevelChart = forwardRef<
         onSelectionChange?.(selection);
 
         switch (node.entityType) {
+          case 'account':
+            if (node.entity) {
+              setEditingAccount(node.entity as Account);
+            }
+            break;
           case 'category':
           case 'subcategory':
             if (node.entity) {
@@ -798,6 +939,11 @@ const CategoryBreakdown3LevelChart = forwardRef<
         onSelectionChange?.(selection);
 
         switch (item.metadata.entityType) {
+          case 'account':
+            if (item.metadata.entity) {
+              setEditingAccount(item.metadata.entity as Account);
+            }
+            break;
           case 'category':
           case 'subcategory':
             if (item.metadata.entity) {
@@ -830,9 +976,30 @@ const CategoryBreakdown3LevelChart = forwardRef<
       [historyItems, budgetTrackerService, onSelectionChange],
     );
 
+    // Toggle account visibility
+    const toggleAccountVisibility = (accountId: string) => {
+      setHiddenAccountIds((prev) =>
+        prev.includes(accountId)
+          ? prev.filter((id) => id !== accountId)
+          : [...prev, accountId],
+      );
+    };
+
     // Render settings modal
     const renderSettingsModal = () => {
       const nestedItemStyle = { paddingLeft: '24px' };
+      const deepNestedItemStyle = { paddingLeft: '40px' };
+
+      const resetToDefaults = () => {
+        setShowIndividualEvents(true);
+        setHiddenAccountIds([]);
+        setDisplayLevels({
+          accounts: true,
+          categories: true,
+          subcategories: true,
+          items: true,
+        });
+      };
 
       return (
         <StandardModalLayout
@@ -843,9 +1010,81 @@ const CategoryBreakdown3LevelChart = forwardRef<
           className="sunburst-settings-modal"
         >
           <IonList>
+            {/* Accounts Section */}
             <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
-              Events
+              Accounts
             </IonListHeader>
+            <IonItem
+              button
+              style={nestedItemStyle}
+              onClick={() =>
+                setDisplayLevels((prev) => ({ ...prev, accounts: !prev.accounts }))
+              }
+            >
+              <IonLabel style={{ fontSize: '1rem' }}>Show accounts</IonLabel>
+              <EBToggle slot="end" checked={displayLevels.accounts} />
+            </IonItem>
+            {displayLevels.accounts && (
+              <>
+                {accounts
+                  .slice()
+                  .sort((a, b) => (a.nm || '').localeCompare(b.nm || ''))
+                  .map((account) => (
+                    <IonItem
+                      key={account.id}
+                      button
+                      style={deepNestedItemStyle}
+                      onClick={() => toggleAccountVisibility(account.id)}
+                    >
+                      <IonLabel style={{ fontSize: '1rem' }}>{account.nm}</IonLabel>
+                      <EBToggle
+                        slot="end"
+                        checked={!hiddenAccountIds.includes(account.id)}
+                      />
+                    </IonItem>
+                  ))}
+              </>
+            )}
+
+            {/* Expenses Section */}
+            <IonListHeader
+              style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}
+            >
+              Expenses
+            </IonListHeader>
+            <IonItem
+              button
+              style={nestedItemStyle}
+              onClick={() =>
+                setDisplayLevels((prev) => ({ ...prev, categories: !prev.categories }))
+              }
+            >
+              <IonLabel style={{ fontSize: '1rem' }}>Show categories</IonLabel>
+              <EBToggle slot="end" checked={displayLevels.categories} />
+            </IonItem>
+            <IonItem
+              button
+              style={nestedItemStyle}
+              onClick={() =>
+                setDisplayLevels((prev) => ({
+                  ...prev,
+                  subcategories: !prev.subcategories,
+                }))
+              }
+            >
+              <IonLabel style={{ fontSize: '1rem' }}>Show subcategories</IonLabel>
+              <EBToggle slot="end" checked={displayLevels.subcategories} />
+            </IonItem>
+            <IonItem
+              button
+              style={nestedItemStyle}
+              onClick={() =>
+                setDisplayLevels((prev) => ({ ...prev, items: !prev.items }))
+              }
+            >
+              <IonLabel style={{ fontSize: '1rem' }}>Show items</IonLabel>
+              <EBToggle slot="end" checked={displayLevels.items} />
+            </IonItem>
             <IonItem
               button
               style={nestedItemStyle}
@@ -865,13 +1104,12 @@ const CategoryBreakdown3LevelChart = forwardRef<
               </IonLabel>
               <EBToggle slot="end" checked={showIndividualEvents} />
             </IonItem>
-            <IonItem lines="none" />
 
+            {/* Reset Button */}
+            <IonItem lines="none" style={{ marginTop: '8px' }} />
             <IonItem
               button
-              onClick={() => {
-                setShowIndividualEvents(true);
-              }}
+              onClick={resetToDefaults}
               detail={false}
               lines="none"
               className="ion-text-center"
@@ -970,6 +1208,40 @@ const CategoryBreakdown3LevelChart = forwardRef<
     const hasData =
       sunburstData && sunburstData.children && sunburstData.children.length > 0;
 
+    // Check if all display levels are hidden
+    const allLevelsHidden =
+      !displayLevels.accounts &&
+      !displayLevels.categories &&
+      !displayLevels.subcategories &&
+      !displayLevels.items;
+
+    // Determine empty state message
+    const getEmptyMessage = () => {
+      if (allLevelsHidden) {
+        return {
+          main: 'No data to display',
+          sub: 'All display levels are hidden in chart settings',
+        };
+      }
+      if (hiddenAccountIds.length > 0) {
+        return {
+          main: 'No data to display',
+          sub: 'Some accounts are hidden in chart settings',
+        };
+      }
+      return {
+        main: `No expense data for ${getPeriodDisplayName(
+          selectedPeriod,
+          startDate,
+          endDate,
+          isCurrentPeriod,
+        )}`,
+        sub: null,
+      };
+    };
+
+    const emptyMessage = getEmptyMessage();
+
     return (
       <>
         <div
@@ -1001,14 +1273,19 @@ const CategoryBreakdown3LevelChart = forwardRef<
                     fontWeight: 500,
                   }}
                 >
-                  No expense data for{' '}
-                  {getPeriodDisplayName(
-                    selectedPeriod,
-                    startDate,
-                    endDate,
-                    isCurrentPeriod,
-                  )}
+                  {emptyMessage.main}
                 </p>
+                {emptyMessage.sub && (
+                  <p
+                    style={{
+                      margin: '8px 0 0 0',
+                      fontSize: `${scaledFontSizes.emptyStateSubtext * 0.85}px`,
+                      fontWeight: 400,
+                    }}
+                  >
+                    {emptyMessage.sub}
+                  </p>
+                )}
               </div>
             </div>
           ) : (
@@ -1031,6 +1308,18 @@ const CategoryBreakdown3LevelChart = forwardRef<
         {renderSettingsModal()}
 
         {/* Edit Modals */}
+        <AccountEditModal
+          isOpen={editingAccount !== null}
+          onClose={() => setEditingAccount(null)}
+          onSave={async (account) => {
+            await budgetTrackerService.saveAccount(account);
+            setEditingAccount(null);
+            setRefreshKey((k) => k + 1);
+          }}
+          isEditing={true}
+          account={editingAccount || undefined}
+          isSaving={false}
+        />
         <CategoryEditModal
           isOpen={editingCategory !== null}
           onClose={() => setEditingCategory(null)}

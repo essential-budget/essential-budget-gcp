@@ -832,6 +832,300 @@ describe('chartDataMerger', () => {
     });
   });
 
+  describe('mergeResolvedItemsIntoEvents - allHistoryLookup (cross-period payOn correction)', () => {
+    // ===================
+    // Cross-period payOn correction
+    // ===================
+    // When an event is moved (dragged) to a different period and then resolved:
+    // 1. Change record stores new payOn date
+    // 2. Event is resolved → history created with correct payOn
+    // 3. Change record archived → ItemEventCalculator sets payOn = dueOn (wrong)
+    // 4. History is filtered by period → history in different period not found
+    // 5. Solution: allHistoryLookup spans all cached years to correct payOn
+
+    it('should correct payOn from allHistoryLookup when resolved event has no matching period-filtered history', () => {
+      // Event appears in September with payOn = dueOn (wrong, because change archived)
+      // But history is in August (correct period after drag)
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Resolved, // Marked as resolved by ItemEventCalculator
+          payOn: new Date('2025-09-15'), // Wrong - reverted to dueOn
+          dueOn: new Date('2025-09-15'),
+        }),
+      ];
+
+      // Period-filtered history is empty (history is in August, not September)
+      const historyItems: HistoryItem[] = [];
+
+      // But allHistoryLookup has the history from August with correct payOn
+      const allHistoryLookup = new Map<string, HistoryItem>([
+        [
+          'item1_0',
+          createHistoryItem({
+            id: 'history-aug',
+            itmId: 'item1',
+            pos: 0,
+            payOn: new Date('2025-08-20'), // Correct payOn after drag
+            due: new Date('2025-09-15'),
+          }),
+        ],
+      ]);
+
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        historyItems,
+        [],
+        [],
+        allHistoryLookup,
+      );
+
+      expect(result).toHaveLength(1);
+      // payOn should be corrected from allHistoryLookup
+      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-20')));
+      expect(result[0].fromHistory).toBe(true);
+      expect(result[0].historyId).toBe('history-aug');
+    });
+
+    it('should correct payOn for deleted events from allHistoryLookup', () => {
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Deleted, // Deleted status
+          payOn: new Date('2025-09-15'), // Wrong - reverted to dueOn
+        }),
+      ];
+
+      const allHistoryLookup = new Map<string, HistoryItem>([
+        [
+          'item1_0',
+          createHistoryItem({
+            id: 'history-deleted',
+            itmId: 'item1',
+            pos: 0,
+            sts: ItemEventStatus.Deleted,
+            payOn: new Date('2025-08-10'), // Correct payOn
+          }),
+        ],
+      ]);
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-10')));
+      expect(result[0].fromHistory).toBe(true);
+    });
+
+    it('should NOT correct payOn for scheduled events from allHistoryLookup', () => {
+      // Scheduled events should not be affected by allHistoryLookup
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Scheduled, // Still scheduled
+          payOn: new Date('2025-09-15'),
+        }),
+      ];
+
+      const allHistoryLookup = new Map<string, HistoryItem>([
+        [
+          'item1_0',
+          createHistoryItem({
+            id: 'history-wrong',
+            itmId: 'item1',
+            pos: 0,
+            payOn: new Date('2025-08-20'),
+          }),
+        ],
+      ]);
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+
+      expect(result).toHaveLength(1);
+      // payOn should NOT be changed for scheduled events
+      expect(result[0].payOn).toEqual(new Date('2025-09-15'));
+      expect(result[0].fromHistory).toBeUndefined();
+    });
+
+    it('should prefer period-filtered history over allHistoryLookup', () => {
+      // When history IS found in period-filtered list, use that (not allHistoryLookup)
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Scheduled,
+          payOn: new Date('2025-09-15'),
+          amt: 100,
+        }),
+      ];
+
+      // Period-filtered history has the match
+      const historyItems = [
+        createHistoryItem({
+          id: 'history-correct',
+          itmId: 'item1',
+          pos: 0,
+          payOn: new Date('2025-09-18'),
+          amt: 150,
+        }),
+      ];
+
+      // allHistoryLookup also has data (but should be ignored)
+      const allHistoryLookup = new Map<string, HistoryItem>([
+        [
+          'item1_0',
+          createHistoryItem({
+            id: 'history-ignored',
+            itmId: 'item1',
+            pos: 0,
+            payOn: new Date('2025-08-01'),
+            amt: 999,
+          }),
+        ],
+      ]);
+
+      const result = mergeResolvedItemsIntoEvents(
+        itemEvents,
+        historyItems,
+        [],
+        [],
+        allHistoryLookup,
+      );
+
+      expect(result).toHaveLength(1);
+      // Should use period-filtered history, not allHistoryLookup
+      expect(result[0].payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-09-18')));
+      expect(result[0].amt).toBe(150);
+      expect(result[0].historyId).toBe('history-correct');
+    });
+
+    it('should work when allHistoryLookup is undefined (original behavior)', () => {
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Resolved,
+          payOn: new Date('2025-09-15'),
+        }),
+      ];
+
+      // No period-filtered history, no allHistoryLookup
+      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], undefined);
+
+      expect(result).toHaveLength(1);
+      // Should keep original payOn
+      expect(result[0].payOn).toEqual(new Date('2025-09-15'));
+      expect(result[0].fromHistory).toBeUndefined();
+    });
+
+    it('should not modify event when allHistoryLookup entry has no payOn', () => {
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Resolved,
+          payOn: new Date('2025-09-15'),
+        }),
+      ];
+
+      // allHistoryLookup entry exists but has no payOn
+      const allHistoryLookup = new Map<string, HistoryItem>([
+        [
+          'item1_0',
+          createHistoryItem({
+            id: 'history-no-payOn',
+            itmId: 'item1',
+            pos: 0,
+            payOn: undefined as any,
+          }),
+        ],
+      ]);
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+
+      expect(result).toHaveLength(1);
+      // Should keep original payOn when history has no payOn
+      expect(result[0].payOn).toEqual(new Date('2025-09-15'));
+    });
+
+    it('should handle multiple events with cross-period corrections', () => {
+      const itemEvents = [
+        createItemEvent({
+          id: 'e1',
+          item: { id: 'item1' },
+          pos: 0,
+          sts: ItemEventStatus.Resolved,
+          payOn: new Date('2025-09-15'), // Wrong
+        }),
+        createItemEvent({
+          id: 'e2',
+          item: { id: 'item2' },
+          pos: 0,
+          sts: ItemEventStatus.Resolved,
+          payOn: new Date('2025-09-20'), // Wrong
+        }),
+        createItemEvent({
+          id: 'e3',
+          item: { id: 'item3' },
+          pos: 0,
+          sts: ItemEventStatus.Scheduled, // Should not be corrected
+          payOn: new Date('2025-09-25'),
+        }),
+      ];
+
+      const allHistoryLookup = new Map<string, HistoryItem>([
+        [
+          'item1_0',
+          createHistoryItem({
+            id: 'h1',
+            itmId: 'item1',
+            pos: 0,
+            payOn: new Date('2025-08-10'), // Correct
+          }),
+        ],
+        [
+          'item2_0',
+          createHistoryItem({
+            id: 'h2',
+            itmId: 'item2',
+            pos: 0,
+            payOn: new Date('2025-08-15'), // Correct
+          }),
+        ],
+        [
+          'item3_0',
+          createHistoryItem({
+            id: 'h3',
+            itmId: 'item3',
+            pos: 0,
+            payOn: new Date('2025-08-20'), // Should be ignored (scheduled event)
+          }),
+        ],
+      ]);
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, [], [], [], allHistoryLookup);
+
+      // Results are sorted by payOn date
+      expect(result).toHaveLength(3);
+
+      const item1Event = result.find((e) => e.item.id === 'item1');
+      const item2Event = result.find((e) => e.item.id === 'item2');
+      const item3Event = result.find((e) => e.item.id === 'item3');
+
+      expect(item1Event?.payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-10')));
+      expect(item1Event?.fromHistory).toBe(true);
+
+      expect(item2Event?.payOn).toEqual(DateUtils.toDateAtNoon(new Date('2025-08-15')));
+      expect(item2Event?.fromHistory).toBe(true);
+
+      // Scheduled event should NOT be corrected
+      expect(item3Event?.payOn).toEqual(new Date('2025-09-25'));
+      expect(item3Event?.fromHistory).toBeUndefined();
+    });
+  });
+
   describe('combineEventsForPayPeriodCalculation', () => {
     const incomeCategory: Category = {
       id: 'income-cat',

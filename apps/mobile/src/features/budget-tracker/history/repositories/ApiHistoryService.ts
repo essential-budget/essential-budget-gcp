@@ -141,6 +141,13 @@ export class ApiHistoryService implements HistoryService {
     return this.apiService.getHistoryById(historyId);
   }
 
+  async getHistoryDateRange(): Promise<{
+    earliestDate: Date | null;
+    latestDate: Date | null;
+  }> {
+    return this.apiService.getHistoryDateRange();
+  }
+
   dispose(): void {
     // ApiService is a singleton, don't dispose it
   }

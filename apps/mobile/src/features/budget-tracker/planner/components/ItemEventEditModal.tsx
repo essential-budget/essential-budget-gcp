@@ -540,9 +540,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
     try {
       setIsSaving(true);
+      const eventName = itemEvent.nm || itemEvent.item?.nm || 'Event';
       await budgetTrackerService.deleteItemEvent(itemEvent);
       setShowDeleteConfirm(false);
       isClosingRef.current = true;
+      await presentToast({
+        message: `Event "${eventName}" deleted`,
+        color: 'success',
+        duration: 2000,
+      });
       onSaved?.();
       onClose();
     } catch (error) {

@@ -209,10 +209,8 @@ export class ApiStateManager {
   private _lastEventTimestamp = 0;
   private _isRefreshing = false;
 
-  // Staleness detection: track when we last received a data event
-  // If we receive heartbeats but no data for too long, trigger a sync
-  private _lastDataEventTime = 0;
-  private readonly STALENESS_THRESHOLD_MS = 60_000; // 60 seconds
+  // Track last heartbeat time for logging
+  private lastHeartbeatTime = 0;
 
   // ============= CONSTRUCTOR =============
 
@@ -246,7 +244,7 @@ export class ApiStateManager {
     this._budgetId = value;
     // Reset SSE guards when budget changes
     this._lastEventTimestamp = 0;
-    this._lastDataEventTime = 0;
+    this.lastHeartbeatTime = 0;
     this._isRefreshing = false;
   }
 
@@ -384,7 +382,7 @@ export class ApiStateManager {
     this.selectedHistoryItemSubject.next(null);
     this._budgetId = null;
     this._lastEventTimestamp = 0;
-    this._lastDataEventTime = 0;
+    this.lastHeartbeatTime = 0;
     this._isRefreshing = false;
   }
 
@@ -461,44 +459,24 @@ export class ApiStateManager {
       return;
     }
 
-    // Reset staleness tracker - we're about to refresh
-    this._lastDataEventTime = Date.now();
-
     // Signal that a refresh is needed - BudgetTrackerService will handle it
     this.budgetRefreshRequiredSubject.next();
   }
 
   /**
-   * Handle SSE heartbeat - check for stale data and trigger refresh if needed
-   *
-   * If we're receiving heartbeats but haven't received any data events for a while,
-   * it may indicate that SSE data events are being dropped (Redis pub/sub issues,
-   * multi-instance routing, etc.). Signal that a refresh is needed.
+   * Handle SSE heartbeat - log for debugging/monitoring purposes
    */
   private handleHeartbeat(): void {
-    // Skip if no budget selected or already refreshing
-    if (!this._budgetId || this._isRefreshing) {
-      return;
-    }
-
-    // Skip if we haven't received any data events yet (just connected)
-    if (this._lastDataEventTime === 0) {
-      return;
-    }
-
     const now = Date.now();
-    const timeSinceLastData = now - this._lastDataEventTime;
+    const timeSinceLastHeartbeat = this.lastHeartbeatTime > 0
+      ? Math.round((now - this.lastHeartbeatTime) / 1000)
+      : 0;
 
-    // If we've been receiving heartbeats but no data for too long, sync
-    if (timeSinceLastData > this.STALENESS_THRESHOLD_MS) {
-      console.info(
-        `[SSE] Data events stale (${Math.round(timeSinceLastData / 1000)}s), triggering background sync`,
-      );
-      // Reset the timer before signal to prevent repeated triggers
-      this._lastDataEventTime = now;
-      // Signal that a refresh is needed - BudgetTrackerService will handle it
-      this.budgetRefreshRequiredSubject.next();
-    }
+    console.info(
+      `[SSE] Heartbeat received${timeSinceLastHeartbeat > 0 ? ` (${timeSinceLastHeartbeat}s since last)` : ''}`,
+    );
+
+    this.lastHeartbeatTime = now;
   }
 
   /**
@@ -513,9 +491,8 @@ export class ApiStateManager {
 
     console.info('[SSE] Out-of-order event detected, triggering background sync');
 
-    // Reset timestamps
+    // Reset timestamp
     this._lastEventTimestamp = Date.now();
-    this._lastDataEventTime = Date.now();
 
     // Signal that a refresh is needed - BudgetTrackerService will handle it
     this.budgetRefreshRequiredSubject.next();
@@ -562,9 +539,6 @@ export class ApiStateManager {
       // Update timestamp tracker
       this._lastEventTimestamp = Math.max(this._lastEventTimestamp, eventTime);
     }
-
-    // Update staleness tracker - we received a valid data event
-    this._lastDataEventTime = Date.now();
 
     return true;
   }

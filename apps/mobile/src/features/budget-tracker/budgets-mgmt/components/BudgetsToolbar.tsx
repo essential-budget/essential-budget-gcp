@@ -125,11 +125,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
     setIsDeleting(true);
     try {
+      const budgetName = budgetToDelete.nm;
       await budgetTrackerService.deleteBudget(budgetToDelete.id);
       setShowLastOwnerWarning(false);
       setBudgetToDelete(undefined);
       await presentToast({
-        message: 'Budget deleted successfully',
+        message: `Budget "${budgetName}" deleted`,
         color: 'success',
         duration: 2000,
       });
