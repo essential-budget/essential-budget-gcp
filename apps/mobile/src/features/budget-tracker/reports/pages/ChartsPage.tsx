@@ -323,6 +323,11 @@ const ChartsPage: React.FC = () => {
               <strong>History:</strong> This chart includes transactions you've
               already resolved, shown with a striped pattern.
             </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>Jagged edges:</strong> When bar heights are normalized, a
+              jagged top edge indicates that the bar's actual value extends
+              beyond what's shown.
+            </p>
             <p style={{ margin: 0 }}>
               <strong>Tip:</strong> Click the gear icon to change how items are
               grouped and what details are shown.

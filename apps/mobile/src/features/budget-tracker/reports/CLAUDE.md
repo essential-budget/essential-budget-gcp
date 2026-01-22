@@ -123,7 +123,23 @@ const legendItems = useMemo<TreeLegendItem[]>(() => {
 - **Hover highlighting** - Calls `onItemHover` when user hovers over items
 - **Position badge support** - Automatically detects and extracts `"Name (1)"` format
 - **Color coding** - Each item displays a colored square
+- **Resolved/history stripe pattern** - Items with `metadata.fromHistory: true` show diagonal stripes over the color square
 - **Responsive font sizes** - Uses scaled font sizes from `getScaledChartFonts()`
+
+**Resolved Events Pattern:** For resolved/history items, use the normal category color and set `metadata.fromHistory: true`. TreeLegend automatically adds diagonal stripes (-45deg direction to match SVG chart patterns):
+
+```typescript
+// Legend item for resolved event - use normal color, let TreeLegend add stripes
+{
+  id: `event-${event.id}`,
+  name: formatEventDate(event.payOn),
+  value: event.amt,
+  color: categoryColor,  // Normal color, NOT chartColors.disabled
+  metadata: {
+    fromHistory: event.fromHistory,  // TreeLegend adds stripes when true
+  },
+}
+```
 
 **Pattern:** Use legend hover to highlight corresponding chart elements (see Account Balance chart for example).
 
@@ -510,11 +526,17 @@ const scaledCap = normalizeBarHeights
 // 2. Apply sqrt scaling + capping to bar heights
 const scaledHeight = Math.min(sqrtScale(amount), scaledCap);
 
-// 3. For net values (can be negative), use signed version
+// 3. For trend line net values, use SEPARATE cap based on period nets
+// This is critical for yearly periods where individual transactions are small
+// but period totals are much larger
+const netCap = normalizeBarHeights
+  ? calculateOutlierCap(periodData.map(p => Math.abs(p.net)))
+  : Infinity;
+
 const scaledNet = sqrtScaleSigned(netValue);
 const cappedNet = scaledNet >= 0
-  ? Math.min(scaledNet, scaledCap)
-  : Math.max(scaledNet, -scaledCap);
+  ? Math.min(scaledNet, netCap)  // Note: uses netCap, not scaledCap
+  : Math.max(scaledNet, -netCap);
 
 // 4. Mark bars that were capped (for visual indicator)
 const isCapped = sqrtScale(amount) > scaledCap;
@@ -522,46 +544,40 @@ const isCapped = sqrtScale(amount) > scaledCap;
 
 ### Visual Indicators
 
-Capped bars display a gradient overlay at the top:
+Capped bars display **jagged/torn edges** at the top using SVG clip-path:
 
 ```typescript
-// Create gradient for capped bars
-const gradient = defs.append('linearGradient')
-  .attr('id', 'cappedGradient')
-  .attr('x1', '0%').attr('y1', '0%')
-  .attr('x2', '0%').attr('y2', '100%');
-
-gradient.append('stop')
-  .attr('offset', '0%')
-  .attr('stop-color', '#ffffff')
-  .attr('stop-opacity', 0.6);
-
-gradient.append('stop')
-  .attr('offset', '15%')
-  .attr('stop-color', barColor)
-  .attr('stop-opacity', 1);
-```
-
-### Selection Handling for Cap Overlays
-
-When a bar is selected, cap overlays must be hidden via CSS (not D3 inline styles):
-
-```tsx
-// Add has-selection class to SVG when selection is active
-<svg
-  className={`my-chart-svg${selectedNode || hoveredSegmentId ? ' has-selection' : ''}`}
-/>
-```
-
-```scss
-// In chart SCSS file
-.my-chart-svg.has-selection {
-  .cap-overlay-income,
-  .cap-overlay-expense {
-    visibility: hidden;
+// Helper function to create jagged clip-path
+const createJaggedClipPath = (
+  width: number,
+  height: number,
+  teethHeight: number,
+  teethCount: number,
+): string => {
+  const teethWidth = width / teethCount;
+  let path = `M 0 ${height}`;           // Start at bottom-left
+  path += ` L 0 ${teethHeight}`;         // Up to teeth base
+  for (let i = 0; i < teethCount; i++) {
+    const x1 = i * teethWidth + teethWidth / 2;
+    const x2 = (i + 1) * teethWidth;
+    path += ` L ${x1} 0 L ${x2} ${teethHeight}`;  // Peak, then valley
   }
-}
+  path += ` L ${width} ${height}`;       // Down to bottom-right
+  path += ' Z';
+  return path;
+};
+
+// Apply to bars
+bars
+  .attr('rx', (d) => (d.isCapped ? 0 : 4))  // Remove rounded corners for capped bars
+  .attr('ry', (d) => (d.isCapped ? 0 : 4))
+  .attr('clip-path', (d) => d.isCapped ? `url(#${clipId})` : null);
 ```
+
+**Implementation notes:**
+- Clip-paths must be created inside the chart group (`gDefs = g.append('defs')`) so coordinates are relative to the group
+- Rounded corners (`rx`, `ry`) must be removed for capped bars to avoid gaps with jagged edge
+- For stacked bars (Cash Flow), segments are sorted ascending by amount so the largest segment ends up at the top (in the jagged area)
 
 ### Y-Axis Behavior
 
@@ -585,6 +601,21 @@ setNormalizeBarHeights(saved?.normalizeBarHeights ?? true);  // Default ON
 // Save setting when changed
 await StorageUtils.saveCashFlowBarSettings({ normalizeBarHeights });
 ```
+
+### Aggregated Period Display (Yearly/Quarterly)
+
+For yearly and quarterly periods, showing individual event segments is impractical—there are too many transactions. These periods show **solid bars representing totals**:
+
+```typescript
+const isAggregatedPeriod =
+  selectedPeriod === 'yearly' || selectedPeriod === 'quarterly';
+
+const displayIncomeStack: StackSegment[] = isAggregatedPeriod
+  ? [{ stableKey: `income-total-${periodIndex}`, ... }]  // Single segment
+  : dataPoint.incomeStack;  // Individual events
+```
+
+When users double-click bars in aggregated views, `AggregatedPeriodInfoModal` explains why individual events aren't shown and suggests switching to weekly, pay period, or monthly views.
 
 See **[Chart Bar Height Normalization](/docs/core-platform/features/charts/chart-normalization.md)** for full documentation.
 
@@ -1079,10 +1110,11 @@ processedEvents = mergeResolvedItemsIntoEvents(
 
 **Study these examples:**
 
-- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders
+- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders, aggregated period display (yearly/quarterly show totals)
 - **D3AccountBalanceChart.tsx** - Multi-line chart, interpolation, transaction tooltips
 - **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding, toolbar settings integration
 - **CategoryBreakdown3LevelChart.tsx** - Sunburst chart with selection, editing, history-derived events (striped pattern), toolbar integration
+- **AggregatedPeriodInfoModal.tsx** - Info modal for yearly/quarterly views explaining aggregated totals
 
 ---
 

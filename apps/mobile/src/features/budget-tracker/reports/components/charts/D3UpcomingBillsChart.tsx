@@ -178,1323 +178,1388 @@ const D3UpcomingBillsChart = forwardRef<
       onSelectionChange?.(null);
     }, [selectedPeriod, periodOffset, onSelectionChange]);
 
-  // Filter out header events, optionally transaction tracked items, and hidden accounts
-  // Note: Resolved events are filtered centrally in ItemEventState
-  const itemEvents = useMemo(
-    () =>
-      gridItemEvents.filter((e): e is ItemEvent => {
-        if (e.header) return false;
-        // Filter out transaction tracked items unless toggle is on
-        if (!showTransactionTracked && e.item?.trk) return false;
-        // Filter out hidden accounts
-        if (hiddenAccountIds.length > 0) {
-          const accountId = e.item?.account?.id || e.item?.act;
-          if (accountId && hiddenAccountIds.includes(accountId)) return false;
-        }
-        return true;
-      }),
-    [gridItemEvents, showTransactionTracked, hiddenAccountIds],
-  );
-
-  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
-
-  // Recalculate scaled font sizes when fontSize changes
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
-
-  // Manual touch scroll handling for mobile (needs passive: false to preventDefault)
-  useEffect(() => {
-    if (!scrollContainerNode) return;
-
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let scrollStartX = 0;
-    let scrollStartY = 0;
-
-    const handleTouchStart = (e: TouchEvent) => {
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-      scrollStartX = scrollContainerNode.scrollLeft;
-      scrollStartY = scrollContainerNode.scrollTop;
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      const deltaX = touchStartX - e.touches[0].clientX;
-      const deltaY = touchStartY - e.touches[0].clientY;
-      scrollContainerNode.scrollLeft = scrollStartX + deltaX;
-      scrollContainerNode.scrollTop = scrollStartY + deltaY;
-      if (e.cancelable) {
-        e.preventDefault();
-      }
-    };
-
-    scrollContainerNode.addEventListener('touchstart', handleTouchStart, {
-      passive: true,
-    });
-    scrollContainerNode.addEventListener('touchmove', handleTouchMove, {
-      passive: false,
-    });
-
-    return () => {
-      scrollContainerNode.removeEventListener('touchstart', handleTouchStart);
-      scrollContainerNode.removeEventListener('touchmove', handleTouchMove);
-    };
-  }, [scrollContainerNode]);
-
-  // Calculate date range for display
-  const dateRangeText = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(
-      selectedPeriod,
-      DateUtils.toDateAtNoon(new Date()),
-      itemEvents,
-      categories,
-      periodOffset,
+    // Filter out header events, optionally transaction tracked items, and hidden accounts
+    // Note: Resolved events are filtered centrally in ItemEventState
+    const itemEvents = useMemo(
+      () =>
+        gridItemEvents.filter((e): e is ItemEvent => {
+          if (e.header) return false;
+          // Filter out transaction tracked items unless toggle is on
+          if (!showTransactionTracked && e.item?.trk) return false;
+          // Filter out hidden accounts
+          if (hiddenAccountIds.length > 0) {
+            const accountId = e.item?.account?.id || e.item?.act;
+            if (accountId && hiddenAccountIds.includes(accountId)) return false;
+          }
+          return true;
+        }),
+      [gridItemEvents, showTransactionTracked, hiddenAccountIds],
     );
-    return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, itemEvents, categories, periodOffset]);
 
-  // Update parent with date range text
-  useEffect(() => {
-    if (onDateRangeChange) {
-      onDateRangeChange(dateRangeText);
-    }
-  }, [dateRangeText, onDateRangeChange]);
+    const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
-  // Navigation state
-  const canNavigatePrevious = useMemo(() => {
-    // For Unpaid Expenses, prevent going into the past (offset < 0)
-    // Can only navigate back to the current period (offset 0)
-    return periodOffset > 0;
-  }, [periodOffset]);
-
-  const canNavigateNext = useMemo(() => {
-    return canNavigateToNextPeriod(
-      itemEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      { dataType: 'unpaid-expenses', checkFutureData: true },
+    // Recalculate scaled font sizes when fontSize changes
+    const scaledFontSizes = useMemo(
+      () => getScaledChartFonts(fontSize),
+      [fontSize],
     );
-  }, [itemEvents, selectedPeriod, periodOffset, categories]);
 
-  // Update parent with navigation state
-  useEffect(() => {
-    if (onNavigationStateChange) {
-      onNavigationStateChange(canNavigatePrevious, canNavigateNext);
-    }
-  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+    // Manual touch scroll handling for mobile (needs passive: false to preventDefault)
+    useEffect(() => {
+      if (!scrollContainerNode) return;
 
-  // Register settings click handler with toolbar
-  // Note: We wrap in () => () => to avoid React's functional update pattern
-  // which would call the inner function immediately as a state updater
-  useEffect(() => {
-    onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let scrollStartX = 0;
+      let scrollStartY = 0;
 
-    return () => {
-      onToolbarSettingsClick?.(() => null);
-    };
-  }, [onToolbarSettingsClick]);
+      const handleTouchStart = (e: TouchEvent) => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        scrollStartX = scrollContainerNode.scrollLeft;
+        scrollStartY = scrollContainerNode.scrollTop;
+      };
 
-  // Load settings from storage
-  useEffect(() => {
-    const loadSettings = async () => {
-      const saved = await StorageUtils.getUnpaidExpensesSettings();
-      if (saved) {
-        if (saved.hiddenAccountIds) {
-          setHiddenAccountIds(saved.hiddenAccountIds);
+      const handleTouchMove = (e: TouchEvent) => {
+        const deltaX = touchStartX - e.touches[0].clientX;
+        const deltaY = touchStartY - e.touches[0].clientY;
+        scrollContainerNode.scrollLeft = scrollStartX + deltaX;
+        scrollContainerNode.scrollTop = scrollStartY + deltaY;
+        if (e.cancelable) {
+          e.preventDefault();
         }
-        if (saved.showTransactionTracked !== undefined) {
-          setShowTransactionTracked(saved.showTransactionTracked);
-        }
-        if (saved.normalizeBarHeights !== undefined) {
-          setNormalizeBarHeights(saved.normalizeBarHeights);
-        }
+      };
+
+      scrollContainerNode.addEventListener('touchstart', handleTouchStart, {
+        passive: true,
+      });
+      scrollContainerNode.addEventListener('touchmove', handleTouchMove, {
+        passive: false,
+      });
+
+      return () => {
+        scrollContainerNode.removeEventListener('touchstart', handleTouchStart);
+        scrollContainerNode.removeEventListener('touchmove', handleTouchMove);
+      };
+    }, [scrollContainerNode]);
+
+    // Calculate date range for display
+    const dateRangeText = useMemo(() => {
+      const { startDate, endDate } = getDateRangeForPeriod(
+        selectedPeriod,
+        DateUtils.toDateAtNoon(new Date()),
+        itemEvents,
+        categories,
+        periodOffset,
+      );
+      return formatDateRange(startDate, endDate);
+    }, [selectedPeriod, itemEvents, categories, periodOffset]);
+
+    // Update parent with date range text
+    useEffect(() => {
+      if (onDateRangeChange) {
+        onDateRangeChange(dateRangeText);
       }
-      setIsSettingsLoaded(true);
-    };
-    loadSettings();
-  }, []);
+    }, [dateRangeText, onDateRangeChange]);
 
-  // Save settings to storage when they change
-  useEffect(() => {
-    if (!isSettingsLoaded) return;
-    StorageUtils.saveUnpaidExpensesSettings({
+    // Navigation state
+    const canNavigatePrevious = useMemo(() => {
+      // For Unpaid Expenses, prevent going into the past (offset < 0)
+      // Can only navigate back to the current period (offset 0)
+      return periodOffset > 0;
+    }, [periodOffset]);
+
+    const canNavigateNext = useMemo(() => {
+      return canNavigateToNextPeriod(
+        itemEvents,
+        selectedPeriod,
+        periodOffset,
+        categories,
+        { dataType: 'unpaid-expenses', checkFutureData: true },
+      );
+    }, [itemEvents, selectedPeriod, periodOffset, categories]);
+
+    // Update parent with navigation state
+    useEffect(() => {
+      if (onNavigationStateChange) {
+        onNavigationStateChange(canNavigatePrevious, canNavigateNext);
+      }
+    }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+    // Register settings click handler with toolbar
+    // Note: We wrap in () => () => to avoid React's functional update pattern
+    // which would call the inner function immediately as a state updater
+    useEffect(() => {
+      onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+
+      return () => {
+        onToolbarSettingsClick?.(() => null);
+      };
+    }, [onToolbarSettingsClick]);
+
+    // Load settings from storage
+    useEffect(() => {
+      const loadSettings = async () => {
+        const saved = await StorageUtils.getUnpaidExpensesSettings();
+        if (saved) {
+          if (saved.hiddenAccountIds) {
+            setHiddenAccountIds(saved.hiddenAccountIds);
+          }
+          if (saved.showTransactionTracked !== undefined) {
+            setShowTransactionTracked(saved.showTransactionTracked);
+          }
+          if (saved.normalizeBarHeights !== undefined) {
+            setNormalizeBarHeights(saved.normalizeBarHeights);
+          }
+        }
+        setIsSettingsLoaded(true);
+      };
+      loadSettings();
+    }, []);
+
+    // Save settings to storage when they change
+    useEffect(() => {
+      if (!isSettingsLoaded) return;
+      StorageUtils.saveUnpaidExpensesSettings({
+        hiddenAccountIds,
+        showTransactionTracked,
+        normalizeBarHeights,
+      });
+    }, [
       hiddenAccountIds,
       showTransactionTracked,
       normalizeBarHeights,
-    });
-  }, [hiddenAccountIds, showTransactionTracked, normalizeBarHeights, isSettingsLoaded]);
+      isSettingsLoaded,
+    ]);
 
-  // Toggle account visibility
-  const toggleAccountVisibility = useCallback((accountId: string) => {
-    setHiddenAccountIds((prev) =>
-      prev.includes(accountId)
-        ? prev.filter((id) => id !== accountId)
-        : [...prev, accountId],
-    );
-  }, []);
+    // Toggle account visibility
+    const toggleAccountVisibility = useCallback((accountId: string) => {
+      setHiddenAccountIds((prev) =>
+        prev.includes(accountId)
+          ? prev.filter((id) => id !== accountId)
+          : [...prev, accountId],
+      );
+    }, []);
 
-  const { chartData } = useMemo(() => {
-    const { bills: allBills } = getUpcomingBills(
+    const { chartData } = useMemo(() => {
+      const { bills: allBills } = getUpcomingBills(
+        itemEvents,
+        categories,
+        currency,
+        selectedPeriod,
+        periodOffset,
+      );
+
+      const totalBills = allBills.length;
+
+      // Sort bills chronologically by event date
+      const sortedBills = [...allBills].sort((a, b) => {
+        const aDate = (a as any).eventDate
+          ? (a as any).eventDate.getTime()
+          : a.event.payOn.getTime();
+        const bDate = (b as any).eventDate
+          ? (b as any).eventDate.getTime()
+          : b.event.payOn.getTime();
+        return aDate - bDate;
+      });
+
+      // Track duplicate names to make them unique
+      const nameCount = new Map<string, number>();
+
+      // Scale function: sqrt when normalized, identity when not
+      const scaleAmount = normalizeBarHeights ? sqrtScale : (v: number) => v;
+
+      // Calculate cap for outliers when normalized: median × 4 (in scaled space)
+      const scaledCap = normalizeBarHeights
+        ? calculateOutlierCap(sortedBills.map((b) => b.amount))
+        : Infinity;
+
+      const displayData = sortedBills.map((bill, index) => {
+        const count = nameCount.get(bill.name) || 0;
+        nameCount.set(bill.name, count + 1);
+        const uniqueDisplayName =
+          count > 0 ? `${bill.name} (${count + 1})` : bill.name;
+
+        const rawScaled = scaleAmount(bill.amount);
+        const isCapped = rawScaled > scaledCap;
+
+        return {
+          ...bill,
+          id: bill.event.id || `bill-${index}`,
+          displayName: uniqueDisplayName,
+          originalName: bill.name,
+          sortIndex: index,
+          scaledAmount: Math.min(rawScaled, scaledCap), // Cap to prevent outlier dominance
+          isCapped,
+        };
+      });
+
+      return {
+        chartData: displayData,
+        totalBills,
+      };
+    }, [
       itemEvents,
       categories,
       currency,
       selectedPeriod,
       periodOffset,
-    );
+      normalizeBarHeights,
+    ]);
 
-    const totalBills = allBills.length;
-
-    // Sort bills chronologically by event date
-    const sortedBills = [...allBills].sort((a, b) => {
-      const aDate = (a as any).eventDate
-        ? (a as any).eventDate.getTime()
-        : a.event.payOn.getTime();
-      const bDate = (b as any).eventDate
-        ? (b as any).eventDate.getTime()
-        : b.event.payOn.getTime();
-      return aDate - bDate;
-    });
-
-    // Track duplicate names to make them unique
-    const nameCount = new Map<string, number>();
-
-    // Scale function: sqrt when normalized, identity when not
-    const scaleAmount = normalizeBarHeights ? sqrtScale : (v: number) => v;
-
-    // Calculate cap for outliers when normalized: median × 4 (in scaled space)
-    const scaledCap = normalizeBarHeights
-      ? calculateOutlierCap(sortedBills.map((b) => b.amount))
-      : Infinity;
-
-    const displayData = sortedBills.map((bill, index) => {
-      const count = nameCount.get(bill.name) || 0;
-      nameCount.set(bill.name, count + 1);
-      const uniqueDisplayName =
-        count > 0 ? `${bill.name} (${count + 1})` : bill.name;
-
-      const rawScaled = scaleAmount(bill.amount);
-      const isCapped = rawScaled > scaledCap;
-
+    // Semantic colors for urgency - use theme colors if available, otherwise defaults
+    const urgencyColors = useMemo(() => {
+      const variant =
+        customTheme.themeData?.light || customTheme.themeData?.dark;
+      const colors = variant?.colors;
       return {
-        ...bill,
-        id: bill.event.id || `bill-${index}`,
-        displayName: uniqueDisplayName,
-        originalName: bill.name,
-        sortIndex: index,
-        scaledAmount: Math.min(rawScaled, scaledCap), // Cap to prevent outlier dominance
-        isCapped,
+        overdue: colors?.danger || '#ef4444', // danger/red - overdue
+        critical: colors?.warning || '#eab308', // warning/yellow - due within 3 days
+        warning: colors?.info || '#3b82f6', // info/blue - due within 7 days
+        normal: colors?.success || '#22c55e', // success/green - due later
       };
-    });
+    }, [customTheme.themeData]);
 
-    return {
-      chartData: displayData,
-      totalBills,
+    const getBarColor = (urgency: string) => {
+      if (urgency === 'overdue') return urgencyColors.overdue;
+      if (urgency === 'critical') return urgencyColors.critical;
+      if (urgency === 'warning') return urgencyColors.warning;
+      return urgencyColors.normal;
     };
-  }, [itemEvents, categories, currency, selectedPeriod, periodOffset, normalizeBarHeights]);
 
-  // Semantic colors for urgency - use theme colors if available, otherwise defaults
-  const urgencyColors = useMemo(() => {
-    const variant = customTheme.themeData?.light || customTheme.themeData?.dark;
-    const colors = variant?.colors;
-    return {
-      overdue: colors?.danger || '#ef4444', // danger/red - overdue
-      critical: colors?.warning || '#eab308', // warning/yellow - due within 3 days
-      warning: colors?.info || '#3b82f6', // info/blue - due within 7 days
-      normal: colors?.success || '#22c55e', // success/green - due later
-    };
-  }, [customTheme.themeData]);
+    // Convert chart data to TreeLegendItem format - grouped by account at top level
+    const legendItems = useMemo<TreeLegendItem[]>(() => {
+      const accountColors = palette.pal.slice(0, 4);
 
-  const getBarColor = (urgency: string) => {
-    if (urgency === 'overdue') return urgencyColors.overdue;
-    if (urgency === 'critical') return urgencyColors.critical;
-    if (urgency === 'warning') return urgencyColors.warning;
-    return urgencyColors.normal;
-  };
+      // Group items by account
+      type AccountData = {
+        accountName: string;
+        items: ChartDataItem[];
+        total: number;
+      };
+      const itemsByAccount = new Map<string, AccountData>();
 
-  // Convert chart data to TreeLegendItem format - grouped by account at top level
-  const legendItems = useMemo<TreeLegendItem[]>(() => {
-    const accountColors = palette.pal.slice(0, 4);
+      chartData.forEach((item) => {
+        const accountId =
+          item.event.item?.account?.id || item.event.item?.act || 'unknown';
+        const accountName =
+          item.event.item?.account?.nm ||
+          accounts.find((a) => a.id === accountId)?.nm ||
+          'Unknown Account';
 
-    // Group items by account
-    type AccountData = {
-      accountName: string;
-      items: ChartDataItem[];
-      total: number;
-    };
-    const itemsByAccount = new Map<string, AccountData>();
-
-    chartData.forEach((item) => {
-      const accountId = item.event.item?.account?.id || item.event.item?.act || 'unknown';
-      const accountName =
-        item.event.item?.account?.nm ||
-        accounts.find((a) => a.id === accountId)?.nm ||
-        'Unknown Account';
-
-      if (!itemsByAccount.has(accountId)) {
-        itemsByAccount.set(accountId, {
-          accountName,
-          items: [],
-          total: 0,
-        });
-      }
-      const accountData = itemsByAccount.get(accountId)!;
-      accountData.items.push(item);
-      accountData.total += item.amount;
-    });
-
-    // Sort accounts alphabetically by name
-    const sortedAccountIds = Array.from(itemsByAccount.keys()).sort((a, b) => {
-      const nameA = itemsByAccount.get(a)?.accountName || '';
-      const nameB = itemsByAccount.get(b)?.accountName || '';
-      return nameA.localeCompare(nameB);
-    });
-
-    // Build legend items
-    let accountColorIndex = 0;
-    return sortedAccountIds.map((accountId) => {
-      const accountData = itemsByAccount.get(accountId)!;
-      const accountColor = accountColors[accountColorIndex % accountColors.length];
-      accountColorIndex++;
-
-      // Sort items alphabetically by name
-      const sortedItems = [...accountData.items].sort((a, b) =>
-        a.displayName.localeCompare(b.displayName)
-      );
-
-      const children: TreeLegendItem[] = sortedItems.map((item) => {
-        // Format date as short date (e.g., "Jan 15")
-        const shortDate = item.event.payOn.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-        });
-        const eventName = `${item.event.item?.nm || item.displayName}: ${shortDate}`;
-
-        return {
-          id: `${accountId}__${item.id}`,
-          name: eventName,
-          value: item.amount,
-          color: getBarColor(item.urgency), // Use urgency color for individual items
-          metadata: {
-            entityType: 'itemEvent' as const,
-            entity: item.event,
-          },
-        };
+        if (!itemsByAccount.has(accountId)) {
+          itemsByAccount.set(accountId, {
+            accountName,
+            items: [],
+            total: 0,
+          });
+        }
+        const accountData = itemsByAccount.get(accountId)!;
+        accountData.items.push(item);
+        accountData.total += item.amount;
       });
 
-      return {
-        id: `account-${accountId}`,
-        name: accountData.accountName,
-        value: accountData.total,
-        color: accountColor,
-        children,
-        metadata: { isAccount: true },
-      };
-    });
-  }, [chartData, accounts, palette.pal]);
+      // Sort accounts alphabetically by name
+      const sortedAccountIds = Array.from(itemsByAccount.keys()).sort(
+        (a, b) => {
+          const nameA = itemsByAccount.get(a)?.accountName || '';
+          const nameB = itemsByAccount.get(b)?.accountName || '';
+          return nameA.localeCompare(nameB);
+        },
+      );
 
-  // Handle legend item click for selection
-  const handleLegendItemClick = useCallback(
-    (item: TreeLegendItem | null) => {
-      if (!item || !item.metadata?.entity) {
-        // Clicked on group or background - clear selection
-        setSelectedNode(null);
-        onSelectionChange?.(null);
-        return;
-      }
+      // Build legend items
+      let accountColorIndex = 0;
+      return sortedAccountIds.map((accountId) => {
+        const accountData = itemsByAccount.get(accountId)!;
+        const accountColor =
+          accountColors[accountColorIndex % accountColors.length];
+        accountColorIndex++;
 
-      const selection: UpcomingExpenseSelection = {
-        type: 'itemEvent',
-        id: item.id,
-        nodeId: item.id,
-        legendId: item.id,
-        entity: item.metadata.entity as ItemEvent,
-      };
-      setSelectedNode(selection);
-      onSelectionChange?.(selection);
-    },
-    [onSelectionChange],
-  );
+        // Sort items alphabetically by name
+        const sortedItems = [...accountData.items].sort((a, b) =>
+          a.displayName.localeCompare(b.displayName),
+        );
 
-  // Handle legend item double-click for editing
-  const handleLegendItemDoubleClick = useCallback(
-    (item: TreeLegendItem) => {
-      // Handle account nodes
-      if (item.metadata?.isAccount && item.id.startsWith('account-')) {
-        const accountId = item.id.replace('account-', '');
-        const account = accounts.find((a) => a.id === accountId);
-        if (account) {
-          onAccountDoubleClick?.(account);
-        }
-        return;
-      }
-
-      // Handle item event nodes
-      if (item.metadata?.entity) {
-        onEventDoubleClick?.(item.metadata.entity as ItemEvent);
-      }
-    },
-    [accounts, onAccountDoubleClick, onEventDoubleClick],
-  );
-
-  // Render chart with D3
-  useEffect(() => {
-    const dimensions = dimensionsRef.current;
-    if (
-      !svgRef.current ||
-      !yAxisSvgRef.current ||
-      dimensions.width === 0
-    ) {
-      return;
-    }
-
-    const svg = select(svgRef.current);
-    const yAxisSvg = select(yAxisSvgRef.current);
-
-    // Clear previous content first (before data check to remove stale bars)
-    svg.selectAll('*').remove();
-    yAxisSvg.selectAll('*').remove();
-
-    // If no data, return after clearing
-    if (!chartData.length) {
-      return;
-    }
-
-    // Add gradient definitions for capped bars (fade to white at top to indicate truncation)
-    const defs = svg.append('defs');
-    // Create gradients for each urgency color
-    const urgencyGradients = [
-      { id: 'cappedGradient-overdue', color: urgencyColors.overdue },
-      { id: 'cappedGradient-critical', color: urgencyColors.critical },
-      { id: 'cappedGradient-warning', color: urgencyColors.warning },
-      { id: 'cappedGradient-normal', color: urgencyColors.normal },
-    ];
-    urgencyGradients.forEach(({ id, color }) => {
-      const gradient = defs.append('linearGradient')
-        .attr('id', id)
-        .attr('x1', '0%')
-        .attr('y1', '0%')
-        .attr('x2', '0%')
-        .attr('y2', '100%');
-      gradient.append('stop')
-        .attr('offset', '0%')
-        .attr('stop-color', '#ffffff')
-        .attr('stop-opacity', 0.6);
-      gradient.append('stop')
-        .attr('offset', '15%')
-        .attr('stop-color', color)
-        .attr('stop-opacity', 1);
-      gradient.append('stop')
-        .attr('offset', '100%')
-        .attr('stop-color', color)
-        .attr('stop-opacity', 1);
-    });
-
-    const isMobile = dimensions.width < 768;
-
-    // Minimum bar width for horizontal scrolling (em-based for accessibility)
-    const MIN_BAR_WIDTH_EM = 3; // Minimum width per bar in em units
-    const MIN_BAR_WIDTH = MIN_BAR_WIDTH_EM * scaledFontSizes.xAxisTick; // Convert to pixels
-    const BAR_PADDING = 0.2; // Padding between bars (20%)
-
-    // Calculate required width based on number of bars
-    const numBars = chartData.length;
-    const totalBarWidth = numBars * MIN_BAR_WIDTH;
-
-    // Available width for chart content (excluding fixed Y-axis)
-    const availableWidth = dimensions.width - yAxisWidth;
-
-    // Use either available width or calculated width (whichever is larger)
-    const chartContentWidth = Math.max(availableWidth, totalBarWidth);
-
-    // Truncate long labels to prevent cropping
-    const MAX_LABEL_LENGTH = isMobile ? 12 : 15;
-    const truncateLabel = (label: string): string => {
-      if (label.length <= MAX_LABEL_LENGTH) return label;
-      return `${label.substring(0, MAX_LABEL_LENGTH)}...`;
-    };
-
-    // Find the longest label in the actual data (use truncated version for margin calculation)
-    const longestLabel = chartData.reduce((longest, item) => {
-      const truncated = truncateLabel(item.displayName);
-      return truncated.length > longest.length ? truncated : longest;
-    }, '');
-
-    // Measure actual text dimensions using SVG getBBox() - the proper D3 way
-    // Create temporary text element to measure
-    const tempText = svg
-      .append('text')
-      .style('font-size', `${scaledFontSizes.xAxisTick}px`)
-      .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family))')
-      .style('visibility', 'hidden')
-      .text(longestLabel);
-
-    const bbox = tempText.node()!.getBBox();
-    tempText.remove();
-
-    // Calculate rotated bounding box for -45 degree rotation
-    // Formula: rotated dimensions = original width/height rotated by angle
-    const angle = (-45 * Math.PI) / 180;
-    const cos = Math.abs(Math.cos(angle));
-    const sin = Math.abs(Math.sin(angle));
-    const rotatedHeight = bbox.width * sin + bbox.height * cos;
-
-    // Calculate left margin for first label (measure first label specifically)
-    const firstLabel = truncateLabel(chartData[0]?.displayName || '');
-    const firstLabelText = svg
-      .append('text')
-      .style('font-size', `${scaledFontSizes.xAxisTick}px`)
-      .style('font-family', 'var(--eb-theme-font-data, var(--ion-font-family))')
-      .style('visibility', 'hidden')
-      .text(firstLabel);
-    const firstLabelBbox = firstLabelText.node()!.getBBox();
-    firstLabelText.remove();
-
-    // When rotated -45° with text-anchor: end, text extends to the left
-    // The horizontal extent is approximately: width * cos(45°)
-    // Add padding for the dx offset (-.8em) and some buffer
-    const rotatedLeftExtent = firstLabelBbox.width * cos;
-    const leftMargin = Math.ceil(rotatedLeftExtent) + 5;
-
-    // Calculate margins with measured dimensions
-    // Cap bottom margin at 40% on mobile (smaller viewport), 35% on desktop
-    // This ensures labels aren't cropped when chart is in 60% of mobile screen
-    const maxBottomMargin = Math.floor(
-      dimensions.height * (isMobile ? 0.4 : 0.35),
-    );
-    const bottomMargin = Math.min(
-      Math.ceil(rotatedHeight) + 20,
-      maxBottomMargin,
-    );
-
-    // Margins for scrollable chart
-    const chartMargins = {
-      top: 10,
-      right: isMobile ? 10 : 20,
-      bottom: bottomMargin,
-      left: leftMargin,
-    };
-
-    const dims = calculateDimensions(
-      chartContentWidth,
-      dimensions.height,
-      chartMargins,
-    );
-
-    // Update SVG width state for horizontal scrolling
-    setSvgWidth(chartContentWidth);
-
-    // Create data with truncated labels for x-axis, preserving original order
-    const chartDataWithTruncated = chartData.map((d, index) => ({
-      ...d,
-      truncatedLabel: truncateLabel(d.displayName),
-      originalIndex: index, // Preserve original chronological order
-    }));
-
-    // Create scales using original displayName (for positioning) but will render truncated
-    const xScale = createBandScale(
-      chartData.map((d) => d.displayName),
-      [0, dims.innerWidth],
-      BAR_PADDING,
-    );
-
-    // Use scaledAmount for Y scale domain (sqrt-transformed when normalized)
-    // Add 5% padding to max to ensure bars don't overflow when .nice() rounds down
-    const maxScaled = Math.max(...chartData.map((d) => d.scaledAmount));
-    const yScale = createLinearScale(
-      [0, maxScaled * 1.05],
-      [dims.innerHeight, 0],
-    );
-
-    // Create chart group with left margin for first rotated label
-    const g = svg
-      .append('g')
-      .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
-
-    // Add grid lines
-    g.append('g')
-      .attr('class', 'grid')
-      .selectAll('line')
-      .data(yScale.ticks())
-      .join('line')
-      .attr('x1', 0)
-      .attr('x2', dims.innerWidth)
-      .attr('y1', (d) => yScale(d))
-      .attr('y2', (d) => yScale(d))
-      .attr('stroke', 'var(--ion-color-light)')
-      .attr('stroke-dasharray', '3,3')
-      .attr('stroke-width', 1);
-
-    // Add bars (animate only on first render)
-    const shouldAnimate = !hasAnimatedRef.current;
-    const bars = g
-      .selectAll('.bar')
-      .data(chartDataWithTruncated as any[])
-      .join('rect')
-      .attr('class', 'bar')
-      .attr('x', (d: any) => xScale(d.displayName)!)
-      .attr('width', xScale.bandwidth())
-      .attr(
-        'y',
-        shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.scaledAmount),
-      )
-      .attr(
-        'height',
-        shouldAnimate ? 0 : (d: any) => dims.innerHeight - yScale(d.scaledAmount),
-      )
-      .attr('fill', (d: any) => {
-        if (d.isCapped) {
-          // Use gradient for capped bars to indicate truncation
-          return `url(#cappedGradient-${d.urgency})`;
-        }
-        return getBarColor(d.urgency);
-      })
-      .attr('rx', 4)
-      .attr('ry', 4)
-      .style('cursor', 'pointer')
-      .on('mouseenter', (event: any, d: any) => {
-        const index = chartDataWithTruncated.findIndex((item) => item === d);
-        setHoveredBar(index);
-
-        const container = scrollContainerNode?.getBoundingClientRect();
-
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left + yAxisWidth,
-              y: event.clientY - container.top,
-            },
-            data: d,
+        const children: TreeLegendItem[] = sortedItems.map((item) => {
+          // Format date as short date (e.g., "Jan 15")
+          const shortDate = item.event.payOn.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
           });
-        }
+          const eventName = `${item.event.item?.nm || item.displayName}: ${shortDate}`;
 
-      })
-      .on('mousemove', (event: any, d: any) => {
-        const container = scrollContainerNode?.getBoundingClientRect();
-
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left + yAxisWidth,
-              y: event.clientY - container.top,
+          return {
+            id: `${accountId}__${item.id}`,
+            name: eventName,
+            value: item.amount,
+            color: getBarColor(item.urgency), // Use urgency color for individual items
+            metadata: {
+              entityType: 'itemEvent' as const,
+              entity: item.event,
             },
-            data: d,
-          });
-        }
-      })
-      .on('mouseleave', () => {
-        setHoveredBar(null);
-        setTooltipData({
-          visible: false,
-          position: { x: 0, y: 0 },
-          data: null,
+          };
         });
-      })
-      // Click handler for selection
-      .on('click', (event: any, d: any) => {
-        event.stopPropagation();
-        const accountId = d.event.item?.account?.id || d.event.item?.act || 'unknown';
-        const hierarchicalId = `${accountId}__${d.id}`;
+
+        return {
+          id: `account-${accountId}`,
+          name: accountData.accountName,
+          value: accountData.total,
+          color: accountColor,
+          children,
+          metadata: { isAccount: true },
+        };
+      });
+    }, [chartData, accounts, palette.pal]);
+
+    // Handle legend item click for selection
+    const handleLegendItemClick = useCallback(
+      (item: TreeLegendItem | null) => {
+        if (!item || !item.metadata?.entity) {
+          // Clicked on group or background - clear selection
+          setSelectedNode(null);
+          onSelectionChange?.(null);
+          return;
+        }
+
         const selection: UpcomingExpenseSelection = {
           type: 'itemEvent',
-          id: d.id,
-          nodeId: d.id,
-          legendId: hierarchicalId,
-          entity: d.event,
+          id: item.id,
+          nodeId: item.id,
+          legendId: item.id,
+          entity: item.metadata.entity as ItemEvent,
         };
         setSelectedNode(selection);
         onSelectionChange?.(selection);
-      })
-      // Double-click handler for editing
-      .on('dblclick', (event: any, d: any) => {
-        event.stopPropagation();
-        onEventDoubleClick?.(d.event);
-      })
-      // Prevent iOS double-tap zoom
-      .style('touch-action', 'manipulation');
-
-    // iOS touch support for tap and double-tap
-    const DOUBLE_TAP_THRESHOLD = 300;
-    bars.each(function () {
-      let lastTapTime = 0;
-      let singleTapTimeout: ReturnType<typeof setTimeout> | null = null;
-
-      select(this).on('touchend', (event: any, d: any) => {
-        event.preventDefault();
-        event.stopPropagation();
-
-        const currentTime = Date.now();
-        const timeSinceLastTap = currentTime - lastTapTime;
-
-        if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
-          // Double-tap detected - cancel pending single tap
-          if (singleTapTimeout) {
-            clearTimeout(singleTapTimeout);
-            singleTapTimeout = null;
-          }
-          // Open edit modal
-          onEventDoubleClick?.(d.event);
-          lastTapTime = 0; // Reset for next tap
-        } else {
-          // Potential single tap - wait to see if double-tap follows
-          lastTapTime = currentTime;
-          singleTapTimeout = setTimeout(() => {
-            // Single tap - select the bar
-            const accountId = d.event.item?.account?.id || d.event.item?.act || 'unknown';
-            const hierarchicalId = `${accountId}__${d.id}`;
-            const selection: UpcomingExpenseSelection = {
-              type: 'itemEvent',
-              id: d.id,
-              nodeId: d.id,
-              legendId: hierarchicalId,
-              entity: d.event,
-            };
-            setSelectedNode(selection);
-            onSelectionChange?.(selection);
-            singleTapTimeout = null;
-          }, DOUBLE_TAP_THRESHOLD);
-        }
-      });
-    });
-
-    // Animate bars only on first render
-    if (shouldAnimate) {
-      bars
-        .transition()
-        .duration(400)
-        .delay((_d: any, i: number) => i * 30)
-        .attr('y', (d: any) => yScale(d.scaledAmount))
-        .attr('height', (d: any) => dims.innerHeight - yScale(d.scaledAmount));
-      hasAnimatedRef.current = true;
-    }
-
-    // Add amount labels above bars (text shows raw amount, position uses scaledAmount)
-    const barLabels = g
-      .selectAll('.bar-label')
-      .data(chartDataWithTruncated as any[])
-      .join('text')
-      .attr('class', 'bar-label')
-      .attr('x', (d: any) => xScale(d.displayName)! + xScale.bandwidth() / 2)
-      .attr('text-anchor', 'middle')
-      .attr('fill', 'var(--ion-text-color)')
-      .style('font-size', `${scaledFontSizes.xAxisTick}px`)
-      .style('font-weight', '500')
-      .text((d: any) => formatBarLabel(d.amount, currency)); // Raw amount for label text
-
-    // Position labels - animate if bars are animating (use scaledAmount for positioning)
-    if (shouldAnimate) {
-      barLabels
-        .attr('y', dims.innerHeight)
-        .style('opacity', 0)
-        .transition()
-        .duration(400)
-        .delay((_d: any, i: number) => i * 30)
-        .attr('y', (d: any) => yScale(d.scaledAmount) - 8)
-        .style('opacity', 1);
-    } else {
-      barLabels.attr('y', (d: any) => yScale(d.scaledAmount) - 8);
-    }
-
-    // Add X axis with truncated labels
-    // Create a map of displayName -> truncatedLabel
-    const labelMap = new Map(
-      chartDataWithTruncated.map((d) => [d.displayName, d.truncatedLabel]),
+      },
+      [onSelectionChange],
     );
 
-    const xAxis = axisBottom(xScale)
-      .tickSize(0)
-      .tickPadding(8)
-      .tickFormat((d) => labelMap.get(d as string) || (d as string));
+    // Handle legend item double-click for editing
+    const handleLegendItemDoubleClick = useCallback(
+      (item: TreeLegendItem) => {
+        // Handle account nodes
+        if (item.metadata?.isAccount && item.id.startsWith('account-')) {
+          const accountId = item.id.replace('account-', '');
+          const account = accounts.find((a) => a.id === accountId);
+          if (account) {
+            onAccountDoubleClick?.(account);
+          }
+          return;
+        }
 
-    g.append('g')
-      .attr('class', 'x-axis')
-      .attr('transform', `translate(0,${dims.innerHeight})`)
-      .call(xAxis)
-      .selectAll('text')
-      .style('text-anchor', 'end')
-      .attr('dx', '-.8em')
-      .attr('dy', '.15em')
-      .attr('transform', 'rotate(-45)')
-      .style('font-size', `${scaledFontSizes.xAxisTick}px`)
-      .style('fill', 'var(--ion-text-color)');
+        // Handle item event nodes
+        if (item.metadata?.entity) {
+          onEventDoubleClick?.(item.metadata.entity as ItemEvent);
+        }
+      },
+      [accounts, onAccountDoubleClick, onEventDoubleClick],
+    );
 
-    g.select('.x-axis').select('.domain').remove();
+    // Render chart with D3
+    useEffect(() => {
+      const dimensions = dimensionsRef.current;
+      if (!svgRef.current || !yAxisSvgRef.current || dimensions.width === 0) {
+        return;
+      }
 
-    // Render Y-axis in fixed SVG
-    // When normalized, tick values are in sqrt-space - convert back to dollars for display
-    const formatYAxisValue = (tickValue: number) => {
-      // If normalized, convert sqrt-space value back to dollar value
-      const dollarValue = normalizeBarHeights ? sqrtUnscale(tickValue) : tickValue;
-      // For values >= 1000, use compact notation
-      if (Math.abs(dollarValue) >= 1000) {
+      const svg = select(svgRef.current);
+      const yAxisSvg = select(yAxisSvgRef.current);
+
+      // Clear previous content first (before data check to remove stale bars)
+      svg.selectAll('*').remove();
+      yAxisSvg.selectAll('*').remove();
+
+      // If no data, return after clearing
+      if (!chartData.length) {
+        return;
+      }
+
+      const jaggedTeethHeight = 6;
+
+      const isMobile = dimensions.width < 768;
+
+      // Minimum bar width for horizontal scrolling (em-based for accessibility)
+      const MIN_BAR_WIDTH_EM = 5; // Minimum width per bar in em units
+      const MIN_BAR_WIDTH = MIN_BAR_WIDTH_EM * scaledFontSizes.xAxisTick; // Convert to pixels
+      const BAR_PADDING = 0.2; // Padding between bars (20%)
+
+      // Calculate required width based on number of bars
+      const numBars = chartData.length;
+      const totalBarWidth = numBars * MIN_BAR_WIDTH;
+
+      // Available width for chart content (excluding fixed Y-axis)
+      const availableWidth = dimensions.width - yAxisWidth;
+
+      // Use either available width or calculated width (whichever is larger)
+      const chartContentWidth = Math.max(availableWidth, totalBarWidth);
+
+      // Truncate long labels to prevent cropping
+      const MAX_LABEL_LENGTH = isMobile ? 12 : 15;
+      const truncateLabel = (label: string): string => {
+        if (label.length <= MAX_LABEL_LENGTH) return label;
+        return `${label.substring(0, MAX_LABEL_LENGTH)}...`;
+      };
+
+      // Find the longest label in the actual data (use truncated version for margin calculation)
+      const longestLabel = chartData.reduce((longest, item) => {
+        const truncated = truncateLabel(item.displayName);
+        return truncated.length > longest.length ? truncated : longest;
+      }, '');
+
+      // Measure actual text dimensions using SVG getBBox() - the proper D3 way
+      // Create temporary text element to measure
+      const tempText = svg
+        .append('text')
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style(
+          'font-family',
+          'var(--eb-theme-font-data, var(--ion-font-family))',
+        )
+        .style('visibility', 'hidden')
+        .text(longestLabel);
+
+      const bbox = tempText.node()!.getBBox();
+      tempText.remove();
+
+      // Calculate rotated bounding box for -45 degree rotation
+      // Formula: rotated dimensions = original width/height rotated by angle
+      const angle = (-45 * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(angle));
+      const sin = Math.abs(Math.sin(angle));
+      const rotatedHeight = bbox.width * sin + bbox.height * cos;
+
+      // Calculate left margin for first label (measure first label specifically)
+      const firstLabel = truncateLabel(chartData[0]?.displayName || '');
+      const firstLabelText = svg
+        .append('text')
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style(
+          'font-family',
+          'var(--eb-theme-font-data, var(--ion-font-family))',
+        )
+        .style('visibility', 'hidden')
+        .text(firstLabel);
+      const firstLabelBbox = firstLabelText.node()!.getBBox();
+      firstLabelText.remove();
+
+      // When rotated -45° with text-anchor: end, text extends to the left
+      // The horizontal extent is approximately: width * cos(45°)
+      // Add padding for the dx offset (-.8em) and some buffer
+      const rotatedLeftExtent = firstLabelBbox.width * cos;
+      const leftMargin = Math.ceil(rotatedLeftExtent) + 5;
+
+      // Calculate margins with measured dimensions
+      // Cap bottom margin at 40% on mobile (smaller viewport), 35% on desktop
+      // This ensures labels aren't cropped when chart is in 60% of mobile screen
+      const maxBottomMargin = Math.floor(
+        dimensions.height * (isMobile ? 0.4 : 0.35),
+      );
+      const bottomMargin = Math.min(
+        Math.ceil(rotatedHeight) + 20,
+        maxBottomMargin,
+      );
+
+      // Margins for scrollable chart
+      const chartMargins = {
+        top: 10,
+        right: isMobile ? 10 : 20,
+        bottom: bottomMargin,
+        left: leftMargin,
+      };
+
+      const dims = calculateDimensions(
+        chartContentWidth,
+        dimensions.height,
+        chartMargins,
+      );
+
+      // Update SVG width state for horizontal scrolling
+      setSvgWidth(chartContentWidth);
+
+      // Create data with truncated labels for x-axis, preserving original order
+      const chartDataWithTruncated = chartData.map((d, index) => ({
+        ...d,
+        truncatedLabel: truncateLabel(d.displayName),
+        originalIndex: index, // Preserve original chronological order
+      }));
+
+      // Create scales using original displayName (for positioning) but will render truncated
+      const xScale = createBandScale(
+        chartData.map((d) => d.displayName),
+        [0, dims.innerWidth],
+        BAR_PADDING,
+      );
+
+      // Use scaledAmount for Y scale domain (sqrt-transformed when normalized)
+      // Add 5% padding to max to ensure bars don't overflow when .nice() rounds down
+      const maxScaled = Math.max(...chartData.map((d) => d.scaledAmount));
+      const yScale = createLinearScale(
+        [0, maxScaled * 1.05],
+        [dims.innerHeight, 0],
+      );
+
+      // Calculate bar width for jagged edge
+      const barWidth = xScale.bandwidth();
+      const jaggedTeethCount = Math.max(3, Math.floor(barWidth / 12));
+
+      // Helper to create clip-path with jagged top edge for capped bars
+      // Returns a rectangle path with zigzag top edge
+      const createJaggedClipPath = (
+        width: number,
+        height: number,
+        teethHeight: number,
+        teethCount: number,
+      ): string => {
+        const teethWidth = width / teethCount;
+        // Start at bottom-left, go up to jagged edge start
+        let path = `M 0 ${height}`;
+        // Up the left side to the jagged edge
+        path += ` L 0 ${teethHeight}`;
+        // Zigzag across the top
+        for (let i = 0; i < teethCount; i++) {
+          const x1 = i * teethWidth + teethWidth / 2;
+          const x2 = (i + 1) * teethWidth;
+          path += ` L ${x1} 0 L ${x2} ${teethHeight}`;
+        }
+        // Down the right side
+        path += ` L ${width} ${height}`;
+        // Close the path
+        path += ' Z';
+        return path;
+      };
+
+      // Create chart group with left margin for first rotated label
+      const g = svg
+        .append('g')
+        .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
+
+      // Add grid lines
+      g.append('g')
+        .attr('class', 'grid')
+        .selectAll('line')
+        .data(yScale.ticks())
+        .join('line')
+        .attr('x1', 0)
+        .attr('x2', dims.innerWidth)
+        .attr('y1', (d) => yScale(d))
+        .attr('y2', (d) => yScale(d))
+        .attr('stroke', 'var(--ion-color-light)')
+        .attr('stroke-dasharray', '3,3')
+        .attr('stroke-width', 1);
+
+      // Create clip-paths for capped bars inside the chart group
+      // Using a local defs inside g so coordinates are relative to the group
+      const gDefs = g.append('defs');
+      chartDataWithTruncated.forEach((d: any) => {
+        if (d.isCapped) {
+          const clipId = `bar-clip-${d.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+          const barX = xScale(d.displayName)!;
+          const barTop = yScale(d.scaledAmount);
+          const barHeight = dims.innerHeight - barTop + jaggedTeethHeight;
+
+          gDefs
+            .append('clipPath')
+            .attr('id', clipId)
+            .append('path')
+            .attr('d', createJaggedClipPath(barWidth, barHeight, jaggedTeethHeight, jaggedTeethCount))
+            .attr('transform', `translate(${barX}, ${barTop})`);
+        }
+      });
+
+      // Add bars (animate only on first render)
+      const shouldAnimate = !hasAnimatedRef.current;
+      const bars = g
+        .selectAll('.bar')
+        .data(chartDataWithTruncated as any[])
+        .join('rect')
+        .attr('class', 'bar')
+        .attr('x', (d: any) => xScale(d.displayName)!)
+        .attr('width', xScale.bandwidth())
+        .attr(
+          'y',
+          shouldAnimate ? dims.innerHeight : (d: any) => yScale(d.scaledAmount),
+        )
+        .attr(
+          'height',
+          shouldAnimate
+            ? 0
+            : (d: any) => dims.innerHeight - yScale(d.scaledAmount),
+        )
+        .attr('fill', (d: any) => getBarColor(d.urgency))
+        .attr('rx', (d: any) => (d.isCapped ? 0 : 4))
+        .attr('ry', (d: any) => (d.isCapped ? 0 : 4))
+        .attr('stroke', 'none')
+        .attr('clip-path', (d: any) => {
+          if (d.isCapped) {
+            const clipId = `bar-clip-${d.id.replace(/[^a-zA-Z0-9]/g, '-')}`;
+            return `url(#${clipId})`;
+          }
+          return null;
+        })
+        .style('cursor', 'pointer')
+        .on('mouseenter', (event: any, d: any) => {
+          const index = chartDataWithTruncated.findIndex((item) => item === d);
+          setHoveredBar(index);
+
+          const container = scrollContainerNode?.getBoundingClientRect();
+
+          if (container) {
+            setTooltipData({
+              visible: true,
+              position: {
+                x: event.clientX - container.left + yAxisWidth,
+                y: event.clientY - container.top,
+              },
+              data: d,
+            });
+          }
+        })
+        .on('mousemove', (event: any, d: any) => {
+          const container = scrollContainerNode?.getBoundingClientRect();
+
+          if (container) {
+            setTooltipData({
+              visible: true,
+              position: {
+                x: event.clientX - container.left + yAxisWidth,
+                y: event.clientY - container.top,
+              },
+              data: d,
+            });
+          }
+        })
+        .on('mouseleave', () => {
+          setHoveredBar(null);
+          setTooltipData({
+            visible: false,
+            position: { x: 0, y: 0 },
+            data: null,
+          });
+        })
+        // Click handler for selection
+        .on('click', (event: any, d: any) => {
+          event.stopPropagation();
+          const accountId =
+            d.event.item?.account?.id || d.event.item?.act || 'unknown';
+          const hierarchicalId = `${accountId}__${d.id}`;
+          const selection: UpcomingExpenseSelection = {
+            type: 'itemEvent',
+            id: d.id,
+            nodeId: d.id,
+            legendId: hierarchicalId,
+            entity: d.event,
+          };
+          setSelectedNode(selection);
+          onSelectionChange?.(selection);
+        })
+        // Double-click handler for editing
+        .on('dblclick', (event: any, d: any) => {
+          event.stopPropagation();
+          onEventDoubleClick?.(d.event);
+        })
+        // Prevent iOS double-tap zoom
+        .style('touch-action', 'manipulation');
+
+      // iOS touch support for tap and double-tap
+      const DOUBLE_TAP_THRESHOLD = 300;
+      bars.each(function () {
+        let lastTapTime = 0;
+        let singleTapTimeout: ReturnType<typeof setTimeout> | null = null;
+
+        select(this).on('touchend', (event: any, d: any) => {
+          event.preventDefault();
+          event.stopPropagation();
+
+          const currentTime = Date.now();
+          const timeSinceLastTap = currentTime - lastTapTime;
+
+          if (timeSinceLastTap < DOUBLE_TAP_THRESHOLD && timeSinceLastTap > 0) {
+            // Double-tap detected - cancel pending single tap
+            if (singleTapTimeout) {
+              clearTimeout(singleTapTimeout);
+              singleTapTimeout = null;
+            }
+            // Open edit modal
+            onEventDoubleClick?.(d.event);
+            lastTapTime = 0; // Reset for next tap
+          } else {
+            // Potential single tap - wait to see if double-tap follows
+            lastTapTime = currentTime;
+            singleTapTimeout = setTimeout(() => {
+              // Single tap - select the bar
+              const accountId =
+                d.event.item?.account?.id || d.event.item?.act || 'unknown';
+              const hierarchicalId = `${accountId}__${d.id}`;
+              const selection: UpcomingExpenseSelection = {
+                type: 'itemEvent',
+                id: d.id,
+                nodeId: d.id,
+                legendId: hierarchicalId,
+                entity: d.event,
+              };
+              setSelectedNode(selection);
+              onSelectionChange?.(selection);
+              singleTapTimeout = null;
+            }, DOUBLE_TAP_THRESHOLD);
+          }
+        });
+      });
+
+      // Animate bars only on first render
+      if (shouldAnimate) {
+        bars
+          .transition()
+          .duration(400)
+          .delay((_d: any, i: number) => i * 30)
+          .attr('y', (d: any) => yScale(d.scaledAmount))
+          .attr(
+            'height',
+            (d: any) => dims.innerHeight - yScale(d.scaledAmount),
+          );
+        hasAnimatedRef.current = true;
+      }
+
+      // Add amount labels above bars (text shows raw amount, position uses scaledAmount)
+      const barLabels = g
+        .selectAll('.bar-label')
+        .data(chartDataWithTruncated as any[])
+        .join('text')
+        .attr('class', 'bar-label')
+        .attr('x', (d: any) => xScale(d.displayName)! + xScale.bandwidth() / 2)
+        .attr('text-anchor', 'middle')
+        .attr('fill', 'var(--ion-text-color)')
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style('font-weight', '500')
+        .text((d: any) => formatBarLabel(d.amount, currency)); // Raw amount for label text
+
+      // Position labels - animate if bars are animating (use scaledAmount for positioning)
+      if (shouldAnimate) {
+        barLabels
+          .attr('y', dims.innerHeight)
+          .style('opacity', 0)
+          .transition()
+          .duration(400)
+          .delay((_d: any, i: number) => i * 30)
+          .attr('y', (d: any) => yScale(d.scaledAmount) - 8)
+          .style('opacity', 1);
+      } else {
+        barLabels.attr('y', (d: any) => yScale(d.scaledAmount) - 8);
+      }
+
+      // Add X axis with truncated labels
+      // Create a map of displayName -> truncatedLabel
+      const labelMap = new Map(
+        chartDataWithTruncated.map((d) => [d.displayName, d.truncatedLabel]),
+      );
+
+      const xAxis = axisBottom(xScale)
+        .tickSize(0)
+        .tickPadding(8)
+        .tickFormat((d) => labelMap.get(d as string) || (d as string));
+
+      g.append('g')
+        .attr('class', 'x-axis')
+        .attr('transform', `translate(0,${dims.innerHeight})`)
+        .call(xAxis)
+        .selectAll('text')
+        .style('text-anchor', 'end')
+        .attr('dx', '-.8em')
+        .attr('dy', '.15em')
+        .attr('transform', 'rotate(-45)')
+        .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+        .style('fill', 'var(--ion-text-color)');
+
+      g.select('.x-axis').select('.domain').remove();
+
+      // Render Y-axis in fixed SVG
+      // When normalized, tick values are in sqrt-space - convert back to dollars for display
+      const formatYAxisValue = (tickValue: number) => {
+        // If normalized, convert sqrt-space value back to dollar value
+        const dollarValue = normalizeBarHeights
+          ? sqrtUnscale(tickValue)
+          : tickValue;
+        // For values >= 1000, use compact notation
+        if (Math.abs(dollarValue) >= 1000) {
+          return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency,
+            notation: 'compact',
+            maximumFractionDigits: 1,
+          }).format(dollarValue);
+        }
+        // For smaller values, use standard formatting with no decimals
         return new Intl.NumberFormat('en-US', {
           style: 'currency',
           currency,
-          notation: 'compact',
-          maximumFractionDigits: 1,
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
         }).format(dollarValue);
-      }
-      // For smaller values, use standard formatting with no decimals
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency,
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }).format(dollarValue);
-    };
+      };
 
-    // When normalized, hide Y-axis (sqrt+capping makes dollar labels misleading)
-    // Bar labels already show actual amounts
-    if (normalizeBarHeights) {
-      const minimalWidth = 16;
-      if (yAxisWidth !== minimalWidth) {
-        setYAxisWidth(minimalWidth);
-      }
-    } else {
-      // Measure the widest Y-axis label to determine axis width
-      const yTickValues = yScale.ticks(5);
-      let maxLabelWidth = 0;
-      yTickValues.forEach((tickValue) => {
-        const labelText = formatYAxisValue(tickValue);
-        const tempText = yAxisSvg
-          .append('text')
-          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .style(
-            'font-family',
-            'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-          )
-          .style('visibility', 'hidden')
-          .text(labelText);
-        const labelWidth =
-          (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-        maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-        tempText.remove();
-      });
-
-      // Calculate Y-axis width: label width + padding
-      // Use a small multiplier (1.1) to account for any font rendering differences
-      const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-      const leftPadding = 10; // Enough space so "$" isn't cropped
-      const rightPadding = 6;
-      const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
-
-      // Update Y-axis width state if changed
-      if (calculatedYAxisWidth !== yAxisWidth) {
-        setYAxisWidth(calculatedYAxisWidth);
-      }
-
-      const yAxis = axisLeft(yScale)
-        .ticks(5)
-        .tickFormat((d) => formatYAxisValue(d as number));
-
-      // Position axis so labels are left-aligned with small padding
-      const yAxisGroup = yAxisSvg
-        .append('g')
-        .attr(
-          'transform',
-          `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
-        );
-
-      yAxisGroup
-        .call(yAxis)
-        .selectAll('text')
-        .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-        .style('fill', 'var(--ion-text-color)');
-
-      yAxisGroup.select('.domain').remove();
-      yAxisGroup.selectAll('.tick line').remove();
-    }
-  }, [
-    chartData,
-    fontSize,
-    scaledFontSizes,
-    currency,
-    dimensionsKey,
-    yAxisWidth,
-    normalizeBarHeights,
-  ]);
-
-  // Separate effect for hover/selection opacity updates (doesn't trigger re-render of entire chart)
-  // Selection takes priority over hover
-  useEffect(() => {
-    if (!svgRef.current) return;
-
-    const svg = select(svgRef.current);
-    const bars = svg.selectAll('.bar');
-
-    // Helper to extract item ID from hierarchical legend ID
-    // Format: "accountId__itemId" → "itemId"
-    const extractItemId = (hierarchicalId: string): string => {
-      if (hierarchicalId.includes('__')) {
-        const parts = hierarchicalId.split('__');
-        return parts[parts.length - 1]; // Last part is the item ID
-      }
-      return hierarchicalId;
-    };
-
-    // Build set of highlighted indices
-    const highlightedIndices = new Set<number>();
-    let scrollToIndex: number | null = null;
-
-    // Selection takes priority over hover
-    if (selectedNode) {
-      const itemId = extractItemId(selectedNode.nodeId);
-      const index = chartData.findIndex(
-        (chartItem) => chartItem.id === itemId,
-      );
-      if (index !== -1) {
-        highlightedIndices.add(index);
-        scrollToIndex = index;
-      }
-
-      // Clear any strokes - selection is indicated by opacity only
-      bars.attr('stroke', 'none').attr('stroke-width', 0);
-    }
-    // If hovering a legend item (and no selection)
-    else if (hoveredLegendItem) {
-      // Clear any strokes
-      bars.attr('stroke', 'none').attr('stroke-width', 0);
-
-      // If it has children, highlight all bars for those children (group hover)
-      if (hoveredLegendItem.children) {
-        // For groups, match children by ID (extract item ID from hierarchical format)
-        hoveredLegendItem.children.forEach((child) => {
-          const itemId = extractItemId(child.id);
-          const index = chartData.findIndex(
-            (chartItem) => chartItem.id === itemId,
-          );
-          if (index !== -1) {
-            highlightedIndices.add(index);
-          }
-        });
+      // When normalized, hide Y-axis (sqrt+capping makes dollar labels misleading)
+      // Bar labels already show actual amounts
+      if (normalizeBarHeights) {
+        const minimalWidth = 16;
+        if (yAxisWidth !== minimalWidth) {
+          setYAxisWidth(minimalWidth);
+        }
       } else {
-        // Single item hover - extract item ID from hierarchical format
-        const itemId = extractItemId(hoveredLegendItem.id);
+        // Measure the widest Y-axis label to determine axis width
+        const yTickValues = yScale.ticks(5);
+        let maxLabelWidth = 0;
+        yTickValues.forEach((tickValue) => {
+          const labelText = formatYAxisValue(tickValue);
+          const tempText = yAxisSvg
+            .append('text')
+            .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+            .style(
+              'font-family',
+              'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
+            )
+            .style('visibility', 'hidden')
+            .text(labelText);
+          const labelWidth =
+            (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+          maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
+          tempText.remove();
+        });
+
+        // Calculate Y-axis width: label width + padding
+        // Use a small multiplier (1.1) to account for any font rendering differences
+        const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
+        const leftPadding = 10; // Enough space so "$" isn't cropped
+        const rightPadding = 6;
+        const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
+
+        // Update Y-axis width state if changed
+        if (calculatedYAxisWidth !== yAxisWidth) {
+          setYAxisWidth(calculatedYAxisWidth);
+        }
+
+        const yAxis = axisLeft(yScale)
+          .ticks(5)
+          .tickFormat((d) => formatYAxisValue(d as number));
+
+        // Position axis so labels are left-aligned with small padding
+        const yAxisGroup = yAxisSvg
+          .append('g')
+          .attr(
+            'transform',
+            `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+          );
+
+        yAxisGroup
+          .call(yAxis)
+          .selectAll('text')
+          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+          .style('fill', 'var(--ion-text-color)');
+
+        yAxisGroup.select('.domain').remove();
+        yAxisGroup.selectAll('.tick line').remove();
+      }
+    }, [
+      chartData,
+      fontSize,
+      scaledFontSizes,
+      currency,
+      dimensionsKey,
+      yAxisWidth,
+      normalizeBarHeights,
+    ]);
+
+    // Separate effect for hover/selection opacity updates (doesn't trigger re-render of entire chart)
+    // Selection takes priority over hover
+    useEffect(() => {
+      if (!svgRef.current) return;
+
+      const svg = select(svgRef.current);
+      const bars = svg.selectAll('.bar');
+
+      // Helper to extract item ID from hierarchical legend ID
+      // Format: "accountId__itemId" → "itemId"
+      const extractItemId = (hierarchicalId: string): string => {
+        if (hierarchicalId.includes('__')) {
+          const parts = hierarchicalId.split('__');
+          return parts[parts.length - 1]; // Last part is the item ID
+        }
+        return hierarchicalId;
+      };
+
+      // Build set of highlighted indices
+      const highlightedIndices = new Set<number>();
+      let scrollToIndex: number | null = null;
+
+      // Selection takes priority over hover
+      if (selectedNode) {
+        const itemId = extractItemId(selectedNode.nodeId);
         const index = chartData.findIndex(
           (chartItem) => chartItem.id === itemId,
         );
         if (index !== -1) {
           highlightedIndices.add(index);
-          scrollToIndex = index; // Scroll to this bar
+          scrollToIndex = index;
         }
+
+        // Clear any strokes - selection is indicated by opacity only
+        bars.attr('stroke', 'none').attr('stroke-width', 0);
       }
-    }
-    // If hovering a bar directly (and no selection)
-    else if (hoveredBar !== null) {
-      // Clear any strokes (hover stroke is handled in mouseenter/leave)
-      highlightedIndices.add(hoveredBar);
-    } else {
-      // No selection or hover - clear all strokes
-      bars.attr('stroke', 'none').attr('stroke-width', 0);
-    }
+      // If hovering a legend item (and no selection)
+      else if (hoveredLegendItem) {
+        // Clear any strokes
+        bars.attr('stroke', 'none').attr('stroke-width', 0);
 
-    bars.attr('fill-opacity', (_d: any, i: number) =>
-      highlightedIndices.size === 0 || highlightedIndices.has(i) ? 1 : 0.3,
-    );
-
-    // Scroll the highlighted bar into view
-    if (scrollToIndex !== null && scrollContainerNode) {
-      const bar = bars.nodes()[scrollToIndex] as SVGRectElement;
-      if (bar) {
-        const barBBox = bar.getBBox();
-        const barX = barBBox.x;
-        const barWidth = barBBox.width;
-        const containerScrollLeft = scrollContainerNode.scrollLeft;
-        const containerWidth = scrollContainerNode.clientWidth;
-
-        // Calculate if bar is outside the visible area
-        const barLeft = barX;
-        const barRight = barX + barWidth;
-        const visibleLeft = containerScrollLeft;
-        const visibleRight = containerScrollLeft + containerWidth;
-
-        // Scroll to center the bar if it's not fully visible
-        if (barLeft < visibleLeft || barRight > visibleRight) {
-          const scrollTarget = barLeft - containerWidth / 2 + barWidth / 2;
-          scrollContainerNode.scrollTo({
-            left: Math.max(0, scrollTarget),
-            behavior: 'smooth',
+        // If it has children, highlight all bars for those children (group hover)
+        if (hoveredLegendItem.children) {
+          // For groups, match children by ID (extract item ID from hierarchical format)
+          hoveredLegendItem.children.forEach((child) => {
+            const itemId = extractItemId(child.id);
+            const index = chartData.findIndex(
+              (chartItem) => chartItem.id === itemId,
+            );
+            if (index !== -1) {
+              highlightedIndices.add(index);
+            }
           });
+        } else {
+          // Single item hover - extract item ID from hierarchical format
+          const itemId = extractItemId(hoveredLegendItem.id);
+          const index = chartData.findIndex(
+            (chartItem) => chartItem.id === itemId,
+          );
+          if (index !== -1) {
+            highlightedIndices.add(index);
+            scrollToIndex = index; // Scroll to this bar
+          }
         }
       }
-    }
-  }, [hoveredBar, hoveredLegendItem, selectedNode, chartData, scrollContainerNode]);
+      // If hovering a bar directly (and no selection)
+      else if (hoveredBar !== null) {
+        // Clear any strokes (hover stroke is handled in mouseenter/leave)
+        highlightedIndices.add(hoveredBar);
+      } else {
+        // No selection or hover - clear all strokes
+        bars.attr('stroke', 'none').attr('stroke-width', 0);
+      }
 
-  const hasData = chartData.length > 0;
-  const today = DateUtils.toDateAtNoon(new Date());
-  const { startDate, endDate } = getDateRangeForPeriod(
-    selectedPeriod,
-    today,
-    itemEvents,
-    categories,
-    periodOffset,
-  );
-  const isCurrentPeriod = today >= startDate && today < endDate;
+      bars.attr('fill-opacity', (_d: any, i: number) =>
+        highlightedIndices.size === 0 || highlightedIndices.has(i) ? 1 : 0.3,
+      );
 
-  // Empty message for no data
-  const emptyMessage = isCurrentPeriod ? (
-    <div style={{ textAlign: 'center' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
-        }}
-      >
-        <Icon
-          ionIcon={checkmarkCircleOutline}
+      // Scroll the highlighted bar into view
+      if (scrollToIndex !== null && scrollContainerNode) {
+        const bar = bars.nodes()[scrollToIndex] as SVGRectElement;
+        if (bar) {
+          const barBBox = bar.getBBox();
+          const barX = barBBox.x;
+          const barWidth = barBBox.width;
+          const containerScrollLeft = scrollContainerNode.scrollLeft;
+          const containerWidth = scrollContainerNode.clientWidth;
+
+          // Calculate if bar is outside the visible area
+          const barLeft = barX;
+          const barRight = barX + barWidth;
+          const visibleLeft = containerScrollLeft;
+          const visibleRight = containerScrollLeft + containerWidth;
+
+          // Scroll to center the bar if it's not fully visible
+          if (barLeft < visibleLeft || barRight > visibleRight) {
+            const scrollTarget = barLeft - containerWidth / 2 + barWidth / 2;
+            scrollContainerNode.scrollTo({
+              left: Math.max(0, scrollTarget),
+              behavior: 'smooth',
+            });
+          }
+        }
+      }
+    }, [
+      hoveredBar,
+      hoveredLegendItem,
+      selectedNode,
+      chartData,
+      scrollContainerNode,
+    ]);
+
+    const hasData = chartData.length > 0;
+    const today = DateUtils.toDateAtNoon(new Date());
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      today,
+      itemEvents,
+      categories,
+      periodOffset,
+    );
+    const isCurrentPeriod = today >= startDate && today < endDate;
+
+    // Empty message for no data
+    const emptyMessage = isCurrentPeriod ? (
+      <div style={{ textAlign: 'center' }}>
+        <div
           style={{
-            fontSize: `${scaledFontSizes.emptyStateIcon}px`,
-            color: 'var(--ion-color-success)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
           }}
-        />
+        >
+          <Icon
+            ionIcon={checkmarkCircleOutline}
+            style={{
+              fontSize: `${scaledFontSizes.emptyStateIcon}px`,
+              color: 'var(--ion-color-success)',
+            }}
+          />
+          <p
+            style={{
+              margin: 0,
+              fontSize: `${scaledFontSizes.title}px`,
+              fontWeight: 600,
+              color: 'var(--ion-color-success)',
+            }}
+          >
+            You're all caught up!
+          </p>
+        </div>
+        <p
+          style={{
+            margin: '8px 0 0 0',
+            fontSize: `${scaledFontSizes.tooltip}px`,
+          }}
+        >
+          No upcoming expenses for{' '}
+          {getPeriodDisplayName(
+            selectedPeriod,
+            startDate,
+            endDate,
+            isCurrentPeriod,
+          )}
+        </p>
+      </div>
+    ) : (
+      <div style={{ textAlign: 'center' }}>
         <p
           style={{
             margin: 0,
-            fontSize: `${scaledFontSizes.title}px`,
-            fontWeight: 600,
-            color: 'var(--ion-color-success)',
+            fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+            fontWeight: 500,
           }}
         >
-          You're all caught up!
+          No expenses scheduled for{' '}
+          {getPeriodDisplayName(
+            selectedPeriod,
+            startDate,
+            endDate,
+            isCurrentPeriod,
+          )}
+        </p>
+        <p
+          style={{
+            margin: '8px 0 0 0',
+            fontSize: `${scaledFontSizes.tooltip}px`,
+          }}
+        >
+          Try navigating to a different period or changing the view
         </p>
       </div>
-      <p
-        style={{
-          margin: '8px 0 0 0',
-          fontSize: `${scaledFontSizes.tooltip}px`,
-        }}
-      >
-        No upcoming expenses for{' '}
-        {getPeriodDisplayName(
-          selectedPeriod,
-          startDate,
-          endDate,
-          isCurrentPeriod,
-        )}
-      </p>
-    </div>
-  ) : (
-    <div style={{ textAlign: 'center' }}>
-      <p
-        style={{
-          margin: 0,
-          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-          fontWeight: 500,
-        }}
-      >
-        No expenses scheduled for{' '}
-        {getPeriodDisplayName(
-          selectedPeriod,
-          startDate,
-          endDate,
-          isCurrentPeriod,
-        )}
-      </p>
-      <p
-        style={{
-          margin: '8px 0 0 0',
-          fontSize: `${scaledFontSizes.tooltip}px`,
-        }}
-      >
-        Try navigating to a different period or changing the view
-      </p>
-    </div>
-  );
+    );
 
-  // Render chart content
-  const renderChartContent = (layoutDimensions: {
-    width: number;
-    height: number;
-  }) => {
-    // Update dimensions ref without causing setState during render
-    if (
-      dimensionsRef.current.width !== layoutDimensions.width ||
-      dimensionsRef.current.height !== layoutDimensions.height
-    ) {
-      dimensionsRef.current = layoutDimensions;
-      // Trigger chart re-render via a ref update that useEffect will detect
-      setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
-    }
+    // Render chart content
+    const renderChartContent = (layoutDimensions: {
+      width: number;
+      height: number;
+    }) => {
+      // Update dimensions ref without causing setState during render
+      if (
+        dimensionsRef.current.width !== layoutDimensions.width ||
+        dimensionsRef.current.height !== layoutDimensions.height
+      ) {
+        dimensionsRef.current = layoutDimensions;
+        // Trigger chart re-render via a ref update that useEffect will detect
+        setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+      }
 
-    return (
-      <div
-        style={{
-          position: 'relative',
-          width: layoutDimensions.width,
-          height: layoutDimensions.height,
-        }}
-      >
-        {/* Fixed Y-axis SVG */}
-        <svg
-          ref={yAxisSvgRef}
-          width={yAxisWidth}
-          height={layoutDimensions.height}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            zIndex: 2,
-            backgroundColor: 'var(--ion-background-color)',
-          }}
-        />
-
-        {/* Chart scroll container */}
+      return (
         <div
-          ref={scrollContainerRef}
           style={{
-            position: 'absolute',
-            top: 0,
-            left: yAxisWidth,
-            right: 0,
-            bottom: 0,
-            overflow: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            overscrollBehavior: 'contain',
+            position: 'relative',
+            width: layoutDimensions.width,
+            height: layoutDimensions.height,
           }}
         >
+          {/* Fixed Y-axis SVG */}
           <svg
-            ref={svgRef}
-            width={svgWidth}
+            ref={yAxisSvgRef}
+            width={yAxisWidth}
             height={layoutDimensions.height}
             style={{
-              display: 'block',
-              minWidth: layoutDimensions.width - yAxisWidth,
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              zIndex: 2,
+              backgroundColor: 'var(--ion-background-color)',
             }}
           />
-        </div>
 
-        {/* Scroll indicators - fade gradients on edges */}
-        {svgWidth > layoutDimensions.width - yAxisWidth && (
-          <>
-            {/* Right scroll indicator */}
-            <div
+          {/* Chart scroll container */}
+          <div
+            ref={scrollContainerRef}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: yAxisWidth,
+              right: 0,
+              bottom: 0,
+              overflow: 'auto',
+              WebkitOverflowScrolling: 'touch',
+              overscrollBehavior: 'contain',
+            }}
+          >
+            <svg
+              ref={svgRef}
+              width={svgWidth}
+              height={layoutDimensions.height}
               style={{
-                position: 'absolute',
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: '40px',
-                background:
-                  'linear-gradient(to left, var(--ion-background-color), transparent)',
-                pointerEvents: 'none',
-                zIndex: 1,
+                display: 'block',
+                minWidth: layoutDimensions.width - yAxisWidth,
               }}
             />
-          </>
-        )}
+          </div>
 
-        <D3Tooltip
-          visible={tooltipData.visible}
-          position={tooltipData.position}
-          containerWidth={layoutDimensions.width}
-          containerHeight={layoutDimensions.height}
-        >
-          {tooltipData.data && (
+          {/* Scroll indicators - fade gradients on edges */}
+          {svgWidth > layoutDimensions.width - yAxisWidth && (
             <>
-              <p
+              {/* Right scroll indicator */}
+              <div
                 style={{
-                  margin: 0,
-                  fontWeight: 600,
-                  marginBottom: '8px',
+                  position: 'absolute',
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: '40px',
+                  background:
+                    'linear-gradient(to left, var(--ion-background-color), transparent)',
+                  pointerEvents: 'none',
+                  zIndex: 1,
                 }}
-              >
-                {tooltipData.data.originalName || tooltipData.data.name}
-              </p>
-              <p
-                style={{
-                  margin: '4px 0',
-                  fontSize: `${scaledFontSizes.tooltip}px`,
-                }}
-              >
-                Amount:{' '}
-                {NumberUtils.getFormatter(currency).format(
-                  tooltipData.data.amount,
-                )}
-              </p>
-              {tooltipData.data.dueDate && (
+              />
+            </>
+          )}
+
+          <D3Tooltip
+            visible={tooltipData.visible}
+            position={tooltipData.position}
+            containerWidth={layoutDimensions.width}
+            containerHeight={layoutDimensions.height}
+          >
+            {tooltipData.data && (
+              <>
+                <p
+                  style={{
+                    margin: 0,
+                    fontWeight: 600,
+                    marginBottom: '8px',
+                  }}
+                >
+                  {tooltipData.data.originalName || tooltipData.data.name}
+                </p>
                 <p
                   style={{
                     margin: '4px 0',
                     fontSize: `${scaledFontSizes.tooltip}px`,
                   }}
                 >
-                  Due: {tooltipData.data.dueDate}
-                  {tooltipData.data.daysUntil !== undefined && (
-                    <span>
-                      {' '}
-                      ({Math.abs(tooltipData.data.daysUntil)} day
-                      {Math.abs(tooltipData.data.daysUntil) !== 1 ? 's' : ''}
-                      {tooltipData.data.daysUntil < 0
-                        ? ' ago'
-                        : tooltipData.data.daysUntil === 0
-                          ? ' - today'
-                          : ''}
-                      )
-                    </span>
+                  Amount:{' '}
+                  {NumberUtils.getFormatter(currency).format(
+                    tooltipData.data.amount,
                   )}
                 </p>
-              )}
-              {tooltipData.data.category &&
-                tooltipData.data.category !== 'Weekly Summary' && (
+                {tooltipData.data.dueDate && (
                   <p
                     style={{
                       margin: '4px 0',
                       fontSize: `${scaledFontSizes.tooltip}px`,
                     }}
                   >
-                    Category: {tooltipData.data.category}
+                    Due: {tooltipData.data.dueDate}
+                    {tooltipData.data.daysUntil !== undefined && (
+                      <span>
+                        {' '}
+                        ({Math.abs(tooltipData.data.daysUntil)} day
+                        {Math.abs(tooltipData.data.daysUntil) !== 1 ? 's' : ''}
+                        {tooltipData.data.daysUntil < 0
+                          ? ' ago'
+                          : tooltipData.data.daysUntil === 0
+                            ? ' - today'
+                            : ''}
+                        )
+                      </span>
+                    )}
                   </p>
                 )}
-              {tooltipData.data.urgency === 'critical' && (
-                <p
-                  style={{
-                    margin: '4px 0',
-                    fontSize: `${scaledFontSizes.tooltip}px`,
-                    fontWeight: 600,
-                  }}
-                >
-                  ⚠️ Due Soon!
-                </p>
-              )}
-              {tooltipData.data.urgency === 'warning' && (
-                <p
-                  style={{
-                    margin: '4px 0',
-                    fontSize: `${scaledFontSizes.tooltip}px`,
-                    fontWeight: 600,
-                  }}
-                >
-                  ⏰ This Week
-                </p>
-              )}
-              {tooltipData.data.isPaid && (
-                <p
-                  style={{
-                    margin: '4px 0',
-                    fontSize: `${scaledFontSizes.tooltip}px`,
-                    fontWeight: 600,
-                    color: '#10b981',
-                  }}
-                >
-                  ✓ Resolved
-                </p>
-              )}
-            </>
-          )}
-        </D3Tooltip>
-      </div>
-    );
-  };
-
-  // Legend content
-  const legendContent = (
-    <>
-      <div
-        style={{
-          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-          fontWeight: '600',
-          color: 'var(--ion-text-color)',
-          padding: '0 16px 8px 16px', // Match TreeLegend's internal padding (12px) + item padding (4px)
-          flexShrink: 0,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <span>Total Unpaid</span>
-        <span>
-          {NumberUtils.getFormatter(currency).format(
-            chartData.reduce((sum, item) => sum + item.amount, 0),
-          )}
-        </span>
-      </div>
-      <TreeLegend
-        items={legendItems}
-        formatValue={(value) =>
-          NumberUtils.getFormatter(currency).format(value)
-        }
-        onItemHover={setHoveredLegendItem}
-        onItemClick={handleLegendItemClick}
-        onItemDoubleClick={handleLegendItemDoubleClick}
-        selectedItemId={selectedNode?.legendId ?? null}
-        isMobile={isMobile}
-        fontSize={scaledFontSizes.summaryValue}
-      />
-    </>
-  );
-
-  return (
-    <>
-      <ChartLayout
-        legendHeader={legendHeader}
-        chart={renderChartContent}
-        legend={legendContent}
-        isEmpty={!hasData}
-        emptyMessage={emptyMessage}
-      />
-
-      <StandardModalLayout
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        title="Chart Settings - Unpaid Expenses"
-        hideSave
-      >
-        <IonList>
-          <IonListHeader>Display Options</IonListHeader>
-          <IonItem
-            button
-            detail={false}
-            onClick={() => setShowTransactionTracked((prev) => !prev)}
-          >
-            <IonLabel style={{ fontSize: '1rem' }}>
-              Show Transaction Tracked Events
-            </IonLabel>
-            <EBToggle slot="end" checked={showTransactionTracked} />
-          </IonItem>
-          <IonItem
-            button
-            detail={false}
-            onClick={() => setNormalizeBarHeights((prev) => !prev)}
-          >
-            <IonLabel className="ion-text-wrap">
-              <h2>Normalize bar heights</h2>
-              <p>Makes smaller amounts easier to see and tap</p>
-            </IonLabel>
-            <EBToggle slot="end" checked={normalizeBarHeights} />
-          </IonItem>
-
-          {accounts.length > 1 && (
-            <>
-              <IonListHeader style={{ marginTop: '8px' }}>
-                Visible Accounts
-              </IonListHeader>
-              {accounts
-                .filter((account) => account.id)
-                .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
-                .map((account) => {
-                  const accountId = account.id!;
-                  const isVisible = !hiddenAccountIds.includes(accountId);
-                  return (
-                    <IonItem
-                      key={accountId}
-                      button
-                      detail={false}
-                      onClick={() => toggleAccountVisibility(accountId)}
+                {tooltipData.data.category &&
+                  tooltipData.data.category !== 'Weekly Summary' && (
+                    <p
+                      style={{
+                        margin: '4px 0',
+                        fontSize: `${scaledFontSizes.tooltip}px`,
+                      }}
                     >
-                      <IonLabel>{account.nm}</IonLabel>
-                      <EBToggle slot="end" checked={isVisible} />
-                    </IonItem>
-                  );
-                })}
-            </>
-          )}
-        </IonList>
-      </StandardModalLayout>
-    </>
-  );
+                      Category: {tooltipData.data.category}
+                    </p>
+                  )}
+                {tooltipData.data.urgency === 'critical' && (
+                  <p
+                    style={{
+                      margin: '4px 0',
+                      fontSize: `${scaledFontSizes.tooltip}px`,
+                      fontWeight: 600,
+                    }}
+                  >
+                    ⚠️ Due Soon!
+                  </p>
+                )}
+                {tooltipData.data.urgency === 'warning' && (
+                  <p
+                    style={{
+                      margin: '4px 0',
+                      fontSize: `${scaledFontSizes.tooltip}px`,
+                      fontWeight: 600,
+                    }}
+                  >
+                    ⏰ This Week
+                  </p>
+                )}
+                {tooltipData.data.isPaid && (
+                  <p
+                    style={{
+                      margin: '4px 0',
+                      fontSize: `${scaledFontSizes.tooltip}px`,
+                      fontWeight: 600,
+                      color: '#10b981',
+                    }}
+                  >
+                    ✓ Resolved
+                  </p>
+                )}
+              </>
+            )}
+          </D3Tooltip>
+        </div>
+      );
+    };
+
+    // Legend content
+    const legendContent = (
+      <>
+        <div
+          style={{
+            fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+            fontWeight: '600',
+            color: 'var(--ion-text-color)',
+            padding: '0 16px 8px 16px', // Match TreeLegend's internal padding (12px) + item padding (4px)
+            flexShrink: 0,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>Total Unpaid</span>
+          <span>
+            {NumberUtils.getFormatter(currency).format(
+              chartData.reduce((sum, item) => sum + item.amount, 0),
+            )}
+          </span>
+        </div>
+        <TreeLegend
+          items={legendItems}
+          formatValue={(value) =>
+            NumberUtils.getFormatter(currency).format(value)
+          }
+          onItemHover={setHoveredLegendItem}
+          onItemClick={handleLegendItemClick}
+          onItemDoubleClick={handleLegendItemDoubleClick}
+          selectedItemId={selectedNode?.legendId ?? null}
+          isMobile={isMobile}
+          fontSize={scaledFontSizes.summaryValue}
+        />
+      </>
+    );
+
+    return (
+      <>
+        <ChartLayout
+          legendHeader={legendHeader}
+          chart={renderChartContent}
+          legend={legendContent}
+          isEmpty={!hasData}
+          emptyMessage={emptyMessage}
+        />
+
+        <StandardModalLayout
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          title="Chart Settings - Unpaid Expenses"
+          hideSave
+        >
+          <IonList>
+            <IonListHeader>Display Options</IonListHeader>
+            <IonItem
+              button
+              detail={false}
+              onClick={() => setShowTransactionTracked((prev) => !prev)}
+            >
+              <IonLabel style={{ fontSize: '1rem' }}>
+                Show Transaction Tracked Events
+              </IonLabel>
+              <EBToggle slot="end" checked={showTransactionTracked} />
+            </IonItem>
+            <IonItem
+              button
+              detail={false}
+              onClick={() => setNormalizeBarHeights((prev) => !prev)}
+            >
+              <IonLabel
+                className="ion-text-wrap"
+                style={{ paddingRight: '50px' }}
+              >
+                <h2>Normalize bar heights (recommended)</h2>
+                <p>
+                  Compresses large values so smaller ones stay visible. Bars
+                  with jagged tops exceed their displayed height.
+                </p>
+              </IonLabel>
+              <EBToggle slot="end" checked={normalizeBarHeights} />
+            </IonItem>
+
+            {accounts.length > 1 && (
+              <>
+                <IonListHeader style={{ marginTop: '8px' }}>
+                  Visible Accounts
+                </IonListHeader>
+                {accounts
+                  .filter((account) => account.id)
+                  .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+                  .map((account) => {
+                    const accountId = account.id!;
+                    const isVisible = !hiddenAccountIds.includes(accountId);
+                    return (
+                      <IonItem
+                        key={accountId}
+                        button
+                        detail={false}
+                        onClick={() => toggleAccountVisibility(accountId)}
+                      >
+                        <IonLabel>{account.nm}</IonLabel>
+                        <EBToggle slot="end" checked={isVisible} />
+                      </IonItem>
+                    );
+                  })}
+              </>
+            )}
+          </IonList>
+        </StandardModalLayout>
+      </>
+    );
   },
 );
 

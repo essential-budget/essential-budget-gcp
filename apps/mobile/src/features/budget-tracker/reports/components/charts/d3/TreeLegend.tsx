@@ -175,7 +175,7 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
                 position: 'absolute',
                 inset: 0,
                 backgroundImage: `repeating-linear-gradient(
-                  45deg,
+                  -45deg,
                   transparent,
                   transparent 2px,
                   rgba(255, 255, 255, 0.3) 2px,
