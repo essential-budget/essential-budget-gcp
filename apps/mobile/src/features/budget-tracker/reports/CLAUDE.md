@@ -522,46 +522,40 @@ const isCapped = sqrtScale(amount) > scaledCap;
 
 ### Visual Indicators
 
-Capped bars display a gradient overlay at the top:
+Capped bars display **jagged/torn edges** at the top using SVG clip-path:
 
 ```typescript
-// Create gradient for capped bars
-const gradient = defs.append('linearGradient')
-  .attr('id', 'cappedGradient')
-  .attr('x1', '0%').attr('y1', '0%')
-  .attr('x2', '0%').attr('y2', '100%');
-
-gradient.append('stop')
-  .attr('offset', '0%')
-  .attr('stop-color', '#ffffff')
-  .attr('stop-opacity', 0.6);
-
-gradient.append('stop')
-  .attr('offset', '15%')
-  .attr('stop-color', barColor)
-  .attr('stop-opacity', 1);
-```
-
-### Selection Handling for Cap Overlays
-
-When a bar is selected, cap overlays must be hidden via CSS (not D3 inline styles):
-
-```tsx
-// Add has-selection class to SVG when selection is active
-<svg
-  className={`my-chart-svg${selectedNode || hoveredSegmentId ? ' has-selection' : ''}`}
-/>
-```
-
-```scss
-// In chart SCSS file
-.my-chart-svg.has-selection {
-  .cap-overlay-income,
-  .cap-overlay-expense {
-    visibility: hidden;
+// Helper function to create jagged clip-path
+const createJaggedClipPath = (
+  width: number,
+  height: number,
+  teethHeight: number,
+  teethCount: number,
+): string => {
+  const teethWidth = width / teethCount;
+  let path = `M 0 ${height}`;           // Start at bottom-left
+  path += ` L 0 ${teethHeight}`;         // Up to teeth base
+  for (let i = 0; i < teethCount; i++) {
+    const x1 = i * teethWidth + teethWidth / 2;
+    const x2 = (i + 1) * teethWidth;
+    path += ` L ${x1} 0 L ${x2} ${teethHeight}`;  // Peak, then valley
   }
-}
+  path += ` L ${width} ${height}`;       // Down to bottom-right
+  path += ' Z';
+  return path;
+};
+
+// Apply to bars
+bars
+  .attr('rx', (d) => (d.isCapped ? 0 : 4))  // Remove rounded corners for capped bars
+  .attr('ry', (d) => (d.isCapped ? 0 : 4))
+  .attr('clip-path', (d) => d.isCapped ? `url(#${clipId})` : null);
 ```
+
+**Implementation notes:**
+- Clip-paths must be created inside the chart group (`gDefs = g.append('defs')`) so coordinates are relative to the group
+- Rounded corners (`rx`, `ry`) must be removed for capped bars to avoid gaps with jagged edge
+- For stacked bars (Cash Flow), segments are sorted ascending by amount so the largest segment ends up at the top (in the jagged area)
 
 ### Y-Axis Behavior
 

@@ -1914,8 +1914,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         })
         .attr('y', (d) =>
           d.scaledIncomeTotal > 0
-            ? yScale(d.scaledIncomeTotal) - 8
-            : yScale(0) - 8,
+            ? yScale(d.scaledIncomeTotal) - 20
+            : yScale(0) - 20,
         )
         .attr('text-anchor', 'middle')
         .attr('fill', 'var(--ion-text-color)')
@@ -1927,6 +1927,43 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         incomeLabels.style('opacity', 1);
       } else {
         incomeLabels
+          .style('opacity', 0)
+          .transition()
+          .duration(600)
+          .delay((_d, i) => i * 50 + 300)
+          .style('opacity', 1);
+      }
+
+      // Add income event count labels below amount labels
+      const incomeCountLabels = g
+        .selectAll('.label-income-count')
+        .data(stackedChartData)
+        .join('text')
+        .attr('class', 'label-income-count')
+        .attr('x', (d) => {
+          const barX =
+            (xBandScale(d.label) ?? 0) +
+            (bandWidth - 2 * barWidth - barGap) / 2;
+          return barX + barWidth / 2;
+        })
+        .attr('y', (d) =>
+          d.scaledIncomeTotal > 0
+            ? yScale(d.scaledIncomeTotal) - 6
+            : yScale(0) - 6,
+        )
+        .attr('text-anchor', 'middle')
+        .attr('fill', 'var(--ion-color-medium)')
+        .style('font-size', `${scaledFontSizes.xAxisTick * 0.85}px`)
+        .text((d) =>
+          d.incomeEvents.length > 0
+            ? `${d.incomeEvents.length} event${d.incomeEvents.length !== 1 ? 's' : ''}`
+            : '',
+        );
+
+      if (hasAnimatedBarChartRef.current) {
+        incomeCountLabels.style('opacity', 1);
+      } else {
+        incomeCountLabels
           .style('opacity', 0)
           .transition()
           .duration(600)
@@ -1951,8 +1988,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         })
         .attr('y', (d) =>
           d.scaledExpenseTotal > 0
-            ? yScale(d.scaledExpenseTotal) - 8
-            : yScale(0) - 8,
+            ? yScale(d.scaledExpenseTotal) - 20
+            : yScale(0) - 20,
         )
         .attr('text-anchor', 'middle')
         .attr('fill', 'var(--ion-text-color)')
@@ -1964,6 +2001,45 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         expenseLabels.style('opacity', 1);
       } else {
         expenseLabels
+          .style('opacity', 0)
+          .transition()
+          .duration(600)
+          .delay((_d, i) => i * 50 + 300)
+          .style('opacity', 1);
+      }
+
+      // Add expense event count labels below amount labels
+      const expenseCountLabels = g
+        .selectAll('.label-expense-count')
+        .data(stackedChartData)
+        .join('text')
+        .attr('class', 'label-expense-count')
+        .attr('x', (d) => {
+          const barX =
+            (xBandScale(d.label) ?? 0) +
+            (bandWidth - 2 * barWidth - barGap) / 2 +
+            barWidth +
+            barGap;
+          return barX + barWidth / 2;
+        })
+        .attr('y', (d) =>
+          d.scaledExpenseTotal > 0
+            ? yScale(d.scaledExpenseTotal) - 6
+            : yScale(0) - 6,
+        )
+        .attr('text-anchor', 'middle')
+        .attr('fill', 'var(--ion-color-medium)')
+        .style('font-size', `${scaledFontSizes.xAxisTick * 0.85}px`)
+        .text((d) =>
+          d.expenseEvents.length > 0
+            ? `${d.expenseEvents.length} event${d.expenseEvents.length !== 1 ? 's' : ''}`
+            : '',
+        );
+
+      if (hasAnimatedBarChartRef.current) {
+        expenseCountLabels.style('opacity', 1);
+      } else {
+        expenseCountLabels
           .style('opacity', 0)
           .transition()
           .duration(600)
@@ -2005,15 +2081,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .attr('stroke-dashoffset', 0);
         }
 
-        // Add net flow dots with count badges (using band scale centers for alignment)
+        // Add net flow dots (using band scale centers for alignment)
         const dotGroups = g
           .selectAll('.dot-group')
-          .data(
-            stackedChartData.map((d) => ({
-              ...d,
-              totalEvents: d.incomeEvents.length + d.expenseEvents.length,
-            })),
-          )
+          .data(stackedChartData)
           .join('g')
           .attr('class', 'dot-group')
           .attr('transform', (d) => {
@@ -2044,35 +2115,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .attr('r', 4);
         }
 
-        // Add count badge if more than one event - use data join pattern
-        const badgeGroups = dotGroups
-          .selectAll('g.badge-group')
-          .data((d) => (d.totalEvents > 1 ? [d] : []))
-          .join('g')
-          .attr('class', 'badge-group')
-          .attr('transform', 'translate(6, -6)');
-
-        // Badge circle
-        badgeGroups
-          .selectAll('circle')
-          .data((d) => [d])
-          .join('circle')
-          .attr('r', 8)
-          .attr('fill', (d) => (d.net >= 0 ? netLineColor : expenseBarColor))
-          .attr('stroke', 'var(--ion-background-color)')
-          .attr('stroke-width', 1.5);
-
-        // Badge text
-        badgeGroups
-          .selectAll('text')
-          .data((d) => [d])
-          .join('text')
-          .attr('text-anchor', 'middle')
-          .attr('dy', '0.35em')
-          .attr('fill', 'var(--ion-background-color)')
-          .style('font-size', '10px')
-          .style('font-weight', '600')
-          .text((d) => d.totalEvents);
       } else {
         // Remove trend line elements when hidden
         g.selectAll('path.line-net').remove();
