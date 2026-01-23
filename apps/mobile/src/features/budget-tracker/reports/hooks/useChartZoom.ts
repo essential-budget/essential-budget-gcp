@@ -37,33 +37,7 @@ export interface UseChartZoomResult {
 }
 
 /**
- * Hook for adding zoom functionality to charts.
- *
- * Zoom gestures:
- * - **Desktop**: Ctrl + scroll wheel (matches Google Maps, Figma convention)
- * - **Mobile/Tablet**: Pinch-to-zoom (2+ finger touch)
- *
- * Designed to NOT interfere with:
- * - Normal scrolling (without Ctrl)
- * - Click and double-click interactions
- * - Single-touch gestures
- *
- * @example
- * ```tsx
- * const { zoomLevel, resetZoom, containerRef } = useChartZoom({
- *   minScale: 0.5,
- *   maxScale: 3.0,
- * });
- *
- * // Apply zoomLevel to your chart's layout parameters
- * const scaledSpacing = baseSpacing * zoomLevel;
- *
- * return (
- *   <div ref={containerRef}>
- *     <MyChart spacing={scaledSpacing} />
- *   </div>
- * );
- * ```
+ * Hook for adding zoom functionality to charts with scroll containers.
  */
 export function useChartZoom(options: UseChartZoomOptions = {}): UseChartZoomResult {
   const {
@@ -78,6 +52,13 @@ export function useChartZoom(options: UseChartZoomOptions = {}): UseChartZoomRes
   const [zoomLevel, setZoomLevel] = useState(1.0);
   const [containerNode, setContainerNode] = useState<HTMLElement | null>(null);
   const zoomBehaviorRef = useRef<ZoomBehavior<HTMLElement, unknown> | null>(null);
+  const zoomLevelRef = useRef(1.0);
+  const isUpdatingRef = useRef(false);
+
+  // Keep zoom level ref in sync with state
+  useEffect(() => {
+    zoomLevelRef.current = zoomLevel;
+  }, [zoomLevel]);
 
   // Clamp zoom level to valid range
   const clampZoom = useCallback(
@@ -85,17 +66,7 @@ export function useChartZoom(options: UseChartZoomOptions = {}): UseChartZoomRes
     [minScale, maxScale]
   );
 
-  // Update zoom level and notify
-  const updateZoomLevel = useCallback(
-    (newLevel: number) => {
-      const clamped = clampZoom(newLevel);
-      setZoomLevel(clamped);
-      onZoomChange?.(clamped);
-    },
-    [clampZoom, onZoomChange]
-  );
-
-  // Container ref callback - uses state so effect re-runs when container changes
+  // Container ref callback
   const containerRef = useCallback((node: HTMLElement | null) => {
     setContainerNode(node);
   }, []);
@@ -107,43 +78,72 @@ export function useChartZoom(options: UseChartZoomOptions = {}): UseChartZoomRes
     const zoomBehavior = zoom<HTMLElement, unknown>()
       .scaleExtent([minScale, maxScale])
       .filter((event: D3ZoomEvent<HTMLElement, unknown>['sourceEvent']) => {
-        // Only respond to:
-        // 1. Ctrl + wheel (desktop convention for zoom, like Google Maps/Figma)
-        // 2. Multi-touch pinch gestures (mobile/tablet)
-        // This preserves click, double-click, single-touch, and normal scrolling
-
         if (event.type === 'wheel') {
           const wheelEvent = event as WheelEvent;
-          // Require Ctrl key for wheel zoom (standard desktop convention)
           return wheelEnabled && (wheelEvent.ctrlKey || wheelEvent.metaKey);
         }
 
-        // For touch events, only respond to 2+ finger gestures (pinch)
         if (event.type === 'touchstart' || event.type === 'touchmove') {
           const touchEvent = event as TouchEvent;
           return pinchEnabled && touchEvent.touches.length >= 2;
         }
 
-        // Block all other events (click, dblclick, mousedown, etc.)
         return false;
       })
       .on('zoom', (event: D3ZoomEvent<HTMLElement, unknown>) => {
-        // We only track scale - we don't apply transforms to the container
-        // The chart will re-render with scaled parameters
-        updateZoomLevel(event.transform.k);
+        if (isUpdatingRef.current) return;
+
+        const newScale = clampZoom(event.transform.k);
+        const oldScale = zoomLevelRef.current;
+        const sourceEvent = event.sourceEvent;
+
+        if (Math.abs(newScale - oldScale) < 0.001) return;
+
+        // Get cursor/touch position relative to container viewport
+        let cursorX = 0;
+        let cursorY = 0;
+
+        if (sourceEvent instanceof WheelEvent) {
+          const rect = containerNode.getBoundingClientRect();
+          cursorX = sourceEvent.clientX - rect.left;
+          cursorY = sourceEvent.clientY - rect.top;
+        } else if (sourceEvent instanceof TouchEvent && sourceEvent.touches.length >= 2) {
+          const rect = containerNode.getBoundingClientRect();
+          const touch1 = sourceEvent.touches[0];
+          const touch2 = sourceEvent.touches[1];
+          cursorX = (touch1.clientX + touch2.clientX) / 2 - rect.left;
+          cursorY = (touch1.clientY + touch2.clientY) / 2 - rect.top;
+        }
+
+        // Calculate new scroll position to keep the zoom point stable
+        const ratio = newScale / oldScale;
+        const newScrollLeft = Math.round((containerNode.scrollLeft + cursorX) * ratio - cursorX);
+        const newScrollTop = Math.round((containerNode.scrollTop + cursorY) * ratio - cursorY);
+
+        // Update zoom level
+        zoomLevelRef.current = newScale;
+        setZoomLevel(newScale);
+
+        // Apply scroll position after a microtask to let React update the DOM
+        queueMicrotask(() => {
+          containerNode.scrollLeft = Math.max(0, newScrollLeft);
+          containerNode.scrollTop = Math.max(0, newScrollTop);
+        });
+
+        // Reset D3's internal transform to only have scale (no translate)
+        isUpdatingRef.current = true;
+        select(containerNode).call(zoomBehavior.transform, zoomIdentity.scale(newScale));
+        isUpdatingRef.current = false;
+
+        onZoomChange?.(newScale);
       });
 
     zoomBehaviorRef.current = zoomBehavior;
 
     const selection = select(containerNode);
-
-    // Apply zoom behavior
     selection.call(zoomBehavior);
-
-    // Explicitly disable double-click zoom (belt and suspenders with filter)
     selection.on('dblclick.zoom', null);
 
-    // Prevent browser's default Ctrl+wheel zoom when over the chart
     const preventBrowserZoom = (event: WheelEvent) => {
       if (wheelEnabled && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
@@ -151,41 +151,85 @@ export function useChartZoom(options: UseChartZoomOptions = {}): UseChartZoomRes
     };
     containerNode.addEventListener('wheel', preventBrowserZoom, { passive: false });
 
-    // Set initial transform to match current zoom level
-    selection.call(zoomBehavior.transform, zoomIdentity.scale(zoomLevel));
+    selection.call(zoomBehavior.transform, zoomIdentity.scale(zoomLevelRef.current));
 
     return () => {
-      // Clean up zoom behavior and event listeners
       selection.on('.zoom', null);
       containerNode.removeEventListener('wheel', preventBrowserZoom);
       zoomBehaviorRef.current = null;
     };
-  }, [containerNode, minScale, maxScale, wheelEnabled, pinchEnabled, updateZoomLevel]);
+  }, [containerNode, minScale, maxScale, wheelEnabled, pinchEnabled, clampZoom, onZoomChange]);
 
-  // Sync zoom behavior transform when zoomLevel changes programmatically
-  useEffect(() => {
+  const resetZoom = useCallback(() => {
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!containerNode || !zoomBehavior) {
+      setZoomLevel(1.0);
+      zoomLevelRef.current = 1.0;
+      return;
+    }
+
+    containerNode.scrollLeft = 0;
+    containerNode.scrollTop = 0;
+
+    setZoomLevel(1.0);
+    zoomLevelRef.current = 1.0;
+    select(containerNode).call(zoomBehavior.transform, zoomIdentity);
+  }, [containerNode]);
+
+  const zoomIn = useCallback(() => {
     const zoomBehavior = zoomBehaviorRef.current;
     if (!containerNode || !zoomBehavior) return;
 
-    // Update the zoom transform to match the current zoom level
-    // This ensures programmatic changes (resetZoom, zoomIn, zoomOut) are reflected
-    select(containerNode).call(zoomBehavior.transform, zoomIdentity.scale(zoomLevel));
-  }, [containerNode, zoomLevel]);
+    const oldScale = zoomLevelRef.current;
+    const newScale = clampZoom(oldScale + zoomStep);
+    if (newScale === oldScale) return;
 
-  // Zoom control functions
-  const resetZoom = useCallback(() => {
-    updateZoomLevel(1.0);
-  }, [updateZoomLevel]);
+    const rect = containerNode.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
 
-  const zoomIn = useCallback(() => {
-    updateZoomLevel(zoomLevel + zoomStep);
-  }, [zoomLevel, zoomStep, updateZoomLevel]);
+    const ratio = newScale / oldScale;
+    const newScrollLeft = Math.round((containerNode.scrollLeft + centerX) * ratio - centerX);
+    const newScrollTop = Math.round((containerNode.scrollTop + centerY) * ratio - centerY);
+
+    zoomLevelRef.current = newScale;
+    setZoomLevel(newScale);
+
+    queueMicrotask(() => {
+      containerNode.scrollLeft = Math.max(0, newScrollLeft);
+      containerNode.scrollTop = Math.max(0, newScrollTop);
+    });
+
+    select(containerNode).call(zoomBehavior.transform, zoomIdentity.scale(newScale));
+  }, [containerNode, zoomStep, clampZoom]);
 
   const zoomOut = useCallback(() => {
-    updateZoomLevel(zoomLevel - zoomStep);
-  }, [zoomLevel, zoomStep, updateZoomLevel]);
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!containerNode || !zoomBehavior) return;
 
-  // Computed state
+    const oldScale = zoomLevelRef.current;
+    const newScale = clampZoom(oldScale - zoomStep);
+    if (newScale === oldScale) return;
+
+    const rect = containerNode.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+
+    const ratio = newScale / oldScale;
+    const newScrollLeft = Math.round((containerNode.scrollLeft + centerX) * ratio - centerX);
+    const newScrollTop = Math.round((containerNode.scrollTop + centerY) * ratio - centerY);
+
+    zoomLevelRef.current = newScale;
+    setZoomLevel(newScale);
+
+    queueMicrotask(() => {
+      containerNode.scrollLeft = Math.max(0, newScrollLeft);
+      containerNode.scrollTop = Math.max(0, newScrollTop);
+    });
+
+    select(containerNode).call(zoomBehavior.transform, zoomIdentity.scale(newScale));
+  }, [containerNode, zoomStep, clampZoom]);
+
   const canZoomIn = zoomLevel < maxScale;
   const canZoomOut = zoomLevel > minScale;
   const isDefaultZoom = Math.abs(zoomLevel - 1.0) < 0.01;

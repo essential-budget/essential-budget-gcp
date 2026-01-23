@@ -35,7 +35,7 @@ import {
   PlannerHeaderType as PlannerHeaderTypeEnum,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { calculateItemEvents, addPlannerHeaders } from '@my-eb-app/shared';
+import { calculateItemEvents, addPlannerHeaders, recalculateRunningTotals } from '@my-eb-app/shared';
 
 /**
  * Dependencies required for ItemEventState
@@ -413,13 +413,17 @@ export class ItemEventState {
             return;
           }
 
-          // Store raw events (for charts - includes resolved events)
+          // Store raw events (for charts - includes resolved events with their totals)
           this.itemEventsSubject.next(rawEvents);
 
           // Filter out resolved events for planner display
           const nonResolvedEvents = rawEvents.filter(
             (event) => event.sts !== ItemEventStatus.Resolved,
           );
+
+          // Recalculate running totals for filtered events
+          // This ensures planner shows correct balances without resolved events affecting them
+          recalculateRunningTotals(nonResolvedEvents, accounts);
 
           // Add headers for planner display
           const plannerEvents = addPlannerHeaders(nonResolvedEvents, headerType);

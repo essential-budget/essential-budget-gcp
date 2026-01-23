@@ -5,6 +5,7 @@ import { Icon } from '@/core/components/Icon';
 import { EBToggle } from '@/core/components/EBToggle';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
+import { ZoomControls } from './ZoomControls';
 
 /** Display levels configuration for Sankey chart */
 export interface SankeyDisplayLevels {
@@ -240,70 +241,16 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
             />
           </IonItem>
         )}
-        <IonItem style={nestedItemStyle}>
-          <IonLabel style={{ fontSize: '1rem' }}>
-            Zoom: {Math.round(zoomLevel * 100)}%
-          </IonLabel>
-          <div
-            slot="end"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <button
-              onClick={onZoomOut}
-              disabled={!canZoomOut}
-              style={{
-                padding: '4px 12px',
-                fontSize: '1rem',
-                borderRadius: '4px',
-                border: '1px solid var(--ion-color-medium)',
-                background: 'var(--ion-background-color)',
-                color: canZoomOut
-                  ? 'var(--ion-text-color)'
-                  : 'var(--ion-color-medium)',
-                cursor: canZoomOut ? 'pointer' : 'not-allowed',
-              }}
-            >
-              −
-            </button>
-            <button
-              onClick={onZoomIn}
-              disabled={!canZoomIn}
-              style={{
-                padding: '4px 12px',
-                fontSize: '1rem',
-                borderRadius: '4px',
-                border: '1px solid var(--ion-color-medium)',
-                background: 'var(--ion-background-color)',
-                color: canZoomIn
-                  ? 'var(--ion-text-color)'
-                  : 'var(--ion-color-medium)',
-                cursor: canZoomIn ? 'pointer' : 'not-allowed',
-              }}
-            >
-              +
-            </button>
-            {!isDefaultZoom && (
-              <button
-                onClick={onResetZoom}
-                style={{
-                  padding: '4px 8px',
-                  fontSize: '0.85rem',
-                  borderRadius: '4px',
-                  border: '1px solid var(--ion-color-medium)',
-                  background: 'var(--ion-background-color)',
-                  color: 'var(--ion-text-color)',
-                  cursor: 'pointer',
-                }}
-              >
-                Reset
-              </button>
-            )}
-          </div>
-        </IonItem>
+        <ZoomControls
+          zoomLevel={zoomLevel}
+          canZoomIn={canZoomIn}
+          canZoomOut={canZoomOut}
+          isDefaultZoom={isDefaultZoom}
+          onZoomIn={onZoomIn}
+          onZoomOut={onZoomOut}
+          onResetZoom={onResetZoom}
+          style={nestedItemStyle}
+        />
         <IonItem style={nestedItemStyle}>
           {(() => {
             // Node Spacing: 0% = 0.9375em (min, prevents text overlap), 100% = 3.75em (max)

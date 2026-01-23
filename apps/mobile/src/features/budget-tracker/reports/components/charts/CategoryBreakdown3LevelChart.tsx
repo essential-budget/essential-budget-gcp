@@ -51,6 +51,8 @@ import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemE
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import type { TreeLegendItem } from './d3/TreeLegend';
+import { useChartZoom } from '../../hooks/useChartZoom';
+import { ZoomControls } from './ZoomControls';
 
 /** Selection type for Sunburst nodes */
 export type SunburstSelectionType = 'account' | 'category' | 'subcategory' | 'item' | 'event';
@@ -172,6 +174,18 @@ const CategoryBreakdown3LevelChart = forwardRef<
       [fontSize],
     );
     const containerRef = useRef<HTMLDivElement>(null);
+
+    // Zoom functionality
+    const {
+      zoomLevel,
+      resetZoom,
+      zoomIn,
+      zoomOut,
+      canZoomIn,
+      canZoomOut,
+      isDefaultZoom,
+      containerRef: zoomContainerRef,
+    } = useChartZoom();
     const setDimensions = useState({ width: 500, height: 500 })[1];
 
     // Settings state
@@ -1010,8 +1024,23 @@ const CategoryBreakdown3LevelChart = forwardRef<
           className="sunburst-settings-modal"
         >
           <IonList>
-            {/* Accounts Section */}
+            {/* General Section */}
             <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
+              General
+            </IonListHeader>
+            <ZoomControls
+              zoomLevel={zoomLevel}
+              canZoomIn={canZoomIn}
+              canZoomOut={canZoomOut}
+              isDefaultZoom={isDefaultZoom}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onResetZoom={resetZoom}
+              style={{ paddingLeft: '24px' }}
+            />
+
+            {/* Accounts Section */}
+            <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
               Accounts
             </IonListHeader>
             <IonItem
@@ -1301,6 +1330,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
               selectedNodeId={selectedNode?.nodeId || null}
               onLegendItemClick={handleLegendItemClick}
               onLegendItemDoubleClick={handleLegendItemDoubleClick}
+              zoomLevel={zoomLevel}
+              zoomContainerRef={zoomContainerRef}
             />
           )}
         </div>

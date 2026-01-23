@@ -362,6 +362,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Ref to track selected row for toggle-selection logic in onRowClicked
   const selectedRowRef = useRef<unknown>(selectedRow);
   selectedRowRef.current = selectedRow;
+  // Timeout ref for delayed deselection (allows double-click to cancel it)
+  const deselectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Calculate scaled row height based on font size (3rem = 48px at 100%)
   const scaledRowHeight = rowHeight ?? getScaledPixels(3);
@@ -1008,49 +1010,46 @@ export const DataGrid: React.FC<DataGridProps> = ({
         const currentSelectedId = (selectedRowRef.current as { id: string } | null)?.id;
         const isAlreadySelected = currentSelectedId === rowId;
 
-        // Handle selection toggle manually (since enableClickSelection is false)
-        // Tap on selected row = deselect, tap on unselected row = select
-        const handleSelection = () => {
+        // Cancel any pending deselection from a previous click
+        if (deselectTimeoutRef.current) {
+          clearTimeout(deselectTimeoutRef.current);
+          deselectTimeoutRef.current = null;
+        }
+
+        // Handle selection: immediate for select, delayed for deselect
+        // Delayed deselect allows double-click/tap to cancel it (prevents flicker)
+        const handleSelection = (delayMs: number) => {
           if (isAlreadySelected) {
-            // Deselect the row
-            event.node.setSelected(false);
-            onRowClick?.(null);
+            // Delay deselection to allow double-click/tap detection to cancel it
+            deselectTimeoutRef.current = setTimeout(() => {
+              deselectTimeoutRef.current = null;
+              event.node.setSelected(false);
+              onRowClick?.(null);
+            }, delayMs);
           } else {
-            // Select the row
+            // Select immediately for responsive feedback
             event.node.setSelected(true);
             onRowClick?.(event.data);
           }
         };
 
         // On touch devices, double-tap is handled by the touchend listener
-        // Skip double-tap detection here to avoid duplicate handling
         if (isTouchDevice.current) {
-          handleSelection();
+          handleSelection(350); // Match touch double-tap threshold
           return;
         }
 
-        // Mouse/trackpad: use click-based double-tap detection as fallback
-        const now = Date.now();
-        const timeSinceLastTap = now - lastTapTime.current;
-        const isSameRow = lastTapRowId.current === rowId;
-
-        // Double-click detection for mouse (300ms threshold)
-        if (isSameRow && timeSinceLastTap < 300 && onRowDoubleClick) {
-          // Double-click detected
-          onRowDoubleClick(event.data);
-          // Reset to prevent triple-click triggering another double-click
-          lastTapTime.current = 0;
-          lastTapRowId.current = null;
-        } else {
-          // Single click - record for potential double-click
-          lastTapTime.current = now;
-          lastTapRowId.current = rowId;
-          handleSelection();
-        }
+        // Mouse: use AG Grid's native onRowDoubleClicked for double-click detection
+        // Delay deselect to allow native double-click to cancel it (~500ms browser threshold)
+        handleSelection(500);
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
-        // Keep this for desktop mouse double-click support
-        // On touch devices, double-tap is handled in onRowClicked above
+        // Cancel any pending deselection from first click
+        if (deselectTimeoutRef.current) {
+          clearTimeout(deselectTimeoutRef.current);
+          deselectTimeoutRef.current = null;
+        }
+
         if (onRowDoubleClick && !event.data.header) {
           onRowDoubleClick(event.data);
         }
@@ -1135,6 +1134,11 @@ export const DataGrid: React.FC<DataGridProps> = ({
       if (isSameRow && timeSinceLastTap < 350 && onRowDoubleClick) {
         // Prevent the subsequent click event from also triggering
         event.preventDefault();
+        // Cancel any pending deselection from first tap
+        if (deselectTimeoutRef.current) {
+          clearTimeout(deselectTimeoutRef.current);
+          deselectTimeoutRef.current = null;
+        }
         // Double-tap detected
         onRowDoubleClick(rowNode.data);
         // Reset to prevent triple-tap triggering another double-tap
@@ -1246,11 +1250,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Window resize handler - removed as it was overriding saved column widths
   // Users can manually resize columns if needed after window resize
 
-  // Cleanup click listener
+  // Cleanup click listener and pending timeouts
   useEffect(() => {
     return () => {
       if (clickListenerCleanup.current) {
         clickListenerCleanup.current();
+      }
+      if (deselectTimeoutRef.current) {
+        clearTimeout(deselectTimeoutRef.current);
       }
     };
   }, []);

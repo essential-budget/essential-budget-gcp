@@ -2,6 +2,7 @@ import React, {
   useMemo,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
   forwardRef,
@@ -163,7 +164,22 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     }, [scrollContainerNode, zoomContainerRef]);
     const dimensionsRef = useRef({ width: 0, height: 0 });
     const [dimensionsKey, setDimensionsKey] = useState(0);
-    const [sankeyDimensions, setSankeyDimensions] = useState({
+    // Track last dimensions to detect changes and trigger D3 re-render
+    const lastDimensionsRef = useRef({ width: 0, height: 0 });
+
+    // Synchronously update dimensionsKey when dimensions actually change
+    // Uses useLayoutEffect to run before paint, avoiding visual scrunch
+    useLayoutEffect(() => {
+      const current = dimensionsRef.current;
+      const last = lastDimensionsRef.current;
+      if (current.width !== last.width || current.height !== last.height) {
+        lastDimensionsRef.current = { ...current };
+        setDimensionsKey((prev) => prev + 1);
+      }
+    });
+
+    // Use ref instead of state to avoid re-render/scrunch when dimensions are calculated
+    const sankeyDimensionsRef = useRef({
       width: 0,
       height: 0,
     }); // Track effective Sankey dimensions for minimum sizing
@@ -222,8 +238,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     // Load saved settings on mount
     useEffect(() => {
       const loadSettings = async () => {
-        const saved = await StorageUtils.getSankeySettings();
-        if (saved) {
+        try {
+          const saved = await StorageUtils.getSankeySettings();
+          if (saved) {
           if (saved.displayLevels) {
             // Ensure we merge with defaults in case new keys are added later
             setDisplayLevels((prev) => ({ ...prev, ...saved.displayLevels }));
@@ -277,7 +294,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             );
           }
         }
-        setIsSettingsLoaded(true);
+        } finally {
+          // Always mark settings as loaded to prevent infinite loading state
+          setIsSettingsLoaded(true);
+        }
       };
       loadSettings();
     }, []);
@@ -1741,16 +1761,16 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           isDark,
         });
 
-        // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
+        // Store effective dimensions for SVG sizing (using ref to avoid re-render/scrunch)
         if (
           result &&
-          (result.effectiveWidth !== sankeyDimensions.width ||
-            result.effectiveHeight !== sankeyDimensions.height)
+          (result.effectiveWidth !== sankeyDimensionsRef.current.width ||
+            result.effectiveHeight !== sankeyDimensionsRef.current.height)
         ) {
-          setSankeyDimensions({
+          sankeyDimensionsRef.current = {
             width: result.effectiveWidth,
             height: result.effectiveHeight,
-          });
+          };
         }
     }, [
       svgElement,
@@ -1881,8 +1901,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // Trigger chart re-render via a ref update that useEffect will detect
-        setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // TEMPORARILY DISABLED - investigating layout shift issues
+        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
       }
 
       return (
@@ -1909,8 +1929,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           >
             <svg
               ref={svgCallbackRef}
-              width={Math.max(layoutDimensions.width, sankeyDimensions.width)}
-              height={Math.max(layoutDimensions.height, sankeyDimensions.height)}
+              width={Math.max(layoutDimensions.width, sankeyDimensionsRef.current.width)}
+              height={Math.max(layoutDimensions.height, sankeyDimensionsRef.current.height)}
               style={{
                 display: 'block',
                 minWidth: 'auto',
@@ -1931,10 +1951,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   top: 0,
                   left: 0,
                   width:
-                    Math.max(layoutDimensions.width, sankeyDimensions.width) *
+                    Math.max(layoutDimensions.width, sankeyDimensionsRef.current.width) *
                     zoomLevel,
                   height:
-                    Math.max(layoutDimensions.height, sankeyDimensions.height) *
+                    Math.max(layoutDimensions.height, sankeyDimensionsRef.current.height) *
                     zoomLevel,
                   pointerEvents: 'none',
                 }}
@@ -1993,7 +2013,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           legendHeader={legendHeader}
           chart={renderChartContent}
           legend={legendContent}
-          isLoading={isLoadingYears}
+          isLoading={isLoadingYears || !isSettingsLoaded}
           loadingMessage={loadingYearsMessage}
           isEmpty={!hasData || allAccountsHidden || allLevelsHidden}
           emptyMessage={emptyMessage}

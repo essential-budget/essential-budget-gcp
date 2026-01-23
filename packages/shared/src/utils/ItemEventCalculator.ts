@@ -102,6 +102,26 @@ interface HeaderInfo {
 }
 
 /**
+ * Gets the effective amount for an ItemEvent, considering tracking items with transactions.
+ * For tracking items, returns the greater of budgeted amount or actual transaction total.
+ * Preserves the sign (positive for income, negative for expense).
+ */
+export const getEffectiveAmount = (event: ItemEvent): number => {
+  let amount = event.change?.amt ?? event.amt;
+
+  if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
+    const transactionTotal = event.change.txs.reduce(
+      (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+      0,
+    );
+    const budgetedAmount = Math.abs(amount);
+    amount = Math.sign(amount) * Math.max(budgetedAmount, transactionTotal);
+  }
+
+  return amount;
+};
+
+/**
  * Main function to calculate item events based on schedules.
  * Returns ItemEvent[] without headers - use addPlannerHeaders() to add headers for display.
  * All monetary calculations are performed in lowest currency unit (cents, etc.) for precision.
@@ -241,11 +261,71 @@ export const calculateItemEvents = ({
 };
 
 /**
+ * Recalculates running totals for a set of events.
+ * Use this after filtering events (e.g., removing resolved events for planner display)
+ * to ensure running balances are correct for the displayed events.
+ *
+ * @param events - ItemEvent[] to recalculate totals for (should already be sorted)
+ * @param accounts - Account[] with starting balances
+ * @returns The same events array with updated totals (mutates in place for performance)
+ */
+export const recalculateRunningTotals = (
+  events: ItemEvent[],
+  accounts: Account[],
+): ItemEvent[] => {
+  if (!events.length || !accounts.length) {
+    return events;
+  }
+
+  // Initialize totals from account starting balances
+  const totals = accounts.map((act) => ({
+    id: act.id,
+    nm: act.nm,
+    bal: act.bal,
+  }));
+
+  events.forEach((event, index) => {
+    const accountIndex = accounts.findIndex(
+      (a) => a.id === event.item.account.id,
+    );
+
+    const amount = getEffectiveAmount(event);
+
+    // Update account balance(s) based on category type
+    if (event.item.category.typ === 'T') {
+      // Transfer: Update TWO accounts (debit source, credit destination)
+      const sourceAccountIndex = accountIndex;
+      const destAccountIndex = event.item.xfr
+        ? accounts.findIndex((a) => a.id === event.item.xfr)
+        : -1;
+
+      if (sourceAccountIndex !== -1) {
+        totals[sourceAccountIndex].bal -= amount;
+      }
+      if (destAccountIndex !== -1) {
+        totals[destAccountIndex].bal += amount;
+      }
+    } else {
+      // Income/Expense: Update ONE account
+      if (accountIndex !== -1) {
+        totals[accountIndex].bal +=
+          event.item.category.typ === INCOME_CATEGORY ? amount : -amount;
+      }
+    }
+
+    event.index = index;
+    event.totals = totals.map((total) => ({ ...total }));
+  });
+
+  return events;
+};
+
+/**
  * Adds planner headers to a list of item events for display in PlannerGrid.
  * Headers group events by time period (month, week, pay period, etc.) and show totals.
  *
- * IMPORTANT: Filter out resolved events BEFORE calling this function to ensure
- * header totals are correct and orphan headers are not created.
+ * IMPORTANT: Filter out resolved events and call recalculateRunningTotals() BEFORE
+ * calling this function to ensure header totals and running balances are correct.
  *
  * @param events - ItemEvent[] (should be pre-filtered to exclude resolved events)
  * @param headerType - PlannerHeaderType enum value
@@ -302,7 +382,8 @@ export const addPlannerHeaders = (
 
     // Update header totals
     if (currentHeader) {
-      const amount = event.change?.amt ?? event.amt;
+      const amount = getEffectiveAmount(event);
+
       if (event.item.category.typ === INCOME_CATEGORY) {
         currentHeader.inc += amount;
       } else if (event.item.category.typ === 'E') {

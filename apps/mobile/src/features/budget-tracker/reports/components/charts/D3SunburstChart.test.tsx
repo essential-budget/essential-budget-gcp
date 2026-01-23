@@ -85,15 +85,34 @@ vi.mock('d3-hierarchy', () => ({
     data,
     value: 1000,
   })),
-  partition: vi.fn().mockReturnValue((root: any) => root),
+  partition: vi.fn().mockReturnValue({
+    size: vi.fn().mockReturnValue((root: any) => root),
+  }),
 }));
 
-vi.mock('d3-shape', () => ({
-  arc: vi.fn().mockReturnValue(() => ''),
+vi.mock('d3-shape', () => {
+  const mockArc = () => '';
+  mockArc.startAngle = vi.fn().mockReturnValue(mockArc);
+  mockArc.endAngle = vi.fn().mockReturnValue(mockArc);
+  mockArc.padAngle = vi.fn().mockReturnValue(mockArc);
+  mockArc.padRadius = vi.fn().mockReturnValue(mockArc);
+  mockArc.innerRadius = vi.fn().mockReturnValue(mockArc);
+  mockArc.outerRadius = vi.fn().mockReturnValue(mockArc);
+  return {
+    arc: vi.fn().mockReturnValue(mockArc),
+  };
+});
+
+vi.mock('d3-scale', () => ({
+  scaleOrdinal: vi.fn().mockReturnValue(() => '#000'),
+}));
+
+vi.mock('d3-interpolate', () => ({
+  quantize: vi.fn().mockReturnValue(['#000']),
 }));
 
 vi.mock('d3-scale-chromatic', () => ({
-  interpolateSinebow: vi.fn().mockReturnValue('#000'),
+  interpolateRainbow: vi.fn().mockReturnValue('#000'),
 }));
 
 // Mock hooks
@@ -114,6 +133,10 @@ vi.mock('@/core/utils/FontScaleUtils', () => ({
 
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ isMobile: false }),
+}));
+
+vi.mock('@/core/contexts/ThemeContext', () => ({
+  useTheme: () => ({ isDark: false }),
 }));
 
 describe('D3SunburstChart', () => {
