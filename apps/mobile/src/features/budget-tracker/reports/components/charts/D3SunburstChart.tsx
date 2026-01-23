@@ -6,8 +6,6 @@ import { scaleOrdinal } from 'd3-scale';
 import { quantize } from 'd3-interpolate';
 import { interpolateRainbow } from 'd3-scale-chromatic';
 import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
-import { checkmarkOutline } from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
@@ -53,6 +51,10 @@ interface D3SunburstChartProps {
   onLegendItemClick?: (item: TreeLegendItem) => void;
   /** Called when a legend item is double-clicked (for editing) */
   onLegendItemDoubleClick?: (item: TreeLegendItem) => void;
+  /** Zoom level (1.0 = 100%) */
+  zoomLevel?: number;
+  /** Ref callback to attach zoom gesture handling to scroll container */
+  zoomContainerRef?: (node: HTMLDivElement | null) => void;
 }
 
 // Helper to find node by ID in hierarchy tree
@@ -87,13 +89,13 @@ interface UpdateCenterTextParams {
   rootValue: number | undefined;
   selections: {
     eventLabel: TextSelection;
+    status: TextSelection;
     name: TextSelection;
     value: TextSelection;
     percentage: TextSelection;
   };
   scaledFontSizes: ReturnType<typeof getScaledChartFonts>;
   formatValue: (value: number) => string;
-  onStatusChange?: (status: 'paid' | 'resolved' | null) => void;
 }
 
 // Helper to update center text with node info
@@ -103,9 +105,8 @@ const updateCenterText = ({
   selections,
   scaledFontSizes,
   formatValue,
-  onStatusChange,
 }: UpdateCenterTextParams): void => {
-  const { eventLabel, name, value, percentage } = selections;
+  const { eventLabel, status, name, value, percentage } = selections;
 
   if (node && rootValue) {
     const pct = ((node.value || 0) / rootValue) * 100;
@@ -123,39 +124,53 @@ const updateCenterText = ({
       const eventName = event.nm || event.item?.nm || '';
       const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
       eventLabel.text(eventName);
+
+      // Set status text (Paid/Resolved) - shown below event name
+      const isPaid = event.sts === ItemEventStatus.Paid;
+      const isResolved = event.sts === ItemEventStatus.Resolved;
+      const hasStatus = isPaid || isResolved;
+
+      if (hasStatus) {
+        // Use checkmark symbol for paid, circle-check for resolved
+        const statusText = isPaid ? '✓ Paid' : '✓ Resolved';
+        status.text(statusText);
+      } else {
+        status.text('');
+      }
+
       // Style date as secondary when showing event
+      // Shift down if status indicator is present (status goes between name and date)
       name
         .text(eventDate)
+        .attr('dy', hasStatus ? '0.5em' : '-0.5em')
         .style('font-size', `${scaledFontSizes.sunburstCenterValue}px`)
         .style('font-weight', '500')
         .style('fill', 'var(--ion-color-medium)');
 
-      // Notify about paid/resolved status for React overlay
-      if (event.sts === ItemEventStatus.Paid) {
-        onStatusChange?.('paid');
-      } else if (event.sts === ItemEventStatus.Resolved) {
-        onStatusChange?.('resolved');
-      } else {
-        onStatusChange?.(null);
-      }
+      // Shift value and percentage down when status is shown
+      value.attr('dy', hasStatus ? '2em' : '1em');
+      percentage.attr('dy', hasStatus ? '3.5em' : '2.5em');
     } else {
       eventLabel.text('');
-      onStatusChange?.(null);
-      // Restore primary styling for non-events
+      status.text('');
+      // Restore primary styling and positions for non-events
       name
         .text(node.data.name)
+        .attr('dy', '-0.5em')
         .style('font-size', `${scaledFontSizes.sunburstCenterName}px`)
         .style('font-weight', '600')
         .style('fill', 'var(--ion-text-color)');
+      value.attr('dy', '1em');
+      percentage.attr('dy', '2.5em');
     }
     value.text(formatValue(node.value || 0));
     percentage.text(`${percentageStr}%`);
   } else {
     eventLabel.text('');
+    status.text('');
     name.text('');
     value.text('');
     percentage.text('');
-    onStatusChange?.(null);
   }
 };
 
@@ -193,22 +208,23 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   selectedNodeId,
   onLegendItemClick,
   onLegendItemDoubleClick,
+  zoomLevel = 1,
+  zoomContainerRef,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<any>(null);
   const dimensionsRef = useRef({ width: 0, height: 0 });
-  const [dimensionsKey, setDimensionsKey] = useState(0);
   const [partitionedData, setPartitionedData] =
     useState<HierarchyNode<SunburstNode> | null>(null);
   const [pathSelection, setPathSelection] = useState<any>(null);
   const [centerEventLabelSelection, setCenterEventLabelSelection] = useState<any>(null);
+  const [centerStatusSelection, setCenterStatusSelection] = useState<any>(null);
   const [centerNameSelection, setCenterNameSelection] = useState<any>(null);
   const [centerValueSelection, setCenterValueSelection] = useState<any>(null);
   const [centerPercentageSelection, setCenterPercentageSelection] =
     useState<any>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
-  const [centerStatus, setCenterStatus] = useState<'paid' | 'resolved' | null>(null);
 
   const { isMobile } = useApp();
   const { isDark } = useTheme();
@@ -371,6 +387,16 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .style('fill', 'var(--ion-text-color)')
       .style('pointer-events', 'none');
 
+    // Status indicator (Paid/Resolved) - shown below event name when applicable
+    const centerStatus = centerTextGroup
+      .append('text')
+      .attr('text-anchor', 'middle')
+      .attr('dy', '-0.7em')
+      .style('font-size', `${scaledFontSizes.sunburstCenterPercentage}px`)
+      .style('font-weight', '600')
+      .style('fill', '#10b981')
+      .style('pointer-events', 'none');
+
     // Name (or date for events) - secondary styling when event label is shown
     const centerName = centerTextGroup
       .append('text')
@@ -400,6 +426,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Store selections for legend interactions
     setPathSelection(path);
     setCenterEventLabelSelection(centerEventLabel);
+    setCenterStatusSelection(centerStatus);
     setCenterNameSelection(centerName);
     setCenterValueSelection(centerValue);
     setCenterPercentageSelection(centerPercentage);
@@ -407,6 +434,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Local selections object for updateCenterText calls in this effect
     const selections = {
       eventLabel: centerEventLabel,
+      status: centerStatus,
       name: centerName,
       value: centerValue,
       percentage: centerPercentage,
@@ -420,7 +448,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         selections,
         scaledFontSizes,
         formatValue,
-        onStatusChange: setCenterStatus,
       });
     };
 
@@ -495,10 +522,10 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       // Only clear center text if nothing is selected
       if (!selectedNodeId) {
         centerEventLabel.text('');
+        centerStatus.text('');
         centerName.text('');
         centerValue.text('');
         centerPercentage.text('');
-        setCenterStatus(null);
       }
     });
   }, [
@@ -508,7 +535,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     formatValue,
     showLegend,
     scaledFontSizes,
-    dimensionsKey,
     selectedNodeId,
     isDark,
   ]);
@@ -518,6 +544,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     if (
       !pathSelection ||
       !centerEventLabelSelection ||
+      !centerStatusSelection ||
       !centerNameSelection ||
       !centerValueSelection ||
       !centerPercentageSelection ||
@@ -528,6 +555,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Selections object for updateCenterText calls
     const selections = {
       eventLabel: centerEventLabelSelection,
+      status: centerStatusSelection,
       name: centerNameSelection,
       value: centerValueSelection,
       percentage: centerPercentageSelection,
@@ -541,7 +569,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         selections,
         scaledFontSizes,
         formatValue,
-        onStatusChange: setCenterStatus,
       });
     };
 
@@ -574,6 +601,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     hoveredLegendItem,
     pathSelection,
     centerEventLabelSelection,
+    centerStatusSelection,
     centerNameSelection,
     centerValueSelection,
     centerPercentageSelection,
@@ -583,82 +611,75 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     scaledFontSizes,
   ]);
 
-  // Effect to handle dimension changes from ChartLayout
-  const [layoutDimensions, setLayoutDimensions] = useState({ width: 0, height: 0 });
-
-  useEffect(() => {
-    const prevDimensions = dimensionsRef.current;
-    if (prevDimensions.width !== layoutDimensions.width || prevDimensions.height !== layoutDimensions.height) {
-      dimensionsRef.current = layoutDimensions;
-      setDimensionsKey(prev => prev + 1);
-    }
-  }, [layoutDimensions]);
-
   // Render chart content
   const renderChartContent = (dims: { width: number; height: number }) => {
-    // Update dimensions via effect hook to avoid setState during render
-    if (dims.width !== layoutDimensions.width || dims.height !== layoutDimensions.height) {
-      // Use setTimeout to schedule the update after render
-      setTimeout(() => setLayoutDimensions(dims), 0);
+    // Update dimensions ref directly (without state update to avoid re-render shifts)
+    if (dims.width !== dimensionsRef.current.width || dims.height !== dimensionsRef.current.height) {
+      dimensionsRef.current = { width: dims.width, height: dims.height };
     }
+
+    // Use passed dimensions directly instead of state to prevent re-render shifts
+    const chartWidth = dims.width;
+    const chartHeight = dims.height;
 
     return (
       <div
         style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
           width: '100%',
           height: '100%',
           position: 'relative',
         }}
       >
-        <svg
-          ref={svgRef}
-          width={layoutDimensions.width}
-          height={layoutDimensions.height}
-        />
-        {/* Status indicator overlay - positioned at center below SVG text */}
-        {centerStatus && (
+        {/* Scroll container for zoom */}
+        <div
+          ref={zoomContainerRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            overflow: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehavior: 'contain',
+            // Center content when not zoomed
+            display: zoomLevel === 1 ? 'flex' : undefined,
+            justifyContent: zoomLevel === 1 ? 'center' : undefined,
+            alignItems: zoomLevel === 1 ? 'center' : undefined,
+          }}
+        >
+          {/* Chart and status wrapper - scales together with zoom */}
           <div
             style={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              transform: 'translate(-50%, 3.2em)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              color: '#10b981',
-              fontSize: `${scaledFontSizes.sunburstCenterPercentage}px`,
-              fontWeight: 600,
-              pointerEvents: 'none',
+              position: 'relative',
+              width: chartWidth,
+              height: chartHeight,
+              flexShrink: 0,
+              transform: zoomLevel !== 1 ? `scale(${zoomLevel})` : undefined,
+              transformOrigin: 'top left',
             }}
           >
-            {centerStatus === 'paid' ? (
-              <Icon
-                ionIcon={checkmarkOutline}
-                style={{
-                  fontSize: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
-                  width: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
-                  height: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
-                }}
-              />
-            ) : (
-              <img
-                src="/assets/icons/circle-check-big.svg"
-                alt="Resolved"
-                style={{
-                  width: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
-                  height: `${scaledFontSizes.sunburstCenterPercentage * 1.2}px`,
-                  filter:
-                    'invert(52%) sepia(87%) saturate(398%) hue-rotate(93deg) brightness(97%) contrast(92%)',
-                }}
-              />
-            )}
-            {centerStatus === 'paid' ? 'Paid' : 'Resolved'}
+            <svg
+              ref={svgRef}
+              width={chartWidth}
+              height={chartHeight}
+              style={{
+                display: 'block',
+              }}
+            />
           </div>
-        )}
+          {/* Spacer for scroll container when zoomed */}
+          {zoomLevel > 1 && (
+            <div
+              style={{
+                width: chartWidth * zoomLevel,
+                height: chartHeight * zoomLevel,
+                pointerEvents: 'none',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+              }}
+            />
+          )}
+        </div>
       </div>
     );
   };

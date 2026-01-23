@@ -36,6 +36,8 @@ import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import ChartLayout from './ChartLayout';
 import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
+import { useChartZoom } from '../../hooks/useChartZoom';
+import { ZoomControls } from './ZoomControls';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 
@@ -79,10 +81,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const dimensionsRef = useRef({ width: 0, height: 0 });
-  const [dimensionsKey, setDimensionsKey] = useState(0);
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const hasAnimatedRef = useRef(false);
-  const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
+  // Fixed Y-axis width to prevent re-render/shift on load
+  const yAxisWidth = 70;
   const [hoveredAccount] = useState<string | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
@@ -124,6 +126,19 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
+
+  // Zoom functionality
+  const {
+    zoomLevel,
+    resetZoom,
+    zoomIn,
+    zoomOut,
+    canZoomIn,
+    canZoomOut,
+    isDefaultZoom,
+    containerRef: zoomContainerRef,
+  } = useChartZoom();
+  const chartContainerRef = useRef<HTMLDivElement>(null);
 
   // Load settings on mount
   useEffect(() => {
@@ -960,6 +975,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Render chart
   useEffect(() => {
+    // TEMPORARILY DISABLED - investigating layout shift issues
+    // Force disable all animations to prevent visual movement on render
+    hasAnimatedRef.current = true;
+
     const dimensions = dimensionsRef.current;
     if (
       !svgElement ||
@@ -1436,49 +1455,18 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
     if (yAxisSvgRef.current) {
       const yAxisSvg = select(yAxisSvgRef.current);
-
-      // Measure the widest Y-axis label to determine axis width
-      const yTickValues = yScale.ticks(5);
-      let maxLabelWidth = 0;
-      yTickValues.forEach((tickValue) => {
-        const labelText = formatYAxisValue(tickValue);
-        const tempText = yAxisSvg
-          .append('text')
-          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .style(
-            'font-family',
-            'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-          )
-          .style('visibility', 'hidden')
-          .text(labelText);
-        const labelWidth =
-          (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-        maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-        tempText.remove();
-      });
-
-      // Calculate Y-axis width: label width + padding
-      // Use a small multiplier (1.15) to account for font rendering differences
-      const measuredWidth = Math.ceil(maxLabelWidth * 1.15);
-      const leftPadding = 16; // Space for negative signs and currency symbols
       const rightPadding = 6;
-      const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
-
-      // Update Y-axis width state if changed
-      if (calculatedYAxisWidth !== yAxisWidth) {
-        setYAxisWidth(calculatedYAxisWidth);
-      }
 
       const yAxis = axisLeft(yScale)
         .ticks(5)
         .tickFormat((d) => formatYAxisValue(d as number));
 
-      // Position axis so labels are right-aligned within the Y-axis area
+      // Position axis using fixed yAxisWidth
       const yAxisGroup = yAxisSvg
         .append('g')
         .attr(
           'transform',
-          `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+          `translate(${yAxisWidth - rightPadding},${dims.marginTop})`,
         );
 
       yAxisGroup
@@ -1635,7 +1623,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     accountColors,
     vizMode,
     accountTransactionData,
-    dimensionsKey,
     yAxisWidth,
     totalLineColor,
   ]);
@@ -1847,12 +1834,16 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // Trigger chart re-render via a ref update that useEffect will detect
-        setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // TEMPORARILY DISABLED - investigating layout shift issues
+        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
       }
+
+      const chartWidth = Math.max(0, layoutDimensions.width - yAxisWidth);
+      const chartHeight = layoutDimensions.height;
 
       return (
         <div
+          ref={chartContainerRef}
           style={{
             position: 'relative',
             width: '100%',
@@ -1863,7 +1854,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           <svg
             ref={yAxisSvgRef}
             width={yAxisWidth}
-            height={layoutDimensions.height}
+            height={chartHeight}
             style={{
               position: 'absolute',
               top: 0,
@@ -1872,18 +1863,43 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               backgroundColor: 'var(--ion-background-color)',
             }}
           />
-          {/* Main chart SVG */}
-          <svg
-            ref={svgCallbackRef}
-            width={Math.max(0, layoutDimensions.width - yAxisWidth)}
-            height={layoutDimensions.height}
+          {/* Chart scroll container */}
+          <div
+            ref={zoomContainerRef}
             style={{
-              display: 'block',
               position: 'absolute',
               top: 0,
               left: yAxisWidth,
+              right: 0,
+              bottom: 0,
+              overflow: 'auto',
+              WebkitOverflowScrolling: 'touch',
+              overscrollBehavior: 'contain',
             }}
-          />
+          >
+            {/* Main chart SVG */}
+            <svg
+              ref={svgCallbackRef}
+              width={chartWidth}
+              height={chartHeight}
+              style={{
+                display: 'block',
+                minWidth: chartWidth,
+                transform: zoomLevel !== 1 ? `scale(${zoomLevel})` : undefined,
+                transformOrigin: 'top left',
+              }}
+            />
+            {/* Spacer for scroll container when zoomed */}
+            {zoomLevel > 1 && (
+              <div
+                style={{
+                  width: chartWidth * zoomLevel,
+                  height: chartHeight * zoomLevel,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+          </div>
           <D3Tooltip
             visible={tooltipData.visible}
             position={tooltipData.position}
@@ -2173,6 +2189,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       accountColors,
       visibleAccounts,
       currency,
+      zoomLevel,
+      zoomContainerRef,
     ],
   );
 
@@ -2251,6 +2269,19 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       hideSave
     >
       <IonList>
+        <IonListHeader style={{ fontSize: '18px', fontWeight: 600 }}>
+          General
+        </IonListHeader>
+        <ZoomControls
+          zoomLevel={zoomLevel}
+          canZoomIn={canZoomIn}
+          canZoomOut={canZoomOut}
+          isDefaultZoom={isDefaultZoom}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
+          onResetZoom={resetZoom}
+          style={{ paddingLeft: '24px' }}
+        />
         <IonListHeader style={{ fontSize: '18px', fontWeight: 600 }}>
           Visible Accounts
         </IonListHeader>

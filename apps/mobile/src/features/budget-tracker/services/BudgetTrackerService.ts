@@ -81,7 +81,7 @@ import {
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, getEffectiveAmount } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
@@ -2501,8 +2501,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             case 'amt':
               row[name] =
                 itemEvent.item.category.typ === EXPENSE_CATEGORY
-                  ? -itemEvent.amt
-                  : itemEvent.amt;
+                  ? -getEffectiveAmount(itemEvent)
+                  : getEffectiveAmount(itemEvent);
               break;
             case 'dueOn':
               row[name] = DateUtils.formatDate(itemEvent.dueOn);

@@ -58,7 +58,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   const { fontSize } = useFontSize();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
-  const [readyToAnimate, setReadyToAnimate] = useState(false);
+  // TEMPORARY: Disable fade-in animation to diagnose slide-down issue
+  const [readyToAnimate, _setReadyToAnimate] = useState(true);
   const [isLandscape, setIsLandscape] = useState(
     typeof window !== 'undefined'
       ? window.innerWidth > window.innerHeight
@@ -121,23 +122,24 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     loadLegendDimensions();
   }, []);
 
+  // TEMPORARILY DISABLED - investigating slide-down issue
   // Reset animation state when loading starts (so fade-in plays after loading completes)
-  useEffect(() => {
-    if (isLoading) {
-      setReadyToAnimate(false);
-      setDimensions({ width: 0, height: 0 });
-    }
-  }, [isLoading]);
+  // useEffect(() => {
+  //   if (isLoading) {
+  //     setReadyToAnimate(false);
+  //     setDimensions({ width: 0, height: 0 });
+  //   }
+  // }, [isLoading]);
 
   // Delay fade-in animation until layout has settled
-  useEffect(() => {
-    if (dimensions.width > 0 && dimensions.height > 0 && !readyToAnimate) {
-      const timer = requestAnimationFrame(() => {
-        setReadyToAnimate(true);
-      });
-      return () => cancelAnimationFrame(timer);
-    }
-  }, [dimensions.width, dimensions.height, readyToAnimate]);
+  // useEffect(() => {
+  //   if (dimensions.width > 0 && dimensions.height > 0 && !readyToAnimate) {
+  //     const timer = requestAnimationFrame(() => {
+  //       setReadyToAnimate(true);
+  //     });
+  //     return () => cancelAnimationFrame(timer);
+  //   }
+  // }, [dimensions.width, dimensions.height, readyToAnimate]);
 
   // Handle container resize and orientation changes
   // NOTE: isLoading is in dependencies so ResizeObserver re-attaches when loading completes.
@@ -499,7 +501,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         </div>
       ) : (
         <div
-          className={readyToAnimate ? 'animate-fade-in' : undefined}
+          // TEMPORARILY DISABLED - investigating slide-down issue
+          // className={readyToAnimate ? 'animate-fade-in' : undefined}
           style={{
             display: 'flex',
             flexDirection: isMobile ? 'column' : 'row',

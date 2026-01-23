@@ -525,32 +525,30 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                   {isIncome ? '+' : ''}
                   {formattedAmount}
                 </span>
-                <PositionBadge
-                  text={badgeText}
-                  style={{
-                    '--background': 'transparent',
-                    '--color': textColor,
-                    border: `1px solid ${textColor}`,
-                  } as React.CSSProperties}
-                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                  <PositionBadge
+                    text={badgeText}
+                    style={{
+                      '--background': 'transparent',
+                      '--color': textColor,
+                      border: `1px solid ${textColor}`,
+                    } as React.CSSProperties}
+                  />
+                  {/* Paid checkmark - in top right corner */}
+                  {isPaid && (
+                    <Icon
+                      ionIcon={checkmarkOutline}
+                      size="1rem"
+                      style={{ color: textColor, flexShrink: 0 }}
+                    />
+                  )}
+                </div>
               </div>
               <div className="fc-event-title">
                 <span>{name}</span>
               </div>
             </div>
           </div>
-            {/* Paid checkmark */}
-            {isPaid && (
-              <Icon
-                ionIcon={checkmarkOutline}
-                style={{
-                  fontSize: '0.75rem',
-                  color: textColor,
-                  marginLeft: '0.25rem',
-                  flexShrink: 0,
-                }}
-              />
-            )}
           </div>
         </>
       );

@@ -49,6 +49,8 @@ import {
 import ChartLayout from './ChartLayout';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { useChartZoom } from '../../hooks/useChartZoom';
+import { ZoomControls } from './ZoomControls';
 
 // Selection type for upcoming expenses chart
 export interface UpcomingExpenseSelection {
@@ -139,9 +141,7 @@ const D3UpcomingBillsChart = forwardRef<
     }, []);
     const dimensionsRef = useRef({ width: 0, height: 0 });
     const hasAnimatedRef = useRef(false);
-    const [dimensionsKey, setDimensionsKey] = useState(0);
-    const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
-    const [yAxisWidth, setYAxisWidth] = useState(50); // Dynamic width for Y-axis area
+    const svgWidthRef = useRef(800); // Track actual SVG width for D3 effect
     const [hoveredBar, setHoveredBar] = useState<number | null>(null);
     const [hoveredLegendItem, setHoveredLegendItem] =
       useState<TreeLegendItem | null>(null);
@@ -153,6 +153,8 @@ const D3UpcomingBillsChart = forwardRef<
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [showTransactionTracked, setShowTransactionTracked] = useState(false);
     const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
+    // Fixed Y-axis width to prevent re-render/shift on load
+    const yAxisWidth = normalizeBarHeights ? 16 : 50;
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
@@ -203,6 +205,18 @@ const D3UpcomingBillsChart = forwardRef<
       () => getScaledChartFonts(fontSize),
       [fontSize],
     );
+
+    // Zoom functionality
+    const {
+      zoomLevel,
+      resetZoom,
+      zoomIn,
+      zoomOut,
+      canZoomIn,
+      canZoomOut,
+      isDefaultZoom,
+      containerRef: zoomContainerRef,
+    } = useChartZoom();
 
     // Manual touch scroll handling for mobile (needs passive: false to preventDefault)
     useEffect(() => {
@@ -674,8 +688,8 @@ const D3UpcomingBillsChart = forwardRef<
         chartMargins,
       );
 
-      // Update SVG width state for horizontal scrolling
-      setSvgWidth(chartContentWidth);
+      // Update SVG width ref (render function calculates its own value)
+      svgWidthRef.current = chartContentWidth;
 
       // Create data with truncated labels for x-axis, preserving original order
       const chartDataWithTruncated = chartData.map((d, index) => ({
@@ -999,54 +1013,19 @@ const D3UpcomingBillsChart = forwardRef<
 
       // When normalized, hide Y-axis (sqrt+capping makes dollar labels misleading)
       // Bar labels already show actual amounts
-      if (normalizeBarHeights) {
-        const minimalWidth = 16;
-        if (yAxisWidth !== minimalWidth) {
-          setYAxisWidth(minimalWidth);
-        }
-      } else {
-        // Measure the widest Y-axis label to determine axis width
-        const yTickValues = yScale.ticks(5);
-        let maxLabelWidth = 0;
-        yTickValues.forEach((tickValue) => {
-          const labelText = formatYAxisValue(tickValue);
-          const tempText = yAxisSvg
-            .append('text')
-            .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-            .style(
-              'font-family',
-              'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-            )
-            .style('visibility', 'hidden')
-            .text(labelText);
-          const labelWidth =
-            (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-          maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-          tempText.remove();
-        });
-
-        // Calculate Y-axis width: label width + padding
-        // Use a small multiplier (1.1) to account for any font rendering differences
-        const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-        const leftPadding = 10; // Enough space so "$" isn't cropped
+      if (!normalizeBarHeights) {
         const rightPadding = 6;
-        const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
-
-        // Update Y-axis width state if changed
-        if (calculatedYAxisWidth !== yAxisWidth) {
-          setYAxisWidth(calculatedYAxisWidth);
-        }
 
         const yAxis = axisLeft(yScale)
           .ticks(5)
           .tickFormat((d) => formatYAxisValue(d as number));
 
-        // Position axis so labels are left-aligned with small padding
+        // Position axis using fixed yAxisWidth
         const yAxisGroup = yAxisSvg
           .append('g')
           .attr(
             'transform',
-            `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+            `translate(${yAxisWidth - rightPadding},${dims.marginTop})`,
           );
 
         yAxisGroup
@@ -1063,7 +1042,6 @@ const D3UpcomingBillsChart = forwardRef<
       fontSize,
       scaledFontSizes,
       currency,
-      dimensionsKey,
       yAxisWidth,
       normalizeBarHeights,
     ]);
@@ -1263,19 +1241,31 @@ const D3UpcomingBillsChart = forwardRef<
       </div>
     );
 
+    // Minimum bar width for SVG width calculation
+    const MIN_BAR_WIDTH_APPROX = 70; // Approximate minimum width per bar in pixels
+
     // Render chart content
     const renderChartContent = (layoutDimensions: {
       width: number;
       height: number;
     }) => {
+      // Calculate SVG width inline to avoid state-based re-renders
+      const numBars = chartData.length || 1;
+      const totalBarWidth = numBars * MIN_BAR_WIDTH_APPROX;
+      const availableWidth = layoutDimensions.width - yAxisWidth;
+      const calculatedSvgWidth = Math.max(availableWidth, totalBarWidth);
+
+      // Update ref for D3 effect
+      svgWidthRef.current = calculatedSvgWidth;
+
       // Update dimensions ref without causing setState during render
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // Trigger chart re-render via a ref update that useEffect will detect
-        setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // TEMPORARILY DISABLED - investigating layout shift issues
+        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
       }
 
       return (
@@ -1302,7 +1292,10 @@ const D3UpcomingBillsChart = forwardRef<
 
           {/* Chart scroll container */}
           <div
-            ref={scrollContainerRef}
+            ref={(node) => {
+              scrollContainerRef(node);
+              zoomContainerRef(node);
+            }}
             style={{
               position: 'absolute',
               top: 0,
@@ -1316,17 +1309,29 @@ const D3UpcomingBillsChart = forwardRef<
           >
             <svg
               ref={svgRef}
-              width={svgWidth}
+              width={calculatedSvgWidth}
               height={layoutDimensions.height}
               style={{
                 display: 'block',
                 minWidth: layoutDimensions.width - yAxisWidth,
+                transform: zoomLevel !== 1 ? `scale(${zoomLevel})` : undefined,
+                transformOrigin: 'top left',
               }}
             />
+            {/* Spacer for scroll container when zoomed */}
+            {zoomLevel > 1 && (
+              <div
+                style={{
+                  width: calculatedSvgWidth * zoomLevel,
+                  height: layoutDimensions.height * zoomLevel,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
           </div>
 
           {/* Scroll indicators - fade gradients on edges */}
-          {svgWidth > layoutDimensions.width - yAxisWidth && (
+          {calculatedSvgWidth > layoutDimensions.width - yAxisWidth && (
             <>
               {/* Right scroll indicator */}
               <div
@@ -1513,7 +1518,18 @@ const D3UpcomingBillsChart = forwardRef<
           hideSave
         >
           <IonList>
-            <IonListHeader>Display Options</IonListHeader>
+            <IonListHeader>General</IonListHeader>
+            <ZoomControls
+              zoomLevel={zoomLevel}
+              canZoomIn={canZoomIn}
+              canZoomOut={canZoomOut}
+              isDefaultZoom={isDefaultZoom}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onResetZoom={resetZoom}
+              style={{ paddingLeft: '24px' }}
+            />
+            <IonListHeader style={{ marginTop: '8px' }}>Display Options</IonListHeader>
             <IonItem
               button
               detail={false}

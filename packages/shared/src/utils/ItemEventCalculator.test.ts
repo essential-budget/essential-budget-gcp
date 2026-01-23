@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { calculateItemEvents } from './ItemEventCalculator';
+import { calculateItemEvents, addPlannerHeaders, recalculateRunningTotals, getEffectiveAmount } from './ItemEventCalculator';
 import { DateUtils } from './DateUtils';
 import type { Account } from '../schemas/budget-tracker/account.schema';
 import type { Category } from '../schemas/budget-tracker/category.schema';
 import type { Schedule } from '../schemas/budget-tracker/schedule.schema';
 import type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
-import type { Item, ItemEvent } from '../types/budget-tracker';
+import type { Item, ItemEvent, ItemEventHeader } from '../types/budget-tracker';
+import { PlannerHeaderType } from '../types/budget-tracker';
 
 /**
  * Test helpers for creating consistent test data
@@ -1592,6 +1593,1038 @@ describe('ItemEventCalculator', () => {
       expect(events[0].pos).toBe(1);
       expect(events[1].pos).toBe(1);
       expect(events[0].id).not.toBe(events[1].id);
+    });
+  });
+
+  describe('addPlannerHeaders', () => {
+    /**
+     * Helper to check if an item is a header
+     */
+    function isHeader(item: ItemEvent | ItemEventHeader): item is ItemEventHeader {
+      return 'header' in item && item.header === true;
+    }
+
+    /**
+     * Helper to get headers from result
+     */
+    function getHeaders(result: (ItemEvent | ItemEventHeader)[]): ItemEventHeader[] {
+      return result.filter(isHeader);
+    }
+
+    it('should return events unchanged when headerType is None', () => {
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
+      const item = createItem(account, category, [schedule], { nm: 'Test' });
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.None);
+
+      expect(result).toHaveLength(1);
+      expect(getHeaders(result)).toHaveLength(0);
+    });
+
+    it('should add monthly headers with correct income/expense totals', () => {
+      const account = createAccount({ bal: 100000 });
+      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+
+      const incomeItem = createItem(
+        account,
+        incomeCategory,
+        [createSchedule({ id: 'sch-1', amt: 200000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        { id: 'item-1', nm: 'Salary' },
+      );
+      const expenseItem = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-2', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        { id: 'item-2', nm: 'Rent' },
+      );
+
+      const events = calculateItemEvents({
+        items: [incomeItem, expenseItem],
+        changes: [],
+        accounts: [account],
+        categories: [incomeCategory, expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      expect(headers[0].nm).toContain('Jan'); // "Start of Month: Jan 1, 2025"
+      expect(headers[0].inc).toBe(200000); // $2000 income
+      expect(headers[0].exp).toBe(-50000); // $500 expense (stored as negative)
+      expect(headers[0].diff).toBe(150000); // $2000 - $500 = $1500
+    });
+
+    it('should NOT include transfers in header totals', () => {
+      const checking = createAccount({ id: 'checking', bal: 100000, sort: 1 });
+      const savings = createAccount({ id: 'savings', bal: 50000, sort: 2 });
+      const transferCategory = createCategory({ id: 'cat-xfr', typ: 'T', nm: 'Transfer' });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+
+      const transferItem = createItem(
+        checking,
+        transferCategory,
+        [createSchedule({ id: 'sch-1', amt: 30000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        { id: 'item-1', nm: 'To Savings', xfr: 'savings' },
+      );
+      const expenseItem = createItem(
+        checking,
+        expenseCategory,
+        [createSchedule({ id: 'sch-2', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        { id: 'item-2', nm: 'Groceries' },
+      );
+
+      const events = calculateItemEvents({
+        items: [transferItem, expenseItem],
+        changes: [],
+        accounts: [checking, savings],
+        categories: [transferCategory, expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Transfer should NOT be counted in header totals
+      expect(headers[0].inc).toBe(0); // No income
+      expect(headers[0].exp).toBe(-20000); // Only the expense
+      expect(headers[0].diff).toBe(-20000);
+    });
+
+    it('should use change amount when present', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
+      const item = createItem(account, expenseCategory, [schedule], { nm: 'Variable Bill' });
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        amt: 7500, // Override to $75
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Should use the changed amount, not original
+      expect(headers[0].exp).toBe(-7500);
+    });
+
+    it('should use max(budgeted, transactions) for tracking items in header totals', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-trk', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $50
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Groceries',
+        trk: true, // Tracking enabled
+      });
+
+      // Transactions total $70 (greater than budgeted $50)
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 3000, date: new Date() },
+          { id: 'tx-2', amount: 4000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Header should use $70 (transaction total), not $50 (budgeted)
+      expect(headers[0].exp).toBe(-7000);
+    });
+
+    it('should use budgeted amount when transactions are less than budgeted for tracking items', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-trk', amt: 10000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $100
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Groceries',
+        trk: true, // Tracking enabled
+      });
+
+      // Transactions total $30 (less than budgeted $100)
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 1500, date: new Date() },
+          { id: 'tx-2', amount: 1500, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Header should use $100 (budgeted), not $30 (transaction total)
+      expect(headers[0].exp).toBe(-10000);
+    });
+
+    it('should handle tracking income items with transactions exceeding budget', () => {
+      const account = createAccount({ bal: 100000 });
+      const incomeCategory = createCategory({ typ: 'I' });
+      const schedule = createSchedule({ id: 'sch-trk', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $500
+      const item = createItem(account, incomeCategory, [schedule], {
+        nm: 'Side Gig',
+        trk: true, // Tracking enabled
+      });
+
+      // Transactions total $800 (greater than budgeted $500)
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 40000, date: new Date() },
+          { id: 'tx-2', amount: 40000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [incomeCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Header should use $800 (transaction total), not $500 (budgeted)
+      expect(headers[0].inc).toBe(80000);
+    });
+
+    it('should not apply tracking logic to non-tracking items with transactions', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $50
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Non-Tracked',
+        trk: false, // Tracking NOT enabled
+      });
+
+      // Even if transactions exist, tracking logic should not apply
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 3000, date: new Date() },
+          { id: 'tx-2', amount: 4000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Should use budgeted amount since trk is false
+      expect(headers[0].exp).toBe(-5000);
+    });
+
+    it('should create separate headers for different months', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+
+      const janItem = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+        { id: 'item-1', nm: 'Jan Expense' },
+      );
+      const febItem = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-2', amt: 7500, on: DateUtils.toDateAtNoon('2025-02-15') })],
+        { id: 'item-2', nm: 'Feb Expense' },
+      );
+
+      const events = calculateItemEvents({
+        items: [janItem, febItem],
+        changes: [],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 2,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(2);
+      expect(headers[0].nm).toContain('Jan'); // "Start of Month: Jan 1, 2025"
+      expect(headers[0].exp).toBe(-5000);
+      expect(headers[1].nm).toContain('Feb'); // "Start of Month: Feb 1, 2025"
+      expect(headers[1].exp).toBe(-7500);
+    });
+
+    it('should return empty array for empty events', () => {
+      const result = addPlannerHeaders([], PlannerHeaderType.Month);
+      expect(result).toEqual([]);
+    });
+
+    it('should handle mixed tracking and non-tracking items in same period', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+
+      // Non-tracking item: budgeted $50
+      const nonTrackingItem = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-1', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        { id: 'item-1', nm: 'Fixed Bill', trk: false },
+      );
+
+      // Tracking item: budgeted $50, transactions $70
+      const trackingItem = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-2', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        { id: 'item-2', nm: 'Groceries', trk: true },
+      );
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: 'item-2',
+        schId: 'sch-2',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 3000, date: new Date() },
+          { id: 'tx-2', amount: 4000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [nonTrackingItem, trackingItem],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+      // Total: $50 (non-tracking) + $70 (tracking with transactions) = $120
+      expect(headers[0].exp).toBe(-12000);
+    });
+
+    it('should ensure header totals match running balance calculations for tracking items', () => {
+      const account = createAccount({ bal: 100000 }); // $1000
+      const expenseCategory = createCategory({ typ: 'E' });
+      const schedule = createSchedule({ id: 'sch-trk', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') }); // Budgeted: $50
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Groceries',
+        trk: true,
+      });
+
+      // Transactions total $70
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 3000, date: new Date() },
+          { id: 'tx-2', amount: 4000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      // Running balance should use $70: $1000 - $70 = $930
+      expect(getAccountBalance(events[0], account.id)).toBe(93000);
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      // Header totals should also use $70 (matching running balance logic)
+      expect(headers[0].exp).toBe(-7000);
+
+      // The absolute values should match
+      expect(Math.abs(headers[0].exp)).toBe(100000 - getAccountBalance(events[0], account.id)!);
+    });
+
+    it('should calculate correct header totals with multiple accounts, income, expenses, and transfers', () => {
+      // Setup: Checking ($2000), Savings ($500), Credit Card (-$200)
+      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 200000, sort: 1 });
+      const savings = createAccount({ id: 'savings', nm: 'Savings', bal: 50000, sort: 2 });
+      const creditCard = createAccount({ id: 'cc', nm: 'Credit Card', bal: -20000, sort: 3 });
+
+      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
+      const transferCategory = createCategory({ id: 'cat-xfr', typ: 'T', nm: 'Transfer', sort: 2 });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 3 });
+
+      // January events:
+      // 1. Salary: +$3000 income to Checking (Jan 5)
+      const salaryItem = createItem(
+        checking,
+        incomeCategory,
+        [createSchedule({ id: 'sch-salary', amt: 300000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        { id: 'item-salary', nm: 'Salary' },
+      );
+
+      // 2. Transfer: $500 from Checking to Savings (Jan 10) - should NOT affect header totals
+      const transferItem = createItem(
+        checking,
+        transferCategory,
+        [createSchedule({ id: 'sch-xfr', amt: 50000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        { id: 'item-xfr', nm: 'To Savings', xfr: 'savings' },
+      );
+
+      // 3. Rent: -$1200 expense from Checking (Jan 15)
+      const rentItem = createItem(
+        checking,
+        expenseCategory,
+        [createSchedule({ id: 'sch-rent', amt: 120000, on: DateUtils.toDateAtNoon('2025-01-15') })],
+        { id: 'item-rent', nm: 'Rent' },
+      );
+
+      // 4. Groceries (tracking): budgeted $200, transactions total $250 from Checking (Jan 20)
+      const groceriesItem = createItem(
+        checking,
+        expenseCategory,
+        [createSchedule({ id: 'sch-groceries', amt: 20000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        { id: 'item-groceries', nm: 'Groceries', trk: true },
+      );
+
+      // 5. Coffee: -$50 expense from Credit Card (Jan 25)
+      const coffeeItem = createItem(
+        creditCard,
+        expenseCategory,
+        [createSchedule({ id: 'sch-coffee', amt: 5000, on: DateUtils.toDateAtNoon('2025-01-25') })],
+        { id: 'item-coffee', nm: 'Coffee' },
+      );
+
+      const groceriesChange: ItemEventChange = {
+        id: 'change-groceries',
+        budgetId: 'budget-1',
+        itemId: 'item-groceries',
+        schId: 'sch-groceries',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 12500, date: new Date() },
+          { id: 'tx-2', amount: 12500, date: new Date() },
+        ], // Total: $250
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [salaryItem, transferItem, rentItem, groceriesItem, coffeeItem],
+        changes: [groceriesChange],
+        accounts: [checking, savings, creditCard],
+        categories: [incomeCategory, transferCategory, expenseCategory],
+        forecastMonths: 1,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(1);
+
+      // Expected header totals:
+      // Income: $3000 (salary)
+      expect(headers[0].inc).toBe(300000);
+
+      // Expenses: $1200 (rent) + $250 (groceries - uses transaction total) + $50 (coffee) = $1500
+      // Transfer is NOT included
+      expect(headers[0].exp).toBe(-150000);
+
+      // Diff: $3000 - $1500 = $1500
+      expect(headers[0].diff).toBe(150000);
+
+      // Verify running balances are also correct
+      const eventsList = result.filter((e): e is ItemEvent => !isHeader(e));
+
+      // After all events:
+      // Checking: $2000 + $3000 (salary) - $500 (transfer out) - $1200 (rent) - $250 (groceries) = $3050
+      const lastCheckingBalance = eventsList[eventsList.length - 1].totals.find(t => t.id === 'checking')?.bal;
+      expect(lastCheckingBalance).toBe(305000);
+
+      // Savings: $500 + $500 (transfer in) = $1000
+      const lastSavingsBalance = eventsList[eventsList.length - 1].totals.find(t => t.id === 'savings')?.bal;
+      expect(lastSavingsBalance).toBe(100000);
+
+      // Credit Card: -$200 - $50 (coffee) = -$250
+      const lastCCBalance = eventsList[eventsList.length - 1].totals.find(t => t.id === 'cc')?.bal;
+      expect(lastCCBalance).toBe(-25000);
+    });
+
+    it('should handle complex scenario with tracking items across multiple periods', () => {
+      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 100000, sort: 1 });
+      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income', sort: 1 });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense', sort: 2 });
+
+      // January: Income $2000, Tracking expense budgeted $100 with $150 in transactions
+      const janIncomeItem = createItem(
+        checking,
+        incomeCategory,
+        [createSchedule({ id: 'sch-jan-inc', amt: 200000, on: DateUtils.toDateAtNoon('2025-01-05') })],
+        { id: 'item-jan-inc', nm: 'Jan Salary' },
+      );
+
+      const janTrackingItem = createItem(
+        checking,
+        expenseCategory,
+        [createSchedule({ id: 'sch-jan-trk', amt: 10000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        { id: 'item-jan-trk', nm: 'Jan Groceries', trk: true },
+      );
+
+      // February: Income $2000, Tracking expense budgeted $100 with $80 in transactions (under budget)
+      const febIncomeItem = createItem(
+        checking,
+        incomeCategory,
+        [createSchedule({ id: 'sch-feb-inc', amt: 200000, on: DateUtils.toDateAtNoon('2025-02-05') })],
+        { id: 'item-feb-inc', nm: 'Feb Salary' },
+      );
+
+      const febTrackingItem = createItem(
+        checking,
+        expenseCategory,
+        [createSchedule({ id: 'sch-feb-trk', amt: 10000, on: DateUtils.toDateAtNoon('2025-02-20') })],
+        { id: 'item-feb-trk', nm: 'Feb Groceries', trk: true },
+      );
+
+      const janChange: ItemEventChange = {
+        id: 'change-jan',
+        budgetId: 'budget-1',
+        itemId: 'item-jan-trk',
+        schId: 'sch-jan-trk',
+        pos: 1,
+        txs: [
+          { id: 'tx-jan-1', amount: 8000, date: new Date() },
+          { id: 'tx-jan-2', amount: 7000, date: new Date() },
+        ], // Total: $150 (over budget)
+        upd: new Date().toISOString(),
+      };
+
+      const febChange: ItemEventChange = {
+        id: 'change-feb',
+        budgetId: 'budget-1',
+        itemId: 'item-feb-trk',
+        schId: 'sch-feb-trk',
+        pos: 1,
+        txs: [
+          { id: 'tx-feb-1', amount: 4000, date: new Date() },
+          { id: 'tx-feb-2', amount: 4000, date: new Date() },
+        ], // Total: $80 (under budget)
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [janIncomeItem, janTrackingItem, febIncomeItem, febTrackingItem],
+        changes: [janChange, febChange],
+        accounts: [checking],
+        categories: [incomeCategory, expenseCategory],
+        forecastMonths: 2,
+      });
+
+      const result = addPlannerHeaders(events, PlannerHeaderType.Month);
+      const headers = getHeaders(result);
+
+      expect(headers).toHaveLength(2);
+
+      // January: Income $2000, Expenses $150 (uses max of budget $100 vs transactions $150)
+      expect(headers[0].inc).toBe(200000);
+      expect(headers[0].exp).toBe(-15000); // $150 (transactions > budget)
+      expect(headers[0].diff).toBe(185000); // $2000 - $150 = $1850
+
+      // February: Income $2000, Expenses $100 (uses budget $100, since transactions $80 < budget)
+      expect(headers[1].inc).toBe(200000);
+      expect(headers[1].exp).toBe(-10000); // $100 (budget > transactions)
+      expect(headers[1].diff).toBe(190000); // $2000 - $100 = $1900
+    });
+  });
+
+  describe('getEffectiveAmount', () => {
+    it('should return budgeted amount when no transactions', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 });
+      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 5000, // $50
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        nm: 'Test Expense',
+        trk: false, // Not tracking
+      });
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const result = getEffectiveAmount(events[0]);
+      expect(result).toBe(5000); // Returns budgeted amount
+    });
+
+    it('should return budgeted amount when tracking item has no transactions', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 });
+      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 5000, // $50
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        nm: 'Test Expense',
+        trk: true, // Tracking enabled
+      });
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const result = getEffectiveAmount(events[0]);
+      expect(result).toBe(5000); // Returns budgeted amount when no transactions
+    });
+
+    it('should return budgeted amount when transactions total is less than budget', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 });
+      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 10000, // $100 budget
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        nm: 'Test Expense',
+        trk: true, // Tracking enabled
+      });
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 3000, date: new Date() },
+          { id: 'tx-2', amount: 4000, date: new Date() },
+        ], // Total: $70 (less than $100 budget)
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const result = getEffectiveAmount(events[0]);
+      expect(result).toBe(10000); // Returns budget since it's higher
+    });
+
+    it('should return transaction total when it exceeds budget', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 });
+      const category = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 10000, // $100 budget
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        nm: 'Test Expense',
+        trk: true, // Tracking enabled
+      });
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 6000, date: new Date() },
+          { id: 'tx-2', amount: 7000, date: new Date() },
+        ], // Total: $130 (exceeds $100 budget)
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const result = getEffectiveAmount(events[0]);
+      expect(result).toBe(13000); // Returns transaction total since it's higher
+    });
+
+    it('should preserve sign for income items', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 });
+      const category = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
+      const schedule = createSchedule({
+        id: 'sch-1',
+        amt: 50000, // $500 budget
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, category, [schedule], {
+        id: 'item-1',
+        nm: 'Test Income',
+        trk: true, // Tracking enabled
+      });
+
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: 'item-1',
+        schId: 'sch-1',
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 30000, date: new Date() },
+          { id: 'tx-2', amount: 40000, date: new Date() },
+        ], // Total: $700 (exceeds $500 budget)
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 1,
+      });
+
+      const result = getEffectiveAmount(events[0]);
+      expect(result).toBe(70000); // Returns transaction total, preserving positive sign
+    });
+  });
+
+  describe('recalculateRunningTotals', () => {
+    it('should recalculate running totals correctly after filtering resolved events', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 }); // $1000
+      const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+
+      // Create events: Income (resolved), Expense1, Expense2
+      // The resolved income should be filtered out before recalculating
+      const incomeSchedule = createSchedule({
+        id: 'sch-income',
+        amt: 200000, // $2000
+        on: DateUtils.toDateAtNoon('2025-01-05'),
+        res: [1], // Resolved
+      });
+      const expense1Schedule = createSchedule({
+        id: 'sch-exp1',
+        amt: 30000, // $300
+        on: DateUtils.toDateAtNoon('2025-01-10'),
+      });
+      const expense2Schedule = createSchedule({
+        id: 'sch-exp2',
+        amt: 50000, // $500
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const incomeItem = createItem(account, incomeCategory, [incomeSchedule], {
+        id: 'item-income',
+        nm: 'Salary',
+      });
+      const expense1Item = createItem(account, expenseCategory, [expense1Schedule], {
+        id: 'item-exp1',
+        nm: 'Groceries',
+      });
+      const expense2Item = createItem(account, expenseCategory, [expense2Schedule], {
+        id: 'item-exp2',
+        nm: 'Utilities',
+      });
+
+      // Calculate all events (including resolved)
+      const allEvents = calculateItemEvents({
+        items: [incomeItem, expense1Item, expense2Item],
+        changes: [],
+        accounts: [account],
+        categories: [incomeCategory, expenseCategory],
+        forecastMonths: 1,
+      });
+
+      // All events should have totals that include the resolved income
+      // Income first (sorted by type), then expenses
+      const incomeEvent = allEvents.find((e) => e.nm === 'Salary');
+      const exp1Event = allEvents.find((e) => e.nm === 'Groceries');
+      const exp2Event = allEvents.find((e) => e.nm === 'Utilities');
+
+      expect(incomeEvent).toBeDefined();
+      expect(incomeEvent!.sts).toBe('R'); // Resolved
+
+      // Before filtering: $1000 + $2000 = $3000 after income
+      expect(getAccountBalance(incomeEvent!, account.id)).toBe(300000);
+      // $3000 - $300 = $2700 after expense1
+      expect(getAccountBalance(exp1Event!, account.id)).toBe(270000);
+      // $2700 - $500 = $2200 after expense2
+      expect(getAccountBalance(exp2Event!, account.id)).toBe(220000);
+
+      // Filter out resolved events (simulating planner behavior)
+      const nonResolvedEvents = allEvents.filter((e) => e.sts !== 'R');
+      expect(nonResolvedEvents).toHaveLength(2); // Only the two expenses
+
+      // Before recalculation, events still have old totals (with resolved income)
+      expect(getAccountBalance(nonResolvedEvents[0], account.id)).toBe(270000);
+
+      // Recalculate running totals without resolved events
+      recalculateRunningTotals(nonResolvedEvents, [account]);
+
+      // After recalculation: $1000 - $300 = $700 (no income!)
+      expect(getAccountBalance(nonResolvedEvents[0], account.id)).toBe(70000);
+      // $700 - $500 = $200
+      expect(getAccountBalance(nonResolvedEvents[1], account.id)).toBe(20000);
+    });
+
+    it('should handle multiple accounts correctly when recalculating', () => {
+      const checking = createAccount({ id: 'checking', nm: 'Checking', bal: 100000, sort: 1 });
+      const savings = createAccount({ id: 'savings', nm: 'Savings', bal: 50000, sort: 2 });
+      const transferCategory = createCategory({ id: 'cat-xfr', typ: 'T', nm: 'Transfer' });
+      const expenseCategory = createCategory({ id: 'cat-exp', typ: 'E', nm: 'Expense' });
+
+      // Transfer (resolved), then expense from checking
+      const transferSchedule = createSchedule({
+        id: 'sch-xfr',
+        amt: 30000, // $300 transfer
+        on: DateUtils.toDateAtNoon('2025-01-05'),
+        res: [1], // Resolved
+      });
+      const expenseSchedule = createSchedule({
+        id: 'sch-exp',
+        amt: 20000, // $200 expense
+        on: DateUtils.toDateAtNoon('2025-01-10'),
+      });
+
+      const transferItem = createItem(checking, transferCategory, [transferSchedule], {
+        id: 'item-xfr',
+        nm: 'To Savings',
+        xfr: 'savings',
+      });
+      const expenseItem = createItem(checking, expenseCategory, [expenseSchedule], {
+        id: 'item-exp',
+        nm: 'Groceries',
+      });
+
+      const allEvents = calculateItemEvents({
+        items: [transferItem, expenseItem],
+        changes: [],
+        accounts: [checking, savings],
+        categories: [transferCategory, expenseCategory],
+        forecastMonths: 1,
+      });
+
+      // With resolved transfer:
+      // Checking: $1000 - $300 = $700, then - $200 = $500
+      // Savings: $500 + $300 = $800
+
+      // Filter out resolved
+      const nonResolvedEvents = allEvents.filter((e) => e.sts !== 'R');
+      expect(nonResolvedEvents).toHaveLength(1); // Only expense
+
+      // Before recalculation, expense has totals including transfer
+      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'checking')?.bal).toBe(50000); // $500
+      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal).toBe(80000); // $800
+
+      // Recalculate
+      recalculateRunningTotals(nonResolvedEvents, [checking, savings]);
+
+      // After recalculation: No transfer, just expense
+      // Checking: $1000 - $200 = $800
+      // Savings: $500 (unchanged - no transfer)
+      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'checking')?.bal).toBe(80000);
+      expect(nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal).toBe(50000);
+    });
+
+    it('should handle tracking items with transactions when recalculating', () => {
+      const account = createAccount({ id: 'checking', bal: 100000 }); // $1000
+      const expenseCategory = createCategory({ typ: 'E' });
+
+      const schedule = createSchedule({
+        id: 'sch-trk',
+        amt: 5000, // Budgeted $50
+        on: DateUtils.toDateAtNoon('2025-01-15'),
+      });
+
+      const item = createItem(account, expenseCategory, [schedule], {
+        nm: 'Groceries',
+        trk: true, // Tracking enabled
+      });
+
+      // Transactions total $70
+      const change: ItemEventChange = {
+        id: 'change-1',
+        budgetId: 'budget-1',
+        itemId: item.id,
+        schId: schedule.id,
+        pos: 1,
+        txs: [
+          { id: 'tx-1', amount: 3000, date: new Date() },
+          { id: 'tx-2', amount: 4000, date: new Date() },
+        ],
+        upd: new Date().toISOString(),
+      };
+
+      const events = calculateItemEvents({
+        items: [item],
+        changes: [change],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      // Make a copy to test recalculation
+      const eventsCopy = events.map((e) => ({ ...e, totals: e.totals.map((t) => ({ ...t })) }));
+
+      // Simulate someone messing up the totals
+      eventsCopy[0].totals[0].bal = 999999;
+
+      // Recalculate
+      recalculateRunningTotals(eventsCopy, [account]);
+
+      // Should use max(budgeted $50, transactions $70) = $70
+      // $1000 - $70 = $930
+      expect(eventsCopy[0].totals[0].bal).toBe(93000);
+    });
+
+    it('should return empty array for empty events', () => {
+      const account = createAccount();
+      const result = recalculateRunningTotals([], [account]);
+      expect(result).toEqual([]);
+    });
+
+    it('should update event indices correctly', () => {
+      const account = createAccount({ bal: 100000 });
+      const expenseCategory = createCategory({ typ: 'E' });
+
+      const item1 = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-1', amt: 1000, on: DateUtils.toDateAtNoon('2025-01-10') })],
+        { id: 'item-1', nm: 'First' },
+      );
+      const item2 = createItem(
+        account,
+        expenseCategory,
+        [createSchedule({ id: 'sch-2', amt: 2000, on: DateUtils.toDateAtNoon('2025-01-20') })],
+        { id: 'item-2', nm: 'Second' },
+      );
+
+      const events = calculateItemEvents({
+        items: [item1, item2],
+        changes: [],
+        accounts: [account],
+        categories: [expenseCategory],
+        forecastMonths: 1,
+      });
+
+      // Original indices
+      expect(events[0].index).toBe(0);
+      expect(events[1].index).toBe(1);
+
+      // Mess up indices
+      events[0].index = 99;
+      events[1].index = 99;
+
+      // Recalculate
+      recalculateRunningTotals(events, [account]);
+
+      // Indices should be fixed
+      expect(events[0].index).toBe(0);
+      expect(events[1].index).toBe(1);
     });
   });
 });

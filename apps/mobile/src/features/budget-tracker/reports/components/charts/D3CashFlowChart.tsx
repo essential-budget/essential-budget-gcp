@@ -2,6 +2,7 @@ import React, {
   useMemo,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
   forwardRef,
@@ -62,6 +63,8 @@ import { IonList, IonListHeader, IonItem, IonLabel } from '@ionic/react';
 import './D3CashFlowChart.scss';
 import { SankeySelection, D3CashFlowChartHandle } from './cashFlowTypes';
 import AggregatedPeriodInfoModal from './AggregatedPeriodInfoModal';
+import { useChartZoom } from '../../hooks/useChartZoom';
+import { ZoomControls } from './ZoomControls';
 
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
@@ -182,10 +185,22 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     const dimensionsRef = useRef({ width: 0, height: 0 });
     const [dimensionsKey, setDimensionsKey] = useState(0);
-    const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
-    const [svgWidth, setSvgWidth] = useState(800); // State to trigger re-render when width changes
+    // Track last dimensions to detect changes and trigger D3 re-render
+    const lastDimensionsRef = useRef({ width: 0, height: 0 });
+
+    // Synchronously update dimensionsKey when dimensions actually change
+    // Uses useLayoutEffect to run before paint, avoiding visual scrunch
+    useLayoutEffect(() => {
+      const current = dimensionsRef.current;
+      const last = lastDimensionsRef.current;
+      if (current.width !== last.width || current.height !== last.height) {
+        lastDimensionsRef.current = { ...current };
+        setDimensionsKey((prev) => prev + 1);
+      }
+    });
+
+    const svgWidthRef = useRef(800); // Track actual SVG width for D3 effect
     const hasAnimatedBarChartRef = useRef(false); // Track if initial bar chart animation has run
-    const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
     const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
     const [hoveredLegendItem, setHoveredLegendItem] =
       useState<TreeLegendItem | null>(null);
@@ -223,11 +238,26 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       null,
     );
 
+    // Zoom functionality
+    const {
+      zoomLevel,
+      resetZoom,
+      zoomIn,
+      zoomOut,
+      canZoomIn,
+      canZoomOut,
+      isDefaultZoom,
+      containerRef: zoomContainerRef,
+    } = useChartZoom();
+
     // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isAggregatedPeriodInfoOpen, setIsAggregatedPeriodInfoOpen] = useState(false);
     const [showTrendLine, setShowTrendLine] = useState(true);
     const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
+    // Fixed Y-axis width to prevent re-render/shift on load
+    // 16px for normalized mode (no labels), 70px otherwise (fits "$10K" style labels)
+    const yAxisWidth = normalizeBarHeights ? 16 : 70;
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
@@ -251,17 +281,21 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     // Load settings from storage
     useEffect(() => {
       const loadSettings = async () => {
-        const saved = await StorageUtils.getCashFlowBarSettings();
-        if (saved?.hiddenAccountIds) {
-          setHiddenAccountIds(saved.hiddenAccountIds);
+        try {
+          const saved = await StorageUtils.getCashFlowBarSettings();
+          if (saved?.hiddenAccountIds) {
+            setHiddenAccountIds(saved.hiddenAccountIds);
+          }
+          if (saved?.showTrendLine !== undefined) {
+            setShowTrendLine(saved.showTrendLine);
+          }
+          if (saved?.normalizeBarHeights !== undefined) {
+            setNormalizeBarHeights(saved.normalizeBarHeights);
+          }
+        } finally {
+          // Always mark settings as loaded to prevent infinite loading state
+          setIsSettingsLoaded(true);
         }
-        if (saved?.showTrendLine !== undefined) {
-          setShowTrendLine(saved.showTrendLine);
-        }
-        if (saved?.normalizeBarHeights !== undefined) {
-          setNormalizeBarHeights(saved.normalizeBarHeights);
-        }
-        setIsSettingsLoaded(true);
       };
       loadSettings();
     }, []);
@@ -1253,6 +1287,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         return;
       }
 
+      // TEMPORARY: Disable all animations to diagnose positioning bug
+      // TODO: Remove this line after fixing the issue
+      hasAnimatedBarChartRef.current = true;
+
       // Bar chart rendering
       // Use theme colors from chartColors useMemo
       const incomeBarColor = chartColors.income;
@@ -1289,9 +1327,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         margins,
       );
 
-      // Update SVG width for horizontal scrolling
+      // Update SVG width ref (used by D3 effect; SVG element uses calculatedSvgWidth from render)
       svgWidthRef.current = chartContentWidth;
-      setSvgWidth(chartContentWidth);
 
       // Track if this is a data-only update (for preventing animations and flicker)
       const isDataUpdate = hasAnimatedBarChartRef.current;
@@ -1404,6 +1441,27 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Close the path
         path += ' Z';
         return path;
+      };
+
+      // Helper to create rectangle path with only top corners rounded
+      // Returns a path string for use with SVG path element
+      const createTopRoundedRectPath = (
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        radius: number,
+      ): string => {
+        // Ensure radius doesn't exceed half the width or height
+        const r = Math.min(radius, width / 2, height / 2);
+        // Start at bottom-left, draw counter-clockwise
+        return `M ${x} ${y + height}
+                L ${x} ${y + r}
+                Q ${x} ${y} ${x + r} ${y}
+                L ${x + width - r} ${y}
+                Q ${x + width} ${y} ${x + width} ${y + r}
+                L ${x + width} ${y + height}
+                Z`;
       };
 
       // Create scales
@@ -1568,17 +1626,20 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             : []
           : dataPoint.expenseStack;
 
-        // Create clip-path for jagged top edge on capped bars
+        // Create clip-path for bar corners
+        // - Capped bars get jagged top edge
+        // - Non-capped bars get rounded top corners only (not bottom)
         const jaggedTeethHeight = 6;
         const jaggedTeethCount = Math.max(3, Math.floor(barWidth / 12));
+        const cornerRadius = 4;
         const incomeClipId = `clip-income-${periodIndex}`;
         const expenseClipId = `clip-expense-${periodIndex}`;
 
-        // Create/update clip paths in defs
-        if (dataPoint.isIncomeCapped && dataPoint.scaledIncomeTotal > 0) {
+        // Create/update clip paths in defs for income bar
+        if (dataPoint.scaledIncomeTotal > 0) {
           const barTop = yScale(dataPoint.scaledIncomeTotal);
-          const barBottom = yScale(0);
-          const barHeight = barBottom - barTop + jaggedTeethHeight;
+          const barBottom = yScale(0) - 1; // Account for 1px baseline gap
+          const barHeight = barBottom - barTop;
 
           const clipPath = defs
             .selectAll(`#${incomeClipId}`)
@@ -1586,23 +1647,36 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .join('clipPath')
             .attr('id', incomeClipId);
           clipPath.selectAll('*').remove();
-          clipPath
-            .append('path')
-            .attr(
-              'd',
-              createJaggedClipPath(
-                barWidth,
-                barHeight,
-                jaggedTeethHeight,
-                jaggedTeethCount,
-              ),
-            )
-            .attr('transform', `translate(0, ${barTop})`);
+
+          if (dataPoint.isIncomeCapped) {
+            // Jagged edge for capped bars
+            clipPath
+              .append('path')
+              .attr(
+                'd',
+                createJaggedClipPath(
+                  barWidth,
+                  barHeight + jaggedTeethHeight,
+                  jaggedTeethHeight,
+                  jaggedTeethCount,
+                ),
+              )
+              .attr('transform', `translate(0, ${barTop})`);
+          } else {
+            // Rounded top corners only for normal bars
+            clipPath
+              .append('path')
+              .attr(
+                'd',
+                createTopRoundedRectPath(0, barTop, barWidth, barHeight, cornerRadius),
+              );
+          }
         } else {
           defs.selectAll(`#${incomeClipId}`).remove();
         }
 
         // Create or update income bar group using data join
+        // Always apply clip-path for rounded top corners (or jagged edge for capped)
         const incomeGroup = group
           .selectAll('g.income-bar-group')
           .data([null])
@@ -1611,9 +1685,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('transform', `translate(${incomeX}, 0)`)
           .attr(
             'clip-path',
-            dataPoint.isIncomeCapped && dataPoint.scaledIncomeTotal > 0
-              ? `url(#${incomeClipId})`
-              : null,
+            dataPoint.scaledIncomeTotal > 0 ? `url(#${incomeClipId})` : null,
           );
 
         // Draw base segments for income (solid color)
@@ -1626,8 +1698,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('x', 0)
           .attr('width', barWidth)
           .attr('fill', incomeBarColor)
-          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
-          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .style('cursor', 'pointer')
           .on('mouseenter', (event: MouseEvent, d: StackSegment) => {
             setHoveredSegmentId(d.eventId);
@@ -1661,25 +1731,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             handleBarSegmentDoubleClick(event, d);
           });
 
-        // Apply position: animate on first render, immediate on subsequent renders
-        if (hasAnimatedBarChartRef.current) {
-          incomeSegments
-            .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
-        } else {
-          incomeSegments
-            .attr('y', yScale(0))
-            .attr('height', 0)
-            .transition()
-            .duration(600)
-            .delay(periodIndex * 50)
-            .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
-        }
+        // Apply position immediately (animation disabled for debugging)
+        // Reduce height by 1px for bottom segment to avoid overlapping 2px baseline stroke
+        incomeSegments
+          .attr('y', (d) => yScale(d.yEnd))
+          .attr('height', (d) => {
+            const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+            return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+          });
 
         // Draw stripe overlays for resolved/deleted income segments
         // Use diagonal stripes for resolved, cross-hatch (X) for deleted
@@ -1698,16 +1757,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               ? 'url(#cashflow-deleted-crosshatch)'
               : 'url(#cashflow-resolved-stripes)',
           )
-          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
-          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .style('pointer-events', 'none');
 
         if (hasAnimatedBarChartRef.current) {
           incomeStripes
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
+            .attr('height', (d) => {
+              const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+              return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+            });
         } else {
           incomeStripes
             .attr('y', yScale(0))
@@ -1716,9 +1774,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
+            .attr('height', (d) => {
+              const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+              return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+            });
         }
 
         // Draw separator lines between income segments (skip first segment)
@@ -1751,38 +1810,50 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .attr('y2', (d) => yScale(d.yStart));
         }
 
-        // Create clip-path for expense bar if capped
-        if (dataPoint.isExpenseCapped && dataPoint.scaledExpenseTotal > 0) {
+        // Create clip-path for expense bar
+        // - Capped bars get jagged top edge
+        // - Non-capped bars get rounded top corners only (not bottom)
+        if (dataPoint.scaledExpenseTotal > 0) {
           const barTop = yScale(dataPoint.scaledExpenseTotal);
-          const barBottom = yScale(0);
-          const barHeight = barBottom - barTop + jaggedTeethHeight;
+          const barBottom = yScale(0) - 1; // Account for 1px baseline gap
+          const barHeight = barBottom - barTop;
 
-          // Jagged clip-path for the bar itself
           const clipPath = defs
             .selectAll(`#${expenseClipId}`)
             .data([dataPoint])
             .join('clipPath')
             .attr('id', expenseClipId);
           clipPath.selectAll('*').remove();
-          clipPath
-            .append('path')
-            .attr(
-              'd',
-              createJaggedClipPath(
-                barWidth,
-                barHeight,
-                jaggedTeethHeight,
-                jaggedTeethCount,
-              ),
-            )
-            .attr('transform', `translate(0, ${barTop})`);
 
-          // Flat clip-path for stripes (starts below jagged area)
+          if (dataPoint.isExpenseCapped) {
+            // Jagged edge for capped bars
+            clipPath
+              .append('path')
+              .attr(
+                'd',
+                createJaggedClipPath(
+                  barWidth,
+                  barHeight + jaggedTeethHeight,
+                  jaggedTeethHeight,
+                  jaggedTeethCount,
+                ),
+              )
+              .attr('transform', `translate(0, ${barTop})`);
+          } else {
+            // Rounded top corners only for normal bars
+            clipPath
+              .append('path')
+              .attr(
+                'd',
+                createTopRoundedRectPath(0, barTop, barWidth, barHeight, cornerRadius),
+              );
+          }
         } else {
           defs.selectAll(`#${expenseClipId}`).remove();
         }
 
         // Create or update expense bar group using data join
+        // Always apply clip-path for rounded top corners (or jagged edge for capped)
         const expenseGroup = group
           .selectAll('g.expense-bar-group')
           .data([null])
@@ -1791,9 +1862,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('transform', `translate(${expenseX}, 0)`)
           .attr(
             'clip-path',
-            dataPoint.isExpenseCapped && dataPoint.scaledExpenseTotal > 0
-              ? `url(#${expenseClipId})`
-              : null,
+            dataPoint.scaledExpenseTotal > 0 ? `url(#${expenseClipId})` : null,
           );
 
         // Draw base segments for expense (solid color)
@@ -1806,8 +1875,6 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           .attr('x', 0)
           .attr('width', barWidth)
           .attr('fill', expenseBarColor)
-          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
-          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .style('cursor', 'pointer')
           .on('mouseenter', (event: MouseEvent, d: StackSegment) => {
             setHoveredSegmentId(d.eventId);
@@ -1844,9 +1911,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         if (hasAnimatedBarChartRef.current) {
           expenseSegments
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
+            .attr('height', (d) => {
+              const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+              return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+            });
         } else {
           expenseSegments
             .attr('y', yScale(0))
@@ -1855,9 +1923,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
+            .attr('height', (d) => {
+              const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+              return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+            });
         }
 
         // Draw stripe overlays for resolved/deleted expense segments
@@ -1877,16 +1946,15 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               ? 'url(#cashflow-deleted-crosshatch)'
               : 'url(#cashflow-resolved-stripes)',
           )
-          .attr('rx', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
-          .attr('ry', (d, i, nodes) => (i === nodes.length - 1 ? 4 : 0))
           .style('pointer-events', 'none');
 
         if (hasAnimatedBarChartRef.current) {
           expenseStripes
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
+            .attr('height', (d) => {
+              const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+              return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+            });
         } else {
           expenseStripes
             .attr('y', yScale(0))
@@ -1895,9 +1963,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .duration(600)
             .delay(periodIndex * 50)
             .attr('y', (d) => yScale(d.yEnd))
-            .attr('height', (d) =>
-              Math.max(0, yScale(d.yStart) - yScale(d.yEnd)),
-            );
+            .attr('height', (d) => {
+              const baseHeight = Math.max(0, yScale(d.yStart) - yScale(d.yEnd));
+              return d.yStart === 0 ? Math.max(0, baseHeight - 1) : baseHeight;
+            });
         }
 
         // Draw separator lines between expense segments (skip first segment)
@@ -2241,14 +2310,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const yAxisSvg = select(yAxisSvgRef.current);
         yAxisSvg.selectAll('*').remove();
 
-        if (normalizeBarHeights) {
-          // When normalized, use minimal width and no labels
-          const minimalWidth = 16;
-          if (yAxisWidth !== minimalWidth) {
-            setYAxisWidth(minimalWidth);
-          }
-        } else {
-          // When not normalized, show Y-axis with dollar labels
+        if (!normalizeBarHeights) {
+          // Show Y-axis with dollar labels (uses fixed yAxisWidth of 70)
           const formatYAxisValue = (tickValue: number) => {
             // For values >= 1000, use compact notation
             if (Math.abs(tickValue) >= 1000) {
@@ -2268,36 +2331,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             }).format(tickValue);
           };
 
-          // Measure the widest Y-axis label to determine axis width
-          const yTickValues = yScale.ticks(5);
-          let maxLabelWidth = 0;
-          yTickValues.forEach((tickValue) => {
-            const labelText = formatYAxisValue(tickValue);
-            const tempText = yAxisSvg
-              .append('text')
-              .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-              .style(
-                'font-family',
-                'var(--eb-theme-font-data, var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif))',
-              )
-              .style('visibility', 'hidden')
-              .text(labelText);
-            const labelWidth =
-              (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
-            maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-            tempText.remove();
-          });
-
-          // Calculate Y-axis width: label width + padding
-          const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
-          const leftPadding = 10;
           const rightPadding = 6;
-          const calculatedYAxisWidth =
-            measuredWidth + leftPadding + rightPadding;
-
-          if (calculatedYAxisWidth !== yAxisWidth) {
-            setYAxisWidth(calculatedYAxisWidth);
-          }
 
           const yAxis = axisLeft(yScale)
             .ticks(5)
@@ -2307,7 +2341,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             .append('g')
             .attr(
               'transform',
-              `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`,
+              `translate(${yAxisWidth - rightPadding},${dims.marginTop})`,
             );
 
           yAxisGroup
@@ -2334,7 +2368,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       scaledFontSizes,
       currency,
       dimensionsKey,
-      yAxisWidth,
+      // yAxisWidth removed - it's derived from normalizeBarHeights
       categories,
       chartColors,
       palette,
@@ -2522,19 +2556,31 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       </p>
     );
 
+    // Minimum width per bar group (two bars + gap + label space)
+    const MIN_GROUP_WIDTH = 180;
+
     // Render chart content
     const renderChartContent = (layoutDimensions: {
       width: number;
       height: number;
     }) => {
+      // Calculate SVG width based on data - avoids the flash from 800px default
+      const numGroups = chartData.length || 1;
+      const totalRequiredWidth = numGroups * MIN_GROUP_WIDTH;
+      const availableWidth = layoutDimensions.width - yAxisWidth;
+      const calculatedSvgWidth = Math.max(availableWidth, totalRequiredWidth);
+
+      // Update ref for D3 effect to use
+      svgWidthRef.current = calculatedSvgWidth;
+
       // Update dimensions ref without causing setState during render
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // Trigger chart re-render via a ref update that useEffect will detect
-        setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // TEMPORARILY DISABLED - investigating layout shift issues
+        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
       }
 
       return (
@@ -2701,7 +2747,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
           {/* Chart scroll container */}
           <div
-            ref={scrollContainerRef}
+            ref={(node) => {
+              scrollContainerRef(node);
+              zoomContainerRef(node);
+            }}
             style={{
               position: 'absolute',
               top: 0,
@@ -2716,17 +2765,29 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             <svg
               ref={svgCallbackRef}
               className={`cash-flow-chart-svg${selectedNode || hoveredSegmentId || hoveredLegendItem ? ' has-selection' : ''}`}
-              width={svgWidth}
+              width={calculatedSvgWidth}
               height={layoutDimensions.height}
               style={{
                 display: 'block',
                 minWidth: layoutDimensions.width - yAxisWidth,
+                transform: zoomLevel !== 1 ? `scale(${zoomLevel})` : undefined,
+                transformOrigin: 'top left',
               }}
             />
+            {/* Spacer for scroll container when zoomed */}
+            {zoomLevel > 1 && (
+              <div
+                style={{
+                  width: calculatedSvgWidth * zoomLevel,
+                  height: layoutDimensions.height * zoomLevel,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
           </div>
 
           {/* Scroll indicators - fade gradients on edges */}
-          {svgWidth > layoutDimensions.width - yAxisWidth && (
+          {calculatedSvgWidth > layoutDimensions.width - yAxisWidth && (
             <>
               {/* Right scroll indicator */}
               <div
@@ -2796,7 +2857,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           legendHeader={legendHeader}
           chart={renderChartContent}
           legend={legendContent}
-          isLoading={isLoadingYears || isLoadingHistory}
+          isLoading={isLoadingYears || isLoadingHistory || !isSettingsLoaded}
           loadingMessage={loadingYearsMessage}
           isEmpty={!hasData}
           emptyMessage={emptyMessage}
@@ -2873,6 +2934,19 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         >
           <IonList>
             <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500 }}>
+              General
+            </IonListHeader>
+            <ZoomControls
+              zoomLevel={zoomLevel}
+              canZoomIn={canZoomIn}
+              canZoomOut={canZoomOut}
+              isDefaultZoom={isDefaultZoom}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onResetZoom={resetZoom}
+              style={{ paddingLeft: '24px' }}
+            />
+            <IonListHeader style={{ fontSize: '1.125rem', fontWeight: 500, marginTop: '8px' }}>
               Display Options
             </IonListHeader>
             <IonItem

@@ -196,6 +196,9 @@ export function useChartDataWithHistory(
 
   // Subscribe to SSE history updates to immediately incorporate new resolved items
   // This prevents race conditions where optimistic state is stale
+  // CRITICAL: Do NOT include startDate/endDate in dependencies - this would cause the
+  // subscription to be recreated on every period navigation, creating a gap where
+  // SSE events can be lost. Instead, add all items to state and let useMemo filter.
   useEffect(() => {
     if (!budgetTrackerService) return;
 
@@ -203,20 +206,14 @@ export function useChartDataWithHistory(
       next: (newHistoryItems: HistoryItem[]) => {
         if (newHistoryItems.length === 0) return;
 
-        // Filter to only items within our date range
-        const { start, end } = normalizeDateRange(startDate, endDate);
-        const relevantItems = newHistoryItems.filter((item: HistoryItem) => {
-          // Use payOn (effective/displayed date) for filtering, falling back to due
-          const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
-          return itemDate >= start && itemDate < end;
-        });
-
-        if (relevantItems.length === 0) return;
-
-        // Merge new items into existing history (avoiding duplicates)
+        // Add ALL incoming history items to state - don't filter by date range here.
+        // The useMemo below filters by current period's date range.
+        // This ensures SSE events are never lost due to subscription recreation timing.
         setHistoryItems((prev) => {
           const existingIds = new Set(prev.map((h) => h.id));
-          const newItems = relevantItems.filter((h: HistoryItem) => !existingIds.has(h.id));
+          const newItems = newHistoryItems.filter(
+            (h: HistoryItem) => !existingIds.has(h.id),
+          );
           if (newItems.length === 0) return prev;
           return [...prev, ...newItems];
         });
@@ -224,7 +221,7 @@ export function useChartDataWithHistory(
     });
 
     return () => subscription.unsubscribe();
-  }, [budgetTrackerService, startDate, endDate]);
+  }, [budgetTrackerService]); // Only depends on service - subscription persists across period changes
 
   // Subscribe to SSE history removals to immediately remove undone items from local state
   useEffect(() => {
@@ -419,13 +416,21 @@ export function useChartDataWithHistory(
     //   2. Effect runs → updates historyItems state
     //   3. useMemo runs again with correct historyItems
     // By reading from cache here, we get correct data on the first render.
-    let currentHistoryItems = historyItems;
+    const { start, end } = normalizeDateRange(startDate, endDate);
+    let currentHistoryItems: HistoryItem[];
     let allCachedHistory: HistoryItem[] = [];
     if (shouldFetchHistory && budgetTrackerService?.areHistoryYearsCached(yearsNeeded)) {
       allCachedHistory = budgetTrackerService.getHistoryItemsForYears(yearsNeeded);
-      const { start, end } = normalizeDateRange(startDate, endDate);
       currentHistoryItems = allCachedHistory.filter((item) => {
         // Use payOn (effective/displayed date) for filtering, falling back to due
+        const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
+        return itemDate >= start && itemDate < end;
+      });
+    } else {
+      // Cache not ready - filter historyItems state by date range.
+      // The SSE subscription adds all items without filtering to avoid race conditions,
+      // so we must filter here to ensure only items in the current period are used.
+      currentHistoryItems = historyItems.filter((item) => {
         const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
         return itemDate >= start && itemDate < end;
       });
