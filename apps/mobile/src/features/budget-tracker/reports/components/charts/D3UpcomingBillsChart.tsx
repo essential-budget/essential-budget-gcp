@@ -2,6 +2,7 @@ import React, {
   useMemo,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
   useImperativeHandle,
@@ -140,6 +141,9 @@ const D3UpcomingBillsChart = forwardRef<
       }
     }, []);
     const dimensionsRef = useRef({ width: 0, height: 0 });
+    const [dimensionsKey, setDimensionsKey] = useState(0);
+    // Track last dimensions to detect changes and trigger D3 re-render
+    const lastDimensionsRef = useRef({ width: 0, height: 0 });
     const hasAnimatedRef = useRef(false);
     const svgWidthRef = useRef(800); // Track actual SVG width for D3 effect
     const [hoveredBar, setHoveredBar] = useState<number | null>(null);
@@ -153,8 +157,8 @@ const D3UpcomingBillsChart = forwardRef<
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [showTransactionTracked, setShowTransactionTracked] = useState(false);
     const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
-    // Fixed Y-axis width to prevent re-render/shift on load
-    const yAxisWidth = normalizeBarHeights ? 16 : 50;
+    // Y-axis width: 0 when normalized (Y-axis hidden), 50 when showing actual values
+    const yAxisWidth = normalizeBarHeights ? 0 : 50;
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
@@ -179,6 +183,17 @@ const D3UpcomingBillsChart = forwardRef<
       setSelectedNode(null);
       onSelectionChange?.(null);
     }, [selectedPeriod, periodOffset, onSelectionChange]);
+
+    // Synchronously update dimensionsKey when dimensions actually change
+    // Uses useLayoutEffect to run before paint, avoiding visual scrunch
+    useLayoutEffect(() => {
+      const current = dimensionsRef.current;
+      const last = lastDimensionsRef.current;
+      if (current.width !== last.width || current.height !== last.height) {
+        lastDimensionsRef.current = { ...current };
+        setDimensionsKey((prev) => prev + 1);
+      }
+    });
 
     // Filter out header events, optionally transaction tracked items, and hidden accounts
     // Note: Resolved events are filtered centrally in ItemEventState
@@ -659,9 +674,11 @@ const D3UpcomingBillsChart = forwardRef<
 
       // When rotated -45° with text-anchor: end, text extends to the left
       // The horizontal extent is approximately: width * cos(45°)
-      // Add padding for the dx offset (-.8em) and some buffer
       const rotatedLeftExtent = firstLabelBbox.width * cos;
-      const leftMargin = Math.ceil(rotatedLeftExtent) + 5;
+      // When normalized (no Y-axis), use smaller margin but enough to show first label
+      const leftMargin = normalizeBarHeights
+        ? Math.ceil(rotatedLeftExtent * 0.6) + 5
+        : Math.ceil(rotatedLeftExtent) + 5;
 
       // Calculate margins with measured dimensions
       // Cap bottom margin at 40% on mobile (smaller viewport), 35% on desktop
@@ -1042,6 +1059,7 @@ const D3UpcomingBillsChart = forwardRef<
       fontSize,
       scaledFontSizes,
       currency,
+      dimensionsKey,
       yAxisWidth,
       normalizeBarHeights,
     ]);
@@ -1243,6 +1261,8 @@ const D3UpcomingBillsChart = forwardRef<
 
     // Minimum bar width for SVG width calculation
     const MIN_BAR_WIDTH_APPROX = 70; // Approximate minimum width per bar in pixels
+    // Buffer for margins (left margin for rotated labels + right margin)
+    const MARGIN_BUFFER = 60;
 
     // Render chart content
     const renderChartContent = (layoutDimensions: {
@@ -1251,21 +1271,21 @@ const D3UpcomingBillsChart = forwardRef<
     }) => {
       // Calculate SVG width inline to avoid state-based re-renders
       const numBars = chartData.length || 1;
-      const totalBarWidth = numBars * MIN_BAR_WIDTH_APPROX;
+      const totalBarWidth = numBars * MIN_BAR_WIDTH_APPROX + MARGIN_BUFFER;
       const availableWidth = layoutDimensions.width - yAxisWidth;
       const calculatedSvgWidth = Math.max(availableWidth, totalBarWidth);
 
       // Update ref for D3 effect
       svgWidthRef.current = calculatedSvgWidth;
 
-      // Update dimensions ref without causing setState during render
+      // Update dimensions ref and schedule re-render if changed
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // TEMPORARILY DISABLED - investigating layout shift issues
-        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // Schedule state update after render to trigger D3 re-render
+        queueMicrotask(() => setDimensionsKey((prev) => prev + 1));
       }
 
       return (

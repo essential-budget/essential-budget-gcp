@@ -2,6 +2,7 @@ import React, {
   useMemo,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
 } from 'react';
@@ -81,6 +82,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const svgRef = useRef<SVGSVGElement>(null);
   const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const dimensionsRef = useRef({ width: 0, height: 0 });
+  const [dimensionsKey, setDimensionsKey] = useState(0);
+  // Track last dimensions to detect changes and trigger D3 re-render
+  const lastDimensionsRef = useRef({ width: 0, height: 0 });
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const hasAnimatedRef = useRef(false);
   // Fixed Y-axis width to prevent re-render/shift on load
@@ -139,6 +143,17 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     containerRef: zoomContainerRef,
   } = useChartZoom();
   const chartContainerRef = useRef<HTMLDivElement>(null);
+
+  // Synchronously update dimensionsKey when dimensions actually change
+  // Uses useLayoutEffect to run before paint, avoiding visual scrunch
+  useLayoutEffect(() => {
+    const current = dimensionsRef.current;
+    const last = lastDimensionsRef.current;
+    if (current.width !== last.width || current.height !== last.height) {
+      lastDimensionsRef.current = { ...current };
+      setDimensionsKey((prev) => prev + 1);
+    }
+  });
 
   // Load settings on mount
   useEffect(() => {
@@ -1623,6 +1638,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     accountColors,
     vizMode,
     accountTransactionData,
+    dimensionsKey,
     yAxisWidth,
     totalLineColor,
   ]);
@@ -1828,14 +1844,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   // Chart rendering function for ChartLayout
   const renderChartContent = useCallback(
     (layoutDimensions: { width: number; height: number }) => {
-      // Update dimensions ref without causing setState during render
+      // Update dimensions ref and schedule re-render if changed
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // TEMPORARILY DISABLED - investigating layout shift issues
-        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // Schedule state update after render to trigger D3 re-render
+        queueMicrotask(() => setDimensionsKey((prev) => prev + 1));
       }
 
       const chartWidth = Math.max(0, layoutDimensions.width - yAxisWidth);

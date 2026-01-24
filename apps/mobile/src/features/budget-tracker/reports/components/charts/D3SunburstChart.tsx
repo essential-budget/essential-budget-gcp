@@ -82,6 +82,8 @@ const formatEventDate = (date: Date): string => {
 
 // D3 text selection type for center text elements
 type TextSelection = Selection<SVGTextElement, unknown, null, undefined>;
+type GroupSelection = Selection<SVGGElement, unknown, null, undefined>;
+type UseSelection = Selection<SVGUseElement, unknown, null, undefined>;
 
 // Parameters for updating center text
 interface UpdateCenterTextParams {
@@ -89,7 +91,9 @@ interface UpdateCenterTextParams {
   rootValue: number | undefined;
   selections: {
     eventLabel: TextSelection;
-    status: TextSelection;
+    statusGroup: GroupSelection;
+    statusIcon: UseSelection;
+    statusText: TextSelection;
     name: TextSelection;
     value: TextSelection;
     percentage: TextSelection;
@@ -106,7 +110,15 @@ const updateCenterText = ({
   scaledFontSizes,
   formatValue,
 }: UpdateCenterTextParams): void => {
-  const { eventLabel, status, name, value, percentage } = selections;
+  const {
+    eventLabel,
+    statusGroup,
+    statusIcon,
+    statusText,
+    name,
+    value,
+    percentage,
+  } = selections;
 
   if (node && rootValue) {
     const pct = ((node.value || 0) / rootValue) * 100;
@@ -122,20 +134,34 @@ const updateCenterText = ({
         sts?: string;
       };
       const eventName = event.nm || event.item?.nm || '';
-      const eventDate = event.payOn ? formatEventDate(new Date(event.payOn)) : node.data.name;
+      const eventDate = event.payOn
+        ? formatEventDate(new Date(event.payOn))
+        : node.data.name;
       eventLabel.text(eventName);
 
-      // Set status text (Paid/Resolved) - shown below event name
+      // Set status (Paid/Resolved) with icon - shown below event name
       const isPaid = event.sts === ItemEventStatus.Paid;
       const isResolved = event.sts === ItemEventStatus.Resolved;
       const hasStatus = isPaid || isResolved;
 
       if (hasStatus) {
-        // Use checkmark symbol for paid, circle-check for resolved
-        const statusText = isPaid ? '✓ Paid' : '✓ Resolved';
-        status.text(statusText);
+        // Show status group with appropriate icon
+        const label = isPaid ? 'Paid' : 'Resolved';
+        statusGroup.style('display', null);
+        statusIcon.attr(
+          'href',
+          isPaid ? '#sunburst-paid-icon' : '#sunburst-resolved-icon',
+        );
+        statusText.text(label);
+        // Position icon to the left of the centered text
+        // Estimate text half-width: ~0.6 * fontSize per character
+        const textHalfWidth =
+          (label.length * scaledFontSizes.sunburstCenterPercentage * 0.6) / 2;
+        const iconSize = scaledFontSizes.sunburstCenterPercentage;
+        const gap = iconSize * 0.2;
+        statusIcon.attr('x', -(textHalfWidth + gap + iconSize));
       } else {
-        status.text('');
+        statusGroup.style('display', 'none');
       }
 
       // Style date as secondary when showing event
@@ -152,7 +178,7 @@ const updateCenterText = ({
       percentage.attr('dy', hasStatus ? '3.5em' : '2.5em');
     } else {
       eventLabel.text('');
-      status.text('');
+      statusGroup.style('display', 'none');
       // Restore primary styling and positions for non-events
       name
         .text(node.data.name)
@@ -167,7 +193,7 @@ const updateCenterText = ({
     percentage.text(`${percentageStr}%`);
   } else {
     eventLabel.text('');
-    status.text('');
+    statusGroup.style('display', 'none');
     name.text('');
     value.text('');
     percentage.text('');
@@ -217,8 +243,14 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   const [partitionedData, setPartitionedData] =
     useState<HierarchyNode<SunburstNode> | null>(null);
   const [pathSelection, setPathSelection] = useState<any>(null);
-  const [centerEventLabelSelection, setCenterEventLabelSelection] = useState<any>(null);
-  const [centerStatusSelection, setCenterStatusSelection] = useState<any>(null);
+  const [centerEventLabelSelection, setCenterEventLabelSelection] =
+    useState<any>(null);
+  const [centerStatusGroupSelection, setCenterStatusGroupSelection] =
+    useState<any>(null);
+  const [centerStatusIconSelection, setCenterStatusIconSelection] =
+    useState<any>(null);
+  const [centerStatusTextSelection, setCenterStatusTextSelection] =
+    useState<any>(null);
   const [centerNameSelection, setCenterNameSelection] = useState<any>(null);
   const [centerValueSelection, setCenterValueSelection] = useState<any>(null);
   const [centerPercentageSelection, setCenterPercentageSelection] =
@@ -238,7 +270,10 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
   // Recalculate scaled font sizes when fontSize changes
-  const scaledFontSizes = useMemo(() => getScaledChartFonts(fontSize), [fontSize]);
+  const scaledFontSizes = useMemo(
+    () => getScaledChartFonts(fontSize),
+    [fontSize],
+  );
 
   useEffect(() => {
     const dimensions = dimensionsRef.current;
@@ -254,7 +289,10 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
     // Create SVG
     const svg = select(svgRef.current)
-      .attr('viewBox', `${-dimensions.width / 2} ${-dimensions.height / 2} ${dimensions.width} ${dimensions.height}`)
+      .attr(
+        'viewBox',
+        `${-dimensions.width / 2} ${-dimensions.height / 2} ${dimensions.width} ${dimensions.height}`,
+      )
       .style('font', '10px sans-serif');
 
     // Create hierarchy from data
@@ -310,18 +348,58 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .attr('height', 6)
       .attr('patternTransform', 'rotate(45)');
     // Use white stripes for dark theme, dark stripes for light theme
-    const stripeColor = isDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.15)';
+    const stripeColor = isDark
+      ? 'rgba(255, 255, 255, 0.4)'
+      : 'rgba(0, 0, 0, 0.15)';
     stripePattern
       .append('rect')
       .attr('width', 2)
       .attr('height', 6)
       .attr('fill', stripeColor);
 
+    // Icon symbol for "Paid" status - simple checkmark (matches Ionicons checkmarkOutline)
+    const paidIcon = defs
+      .append('symbol')
+      .attr('id', 'sunburst-paid-icon')
+      .attr('viewBox', '0 0 512 512');
+    paidIcon
+      .append('path')
+      .attr('fill', 'none')
+      .attr('stroke', 'currentColor')
+      .attr('stroke-linecap', 'round')
+      .attr('stroke-linejoin', 'round')
+      .attr('stroke-width', '32')
+      .attr('d', 'M416 128L192 384l-96-96');
+
+    // Icon symbol for "Resolved" status - circle with checkmark (matches circle-check-big.svg)
+    const resolvedIcon = defs
+      .append('symbol')
+      .attr('id', 'sunburst-resolved-icon')
+      .attr('viewBox', '0 0 24 24');
+    resolvedIcon
+      .append('path')
+      .attr('fill', 'none')
+      .attr('stroke', 'currentColor')
+      .attr('stroke-width', '2')
+      .attr('stroke-linecap', 'round')
+      .attr('stroke-linejoin', 'round')
+      .attr('d', 'M21.801 10A10 10 0 1 1 17 3.335');
+    resolvedIcon
+      .append('path')
+      .attr('fill', 'none')
+      .attr('stroke', 'currentColor')
+      .attr('stroke-width', '2')
+      .attr('stroke-linecap', 'round')
+      .attr('stroke-linejoin', 'round')
+      .attr('d', 'm9 11 3 3L22 4');
+
     // Create arcs group
     const arcsGroup = svg.append('g').attr('class', 'sunburst-arcs');
 
     // Filter function for non-root nodes
-    const nonRootNodes = partitionedRoot.descendants().filter((d) => d.depth > 0);
+    const nonRootNodes = partitionedRoot
+      .descendants()
+      .filter((d) => d.depth > 0);
 
     // Create invisible hit area paths first (underneath visual arcs)
     // These have no padding so they cover the gaps between segments
@@ -366,7 +444,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     arcsGroup
       .selectAll('path.arc-stripes')
       .data(
-        partitionedRoot.descendants().filter((d) => d.depth > 0 && d.data.fromHistory),
+        partitionedRoot
+          .descendants()
+          .filter((d) => d.depth > 0 && d.data.fromHistory),
       )
       .join('path')
       .attr('class', 'arc-stripes')
@@ -387,15 +467,32 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       .style('fill', 'var(--ion-text-color)')
       .style('pointer-events', 'none');
 
-    // Status indicator (Paid/Resolved) - shown below event name when applicable
-    const centerStatus = centerTextGroup
+    // Status indicator (Paid/Resolved) with icon - shown below event name when applicable
+    const statusIconSize = scaledFontSizes.sunburstCenterPercentage;
+    const statusFontSize = scaledFontSizes.sunburstCenterPercentage;
+
+    const centerStatusGroup = centerTextGroup
+      .append('g')
+      .attr('class', 'status-indicator')
+      .style('display', 'none') // Hidden by default
+      .style('pointer-events', 'none');
+
+    // Icon positioned to the left of the centered text
+    const centerStatusIcon = centerStatusGroup
+      .append('use')
+      .attr('width', statusIconSize)
+      .attr('height', statusIconSize)
+      .attr('y', -statusFontSize * 1.7) // Vertically centered with text at dy=-0.7em
+      .style('color', '#10b981');
+
+    // Text centered like all other lines
+    const centerStatusText = centerStatusGroup
       .append('text')
       .attr('text-anchor', 'middle')
-      .attr('dy', '-0.7em')
-      .style('font-size', `${scaledFontSizes.sunburstCenterPercentage}px`)
+      .attr('dy', '-0.8em') // Aligned with icon
+      .style('font-size', `${statusFontSize}px`)
       .style('font-weight', '600')
-      .style('fill', '#10b981')
-      .style('pointer-events', 'none');
+      .style('fill', '#10b981');
 
     // Name (or date for events) - secondary styling when event label is shown
     const centerName = centerTextGroup
@@ -426,7 +523,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Store selections for legend interactions
     setPathSelection(path);
     setCenterEventLabelSelection(centerEventLabel);
-    setCenterStatusSelection(centerStatus);
+    setCenterStatusGroupSelection(centerStatusGroup);
+    setCenterStatusIconSelection(centerStatusIcon);
+    setCenterStatusTextSelection(centerStatusText);
     setCenterNameSelection(centerName);
     setCenterValueSelection(centerValue);
     setCenterPercentageSelection(centerPercentage);
@@ -434,14 +533,18 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Local selections object for updateCenterText calls in this effect
     const selections = {
       eventLabel: centerEventLabel,
-      status: centerStatus,
+      statusGroup: centerStatusGroup,
+      statusIcon: centerStatusIcon,
+      statusText: centerStatusText,
       name: centerName,
       value: centerValue,
       percentage: centerPercentage,
     };
 
     // Local wrapper for updateCenterText using this effect's selections
-    const updateCenter = (node: HierarchyRectangularNode<SunburstNode> | null) => {
+    const updateCenter = (
+      node: HierarchyRectangularNode<SunburstNode> | null,
+    ) => {
       updateCenterText({
         node,
         rootValue: root.value,
@@ -522,7 +625,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       // Only clear center text if nothing is selected
       if (!selectedNodeId) {
         centerEventLabel.text('');
-        centerStatus.text('');
+        centerStatusGroup.style('display', 'none');
         centerName.text('');
         centerValue.text('');
         centerPercentage.text('');
@@ -544,7 +647,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     if (
       !pathSelection ||
       !centerEventLabelSelection ||
-      !centerStatusSelection ||
+      !centerStatusGroupSelection ||
+      !centerStatusIconSelection ||
+      !centerStatusTextSelection ||
       !centerNameSelection ||
       !centerValueSelection ||
       !centerPercentageSelection ||
@@ -555,7 +660,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Selections object for updateCenterText calls
     const selections = {
       eventLabel: centerEventLabelSelection,
-      status: centerStatusSelection,
+      statusGroup: centerStatusGroupSelection,
+      statusIcon: centerStatusIconSelection,
+      statusText: centerStatusTextSelection,
       name: centerNameSelection,
       value: centerValueSelection,
       percentage: centerPercentageSelection,
@@ -601,7 +708,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     hoveredLegendItem,
     pathSelection,
     centerEventLabelSelection,
-    centerStatusSelection,
+    centerStatusGroupSelection,
+    centerStatusIconSelection,
+    centerStatusTextSelection,
     centerNameSelection,
     centerValueSelection,
     centerPercentageSelection,
@@ -614,7 +723,10 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   // Render chart content
   const renderChartContent = (dims: { width: number; height: number }) => {
     // Update dimensions ref directly (without state update to avoid re-render shifts)
-    if (dims.width !== dimensionsRef.current.width || dims.height !== dimensionsRef.current.height) {
+    if (
+      dims.width !== dimensionsRef.current.width ||
+      dims.height !== dimensionsRef.current.height
+    ) {
       dimensionsRef.current = { width: dims.width, height: dims.height };
     }
 
@@ -685,43 +797,44 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   };
 
   // Legend content
-  const legendContent = showLegend && partitionedData ? (
-    <>
-      {legendTitle && (
-        <div
-          style={{
-            fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-            fontWeight: '600',
-            color: 'var(--ion-text-color)',
-            padding: '0 16px 8px 16px', // Match TreeLegend's internal padding
-            flexShrink: 0,
-            display: legendValue ? 'flex' : undefined,
-            justifyContent: legendValue ? 'space-between' : undefined,
-            alignItems: legendValue ? 'center' : undefined,
-          }}
-        >
-          {legendValue ? (
-            <>
-              <span>{legendTitle}</span>
-              <span>{legendValue}</span>
-            </>
-          ) : (
-            legendTitle
-          )}
-        </div>
-      )}
-      <TreeLegend
-        items={legendItems}
-        formatValue={formatValue}
-        onItemHover={setHoveredLegendItem}
-        onItemClick={onLegendItemClick}
-        onItemDoubleClick={onLegendItemDoubleClick}
-        selectedItemId={selectedNodeId || null}
-        isMobile={isMobile}
-        fontSize={scaledFontSizes.summaryValue}
-      />
-    </>
-  ) : null;
+  const legendContent =
+    showLegend && partitionedData ? (
+      <>
+        {legendTitle && (
+          <div
+            style={{
+              fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+              fontWeight: '600',
+              color: 'var(--ion-text-color)',
+              padding: '0 16px 8px 16px', // Match TreeLegend's internal padding
+              flexShrink: 0,
+              display: legendValue ? 'flex' : undefined,
+              justifyContent: legendValue ? 'space-between' : undefined,
+              alignItems: legendValue ? 'center' : undefined,
+            }}
+          >
+            {legendValue ? (
+              <>
+                <span>{legendTitle}</span>
+                <span>{legendValue}</span>
+              </>
+            ) : (
+              legendTitle
+            )}
+          </div>
+        )}
+        <TreeLegend
+          items={legendItems}
+          formatValue={formatValue}
+          onItemHover={setHoveredLegendItem}
+          onItemClick={onLegendItemClick}
+          onItemDoubleClick={onLegendItemDoubleClick}
+          selectedItemId={selectedNodeId || null}
+          isMobile={isMobile}
+          fontSize={scaledFontSizes.summaryValue}
+        />
+      </>
+    ) : null;
 
   return (
     <ChartLayout
