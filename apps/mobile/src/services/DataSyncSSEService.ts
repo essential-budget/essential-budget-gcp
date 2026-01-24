@@ -25,6 +25,7 @@ import {
 } from '@microsoft/fetch-event-source';
 import { ConnectionReadyTracker } from './sse/ConnectionReadyTracker';
 import { sseCircuitBreaker } from './sse/SSECircuitBreaker';
+import { HeartbeatMonitor } from './sse/HeartbeatMonitor';
 
 /**
  * Event types that match backend DataChangeEvent discriminated union
@@ -323,6 +324,7 @@ export class DataSyncSSEService {
   private connectionState: 'connected' | 'reconnecting-silent' | 'reconnecting-notify' = 'connected';
   private readonly TOAST_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
   private connectionTracker = new ConnectionReadyTracker();
+  private heartbeatMonitor = new HeartbeatMonitor();
 
   constructor(baseUrl?: string) {
     this.baseUrl = baseUrl || getApiBaseUrl();
@@ -409,6 +411,17 @@ export class DataSyncSSEService {
             this.connectionTracker.onReady();
             sseCircuitBreaker.onSuccess();
 
+            // Start heartbeat monitoring
+            this.heartbeatMonitor.start({
+              onStale: () => {
+                // Emit staleness event BEFORE disconnect so listeners can prepare
+                this.notifyListeners('system.heartbeatStale', {});
+                this.disconnect('error');
+                this.scheduleReconnect();
+              },
+              isConnected: () => this.isConnectedFlag,
+            });
+
             // Emit connection state change (will auto-dismiss toast if shown)
             this.notifyListeners('system.connection-state', {
               state: 'connected',
@@ -436,6 +449,7 @@ export class DataSyncSSEService {
           try {
             // Emit heartbeat events for staleness detection
             if (msg.event === 'heartbeat') {
+              this.heartbeatMonitor.onHeartbeatReceived();
               this.notifyListeners('system.heartbeat', {});
               return;
             }
@@ -767,6 +781,7 @@ export class DataSyncSSEService {
   disconnect(reason: 'user-action' | 'tab-hidden' | 'inactivity' | 'error' = 'user-action'): void {
     this.disconnectReason = reason;
     this.connectionTracker.onDisconnected();
+    this.heartbeatMonitor.stop();
 
     if (this.abortController) {
       this.abortController.abort();
