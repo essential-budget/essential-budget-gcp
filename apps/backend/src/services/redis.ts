@@ -196,6 +196,69 @@ export class RedisService {
   }
 
   // ============================================
+  // Pending Event Storage (Event Acknowledgment)
+  // ============================================
+
+  private readonly PENDING_EVENT_TTL = 300; // 5 minutes TTL for pending events
+
+  /**
+   * Store event until ACKed (5 minute TTL).
+   * @param firebaseUid Firebase user ID (matches SSE connection routing)
+   * @param eventId Unique event ID
+   * @param event The event to store
+   */
+  async storePendingEvent(firebaseUid: string, eventId: string, event: DataChangeEvent): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    const key = `event:pending:${firebaseUid}:${eventId}`;
+    await this.publisher.setex(key, this.PENDING_EVENT_TTL, JSON.stringify(event));
+  }
+
+  /**
+   * Remove ACKed events.
+   * @param firebaseUid Firebase user ID (matches SSE connection routing)
+   * @param eventIds Event IDs to acknowledge
+   */
+  async ackEvents(firebaseUid: string, eventIds: string[]): Promise<void> {
+    if (!this.initialized) await this.initialize();
+    if (eventIds.length === 0) return;
+
+    const keys = eventIds.map(id => `event:pending:${firebaseUid}:${id}`);
+    await this.publisher.del(...keys);
+  }
+
+  /**
+   * Get pending events for reconnecting user.
+   * NOTE: Uses SCAN instead of KEYS to avoid blocking Redis at scale.
+   * @param firebaseUid Firebase user ID (matches SSE connection routing)
+   */
+  async getPendingEvents(firebaseUid: string): Promise<DataChangeEvent[]> {
+    if (!this.initialized) await this.initialize();
+
+    const pattern = `event:pending:${firebaseUid}:*`;
+    const keys: string[] = [];
+
+    // Use SCAN for production-safe key iteration
+    let cursor = '0';
+    do {
+      const [newCursor, foundKeys] = await this.publisher.scan(
+        cursor,
+        'MATCH', pattern,
+        'COUNT', 100
+      );
+      cursor = newCursor;
+      keys.push(...foundKeys);
+    } while (cursor !== '0');
+
+    if (keys.length === 0) return [];
+
+    const events = await this.publisher.mget(keys);
+    return events
+      .filter((e): e is string => e !== null)
+      .map(e => JSON.parse(e) as DataChangeEvent)
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  }
+
+  // ============================================
   // SSE Connection Tracking (cross-instance)
   // ============================================
 

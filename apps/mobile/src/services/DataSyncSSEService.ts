@@ -26,6 +26,7 @@ import {
 import { ConnectionReadyTracker } from './sse/ConnectionReadyTracker';
 import { sseCircuitBreaker } from './sse/SSECircuitBreaker';
 import { HeartbeatMonitor } from './sse/HeartbeatMonitor';
+import { eventAckService } from './EventAckService';
 
 /**
  * Event types that match backend DataChangeEvent discriminated union
@@ -612,6 +613,13 @@ export class DataSyncSSEService {
       return;
     }
 
+    // Handle pending events failure (server couldn't retrieve pending events on reconnect)
+    if (data.type === 'system.pendingEventsFailed') {
+      console.warn('[SSE] Server failed to retrieve pending events');
+      this.notifyListeners('system.pendingEventsFailed', data);
+      return;
+    }
+
     // Handle data change events
     if (data.eventType) {
       this.handleDataChangeEvent(data as DataChangeEvent);
@@ -782,6 +790,12 @@ export class DataSyncSSEService {
     this.disconnectReason = reason;
     this.connectionTracker.onDisconnected();
     this.heartbeatMonitor.stop();
+
+    // Flush any pending event acknowledgments before disconnecting
+    // This ensures events are ACKed even if connection is intentionally closed
+    eventAckService.flush().catch(() => {
+      // Non-critical - events will expire via TTL if ACK fails
+    });
 
     if (this.abortController) {
       this.abortController.abort();

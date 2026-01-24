@@ -20,6 +20,8 @@ import {
   type ItemEventChangeEvent,
   type IconGenerationProgressEvent,
 } from '../DataSyncSSEService';
+import { eventAckService } from '../EventAckService';
+import { refetchRateLimiter } from '../sse/RefetchRateLimiter';
 import type {
   Budget,
   Account,
@@ -425,6 +427,10 @@ export class ApiStateManager {
       'system.heartbeatStale',
       this.handleHeartbeatStale.bind(this),
     );
+    dataSyncSSE.subscribe(
+      'system.pendingEventsFailed',
+      this.handlePendingEventsFailed.bind(this),
+    );
 
     // Subscribe to all entity updates
     dataSyncSSE.subscribe('budget', this.handleBudgetUpdate.bind(this));
@@ -504,6 +510,23 @@ export class ApiStateManager {
   }
 
   /**
+   * Handle failed pending events retrieval on reconnection.
+   * Server sends this when Redis fails to return pending events.
+   * Triggers a rate-limited refetch to ensure data consistency.
+   */
+  private handlePendingEventsFailed(): void {
+    console.warn('[ApiState] Server failed to retrieve pending events');
+
+    if (refetchRateLimiter.canRefetch()) {
+      console.warn('[ApiState] Triggering rate-limited refetch after pending events failure');
+      this.refetchCurrentBudget();
+      refetchRateLimiter.markRefetched();
+    } else {
+      console.warn('[ApiState] Refetch rate-limited, skipping');
+    }
+  }
+
+  /**
    * Force refetch all data for current budget
    * Called when out-of-order SSE event detected
    *
@@ -520,6 +543,17 @@ export class ApiStateManager {
 
     // Signal that a refresh is needed - BudgetTrackerService will handle it
     this.budgetRefreshRequiredSubject.next();
+  }
+
+  /**
+   * Acknowledge an SSE event after successful processing.
+   * Events with eventId in metadata will be ACKed to prevent replay on reconnect.
+   */
+  private acknowledgeEvent(event: unknown): void {
+    const eventId = (event as { metadata?: { eventId?: string } })?.metadata?.eventId;
+    if (eventId) {
+      eventAckService.queueAck(eventId);
+    }
   }
 
   /**
@@ -616,6 +650,9 @@ export class ApiStateManager {
         }
         break;
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   private handleAccountUpdate(event: AccountChangeEvent): void {
@@ -655,6 +692,9 @@ export class ApiStateManager {
         }
         break;
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   private handleCategoryUpdate(event: CategoryChangeEvent): void {
@@ -734,6 +774,9 @@ export class ApiStateManager {
         break;
       }
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   /**
@@ -795,6 +838,9 @@ export class ApiStateManager {
         this.itemDeletedSubject.next(event.entityId);
         break;
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   private handleItemEventUpdate(event: ItemEventChangeEvent): void {
@@ -865,6 +911,9 @@ export class ApiStateManager {
         );
         break;
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   private handleHistoryUpdate(event: {
@@ -872,6 +921,7 @@ export class ApiStateManager {
     timestamp?: string;
     operation: string;
     entityId: string;
+    metadata?: { eventId?: string };
   }): void {
     if (!this.shouldProcessEvent(event.budgetId, event.timestamp, 'history')) {
       return;
@@ -890,6 +940,9 @@ export class ApiStateManager {
     this.historyRefreshTriggerSubject.next(
       this.historyRefreshTriggerSubject.value + 1,
     );
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   private handleBulkUpdate(event: {
@@ -902,6 +955,7 @@ export class ApiStateManager {
       data?: unknown;
       itemId?: string;
     }>;
+    metadata?: { eventId?: string };
   }): void {
     // CRITICAL: Ignore events for non-selected budgets
     if (event.budgetId && event.budgetId !== this._budgetId) {
@@ -1046,6 +1100,9 @@ export class ApiStateManager {
         this.changesSubject.next(updated);
       }
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   private handleCompositeUpdate(event: {
@@ -1068,6 +1125,7 @@ export class ApiStateManager {
       history?: HistoryItem[];
       updatedChangeRecords?: ItemEventChange[];
     };
+    metadata?: { eventId?: string };
   }): void {
     // CRITICAL: Ignore events for non-selected budgets
     // Note: Composite events for budget deletion don't have budgetId set (the budget is being deleted)
@@ -1364,22 +1422,29 @@ export class ApiStateManager {
         }
       }
     }
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   /**
    * Handle AI quota update events from SSE
    * This enables real-time quota sync across multiple browser sessions
    */
-  private handleAiQuotaUpdate(_event: {
+  private handleAiQuotaUpdate(event: {
     data: {
       percentUsed: number;
       usedCents: number;
       limitCents: number;
       remainingCents: number;
     };
+    metadata?: { eventId?: string };
   }): void {
     // Emit the refresh event to notify subscribers (e.g., HamburgerMenu)
     this.emitAiQuotaRefresh();
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 
   /**
@@ -1387,9 +1452,12 @@ export class ApiStateManager {
    * Emits progress updates during AI icon generation
    */
   private handleIconGenerationProgress(
-    event: IconGenerationProgressEvent,
+    event: IconGenerationProgressEvent & { metadata?: { eventId?: string } },
   ): void {
     // Emit the progress event to notify subscribers (e.g., useIconGeneration hook)
     this.iconGenerationProgressSubject.next(event);
+
+    // Acknowledge event after successful processing
+    this.acknowledgeEvent(event);
   }
 }

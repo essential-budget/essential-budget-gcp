@@ -11,6 +11,7 @@ import type {
   DataChangeEventWithMetadata,
 } from '../types/events';
 import { redisService } from './redis';
+import { retryWithBackoff } from '../utils/retryWithBackoff';
 
 /**
  * Connection information
@@ -137,6 +138,7 @@ export class SSEConnectionManager {
   /**
    * Add a new SSE connection
    * Enforces per-user connection limit by closing oldest connection if exceeded
+   * Sends any pending events from previous connection on reconnect
    */
   public addConnection(userId: string, stream: SSEStreamingApi): string {
     // Check user's existing connections and enforce limit
@@ -182,12 +184,57 @@ export class SSEConnectionManager {
       connectionId,
     });
 
+    // Send any pending events from previous connection (with retry)
+    // userId is firebaseUid - matches how events were stored
+    this.sendPendingEvents(connection).catch((error) => {
+      console.error(`[SSE] Failed to send pending events to ${userId}:`, error);
+    });
+
     console.log(
       `SSE connection established for user ${userId} (${connectionId})`,
     );
     console.log(`Total connections (this instance): ${this.connectionById.size}`);
 
     return connectionId;
+  }
+
+  /**
+   * Send pending events to a newly connected user
+   * Called on reconnection to ensure guaranteed delivery
+   */
+  private async sendPendingEvents(connection: SSEConnection): Promise<void> {
+    const { userId, connectionId } = connection;
+
+    try {
+      const pendingEvents = await retryWithBackoff(
+        () => redisService.getPendingEvents(userId),
+        { maxRetries: 3 }
+      );
+
+      if (pendingEvents.length > 0) {
+        console.log(`[SSE] Sending ${pendingEvents.length} pending events to ${userId}`);
+
+        for (const event of pendingEvents) {
+          await this.sendToConnection(connection, event);
+        }
+
+        console.log(`[SSE] Sent ${pendingEvents.length} pending events to ${userId}`);
+      }
+    } catch (error) {
+      // getPendingEvents failed after 3 retries
+      console.error(`[SSE] Failed to get pending events for ${userId} after 3 retries:`, error);
+
+      // Send special event to trigger client-side refetch
+      try {
+        await this.sendToConnection(connection, {
+          type: 'system.pendingEventsFailed',
+          message: 'Please refetch budget data',
+          connectionId,
+        });
+      } catch (sendError) {
+        console.error(`[SSE] Failed to send pendingEventsFailed event to ${connectionId}:`, sendError);
+      }
+    }
   }
 
   /**
@@ -254,6 +301,11 @@ export class SSEConnectionManager {
     const event = eventWithMetadata.event;
     // console.log('!!! [BACKEND SSE] handleDataChangeEvent called:', event.eventType, event.operation);
 
+    // Extract event metadata for acknowledgment system
+    const eventMetadata = (event as { metadata?: { eventId?: string; skipPendingStorage?: boolean } }).metadata;
+    const eventId = eventMetadata?.eventId;
+    const skipPendingStorage = eventMetadata?.skipPendingStorage ?? false;
+
     // Strip userId from the event before sending to clients for privacy
     const sanitizedEvent = this.sanitizeEventForClient(event);
 
@@ -281,8 +333,19 @@ export class SSEConnectionManager {
     }
 
     // Broadcast to all affected users
-    for (const userId of affectedUsers) {
-      await this.broadcastToUser(userId, sanitizedEvent);
+    for (const firebaseUid of affectedUsers) {
+      // Store pending event for guaranteed delivery (unless public budget)
+      // Uses firebaseUid - matches how connections are keyed
+      if (!skipPendingStorage && eventId) {
+        try {
+          await redisService.storePendingEvent(firebaseUid, eventId, sanitizedEvent);
+        } catch (error) {
+          console.error(`[SSE] Failed to store pending event for user ${firebaseUid}:`, error);
+          // Continue broadcasting even if pending storage fails
+        }
+      }
+
+      await this.broadcastToUser(firebaseUid, sanitizedEvent);
     }
 
     console.log(

@@ -1,5 +1,6 @@
 import { sql, transaction } from '../db/config';
 import { EventEmitter } from 'events';
+import { randomUUID } from 'crypto';
 import { mappers } from '../utils/field-mappers';
 import { redisService } from '../services/redis';
 import type { QueryConditions } from '../types/repository-types';
@@ -58,9 +59,27 @@ export abstract class BaseRepository<T> extends EventEmitter {
       event.correlationId = this.correlationId;
     }
 
+    // Generate unique event ID for acknowledgment system
+    const eventId = randomUUID();
+
+    // Check if this is a public budget (skip pending storage for scalability)
+    const budgetId = 'budgetId' in event ? (event as { budgetId?: string }).budgetId : undefined;
+    const skipPendingStorage = await this.isPublicBudget(budgetId);
+
+    // Add metadata for event acknowledgment system
+    const eventWithMetadata = {
+      ...event,
+      metadata: {
+        eventId,
+        source: 'api' as const,
+        version: '1.0',
+        skipPendingStorage,
+      },
+    };
+
     // If we're in a transaction, queue the event for later
     if (this.eventQueue) {
-      this.eventQueue.push(event);
+      this.eventQueue.push(eventWithMetadata);
       return;
     }
 
@@ -68,12 +87,30 @@ export abstract class BaseRepository<T> extends EventEmitter {
     // Don't await - this runs in background and won't block the response
     (async () => {
       try {
-        await redisService.publish('data-changes', event);
+        await redisService.publish('data-changes', eventWithMetadata);
         console.log('Event published to Redis:', event.eventType);
       } catch (error) {
         console.error('Failed to publish to Redis:', error);
       }
     })();
+  }
+
+  /**
+   * Check if a budget is public (used to skip pending event storage for scalability)
+   */
+  private async isPublicBudget(budgetId?: string): Promise<boolean> {
+    if (!budgetId) return false;
+
+    try {
+      const [budget] = await this.sqlClient`
+        SELECT access_type FROM budgets WHERE id = ${budgetId}::uuid
+      `;
+      return budget?.access_type === 1; // ACCESS_TYPE.PUBLIC
+    } catch (error) {
+      // On error, default to storing pending events (safer)
+      console.error('[SSE] Failed to check budget type, defaulting to private:', error);
+      return false;
+    }
   }
 
   /**
