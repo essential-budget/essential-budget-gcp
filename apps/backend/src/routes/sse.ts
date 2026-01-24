@@ -6,6 +6,7 @@ import { redisService } from '../services/redis';
 import { sql } from '../db/config';
 import { getCorrelationId } from '../middleware/correlationId';
 import { TraceLogger } from '../utils/logger';
+import { areValidUuids } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 const sseApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; correlationId?: string } }>();
@@ -81,6 +82,16 @@ sseApp.post('/ack', async (c) => {
 
     if (!Array.isArray(eventIds) || eventIds.length === 0) {
       return c.json({ error: 'eventIds required' }, 400);
+    }
+
+    // Limit array size to prevent large Redis DEL operations
+    if (eventIds.length > 100) {
+      return c.json({ error: 'Too many eventIds (max 100)' }, 400);
+    }
+
+    // Validate UUID format to prevent malformed Redis keys
+    if (!areValidUuids(eventIds)) {
+      return c.json({ error: 'Invalid eventId format' }, 400);
     }
 
     // Look up firebaseUid from pgUserId (pending events are stored by firebaseUid)

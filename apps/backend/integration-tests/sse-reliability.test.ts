@@ -271,6 +271,55 @@ describe('SSE Reliability v2.8', () => {
       expect(response.status).toBe(200);
       expect(response.data.acknowledged).toBe(1);
     });
+
+    it('should return 400 for invalid UUID format', async () => {
+      const response = await apiRequest({
+        method: 'POST',
+        path: '/api/sse/ack',
+        user: owner,
+        body: { eventIds: ['not-a-valid-uuid'] },
+        testName: 'sse-reliability-ack-invalid-uuid',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.data).toHaveProperty('error', 'Invalid eventId format');
+    });
+
+    it('should return 400 for too many eventIds (>100)', async () => {
+      // Generate 101 valid UUIDs
+      const tooManyIds = Array.from({ length: 101 }, (_, i) =>
+        `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`
+      );
+
+      const response = await apiRequest({
+        method: 'POST',
+        path: '/api/sse/ack',
+        user: owner,
+        body: { eventIds: tooManyIds },
+        testName: 'sse-reliability-ack-too-many',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.data).toHaveProperty('error', 'Too many eventIds (max 100)');
+    });
+
+    it('should accept exactly 100 eventIds', async () => {
+      // Generate exactly 100 valid UUIDs
+      const exactlyHundredIds = Array.from({ length: 100 }, (_, i) =>
+        `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`
+      );
+
+      const response = await apiRequest<{ acknowledged: number }>({
+        method: 'POST',
+        path: '/api/sse/ack',
+        user: owner,
+        body: { eventIds: exactlyHundredIds },
+        testName: 'sse-reliability-ack-exactly-100',
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.acknowledged).toBe(100);
+    });
   });
 
   describe('Pending Events', () => {
