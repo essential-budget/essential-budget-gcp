@@ -29,6 +29,8 @@ MAGENTA='\033[0;35m'
 NC='\033[0m' # No Color
 
 # Configuration
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+REPO_ROOT="$( cd "$SCRIPT_DIR/../.." && pwd )"
 REDIS_PORT=6379
 NGINX_PORT=8080
 BACKEND_PORT_1=3000
@@ -80,8 +82,8 @@ echo -e "${CYAN}Checking and clearing ports...${NC}"
 
 # Stop Docker containers first (to avoid killing Docker daemon)
 echo -e "${CYAN}Stopping Docker containers...${NC}"
-docker compose down --remove-orphans 2>/dev/null || docker-compose down --remove-orphans 2>/dev/null || true
-docker compose --profile multi-instance down --remove-orphans 2>/dev/null || docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
+docker compose -f "$REPO_ROOT/docker-compose.local.yml" down --remove-orphans 2>/dev/null || docker-compose -f "$REPO_ROOT/docker-compose.local.yml" down --remove-orphans 2>/dev/null || true
+docker compose -f "$REPO_ROOT/docker-compose.local.yml" --profile multi-instance down --remove-orphans 2>/dev/null || docker-compose -f "$REPO_ROOT/docker-compose.local.yml" --profile multi-instance down --remove-orphans 2>/dev/null || true
 
 # Remove any stale containers with our names (from other project directories)
 docker rm -f my-eb-app-redis my-eb-app-nginx 2>/dev/null || true
@@ -100,7 +102,7 @@ fi
 check_and_kill_port 4000 "frontend"
 sleep 0.2
 check_and_kill_port 4242 "Stripe CLI"
-# Note: Don't kill Redis or nginx ports - they're handled by docker-compose down above
+# Note: Don't kill Redis or nginx ports - they're handled by docker-compose -f "$REPO_ROOT/docker-compose.local.yml" down above
 echo ""
 
 # Check if Stripe CLI is installed
@@ -153,8 +155,8 @@ cleanup() {
 
     # Stop Docker services (this can be slow, do it after giving processes time)
     echo -e "${YELLOW}Stopping Docker services...${NC}"
-    docker-compose down --remove-orphans 2>/dev/null || true
-    docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
+    docker-compose -f "$REPO_ROOT/docker-compose.local.yml" down --remove-orphans 2>/dev/null || true
+    docker-compose -f "$REPO_ROOT/docker-compose.local.yml" --profile multi-instance down --remove-orphans 2>/dev/null || true
 
     # Give remaining processes time to shut down gracefully
     sleep 1
@@ -250,7 +252,7 @@ start_redis() {
         exit 1
     fi
 
-    # Check if already running (by container name from docker-compose.yml)
+    # Check if already running (by container name from docker-compose.local.yml)
     if docker exec my-eb-app-redis redis-cli ping >/dev/null 2>&1; then
         echo -e "${GREEN}✓ Redis already running${NC}"
         return
@@ -258,11 +260,11 @@ start_redis() {
 
     # Start Redis via Docker Compose (create container if needed)
     echo -e "${CYAN}  Creating/starting Redis container...${NC}"
-    docker compose up -d redis 2>&1 || {
+    docker compose -f "$REPO_ROOT/docker-compose.local.yml" up -d redis 2>&1 || {
         # Fallback to legacy docker-compose command
-        docker-compose up -d redis 2>&1 || {
+        docker-compose -f "$REPO_ROOT/docker-compose.local.yml" up -d redis 2>&1 || {
             echo -e "${RED}✗ Failed to start Redis${NC}"
-            echo -e "${RED}   Try running manually: docker compose up -d redis${NC}"
+            echo -e "${RED}   Try running manually: docker compose -f docker-compose.local.yml up -d redis${NC}"
             exit 1
         }
     }
@@ -278,7 +280,7 @@ start_redis() {
     done
 
     echo -e "${RED}✗ Redis failed to start within 30 seconds${NC}"
-    echo -e "${RED}   Check Docker logs: docker compose logs redis${NC}"
+    echo -e "${RED}   Check Docker logs: docker compose -f docker-compose.local.yml logs redis${NC}"
     exit 1
 }
 
@@ -292,13 +294,24 @@ start_nginx() {
         return
     fi
 
+    # Generate nginx config from template
+    echo -e "${CYAN}  Generating nginx config...${NC}"
+    export BACKEND_HOST="host.docker.internal"
+    export BACKEND_PORT_1="3000"
+    export BACKEND_PORT_2="3001"
+    export BACKEND_PORT_3="3002"
+    export NGINX_LISTEN_PORT="8080"
+    envsubst '${BACKEND_HOST} ${BACKEND_PORT_1} ${BACKEND_PORT_2} ${BACKEND_PORT_3} ${NGINX_LISTEN_PORT}' \
+        < "$REPO_ROOT/nginx.local.conf" \
+        > "$REPO_ROOT/nginx.generated.conf"
+
     # Start nginx via Docker Compose with multi-instance profile
     echo -e "${CYAN}  Creating/starting nginx container...${NC}"
-    docker compose --profile multi-instance up -d nginx 2>&1 || {
+    docker compose -f "$REPO_ROOT/docker-compose.local.yml" --profile multi-instance up -d nginx 2>&1 || {
         # Fallback to legacy docker-compose command
-        docker-compose --profile multi-instance up -d nginx 2>&1 || {
+        docker-compose -f "$REPO_ROOT/docker-compose.local.yml" --profile multi-instance up -d nginx 2>&1 || {
             echo -e "${RED}✗ Failed to start nginx${NC}"
-            echo -e "${RED}   Try running manually: docker compose --profile multi-instance up -d nginx${NC}"
+            echo -e "${RED}   Try running manually: docker compose -f docker-compose.local.yml --profile multi-instance up -d nginx${NC}"
             exit 1
         }
     }

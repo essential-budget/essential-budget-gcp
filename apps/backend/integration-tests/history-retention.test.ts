@@ -230,25 +230,30 @@ describe('History Retention', () => {
     // User can be free or premium - doesn't matter
     await sql`DELETE FROM subscriptions WHERE user_id = ${testUserId}`;
 
-    // Insert 1500 records (all recent - within 5 years)
-    const insertPromises = [];
-    for (let i = 0; i < 1500; i++) {
-      const recordDate = new Date();
-      recordDate.setDate(recordDate.getDate() - i);
-      const recordName = `Record ${i}`;
-      insertPromises.push(sql`
-        INSERT INTO history (
-          budget_id, item_id, position, status, due_date,
-          name, amount, category_id, category_type, category_name, created_at
-        ) VALUES (
-          ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
-          ${recordDate},
-          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category',
-          ${recordDate}
-        )
-      `);
-    }
-    await Promise.all(insertPromises);
+    // Insert 1500 records in batches within a single transaction to avoid lock exhaustion
+    await sql.begin(async (tx) => {
+      const BATCH_SIZE = 100;
+      for (let batch = 0; batch < 1500; batch += BATCH_SIZE) {
+        const batchPromises = [];
+        for (let i = batch; i < Math.min(batch + BATCH_SIZE, 1500); i++) {
+          const recordDate = new Date();
+          recordDate.setDate(recordDate.getDate() - i);
+          const recordName = `Record ${i}`;
+          batchPromises.push(tx`
+            INSERT INTO history (
+              budget_id, item_id, position, status, due_date,
+              name, amount, category_id, category_type, category_name, created_at
+            ) VALUES (
+              ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
+              ${recordDate},
+              ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category',
+              ${recordDate}
+            )
+          `);
+        }
+        await Promise.all(batchPromises);
+      }
+    });
 
     // Trigger retention check
     await sql`
@@ -279,25 +284,30 @@ describe('History Retention', () => {
       WHERE id = ${testUserId}
     `;
 
-    // Insert 1200 recent records
-    const insertPromises = [];
-    for (let i = 0; i < 1200; i++) {
-      const recordDate = new Date();
-      recordDate.setDate(recordDate.getDate() - i);
-      const recordName = `Override Record ${i}`;
-      insertPromises.push(sql`
-        INSERT INTO history (
-          budget_id, item_id, position, status, due_date,
-          name, amount, category_id, category_type, category_name, created_at
-        ) VALUES (
-          ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
-          ${recordDate},
-          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category',
-          ${recordDate}
-        )
-      `);
-    }
-    await Promise.all(insertPromises);
+    // Insert 1200 recent records in batches within a single transaction
+    await sql.begin(async (tx) => {
+      const BATCH_SIZE = 100;
+      for (let batch = 0; batch < 1200; batch += BATCH_SIZE) {
+        const batchPromises = [];
+        for (let i = batch; i < Math.min(batch + BATCH_SIZE, 1200); i++) {
+          const recordDate = new Date();
+          recordDate.setDate(recordDate.getDate() - i);
+          const recordName = `Override Record ${i}`;
+          batchPromises.push(tx`
+            INSERT INTO history (
+              budget_id, item_id, position, status, due_date,
+              name, amount, category_id, category_type, category_name, created_at
+            ) VALUES (
+              ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
+              ${recordDate},
+              ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category',
+              ${recordDate}
+            )
+          `);
+        }
+        await Promise.all(batchPromises);
+      }
+    });
 
     // Trigger retention
     await sql`
