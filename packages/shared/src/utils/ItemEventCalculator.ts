@@ -648,7 +648,7 @@ function generateWeeklyEvents(
       // Normalize to noon UTC
       const normalizedDueOn = DateUtils.toDateAtNoon(dueOn);
 
-      if (normalizedDueOn <= endOfForecast && normalizedDueOn >= begDate) {
+      if (normalizedDueOn <= endDate && normalizedDueOn >= begDate) {
         itemEventInfos.push({
           item,
           schedule,
@@ -707,7 +707,7 @@ function generateMonthlyEvents(
       // setDayOfMonth already returns noon UTC
       const dueOn = DateUtils.setDayOfMonth(iterDate, day);
 
-      if (dueOn <= endOfForecast && dueOn >= begDate) {
+      if (dueOn <= endDate && dueOn >= begDate) {
         itemEventInfos.push({
           item,
           schedule,
