@@ -1895,14 +1895,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       width: number;
       height: number;
     }) => {
-      // Update dimensions ref without causing setState during render
+      // Update dimensions ref and schedule re-render if changed
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
         dimensionsRef.current.height !== layoutDimensions.height
       ) {
         dimensionsRef.current = layoutDimensions;
-        // TEMPORARILY DISABLED - investigating layout shift issues
-        // setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+        // Schedule state update after render to trigger D3 re-render
+        queueMicrotask(() => setDimensionsKey((prev) => prev + 1));
       }
 
       return (
