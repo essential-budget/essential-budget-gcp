@@ -245,10 +245,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.subscriptions.push(
       this.apiService.historyItemsAdded$.subscribe({
         next: (items) => {
-          console.log(`[BudgetTrackerService] SSE historyItemsAdded$: received ${items.length} items`);
+          console.info(`[SSE] Event received: historyItemsAdded (${items.length} items)`);
           const historyItems = items.filter((item) => item.sts === 'R' || item.sts === 'D');
           if (historyItems.length > 0) {
-            console.log(`[BudgetTrackerService] SSE historyItemsAdded$: forwarding ${historyItems.length} history items to cache`);
+            console.info(`[SSE] Event processed: forwarding ${historyItems.length} history items to cache`);
             this.resolvedHistoryCache.addItems(historyItems);
           }
         },
@@ -260,7 +260,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       this.apiService.historyItemsRemoved$.subscribe({
         next: (ids) => {
           if (ids.length > 0) {
-            console.log(`[BudgetTrackerService] SSE historyItemsRemoved$: forwarding ${ids.length} ids to cache`);
+            console.info(`[SSE] Event received: historyItemsRemoved (${ids.length} ids)`);
 
             // Find items before removal to get their itemId_pos keys for optimistic state cleanup
             const itemsToRemove = this.resolvedHistoryCache.findItemsByIds(ids);
@@ -305,7 +305,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.subscriptions.push(
       this.apiService.sseReconnected$.subscribe({
         next: () => {
-          console.log('[BudgetTrackerService] SSE reconnected, clearing cache and optimistic states');
+          console.info('[SSE] Reconnected: clearing cache and optimistic states');
           this.resolvedHistoryCache.clear();
           // Clear optimistic states to ensure consistency - API calls completed during disconnect
           if (this.optimisticallyResolvedSubject.value.size > 0) {

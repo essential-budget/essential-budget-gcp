@@ -23,8 +23,8 @@ export class RefetchRateLimiter {
     const now = Date.now();
 
     if (now - this.lastRefetchTime < this.MIN_INTERVAL_MS) {
-      console.warn(
-        `[RefetchRateLimiter] Skipped - last refetch was ${Math.round((now - this.lastRefetchTime) / 1000)}s ago`,
+      console.info(
+        `[SSE] Refetch rate limited - last refetch was ${Math.round((now - this.lastRefetchTime) / 1000)}s ago`,
       );
       this.refetchSkippedCallback?.();
       return false;

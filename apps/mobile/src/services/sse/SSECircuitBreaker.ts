@@ -42,8 +42,8 @@ export class SSECircuitBreaker {
         this.setState('half-open');
         return true;
       }
-      console.warn(
-        `[SSECircuitBreaker] Connection blocked - circuit open for ${Math.round((this.COOLDOWN_MS - (Date.now() - this.lastFailureTime)) / 1000)}s more`,
+      console.info(
+        `[SSE] Circuit breaker: connection blocked - circuit open for ${Math.round((this.COOLDOWN_MS - (Date.now() - this.lastFailureTime)) / 1000)}s more`,
       );
       return false;
     }
@@ -101,7 +101,7 @@ export class SSECircuitBreaker {
 
   private setState(newState: CircuitState): void {
     if (this.state !== newState) {
-      console.log(`[SSECircuitBreaker] State: ${this.state} -> ${newState}`);
+      console.info(`[SSE] Circuit breaker state: ${this.state} -> ${newState}`);
       this.state = newState;
       this.callbacks.onStateChange?.(newState);
     }

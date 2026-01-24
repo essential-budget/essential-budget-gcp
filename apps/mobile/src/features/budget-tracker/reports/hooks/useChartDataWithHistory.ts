@@ -252,7 +252,7 @@ export function useChartDataWithHistory(
 
     const subscription = budgetTrackerService.sseReconnected$.subscribe({
       next: () => {
-        console.log('[useChartDataWithHistory] SSE reconnected, resetting state');
+        console.info('[SSE] Reconnected: resetting chart history state');
 
         // Reset local state to force refetch
         setHasFetchedForPeriod(false);

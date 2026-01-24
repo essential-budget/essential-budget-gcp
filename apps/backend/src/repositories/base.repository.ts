@@ -105,7 +105,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
       const [budget] = await this.sqlClient`
         SELECT access_type FROM budgets WHERE id = ${budgetId}::uuid
       `;
-      return budget?.access_type === 1; // ACCESS_TYPE.PUBLIC
+      return budget?.access_type === 3; // ACCESS_TYPE.PUBLIC (1=PRIVATE, 2=SHARED, 3=PUBLIC)
     } catch (error) {
       // On error, default to storing pending events (safer)
       console.error('[SSE] Failed to check budget type, defaulting to private:', error);

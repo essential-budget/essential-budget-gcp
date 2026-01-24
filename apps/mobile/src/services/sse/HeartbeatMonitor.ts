@@ -56,7 +56,7 @@ export class HeartbeatMonitor {
     if (this.lastHeartbeatTime > 0 && this.callbacks.isConnected()) {
       const timeSinceLastHeartbeat = Date.now() - this.lastHeartbeatTime;
       if (timeSinceLastHeartbeat > this.STALENESS_THRESHOLD_MS) {
-        console.warn(
+        console.info(
           '[SSE] Heartbeat stale (no heartbeat for 60s), connection likely dead. Reconnecting...',
         );
         this.callbacks.onStale();

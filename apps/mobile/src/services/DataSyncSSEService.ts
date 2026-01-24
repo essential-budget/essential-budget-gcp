@@ -450,6 +450,7 @@ export class DataSyncSSEService {
           try {
             // Emit heartbeat events for staleness detection
             if (msg.event === 'heartbeat') {
+              console.info('[SSE] Heartbeat received');
               this.heartbeatMonitor.onHeartbeatReceived();
               this.notifyListeners('system.heartbeat', {});
               return;
@@ -486,7 +487,7 @@ export class DataSyncSSEService {
               (errorMessage === 'network error' || errorMessage === 'Load failed');
 
             if (isTransientNetworkError) {
-              console.warn('[SSE] Network error, will retry:', errorMessage);
+              console.info('[SSE] Network error, will retry:', errorMessage);
             } else {
               console.error('[SSE] Connection error:', err);
             }
@@ -528,7 +529,7 @@ export class DataSyncSSEService {
           (errorMessage === 'network error' || errorMessage === 'Load failed');
 
         if (isTransientNetworkError) {
-          console.warn('[SSE] Network error, will retry:', errorMessage);
+          console.info('[SSE] Network error, will retry:', errorMessage);
         } else {
           console.error('[SSE] Connection error:', error);
         }
@@ -615,7 +616,7 @@ export class DataSyncSSEService {
 
     // Handle pending events failure (server couldn't retrieve pending events on reconnect)
     if (data.type === 'system.pendingEventsFailed') {
-      console.warn('[SSE] Server failed to retrieve pending events');
+      console.info('[SSE] Server failed to retrieve pending events');
       this.notifyListeners('system.pendingEventsFailed', data);
       return;
     }
@@ -710,7 +711,7 @@ export class DataSyncSSEService {
         try {
           handler(data);
         } catch (error) {
-          console.error(`Error in SSE listener for ${pattern}:`, error);
+          console.error(`[SSE] Error in listener for ${pattern}:`, error);
         }
       });
     }

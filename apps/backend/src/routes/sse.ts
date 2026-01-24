@@ -33,13 +33,13 @@ sseApp.get('/stream', async (c) => {
     const connectionId = sseManager.addConnection(userId, stream);
 
     // Log connection with correlation ID
-    logger.info('SSE connection established', { userId, connectionId });
+    logger.info('[SSE] Connection established', { userId, connectionId });
 
     // Register cleanup callback using Hono's native API
     // This is called reliably when the client disconnects (closes tab, network failure, etc.)
     stream.onAbort(() => {
       sseManager.removeConnection(connectionId);
-      logger.info('SSE connection closed (client abort)', { userId, connectionId });
+      logger.info('[SSE] Connection closed (client abort)', { userId, connectionId });
     });
 
     try {
@@ -54,11 +54,11 @@ sseApp.get('/stream', async (c) => {
       });
     } catch (error) {
       // Handle any unexpected errors during streaming
-      logger.warn('SSE stream error', { userId, connectionId, error });
+      logger.warn('[SSE] Stream error', { userId, connectionId, error });
     } finally {
       // Defensive cleanup - removeConnection is idempotent so double-calling is safe
       sseManager.removeConnection(connectionId);
-      logger.info('SSE connection closed (finally)', { userId, connectionId });
+      logger.info('[SSE] Connection closed (finally)', { userId, connectionId });
     }
   });
 });
@@ -89,16 +89,16 @@ sseApp.post('/ack', async (c) => {
     `;
 
     if (!user?.firebase_uid) {
-      logger.warn('User not found for ACK', { pgUserId });
+      logger.warn('[SSE] User not found for ACK', { pgUserId });
       return c.json({ error: 'User not found' }, 404);
     }
 
     await redisService.ackEvents(user.firebase_uid, eventIds);
-    logger.info('Events acknowledged', { count: eventIds.length, firebaseUid: user.firebase_uid });
+    logger.info('[SSE] Events acknowledged', { count: eventIds.length, firebaseUid: user.firebase_uid });
 
     return c.json({ acknowledged: eventIds.length });
   } catch (error) {
-    logger.error('Failed to acknowledge events', { error });
+    logger.error('[SSE] Failed to acknowledge events', { error });
     return c.json({ error: 'Failed to acknowledge events' }, 500);
   }
 });

@@ -52,12 +52,12 @@ class EventAckService {
         method: 'POST',
         body: JSON.stringify({ eventIds }),
       });
-      console.info(`[EventAck] Acknowledged ${eventIds.length} events`);
+      console.info(`[SSE] Events acknowledged: ${eventIds.length}`);
     } catch (error) {
       // Non-critical - events will expire via 5-minute TTL in Redis
       // The worst case is replay of already-processed events on reconnect,
       // which is handled gracefully by the frontend state management
-      console.warn('[EventAck] Failed to ACK events:', error);
+      console.info('[SSE] Failed to ACK events:', error);
     }
   }
 }

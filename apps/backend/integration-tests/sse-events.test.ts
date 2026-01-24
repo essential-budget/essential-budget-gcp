@@ -554,6 +554,32 @@ describe('SSE Event Verification', () => {
   });
 
   describe('Event Data Integrity', () => {
+    it('should include eventId (UUID) in metadata', async () => {
+      if (!budgetId) return;
+
+      ownerSSE.clearEvents();
+
+      await apiRequest({
+        method: 'PATCH',
+        path: `/api/budgets/${budgetId}`,
+        user: owner,
+        body: { nm: 'EventId Test' },
+      });
+
+      const event = await ownerSSE.waitForEvent('budget', 'updated', {
+        entityId: budgetId,
+        timeout: 3000,
+      });
+
+      expect(event).toBeDefined();
+      expect(event!.metadata).toBeDefined();
+      expect(event!.metadata!.eventId).toBeDefined();
+      // eventId should be a valid UUID
+      const uuidRegex =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      expect(event!.metadata!.eventId).toMatch(uuidRegex);
+    });
+
     it('should include timestamp in all events', async () => {
       if (!budgetId) return;
 
