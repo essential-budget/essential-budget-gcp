@@ -15,7 +15,7 @@ NC='\033[0m' # No Color
 # Configuration
 BASE_PORT=3000
 NUM_INSTANCES=3
-NGINX_CONFIG="nginx-lb-simple.conf"
+NGINX_CONFIG="/tmp/nginx-test.conf"
 
 # Stop any existing instances
 echo -e "${YELLOW}Stopping existing instances...${NC}"
@@ -54,6 +54,9 @@ for i in $(seq 1 $NUM_INSTANCES); do
 done
 
 cat >> $NGINX_CONFIG << 'EOF'
+
+        # Keep-alive connection pool (critical for performance)
+        keepalive 32;
     }
 
     server {
@@ -61,6 +64,8 @@ cat >> $NGINX_CONFIG << 'EOF'
 
         location / {
             proxy_pass http://backend_servers;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Instance-Port $upstream_addr;

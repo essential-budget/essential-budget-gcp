@@ -216,7 +216,7 @@ cleanup() {
 
     # 5. Docker compose down - only in local mode (CI manages its own services)
     if [ "$IS_CI" != "true" ]; then
-        cd "$REPO_ROOT" 2>/dev/null && docker-compose down 2>/dev/null || true
+        cd "$REPO_ROOT" 2>/dev/null && docker-compose -f "$REPO_ROOT/docker-compose.local.yml" down 2>/dev/null || true
     fi
 
     # Only print if we have headroom (this may fail under resource pressure, that's OK)
@@ -299,11 +299,11 @@ start_redis() {
     fi
 
     cd "$REPO_ROOT"
-    docker-compose up -d redis > "$LOGS_DIR/redis.log" 2>&1
+    docker-compose -f "$REPO_ROOT/docker-compose.local.yml" up -d redis > "$LOGS_DIR/redis.log" 2>&1
 
     # Wait for Redis to be healthy
     for i in {1..30}; do
-        if docker-compose exec -T redis redis-cli ping >/dev/null 2>&1; then
+        if docker-compose -f "$REPO_ROOT/docker-compose.local.yml" exec -T redis redis-cli ping >/dev/null 2>&1; then
             print_success "Redis started on port $REDIS_PORT"
             return
         fi
@@ -376,6 +376,7 @@ start_backend_instances() {
         export ENABLE_TRACING=true  # Enable correlation ID tracing
         export TEST_AI_MOCK="$AI_MOCK"
         export DEV_BYPASS_SUBSCRIPTION=false  # Tests must explicitly grant premium via db.grantPremiumByFirebaseUid()
+        export DB_POOL_SIZE=50  # Larger pool for parallel test execution
 
         cd "$BACKEND_ROOT"
         # Run backend and log to file (no terminal output for clean display)
@@ -422,48 +423,16 @@ start_nginx_loadbalancer() {
         DOCKER_HOST_IP="host.docker.internal"
     fi
 
-    # Create config
-    cat > "$PROJECT_ROOT/nginx-test.conf" << EOF
-events {
-    worker_connections 1024;
-}
+    # Generate config from shared template using envsubst
+    export BACKEND_HOST="$DOCKER_HOST_IP"
+    export BACKEND_PORT_1="$BASE_PORT"
+    export BACKEND_PORT_2="$((BASE_PORT+1))"
+    export BACKEND_PORT_3="$((BASE_PORT+2))"
+    export NGINX_LISTEN_PORT="80"
 
-http {
-    log_format trace '\$remote_addr - [\$time_local] "\$request" '
-                     '\$status \$body_bytes_sent "\$http_x_correlation_id" '
-                     'upstream: \$upstream_addr response_time: \$upstream_response_time';
-
-    access_log /var/log/nginx/access.log trace;
-
-    upstream backend_servers {
-        server $DOCKER_HOST_IP:$BASE_PORT;
-        server $DOCKER_HOST_IP:$((BASE_PORT+1));
-        server $DOCKER_HOST_IP:$((BASE_PORT+2));
-    }
-
-    server {
-        listen 80;
-
-        location / {
-            proxy_pass http://backend_servers;
-            proxy_set_header Host \$host;
-            proxy_set_header X-Real-IP \$remote_addr;
-            proxy_set_header X-Correlation-Id \$http_x_correlation_id;
-            proxy_set_header X-Instance-Port \$upstream_addr;
-            add_header X-Backend-Server \$upstream_addr;
-        }
-
-        location /api/sse/ {
-            proxy_pass http://backend_servers;
-            proxy_http_version 1.1;
-            proxy_set_header Connection '';
-            proxy_set_header X-Correlation-Id \$http_x_correlation_id;
-            proxy_buffering off;
-            proxy_read_timeout 3600s;
-        }
-    }
-}
-EOF
+    envsubst '${BACKEND_HOST} ${BACKEND_PORT_1} ${BACKEND_PORT_2} ${BACKEND_PORT_3} ${NGINX_LISTEN_PORT}' \
+        < "$REPO_ROOT/nginx.local.conf" \
+        > "$PROJECT_ROOT/nginx-test.conf"
 
     docker run -d \
         --name nginx-lb \

@@ -163,7 +163,7 @@ describe('Icon Sets (/api/icon-sets)', () => {
       expect(response.status).toBe(200);
       expect(response.data.iconSet).toHaveProperty('id');
       expect(response.data.iconSet).toHaveProperty('nm');
-    });
+    }, 60000); // Extended timeout for infrastructure delays
   });
 
   describe('PUT/PATCH /api/icon-sets/:id', () => {

@@ -88,3 +88,4 @@ e2e/.auth/
 
 # Debug logs
 logs/
+nginx.generated.conf
