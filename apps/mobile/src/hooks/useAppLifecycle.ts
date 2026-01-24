@@ -3,6 +3,9 @@ import { App } from '@capacitor/app';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
+import { retryWithBackoff } from '@/utils/retryWithBackoff';
+import { sseCircuitBreaker } from '@/services/sse/SSECircuitBreaker';
+import { refetchRateLimiter } from '@/services/sse/RefetchRateLimiter';
 
 // Grace period before disconnecting SSE when tab is hidden (saves costs)
 // Reduced from 10 minutes to 30 seconds - we refresh data on focus anyway
@@ -42,7 +45,7 @@ export const useAppLifecycle = () => {
     /**
      * Update last activity timestamp (throttled to max once per second)
      */
-    const updateActivityThrottled = () => {
+    const updateActivityThrottled = async () => {
       const now = Date.now();
 
       // Skip if updated recently (throttle)
@@ -59,7 +62,35 @@ export const useAppLifecycle = () => {
       // ApiStateManager will automatically refresh data when SSE connects.
       // Calling both causes double data loading and UI issues (spinner stuck).
       if (wasInactive && !dataSyncSSE.isConnected() && !document.hidden) {
+        // Check circuit breaker first - prevents hammering when SSE is down
+        if (!sseCircuitBreaker.canAttemptConnection()) {
+          console.warn('[Lifecycle] SSE circuit breaker open, skipping connection attempt');
+          if (refetchRateLimiter.canRefetch()) {
+            await budgetTrackerService.refreshCurrentBudget();
+            refetchRateLimiter.markRefetched();
+          }
+          return;
+        }
+
         dataSyncSSE.connect();
+
+        const connected = await retryWithBackoff(
+          () => dataSyncSSE.waitForConnection(5000),
+          { maxRetries: 3, shouldRetry: (result) => !result },
+        );
+
+        if (connected) {
+          sseCircuitBreaker.onSuccess();
+        } else {
+          sseCircuitBreaker.onFailure();
+
+          // Fallback refetch (rate limited to prevent storms)
+          if (refetchRateLimiter.canRefetch()) {
+            console.warn('[SSE] Connection failed after retries, triggering refetch');
+            await budgetTrackerService.refreshCurrentBudget();
+            refetchRateLimiter.markRefetched();
+          }
+        }
       }
     };
 
@@ -113,8 +144,36 @@ export const useAppLifecycle = () => {
 
       // Reconnect SSE if it was disconnected
       if (!dataSyncSSE.isConnected()) {
-        await dataSyncSSE.connect();
-        initiatedConnection = true;
+        // Check circuit breaker first
+        if (!sseCircuitBreaker.canAttemptConnection()) {
+          console.warn('[Lifecycle] SSE circuit breaker open, skipping connection attempt');
+          if (refetchRateLimiter.canRefetch()) {
+            await budgetTrackerService.refreshCurrentBudget();
+            refetchRateLimiter.markRefetched();
+          }
+          initiatedConnection = false;
+        } else {
+          dataSyncSSE.connect();
+
+          const connected = await retryWithBackoff(
+            () => dataSyncSSE.waitForConnection(5000),
+            { maxRetries: 3, shouldRetry: (result) => !result },
+          );
+
+          if (connected) {
+            sseCircuitBreaker.onSuccess();
+            initiatedConnection = true;
+          } else {
+            sseCircuitBreaker.onFailure();
+
+            if (refetchRateLimiter.canRefetch()) {
+              console.warn('[SSE] Connection failed after retries, triggering refetch');
+              await budgetTrackerService.refreshCurrentBudget();
+              refetchRateLimiter.markRefetched();
+            }
+            initiatedConnection = false;
+          }
+        }
       }
 
       // Refresh data when returning from hidden state ONLY if SSE was already connected.

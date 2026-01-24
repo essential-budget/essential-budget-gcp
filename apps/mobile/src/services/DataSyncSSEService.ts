@@ -23,6 +23,8 @@ import {
   fetchEventSource,
   EventSourceMessage,
 } from '@microsoft/fetch-event-source';
+import { ConnectionReadyTracker } from './sse/ConnectionReadyTracker';
+import { sseCircuitBreaker } from './sse/SSECircuitBreaker';
 
 /**
  * Event types that match backend DataChangeEvent discriminated union
@@ -320,6 +322,7 @@ export class DataSyncSSEService {
   private disconnectedSince: Date | null = null;
   private connectionState: 'connected' | 'reconnecting-silent' | 'reconnecting-notify' = 'connected';
   private readonly TOAST_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
+  private connectionTracker = new ConnectionReadyTracker();
 
   constructor(baseUrl?: string) {
     this.baseUrl = baseUrl || getApiBaseUrl();
@@ -354,6 +357,7 @@ export class DataSyncSSEService {
     }
 
     this.isConnecting = true;
+    this.connectionTracker.onConnecting();
 
     try {
 
@@ -400,6 +404,10 @@ export class DataSyncSSEService {
             this.disconnectReason = null; // Clear disconnect reason
             this.disconnectedSince = null; // Clear disconnection timestamp
             this.connectionState = 'connected';
+
+            // Notify connection tracker and circuit breaker
+            this.connectionTracker.onReady();
+            sseCircuitBreaker.onSuccess();
 
             // Emit connection state change (will auto-dismiss toast if shown)
             this.notifyListeners('system.connection-state', {
@@ -758,6 +766,7 @@ export class DataSyncSSEService {
    */
   disconnect(reason: 'user-action' | 'tab-hidden' | 'inactivity' | 'error' = 'user-action'): void {
     this.disconnectReason = reason;
+    this.connectionTracker.onDisconnected();
 
     if (this.abortController) {
       this.abortController.abort();
@@ -785,6 +794,15 @@ export class DataSyncSSEService {
    */
   isConnected(): boolean {
     return this.isConnectedFlag && this.abortController !== null;
+  }
+
+  /**
+   * Wait for SSE connection to be ready.
+   * @param timeoutMs Maximum time to wait (default 5000ms)
+   * @returns true if connected, false if timeout or no connection attempt
+   */
+  async waitForConnection(timeoutMs: number = 5000): Promise<boolean> {
+    return this.connectionTracker.waitForReady(() => this.isConnected(), timeoutMs);
   }
 
   /**
