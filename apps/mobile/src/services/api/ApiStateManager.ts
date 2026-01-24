@@ -209,7 +209,6 @@ export class ApiStateManager {
 
   private _budgetId: string | null = null;
   private _lastEventTimestamp = 0;
-  private _isRefreshing = false;
 
   // Track last heartbeat time for logging
   private lastHeartbeatTime = 0;
@@ -247,7 +246,6 @@ export class ApiStateManager {
     // Reset SSE guards when budget changes
     this._lastEventTimestamp = 0;
     this.lastHeartbeatTime = 0;
-    this._isRefreshing = false;
   }
 
   // ============= SYNCHRONOUS GETTERS =============
@@ -385,7 +383,6 @@ export class ApiStateManager {
     this._budgetId = null;
     this._lastEventTimestamp = 0;
     this.lastHeartbeatTime = 0;
-    this._isRefreshing = false;
   }
 
   /**
@@ -534,7 +531,7 @@ export class ApiStateManager {
    * with proper isLoadingBudget flag coordination.
    */
   private refetchCurrentBudget(): void {
-    if (!this._budgetId || this._isRefreshing) return;
+    if (!this._budgetId) return;
 
     console.info('[SSE] Out-of-order event detected, triggering background sync');
 
@@ -567,11 +564,6 @@ export class ApiStateManager {
   ): boolean {
     // CRITICAL: Ignore events for non-selected budgets
     if (eventBudgetId !== this._budgetId) {
-      return false;
-    }
-
-    // Ignore events during refresh
-    if (this._isRefreshing) {
       return false;
     }
 
@@ -962,11 +954,6 @@ export class ApiStateManager {
       return;
     }
 
-    // Ignore events during refresh
-    if (this._isRefreshing) {
-      return;
-    }
-
     // Out-of-order detection - check all entity timestamps
     if (event.timestamp) {
       const eventTime = new Date(event.timestamp).getTime();
@@ -1131,11 +1118,6 @@ export class ApiStateManager {
     // Note: Composite events for budget deletion don't have budgetId set (the budget is being deleted)
     // so we need to handle that case specially
     if (event.budgetId && event.budgetId !== this._budgetId) {
-      return;
-    }
-
-    // Ignore events during refresh
-    if (this._isRefreshing) {
       return;
     }
 
