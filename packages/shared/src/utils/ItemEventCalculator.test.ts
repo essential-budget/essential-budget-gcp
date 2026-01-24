@@ -1130,6 +1130,98 @@ describe('ItemEventCalculator', () => {
       expect(events[2].dueOn.getDate()).toBe(31);
       expect(events[2].dueOn.getMonth()).toBe(2);
     });
+
+    it('should not generate events after end date when end date day is before recurring day', () => {
+      // Regression test: When end date is Feb 5 and recurring day is 10th,
+      // should NOT include Feb 10 (which is after Feb 5)
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      const schedule = createSchedule({
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        dts: [10], // 10th of each month
+        beg: DateUtils.toDateAtNoon('2026-02-10'), // Start Feb 10, 2026
+        end: DateUtils.toDateAtNoon('2027-02-05'), // End Feb 5, 2027 (BEFORE the 10th)
+      });
+
+      const item = createItem(account, category, [schedule], { nm: 'Monthly Bill' });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 24, // 2 years to cover the full range
+      });
+
+      const events = getEvents(result);
+
+      // Should have exactly 12 events (Feb 2026 through Jan 2027)
+      // Feb 10, 2027 should NOT be included since it's after end date Feb 5, 2027
+      expect(events.length).toBe(12);
+
+      // First event: Feb 10, 2026
+      expect(events[0].dueOn.getFullYear()).toBe(2026);
+      expect(events[0].dueOn.getMonth()).toBe(1); // February
+      expect(events[0].dueOn.getDate()).toBe(10);
+
+      // Last event: Jan 10, 2027 (NOT Feb 10, 2027)
+      const lastEvent = events[events.length - 1];
+      expect(lastEvent.dueOn.getFullYear()).toBe(2027);
+      expect(lastEvent.dueOn.getMonth()).toBe(0); // January
+      expect(lastEvent.dueOn.getDate()).toBe(10);
+
+      // Verify no event exists on Feb 10, 2027
+      const feb2027Event = events.find(
+        (e) =>
+          e.dueOn.getFullYear() === 2027 &&
+          e.dueOn.getMonth() === 1 && // February
+          e.dueOn.getDate() === 10,
+      );
+      expect(feb2027Event).toBeUndefined();
+    });
+
+    it('should not generate weekly events after end date when end date is before recurring day', () => {
+      // Regression test for weekly schedules
+      const account = createAccount({ bal: 100000 });
+      const category = createCategory({ typ: 'E' });
+
+      const schedule = createSchedule({
+        amt: 10000,
+        rep: true,
+        weekly: true,
+        dys: [6], // Friday (1=Sunday, 6=Friday)
+        beg: DateUtils.toDateAtNoon('2025-01-03'), // First Friday of Jan 2025
+        end: DateUtils.toDateAtNoon('2025-01-28'), // Tuesday, before next Friday (31st)
+      });
+
+      const item = createItem(account, category, [schedule], { nm: 'Weekly Bill' });
+
+      const result = calculateItemEvents({
+        items: [item],
+        changes: [],
+        accounts: [account],
+        categories: [category],
+        forecastMonths: 12,
+      });
+
+      const events = getEvents(result);
+
+      // Fridays in January up to Jan 28: 3rd, 10th, 17th, 24th = 4 events
+      // Jan 31st (Friday) should NOT be included as it's after Jan 28
+      expect(events.length).toBe(4);
+
+      // Verify no event on Jan 31
+      const jan31Event = events.find(
+        (e) =>
+          e.dueOn.getFullYear() === 2025 &&
+          e.dueOn.getMonth() === 0 &&
+          e.dueOn.getDate() === 31,
+      );
+      expect(jan31Event).toBeUndefined();
+    });
   });
 
   describe('Transaction Tracking Period Calculation', () => {
