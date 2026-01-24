@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# Setup Complete Alert System - Version 2
+# Setup Complete Alert System - Version 3
 # Uses YAML policy files for reliable creation
-# Creates 14 alert policies: 10 security + 4 infrastructure
+# Creates 17 alert policies: 10 security + 4 infrastructure + 3 SSE reliability
 
 set -e
 
@@ -16,7 +16,8 @@ echo "This script will create:"
 echo "  • 1 email notification channel"
 echo "  • 10 security event alerts"
 echo "  • 4 infrastructure alerts"
-echo "  • Total: 14 alert policies"
+echo "  • 3 SSE reliability alerts (v2.8)"
+echo "  • Total: 17 alert policies"
 echo ""
 
 # Check if gcloud is authenticated
@@ -169,6 +170,34 @@ else
   echo "  ✓ cloud_armor_rate_limits already exists"
 fi
 
+# SSE Reliability Metrics (v2.8)
+if gcloud logging metrics create sse_pending_events_failed \
+  --project=$PROJECT_ID \
+  --description="SSE pending events retrieval failures" \
+  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" jsonPayload.message=~"Failed to get pending events|getPendingEvents failed"' 2>/dev/null; then
+  echo "  ✓ Created: sse_pending_events_failed"
+else
+  echo "  ✓ sse_pending_events_failed already exists"
+fi
+
+if gcloud logging metrics create sse_ack_failures \
+  --project=$PROJECT_ID \
+  --description="SSE event acknowledgment failures" \
+  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" jsonPayload.message=~"Failed to acknowledge events|ackEvents failed"' 2>/dev/null; then
+  echo "  ✓ Created: sse_ack_failures"
+else
+  echo "  ✓ sse_ack_failures already exists"
+fi
+
+if gcloud logging metrics create sse_connection_failures \
+  --project=$PROJECT_ID \
+  --description="SSE connection establishment failures" \
+  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" severity="ERROR" jsonPayload.message=~"SSE connection failed|Failed to establish SSE"' 2>/dev/null; then
+  echo "  ✓ Created: sse_connection_failures"
+else
+  echo "  ✓ sse_connection_failures already exists"
+fi
+
 echo "✅ Log-based metrics ready"
 
 echo ""
@@ -183,14 +212,14 @@ create_alert() {
   local ALERT_NAME=$2
   local YAML_FILE="$TEMP_DIR/alert-${ALERT_NUM}.yaml"
 
-  echo "[${ALERT_NUM}/14] Creating: ${ALERT_NAME}..."
+  echo "[${ALERT_NUM}/17] Creating: ${ALERT_NAME}..."
 
   if gcloud alpha monitoring policies create \
     --project=$PROJECT_ID \
     --policy-from-file="$YAML_FILE" 2>/dev/null; then
-    echo "✅ Alert ${ALERT_NUM}/14 created"
+    echo "✅ Alert ${ALERT_NUM}/17 created"
   else
-    echo "⚠️  Alert ${ALERT_NUM}/14 may already exist (skipped)"
+    echo "⚠️  Alert ${ALERT_NUM}/17 may already exist (skipped)"
   fi
 }
 
@@ -506,6 +535,72 @@ conditions:
 EOF
 create_alert 14 "Cloud Armor Rate Limit Violations"
 
+# Alert 15: SSE Pending Events Failures (HIGH) - v2.8
+cat > "$TEMP_DIR/alert-15.yaml" <<EOF
+displayName: "[HIGH] SSE Pending Events Retrieval Failures"
+combiner: OR
+enabled: true
+notificationChannels:
+  - ${EMAIL_CHANNEL_ID}
+conditions:
+  - displayName: "Pending event failures > 10 in 5min"
+    conditionThreshold:
+      filter: 'metric.type="logging.googleapis.com/user/sse_pending_events_failed" resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 10
+      duration: 300s
+      aggregations:
+        - alignmentPeriod: 60s
+          perSeriesAligner: ALIGN_RATE
+      trigger:
+        count: 1
+EOF
+create_alert 15 "SSE Pending Events Retrieval Failures"
+
+# Alert 16: SSE Event ACK Failures (MEDIUM) - v2.8
+cat > "$TEMP_DIR/alert-16.yaml" <<EOF
+displayName: "[MEDIUM] SSE Event Acknowledgment Failures"
+combiner: OR
+enabled: true
+notificationChannels:
+  - ${EMAIL_CHANNEL_ID}
+conditions:
+  - displayName: "ACK failures > 20 in 10min"
+    conditionThreshold:
+      filter: 'metric.type="logging.googleapis.com/user/sse_ack_failures" resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 20
+      duration: 600s
+      aggregations:
+        - alignmentPeriod: 60s
+          perSeriesAligner: ALIGN_RATE
+      trigger:
+        count: 1
+EOF
+create_alert 16 "SSE Event Acknowledgment Failures"
+
+# Alert 17: SSE Connection Failures (HIGH) - v2.8
+cat > "$TEMP_DIR/alert-17.yaml" <<EOF
+displayName: "[HIGH] SSE Connection Establishment Failures"
+combiner: OR
+enabled: true
+notificationChannels:
+  - ${EMAIL_CHANNEL_ID}
+conditions:
+  - displayName: "Connection failures > 50 in 5min"
+    conditionThreshold:
+      filter: 'metric.type="logging.googleapis.com/user/sse_connection_failures" resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 50
+      duration: 300s
+      aggregations:
+        - alignmentPeriod: 60s
+          perSeriesAligner: ALIGN_RATE
+      trigger:
+        count: 1
+EOF
+create_alert 17 "SSE Connection Establishment Failures"
+
 # Cleanup
 rm -rf "$TEMP_DIR"
 
@@ -514,12 +609,17 @@ echo "════════════════════════�
 echo "Summary"
 echo "════════════════════════════════════════════════════════════════"
 echo ""
-echo "✅ All 14 alert policies created successfully!"
+echo "✅ All 17 alert policies created successfully!"
 echo ""
 echo "Breakdown:"
 echo "  • CRITICAL alerts: 5"
-echo "  • HIGH alerts: 8"
-echo "  • MEDIUM alerts: 1"
+echo "  • HIGH alerts: 10 (includes 2 SSE reliability)"
+echo "  • MEDIUM alerts: 2 (includes 1 SSE reliability)"
+echo ""
+echo "SSE Reliability Alerts (v2.8):"
+echo "  • Alert 15: Pending events retrieval failures"
+echo "  • Alert 16: Event acknowledgment failures"
+echo "  • Alert 17: Connection establishment failures"
 echo ""
 echo "Notification channel: $EMAIL_ADDRESS"
 echo "Channel ID: $EMAIL_CHANNEL_ID"
