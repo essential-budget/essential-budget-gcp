@@ -102,6 +102,8 @@ export abstract class BaseRepository<T> extends EventEmitter {
     if (!budgetId) return false;
 
     try {
+      // row-security-ignore: Only checks access_type for SSE optimization, not returning user data.
+      // Public budgets (access_type=3) are accessible to everyone by definition.
       const [budget] = await this.sqlClient`
         SELECT access_type FROM budgets WHERE id = ${budgetId}::uuid
       `;
@@ -125,7 +127,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
     const publishPromises = eventQueue.map(async (event) => {
       try {
         await redisService.publish('data-changes', event);
-        console.log('Queued event published to Redis:', event.eventType);
+        console.info('[SSE] Queued event published to Redis:', event.eventType);
       } catch (error) {
         console.error('Failed to publish queued event:', error);
       }
