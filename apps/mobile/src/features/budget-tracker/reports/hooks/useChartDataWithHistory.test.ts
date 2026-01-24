@@ -85,11 +85,13 @@ function createMockService(options: {
   );
   const historyAddedSubject = new Subject<HistoryItem[]>();
   const historyRemovedSubject = new Subject<string[]>();
+  const sseReconnectedSubject = new Subject<void>();
   const historyItems = options.historyItems || [];
   const yearsCached = options.yearsCached ?? true; // Default to cached for simplicity
 
   return {
     optimisticallyResolved$: optimisticSubject.asObservable(),
+    sseReconnected$: sseReconnectedSubject.asObservable(),
     getOptimisticallyResolved: vi.fn().mockReturnValue(optimisticSubject.value),
     optimisticallyUnresolved$: optimisticUndoSubject.asObservable(),
     getOptimisticallyUnresolved: vi.fn().mockReturnValue(optimisticUndoSubject.value),
