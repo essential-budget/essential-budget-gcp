@@ -158,6 +158,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly historyItemsRemoved$: Observable<string[]>;
   public readonly historyItemsAdded$: Observable<HistoryItem[]>;
   public readonly budgetAccessRevoked$: Observable<string>;
+  public readonly sseReconnected$: Observable<void>;
 
   private constructor(
     private readonly userRepository: UserRepository,
@@ -208,6 +209,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.historyItemsRemoved$ = this.apiService.historyItemsRemoved$;
     this.historyItemsAdded$ = this.apiService.historyItemsAdded$;
     this.budgetAccessRevoked$ = this.apiService.budgetAccessRevoked$;
+    this.sseReconnected$ = this.apiService.sseReconnected$;
 
     // Initialize ItemEventState with dependencies
     this.itemEventState = new ItemEventState({

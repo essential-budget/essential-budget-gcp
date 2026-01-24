@@ -245,6 +245,30 @@ export function useChartDataWithHistory(
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
+  // Subscribe to SSE reconnection to reset state and refetch history
+  // This ensures data consistency after connection recovery
+  useEffect(() => {
+    if (!budgetTrackerService) return;
+
+    const subscription = budgetTrackerService.sseReconnected$.subscribe({
+      next: () => {
+        console.log('[useChartDataWithHistory] SSE reconnected, resetting state');
+
+        // Reset local state to force refetch
+        setHasFetchedForPeriod(false);
+        hasFetchedCurrentPeriodRef.current = false;
+        setHistoryItems([]);
+        setHistoryLoadingState({ isLoading: false, message: null, error: null });
+
+        // Clear lastPeriodRef to trigger the period-change refetch logic
+        // This will cause the next render to treat the current period as "new"
+        lastPeriodRef.current = null;
+      },
+    });
+
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+
   // Load history from cache when period changes (cache-based approach)
   useEffect(() => {
     // Create a key that identifies the current period and date range

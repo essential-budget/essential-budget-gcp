@@ -421,6 +421,10 @@ export class ApiStateManager {
       'system.heartbeat',
       this.handleHeartbeat.bind(this),
     );
+    dataSyncSSE.subscribe(
+      'system.heartbeatStale',
+      this.handleHeartbeatStale.bind(this),
+    );
 
     // Subscribe to all entity updates
     dataSyncSSE.subscribe('budget', this.handleBudgetUpdate.bind(this));
@@ -477,6 +481,26 @@ export class ApiStateManager {
     );
 
     this.lastHeartbeatTime = now;
+  }
+
+  /**
+   * Handle SSE heartbeat staleness - clear caches to ensure consistency.
+   * Actual data refetch happens on reconnection via handleReconnection.
+   */
+  private handleHeartbeatStale(): void {
+    console.warn('[ApiState] Heartbeat stale, clearing budget-related caches');
+
+    // Clear budget-related entity data to force fresh fetch on reconnection
+    // Note: We don't clear budgets list or selected budget - those are stable
+    // Only clear data that could become stale while disconnected
+    this.accountsSubject.next(null);
+    this.categoriesSubject.next(null);
+    this.itemsSubject.next(null);
+    this.changesSubject.next(null);
+
+    // Reset event timestamp to allow accepting events after reconnection
+    this._lastEventTimestamp = 0;
+    this.lastHeartbeatTime = 0;
   }
 
   /**

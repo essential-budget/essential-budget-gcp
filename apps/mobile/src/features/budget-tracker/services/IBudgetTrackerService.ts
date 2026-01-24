@@ -71,6 +71,8 @@ export interface IBudgetTrackerService {
   readonly historyItemsAdded$: Observable<HistoryItem[]>;
   /** Emits when history items are removed (via SSE after undo) */
   readonly historyItemsRemoved$: Observable<string[]>;
+  /** Emits on ANY SSE reconnection - used by charts to reset and refetch */
+  readonly sseReconnected$: Observable<void>;
 
   // User Operations
   setUser(fbUser: FirebaseUser): Promise<void>;
