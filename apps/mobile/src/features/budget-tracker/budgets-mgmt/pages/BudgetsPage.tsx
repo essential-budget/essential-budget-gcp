@@ -23,7 +23,6 @@ import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext
 import { useSearch } from '@/core/hooks/useSearch';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { BudgetCreateDialog } from '../components/BudgetCreateDialog';
-import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -55,10 +54,9 @@ const BudgetsPage: React.FC = () => {
   );
   const [isCreateDialogOpen, setIsCreateDialogOpen] = React.useState(false);
 
-  // AI budget creation hook - persists when dialog closes
+  // AI budget creation hook
   const {
     aiLoading,
-    aiLoadingStage,
     aiLoadingMessage,
     aiError,
     setAiError,
@@ -344,18 +342,12 @@ const BudgetsPage: React.FC = () => {
       )}
 
       <BudgetCreateDialog
-        isOpen={isCreateDialogOpen}
+        isOpen={isCreateDialogOpen || aiLoading}
         onClose={handleCreateDialogClose}
         onSave={handleCreateDialogSave}
         onCreateBudget={createBudget}
-      />
-
-      {/* AI Loading Modal - managed by parent to persist after dialog closes */}
-      <AILoadingModal
-        isOpen={aiLoading}
-        isProcessingAI={aiLoading}
-        loadingStage={aiLoadingStage}
-        loadingMessage={aiLoadingMessage}
+        aiLoading={aiLoading}
+        aiLoadingMessage={aiLoadingMessage}
       />
 
       {/* AI Error Modal - managed by parent to persist after dialog closes */}

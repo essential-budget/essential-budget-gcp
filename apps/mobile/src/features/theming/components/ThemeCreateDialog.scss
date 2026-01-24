@@ -159,5 +159,65 @@
         }
       }
     }
+
+    // Validation feedback styles (matching budget creation)
+    .validation-feedback {
+      margin-top: 16px;
+      padding: 16px;
+      background: rgba(var(--ion-color-warning-rgb), 0.1);
+      border-radius: 8px;
+
+      h4 {
+        margin: 0 0 12px 0;
+        font-size: 0.9375em;
+      }
+
+      .error-list {
+        margin-bottom: 12px;
+
+        .error-item p {
+          margin: 0 0 4px 0;
+          font-size: 0.875em;
+        }
+      }
+
+      .help-text {
+        p {
+          margin: 0 0 8px 0;
+          font-size: 0.875em;
+        }
+
+        ol {
+          margin: 0 0 12px 0;
+          padding-left: 20px;
+          font-size: 0.875em;
+
+          li {
+            margin-bottom: 4px;
+          }
+        }
+      }
+
+      .copy-errors-button {
+        margin-top: 8px;
+      }
+    }
+
+    .error-feedback {
+      margin-top: 16px;
+      padding: 12px;
+      background: rgba(var(--ion-color-warning-rgb), 0.1);
+      border-radius: 8px;
+
+      p {
+        margin: 0;
+        font-size: 0.875em;
+      }
+    }
+
+    // Theme response textarea
+    .theme-response-textarea::part(native) {
+      box-shadow: none !important;
+    }
   }
 }

@@ -152,6 +152,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches = [
         {
           itemId: trackingItemId,
+          scheduleId: trackingScheduleId,
           eventPos: 1,
           eventDueDate: tomorrow.toISOString(), // The date shown in PlannerGrid
           isTracking: true,
@@ -216,6 +217,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches = [
         {
           itemId: trackingItemId,
+          scheduleId: trackingScheduleId,
           eventPos: 2,
           eventDueDate: new Date(Date.now() + 7 * 86400000).toISOString(),
           isTracking: true,
@@ -245,6 +247,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches = [
         {
           itemId: trackingItemId,
+          scheduleId: trackingScheduleId,
           eventPos: 2,
           eventDueDate: new Date(Date.now() + 7 * 86400000).toISOString(),
           isTracking: true,
@@ -327,6 +330,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches = [
         {
           itemId: undoItemId,
+          scheduleId: undoScheduleId,
           eventPos: 1,
           eventDueDate: dueDate.toISOString(),
           isTracking: true,
@@ -468,6 +472,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches = [
         {
           itemId: modifiedItemId,
+          scheduleId: modifiedScheduleId,
           eventPos: 1,
           eventDueDate: dueDate.toISOString(),
           isTracking: true,
@@ -572,6 +577,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches1 = [
         {
           itemId: firstItemId,
+          scheduleId: firstScheduleId,
           eventPos: 1,
           eventDueDate: dueDate.toISOString(),
           isTracking: true,
@@ -634,6 +640,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches2 = [
         {
           itemId: secondItemId,
+          scheduleId: secondScheduleId,
           eventPos: 1,
           eventDueDate: dueDate.toISOString(),
           isTracking: true,
@@ -710,6 +717,7 @@ describe('Transaction Matching & History Undo', () => {
       const matches = [
         {
           itemId: cleanItemId,
+          scheduleId: cleanScheduleId,
           eventPos: 1,
           eventDueDate: dueDate.toISOString(),
           isTracking: true,

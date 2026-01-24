@@ -1289,13 +1289,14 @@ export class ApiStateManager {
           ).map(normalizeChangeDates);
 
           // Create a map of existing changes for O(1) lookup
+          // Key is schId|pos because positions are per-schedule, not per-item
           const changeMap = new Map(
-            changes.map((c) => [`${c.itemId}|${c.pos}`, c]),
+            changes.map((c) => [`${c.schId}|${c.pos}`, c]),
           );
 
           // Update or add incoming changes
           incomingChanges.forEach((change) => {
-            changeMap.set(`${change.itemId}|${change.pos}`, change);
+            changeMap.set(`${change.schId}|${change.pos}`, change);
           });
 
           // Convert back to array

@@ -42,10 +42,6 @@ import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
-import {
-  AILoadingModal,
-  type LoadingStage,
-} from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
@@ -124,8 +120,7 @@ const PlannerPage: React.FC = () => {
   const [maxEventsPerDay, setMaxEventsPerDay] = useState<number | null>(5);
   const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiLoadingStage, setAiLoadingStage] =
-    useState<LoadingStage>('analyzing');
+  const [_aiLoadingStage, setAiLoadingStage] = useState('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
   const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
@@ -576,7 +571,7 @@ const PlannerPage: React.FC = () => {
 
   const handleAILoadingChange = (
     isLoading: boolean,
-    stage?: LoadingStage,
+    stage?: string,
     message?: string,
   ) => {
     setAiLoading(isLoading);
@@ -814,7 +809,7 @@ const PlannerPage: React.FC = () => {
       />
 
       <AITransactionAnalysisDialog
-        isOpen={isAIDialogOpen}
+        isOpen={isAIDialogOpen || aiLoading}
         onClose={() => setIsAIDialogOpen(false)}
         mode="planner"
         existingBudgetId={selectedBudgetId}
@@ -822,14 +817,8 @@ const PlannerPage: React.FC = () => {
         plannerItems={filteredPlannerEvents}
         onConfirm={handleConfirmMatches}
         onLoadingChange={handleAILoadingChange}
-      />
-
-      {/* AI Loading Modal - managed by parent to persist after dialog closes */}
-      <AILoadingModal
-        isOpen={aiLoading}
-        isProcessingAI={aiLoading}
-        loadingStage={aiLoadingStage}
-        loadingMessage={aiLoadingMessage}
+        aiLoading={aiLoading}
+        aiLoadingMessage={aiLoadingMessage}
       />
     </>
   );

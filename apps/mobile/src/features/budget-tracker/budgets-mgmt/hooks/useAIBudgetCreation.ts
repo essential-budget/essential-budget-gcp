@@ -5,7 +5,6 @@ import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type { AIErrorInfo } from '@/features/ai/transaction-analysis/components/AIErrorModal';
-import type { LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 
 interface FileSection {
   accountName: string;
@@ -17,8 +16,7 @@ export function useAIBudgetCreation() {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
 
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiLoadingStage, setAiLoadingStage] =
-    useState<LoadingStage>('analyzing');
+  const [aiLoadingStage, setAiLoadingStage] = useState('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
   const [aiError, setAiError] = useState<AIErrorInfo | null>(null);
 

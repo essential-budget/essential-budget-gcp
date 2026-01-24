@@ -22,7 +22,6 @@ export { useFileHandling } from './hooks/useFileHandling';
 export { usePlannerMode } from './hooks/usePlannerMode';
 
 // Components (for advanced usage)
-export { AILoadingModal } from './components/AILoadingModal';
 export { AIErrorModal } from './components/AIErrorModal';
 export { FileUploadArea } from './components/FileUploadArea';
 export { BudgetFormSection } from './components/BudgetFormSection';

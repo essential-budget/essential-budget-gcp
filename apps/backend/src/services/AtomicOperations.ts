@@ -429,6 +429,7 @@ export class AtomicOperations {
     budgetId: string,
     matches: Array<{
       itemId: string;
+      scheduleId: string; // Required: identifies which schedule's res/del array to update
       eventPos: number;
       eventDueDate: string; // ISO date string of the scheduled due date
       isTracking: boolean;
@@ -575,8 +576,9 @@ export class AtomicOperations {
           continue;
         }
 
-        // Get schedule_id from change record (required for schedule-independent positions)
-        const scheduleId = change?.schedule_id;
+        // Use scheduleId from the match (passed by frontend from itemEvent.schId)
+        // Fall back to change record for backward compatibility
+        const scheduleId = match.scheduleId || change?.schedule_id;
         if (!scheduleId) {
           console.warn(`>>> [BULK-RESOLVE] Skipping transaction for ${match.itemId}: no schedule_id`);
           continue;
@@ -621,9 +623,10 @@ export class AtomicOperations {
         // 2c. Create change records for tracking items that don't have one
         // This ensures transactions are visible in the UI (frontend joins transactions via item_event_changes)
         // Build list of tracking item events that need change records
-        const trackingEventsNeedingChanges: Array<{ itemId: string; pos: number }> = [];
+        const trackingEventsNeedingChanges: Array<{ itemId: string; scheduleId: string; pos: number }> = [];
         for (const match of matches) {
           if (!match.isTracking) continue;
+          if (!match.scheduleId) continue; // scheduleId required for change records
           const eventKey = `${match.itemId}|${match.eventPos}`;
           // If no existing change record, we need to create one
           if (!changeMap.has(eventKey)) {
@@ -634,6 +637,7 @@ export class AtomicOperations {
             if (!alreadyAdded) {
               trackingEventsNeedingChanges.push({
                 itemId: match.itemId,
+                scheduleId: match.scheduleId,
                 pos: match.eventPos,
               });
             }
@@ -641,23 +645,20 @@ export class AtomicOperations {
         }
 
         // Batch insert minimal change records for tracking items (via repository)
-        // TODO: After schedule-independent positions migration, need to look up scheduleId
-        // for each tracking event. For now, skip bulk create for items without changes.
-        // The tracking items will still get their transactions inserted, just without
-        // an explicit change record (which is optional for display purposes).
+        // This creates the change record so transactions can be joined via schedule_id + position
         if (trackingEventsNeedingChanges.length > 0) {
           console.log(
-            `[Bulk Resolution] [${correlationId}] Skipping change record creation for ${trackingEventsNeedingChanges.length} tracking items (requires schedule lookup after migration)`,
+            `[Bulk Resolution] [${correlationId}] Creating ${trackingEventsNeedingChanges.length} change records for tracking items`,
           );
-          // TODO: Implement schedule lookup for tracking items
-          // await changeRepository.bulkCreateMinimal(
-          //   budgetId,
-          //   trackingEventsNeedingChanges.map((e) => ({
-          //     itemId: e.itemId,
-          //     scheduleId: /* lookup from item's schedules */,
-          //     position: e.pos,
-          //   })),
-          // );
+          await changeRepository.bulkCreateMinimal(
+            pgUserId,
+            budgetId,
+            trackingEventsNeedingChanges.map((e) => ({
+              itemId: e.itemId,
+              scheduleId: e.scheduleId,
+              position: e.pos,
+            })),
+          );
         }
       }
 
@@ -767,17 +768,16 @@ export class AtomicOperations {
             correlationId,
           });
 
-          // Get scheduleId from change record (required for schedule-level positions)
-          // After migration, all changes have schedule_id. Events without change records
-          // would need schedule lookup (TODO: implement this after migration is complete)
-          const scheduleId = change?.schedule_id;
+          // Use scheduleId from the match (passed by frontend from itemEvent.schId)
+          // Fall back to change record for backward compatibility
+          const scheduleId = firstMatch.scheduleId || change?.schedule_id;
           if (!scheduleId) {
-            console.log(`>>> [BULK-RESOLVE] SKIPPING event ${eventKey}: no schedule_id (requires schedule lookup)`);
+            console.log(`>>> [BULK-RESOLVE] SKIPPING event ${eventKey}: no schedule_id`);
             failedCount++;
             failures.push({
               itemId,
               eventPos,
-              error: 'Cannot resolve: missing schedule_id (change record required after migration)',
+              error: 'Cannot resolve: missing schedule_id',
             });
             continue;
           }

@@ -43,8 +43,6 @@ import ThemeDeleteConfirmDialog from '../components/ThemeDeleteConfirmDialog';
 import { ThemeRestoreModal } from '../components/ThemeRestoreModal';
 import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
 import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
-import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
-import type { LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import UsageWarningModal, { type UsageData } from '@/core/components/UsageWarningModal';
 import { ThemeBackupRestoreService } from '@/services/ThemeBackupRestoreService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
@@ -106,9 +104,6 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const [showPublishModal, setShowPublishModal] = useState(false);
 
   // AI Loading modal state
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiLoadingStage, setAiLoadingStage] = useState<LoadingStage>('analyzing');
-  const [aiLoadingMessage, setAiLoadingMessage] = useState('');
 
   // Success modal state
   const [successInfo, setSuccessInfo] = useState<{ themeId: string; themeName: string } | null>(null);
@@ -442,13 +437,6 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       }
     }
   }, [editingThemeId, isCreateDialogOpen, themes, selectedTheme, themeApi]);
-
-  // AI loading state handler
-  const handleAILoadingChange = useCallback((isLoading: boolean, stage?: string, message?: string) => {
-    setAiLoading(isLoading);
-    if (stage) setAiLoadingStage(stage as LoadingStage);
-    if (message) setAiLoadingMessage(message);
-  }, []);
 
   // AI success handler
   const handleAISuccess = useCallback((themeId: string, themeName: string) => {
@@ -974,16 +962,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
         isOpen={isCreateDialogOpen}
         onClose={handleCreateDialogClose}
         onSave={handleSave}
-        onLoadingChange={handleAILoadingChange}
         onSuccess={handleAISuccess}
-      />
-
-      {/* AI Loading Modal */}
-      <AILoadingModal
-        isOpen={aiLoading}
-        isProcessingAI={aiLoading}
-        loadingStage={aiLoadingStage}
-        loadingMessage={aiLoadingMessage}
       />
 
       {/* Theme Creation Success Modal */}
@@ -1023,8 +1002,8 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
             )}
           </div>
 
-          <div className="action-buttons">
-            {selectedBudgetIds.size > 0 ? (
+          {selectedBudgetIds.size > 0 && (
+            <div className="action-buttons">
               <IonButton
                 expand="block"
                 className="responsive-button"
@@ -1033,17 +1012,8 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
               >
                 {applyingTheme ? 'Applying...' : `Apply to ${selectedBudgetIds.size} Budget${selectedBudgetIds.size === 1 ? '' : 's'}`}
               </IonButton>
-            ) : (
-              <IonButton
-                expand="block"
-                className="responsive-button"
-                fill="outline"
-                onClick={handleCloseSuccessModal}
-              >
-                Close
-              </IonButton>
-            )}
-          </div>
+            </div>
+          )}
         </IonContent>
       </StandardModalLayout>
 

@@ -38,7 +38,6 @@ import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
 import { MatchReviewModal } from './MatchReviewModal';
 import { ErrorBoundary } from './ErrorBoundary';
-import type { LoadingStage } from './AILoadingModal';
 
 // Hooks
 import { useFileHandling } from '../hooks/useFileHandling';
@@ -86,9 +85,13 @@ interface AITransactionAnalysisDialogProps {
   ) => Promise<void>;
   onLoadingChange?: (
     isLoading: boolean,
-    stage?: LoadingStage,
+    stage?: string,
     message?: string,
   ) => void;
+  /** Whether AI is currently processing */
+  aiLoading?: boolean;
+  /** Message to display during AI loading */
+  aiLoadingMessage?: string;
 }
 
 interface FormData {
@@ -109,6 +112,8 @@ const AITransactionAnalysisDialog: React.FC<
   onConfirm,
   onCreateBudget,
   onLoadingChange,
+  aiLoading = false,
+  aiLoadingMessage = '',
 }) => {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
   const { present: presentToast } = useAppToast();
@@ -817,6 +822,10 @@ const AITransactionAnalysisDialog: React.FC<
         (effectiveUseIntegratedAI && step === 'input' && shouldHighlight) ||
         (step === 'paste' && shouldHighlight)
       }
+      isLoading={aiLoading}
+      loadingIndicator={aiLoading ? 'ai-pig' : 'spinner'}
+      loadingMessage={aiLoading ? aiLoadingMessage : undefined}
+      asyncTimeout={aiLoading ? 150000 : 5000}
     >
       <IonContent className="ai-dialog-content">
         <div className="ai-budget-creation-view">

@@ -245,6 +245,7 @@ export function useFileHandling(
 
       const updatedAccountNames = append ? { ...accountNames } : {};
       const startIndex = append ? fileNames.length : 0;
+
       newFileNamesList.forEach((fileName, index) => {
         if (mode === 'planner' && budgetAccounts && budgetAccounts.length > 0) {
           updatedAccountNames[fileName] = budgetAccounts[0].id;

@@ -33,6 +33,7 @@ export interface TransactionMatch {
   eventPos: number;
   transactionIndex: number;
   confidence: number;
+  scheduleId?: string; // Added when passing to resolver, extracted from itemEvent.schId
   matchReason:
     | 'exact_name'
     | 'bank_name'
@@ -159,6 +160,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   const wasOpenRef = useRef(false);
   const initialCountCaptured = useRef(false);
 
+  // Track if we're awaiting SSE after resolution
+  const awaitingSSERef = useRef(false);
+
   // Initialize ONLY when modal opens (not on matches updates)
   React.useEffect(() => {
     const justOpened = isOpen && !wasOpenRef.current;
@@ -171,15 +175,25 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       setSelectedMatchIds(new Set());
       processingRef.current = false;
       initialCountCaptured.current = false;
+      awaitingSSERef.current = false;
     }
 
     if (!isOpen) {
       // Modal closed - reset for next open
       initialCountCaptured.current = false;
+      awaitingSSERef.current = false;
     }
 
     wasOpenRef.current = isOpen;
   }, [isOpen, matches]);
+
+  // When itemEvents updates (SSE arrived), clear the resolving state if we were waiting
+  React.useEffect(() => {
+    if (awaitingSSERef.current) {
+      awaitingSSERef.current = false;
+      setIsResolving(false);
+    }
+  }, [itemEvents]);
 
   // Enhance matches with item event data and transaction data
   const enhancedMatches = useMemo(() => {
@@ -420,9 +434,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     setIsResolving(true);
     processingRef.current = true; // Mark as processing to prevent resets
     try {
-      const selectedMatches = enhancedMatches
-        .filter((match) => selectedMatchIds.has(match.id))
-        .map(({ id: _id, itemEvent: _itemEvent, ...match }) => match); // Remove added properties
+      // Get selected matches with itemEvent for tracking info
+      const selectedWithEvents = enhancedMatches
+        .filter((match) => selectedMatchIds.has(match.id));
+
+      // Extract scheduleId from itemEvent and add to match before stripping itemEvent
+      const selectedMatches = selectedWithEvents
+        .map(({ id: _id, itemEvent, ...match }) => ({
+          ...match,
+          scheduleId: itemEvent?.schId, // Add scheduleId from itemEvent
+        }));
 
       // Process the batch
       await onConfirm(selectedMatches);
@@ -430,23 +451,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       // Build new remaining matches
       const newRemainingMatches: TransactionMatch[] = [];
 
-      // Group selected matches by itemId and eventPos to track partial resolutions
-      const selectedByItemEvent = new Map<string, Set<number>>();
-      selectedMatches.forEach((match) => {
-        const key = `${match.itemId}-${match.eventPos}`;
-        if (!selectedByItemEvent.has(key)) {
-          selectedByItemEvent.set(key, new Set());
-        }
-        selectedByItemEvent.get(key)!.add(match.transactionIndex);
-      });
-
       // Check each remaining match
       remainingMatches.forEach((match, index) => {
         const matchId = `${index}`;
 
         if (selectedMatchIds.has(matchId)) {
           // This specific transaction was resolved, don't add it back
-          // But there might be other transactions for the same item event
         } else {
           // This transaction wasn't selected, keep it
           newRemainingMatches.push(match);
@@ -458,18 +468,23 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       setBatchesResolved((prev) => prev + 1);
       setTotalResolved((prev) => prev + selectedMatches.length);
 
-      // Clear selection or auto-select next batch
-      if (newRemainingMatches.length > 0) {
-        // Don't auto-select, let user choose what to resolve next
-        setSelectedMatchIds(new Set());
-      } else {
-        // All done, clear selection
-        setSelectedMatchIds(new Set());
-      }
-    } finally {
+      // Clear selection for next batch
+      setSelectedMatchIds(new Set());
+
+      // Keep spinner visible until SSE arrives with updated itemEvents
+      // The effect watching itemEvents will clear isResolving when SSE arrives
+      awaitingSSERef.current = true;
+
+      // Fallback timeout in case SSE doesn't arrive within 3 seconds
+      setTimeout(() => {
+        if (awaitingSSERef.current) {
+          awaitingSSERef.current = false;
+          setIsResolving(false);
+        }
+      }, 3000);
+    } catch {
+      // On error, stop the spinner
       setIsResolving(false);
-      // Keep processing flag true to prevent parent updates from resetting the modal
-      // Only clear it when modal is closed
     }
   };
 

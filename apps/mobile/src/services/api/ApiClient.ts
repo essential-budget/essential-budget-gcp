@@ -16,6 +16,7 @@ import { buildApiUrl } from '@/config/api';
 import { ApiErrorHandler } from './ApiErrorHandler';
 import { ApiStateManager } from './ApiStateManager';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
+import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
 
 /**
  * Request history entry for rate limit detection
@@ -95,12 +96,52 @@ export class ApiClient {
   }
 
   /**
-   * Make an authenticated API request
+   * Make an authenticated API request with timeout and retry
    */
   public async request<T>(
     method: string,
     path: string,
     body?: unknown,
+  ): Promise<T> {
+    return withFetchTimeoutAndRetry(
+      (signal) => this.executeRequest<T>(method, path, body, signal),
+      {
+        timeoutMs: 30000,
+        maxRetries: 3,
+        retryDelayMs: 1000,
+        shouldRetry: (error) => {
+          // Don't retry on certain errors
+          if (error instanceof SanitizedApiError) {
+            // Don't retry client errors (4xx) except 408 (timeout) and 429 (rate limit)
+            if (error.code.startsWith('4') && error.code !== '408' && error.code !== '429') {
+              return false;
+            }
+            // Don't retry auth errors
+            if (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN') {
+              return false;
+            }
+          }
+          // Don't retry session expired
+          if (error.message === 'Session expired') {
+            return false;
+          }
+          return true;
+        },
+        onRetry: (error, attempt, delay) => {
+          console.warn(`[ApiClient] Request failed (attempt ${attempt + 1}/3), retrying in ${delay}ms:`, error.message);
+        },
+      }
+    );
+  }
+
+  /**
+   * Execute a single request (no timeout/retry - handled by wrapper)
+   */
+  private async executeRequest<T>(
+    method: string,
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
   ): Promise<T> {
     try {
       const token = await this.getAuthToken();
@@ -118,6 +159,7 @@ export class ApiClient {
           'X-Timezone': this.getUserTimezone(),
         },
         body: body ? JSON.stringify(body) : undefined,
+        signal,
       });
 
       if (!response.ok) {
@@ -168,6 +210,12 @@ export class ApiClient {
       // If it's already a SanitizedApiError, re-throw it
       if (error instanceof SanitizedApiError) {
         throw error;
+      }
+
+      // Convert TimeoutError to SanitizedApiError
+      if (error instanceof TimeoutError) {
+        this.recordRequestFailure('Request timeout');
+        throw new SanitizedApiError(error.message, 'TIMEOUT');
       }
 
       // Check if this is likely a rate limit error masked as CORS

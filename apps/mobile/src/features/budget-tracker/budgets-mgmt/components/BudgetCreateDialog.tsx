@@ -66,6 +66,10 @@ interface BudgetCreateDialogProps {
     fileSections: FileSection[],
     scheduleStartDate: string,
   ) => Promise<void>;
+  /** Whether AI is currently processing */
+  aiLoading?: boolean;
+  /** Message to display during AI loading */
+  aiLoadingMessage?: string;
 }
 
 export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
@@ -73,6 +77,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   onClose,
   onSave,
   onCreateBudget,
+  aiLoading = false,
+  aiLoadingMessage = '',
 }) => {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
   const [presentAlert] = useIonAlert();
@@ -361,9 +367,6 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
     // Mark as intentionally saving to skip discard confirmation
     isSavingRef.current = true;
-    if (onClose) {
-      onClose();
-    }
 
     if (onCreateBudget) {
       const fileSections = fileHandling.fileNames.map((fileName) => ({
@@ -381,6 +384,11 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
         fileSections,
         scheduleStartDate,
       );
+
+      // Close dialog after AI processing completes
+      if (onClose) {
+        onClose();
+      }
     }
   };
 
@@ -567,6 +575,10 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       highlightSave={shouldHighlight && !hideSaveButton}
       highlightNext={shouldHighlight && showNextButton}
       canDismiss={confirmDiscard}
+      isLoading={aiLoading}
+      loadingIndicator={aiLoading ? 'ai-pig' : 'spinner'}
+      loadingMessage={aiLoading ? aiLoadingMessage : undefined}
+      asyncTimeout={aiLoading ? 150000 : 5000}
     >
       <IonContent className="budget-create-dialog-content">
         {/* Mode Selector */}

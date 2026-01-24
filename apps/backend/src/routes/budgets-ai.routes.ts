@@ -398,8 +398,8 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         ...validationResult.data.budget,
         ai: true,
         int: true, // Integrated AI flag
-        thmId: themeId,
-        icnSetId: iconSetId,
+        thmId: themeId ?? undefined,
+        icnSetId: iconSetId ?? undefined,
       },
     };
 

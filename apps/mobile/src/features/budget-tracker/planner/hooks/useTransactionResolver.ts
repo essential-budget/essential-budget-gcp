@@ -25,7 +25,7 @@ export function useTransactionResolver() {
     // Note: budgetId goes in URL path, not request body (matches REST pattern)
     const requestData = {
       matches: resolutions.map(resolution => {
-        // Find the matching item event to get the effective due date
+        // Find the matching item event to get the effective due date and schedule ID
         const itemEvent = itemEvents.find(
           e => e.item?.id === resolution.itemId && e.pos === resolution.eventPos
         );
@@ -35,8 +35,19 @@ export function useTransactionResolver() {
           ? new Date(itemEvent.payOn).toISOString()
           : resolution.transaction.date; // Fallback to transaction date if not found
 
+        // scheduleId is required for identifying which schedule's res/del array to update
+        // Prefer scheduleId from resolution (set by MatchReviewModal), fallback to itemEvent lookup
+        const scheduleId = resolution.scheduleId || itemEvent?.schId;
+        if (!scheduleId) {
+          console.error('[useTransactionResolver] Missing scheduleId for event:', {
+            itemId: resolution.itemId,
+            eventPos: resolution.eventPos,
+          });
+        }
+
         return {
           itemId: resolution.itemId,
+          scheduleId: scheduleId || '', // Schema requires it; validation will catch missing
           eventPos: resolution.eventPos,
           eventDueDate, // Pass the effective due date (what user sees in grid) to backend
           isTracking: resolution.isTracking, // Must be included in resolution data

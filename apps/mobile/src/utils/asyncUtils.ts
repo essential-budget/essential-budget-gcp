@@ -1,0 +1,207 @@
+/**
+ * Async utilities for timeout and retry logic
+ */
+
+export interface RetryOptions {
+  /** Maximum number of retry attempts (default: 3) */
+  maxRetries?: number;
+  /** Base delay in ms between retries, doubles each attempt (default: 1000) */
+  retryDelayMs?: number;
+  /** Maximum delay between retries in ms (default: 30000) */
+  maxDelayMs?: number;
+  /** Function to determine if error is retryable (default: all errors) */
+  shouldRetry?: (error: Error, attempt: number) => boolean;
+  /** Callback when a retry is about to happen */
+  onRetry?: (error: Error, attempt: number, delayMs: number) => void;
+}
+
+export interface TimeoutOptions {
+  /** Timeout in milliseconds (default: 30000) */
+  timeoutMs?: number;
+  /** Custom error message for timeout */
+  timeoutMessage?: string;
+}
+
+/**
+ * Error thrown when an operation times out
+ */
+export class TimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TimeoutError';
+  }
+}
+
+/**
+ * Wrap a promise with a timeout.
+ *
+ * Note: This does NOT cancel the underlying operation - it only stops waiting for it.
+ * For fetch requests that need actual cancellation, use withFetchTimeout instead.
+ *
+ * @example
+ * const result = await withTimeout(
+ *   () => someAsyncOperation(),
+ *   { timeoutMs: 5000 }
+ * );
+ */
+export async function withTimeout<T>(
+  fn: () => Promise<T>,
+  options: TimeoutOptions = {},
+): Promise<T> {
+  const { timeoutMs = 30000, timeoutMessage } = options;
+
+  return new Promise<T>((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      reject(new TimeoutError(timeoutMessage ?? `Operation timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    fn()
+      .then((result) => {
+        clearTimeout(timeoutId);
+        resolve(result);
+      })
+      .catch((error) => {
+        clearTimeout(timeoutId);
+        reject(error);
+      });
+  });
+}
+
+/**
+ * Wrap a fetch-based operation with a timeout that actually cancels the request.
+ * Uses AbortController to properly cancel the fetch.
+ *
+ * @example
+ * const result = await withFetchTimeout(
+ *   (signal) => fetch('/api/data', { signal }),
+ *   { timeoutMs: 5000 }
+ * );
+ */
+export async function withFetchTimeout<T>(
+  fn: (signal: AbortSignal) => Promise<T>,
+  options: TimeoutOptions = {},
+): Promise<T> {
+  const { timeoutMs = 30000, timeoutMessage } = options;
+  const controller = new AbortController();
+  let didTimeout = false;
+
+  const timeoutId = setTimeout(() => {
+    didTimeout = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const result = await fn(controller.signal);
+    clearTimeout(timeoutId);
+    return result;
+  } catch (error) {
+    clearTimeout(timeoutId);
+
+    // Only convert AbortError to TimeoutError if WE caused the abort (via timeout)
+    // Other AbortErrors (e.g., from external cancellation) should propagate as-is
+    if (error instanceof Error && error.name === 'AbortError' && didTimeout) {
+      throw new TimeoutError(timeoutMessage ?? `Request timed out after ${timeoutMs}ms`);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Sleep for a specified duration
+ */
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Wrap a promise-returning function with retry logic
+ *
+ * @example
+ * const result = await withRetry(
+ *   () => fetch('/api/data'),
+ *   { maxRetries: 3, retryDelayMs: 1000 }
+ * );
+ */
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: RetryOptions = {},
+): Promise<T> {
+  const {
+    maxRetries = 3,
+    retryDelayMs = 1000,
+    maxDelayMs = 30000,
+    shouldRetry = () => true,
+    onRetry,
+  } = options;
+
+  let lastError: Error | null = null;
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+
+      // Check if we should retry
+      if (!shouldRetry(lastError, attempt)) {
+        throw lastError;
+      }
+
+      // If we have retries left, wait before retrying
+      if (attempt < maxRetries - 1) {
+        const delay = Math.min(retryDelayMs * Math.pow(2, attempt), maxDelayMs);
+        onRetry?.(lastError, attempt, delay);
+        await sleep(delay);
+      }
+    }
+  }
+
+  // All retries exhausted
+  throw lastError;
+}
+
+/**
+ * Wrap a promise-returning function with both timeout and retry logic.
+ *
+ * Note: This does NOT cancel the underlying operation on timeout.
+ * For fetch requests, use withFetchTimeoutAndRetry instead.
+ *
+ * @example
+ * const result = await withTimeoutAndRetry(
+ *   () => someAsyncOperation(),
+ *   { timeoutMs: 5000, maxRetries: 3 }
+ * );
+ */
+export async function withTimeoutAndRetry<T>(
+  fn: () => Promise<T>,
+  options: TimeoutOptions & RetryOptions = {},
+): Promise<T> {
+  const { timeoutMs, timeoutMessage, ...retryOptions } = options;
+
+  return withRetry(
+    () => withTimeout(fn, { timeoutMs, timeoutMessage }),
+    retryOptions,
+  );
+}
+
+/**
+ * Wrap a fetch-based operation with both timeout (with cancellation) and retry logic.
+ * Uses AbortController to properly cancel requests on timeout.
+ *
+ * @example
+ * const result = await withFetchTimeoutAndRetry(
+ *   (signal) => fetch('/api/data', { signal }),
+ *   { timeoutMs: 5000, maxRetries: 3 }
+ * );
+ */
+export async function withFetchTimeoutAndRetry<T>(
+  fn: (signal: AbortSignal) => Promise<T>,
+  options: TimeoutOptions & RetryOptions = {},
+): Promise<T> {
+  const { timeoutMs, timeoutMessage, ...retryOptions } = options;
+
+  return withRetry(
+    () => withFetchTimeout(fn, { timeoutMs, timeoutMessage }),
+    retryOptions,
+  );
+}

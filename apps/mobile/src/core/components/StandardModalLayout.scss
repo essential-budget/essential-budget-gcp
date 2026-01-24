@@ -160,7 +160,8 @@
   align-items: center;
   text-align: center;
   background: var(--ion-card-background, var(--ion-background-color));
-  padding: 1.5rem 2rem;
+  padding: 2rem 2rem 1rem 2rem;
+  gap: 2rem;
   border-radius: 16px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
 }
@@ -168,7 +169,8 @@
 .standard-modal-layout__ai-pig-container {
   position: relative;
   overflow: visible;
-  margin-top: 0.5rem;
+  padding: 10px; // Account for spinner's negative offset
+  margin-top: 1rem;
 }
 
 .standard-modal-layout__ai-spinner {
@@ -182,7 +184,6 @@
 }
 
 .standard-modal-layout__ai-message {
-  margin-top: 1rem;
   font-size: 1rem;
   color: var(--ion-text-color);
   max-width: 280px;
