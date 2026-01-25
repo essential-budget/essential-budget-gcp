@@ -15,6 +15,7 @@ const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CASH_FLOW_BAR_SETTINGS_KEY = 'cash-flow-bar-chart-settings';
 const UNPAID_EXPENSES_SETTINGS_KEY = 'unpaid-expenses-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
+const BUDGET_CLICK_DESTINATION_KEY = 'budget-click-destination';
 
 export const StorageUtils = {
   /**
@@ -567,6 +568,35 @@ export const StorageUtils = {
       await Preferences.remove({ key: CACHED_THEME_KEY });
     } catch (error) {
       console.error('Error clearing cached theme:', error);
+    }
+  },
+
+  /**
+   * Saves budget click destination preference
+   * @param destination - Where to navigate when clicking a budget: 'planner', 'calendar', or 'chart:{chartId}'
+   */
+  saveBudgetClickDestination: async (destination: string): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: BUDGET_CLICK_DESTINATION_KEY,
+        value: destination,
+      });
+    } catch (error) {
+      console.error('Error saving budget click destination:', error);
+    }
+  },
+
+  /**
+   * Retrieves budget click destination preference
+   * Returns 'planner' as default if no preference is stored
+   */
+  getBudgetClickDestination: async (): Promise<string> => {
+    try {
+      const { value } = await Preferences.get({ key: BUDGET_CLICK_DESTINATION_KEY });
+      return value || 'planner';
+    } catch (error) {
+      console.error('Error retrieving budget click destination:', error);
+      return 'planner';
     }
   },
 

@@ -6,7 +6,7 @@
   .home-cards-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 1rem;
+    gap: 1.5rem;
     max-width: 1400px;
     margin: 0 auto;
 
@@ -27,9 +27,25 @@
           display: flex;
           align-items: center;
           gap: 0.5rem;
+          width: 100%;
 
           .card-header-icon {
             font-size: 1.5rem;
+            flex-shrink: 0;
+          }
+
+          .card-title-group {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+          }
+
+          .card-title-badge {
+            font-size: 0.75rem;
+            font-weight: 500;
+            padding: 2px 6px;
+            border-radius: 10px;
           }
         }
       }
@@ -38,72 +54,65 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        padding: 0.5rem;
-      }
-
-      .coming-soon-message {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        height: 100%;
-        gap: 1rem;
-
-        .coming-soon-icon {
-          font-size: 5rem;
-          color: var(--ion-color-medium);
-        }
-
-        p {
-          font-size: 1.1rem;
-          text-align: center;
-          margin: 0;
-        }
-      }
-
-      .budgets-grid-container {
-        flex: 1;
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+        padding-left: 0.5em !important;
+        padding-right: 0.5em !important;
         overflow: hidden;
-        display: flex;
-        flex-direction: column;
+      }
+
+      .card-content-wrapper {
+        padding-right: 0.75rem;
+        overflow-y: auto;
+      }
+
+      ion-list {
+        margin: 0;
+        padding: 0;
+
+        ion-item:last-child {
+          margin-bottom: 0.75rem;
+        }
+      }
+
+      .empty-card-placeholder {
+        padding: 1rem;
       }
     }
+  }
 
-    // Budgets card takes full height
-    .budgets-card {
-      ion-card-content {
-        padding: 0;
-      }
+  // Large desktop - more spacing
+  @media (min-width: 1024px) {
+    padding: 1.5rem;
 
-      .budgets-grid-container {
-        padding: 0.5rem;
-      }
+    .home-cards-grid {
+      gap: 2rem;
     }
   }
 
   // Mobile - single column layout
   @media (max-width: 768px) {
-    padding: 0.5rem;
+    padding: 1rem 1.25rem;
 
     .home-cards-grid {
       grid-template-columns: 1fr;
-      gap: 0.75rem;
+      gap: 1.25rem;
 
       .home-card {
-        height: 450px;
+        height: 320px;
       }
     }
   }
 
   // Very small screens
   @media (max-width: 375px) {
-    padding: 0.25rem;
+    padding: 0.75rem 1rem;
 
     .home-cards-grid {
-      gap: 0.5rem;
+      gap: 1rem;
 
       .home-card {
-        height: 420px;
+        height: 300px;
       }
     }
   }

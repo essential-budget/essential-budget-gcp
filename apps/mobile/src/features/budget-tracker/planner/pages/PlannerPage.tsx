@@ -47,6 +47,8 @@ import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
+import { useHistory, useParams } from 'react-router-dom';
+import { ROUTES } from '@/core/features/app/Routes';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -90,11 +92,26 @@ export function findNearestItemEvent(
   return null;
 }
 
+interface RouteParams {
+  budgetId: string;
+  viewMode?: string;
+}
+
+const DEFAULT_VIEW_MODE = 'grid';
+
 const PlannerPage: React.FC = () => {
   const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
     useApp();
   const { canEditContent } = useBudgetPermission();
   const { setConfig } = useAppHeaderConfig();
+  const history = useHistory();
+  const { budgetId, viewMode: viewModeParam } = useParams<RouteParams>();
+
+  // URL is the source of truth for view mode (like ChartsPage pattern)
+  const viewMode: 'grid' | 'calendar' =
+    viewModeParam === 'calendar' ? 'calendar' :
+    viewModeParam === 'grid' ? 'grid' :
+    (StorageUtils.getPlannerViewModeSync() || DEFAULT_VIEW_MODE);
 
   const { budgetTrackerService } = useApp();
   const toolbarRef = useRef<PlannerToolbarRef>(null);
@@ -107,11 +124,7 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-  // Initialize from localStorage synchronously to prevent toolbar icon flash
-  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>(
-    StorageUtils.getPlannerViewModeSync
-  );
-  const [selectedBudgetId, setSelectedBudgetId] = useState<
+    const [selectedBudgetId, setSelectedBudgetId] = useState<
     string | undefined
   >();
   const [currentCalendarView, setCurrentCalendarView] =
@@ -125,11 +138,47 @@ const PlannerPage: React.FC = () => {
   const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
-  // Use ref to track current viewMode for subscriptions
-  const viewModeRef = useRef(viewMode);
+  // Use ref to track previous viewMode for detecting changes
+  const prevViewModeRef = useRef(viewMode);
+
+  // Handle selection preservation when switching view modes
   useEffect(() => {
-    viewModeRef.current = viewMode;
-  }, [viewMode]);
+    const prevViewMode = prevViewModeRef.current;
+    prevViewModeRef.current = viewMode;
+
+    // Only act if viewMode actually changed
+    if (prevViewMode === viewMode) return;
+    if (!selectedItemEvent) return;
+
+    if (viewMode === 'grid') {
+      // Switching to grid view - signal grid to scroll to selected item
+      setShouldScrollToSelection(true);
+    } else if (viewMode === 'calendar' && calendarRef.current) {
+      // Switching to calendar view - navigate to selected item's date
+      let eventDate: Date;
+      const payOn = selectedItemEvent.payOn;
+
+      if (payOn && typeof payOn === 'object') {
+        if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
+          eventDate = payOn as any;
+        } else if ('seconds' in payOn) {
+          const timestampDate = new Date((payOn as any).seconds * 1000);
+          eventDate = DateUtils.toDateAtNoon(timestampDate);
+        } else if ((payOn as any) instanceof Date) {
+          eventDate = payOn as any;
+        } else {
+          eventDate = DateUtils.toDateAtNoon(new Date());
+        }
+      } else {
+        eventDate = DateUtils.toDateAtNoon(new Date());
+      }
+
+      // Small delay to ensure calendar is rendered
+      setTimeout(() => {
+        calendarRef.current?.gotoDate(eventDate);
+      }, 100);
+    }
+  }, [viewMode, selectedItemEvent]);
 
   // Track planner page view for onboarding analytics
   useEffect(() => {
@@ -347,22 +396,7 @@ const PlannerPage: React.FC = () => {
     };
   }, []);
 
-  // Load view mode preference (column visibility is managed by DataGrid's ColumnStateService)
-  useEffect(() => {
-    const loadViewMode = async () => {
-      try {
-        const savedViewMode = await StorageUtils.get('plannerViewMode');
-        if (savedViewMode === 'calendar' || savedViewMode === 'grid') {
-          setViewMode(savedViewMode);
-        }
-      } catch (error) {
-        console.error('Error loading view mode preference:', error);
-      }
-    };
-
-    loadViewMode();
-  }, []);
-
+  
   /**
    * Synchronizes planner state with itemEvents$ observable stream.
    *
@@ -523,43 +557,13 @@ const PlannerPage: React.FC = () => {
   };
 
   const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
-    setViewMode(mode);
     await StorageUtils.set('plannerViewMode', mode);
 
-    // If switching to grid view and there's a selected item, signal the grid to scroll to it
-    if (mode === 'grid' && selectedItemEvent) {
-      setShouldScrollToSelection(true);
-    }
-
-    // If switching to calendar view and there's a selected item, navigate to its date
-    if (mode === 'calendar' && selectedItemEvent && calendarRef.current) {
-      // Convert the payOn timestamp to a Date
-      let eventDate: Date;
-      const payOn = selectedItemEvent.payOn;
-
-      if (payOn && typeof payOn === 'object') {
-        if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
-          // Firebase Timestamp object
-          eventDate = payOn as any;
-        } else if ('seconds' in payOn) {
-          // Plain object with seconds/nanoseconds (serialized Timestamp)
-          // Convert timestamp to date at noon UTC
-          const timestampDate = new Date((payOn as any).seconds * 1000);
-          eventDate = DateUtils.toDateAtNoon(timestampDate);
-        } else if ((payOn as any) instanceof Date) {
-          eventDate = payOn as any;
-        } else {
-          eventDate = DateUtils.toDateAtNoon(new Date());
-        }
-      } else {
-        eventDate = DateUtils.toDateAtNoon(new Date());
-      }
-
-      // Small delay to ensure calendar is rendered before navigating
-      setTimeout(() => {
-        calendarRef.current?.gotoDate(eventDate);
-      }, 100);
-    }
+    // Navigate to the appropriate route - the useEffect will handle selection preservation
+    const route = ROUTES.BUDGET_TRACKER_PLANNER_VIEW
+      .replace(':budgetId', budgetId)
+      .replace(':viewMode', mode);
+    history.replace(route);
   };
 
   // Transaction Import Handlers (Premium feature)

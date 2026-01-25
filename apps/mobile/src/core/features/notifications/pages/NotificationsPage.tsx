@@ -16,7 +16,6 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import {
-  mailOpenOutline,
   checkmarkDoneOutline,
   checkmarkCircleOutline,
   closeCircleOutline,
@@ -98,7 +97,6 @@ const NotificationsPage: React.FC = () => {
         {/* Empty state */}
         {!isLoading && notifications.length === 0 && (
           <div className="notification-empty">
-            <Icon ionIcon={mailOpenOutline} />
             <h3>No notifications</h3>
             <p>You're all caught up! New notifications will appear here.</p>
           </div>

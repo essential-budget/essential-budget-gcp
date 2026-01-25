@@ -20,6 +20,7 @@ import {
   notificationsOutline,
   searchOutline,
   downloadOutline,
+  homeOutline,
   // trophyOutline,
   // receiptOutline,
   // cartOutline,
@@ -84,6 +85,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
 
   const handleAboutClick = () => {
     closeMenuAndNavigate(ROUTES.ABOUT);
+  };
+
+  const handleHomeClick = () => {
+    closeMenuAndNavigate(ROUTES.HOME);
   };
 
   const handleBudgetTrackerClick = () => {
@@ -183,6 +188,25 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
         <IonItemDivider>
           <IonLabel>App</IonLabel>
         </IonItemDivider>
+
+        {/* Home Menu */}
+        <IonItem
+          button
+          lines="inset"
+          onClick={handleHomeClick}
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <Icon ionIcon={homeOutline} slot="start" />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Home
+          </IonLabel>
+        </IonItem>
 
         {/* Budgets Menu */}
         <IonItem

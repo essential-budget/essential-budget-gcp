@@ -1,44 +1,154 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IonPage,
   IonContent,
-  IonCard,
-  IonCardHeader,
-  IonCardTitle,
-  IonCardContent,
-  IonText,
-  IonList,
-  IonItem,
-  IonLabel,
-  IonButton,
 } from '@ionic/react';
-import { layersOutline } from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
+import {
+  calculatorOutline,
+  colorPaletteOutline,
+  brushOutline,
+  notificationsOutline,
+} from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import type { ThemeListItem, IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import OfflineMessage from '@/core/components/OfflineMessage';
 import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { ROUTES } from '@/core/features/app/Routes';
-import MysteryFeatureCard from '../components/MysteryFeatureCard';
+import { useNotifications } from '@/core/features/notifications/contexts/NotificationContext';
+import { getNotificationTitle } from '@/core/features/notifications/components/NotificationItem';
+import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
+import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import HomeCard, { HomeCardItem } from '../components/HomeCard';
+import BudgetClickSettingsModal from '../components/BudgetClickSettingsModal';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 import './HomePage.scss';
 
 const HomePage: React.FC = () => {
   const history = useHistory();
   const { budgets } = useApp();
   const isOnline = useOnlineStatus();
+  const { notifications, isLoading: notificationsLoading } = useNotifications();
+  const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
+  const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
+  const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
+  const [budgetClickDestination, setBudgetClickDestination] = useState('planner');
 
-  const handleBudgetClick = (budget: Budget) => {
-    // Navigate to accounts page - TabsContainer will load the budget data
-    history.push(
-      ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
-    );
+  // Fetch user's themes
+  useEffect(() => {
+    const fetchThemes = async () => {
+      try {
+        const themeApi = ThemeApiService.getInstance();
+        const response = await themeApi.list();
+        // Filter out published themes (they appear in Community tab)
+        setThemes(response.themes.filter((theme) => !theme.pub));
+      } catch (err) {
+        console.error('Error fetching themes:', err);
+        setThemes([]);
+      }
+    };
+    fetchThemes();
+  }, []);
+
+  // Fetch user's icon sets
+  useEffect(() => {
+    const fetchIconSets = async () => {
+      try {
+        const iconSetApi = IconSetApiService.getInstance();
+        const response = await iconSetApi.list();
+        // Filter out published icon sets (they appear in Community tab)
+        setIconSets(response.iconSets.filter((iconSet) => !iconSet.pub));
+      } catch (err) {
+        console.error('Error fetching icon sets:', err);
+        setIconSets([]);
+      }
+    };
+    fetchIconSets();
+  }, []);
+
+  // Load budget click destination preference
+  useEffect(() => {
+    const loadBudgetClickDestination = async () => {
+      const destination = await StorageUtils.getBudgetClickDestination();
+      setBudgetClickDestination(destination);
+    };
+    loadBudgetClickDestination();
+  }, []);
+
+  // Map data to HomeCardItem format
+  const budgetItems: HomeCardItem[] | null = useMemo(() => {
+    if (!budgets) return null;
+    return budgets.map((b) => ({ id: b.id, label: b.nm }));
+  }, [budgets]);
+
+  const themeItems: HomeCardItem[] | null = useMemo(() => {
+    if (!themes) return null;
+    return themes.map((t) => ({ id: t.id, label: t.nm }));
+  }, [themes]);
+
+  const iconSetItems: HomeCardItem[] | null = useMemo(() => {
+    if (!iconSets) return null;
+    return iconSets.map((i) => ({ id: i.id, label: i.nm }));
+  }, [iconSets]);
+
+  const notificationItems: HomeCardItem[] | null = useMemo(() => {
+    if (notificationsLoading && notifications.length === 0) return null;
+    return notifications.map((n) => ({ id: n.id, label: getNotificationTitle(n) }));
+  }, [notifications, notificationsLoading]);
+
+  // Click handlers
+  const handleBudgetClick = (item: HomeCardItem) => {
+    const budgetId = item.id;
+
+    if (budgetClickDestination === 'planner') {
+      history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'grid'));
+    } else if (budgetClickDestination === 'calendar') {
+      history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'calendar'));
+    } else if (budgetClickDestination.startsWith('chart:')) {
+      const chartId = budgetClickDestination.replace('chart:', '');
+      history.push(
+        ROUTES.BUDGET_TRACKER_REPORTS_CHART
+          .replace(':budgetId', budgetId)
+          .replace(':chartName', chartId)
+      );
+    } else {
+      // Fallback to planner grid
+      history.push(ROUTES.BUDGET_TRACKER_PLANNER_VIEW.replace(':budgetId', budgetId).replace(':viewMode', 'grid'));
+    }
+  };
+
+  const handleBudgetSettingsClick = () => {
+    setIsBudgetSettingsOpen(true);
   };
 
   const handleBudgetsHeaderClick = () => {
     history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
+  };
+
+  const handleThemeClick = (item: HomeCardItem) => {
+    history.push(`${ROUTES.THEMES}?selected=${item.id}`);
+  };
+
+  const handleThemesHeaderClick = () => {
+    history.push(ROUTES.THEMES);
+  };
+
+  const handleIconSetClick = (item: HomeCardItem) => {
+    history.push(ROUTES.ICON_SET_DETAIL.replace(':iconSetId', item.id));
+  };
+
+  const handleIconSetsHeaderClick = () => {
+    history.push(ROUTES.ICON_SETS);
+  };
+
+  const handleNotificationClick = () => {
+    history.push(ROUTES.USER_NOTIFICATIONS);
+  };
+
+  const handleNotificationsHeaderClick = () => {
+    history.push(ROUTES.USER_NOTIFICATIONS);
   };
 
   if (!budgets) {
@@ -62,58 +172,64 @@ const HomePage: React.FC = () => {
       <IonContent scrollY={true}>
         <div className="home-page">
           <div className="home-cards-grid">
-            {/* Budgets Card */}
-            <IonCard className="home-card budgets-card">
-              <IonCardHeader
-                onClick={handleBudgetsHeaderClick}
-                style={{ cursor: 'pointer' }}
-              >
-                <IonCardTitle>
-                  <Icon ionIcon={layersOutline} className="card-header-icon" />
-                  Budgets
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                {budgets.length === 0 ? (
-                  <div className="coming-soon-message">
-                    <IonText color="medium">
-                      <p>No budgets yet. Create one to get started!</p>
-                    </IonText>
-                    <IonButton
-                      expand="block"
-                      onClick={handleBudgetsHeaderClick}
-                      style={{ marginTop: '1rem' }}
-                    >
-                      Create Budget
-                    </IonButton>
-                  </div>
-                ) : (
-                  <IonList>
-                    {budgets.map((budget) => (
-                      <IonItem
-                        key={budget.id}
-                        button
-                        onClick={() => handleBudgetClick(budget)}
-                      >
-                        <IonLabel>{budget.nm}</IonLabel>
-                      </IonItem>
-                    ))}
-                  </IonList>
-                )}
-              </IonCardContent>
-            </IonCard>
+            <HomeCard
+              title="Budgets"
+              icon={calculatorOutline}
+              count={budgets.length}
+              items={budgetItems}
+              emptyTitle="No budgets"
+              emptyMessage="Click the arrow above to create a new budget."
+              onItemClick={handleBudgetClick}
+              onHeaderClick={handleBudgetsHeaderClick}
+              ariaLabel="Go to Budgets"
+              onSettingsClick={handleBudgetSettingsClick}
+            />
 
-            {/* Mystery Feature 1 - Top Right */}
-            <MysteryFeatureCard progress={0.1} stage="development" />
+            <HomeCard
+              title="Themes"
+              icon={colorPaletteOutline}
+              count={themes?.length ?? 0}
+              items={themeItems}
+              emptyTitle="No themes"
+              emptyMessage="Click the arrow above to create a new theme."
+              onItemClick={handleThemeClick}
+              onHeaderClick={handleThemesHeaderClick}
+              ariaLabel="Go to Themes"
+            />
 
-            {/* Mystery Feature 2 - Bottom Left */}
-            <MysteryFeatureCard progress={0} stage="testing" />
+            <HomeCard
+              title="Icon Sets"
+              icon={brushOutline}
+              count={iconSets?.length ?? 0}
+              items={iconSetItems}
+              emptyTitle="No icon sets"
+              emptyMessage="Click the arrow above to create a new icon set."
+              onItemClick={handleIconSetClick}
+              onHeaderClick={handleIconSetsHeaderClick}
+              ariaLabel="Go to Icon Sets"
+            />
 
-            {/* Mystery Feature 3 - Bottom Right */}
-            <MysteryFeatureCard progress={0} stage="finalizing" />
+            <HomeCard
+              title="Notifications"
+              icon={notificationsOutline}
+              count={notifications.length}
+              items={notificationItems}
+              emptyTitle="No notifications"
+              emptyMessage="You're all caught up! New notifications will appear here."
+              onItemClick={handleNotificationClick}
+              onHeaderClick={handleNotificationsHeaderClick}
+              ariaLabel="Go to Notifications"
+            />
           </div>
         </div>
       </IonContent>
+
+      <BudgetClickSettingsModal
+        isOpen={isBudgetSettingsOpen}
+        onClose={() => setIsBudgetSettingsOpen(false)}
+        onDestinationChange={setBudgetClickDestination}
+        currentDestination={budgetClickDestination}
+      />
     </IonPage>
   );
 };
