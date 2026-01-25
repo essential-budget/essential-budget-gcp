@@ -34,6 +34,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
+import { useCreditBalance } from '@/features/credits';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
@@ -52,6 +53,9 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   const { canShowInstall, canPromptInstall, platform, promptInstall } =
     usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
+
+  // Icon generation credits
+  const { balance: creditBalance, isLoading: creditsLoading, isLowBalance, isExpiringSoon, daysUntilExpiration } = useCreditBalance();
 
   const closeMenuAndNavigate = (route: string) => {
     if (onDismiss) {
@@ -171,6 +175,41 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
               {aiQuota
                 ? `${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} / month`
                 : 'Loading...'}
+            </div>
+          </IonLabel>
+        </IonItem>
+
+        {/* Icon Generation Credits */}
+        <IonItem
+          button
+          lines="none"
+          onClick={() => closeMenuAndNavigate(ROUTES.SUBSCRIPTION_CREDITS)}
+          className="icon-credits-item"
+        >
+          <Icon ionIcon={brushOutline} slot="start" />
+          <IonLabel>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontSize: '0.9rem' }}>Icon Credits</span>
+              <span
+                style={{
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  color: isLowBalance ? 'var(--ion-color-warning)' : 'var(--ion-color-primary)',
+                }}
+              >
+                {creditsLoading ? '...' : creditBalance?.total.toLocaleString() ?? 0}
+                {isLowBalance && ' Low'}
+                {isExpiringSoon && !isLowBalance && daysUntilExpiration !== null && ` (${daysUntilExpiration}d)`}
+              </span>
+            </div>
+            <div style={{ fontSize: '0.75rem', opacity: 0.6 }}>
+              For AI icon generation
             </div>
           </IonLabel>
         </IonItem>

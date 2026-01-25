@@ -40,7 +40,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 import { IconService } from '@/core/services/IconService';
-import { CreditBalanceProvider } from '@/features/credits';
+import { CreditBalanceProvider, CreditNotifications } from '@/features/credits';
 
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
 const BudgetTrackerLayout = lazy(
@@ -67,6 +67,7 @@ const IconSetsPage = lazy(
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
 const DiscoverPage = lazy(() => import('@/features/theming/pages/DiscoverPage'));
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
+const SubscriptionCreditsPage = lazy(() => import('@/features/credits/SubscriptionCreditsPage'));
 import {
   AppHeaderProvider,
   useAppHeaderConfig,
@@ -465,6 +466,15 @@ const AppContent: React.FC = () => {
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <NotificationsPage />
+              </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.SUBSCRIPTION_CREDITS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <SubscriptionCreditsPage />
               </Suspense>
             )}
           />
@@ -871,6 +881,7 @@ const App: React.FC = () => {
                         <FullscreenOverlayProvider>
                           <AppContent />
                         </FullscreenOverlayProvider>
+                        <CreditNotifications />
                         <div id="portal-root" className={darkClasses.join(' ')} />
                       </IonReactRouter>
                     </NotificationProvider>

@@ -24,6 +24,8 @@ import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useAIQuota } from '@/core/hooks/useAIQuota';
+import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { useIconGeneration } from '../../hooks/useIconGeneration';
 import {
   DEFAULT_CORNER_SMOOTHING,
@@ -87,6 +89,11 @@ export function IconEditDialog({
   } = useIconGeneration(iconSetId, quality);
 
   const { hasCredits } = useAIQuota();
+
+  // Icon generation credits
+  const { balance: creditBalance, refresh: refreshCredits, decrementCredits } = useCreditBalance();
+  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [purchaseMessage, setPurchaseMessage] = useState<string | undefined>();
 
   // Initialize/reset form state when dialog opens
   useEffect(() => {
@@ -182,10 +189,55 @@ export function IconEditDialog({
   const handleGenerate = useCallback(async () => {
     if (!description.trim()) return;
 
+    // Check monthly AI budget first
     if (!hasCredits) {
       await presentToast({
-        message: "You've used all your AI credits.",
+        message: "You've used all your monthly AI credits.",
         color: 'warning',
+        duration: 3000,
+      });
+      return;
+    }
+
+    // Check icon generation credits
+    if (!creditBalance || creditBalance.total < 1) {
+      setPurchaseMessage("You don't have enough icon credits to generate an icon.");
+      setShowPurchaseModal(true);
+      return;
+    }
+
+    // Consume credit before generating
+    try {
+      const consumeResponse = await fetchWithAuth('/api/credits/consume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amt: 1,
+          reason: 'icon_generation',
+          iconSetId,
+          iconKey: derivedKey || '_temp',
+        }),
+      });
+
+      if (consumeResponse.status === 402) {
+        // Payment required - insufficient credits
+        setPurchaseMessage("You've run out of icon credits. Purchase more to continue generating icons.");
+        setShowPurchaseModal(true);
+        return;
+      }
+
+      if (!consumeResponse.ok) {
+        const errorData = await consumeResponse.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to consume credits');
+      }
+
+      // Optimistic update of credit balance
+      decrementCredits(1);
+    } catch (err) {
+      console.error('Failed to consume credits:', err);
+      await presentToast({
+        message: 'Failed to verify credits. Please try again.',
+        color: 'danger',
         duration: 3000,
       });
       return;
@@ -215,14 +267,28 @@ export function IconEditDialog({
           setExpandedDescription(result.metadata.expandedDescription);
         }
       }
+
+      // Check if we just used our last credit
+      if (creditBalance && creditBalance.total <= 1) {
+        setPurchaseMessage("You've used your last icon credit. Purchase more to generate additional icons.");
+        setShowPurchaseModal(true);
+      }
     }
+
+    // Refresh credit balance to ensure we have the latest
+    refreshCredits();
   }, [
     description,
     iconStyle,
+    iconSetId,
+    derivedKey,
     iconSetCornerSmoothing,
     cornerSmoothingOverride,
     generateSingleIcon,
     hasCredits,
+    creditBalance,
+    decrementCredits,
+    refreshCredits,
     presentToast,
     originalIcon,
   ]);
@@ -269,6 +335,16 @@ export function IconEditDialog({
   ]);
 
   const canSave = name.trim().length > 0 && derivedKey.length > 0;
+
+  /**
+   * Handle closing the purchase modal
+   * User should be able to close it and continue working
+   */
+  const handlePurchaseModalClose = useCallback(() => {
+    setShowPurchaseModal(false);
+    setPurchaseMessage(undefined);
+    refreshCredits();
+  }, [refreshCredits]);
 
   return (
     <StandardModalLayout
@@ -453,6 +529,13 @@ export function IconEditDialog({
           </>
         )}
       </div>
+
+      {/* Purchase credits modal - shown when user runs out of credits */}
+      <PurchaseCreditsModal
+        isOpen={showPurchaseModal}
+        onClose={handlePurchaseModalClose}
+        message={purchaseMessage}
+      />
     </StandardModalLayout>
   );
 }
