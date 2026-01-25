@@ -232,6 +232,12 @@ export const requireAuth = createMiddleware<{
     return next();
   }
 
+  // Skip if already authenticated in this request (idempotent)
+  // This prevents redundant auth when multiple sub-apps at /api have wildcard auth middleware
+  if (c.get('user') && c.get('pgUserId')) {
+    return next();
+  }
+
   try {
     const { decodedToken, pgUser } = await authenticateAndGetUser(c);
 
