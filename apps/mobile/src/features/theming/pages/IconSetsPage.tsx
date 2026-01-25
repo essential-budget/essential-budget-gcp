@@ -59,7 +59,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   initialSegment: _initialSegment = 'my',
 }) => {
   const { setConfig } = useAppHeaderConfig();
-  const { navigate, location } = useNavigation();
+  const { navigate, replace, location } = useNavigation();
   const iconSetApi = IconSetApiService.getInstance();
   const [presentAlert] = useIonAlert();
   const { present: presentToast } = useAppToast();
@@ -173,6 +173,22 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     }
     fetchIconSets(segment === 'community' ? communitySearchQuery : undefined);
   }, [fetchIconSets, segment, communitySearchQuery, hasUGCConsent]);
+
+  // Handle initial icon set selection from URL query param (e.g., from HomePage)
+  useEffect(() => {
+    if (!iconSets || iconSets.length === 0) return;
+
+    const params = new URLSearchParams(location.search);
+    const selectedId = params.get('selected');
+    if (selectedId && !selectedIconSet) {
+      const iconSetToSelect = iconSets.find((s) => s.id === selectedId);
+      if (iconSetToSelect) {
+        setSelectedIconSet(iconSetToSelect);
+        // Clear the query param from URL to avoid re-selecting on navigation
+        replace(location.pathname);
+      }
+    }
+  }, [iconSets, location.search, location.pathname, selectedIconSet, replace]);
 
   // Fetch username for publish modal
   useEffect(() => {

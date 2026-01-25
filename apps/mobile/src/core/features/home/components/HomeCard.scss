@@ -1,0 +1,22 @@
+// HomeCard component styles
+
+.home-card {
+  .card-header {
+    align-items: center;
+    padding: 1em !important;
+
+    .card-header-settings {
+      --eb-icon-button-size: 2.5rem;
+      flex-shrink: 0;
+      margin: -0.5rem;
+      margin-right: 1em;
+    }
+
+    .card-header-arrow {
+      --eb-icon-button-size: 2.5rem;
+      flex-shrink: 0;
+      // Extend touch target beyond header padding without increasing header height
+      margin: -0.5rem;
+    }
+  }
+}

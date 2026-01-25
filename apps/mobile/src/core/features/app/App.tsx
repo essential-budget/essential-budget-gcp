@@ -31,8 +31,9 @@ import { AppProvider, useApp } from '@/core/features/app/contexts/AppContext';
 // Initialize subscription service early to check status on app load
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
-// Eager load: Login and PublicBudgetView only (no dependency on AppContext)
+// Eager load: Login, HomePage, and PublicBudgetView (no dependency on AppContext)
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
+import HomePage from '@/core/features/home/pages/HomePage';
 import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -387,7 +388,7 @@ const AppContent: React.FC = () => {
                 if (redirectUrl) {
                   return <Redirect to={redirectUrl} />;
                 }
-                return <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />;
+                return <Redirect to={ROUTES.HOME} />;
               }
               return <LoginPage />;
             }}
@@ -397,7 +398,7 @@ const AppContent: React.FC = () => {
             path={ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET}
             component={PublicBudgetView}
           />
-          {/* <PrivateRoute exact path={ROUTES.HOME} component={HomePage} /> */}
+          <PrivateRoute exact path={ROUTES.HOME} component={HomePage} />
           <PrivateRoute
             path={ROUTES.BUDGET_TRACKER}
             render={() => (
@@ -636,7 +637,7 @@ const AppContent: React.FC = () => {
             )}
           /> */}
           <Route path="*">
-            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
+            <Redirect to={ROUTES.HOME} />
           </Route>
         </Switch>
       </div>

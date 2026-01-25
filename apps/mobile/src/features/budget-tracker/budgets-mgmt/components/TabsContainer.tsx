@@ -240,6 +240,15 @@ const TabsContainer: React.FC = () => {
           />
           <Route
             exact
+            path={ROUTES.BUDGET_TRACKER_PLANNER_VIEW}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <PlannerPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            exact
             path={ROUTES.BUDGET_TRACKER_PLANNER}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>

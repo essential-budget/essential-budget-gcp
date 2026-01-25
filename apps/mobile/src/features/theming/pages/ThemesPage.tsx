@@ -67,7 +67,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   const { present: presentToast } = useAppToast();
   const { user } = useAuth();
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
-  const { navigate, location } = useNavigation();
+  const { navigate, replace, location } = useNavigation();
   const { applyCustomTheme, clearCustomTheme } = useTheme();
 
   // Derive segment from URL for proper history support (Ionic caches pages)
@@ -186,6 +186,28 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     }
     fetchThemes(segment === 'community' ? communitySearchQuery : undefined);
   }, [fetchThemes, segment, communitySearchQuery, hasUGCConsent]);
+
+  // Handle initial theme selection from URL query param (e.g., from HomePage)
+  useEffect(() => {
+    if (!themes || themes.length === 0) return;
+
+    const params = new URLSearchParams(location.search);
+    const selectedId = params.get('selected');
+    if (selectedId && !selectedTheme) {
+      const themeToSelect = themes.find((t) => t.id === selectedId);
+      if (themeToSelect) {
+        setSelectedTheme(themeToSelect);
+        // Apply theme preview
+        themeApi.get(themeToSelect.id).then((response) => {
+          if (response.theme.data) {
+            applyCustomTheme(themeToSelect.id, response.theme.data);
+          }
+        });
+        // Clear the query param from URL to avoid re-selecting on navigation
+        replace(location.pathname);
+      }
+    }
+  }, [themes, location.search, location.pathname, selectedTheme, themeApi, applyCustomTheme, replace]);
 
   // Fetch username for publish modal
   useEffect(() => {

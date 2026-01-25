@@ -12,6 +12,7 @@ export const ROUTES = {
   BUDGET_TRACKER_CATEGORIES: '/tracker/budget/:budgetId/setup/categories',
   BUDGET_TRACKER_ITEMS: '/tracker/budget/:budgetId/setup/items',
   BUDGET_TRACKER_PLANNER: '/tracker/budget/:budgetId/planner',
+  BUDGET_TRACKER_PLANNER_VIEW: '/tracker/budget/:budgetId/planner/:viewMode',
   BUDGET_TRACKER_MORE: '/tracker/budget/:budgetId/more',
   BUDGET_TRACKER_HISTORY: '/tracker/budget/:budgetId/history',
   BUDGET_TRACKER_REPORTS: '/tracker/budget/:budgetId/reports',
