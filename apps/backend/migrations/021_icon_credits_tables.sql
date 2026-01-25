@@ -148,9 +148,9 @@ CREATE TABLE purchase_blocklist (
   UNIQUE(user_id)
 );
 
--- Permissions
+-- Permissions (UPDATE needed for ON CONFLICT DO UPDATE in block method)
 ALTER TABLE purchase_blocklist OWNER TO db_owner;
-GRANT SELECT, INSERT, DELETE ON purchase_blocklist TO db_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON purchase_blocklist TO db_app;
 
 -- ============================================================================
 -- 4. USER CREDIT BALANCE VIEW

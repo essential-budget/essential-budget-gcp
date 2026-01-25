@@ -12,6 +12,7 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditPackRepository } from '../repositories/credit-pack.repository';
 import { createCreditsService } from '../services/credits.service';
 import { checkPurchaseStatus, reconcileTransaction } from '../services/credit-reconciliation.service';
+import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 import { ConsumeCreditsRequestSchema, CREDIT_TIERS } from '@my-eb-app/shared';
 import { z } from 'zod';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -219,6 +220,8 @@ creditsRoutes.get('/purchase-status/:transactionId', async (c) => {
  * Called when webhook hasn't arrived within timeout (30s).
  * Fetches transaction directly from Paddle API, verifies user ownership,
  * and processes through idempotent handler.
+ *
+ * RATE LIMITED: 10 requests per minute per user to prevent Paddle API abuse.
  */
 creditsRoutes.post('/reconcile/:transactionId', async (c) => {
   const user = c.get('user');
@@ -236,6 +239,23 @@ creditsRoutes.post('/reconcile/:transactionId', async (c) => {
   const options = getRepositoryOptions(c);
   const timezone = c.req.header('X-Timezone');
   const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+  // Rate limit check (10 requests per minute per user)
+  const rateLimitResult = await checkRateLimit(
+    `reconcile:${pgUser.id}`,
+    RATE_LIMITS.RECONCILIATION
+  );
+
+  if (!rateLimitResult.allowed) {
+    return c.json(
+      {
+        found: false,
+        error: 'Too many requests. Please try again later.',
+        retryAfter: rateLimitResult.resetInSeconds,
+      },
+      429
+    );
+  }
 
   try {
     const result = await reconcileTransaction({

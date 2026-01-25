@@ -54,7 +54,7 @@ export interface CanPurchaseResult {
 export interface CreditsService {
   canPurchase(pgUserId: string, credits: number): Promise<CanPurchaseResult>;
   processPurchase(params: ProcessPurchaseParams): Promise<void>;
-  processRefund(transactionId: string, userEmail: string): Promise<void>;
+  processRefund(transactionId: string): Promise<void>;
   consumeCredits(params: ConsumeCreditsParams): Promise<ConsumeCreditsResult>;
   grantPremiumSignupBonus(pgUserId: string, userEmail: string): Promise<boolean>;
   revokeCreditsOnSubscriptionCancel(pgUserId: string, userEmail: string): Promise<number>;
@@ -146,23 +146,24 @@ export function createCreditsService(): CreditsService {
 
     /**
      * Process a Paddle refund - revoke unused credits and block user
+     * User email is retrieved from the credit pack record (snapshot at purchase time)
      */
-    async processRefund(transactionId: string, userEmail: string): Promise<void> {
-      // Find and revoke the pack
+    async processRefund(transactionId: string): Promise<void> {
+      // Find and revoke the pack (returns user_email from the pack record)
       const result = await creditPackRepo.revokeByTransactionId(transactionId, 'refund');
 
-      if (!result.odUserId) {
+      if (!result.pgUserId) {
         // Pack not found or already revoked
         return;
       }
 
       // Block user from future purchases
-      await blocklistRepo.block(result.odUserId, 'Refund processed', 'system');
+      await blocklistRepo.block(result.pgUserId, 'Refund processed', 'system');
 
-      // Audit log
+      // Audit log (uses email from pack record, not webhook which doesn't have it)
       await auditRepo.log({
-        userId: result.odUserId,
-        userEmail,
+        userId: result.pgUserId,
+        userEmail: result.userEmail || 'unknown',
         eventType: 'credits_revoked_refund',
         paddleTransactionId: transactionId,
         eventData: {

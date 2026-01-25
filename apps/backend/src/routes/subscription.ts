@@ -416,8 +416,8 @@ app.post('/webhook', async (c) => {
           const creditsServiceForRefund = createCreditsService();
 
           try {
-            // processRefund looks up the user from the credit_packs table via transaction_id
-            await creditsServiceForRefund.processRefund(adjustment.transaction_id, 'unknown');
+            // processRefund looks up the user and email from the credit_packs table via transaction_id
+            await creditsServiceForRefund.processRefund(adjustment.transaction_id);
             console.log(`[${requestId}] ✅ Credit pack ${adjustment.action} processed: ${adjustment.transaction_id}`);
           } catch (error) {
             console.error(`[${requestId}] ❌ Failed to process ${adjustment.action}:`, error);

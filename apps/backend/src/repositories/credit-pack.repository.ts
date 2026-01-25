@@ -41,7 +41,7 @@ export interface CreditPackRepository {
   // Mutations
   create(params: CreateCreditPackParams): Promise<CreditPack>;
   consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult>;
-  revokeByTransactionId(transactionId: string, reason: string): Promise<{ creditsRevoked: number; odUserId: string | null }>;
+  revokeByTransactionId(transactionId: string, reason: string): Promise<{ creditsRevoked: number; pgUserId: string | null; userEmail: string | null }>;
   revokeAllForUser(pgUserId: string, reason: string): Promise<number>;
   markExpiredPacks(): Promise<{ count: number; userIds: string[] }>;
 }
@@ -259,12 +259,12 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
 
     /**
      * Revoke a pack by transaction ID (for refunds)
-     * Returns the user ID so we can block them
+     * Returns the user ID and email so we can block them and log properly
      */
     async revokeByTransactionId(
       transactionId: string,
       reason: string
-    ): Promise<{ creditsRevoked: number; odUserId: string | null }> {
+    ): Promise<{ creditsRevoked: number; pgUserId: string | null; userEmail: string | null }> {
       const [result] = await client`
         UPDATE credit_packs
         SET
@@ -272,16 +272,17 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
           revoke_reason = ${reason}
         WHERE transaction_id = ${transactionId}
           AND revoked_at IS NULL
-        RETURNING credits_remaining, user_id
+        RETURNING credits_remaining, user_id, user_email
       `;
 
       if (!result) {
-        return { creditsRevoked: 0, odUserId: null };
+        return { creditsRevoked: 0, pgUserId: null, userEmail: null };
       }
 
       return {
         creditsRevoked: result.credits_remaining,
-        odUserId: result.user_id,
+        pgUserId: result.user_id,
+        userEmail: result.user_email,
       };
     },
 
