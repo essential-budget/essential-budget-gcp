@@ -18,8 +18,9 @@
 
       ion-card-header {
         padding-bottom: 0.5rem;
-        background: var(--ion-color-light);
-        border-bottom: 1px solid var(--ion-color-light-shade);
+        // Match toolbar background - toolbars use --ion-item-background (surface color)
+        background: var(--ion-item-background, var(--ion-background-color));
+        border-bottom: 1px solid var(--ion-border-color, var(--ion-color-step-150, rgba(0, 0, 0, 0.13)));
 
         ion-card-title {
           font-weight: 600;

@@ -30,7 +30,6 @@ import {
 import {
   ItemEvent,
   Category,
-  GridItemEvent,
   Account,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
@@ -68,7 +67,7 @@ export interface D3UpcomingBillsChartHandle {
 }
 
 interface UpcomingBillsChartProps {
-  itemEvents: GridItemEvent[];
+  itemEvents: ItemEvent[];
   categories: Category[];
   accounts: Account[];
   currency: string;
@@ -113,7 +112,7 @@ const D3UpcomingBillsChart = forwardRef<
 >(
   (
     {
-      itemEvents: gridItemEvents,
+      itemEvents,
       categories,
       accounts,
       currency,
@@ -195,12 +194,11 @@ const D3UpcomingBillsChart = forwardRef<
       }
     });
 
-    // Filter out header events, optionally transaction tracked items, and hidden accounts
-    // Note: Resolved events are filtered centrally in ItemEventState
-    const itemEvents = useMemo(
+    // Filter out transaction tracked items and hidden accounts
+    // Note: Resolved events and headers are filtered centrally in ItemEventState
+    const filteredEvents = useMemo(
       () =>
-        gridItemEvents.filter((e): e is ItemEvent => {
-          if (e.header) return false;
+        itemEvents.filter((e) => {
           // Filter out transaction tracked items unless toggle is on
           if (!showTransactionTracked && e.item?.trk) return false;
           // Filter out hidden accounts
@@ -210,7 +208,7 @@ const D3UpcomingBillsChart = forwardRef<
           }
           return true;
         }),
-      [gridItemEvents, showTransactionTracked, hiddenAccountIds],
+      [itemEvents, showTransactionTracked, hiddenAccountIds],
     );
 
     const { fontSize } = useFontSize(); // Triggers re-render when font size changes
@@ -277,12 +275,12 @@ const D3UpcomingBillsChart = forwardRef<
       const { startDate, endDate } = getDateRangeForPeriod(
         selectedPeriod,
         DateUtils.toDateAtNoon(new Date()),
-        itemEvents,
+        filteredEvents,
         categories,
         periodOffset,
       );
       return formatDateRange(startDate, endDate);
-    }, [selectedPeriod, itemEvents, categories, periodOffset]);
+    }, [selectedPeriod, filteredEvents, categories, periodOffset]);
 
     // Update parent with date range text
     useEffect(() => {
@@ -300,13 +298,13 @@ const D3UpcomingBillsChart = forwardRef<
 
     const canNavigateNext = useMemo(() => {
       return canNavigateToNextPeriod(
-        itemEvents,
+        filteredEvents,
         selectedPeriod,
         periodOffset,
         categories,
         { dataType: 'unpaid-expenses', checkFutureData: true },
       );
-    }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    }, [filteredEvents, selectedPeriod, periodOffset, categories]);
 
     // Update parent with navigation state
     useEffect(() => {
@@ -372,7 +370,7 @@ const D3UpcomingBillsChart = forwardRef<
 
     const { chartData } = useMemo(() => {
       const { bills: allBills } = getUpcomingBills(
-        itemEvents,
+        filteredEvents,
         categories,
         currency,
         selectedPeriod,
@@ -428,7 +426,7 @@ const D3UpcomingBillsChart = forwardRef<
         totalBills,
       };
     }, [
-      itemEvents,
+      filteredEvents,
       categories,
       currency,
       selectedPeriod,
@@ -1181,7 +1179,7 @@ const D3UpcomingBillsChart = forwardRef<
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       today,
-      itemEvents,
+      filteredEvents,
       categories,
       periodOffset,
     );

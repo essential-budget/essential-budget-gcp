@@ -5,18 +5,18 @@
     align-items: center;
     padding: 1em !important;
 
-    .card-header-settings {
-      --eb-icon-button-size: 2.5rem;
-      flex-shrink: 0;
-      margin: -0.5rem;
-      margin-right: 1em;
-    }
-
+    .card-header-settings,
     .card-header-arrow {
+      // Use same color as toolbar icons for consistency
+      color: var(--ion-color-primary);
       --eb-icon-button-size: 2.5rem;
       flex-shrink: 0;
       // Extend touch target beyond header padding without increasing header height
       margin: -0.5rem;
+    }
+
+    .card-header-settings {
+      margin-right: 1em;
     }
   }
 }
