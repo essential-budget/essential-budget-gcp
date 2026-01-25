@@ -7,9 +7,25 @@ import { createUserRepository } from '../repositories/user.repository';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { handlePremiumExpiration } from '../lib/services/premium-expiration.service';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { createCreditsService } from '../services/credits.service';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
+
+/**
+ * Maps Paddle price IDs to credit amounts
+ * Must be updated when price IDs change
+ */
+const PRICE_ID_TO_CREDITS: Record<string, number> = {
+  [process.env.PADDLE_CREDITS_100_PRICE_ID || '']: 100,
+  [process.env.PADDLE_CREDITS_250_PRICE_ID || '']: 250,
+  [process.env.PADDLE_CREDITS_500_PRICE_ID || '']: 500,
+  [process.env.PADDLE_CREDITS_1000_PRICE_ID || '']: 1000,
+};
+
+function getCreditsForPriceId(priceId: string): number | null {
+  return PRICE_ID_TO_CREDITS[priceId] ?? null;
+}
 
 // Type-safe Hono app
 type Variables = {
@@ -99,6 +115,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] 💰 Transaction completed:`, {
           transactionId: transaction.id,
           customerId: transaction.customer_id,
+          subscriptionId: transaction.subscription_id || 'NONE (one-time purchase)',
           amount: transaction.details?.totals?.total,
           currency: transaction.currency_code,
         });
@@ -119,22 +136,70 @@ app.post('/webhook', async (c) => {
 
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
-        // Initial subscription creation (full details come in subscription.created)
-        const subscriptionRepo = createSubscriptionRepository();
-        await subscriptionRepo.upsert({
-          user_id: user.id,
-          customerId: transaction.customer_id,
-          transactionId: transaction.id,
-          status: 'active',
-          tier: 'premium',
-          source: 'paddle',
-        });
-        console.log(`[${requestId}] ✅ Created/updated subscription for user:`, {
-          firebaseUid,
-          userId: user.id,
-          customerId: transaction.customer_id,
-          transactionId: transaction.id,
-        });
+        // ============================================================
+        // DISTINGUISH: Subscription payment vs One-time credit purchase
+        // ============================================================
+        if (transaction.subscription_id) {
+          // ==========================================
+          // SUBSCRIPTION PAYMENT (existing logic)
+          // ==========================================
+          const subscriptionRepo = createSubscriptionRepository();
+          await subscriptionRepo.upsert({
+            user_id: user.id,
+            customerId: transaction.customer_id,
+            transactionId: transaction.id,
+            status: 'active',
+            tier: 'premium',
+            source: 'paddle',
+          });
+          console.log(`[${requestId}] ✅ Created/updated subscription for user:`, {
+            firebaseUid,
+            userId: user.id,
+            customerId: transaction.customer_id,
+            transactionId: transaction.id,
+          });
+        } else {
+          // ==========================================
+          // ONE-TIME PURCHASE (Credit Pack)
+          // ==========================================
+          const priceId = transaction.items?.[0]?.price?.id;
+
+          if (!priceId) {
+            console.error(`[${requestId}] ❌ No price ID in transaction`);
+            break;
+          }
+
+          const credits = getCreditsForPriceId(priceId);
+
+          if (credits === null) {
+            // Not a known credit price - might be another product type
+            console.log(`[${requestId}] ⚠️ Unknown price ID (not a credit pack):`, priceId);
+            break;
+          }
+
+          // Process the credit purchase
+          const creditsService = createCreditsService();
+
+          try {
+            await creditsService.processPurchase({
+              pgUserId: user.id,
+              userEmail: user.eml ?? '',
+              priceId,
+              transactionId: transaction.id,
+              credits,
+              amount: parseFloat(transaction.details?.totals?.total || '0') / 100, // Paddle sends cents
+              currency: transaction.currency_code || 'USD',
+              ipAddress: c.req.header('x-forwarded-for'),
+              userAgent: c.req.header('user-agent'),
+            });
+
+            console.log(`[${requestId}] ✅ Credit pack purchased: ${credits} credits for user ${user.id}`);
+          } catch (error) {
+            console.error(`[${requestId}] ❌ Failed to process credit purchase:`, error);
+            // Don't throw - acknowledge webhook, Paddle may retry if needed
+          }
+        }
+
         break;
       }
 
@@ -187,6 +252,28 @@ app.post('/webhook', async (c) => {
           periodStart: subscription.current_billing_period?.starts_at,
           periodEnd: subscription.current_billing_period?.ends_at,
         });
+
+        // Grant premium signup bonus (100 free credits, first-time only)
+        // NOTE: grantPremiumSignupBonus handles atomicity internally -
+        // it uses an atomic UPDATE to check and set received_signup_credits flag
+        const creditsServiceForBonus = createCreditsService();
+
+        try {
+          const bonusGranted = await creditsServiceForBonus.grantPremiumSignupBonus(
+            user.id,
+            user.eml ?? ''
+          );
+
+          if (bonusGranted) {
+            console.log(`[${requestId}] ✅ Premium signup bonus (100 credits) granted to user ${user.id}`);
+          } else {
+            console.log(`[${requestId}] ℹ️ User already received signup bonus, skipping`);
+          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to grant signup bonus:`, error);
+          // Don't throw - subscription was created, bonus is secondary
+        }
+
         break;
       }
 
@@ -293,6 +380,26 @@ app.post('/webhook', async (c) => {
           sharesRevoked: expirationResult.sharesRevoked,
           errors: expirationResult.errors.length > 0 ? expirationResult.errors : undefined,
         });
+
+        // Revoke all credits when subscription is canceled
+        const creditsServiceForCancel = createCreditsService();
+
+        try {
+          const creditsRevoked = await creditsServiceForCancel.revokeCreditsOnSubscriptionCancel(
+            user.id,
+            user.eml ?? ''
+          );
+
+          if (creditsRevoked > 0) {
+            console.log(`[${requestId}] ✅ Revoked ${creditsRevoked} credits for user ${user.id} (subscription canceled)`);
+          } else {
+            console.log(`[${requestId}] ℹ️ No credits to revoke for user ${user.id}`);
+          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to revoke credits:`, error);
+          // Don't throw - subscription was canceled, revocation is secondary
+        }
+
         break;
       }
 
@@ -331,6 +438,41 @@ app.post('/webhook', async (c) => {
           userId: user.id,
           transactionId: transaction.id,
         });
+        break;
+      }
+
+      case 'transaction.refunded': {
+        const transaction = event.data;
+        console.log(`[${requestId}] 💸 Transaction refunded:`, {
+          transactionId: transaction.id,
+          subscriptionId: transaction.subscription_id || 'NONE (one-time purchase)',
+        });
+
+        // Check if this is a credit pack refund (no subscription_id)
+        if (!transaction.subscription_id) {
+          const firebaseUid = getFirebaseUidFromEvent(transaction);
+          let userEmail = 'unknown';
+
+          if (firebaseUid) {
+            const user = await getUserFromFirebaseUid(firebaseUid);
+            if (user) {
+              userEmail = user.eml ?? 'unknown';
+            }
+          }
+
+          const creditsServiceForRefund = createCreditsService();
+
+          try {
+            await creditsServiceForRefund.processRefund(transaction.id, userEmail);
+            console.log(`[${requestId}] ✅ Credit pack refunded and user blocked: ${transaction.id}`);
+          } catch (error) {
+            console.error(`[${requestId}] ❌ Failed to process refund:`, error);
+            // Don't throw - acknowledge webhook
+          }
+        } else {
+          console.log(`[${requestId}] ⚠️ Subscription refund - no credit action needed`);
+        }
+
         break;
       }
 

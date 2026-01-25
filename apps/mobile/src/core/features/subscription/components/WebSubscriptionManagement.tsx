@@ -35,7 +35,7 @@ import {
 import { Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
-import { paddleService } from '@/core/services/PaddleService';
+import { paymentService } from '@/core/services/payment';
 import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
@@ -144,7 +144,7 @@ export const WebSubscriptionManagement: React.FC = () => {
 
   const handleManageSubscription = async () => {
     try {
-      await paddleService.redirectToPortal();
+      await paymentService.openManagementPortal();
     } catch (error) {
       console.error('Error redirecting to portal:', error);
       setErrorMessage(

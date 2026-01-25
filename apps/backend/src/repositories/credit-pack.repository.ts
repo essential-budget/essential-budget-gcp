@@ -1,0 +1,351 @@
+import { sql } from '../db/config';
+import type postgres from 'postgres';
+import type { CreditPack, CreditBalance, CreditPackSource } from '@my-eb-app/shared';
+
+// ============================================================================
+// TYPES
+// ============================================================================
+
+export interface CreditPackRepositoryOptions {
+  transactionClient?: postgres.TransactionSql;
+  correlationId?: string;
+}
+
+export interface CreateCreditPackParams {
+  userId: string;          // pgUserId
+  userEmail: string;       // Snapshot for audit trail (survives account deletion)
+  creditsPurchased: number;
+  priceId: string;
+  amountPaid: number;
+  currency: string;
+  transactionId: string;
+  source: CreditPackSource;
+}
+
+export interface ConsumeCreditsResult {
+  consumed: number;        // Actual credits consumed
+  packIds: string[];       // IDs of packs credits were taken from
+}
+
+// ============================================================================
+// REPOSITORY INTERFACE
+// ============================================================================
+
+export interface CreditPackRepository {
+  // Queries
+  findByUserId(pgUserId: string): Promise<CreditPack[]>;
+  findActiveByUserId(pgUserId: string): Promise<CreditPack[]>;
+  getBalance(pgUserId: string): Promise<CreditBalance>;
+  findByTransactionId(transactionId: string): Promise<CreditPack | null>;
+
+  // Mutations
+  create(params: CreateCreditPackParams): Promise<CreditPack>;
+  consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult>;
+  revokeByTransactionId(transactionId: string, reason: string): Promise<{ creditsRevoked: number; odUserId: string | null }>;
+  revokeAllForUser(pgUserId: string, reason: string): Promise<number>;
+  markExpiredPacks(): Promise<{ count: number; userIds: string[] }>;
+}
+
+// ============================================================================
+// IMPLEMENTATION
+// ============================================================================
+
+export function createCreditPackRepository(options?: CreditPackRepositoryOptions): CreditPackRepository {
+  // Use transaction client if provided, otherwise use default sql
+  const client = options?.transactionClient || sql;
+
+  return {
+    /**
+     * Get all credit packs for a user (including expired/revoked for history)
+     */
+    async findByUserId(pgUserId: string): Promise<CreditPack[]> {
+      const rows = await client`
+        SELECT
+          id,
+          credits_purchased,
+          credits_remaining,
+          price_id,
+          amount_paid,
+          currency,
+          transaction_id,
+          source,
+          purchased_at,
+          expires_at,
+          revoked_at,
+          revoke_reason
+        FROM credit_packs
+        WHERE user_id = ${pgUserId}
+        ORDER BY purchased_at DESC
+      `;
+      return rows.map(mapRowToCreditPack);
+    },
+
+    /**
+     * Get only active (non-expired, non-revoked, with remaining credits) packs
+     * Ordered by expiration for FIFO display
+     */
+    async findActiveByUserId(pgUserId: string): Promise<CreditPack[]> {
+      const rows = await client`
+        SELECT
+          id,
+          credits_purchased,
+          credits_remaining,
+          price_id,
+          amount_paid,
+          currency,
+          transaction_id,
+          source,
+          purchased_at,
+          expires_at,
+          revoked_at,
+          revoke_reason
+        FROM credit_packs
+        WHERE user_id = ${pgUserId}
+          AND revoked_at IS NULL
+          AND expires_at > NOW()
+          AND credits_remaining > 0
+        ORDER BY expires_at ASC
+      `;
+      return rows.map(mapRowToCreditPack);
+    },
+
+    /**
+     * Get aggregated credit balance for a user
+     */
+    async getBalance(pgUserId: string): Promise<CreditBalance> {
+      const packs = await this.findActiveByUserId(pgUserId);
+
+      const total = packs.reduce((sum, p) => sum + p.creditsRemaining, 0);
+      const nextExp = packs.length > 0 ? packs[0].expiresAt : null;
+
+      return {
+        total,
+        activePacks: packs.length,
+        nextExp,
+        packs,
+      };
+    },
+
+    /**
+     * Find pack by Paddle transaction ID (for idempotency and refunds)
+     */
+    async findByTransactionId(transactionId: string): Promise<CreditPack | null> {
+      const [row] = await client`
+        SELECT
+          id,
+          user_id,
+          credits_purchased,
+          credits_remaining,
+          price_id,
+          amount_paid,
+          currency,
+          transaction_id,
+          source,
+          purchased_at,
+          expires_at,
+          revoked_at,
+          revoke_reason
+        FROM credit_packs
+        WHERE transaction_id = ${transactionId}
+      `;
+      return row ? mapRowToCreditPack(row) : null;
+    },
+
+    /**
+     * Create a new credit pack
+     * Includes user_email for audit trail (survives account deletion)
+     */
+    async create(params: CreateCreditPackParams): Promise<CreditPack> {
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 90);
+
+      const [row] = await client`
+        INSERT INTO credit_packs (
+          user_id,
+          user_email,
+          credits_purchased,
+          credits_remaining,
+          price_id,
+          amount_paid,
+          currency,
+          transaction_id,
+          source,
+          expires_at
+        ) VALUES (
+          ${params.userId},
+          ${params.userEmail},
+          ${params.creditsPurchased},
+          ${params.creditsPurchased},
+          ${params.priceId},
+          ${params.amountPaid},
+          ${params.currency},
+          ${params.transactionId},
+          ${params.source},
+          ${expiresAt.toISOString()}
+        )
+        RETURNING
+          id,
+          credits_purchased,
+          credits_remaining,
+          price_id,
+          amount_paid,
+          currency,
+          transaction_id,
+          source,
+          purchased_at,
+          expires_at,
+          revoked_at,
+          revoke_reason
+      `;
+      return mapRowToCreditPack(row);
+    },
+
+    /**
+     * Consume credits using FIFO (oldest pack first)
+     *
+     * SECURITY: This method should be called within a transaction for safety.
+     * Uses FOR UPDATE to prevent TOCTOU race conditions.
+     * All queries include user_id for RLS.
+     */
+    async consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult> {
+      let remaining = amount;
+      const packIds: string[] = [];
+
+      // Get active packs ordered by expiration (FIFO), locked for update
+      // SECURITY: user_id in WHERE clause enforces RLS
+      const packs = await client`
+        SELECT id, credits_remaining
+        FROM credit_packs
+        WHERE user_id = ${pgUserId}
+          AND revoked_at IS NULL
+          AND expires_at > NOW()
+          AND credits_remaining > 0
+        ORDER BY expires_at ASC
+        FOR UPDATE
+      `;
+
+      // Check if we have enough credits AFTER locking (prevents race condition)
+      const totalAvailable = (packs as unknown as { credits_remaining: number }[]).reduce((sum, p) => sum + p.credits_remaining, 0);
+      if (totalAvailable < amount) {
+        // Not enough credits - return failure without modifying anything
+        return {
+          consumed: 0,
+          packIds: [],
+        };
+      }
+
+      for (const pack of packs) {
+        if (remaining <= 0) break;
+
+        const toConsume = Math.min(remaining, pack.credits_remaining);
+
+        // SECURITY: Include user_id in UPDATE for defense in depth
+        await client`
+          UPDATE credit_packs
+          SET credits_remaining = credits_remaining - ${toConsume}
+          WHERE id = ${pack.id}
+            AND user_id = ${pgUserId}
+        `;
+
+        packIds.push(pack.id);
+        remaining -= toConsume;
+      }
+
+      return {
+        consumed: amount - remaining,
+        packIds,
+      };
+    },
+
+    /**
+     * Revoke a pack by transaction ID (for refunds)
+     * Returns the user ID so we can block them
+     */
+    async revokeByTransactionId(
+      transactionId: string,
+      reason: string
+    ): Promise<{ creditsRevoked: number; odUserId: string | null }> {
+      const [result] = await client`
+        UPDATE credit_packs
+        SET
+          revoked_at = NOW(),
+          revoke_reason = ${reason}
+        WHERE transaction_id = ${transactionId}
+          AND revoked_at IS NULL
+        RETURNING credits_remaining, user_id
+      `;
+
+      if (!result) {
+        return { creditsRevoked: 0, odUserId: null };
+      }
+
+      return {
+        creditsRevoked: result.credits_remaining,
+        odUserId: result.user_id,
+      };
+    },
+
+    /**
+     * Revoke all packs for a user (subscription cancel or account delete)
+     */
+    async revokeAllForUser(pgUserId: string, reason: string): Promise<number> {
+      const result = await client`
+        UPDATE credit_packs
+        SET
+          revoked_at = NOW(),
+          revoke_reason = ${reason}
+        WHERE user_id = ${pgUserId}
+          AND revoked_at IS NULL
+          AND credits_remaining > 0
+        RETURNING credits_remaining
+      `;
+
+      return (result as unknown as { credits_remaining: number }[]).reduce((sum, r) => sum + r.credits_remaining, 0);
+    },
+
+    /**
+     * Mark expired packs as revoked (called by cron job)
+     * Returns count and affected user IDs for notifications
+     */
+    async markExpiredPacks(): Promise<{ count: number; userIds: string[] }> {
+      const expired = await client`
+        UPDATE credit_packs
+        SET
+          revoked_at = NOW(),
+          revoke_reason = 'expired'
+        WHERE expires_at <= NOW()
+          AND revoked_at IS NULL
+          AND credits_remaining > 0
+        RETURNING user_id
+      `;
+
+      const uniqueUserIds = [...new Set((expired as unknown as { user_id: string }[]).map((r) => r.user_id))];
+
+      return {
+        count: expired.length,
+        userIds: uniqueUserIds,
+      };
+    },
+  };
+}
+
+// ============================================================================
+// HELPERS
+// ============================================================================
+
+function mapRowToCreditPack(row: Record<string, unknown>): CreditPack {
+  return {
+    id: row.id as string,
+    creditsPurchased: row.credits_purchased as number,
+    creditsRemaining: row.credits_remaining as number,
+    priceId: row.price_id as string,
+    amtPaid: parseFloat(row.amount_paid as string),
+    currency: row.currency as string,
+    txnId: row.transaction_id as string,
+    src: row.source as CreditPackSource,
+    purchasedAt: (row.purchased_at as Date).toISOString(),
+    expiresAt: (row.expires_at as Date).toISOString(),
+    revokedAt: row.revoked_at ? (row.revoked_at as Date).toISOString() : null,
+    revokeReason: (row.revoke_reason as CreditPack['revokeReason']) ?? null,
+  };
+}
