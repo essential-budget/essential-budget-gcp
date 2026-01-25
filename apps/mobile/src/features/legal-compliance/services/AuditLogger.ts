@@ -91,10 +91,6 @@ class AuditLoggerService {
         }),
       });
 
-      // Also log to console in development
-      if (import.meta.env.DEV) {
-        console.log('[AUDIT]', sanitizedEvent.action, sanitizedEvent);
-      }
     } catch (error) {
       console.error('Error logging audit event:', error);
       // Don't throw - audit logging should not break the app

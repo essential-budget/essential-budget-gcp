@@ -357,9 +357,12 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     setSelectedIconSet(iconSet);
   }, []);
 
-  const handleRowDoubleClick = useCallback((iconSet: IconSetListItem) => {
-    setEditingIconSetId(iconSet.id);
-  }, []);
+  const handleRowDoubleClick = useCallback(
+    (iconSet: IconSetListItem) => {
+      handleOpenIconSet(iconSet);
+    },
+    [handleOpenIconSet],
+  );
 
   const handleCreate = useCallback(() => {
     setIsCreating(true);

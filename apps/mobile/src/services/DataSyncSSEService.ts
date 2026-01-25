@@ -23,6 +23,10 @@ import {
   fetchEventSource,
   EventSourceMessage,
 } from '@microsoft/fetch-event-source';
+import { ConnectionReadyTracker } from './sse/ConnectionReadyTracker';
+import { sseCircuitBreaker } from './sse/SSECircuitBreaker';
+import { HeartbeatMonitor } from './sse/HeartbeatMonitor';
+import { eventAckService } from './EventAckService';
 
 /**
  * Event types that match backend DataChangeEvent discriminated union
@@ -320,6 +324,8 @@ export class DataSyncSSEService {
   private disconnectedSince: Date | null = null;
   private connectionState: 'connected' | 'reconnecting-silent' | 'reconnecting-notify' = 'connected';
   private readonly TOAST_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
+  private connectionTracker = new ConnectionReadyTracker();
+  private heartbeatMonitor = new HeartbeatMonitor();
 
   constructor(baseUrl?: string) {
     this.baseUrl = baseUrl || getApiBaseUrl();
@@ -354,6 +360,7 @@ export class DataSyncSSEService {
     }
 
     this.isConnecting = true;
+    this.connectionTracker.onConnecting();
 
     try {
 
@@ -401,6 +408,21 @@ export class DataSyncSSEService {
             this.disconnectedSince = null; // Clear disconnection timestamp
             this.connectionState = 'connected';
 
+            // Notify connection tracker and circuit breaker
+            this.connectionTracker.onReady();
+            sseCircuitBreaker.onSuccess();
+
+            // Start heartbeat monitoring
+            this.heartbeatMonitor.start({
+              onStale: () => {
+                // Emit staleness event BEFORE disconnect so listeners can prepare
+                this.notifyListeners('system.heartbeatStale', {});
+                this.disconnect('error');
+                this.scheduleReconnect();
+              },
+              isConnected: () => this.isConnectedFlag,
+            });
+
             // Emit connection state change (will auto-dismiss toast if shown)
             this.notifyListeners('system.connection-state', {
               state: 'connected',
@@ -428,6 +450,7 @@ export class DataSyncSSEService {
           try {
             // Emit heartbeat events for staleness detection
             if (msg.event === 'heartbeat') {
+              this.heartbeatMonitor.onHeartbeatReceived();
               this.notifyListeners('system.heartbeat', {});
               return;
             }
@@ -463,7 +486,7 @@ export class DataSyncSSEService {
               (errorMessage === 'network error' || errorMessage === 'Load failed');
 
             if (isTransientNetworkError) {
-              console.warn('[SSE] Network error, will retry:', errorMessage);
+              console.info('[SSE] Network error, will retry:', errorMessage);
             } else {
               console.error('[SSE] Connection error:', err);
             }
@@ -505,7 +528,7 @@ export class DataSyncSSEService {
           (errorMessage === 'network error' || errorMessage === 'Load failed');
 
         if (isTransientNetworkError) {
-          console.warn('[SSE] Network error, will retry:', errorMessage);
+          console.info('[SSE] Network error, will retry:', errorMessage);
         } else {
           console.error('[SSE] Connection error:', error);
         }
@@ -587,6 +610,13 @@ export class DataSyncSSEService {
       data.type === 'shutdown'
     ) {
       this.handleSystemEvent(data as SystemEvent);
+      return;
+    }
+
+    // Handle pending events failure (server couldn't retrieve pending events on reconnect)
+    if (data.type === 'system.pendingEventsFailed') {
+      console.info('[SSE] Server failed to retrieve pending events');
+      this.notifyListeners('system.pendingEventsFailed', data);
       return;
     }
 
@@ -680,7 +710,7 @@ export class DataSyncSSEService {
         try {
           handler(data);
         } catch (error) {
-          console.error(`Error in SSE listener for ${pattern}:`, error);
+          console.error(`[SSE] Error in listener for ${pattern}:`, error);
         }
       });
     }
@@ -758,6 +788,14 @@ export class DataSyncSSEService {
    */
   disconnect(reason: 'user-action' | 'tab-hidden' | 'inactivity' | 'error' = 'user-action'): void {
     this.disconnectReason = reason;
+    this.connectionTracker.onDisconnected();
+    this.heartbeatMonitor.stop();
+
+    // Flush any pending event acknowledgments before disconnecting
+    // This ensures events are ACKed even if connection is intentionally closed
+    eventAckService.flush().catch(() => {
+      // Non-critical - events will expire via TTL if ACK fails
+    });
 
     if (this.abortController) {
       this.abortController.abort();
@@ -785,6 +823,15 @@ export class DataSyncSSEService {
    */
   isConnected(): boolean {
     return this.isConnectedFlag && this.abortController !== null;
+  }
+
+  /**
+   * Wait for SSE connection to be ready.
+   * @param timeoutMs Maximum time to wait (default 5000ms)
+   * @returns true if connected, false if timeout or no connection attempt
+   */
+  async waitForConnection(timeoutMs: number = 5000): Promise<boolean> {
+    return this.connectionTracker.waitForReady(() => this.isConnected(), timeoutMs);
   }
 
   /**

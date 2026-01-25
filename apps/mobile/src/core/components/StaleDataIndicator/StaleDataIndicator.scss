@@ -1,0 +1,17 @@
+.stale-data-indicator {
+  position: fixed;
+  bottom: calc(var(--ion-safe-area-bottom, 0px) + 70px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+
+  --background: var(--ion-color-warning-tint);
+  --color: var(--ion-color-warning-contrast);
+
+  font-size: 0.85rem;
+  padding: 4px 12px;
+
+  ion-icon {
+    margin-right: 6px;
+  }
+}

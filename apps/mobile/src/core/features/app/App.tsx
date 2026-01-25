@@ -137,6 +137,7 @@ import {
   type ThemePalette,
 } from '@my-eb-app/shared';
 import { ConnectionToast } from '../../components/ConnectionToast';
+import { StaleDataIndicator } from '../../components/StaleDataIndicator';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { FullscreenOverlayProvider } from '@/core/contexts/FullscreenOverlayContext';
 
@@ -654,6 +655,8 @@ const AppContent: React.FC = () => {
         onRefresh={() => window.location.reload()}
         onDismiss={() => setShowConnectionToast(false)}
       />
+      {/* Stale data indicator - shows when refetch is rate-limited */}
+      <StaleDataIndicator />
     </>
   );
 };

@@ -11,6 +11,7 @@ import type {
   DataChangeEventWithMetadata,
 } from '../types/events';
 import { redisService } from './redis';
+import { retryWithBackoff } from '../utils/retryWithBackoff';
 
 /**
  * Connection information
@@ -99,9 +100,9 @@ export class SSEConnectionManager {
       });
 
       this.redisInitialized = true;
-      console.log('✅ Redis subscription initialized - instance will receive all events');
+      console.info('[SSE] Redis subscription initialized - instance will receive all events');
     } catch (error) {
-      console.error('Failed to initialize Redis subscription:', error);
+      console.error('[SSE] Failed to initialize Redis subscription:', error);
       // Retry after 5 seconds
       setTimeout(() => this.initializeRedisSubscription(), 5000);
     }
@@ -137,6 +138,7 @@ export class SSEConnectionManager {
   /**
    * Add a new SSE connection
    * Enforces per-user connection limit by closing oldest connection if exceeded
+   * Sends any pending events from previous connection on reconnect
    */
   public addConnection(userId: string, stream: SSEStreamingApi): string {
     // Check user's existing connections and enforce limit
@@ -145,7 +147,7 @@ export class SSEConnectionManager {
       // Find and remove the oldest connection to make room
       const oldestConnection = this.findOldestConnection(userConnections);
       if (oldestConnection) {
-        console.log(
+        console.info(
           `[SSE] User ${userId} at connection limit (${this.MAX_CONNECTIONS_PER_USER}), closing oldest connection`,
         );
         this.removeConnection(oldestConnection.connectionId);
@@ -172,7 +174,7 @@ export class SSEConnectionManager {
 
     // Register in Redis for cross-instance tracking
     redisService.registerConnection(connectionId, userId).catch((err) => {
-      console.error('Failed to register connection in Redis:', err);
+      console.error('[SSE] Failed to register connection in Redis:', err);
     });
 
     // Send initial connection event
@@ -182,12 +184,57 @@ export class SSEConnectionManager {
       connectionId,
     });
 
-    console.log(
-      `SSE connection established for user ${userId} (${connectionId})`,
+    // Send any pending events from previous connection (with retry)
+    // userId is firebaseUid - matches how events were stored
+    this.sendPendingEvents(connection).catch((error) => {
+      console.error(`[SSE] Failed to send pending events to ${userId}:`, error);
+    });
+
+    console.info(
+      `[SSE] Connection established for user ${userId} (${connectionId})`,
     );
-    console.log(`Total connections (this instance): ${this.connectionById.size}`);
+    console.info(`[SSE] Total connections (this instance): ${this.connectionById.size}`);
 
     return connectionId;
+  }
+
+  /**
+   * Send pending events to a newly connected user
+   * Called on reconnection to ensure guaranteed delivery
+   */
+  private async sendPendingEvents(connection: SSEConnection): Promise<void> {
+    const { userId, connectionId } = connection;
+
+    try {
+      const pendingEvents = await retryWithBackoff(
+        () => redisService.getPendingEvents(userId),
+        { maxRetries: 3 }
+      );
+
+      if (pendingEvents.length > 0) {
+        console.info(`[SSE] Sending ${pendingEvents.length} pending events to ${userId}`);
+
+        for (const event of pendingEvents) {
+          await this.sendToConnection(connection, event);
+        }
+
+        console.info(`[SSE] Sent ${pendingEvents.length} pending events to ${userId}`);
+      }
+    } catch (error) {
+      // getPendingEvents failed after 3 retries
+      console.error(`[SSE] Failed to get pending events for ${userId} after 3 retries:`, error);
+
+      // Send special event to trigger client-side refetch
+      try {
+        await this.sendToConnection(connection, {
+          type: 'system.pendingEventsFailed',
+          message: 'Please refetch budget data',
+          connectionId,
+        });
+      } catch (sendError) {
+        console.error(`[SSE] Failed to send pendingEventsFailed event to ${connectionId}:`, sendError);
+      }
+    }
   }
 
   /**
@@ -215,13 +262,13 @@ export class SSEConnectionManager {
 
     // Unregister from Redis
     redisService.unregisterConnection(connectionId).catch((err) => {
-      console.error('Failed to unregister connection from Redis:', err);
+      console.error('[SSE] Failed to unregister connection from Redis:', err);
     });
 
-    console.log(
-      `SSE connection closed for user ${connection.userId} (${connectionId})`,
+    console.info(
+      `[SSE] Connection closed for user ${connection.userId} (${connectionId})`,
     );
-    console.log(`Total connections (this instance): ${this.connectionById.size}`);
+    console.info(`[SSE] Total connections (this instance): ${this.connectionById.size}`);
   }
 
   /**
@@ -254,14 +301,19 @@ export class SSEConnectionManager {
     const event = eventWithMetadata.event;
     // console.log('!!! [BACKEND SSE] handleDataChangeEvent called:', event.eventType, event.operation);
 
+    // Extract event metadata for acknowledgment system
+    const eventMetadata = (event as { metadata?: { eventId?: string; skipPendingStorage?: boolean } }).metadata;
+    const eventId = eventMetadata?.eventId;
+    const skipPendingStorage = eventMetadata?.skipPendingStorage ?? false;
+
     // Strip userId from the event before sending to clients for privacy
     const sanitizedEvent = this.sanitizeEventForClient(event);
 
     // Check if this is a broadcast-to-all event (e.g., app updates)
     if (event.broadcastToAll) {
       await this.broadcastToAllConnectedUsers(sanitizedEvent);
-      console.log(
-        `Broadcasted ${event.eventType} event to all connected users (${this.connections.size} unique users)`,
+      console.info(
+        `[SSE] Broadcasted ${event.eventType} event to all connected users (${this.connections.size} unique users)`,
       );
       return;
     }
@@ -276,17 +328,28 @@ export class SSEConnectionManager {
 
     // Only broadcast if there are affected users
     if (affectedUsers.size === 0) {
-      console.warn(`No users to broadcast ${event.eventType} event to`);
+      console.info(`[SSE] No users to broadcast ${event.eventType} event to`);
       return;
     }
 
     // Broadcast to all affected users
-    for (const userId of affectedUsers) {
-      await this.broadcastToUser(userId, sanitizedEvent);
+    for (const firebaseUid of affectedUsers) {
+      // Store pending event for guaranteed delivery (unless public budget)
+      // Uses firebaseUid - matches how connections are keyed
+      if (!skipPendingStorage && eventId) {
+        try {
+          await redisService.storePendingEvent(firebaseUid, eventId, sanitizedEvent);
+        } catch (error) {
+          console.error(`[SSE] Failed to store pending event for user ${firebaseUid}:`, error);
+          // Continue broadcasting even if pending storage fails
+        }
+      }
+
+      await this.broadcastToUser(firebaseUid, sanitizedEvent);
     }
 
-    console.log(
-      `Broadcasted ${event.eventType} event to ${affectedUsers.size} users`,
+    console.info(
+      `[SSE] Broadcasted ${event.eventType} event to ${affectedUsers.size} users`,
     );
   }
 
@@ -297,21 +360,21 @@ export class SSEConnectionManager {
   private async broadcastToAllConnectedUsers(
     event: DataChangeEvent,
   ): Promise<void> {
-    console.log(`[SSE-MANAGER] broadcastToAllConnectedUsers called for eventType: ${event.eventType}`);
+    console.info(`[SSE] Broadcasting to all connected users: ${event.eventType}`);
 
     const deadConnections = new Set<SSEConnection>();
 
     for (const [userId, userConnections] of this.connections) {
       for (const connection of userConnections) {
         try {
-          console.log(
-            `[SSE-MANAGER] Sending ${event.eventType} to user ${userId}, connection ${connection.connectionId}`,
+          console.info(
+            `[SSE] Sending ${event.eventType} to user ${userId}, connection ${connection.connectionId}`,
           );
           await this.sendToConnection(connection, event);
           connection.lastActivity = new Date();
         } catch (error) {
           console.error(
-            `[SSE-MANAGER] Failed to send to connection ${connection.connectionId}:`,
+            `[SSE] Failed to send to connection ${connection.connectionId}:`,
             error,
           );
           deadConnections.add(connection);
@@ -325,7 +388,7 @@ export class SSEConnectionManager {
     }
 
     if (deadConnections.size > 0) {
-      console.log(`Removed ${deadConnections.size} dead connections during broadcast`);
+      console.info(`[SSE] Removed ${deadConnections.size} dead connections during broadcast`);
     }
   }
 
@@ -350,29 +413,28 @@ export class SSEConnectionManager {
     userId: string,
     event: DataChangeEvent,
   ): Promise<void> {
-    console.log(`[SSE-MANAGER] broadcastToUser called for userId: ${userId}, eventType: ${event.eventType}`);
+    console.info(`[SSE] Broadcasting to user ${userId}: ${event.eventType}`);
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) {
-      console.log(`[SSE-MANAGER] No connections found for user ${userId}`);
-      console.log(`[SSE-MANAGER] Available user IDs:`, Array.from(this.connections.keys()));
+      console.info(`[SSE] No connections found for user ${userId}`);
       return;
     }
 
-    console.log(`[SSE-MANAGER] Broadcasting to ${userConnections.size} connections for user ${userId}`);
+    console.info(`[SSE] Broadcasting to ${userConnections.size} connections for user ${userId}`);
 
     const deadConnections = new Set<SSEConnection>();
 
     for (const connection of userConnections) {
       try {
-        console.log(
-          `[SSE-MANAGER] Sending event to connection ${connection.connectionId}`,
+        console.info(
+          `[SSE] Sending event to connection ${connection.connectionId}`,
         );
         await this.sendToConnection(connection, event);
         connection.lastActivity = new Date();
       } catch (error) {
         // Failed to send to connection - mark as dead
         console.error(
-          `[SSE-MANAGER] Failed to send to connection ${connection.connectionId}:`,
+          `[SSE] Failed to send to connection ${connection.connectionId}:`,
           error,
         );
         deadConnections.add(connection);
@@ -395,7 +457,7 @@ export class SSEConnectionManager {
     const message = JSON.stringify(data);
     const eventData = data as { eventType?: string; eventId?: string };
 
-    console.log('[SSE-MANAGER] Sending SSE event:', {
+    console.info('[SSE] Sending event:', {
       eventType: eventData.eventType,
       connectionId: connection.connectionId,
       userId: connection.userId,
@@ -417,6 +479,7 @@ export class SSEConnectionManager {
     this.heartbeatCount++;
     const deadConnections = new Set<string>();
     const now = Date.now();
+    console.info(`[SSE] Heartbeat sent to ${this.connectionById.size} connections`);
 
     for (const [connectionId, connection] of this.connectionById) {
       // Check for timeout
@@ -453,14 +516,14 @@ export class SSEConnectionManager {
     }
 
     if (deadConnections.size > 0) {
-      console.log(`Removed ${deadConnections.size} dead connections`);
+      console.info(`[SSE] Removed ${deadConnections.size} dead connections`);
     }
 
     // Report instance stats to Redis only every other heartbeat (60s instead of 30s)
     // This reduces Redis operations by 50% while maintaining acceptable freshness
     if (this.heartbeatCount % 2 === 0) {
       redisService.updateInstanceStats(this.instanceId, this.connectionById.size).catch((err) => {
-        console.error('Failed to update instance stats in Redis:', err);
+        console.error('[SSE] Failed to update instance stats in Redis:', err);
       });
     }
   }
@@ -517,7 +580,7 @@ export class SSEConnectionManager {
     try {
       return await redisService.getConnectionStats();
     } catch (err) {
-      console.error('Failed to get global stats from Redis:', err);
+      console.error('[SSE] Failed to get global stats from Redis:', err);
       // Fall back to local stats
       return {
         total: this.connectionById.size,
@@ -534,7 +597,7 @@ export class SSEConnectionManager {
     try {
       return await redisService.getInstanceStats();
     } catch (err) {
-      console.error('Failed to get instance stats from Redis:', err);
+      console.error('[SSE] Failed to get instance stats from Redis:', err);
       // Fall back to local instance only
       return [{
         instanceId: this.instanceId,
@@ -568,14 +631,14 @@ export class SSEConnectionManager {
     };
 
     await this.broadcastToUser(userId, testEvent);
-    console.log(`Broadcasted test event to user ${userId}`);
+    console.info(`[SSE] Broadcasted test event to user ${userId}`);
   }
 
   /**
    * Graceful shutdown
    */
   public async shutdown(): Promise<void> {
-    console.log('Shutting down SSE Connection Manager...');
+    console.info('[SSE] Shutting down SSE Connection Manager...');
 
     // Stop heartbeat
     this.stopHeartbeat();
@@ -601,7 +664,7 @@ export class SSEConnectionManager {
     this.connections.clear();
     this.connectionById.clear();
 
-    console.log('SSE Connection Manager shut down');
+    console.info('[SSE] Connection Manager shut down');
   }
 }
 

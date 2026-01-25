@@ -323,7 +323,6 @@ const IconsPage: React.FC = () => {
         for (let i = 0; i < keysToGenerate.length; i++) {
           // Check for cancellation before starting next icon
           if (cancelBatchRef.current) {
-            console.log('[IconsPage] Batch generation cancelled by user');
             break;
           }
 

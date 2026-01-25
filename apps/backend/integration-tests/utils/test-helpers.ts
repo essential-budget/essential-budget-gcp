@@ -815,6 +815,125 @@ export const db = {
   },
 };
 
+// ============================================
+// Redis Test Utilities
+// ============================================
+
+import type Redis from 'ioredis';
+
+// Lazy-initialize Redis connection for tests
+let redisClient: Redis | null = null;
+
+async function getTestRedisConnection(): Promise<Redis> {
+  if (!redisClient) {
+    const RedisConstructor = (await import('ioredis')).default;
+    redisClient = new RedisConstructor({
+      host: process.env.REDIS_HOST || 'localhost',
+      port: parseInt(process.env.REDIS_PORT || '6379', 10),
+      password: process.env.REDIS_AUTH_TOKEN,
+      lazyConnect: true,
+    });
+    await redisClient.connect();
+  }
+  return redisClient;
+}
+
+/**
+ * Redis test utilities for SSE reliability testing
+ */
+export const redis = {
+  /**
+   * Get pending events for a user from Redis
+   * Uses SCAN instead of KEYS for production safety
+   */
+  async getPendingEvents(
+    firebaseUid: string,
+  ): Promise<Array<{ eventId: string; event: unknown }>> {
+    const client = await getTestRedisConnection();
+    const pattern = `event:pending:${firebaseUid}:*`;
+    const keys: string[] = [];
+
+    // Use SCAN for safe key iteration
+    let cursor = '0';
+    do {
+      const [newCursor, foundKeys] = await client.scan(
+        cursor,
+        'MATCH',
+        pattern,
+        'COUNT',
+        100,
+      );
+      cursor = newCursor;
+      keys.push(...foundKeys);
+    } while (cursor !== '0');
+
+    if (keys.length === 0) return [];
+
+    const events = await client.mget(keys);
+    return keys.map((key, index) => ({
+      eventId: key.split(':').pop()!,
+      event: events[index] ? JSON.parse(events[index]!) : null,
+    }));
+  },
+
+  /**
+   * Check if a specific pending event exists
+   */
+  async hasPendingEvent(firebaseUid: string, eventId: string): Promise<boolean> {
+    const client = await getTestRedisConnection();
+    const key = `event:pending:${firebaseUid}:${eventId}`;
+    const exists = await client.exists(key);
+    return exists === 1;
+  },
+
+  /**
+   * Get TTL of a pending event
+   */
+  async getPendingEventTTL(
+    firebaseUid: string,
+    eventId: string,
+  ): Promise<number> {
+    const client = await getTestRedisConnection();
+    const key = `event:pending:${firebaseUid}:${eventId}`;
+    return await client.ttl(key);
+  },
+
+  /**
+   * Clear all pending events for a user (for test cleanup)
+   */
+  async clearPendingEvents(firebaseUid: string): Promise<number> {
+    const client = await getTestRedisConnection();
+    const pattern = `event:pending:${firebaseUid}:*`;
+    const keys: string[] = [];
+
+    let cursor = '0';
+    do {
+      const [newCursor, foundKeys] = await client.scan(
+        cursor,
+        'MATCH',
+        pattern,
+        'COUNT',
+        100,
+      );
+      cursor = newCursor;
+      keys.push(...foundKeys);
+    } while (cursor !== '0');
+
+    if (keys.length === 0) return 0;
+    return await client.del(...keys);
+  },
+
+  /**
+   * Close Redis connection (call in afterAll)
+   */
+  async close(): Promise<void> {
+    if (redisClient) {
+      await redisClient.quit();
+      redisClient = null;
+    }
+  },
+};
+
 /**
  * Test scenario builders
  */
@@ -997,6 +1116,13 @@ export class TestReporter {
  *
  * Connects to the SSE endpoint and collects events for verification.
  */
+export interface SSEEventMetadata {
+  eventId: string;
+  source: 'api' | 'batch-job' | 'migration' | 'admin';
+  version: string;
+  skipPendingStorage?: boolean;
+}
+
 export interface SSEEvent {
   eventType: string;
   operation: string;
@@ -1005,6 +1131,7 @@ export interface SSEEvent {
   data: unknown;
   timestamp: string;
   correlationId?: string;
+  metadata?: SSEEventMetadata;
 }
 
 export class SSEEventListener {
@@ -1188,6 +1315,7 @@ export default {
   waitFor,
   testData,
   db,
+  redis,
   scenarios,
   TestReporter,
   TEST_BASE_URL,

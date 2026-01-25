@@ -78,9 +78,6 @@ export class ResolvedHistoryCache {
    */
   public setBudgetContext(budgetId: string): void {
     if (this.currentBudgetId !== budgetId) {
-      if (this.currentBudgetId !== null) {
-        console.log('[HistoryCache] Budget changed, clearing cache');
-      }
       this.clear();
       this.currentBudgetId = budgetId;
     }
@@ -224,7 +221,6 @@ export class ResolvedHistoryCache {
     }
 
     // Initiate new fetch
-    console.log(`[HistoryCache] Fetching year ${year}`);
     return this.fetchYear(year);
   }
 
@@ -279,19 +275,12 @@ export class ResolvedHistoryCache {
    * since they're deleted via CASCADE in the database.
    */
   public removeItemsByItemId(itemId: string): void {
-    let removedCount = 0;
-
     // Remove from all cached years
     for (const [year, items] of this.cache) {
       const filtered = items.filter((item) => item.itmId !== itemId);
       if (filtered.length !== items.length) {
-        removedCount += items.length - filtered.length;
         this.cache.set(year, filtered);
       }
-    }
-
-    if (removedCount > 0) {
-      console.log(`[HistoryCache] Removed ${removedCount} history items for deleted item ${itemId}`);
     }
   }
 
@@ -302,9 +291,6 @@ export class ResolvedHistoryCache {
    * will be discarded if the budget changed during the fetch.
    */
   public clear(): void {
-    if (this.cache.size > 0) {
-      console.log(`[HistoryCache] Clearing ${this.cache.size} cached years`);
-    }
     this.cache.clear();
     this.pendingAdditions.clear();
     this.pendingRemovals.clear();
