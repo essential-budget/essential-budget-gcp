@@ -441,36 +441,45 @@ app.post('/webhook', async (c) => {
         break;
       }
 
-      case 'transaction.refunded': {
-        const transaction = event.data;
-        console.log(`[${requestId}] 💸 Transaction refunded:`, {
-          transactionId: transaction.id,
-          subscriptionId: transaction.subscription_id || 'NONE (one-time purchase)',
+      // Paddle uses adjustments for refunds/chargebacks, not transaction.refunded
+      case 'adjustment.created':
+      case 'adjustment.updated': {
+        const adjustment = event.data;
+        console.log(`[${requestId}] 💸 Adjustment ${event.event_type}:`, {
+          adjustmentId: adjustment.id,
+          transactionId: adjustment.transaction_id,
+          subscriptionId: adjustment.subscription_id || 'NONE (one-time purchase)',
+          action: adjustment.action,
+          status: adjustment.status,
         });
 
+        // Only process approved refunds and chargebacks
+        if (adjustment.status !== 'approved') {
+          console.log(`[${requestId}] ℹ️ Adjustment not yet approved, skipping (status: ${adjustment.status})`);
+          break;
+        }
+
+        if (adjustment.action !== 'refund' && adjustment.action !== 'chargeback') {
+          console.log(`[${requestId}] ℹ️ Adjustment is not a refund/chargeback, skipping (action: ${adjustment.action})`);
+          break;
+        }
+
         // Check if this is a credit pack refund (no subscription_id)
-        if (!transaction.subscription_id) {
-          const firebaseUid = getFirebaseUidFromEvent(transaction);
-          let userEmail = 'unknown';
-
-          if (firebaseUid) {
-            const user = await getUserFromFirebaseUid(firebaseUid);
-            if (user) {
-              userEmail = user.eml ?? 'unknown';
-            }
-          }
-
+        if (!adjustment.subscription_id) {
+          // For credit pack refunds, we need to look up the user from the original transaction
+          // Since adjustments don't have custom_data, we use the transaction_id to find the pack
           const creditsServiceForRefund = createCreditsService();
 
           try {
-            await creditsServiceForRefund.processRefund(transaction.id, userEmail);
-            console.log(`[${requestId}] ✅ Credit pack refunded and user blocked: ${transaction.id}`);
+            // processRefund looks up the user from the credit_packs table via transaction_id
+            await creditsServiceForRefund.processRefund(adjustment.transaction_id, 'unknown');
+            console.log(`[${requestId}] ✅ Credit pack ${adjustment.action} processed: ${adjustment.transaction_id}`);
           } catch (error) {
-            console.error(`[${requestId}] ❌ Failed to process refund:`, error);
+            console.error(`[${requestId}] ❌ Failed to process ${adjustment.action}:`, error);
             // Don't throw - acknowledge webhook
           }
         } else {
-          console.log(`[${requestId}] ⚠️ Subscription refund - no credit action needed`);
+          console.log(`[${requestId}] ⚠️ Subscription ${adjustment.action} - no credit action needed`);
         }
 
         break;

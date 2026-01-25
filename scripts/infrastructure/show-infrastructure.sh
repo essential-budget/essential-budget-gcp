@@ -176,11 +176,53 @@ DB_POOL_SIZE=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
   --region="$REGION" \
   --format="yaml" 2>/dev/null | grep -A 1 "DB_POOL_SIZE" | grep "value:" | awk '{print $2}' | tr -d "'\"" || echo "ERROR")
 
+# Query Cloud SQL tier for utilization calculation
+SQL_TIER_FOR_POOL=$(gcloud sql instances describe "$CLOUD_SQL_INSTANCE" \
+  --format="value(settings.tier)" 2>/dev/null || echo "unknown")
+
+# Estimate max_connections based on Cloud SQL tier
+if [[ "$SQL_TIER_FOR_POOL" =~ db-custom-([0-9]+)-([0-9]+) ]]; then
+  POOL_RAM_MB="${BASH_REMATCH[2]}"
+  # Roughly 50 connections per 1GB RAM for custom tiers
+  ESTIMATED_MAX_CONN=$((POOL_RAM_MB / 20))
+elif [[ "$SQL_TIER_FOR_POOL" == "db-f1-micro" ]]; then
+  ESTIMATED_MAX_CONN=50
+elif [[ "$SQL_TIER_FOR_POOL" == "db-g1-small" ]]; then
+  ESTIMATED_MAX_CONN=100
+elif [[ "$SQL_TIER_FOR_POOL" =~ db-n1-standard-([0-9]+) ]]; then
+  POOL_VCPU="${BASH_REMATCH[1]}"
+  ESTIMATED_MAX_CONN=$((POOL_VCPU * 200))
+else
+  ESTIMATED_MAX_CONN=100
+fi
+
 echo "  Pool Size:          $DB_POOL_SIZE connections/instance"
 
 if [[ "$DB_POOL_SIZE" != "ERROR" && "$MAX_INSTANCES" != "ERROR" ]]; then
   TOTAL_CONNECTIONS=$((DB_POOL_SIZE * MAX_INSTANCES))
   echo "  Total Connections:  $TOTAL_CONNECTIONS (max instances × pool size)"
+  echo "  Est. Max Connections: ~$ESTIMATED_MAX_CONN (based on Cloud SQL tier)"
+
+  # Calculate utilization
+  CONN_UTILIZATION=$((TOTAL_CONNECTIONS * 100 / ESTIMATED_MAX_CONN))
+  echo ""
+
+  # Provide recommendations based on utilization
+  # Target: 30-70% utilization (per scaling-upgrade-plan.md)
+  if [[ $CONN_UTILIZATION -lt 20 ]]; then
+    echo -e "  Utilization:        ${YELLOW}${CONN_UTILIZATION}%${NC} - Low"
+    echo -e "  ${YELLOW}Note:${NC} Utilization is low but Cloud SQL tier is smallest production-ready option."
+    echo -e "        Consider increasing max_instances if you need more capacity."
+  elif [[ $CONN_UTILIZATION -lt 60 ]]; then
+    echo -e "  Utilization:        ${GREEN}${CONN_UTILIZATION}%${NC} - Good"
+    echo -e "  ${GREEN}✓${NC} Healthy headroom for traffic spikes and scaling."
+  elif [[ $CONN_UTILIZATION -lt 75 ]]; then
+    echo -e "  Utilization:        ${YELLOW}${CONN_UTILIZATION}%${NC} - Plan upgrade"
+    echo -e "  ${YELLOW}⚠${NC} Approaching capacity. Plan Cloud SQL tier upgrade."
+  else
+    echo -e "  Utilization:        ${RED}${CONN_UTILIZATION}%${NC} - Upgrade needed"
+    echo -e "  ${RED}⚠${NC} High utilization. Upgrade Cloud SQL tier or reduce pool size."
+  fi
 fi
 
 echo ""

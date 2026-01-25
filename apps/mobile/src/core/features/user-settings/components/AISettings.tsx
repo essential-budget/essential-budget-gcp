@@ -250,7 +250,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
                 return;
               }
 
-              const priceId = import.meta.env.VITE_PADDLE_PRICE_ID;
+              const priceId = import.meta.env.VITE_PADDLE_PREMIUM_PRICE_ID;
               if (priceId && authUser) {
                 try {
                   await paymentService.initialize();

@@ -21,7 +21,7 @@ interface ImportMetaEnv {
   // Paddle Configuration
   readonly VITE_PADDLE_CLIENT_TOKEN?: string;
   readonly VITE_PADDLE_ENVIRONMENT?: 'sandbox' | 'production';
-  readonly VITE_PADDLE_PRICE_ID?: string;
+  readonly VITE_PADDLE_PREMIUM_PRICE_ID?: string;
 
   // Development Settings
   readonly VITE_DEV_BYPASS_SUBSCRIPTION?: string;

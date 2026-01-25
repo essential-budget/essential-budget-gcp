@@ -18,7 +18,7 @@ gcloud run logs read backend \
   --format="table(timestamp,textPayload)" \
   --region=us-central1 \
   --project=your-firebase-app \
-  | grep -E "PADDLE WEBHOOK|transaction.completed|subscription.created|customerId|firebase_uid|Found user in PostgreSQL" \
+  | grep -E "PADDLE WEBHOOK|transaction.completed|subscription.created|adjustment.created|adjustment.updated|customerId|firebase_uid|Found user in PostgreSQL" \
   | if [ -n "$EMAIL" ]; then grep -i "$EMAIL"; else cat; fi
 
 echo ""
