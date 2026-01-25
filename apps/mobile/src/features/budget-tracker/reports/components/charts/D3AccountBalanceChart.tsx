@@ -19,6 +19,7 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { PeriodType } from './PeriodSelector';
 import { getDateRangeForPeriod, formatDateRange } from '../../utils/chartUtils';
 import { getPeriodDisplayName } from '../../utils/periodUtils';
+import { filterScheduledEvents } from '../../utils/chartDataMerger';
 import {
   ItemEvent,
   Account,
@@ -200,9 +201,10 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     setSvgElement(node);
   }, []);
 
-  // Filter out header events for date range calculation and chart processing
+  // Filter out header events and resolved events for date range calculation and chart processing
+  // Resolved events shouldn't affect balance projections - this chart shows future balances
   const nonHeaderItemEvents = useMemo(
-    () => itemEvents.filter((e): e is ItemEvent => !e.header),
+    () => filterScheduledEvents(itemEvents),
     [itemEvents],
   );
 
@@ -320,11 +322,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const runningBalances: { [key: string]: number } = {};
 
       // Find the first event in the period that has totals
-      const firstEventInPeriod = itemEvents
-        .filter((e): e is ItemEvent => {
-          if ('header' in e && e.header) return false;
-          return e.payOn >= startDate && e.payOn < endDate;
-        })
+      // nonHeaderItemEvents already excludes headers and resolved events
+      const firstEventInPeriod = nonHeaderItemEvents
+        .filter((e) => e.payOn >= startDate && e.payOn < endDate)
         .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
         .find((e) => e.totals && e.totals.length > 0);
 
@@ -348,11 +348,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         });
       } else {
         // No events with totals in period, check the last event before the period
-        const lastEventBefore = itemEvents
-          .filter((e): e is ItemEvent => {
-            if ('header' in e && e.header) return false;
-            return e.payOn < startDate;
-          })
+        // nonHeaderItemEvents already excludes headers and resolved events
+        const lastEventBefore = nonHeaderItemEvents
+          .filter((e) => e.payOn < startDate)
           .sort((a, b) => b.payOn.getTime() - a.payOn.getTime())
           .find((e) => e.totals && e.totals.length > 0);
 
@@ -376,23 +374,32 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const eventsByDate = new Map<string, ItemEvent[]>();
       const headersByDate = new Map<string, ItemEventHeader>();
 
+      // Extract headers from itemEvents (need all headers, not filtered)
       itemEvents.forEach((event: GridItemEvent) => {
-        // Only process events within our period
-        if (event.payOn >= startDate && event.payOn < endDate) {
-          const eventDate = DateUtils.toDateAtNoon(event.payOn);
-          const dateKey = eventDate.toISOString();
+        if (
+          'header' in event &&
+          event.header &&
+          event.payOn >= startDate &&
+          event.payOn < endDate
+        ) {
+          const dateKey = DateUtils.toDateAtNoon(event.payOn).toISOString();
+          headersByDate.set(dateKey, event as ItemEventHeader);
+        }
+      });
 
-          if ('header' in event && event.header) {
-            headersByDate.set(dateKey, event as ItemEventHeader);
-          } else {
-            const itemEvent = event as ItemEvent;
-            if (itemEvent.item && itemEvent.item.account) {
-              if (!eventsByDate.has(dateKey)) {
-                eventsByDate.set(dateKey, []);
-              }
-              eventsByDate.get(dateKey)!.push(itemEvent);
-            }
+      // Group non-header events by date (nonHeaderItemEvents excludes resolved)
+      nonHeaderItemEvents.forEach((itemEvent) => {
+        if (
+          itemEvent.payOn >= startDate &&
+          itemEvent.payOn < endDate &&
+          itemEvent.item &&
+          itemEvent.item.account
+        ) {
+          const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
+          if (!eventsByDate.has(dateKey)) {
+            eventsByDate.set(dateKey, []);
           }
+          eventsByDate.get(dateKey)!.push(itemEvent);
         }
       });
 
@@ -552,38 +559,35 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const transactionEventsMap = new Map<string, TransactionEvent[]>();
       const eventsByAccountMap = new Map<string, ItemEvent[]>();
 
-      // Track all events for each account
-      itemEvents.forEach((event) => {
-        if (!('header' in event) || !event.header) {
-          const itemEvent = event as ItemEvent;
-          // Track both income (I) and expense (E) events within the period
-          if (
-            itemEvent.item &&
-            (itemEvent.item.category?.typ === 'I' ||
-              itemEvent.item.category?.typ === 'E') &&
-            itemEvent.payOn >= startDate &&
-            itemEvent.payOn < endDate
-          ) {
-            const accountName = itemEvent.item.account.nm;
+      // Track all events for each account (nonHeaderItemEvents excludes resolved)
+      nonHeaderItemEvents.forEach((itemEvent) => {
+        // Track both income (I) and expense (E) events within the period
+        if (
+          itemEvent.item &&
+          (itemEvent.item.category?.typ === 'I' ||
+            itemEvent.item.category?.typ === 'E') &&
+          itemEvent.payOn >= startDate &&
+          itemEvent.payOn < endDate
+        ) {
+          const accountName = itemEvent.item.account.nm;
 
-            if (!transactionEventsMap.has(accountName)) {
-              transactionEventsMap.set(accountName, []);
-            }
-            if (!eventsByAccountMap.has(accountName)) {
-              eventsByAccountMap.set(accountName, []);
-            }
-
-            // Add the individual event
-            transactionEventsMap.get(accountName)!.push({
-              id: itemEvent.id,
-              date: DateUtils.toDateAtNoon(itemEvent.payOn),
-              amount: itemEvent.amt || 0,
-              name: itemEvent.item.nm,
-              type: itemEvent.item.category.typ as 'I' | 'E',
-            });
-
-            eventsByAccountMap.get(accountName)!.push(itemEvent);
+          if (!transactionEventsMap.has(accountName)) {
+            transactionEventsMap.set(accountName, []);
           }
+          if (!eventsByAccountMap.has(accountName)) {
+            eventsByAccountMap.set(accountName, []);
+          }
+
+          // Add the individual event
+          transactionEventsMap.get(accountName)!.push({
+            id: itemEvent.id,
+            date: DateUtils.toDateAtNoon(itemEvent.payOn),
+            amount: itemEvent.amt || 0,
+            name: itemEvent.item.nm,
+            type: itemEvent.item.category.typ as 'I' | 'E',
+          });
+
+          eventsByAccountMap.get(accountName)!.push(itemEvent);
         }
       });
 
@@ -605,17 +609,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         periodOffset,
       );
 
-      // Group events by date
+      // Group events by date (nonHeaderItemEvents excludes resolved)
       const eventsByDate = new Map<string, ItemEvent[]>();
-      itemEvents.forEach((event) => {
-        if (!('header' in event)) {
-          const itemEvent = event as ItemEvent;
-          const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
-          if (!eventsByDate.has(dateKey)) {
-            eventsByDate.set(dateKey, []);
-          }
-          eventsByDate.get(dateKey)!.push(itemEvent);
+      nonHeaderItemEvents.forEach((itemEvent) => {
+        const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
+        if (!eventsByDate.has(dateKey)) {
+          eventsByDate.set(dateKey, []);
         }
+        eventsByDate.get(dateKey)!.push(itemEvent);
       });
 
       // Calculate running balances for each date
@@ -746,38 +747,35 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const transactionEventsMap = new Map<string, TransactionEvent[]>();
       const eventsByAccountMap = new Map<string, ItemEvent[]>();
 
-      // Track all events for each account
-      itemEvents.forEach((event) => {
-        if (!('header' in event) || !event.header) {
-          const itemEvent = event as ItemEvent;
-          // Track both income (I) and expense (E) events within the period
-          if (
-            itemEvent.item &&
-            (itemEvent.item.category?.typ === 'I' ||
-              itemEvent.item.category?.typ === 'E') &&
-            itemEvent.payOn >= startDate &&
-            itemEvent.payOn < endDate
-          ) {
-            const accountName = itemEvent.item.account.nm;
+      // Track all events for each account (nonHeaderItemEvents excludes resolved)
+      nonHeaderItemEvents.forEach((itemEvent) => {
+        // Track both income (I) and expense (E) events within the period
+        if (
+          itemEvent.item &&
+          (itemEvent.item.category?.typ === 'I' ||
+            itemEvent.item.category?.typ === 'E') &&
+          itemEvent.payOn >= startDate &&
+          itemEvent.payOn < endDate
+        ) {
+          const accountName = itemEvent.item.account.nm;
 
-            if (!transactionEventsMap.has(accountName)) {
-              transactionEventsMap.set(accountName, []);
-            }
-            if (!eventsByAccountMap.has(accountName)) {
-              eventsByAccountMap.set(accountName, []);
-            }
-
-            // Add the individual event
-            transactionEventsMap.get(accountName)!.push({
-              id: itemEvent.id,
-              date: DateUtils.toDateAtNoon(itemEvent.payOn),
-              amount: itemEvent.amt || 0,
-              name: itemEvent.item.nm,
-              type: itemEvent.item.category.typ as 'I' | 'E',
-            });
-
-            eventsByAccountMap.get(accountName)!.push(itemEvent);
+          if (!transactionEventsMap.has(accountName)) {
+            transactionEventsMap.set(accountName, []);
           }
+          if (!eventsByAccountMap.has(accountName)) {
+            eventsByAccountMap.set(accountName, []);
+          }
+
+          // Add the individual event
+          transactionEventsMap.get(accountName)!.push({
+            id: itemEvent.id,
+            date: DateUtils.toDateAtNoon(itemEvent.payOn),
+            amount: itemEvent.amt || 0,
+            name: itemEvent.item.nm,
+            type: itemEvent.item.category.typ as 'I' | 'E',
+          });
+
+          eventsByAccountMap.get(accountName)!.push(itemEvent);
         }
       });
 
@@ -788,7 +786,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         allEventsByAccount: eventsByAccountMap,
       };
     }
-  }, [itemEvents, accounts, categories, selectedPeriod, periodOffset]);
+  }, [itemEvents, accounts, categories, selectedPeriod, periodOffset, nonHeaderItemEvents]);
 
   // Account colors - use theme palette or fallback to defaults
   const accountColors = useMemo(() => {

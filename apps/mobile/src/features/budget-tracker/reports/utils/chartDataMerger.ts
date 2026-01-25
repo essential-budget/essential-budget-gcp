@@ -13,6 +13,19 @@ import {
 import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 
 /**
+ * Filters grid item events to only include scheduled (non-resolved) item events.
+ * Used by charts that show projected balances where resolved events should be excluded.
+ *
+ * @param events - Array of grid item events (may include headers)
+ * @returns Array of ItemEvents excluding headers and resolved events
+ */
+export function filterScheduledEvents(events: GridItemEvent[]): ItemEvent[] {
+  return events.filter(
+    (e): e is ItemEvent => !e.header && e.sts !== ItemEventStatus.Resolved,
+  );
+}
+
+/**
  * Merges resolved items from history into calculated item events for charts.
  * This allows charts to display actual amounts for resolved transactions
  * while maintaining pay period boundaries based on the original due dates.
@@ -58,11 +71,16 @@ export function mergeResolvedItemsIntoEvents(
     });
   }
 
-  // Create a map of history items by itemId and position for quick lookup
+  // Create a map of history items by itemId, scheduleId, and position for quick lookup
+  // Using schId in the key is critical for items with multiple one-time schedules,
+  // which all have pos=1 but different schedule IDs.
   const historyMap = new Map<string, HistoryItem>();
   historyItems.forEach((historyItem) => {
-    // Key is combination of itemId and position
-    const key = `${historyItem.itmId}_${historyItem.pos}`;
+    // Key includes scheduleId to distinguish between different schedules with same position
+    // For old history entries without schId, fall back to itemId_pos
+    const key = historyItem.schId
+      ? `${historyItem.itmId}_${historyItem.schId}_${historyItem.pos}`
+      : `${historyItem.itmId}_${historyItem.pos}`;
     historyMap.set(key, historyItem);
   });
 
@@ -72,13 +90,18 @@ export function mergeResolvedItemsIntoEvents(
   // We use the history's payOn to correct the event's date, ensuring it appears
   // in the correct period.
   const updatedEvents = itemEvents.map((event) => {
-    // Look for matching history item
-    const key = `${event.item.id}_${event.pos}`;
-    const historyItem = historyMap.get(key);
+    // Look for matching history item using schId to distinguish between
+    // different schedules with the same position (e.g., multiple one-time schedules)
+    const keyWithSchId = `${event.item.id}_${event.schId}_${event.pos}`;
+    const keyWithoutSchId = `${event.item.id}_${event.pos}`;
+    // Try with schId first, fall back to without for old history entries
+    const historyItem = historyMap.get(keyWithSchId) || historyMap.get(keyWithoutSchId);
 
     if (historyItem) {
       // Mark as processed so we don't add it again later
-      historyMap.delete(key);
+      // Delete using the key that was actually found (with or without schId)
+      historyMap.delete(keyWithSchId);
+      historyMap.delete(keyWithoutSchId);
 
       // Create a new event with actual amount from history
       const updatedEvent: ItemEvent = {
@@ -188,7 +211,8 @@ export function mergeResolvedItemsIntoEvents(
       allHistoryLookup &&
       (event.sts === ItemEventStatus.Resolved || event.sts === ItemEventStatus.Deleted)
     ) {
-      const historyFromAllPeriods = allHistoryLookup.get(key);
+      // Try with schId first, fall back to without for old history entries
+      const historyFromAllPeriods = allHistoryLookup.get(keyWithSchId) || allHistoryLookup.get(keyWithoutSchId);
       if (historyFromAllPeriods?.payOn) {
         // Found history in a different period - update payOn to correct the event's date.
         // The event will then be filtered to the correct period by getEventsForPeriod.

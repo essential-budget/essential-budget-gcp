@@ -463,8 +463,14 @@ export function useChartDataWithHistory(
     // Create a lookup map from ALL cached history for payOn correction.
     // This handles resolved events whose history is in a different period
     // (e.g., when an event was moved to an earlier period before being resolved).
+    // Key includes schId to distinguish between different schedules with same position
+    // (e.g., multiple one-time schedules all with pos=1).
+    // Old history entries without schId use itemId_pos as fallback key.
     const allHistoryLookup = allCachedHistory.length > 0
-      ? new Map(allCachedHistory.map((h) => [`${h.itmId}_${h.pos}`, h]))
+      ? new Map(allCachedHistory.map((h) => [
+          h.schId ? `${h.itmId}_${h.schId}_${h.pos}` : `${h.itmId}_${h.pos}`,
+          h,
+        ]))
       : undefined;
 
     // Step 1: Merge history items if available
@@ -472,8 +478,16 @@ export function useChartDataWithHistory(
     let processedEvents: ItemEvent[];
     if (shouldFetchHistory && (currentHistoryItems.length > 0 || allHistoryLookup)) {
       // Exclude history items that are being undone to prevent double-counting
+      // Check both key formats for backward compatibility (optimistic state uses itemId_schId_pos)
       const filteredHistoryItems = optimisticallyUnresolved.size > 0
-        ? currentHistoryItems.filter((h) => !optimisticallyUnresolved.has(`${h.itmId}_${h.pos}`))
+        ? currentHistoryItems.filter((h) => {
+            const keyWithSchId = h.schId ? `${h.itmId}_${h.schId}_${h.pos}` : null;
+            const keyWithoutSchId = `${h.itmId}_${h.pos}`;
+            return !(
+              (keyWithSchId && optimisticallyUnresolved.has(keyWithSchId)) ||
+              optimisticallyUnresolved.has(keyWithoutSchId)
+            );
+          })
         : currentHistoryItems;
 
       processedEvents = mergeResolvedItemsIntoEvents(
@@ -492,8 +506,12 @@ export function useChartDataWithHistory(
     if (optimisticallyResolved.size > 0) {
       // Build map of history items by key for data lookup
       // Use currentHistoryItems (from cache) to ensure consistency
+      // Key includes schId to distinguish between different schedules with same position
       const historyByKey = new Map(
-        currentHistoryItems.map((h) => [`${h.itmId}_${h.pos}`, h]),
+        currentHistoryItems.map((h) => [
+          h.schId ? `${h.itmId}_${h.schId}_${h.pos}` : `${h.itmId}_${h.pos}`,
+          h,
+        ]),
       );
 
       // Build maps for current account/category data
@@ -504,18 +522,32 @@ export function useChartDataWithHistory(
       // This preserves the original event structure (especially `id`) to prevent
       // chart re-layout when history confirms an optimistic resolution.
       processedEvents = processedEvents.map((event) => {
-        const eventKey = `${event.item.id}_${event.pos}`;
+        // Key includes schId to distinguish between different schedules with same position
+        const eventKeyWithSchId = event.schId
+          ? `${event.item.id}_${event.schId}_${event.pos}`
+          : null;
+        const eventKeyWithoutSchId = `${event.item.id}_${event.pos}`;
 
         // Skip optimistic resolution if this event is being undone
-        if (optimisticallyUnresolved.has(eventKey)) {
+        // Check both key formats for backward compatibility
+        if (
+          (eventKeyWithSchId && optimisticallyUnresolved.has(eventKeyWithSchId)) ||
+          optimisticallyUnresolved.has(eventKeyWithoutSchId)
+        ) {
           return event;
         }
 
-        const optimisticEvent = optimisticallyResolved.get(eventKey);
+        // Try to find optimistic event using schId first, fall back to without
+        const optimisticEvent = eventKeyWithSchId
+          ? optimisticallyResolved.get(eventKeyWithSchId) || optimisticallyResolved.get(eventKeyWithoutSchId)
+          : optimisticallyResolved.get(eventKeyWithoutSchId);
 
         if (optimisticEvent) {
           // We have an optimistic event for this key
-          const historyItem = historyByKey.get(eventKey);
+          // Try to find history using schId first, fall back to without
+          const historyItem = eventKeyWithSchId
+            ? historyByKey.get(eventKeyWithSchId) || historyByKey.get(eventKeyWithoutSchId)
+            : historyByKey.get(eventKeyWithoutSchId);
 
           // Use optimistic event structure but apply history data if available
           const currentAccount = accountMap.get(optimisticEvent.item.act);
@@ -552,12 +584,15 @@ export function useChartDataWithHistory(
       // This happens when ItemEventState recalculates after SSE updates the item's res array
       //
       // IMPORTANT: Build a fresh map of existing events AFTER the .map() transform above,
-      // keyed by item.id_pos. This handles race conditions where:
+      // keyed by item.id_schId_pos. This handles race conditions where:
       // 1. A history-derived event exists with potentially different key or account data
       // 2. We need to either skip the optimistic event OR update the existing event's account
       const existingEventsByItemPos = new Map<string, { event: ItemEvent; index: number }>();
       processedEvents.forEach((event, index) => {
-        const key = `${event.item.id}_${event.pos}`;
+        // Key includes schId to distinguish between different schedules with same position
+        const key = event.schId
+          ? `${event.item.id}_${event.schId}_${event.pos}`
+          : `${event.item.id}_${event.pos}`;
         existingEventsByItemPos.set(key, { event, index });
       });
 
@@ -567,10 +602,16 @@ export function useChartDataWithHistory(
           continue;
         }
 
-        // Use the optimistic event's actual item.id and pos for duplicate checking
+        // Use the optimistic event's actual item.id, schId, and pos for duplicate checking
         // This handles cases where the optimistic map key might differ from event data
-        const itemPosKey = `${optimisticEvent.item.id}_${optimisticEvent.pos}`;
-        const existing = existingEventsByItemPos.get(itemPosKey);
+        const itemPosKeyWithSchId = optimisticEvent.schId
+          ? `${optimisticEvent.item.id}_${optimisticEvent.schId}_${optimisticEvent.pos}`
+          : null;
+        const itemPosKeyWithoutSchId = `${optimisticEvent.item.id}_${optimisticEvent.pos}`;
+        // Try with schId first, fall back to without for backward compatibility
+        const existing = itemPosKeyWithSchId
+          ? existingEventsByItemPos.get(itemPosKeyWithSchId) || existingEventsByItemPos.get(itemPosKeyWithoutSchId)
+          : existingEventsByItemPos.get(itemPosKeyWithoutSchId);
 
         if (existing) {
           // Event already exists - check if it needs account data fixed
@@ -628,7 +669,9 @@ export function useChartDataWithHistory(
         };
 
         processedEvents.push(newEvent);
-        existingEventsByItemPos.set(itemPosKey, { event: newEvent, index: processedEvents.length - 1 });
+        // Use the correct key format with schId
+        const newEventKey = itemPosKeyWithSchId || itemPosKeyWithoutSchId;
+        existingEventsByItemPos.set(newEventKey, { event: newEvent, index: processedEvents.length - 1 });
       }
     }
 
@@ -636,8 +679,12 @@ export function useChartDataWithHistory(
     // These are scheduled events to show while the undo is processing
     if (optimisticallyUnresolved.size > 0) {
       // Track which events are already in the processed list
+      // Key includes schId to distinguish between different schedules with same position
       const existingEventKeys = new Set(
-        processedEvents.map((e) => `${e.item.id}_${e.pos}`),
+        processedEvents.map((e) => e.schId
+          ? `${e.item.id}_${e.schId}_${e.pos}`
+          : `${e.item.id}_${e.pos}`
+        ),
       );
 
       // Build maps for current account/category data
@@ -647,10 +694,22 @@ export function useChartDataWithHistory(
       for (const [eventKey, undoEvent] of optimisticallyUnresolved) {
         // If the event already exists in processedEvents (from itemEvents), update its payOn
         // to match the undo event's payOn for sort stability during the transition
-        if (existingEventKeys.has(eventKey)) {
-          const existingIndex = processedEvents.findIndex(
-            (e) => `${e.item.id}_${e.pos}` === eventKey
-          );
+        // eventKey from the map already has the correct format (itemId_schId_pos or itemId_pos)
+        // Also compute fallback key without schId for backward compatibility
+        const fallbackKey = `${undoEvent.item.id}_${undoEvent.pos}`;
+        const matchingKey = existingEventKeys.has(eventKey)
+          ? eventKey
+          : existingEventKeys.has(fallbackKey)
+            ? fallbackKey
+            : null;
+
+        if (matchingKey) {
+          const existingIndex = processedEvents.findIndex((e) => {
+            const eKey = e.schId
+              ? `${e.item.id}_${e.schId}_${e.pos}`
+              : `${e.item.id}_${e.pos}`;
+            return eKey === matchingKey;
+          });
           if (existingIndex !== -1) {
             // Update payOn to match undo event for sort stability
             processedEvents[existingIndex] = {
@@ -766,10 +825,14 @@ export function useChartDataWithHistory(
     if (!budgetTrackerService || optimisticallyUnresolved.size === 0) return;
 
     // Build set of event keys that exist in itemEvents (scheduled events from ItemEventCalculator)
+    // Key includes schId to distinguish between different schedules with same position
     const itemEventKeys = new Set(
       itemEvents
         .filter((e): e is ItemEvent => !e.header)
-        .map((e) => `${e.item.id}_${e.pos}`),
+        .map((e) => e.schId
+          ? `${e.item.id}_${e.schId}_${e.pos}`
+          : `${e.item.id}_${e.pos}`
+        ),
     );
 
     // Clear any optimistic undo entries that now exist in itemEvents
