@@ -204,10 +204,12 @@ const BudgetsPage: React.FC = () => {
     [history, getOpenBudgetRoute],
   );
 
-  const handleRowDoubleClick = useCallback((budget: Budget) => {
-    setBudgetToEdit(budget);
-    setIsEditModalOpen(true);
-  }, []);
+  const handleRowDoubleClick = useCallback(
+    (budget: Budget) => {
+      handleOpen(budget);
+    },
+    [handleOpen],
+  );
 
   // Auto-close edit modal if the budget being edited is removed (e.g., access revoked via SSE)
   useEffect(() => {

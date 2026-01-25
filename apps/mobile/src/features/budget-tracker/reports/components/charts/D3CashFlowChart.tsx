@@ -2278,13 +2278,19 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       // Add X axis using band scale for proper alignment
       const xAxis = axisBottom(xBandScale).tickFormat((d) => d as string);
 
+      // Position x-axis below net flow labels to prevent overlap
+      // Net flow labels are at yScale(0) + 16, need ~25px clearance below them
+      // When zero line is near the bottom, push x-axis down; otherwise use default position
+      const netFlowLabelBottom = yScale(0) + 16 + 25; // Bottom of net flow label area
+      const xAxisY = Math.max(netFlowLabelBottom, dims.innerHeight);
+
       // Use data join for x-axis group
       const xAxisGroup = g
         .selectAll<SVGGElement, unknown>('g.x-axis')
         .data([null])
         .join('g')
         .attr('class', 'x-axis')
-        .attr('transform', `translate(0,${dims.innerHeight})`);
+        .attr('transform', `translate(0,${xAxisY})`);
 
       // Clear and recreate axis content (simpler than updating)
       xAxisGroup.selectAll('*').remove();

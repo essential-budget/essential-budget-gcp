@@ -823,6 +823,67 @@ const CategoryBreakdown3LevelChart = forwardRef<
       refreshKey,
     ]);
 
+    // Sync selection entity with current sunburst data when data changes
+    // This ensures that when user clicks "paid" button, the toggle logic
+    // uses the current status (not the stale status from when event was first selected)
+    useEffect(() => {
+      if (!selectedNode?.nodeId) return;
+
+      // Recursively find node by ID in the sunburst tree
+      const findNodeInTree = (node: any, targetId: string): any => {
+        if (node.id === targetId) return node;
+        if (node.children) {
+          for (const child of node.children) {
+            const found = findNodeInTree(child, targetId);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+
+      const currentNode = findNodeInTree(sunburstData, selectedNode.nodeId);
+      if (!currentNode?.entity) return;
+
+      const currentEntity = currentNode.entity as ItemEvent;
+
+      // Use functional update to avoid race conditions if user selects
+      // a different node while this effect is pending
+      setSelectedNode((prev) => {
+        if (!prev) return prev;
+        // If user selected a different node, don't overwrite their selection
+        if (prev.nodeId !== selectedNode.nodeId) return prev;
+
+        const prevEntity = prev.entity as ItemEvent;
+
+        // Check if key properties changed that would affect toolbar operations
+        if (
+          currentEntity.sts !== prevEntity?.sts ||
+          currentEntity.amt !== prevEntity?.amt ||
+          currentEntity.payOn?.getTime() !== prevEntity?.payOn?.getTime()
+        ) {
+          const updatedSelection: SunburstSelection = {
+            ...prev,
+            entity: currentEntity,
+          };
+          // Mark for parent notification (handled in separate effect)
+          pendingEntitySyncRef.current = updatedSelection;
+          return updatedSelection;
+        }
+        return prev;
+      });
+    }, [sunburstData, selectedNode?.nodeId]);
+
+    // Track pending entity sync notification - set by sync effect, cleared after notification
+    const pendingEntitySyncRef = useRef<SunburstSelection | null>(null);
+
+    // Notify parent when selection entity is synced (not on regular clicks, which already notify)
+    useEffect(() => {
+      if (pendingEntitySyncRef.current) {
+        onSelectionChange?.(pendingEntitySyncRef.current);
+        pendingEntitySyncRef.current = null;
+      }
+    }, [selectedNode, onSelectionChange]);
+
     const formatCurrency = (valueInMinorUnits: number) => {
       return NumberUtils.formatCurrency(valueInMinorUnits, currency);
     };
