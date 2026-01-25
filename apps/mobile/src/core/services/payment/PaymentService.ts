@@ -15,6 +15,16 @@ export type CheckoutEvent = {
 
 export type CheckoutEventCallback = (event: CheckoutEvent) => void;
 
+export interface PurchaseResult {
+  found: boolean;
+  credits?: number;
+  transactionId?: string;
+  source?: 'cache' | 'paddle_api';
+  status?: string;
+  message?: string;
+  error?: string;
+}
+
 export interface PaymentService {
   /**
    * Initialize the payment provider
@@ -45,6 +55,19 @@ export interface PaymentService {
    * Open subscription management portal (if supported)
    */
   openManagementPortal(): Promise<void>;
+
+  /**
+   * Wait for purchase completion after checkout closes.
+   * Polls local DB first (for webhook), then fetches from payment provider API.
+   *
+   * @param transactionId - Transaction ID from checkout completion
+   * @param options - Polling options
+   * @returns Purchase result with credit details
+   */
+  waitForPurchaseCompletion(
+    transactionId: string,
+    options?: { maxWaitMs?: number; pollIntervalMs?: number }
+  ): Promise<PurchaseResult>;
 
   /**
    * Get the provider name for logging

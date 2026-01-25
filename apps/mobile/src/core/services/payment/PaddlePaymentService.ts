@@ -1,6 +1,8 @@
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import type { PaymentService, CheckoutEventCallback } from './PaymentService';
+import type { PaymentService, CheckoutEventCallback, PurchaseResult } from './PaymentService';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Paddle payment service implementation
@@ -89,6 +91,70 @@ export class PaddlePaymentService implements PaymentService {
 
     const { url } = await response.json();
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  /**
+   * Poll for purchase completion after checkout closes.
+   * First checks local DB (fast, if webhook already processed),
+   * then fetches from Paddle API if webhook hasn't arrived.
+   */
+  async waitForPurchaseCompletion(
+    transactionId: string,
+    options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+  ): Promise<PurchaseResult> {
+    const { maxWaitMs = 30000, pollIntervalMs = 3000 } = options;
+    const startTime = Date.now();
+
+    console.log(`[Payment] Waiting for purchase completion: ${transactionId}`);
+
+    // Poll local DB first (webhook may have already processed it)
+    while (Date.now() - startTime < maxWaitMs) {
+      try {
+        const result = await this.checkPurchaseStatus(transactionId);
+        if (result.found) {
+          console.log(`[Payment] Purchase found in DB after ${Date.now() - startTime}ms`);
+          return result;
+        }
+      } catch (error) {
+        console.warn('[Payment] Error checking purchase status:', error);
+        // Continue polling despite errors
+      }
+      await sleep(pollIntervalMs);
+    }
+
+    // Timeout reached - fetch directly from Paddle API via backend
+    console.log(`[Payment] Polling timeout reached, reconciling from Paddle API`);
+    return this.reconcilePurchase(transactionId);
+  }
+
+  /**
+   * Check if a purchase has been processed (fast DB lookup)
+   */
+  private async checkPurchaseStatus(transactionId: string): Promise<PurchaseResult> {
+    const response = await fetchWithAuth(`/api/credits/purchase-status/${transactionId}`);
+
+    if (!response.ok) {
+      throw new Error(`Failed to check purchase status: ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  /**
+   * Fetch transaction from Paddle API and process it
+   */
+  private async reconcilePurchase(transactionId: string): Promise<PurchaseResult> {
+    const response = await fetchWithAuth(`/api/credits/reconcile/${transactionId}`, {
+      method: 'POST',
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+      console.error('[Payment] Reconciliation failed:', error);
+      return { found: false, error: error.error || 'Failed to reconcile purchase' };
+    }
+
+    return response.json();
   }
 
   getProviderName(): string {

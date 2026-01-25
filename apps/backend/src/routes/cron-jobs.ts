@@ -46,6 +46,10 @@
  * ### POST /cron/sync-google-fonts
  * Sync Google Fonts cache from Google Fonts API for font name validation.
  * Schedule: Daily at 6:00 AM UTC
+ *
+ * ### POST /cron/paddle-reconciliation
+ * Reconcile transactions from Paddle API to catch missed webhooks.
+ * Schedule: Every hour at :30
  */
 
 import { Hono } from 'hono';
@@ -56,6 +60,7 @@ import { redisService } from '../services/redis';
 import { createGoogleFontsRepository, createAppUpdateRepository } from '../repositories';
 import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
 import { createAppUpdateChangeEvent } from '../types/events';
+import { runPaddleReconciliation } from '../jobs/paddle-reconciliation.job';
 
 const app = new Hono();
 
@@ -524,6 +529,43 @@ app.post('/sync-google-fonts', async (c) => {
     return c.json(
       {
         error: 'Failed to sync Google Fonts',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
+  }
+});
+
+// ============================================
+// Paddle Reconciliation
+// ============================================
+
+/**
+ * Paddle transaction reconciliation
+ *
+ * Fetches all transactions from Paddle API that were updated since last sync
+ * and processes any that were missed by webhooks.
+ *
+ * Schedule: Every hour at :30 (offset from other jobs)
+ */
+app.post('/paddle-reconciliation', async (c) => {
+  try {
+    console.log('[Cron] Starting Paddle reconciliation job...');
+
+    const result = await runPaddleReconciliation();
+
+    console.log(`[Cron] Paddle reconciliation complete: ${result.processed} processed, ${result.skipped} skipped, ${result.failed} failed`);
+
+    return c.json({
+      success: true,
+      ...result,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[Cron] Paddle reconciliation job failed:', error);
+    return c.json(
+      {
+        error: 'Failed to run Paddle reconciliation',
         details: error instanceof Error ? error.message : 'Unknown error',
       },
       500,

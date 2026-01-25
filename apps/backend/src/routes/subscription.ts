@@ -8,24 +8,10 @@ import { createSubscriptionService } from '../lib/services/subscription.service'
 import { handlePremiumExpiration } from '../lib/services/premium-expiration.service';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
+import { processTransactionCompleted } from '../services/transaction-processor';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
-
-/**
- * Maps Paddle price IDs to credit amounts
- * Must be updated when price IDs change
- */
-const PRICE_ID_TO_CREDITS: Record<string, number> = {
-  [process.env.PADDLE_CREDITS_100_PRICE_ID || '']: 100,
-  [process.env.PADDLE_CREDITS_250_PRICE_ID || '']: 250,
-  [process.env.PADDLE_CREDITS_500_PRICE_ID || '']: 500,
-  [process.env.PADDLE_CREDITS_1000_PRICE_ID || '']: 1000,
-};
-
-function getCreditsForPriceId(priceId: string): number | null {
-  return PRICE_ID_TO_CREDITS[priceId] ?? null;
-}
 
 // Type-safe Hono app
 type Variables = {
@@ -136,68 +122,27 @@ app.post('/webhook', async (c) => {
 
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
-        // ============================================================
-        // DISTINGUISH: Subscription payment vs One-time credit purchase
-        // ============================================================
-        if (transaction.subscription_id) {
-          // ==========================================
-          // SUBSCRIPTION PAYMENT (existing logic)
-          // ==========================================
-          const subscriptionRepo = createSubscriptionRepository();
-          await subscriptionRepo.upsert({
-            user_id: user.id,
-            customerId: transaction.customer_id,
-            transactionId: transaction.id,
-            status: 'active',
-            tier: 'premium',
-            source: 'paddle',
+        // Process transaction using shared idempotent handler
+        try {
+          const result = await processTransactionCompleted({
+            transaction,
+            pgUserId: user.id,
+            userEmail: user.eml ?? '',
+            requestId,
+            ipAddress: c.req.header('x-forwarded-for'),
+            userAgent: c.req.header('user-agent'),
           });
-          console.log(`[${requestId}] ✅ Created/updated subscription for user:`, {
-            firebaseUid,
-            userId: user.id,
-            customerId: transaction.customer_id,
-            transactionId: transaction.id,
-          });
-        } else {
-          // ==========================================
-          // ONE-TIME PURCHASE (Credit Pack)
-          // ==========================================
-          const priceId = transaction.items?.[0]?.price?.id;
 
-          if (!priceId) {
-            console.error(`[${requestId}] ❌ No price ID in transaction`);
-            break;
+          if (result.type === 'credits') {
+            console.log(`[${requestId}] ✅ Credit pack purchased: ${result.credits} credits for user ${user.id}`);
+          } else if (result.type === 'subscription') {
+            console.log(`[${requestId}] ✅ Subscription payment processed for user ${user.id}`);
+          } else {
+            console.log(`[${requestId}] ⚠️ Transaction skipped: ${result.reason}`);
           }
-
-          const credits = getCreditsForPriceId(priceId);
-
-          if (credits === null) {
-            // Not a known credit price - might be another product type
-            console.log(`[${requestId}] ⚠️ Unknown price ID (not a credit pack):`, priceId);
-            break;
-          }
-
-          // Process the credit purchase
-          const creditsService = createCreditsService();
-
-          try {
-            await creditsService.processPurchase({
-              pgUserId: user.id,
-              userEmail: user.eml ?? '',
-              priceId,
-              transactionId: transaction.id,
-              credits,
-              amount: parseFloat(transaction.details?.totals?.total || '0') / 100, // Paddle sends cents
-              currency: transaction.currency_code || 'USD',
-              ipAddress: c.req.header('x-forwarded-for'),
-              userAgent: c.req.header('user-agent'),
-            });
-
-            console.log(`[${requestId}] ✅ Credit pack purchased: ${credits} credits for user ${user.id}`);
-          } catch (error) {
-            console.error(`[${requestId}] ❌ Failed to process credit purchase:`, error);
-            // Don't throw - acknowledge webhook, Paddle may retry if needed
-          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to process transaction:`, error);
+          // Don't throw - acknowledge webhook, Paddle may retry if needed
         }
 
         break;

@@ -2,6 +2,7 @@
  * Credits Routes
  *
  * API endpoints for icon generation credits management.
+ * Includes client-initiated reconciliation for missed webhooks.
  */
 
 import { Hono } from 'hono';
@@ -10,8 +11,15 @@ import { ensurePostgresUser } from '../utils/user-helpers';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditPackRepository } from '../repositories/credit-pack.repository';
 import { createCreditsService } from '../services/credits.service';
+import { checkPurchaseStatus, reconcileTransaction } from '../services/credit-reconciliation.service';
 import { ConsumeCreditsRequestSchema, CREDIT_TIERS } from '@my-eb-app/shared';
+import { z } from 'zod';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+
+// Paddle transaction IDs are prefixed with "txn_" followed by alphanumeric characters
+const PaddleTransactionIdSchema = z.string().regex(/^txn_[a-zA-Z0-9]+$/, {
+  message: 'Invalid transaction ID format',
+});
 
 interface CreditsContext {
   user: DecodedIdToken;
@@ -170,6 +178,86 @@ creditsRoutes.get('/history', async (c) => {
   const packs = await creditPackRepo.findByUserId(pgUser.id);
 
   return c.json({ packs });
+});
+
+// ============================================================================
+// CLIENT-INITIATED RECONCILIATION ENDPOINTS
+// ============================================================================
+// Used when webhook hasn't arrived yet - frontend polls then fetches from Paddle API
+
+/**
+ * GET /api/credits/purchase-status/:transactionId
+ * Fast DB lookup to check if a purchase has been processed
+ *
+ * Called by frontend after checkout completes to check if webhook processed it.
+ * Returns found: true with credit details if in DB, found: false otherwise.
+ */
+creditsRoutes.get('/purchase-status/:transactionId', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const { transactionId } = c.req.param();
+
+  // Validate transaction ID format
+  const parseResult = PaddleTransactionIdSchema.safeParse(transactionId);
+  if (!parseResult.success) {
+    return c.json({ found: false, error: 'Invalid transaction ID' }, 400);
+  }
+
+  const options = getRepositoryOptions(c);
+  const timezone = c.req.header('X-Timezone');
+  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+  const result = await checkPurchaseStatus(transactionId, pgUser.id);
+  return c.json(result);
+});
+
+/**
+ * POST /api/credits/reconcile/:transactionId
+ * Fetch transaction from Paddle API and process it
+ *
+ * Called when webhook hasn't arrived within timeout (30s).
+ * Fetches transaction directly from Paddle API, verifies user ownership,
+ * and processes through idempotent handler.
+ */
+creditsRoutes.post('/reconcile/:transactionId', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const { transactionId } = c.req.param();
+
+  // Validate transaction ID format
+  const parseResult = PaddleTransactionIdSchema.safeParse(transactionId);
+  if (!parseResult.success) {
+    return c.json({ found: false, error: 'Invalid transaction ID' }, 400);
+  }
+
+  const requestId = c.get('correlationId') || 'reconcile';
+  const options = getRepositoryOptions(c);
+  const timezone = c.req.header('X-Timezone');
+  const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+
+  try {
+    const result = await reconcileTransaction({
+      transactionId,
+      firebaseUid: user.uid,
+      pgUserId: pgUser.id,
+      userEmail: user.email || '',
+      requestId,
+      ipAddress: c.req.header('x-forwarded-for'),
+      userAgent: c.req.header('user-agent'),
+    });
+
+    // Return 404 for "not found" errors to distinguish from other errors
+    if (!result.found && result.error === 'Transaction not found') {
+      return c.json(result, 404);
+    }
+
+    return c.json(result);
+  } catch (error) {
+    console.error(`[${requestId}] Failed to reconcile transaction ${transactionId}:`, error);
+    return c.json({ found: false, error: 'Failed to fetch transaction' }, 500);
+  }
 });
 
 export default creditsRoutes;

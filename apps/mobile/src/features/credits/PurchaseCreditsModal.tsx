@@ -88,42 +88,43 @@ export function PurchaseCreditsModal({
   }, [isOpen, loadTiers]);
 
   /**
-   * Poll for balance update after checkout completes
-   * Webhooks typically process in 1-5 seconds, but we poll to be sure
-   */
-  const pollForBalanceUpdate = useCallback(async (previousTotal: number) => {
-    const maxAttempts = 10;
-    const pollInterval = 1000; // 1 second
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, pollInterval));
-      await refresh();
-
-      // Check if balance increased (new credits arrived)
-      if (balance && balance.total > previousTotal) {
-        console.log('[Purchase] Balance updated after', attempt + 1, 'attempts');
-        return true;
-      }
-    }
-
-    console.warn('[Purchase] Balance did not update after polling - webhook may be delayed');
-    return false;
-  }, [refresh, balance]);
-
-  /**
    * Handle checkout events from payment service abstraction
    */
-  const handleCheckoutEvent = useCallback((event: CheckoutEvent) => {
+  const handleCheckoutEvent = useCallback(async (event: CheckoutEvent) => {
     switch (event.type) {
       case 'completed': {
-        // Payment successful - webhook will process, show success UI
+        // Payment successful - wait for processing (webhook or reconciliation)
         console.log('[Payment] Checkout completed:', event.transactionId);
-        setPurchaseComplete(true);
-        setIsPurchasing(false);
 
-        // Poll for balance update (webhook typically processes in 1-5 seconds)
-        const previousTotal = balance?.total ?? 0;
-        pollForBalanceUpdate(previousTotal);
+        if (!event.transactionId) {
+          // Should never happen, but handle gracefully
+          setPurchaseComplete(true);
+          setIsPurchasing(false);
+          await refresh();
+          break;
+        }
+
+        try {
+          // Wait for purchase to be processed (polls DB, then fetches from Paddle API)
+          const result = await paymentService.waitForPurchaseCompletion(event.transactionId);
+
+          if (result.found) {
+            console.log('[Payment] Purchase confirmed:', result);
+            setPurchaseComplete(true);
+            await refresh(); // Refresh balance
+          } else {
+            // Rare edge case - show support message
+            console.warn('[Payment] Purchase not found after reconciliation:', result);
+            setError('Purchase processing. Credits will appear within 1 hour.');
+          }
+        } catch (err) {
+          console.error('[Payment] Error waiting for purchase:', err);
+          // Still show success since checkout completed - credits will arrive eventually
+          setPurchaseComplete(true);
+          await refresh();
+        }
+
+        setIsPurchasing(false);
         break;
       }
 
@@ -141,7 +142,7 @@ export function PurchaseCreditsModal({
         setIsPurchasing(false);
         break;
     }
-  }, [balance, pollForBalanceUpdate]);
+  }, [refresh]);
 
   /**
    * Handle purchase button click
