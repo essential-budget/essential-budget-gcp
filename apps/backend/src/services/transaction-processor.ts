@@ -62,18 +62,24 @@ export interface ProcessTransactionResult {
 // ============================================================================
 
 /**
- * Maps Paddle price IDs to credit amounts
- * Must be updated when price IDs change
+ * Maps Paddle price IDs to credit amounts.
+ * Uses lazy lookup to support environment variable changes during testing.
  */
-const PRICE_ID_TO_CREDITS: Record<string, number> = {
-  [process.env.PADDLE_CREDITS_100_PRICE_ID || '']: 100,
-  [process.env.PADDLE_CREDITS_250_PRICE_ID || '']: 250,
-  [process.env.PADDLE_CREDITS_500_PRICE_ID || '']: 500,
-  [process.env.PADDLE_CREDITS_1000_PRICE_ID || '']: 1000,
-};
-
 function getCreditsForPriceId(priceId: string): number | null {
-  return PRICE_ID_TO_CREDITS[priceId] ?? null;
+  // Build mapping at call time to support env var changes in tests
+  const priceIdToCredits: Record<string, number> = {};
+
+  const pri100 = process.env.PADDLE_CREDITS_100_PRICE_ID;
+  const pri250 = process.env.PADDLE_CREDITS_250_PRICE_ID;
+  const pri500 = process.env.PADDLE_CREDITS_500_PRICE_ID;
+  const pri1000 = process.env.PADDLE_CREDITS_1000_PRICE_ID;
+
+  if (pri100) priceIdToCredits[pri100] = 100;
+  if (pri250) priceIdToCredits[pri250] = 250;
+  if (pri500) priceIdToCredits[pri500] = 500;
+  if (pri1000) priceIdToCredits[pri1000] = 1000;
+
+  return priceIdToCredits[priceId] ?? null;
 }
 
 // ============================================================================

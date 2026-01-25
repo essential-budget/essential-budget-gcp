@@ -16,28 +16,13 @@ export interface AppSettingsRepositoryOptions {
   transactionClient?: postgres.TransactionSql;
 }
 
-export interface ReconciliationLogEntry {
-  jobId: string;
-  startedAt: Date;
-  completedAt: Date;
-  transactionsFound: number;
-  transactionsProcessed: number;
-  transactionsSkipped: number;
-  transactionsFailed: number;
-  errors: string[] | null;
-}
-
 // ============================================================================
 // REPOSITORY INTERFACE
 // ============================================================================
 
 export interface AppSettingsRepository {
-  // App Settings
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
-
-  // Reconciliation Log
-  logReconciliationRun(entry: ReconciliationLogEntry): Promise<void>;
 }
 
 // ============================================================================
@@ -72,34 +57,6 @@ export function createAppSettingsRepository(
         ON CONFLICT (key) DO UPDATE SET
           value = EXCLUDED.value,
           updated_at = NOW()
-      `;
-    },
-
-    /**
-     * Log a reconciliation job run
-     */
-    async logReconciliationRun(entry: ReconciliationLogEntry): Promise<void> {
-      // row-security-ignore: Reconciliation log is system-level, not user-scoped
-      await client`
-        INSERT INTO reconciliation_log (
-          job_id,
-          started_at,
-          completed_at,
-          transactions_found,
-          transactions_processed,
-          transactions_skipped,
-          transactions_failed,
-          errors
-        ) VALUES (
-          ${entry.jobId},
-          ${entry.startedAt.toISOString()},
-          ${entry.completedAt.toISOString()},
-          ${entry.transactionsFound},
-          ${entry.transactionsProcessed},
-          ${entry.transactionsSkipped},
-          ${entry.transactionsFailed},
-          ${entry.errors ? JSON.stringify(entry.errors) : null}
-        )
       `;
     },
   };

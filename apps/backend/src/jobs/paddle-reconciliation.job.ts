@@ -9,7 +9,9 @@
  * 2. Fetch all transactions from Paddle updated since last sync
  * 3. Process completed transactions through idempotent handler
  * 4. Update last_synced_at
- * 5. Log results to reconciliation_log
+ *
+ * Note: Job execution logging is handled by the runJob wrapper in cron-jobs.ts.
+ * This function focuses solely on the reconciliation logic.
  *
  * TESTABILITY: All external dependencies are injectable via the deps parameter.
  * Production code calls with no arguments to use defaults.
@@ -147,15 +149,12 @@ export async function runPaddleReconciliation(
   const jobId = deps.generateJobId();
   console.log(`[${jobId}] Starting Paddle reconciliation job`);
 
-  const startedAt = new Date();
   const result: ReconciliationResult = {
     processed: 0,
     skipped: 0,
     failed: 0,
     errors: [],
   };
-
-  let transactionsFound = 0;
 
   try {
     // 1. Get last sync timestamp
@@ -168,8 +167,7 @@ export async function runPaddleReconciliation(
 
     // 2. Fetch transactions from Paddle
     const transactions = await deps.fetchTransactionsSince(syncFrom);
-    transactionsFound = transactions.length;
-    console.log(`[${jobId}] Found ${transactionsFound} transactions to check`);
+    console.log(`[${jobId}] Found ${transactions.length} transactions to check`);
 
     // 3. Process each transaction
     for (const transaction of transactions) {
@@ -220,40 +218,10 @@ export async function runPaddleReconciliation(
     // 4. Update last synced timestamp
     await deps.appSettingsRepo.set('paddle_last_synced_at', new Date().toISOString());
 
-    // 5. Log results
-    await deps.appSettingsRepo.logReconciliationRun({
-      jobId,
-      startedAt,
-      completedAt: new Date(),
-      transactionsFound,
-      transactionsProcessed: result.processed,
-      transactionsSkipped: result.skipped,
-      transactionsFailed: result.failed,
-      errors: result.errors.length > 0 ? result.errors : null,
-    });
-
     console.log(`[${jobId}] Reconciliation complete:`, result);
     return result;
   } catch (error) {
     console.error(`[${jobId}] Reconciliation job failed:`, error);
-
-    // Log the failed run
-    try {
-      const errors = [...result.errors, error instanceof Error ? error.message : String(error)];
-      await deps.appSettingsRepo.logReconciliationRun({
-        jobId,
-        startedAt,
-        completedAt: new Date(),
-        transactionsFound,
-        transactionsProcessed: result.processed,
-        transactionsSkipped: result.skipped,
-        transactionsFailed: result.failed,
-        errors,
-      });
-    } catch (logError) {
-      console.error(`[${jobId}] Failed to log reconciliation run:`, logError);
-    }
-
     throw error;
   }
 }
