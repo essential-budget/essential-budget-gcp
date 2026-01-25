@@ -68,9 +68,23 @@ function createItem(
 }
 
 /**
+ * Integration test helper that mirrors the full ItemEventState pipeline:
+ * calculateItemEvents() + calculateRunningTotals()
+ *
+ * Use this for tests that verify running balance calculations.
+ * Use calculateItemEvents() directly for tests that only verify event generation
+ * (sorting, filtering, schedules, changes, etc.) without checking totals.
+ */
+function calculateEventsWithTotals(params: Parameters<typeof calculateItemEvents>[0]): ItemEvent[] {
+  const events = calculateItemEvents(params);
+  calculateRunningTotals(events, params.accounts);
+  return events;
+}
+
+/**
  * Helper to filter events from headers
  */
-function getEvents(result: ReturnType<typeof calculateItemEvents>): ItemEvent[] {
+function getEvents(result: ItemEvent[]): ItemEvent[] {
   return result.filter((e): e is ItemEvent => !e.header) as ItemEvent[];
 }
 
@@ -89,7 +103,7 @@ describe('ItemEventCalculator', () => {
       const schedule = createSchedule({ amt: 200000 }); // $2,000
       const item = createItem(account, incomeCategory, [schedule], { nm: 'Paycheck' });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -131,7 +145,7 @@ describe('ItemEventCalculator', () => {
         nm: 'Bonus',
       });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item1, item2],
         changes: [],
         accounts: [account],
@@ -159,7 +173,7 @@ describe('ItemEventCalculator', () => {
       const schedule = createSchedule({ amt: 15000 }); // $150
       const item = createItem(account, expenseCategory, [schedule], { nm: 'Electric Bill' });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -201,7 +215,7 @@ describe('ItemEventCalculator', () => {
         nm: 'Gas',
       });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item1, item2],
         changes: [],
         accounts: [account],
@@ -227,7 +241,7 @@ describe('ItemEventCalculator', () => {
       const schedule = createSchedule({ amt: 50000 }); // $500
       const item = createItem(account, expenseCategory, [schedule], { nm: 'Big Purchase' });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -265,7 +279,7 @@ describe('ItemEventCalculator', () => {
         xfr: destAccount.id, // Transfer destination
       });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [sourceAccount, destAccount],
@@ -323,7 +337,7 @@ describe('ItemEventCalculator', () => {
         { id: 'xfr-2', nm: 'To Investment', xfr: investment.id },
       );
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [transfer1, transfer2],
         changes: [],
         accounts: [checking, savings, investment],
@@ -361,7 +375,7 @@ describe('ItemEventCalculator', () => {
         xfr: 'nonexistent-account', // Destination doesn't exist
       });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [sourceAccount], // Only source account provided
@@ -411,7 +425,7 @@ describe('ItemEventCalculator', () => {
         ),
       ];
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items,
         changes: [],
         accounts: [account],
@@ -481,7 +495,7 @@ describe('ItemEventCalculator', () => {
         ),
       ];
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items,
         changes: [],
         accounts: [checking, creditCard],
@@ -519,7 +533,7 @@ describe('ItemEventCalculator', () => {
         { nm: 'Test Expense' },
       );
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account1, account2, account3],
@@ -568,7 +582,7 @@ describe('ItemEventCalculator', () => {
         ),
       ];
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items,
         changes: [],
         accounts: [account],
@@ -576,7 +590,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(3);
       expect(events[0].nm).toBe('First');
       expect(events[1].nm).toBe('Second');
@@ -605,7 +618,7 @@ describe('ItemEventCalculator', () => {
         ),
       ];
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items,
         changes: [],
         accounts: [account],
@@ -613,7 +626,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(2);
 
       // Income should come before expense
@@ -652,7 +664,7 @@ describe('ItemEventCalculator', () => {
         ),
       ];
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items,
         changes: [],
         accounts: [account],
@@ -660,7 +672,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(3);
 
       expect(events[0].nm).toBe('Income');
@@ -689,7 +700,7 @@ describe('ItemEventCalculator', () => {
         ),
       ];
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items,
         changes: [],
         accounts: [account],
@@ -729,15 +740,13 @@ describe('ItemEventCalculator', () => {
         nm: 'Monthly Bill',
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12, // One year
       });
-
-      const events = getEvents(result);
 
       // Should have 11 events (12 months minus deleted February)
       // Verify by checking positions - position 2 should be missing
@@ -768,7 +777,7 @@ describe('ItemEventCalculator', () => {
         nm: 'Monthly Bill',
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -776,7 +785,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       const positions = events.map((e) => e.pos);
 
       // Resolved events ARE included (needed by charts for pay period boundaries)
@@ -820,7 +828,7 @@ describe('ItemEventCalculator', () => {
         { id: 'item-2', nm: 'Second' },
       );
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item1, item2],
         changes: [],
         accounts: [account],
@@ -858,7 +866,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -894,7 +902,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -902,7 +910,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(1);
 
       // payOn should be overridden
@@ -935,7 +942,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -968,7 +975,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -976,7 +983,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(1);
 
       // Amount should be original (change not applied)
@@ -999,15 +1005,13 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], { nm: 'Monthly Rent' });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // Should have 12 events for year 2025 plus events for 2026
       expect(events.length).toBeGreaterThanOrEqual(12);
@@ -1036,15 +1040,13 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], { nm: 'Weekly Paycheck' });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // January 2025 has Fridays on: 3rd, 10th, 17th, 24th, 31st = 5 Fridays
       expect(events.length).toBe(5);
@@ -1071,15 +1073,13 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], { nm: 'Bi-weekly Pay' });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // Jan 3, Jan 17, Jan 31, Feb 14, Feb 28 = 5 events
       expect(events.length).toBe(5);
@@ -1107,7 +1107,7 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], { nm: 'End of Month Bill' });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1115,7 +1115,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events.length).toBe(3);
 
       // January 31st
@@ -1148,15 +1147,13 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], { nm: 'Monthly Bill' });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 24, // 2 years to cover the full range
       });
-
-      const events = getEvents(result);
 
       // Should have exactly 12 events (Feb 2026 through Jan 2027)
       // Feb 10, 2027 should NOT be included since it's after end date Feb 5, 2027
@@ -1199,15 +1196,13 @@ describe('ItemEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], { nm: 'Weekly Bill' });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // Fridays in January up to Jan 28: 3rd, 10th, 17th, 24th = 4 events
       // Jan 31st (Friday) should NOT be included as it's after Jan 28
@@ -1243,7 +1238,7 @@ describe('ItemEventCalculator', () => {
         trk: true, // Tracking enabled
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1251,7 +1246,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(1);
 
       // Period should span from on date to end date
@@ -1275,7 +1269,7 @@ describe('ItemEventCalculator', () => {
         trk: true, // Tracking enabled
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1283,7 +1277,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(1);
 
       // Period should be single day (same start and end)
@@ -1309,7 +1302,7 @@ describe('ItemEventCalculator', () => {
         trk: false, // Tracking disabled
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1317,7 +1310,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(1);
 
       // Period should not be set for non-tracking events
@@ -1344,7 +1336,7 @@ describe('ItemEventCalculator', () => {
         trk: true, // Tracking enabled
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1352,7 +1344,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(3); // Jan 15, Feb 15, Mar 15
 
       // Each event should have a period from its date to day before next occurrence
@@ -1366,7 +1357,7 @@ describe('ItemEventCalculator', () => {
 
   describe('Empty and Edge Cases', () => {
     it('should return empty array for empty items', () => {
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [],
         changes: [],
         accounts: [],
@@ -1374,7 +1365,7 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      expect(result).toEqual([]);
+      expect(events).toEqual([]);
     });
 
     it('should handle zero amount events', () => {
@@ -1383,7 +1374,7 @@ describe('ItemEventCalculator', () => {
       const schedule = createSchedule({ amt: 0 }); // $0
       const item = createItem(account, category, [schedule], { nm: 'Free Item' });
 
-      const result = calculateItemEvents({
+      const result = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1464,15 +1455,13 @@ describe('ItemEventCalculator', () => {
         nm: 'Multi-Schedule Item',
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // Get events by schedule
       const weeklyEvents = events.filter((e) => e.schId === 'weekly-sch');
@@ -1520,15 +1509,13 @@ describe('ItemEventCalculator', () => {
         nm: 'Multi-Schedule Item',
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // Schedule A should have positions 2, 3 (position 1 deleted)
       const scheduleAEvents = events.filter((e) => e.schId === 'sch-a');
@@ -1590,15 +1577,13 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [changeA, changeB],
         accounts: [account],
         categories: [category],
         forecastMonths: 12,
       });
-
-      const events = getEvents(result);
 
       // Find Schedule A position 1 event
       const scheduleAPos1 = events.find((e) => e.schId === 'sch-a' && e.pos === 1);
@@ -1630,7 +1615,7 @@ describe('ItemEventCalculator', () => {
         nm: 'Test Item',
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1638,7 +1623,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(1);
 
       // Event should have schId property
@@ -1666,7 +1650,7 @@ describe('ItemEventCalculator', () => {
         nm: 'Multi-Schedule Item',
       });
 
-      const result = calculateItemEvents({
+      const events = calculateItemEvents({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1674,7 +1658,6 @@ describe('ItemEventCalculator', () => {
         forecastMonths: 12,
       });
 
-      const events = getEvents(result);
       expect(events).toHaveLength(2);
 
       // Event IDs should include schedule ID for uniqueness
@@ -1709,7 +1692,7 @@ describe('ItemEventCalculator', () => {
       const schedule = createSchedule({ amt: 5000, on: DateUtils.toDateAtNoon('2025-01-15') });
       const item = createItem(account, category, [schedule], { nm: 'Test' });
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -1741,7 +1724,7 @@ describe('ItemEventCalculator', () => {
         { id: 'item-2', nm: 'Rent' },
       );
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [incomeItem, expenseItem],
         changes: [],
         accounts: [account],
@@ -1778,7 +1761,7 @@ describe('ItemEventCalculator', () => {
         { id: 'item-2', nm: 'Groceries' },
       );
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [transferItem, expenseItem],
         changes: [],
         accounts: [checking, savings],
@@ -1812,7 +1795,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -1851,7 +1834,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -1890,7 +1873,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -1929,7 +1912,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -1968,7 +1951,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -2001,7 +1984,7 @@ describe('ItemEventCalculator', () => {
         { id: 'item-2', nm: 'Feb Expense' },
       );
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [janItem, febItem],
         changes: [],
         accounts: [account],
@@ -2057,7 +2040,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [nonTrackingItem, trackingItem],
         changes: [change],
         accounts: [account],
@@ -2096,7 +2079,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -2181,7 +2164,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [salaryItem, transferItem, rentItem, groceriesItem, coffeeItem],
         changes: [groceriesChange],
         accounts: [checking, savings, creditCard],
@@ -2283,7 +2266,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [janIncomeItem, janTrackingItem, febIncomeItem, febTrackingItem],
         changes: [janChange, febChange],
         accounts: [checking],
@@ -2323,7 +2306,7 @@ describe('ItemEventCalculator', () => {
         trk: false, // Not tracking
       });
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -2350,7 +2333,7 @@ describe('ItemEventCalculator', () => {
         trk: true, // Tracking enabled
       });
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [],
         accounts: [account],
@@ -2390,7 +2373,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -2430,7 +2413,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -2470,7 +2453,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -2522,7 +2505,7 @@ describe('ItemEventCalculator', () => {
       });
 
       // Calculate all events (including resolved)
-      const allEvents = calculateItemEvents({
+      const allEvents = calculateEventsWithTotals({
         items: [incomeItem, expense1Item, expense2Item],
         changes: [],
         accounts: [account],
@@ -2591,7 +2574,7 @@ describe('ItemEventCalculator', () => {
         nm: 'Groceries',
       });
 
-      const allEvents = calculateItemEvents({
+      const allEvents = calculateEventsWithTotals({
         items: [transferItem, expenseItem],
         changes: [],
         accounts: [checking, savings],
@@ -2650,7 +2633,7 @@ describe('ItemEventCalculator', () => {
         upd: new Date().toISOString(),
       };
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item],
         changes: [change],
         accounts: [account],
@@ -2695,7 +2678,7 @@ describe('ItemEventCalculator', () => {
         { id: 'item-2', nm: 'Second' },
       );
 
-      const events = calculateItemEvents({
+      const events = calculateEventsWithTotals({
         items: [item1, item2],
         changes: [],
         accounts: [account],

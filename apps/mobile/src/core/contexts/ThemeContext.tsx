@@ -258,6 +258,11 @@ ${cssLinesImportant}
   background: ${cardColor} !important;
 }
 
+/* Home page card headers should match toolbar background */
+.eb-custom-theme .home-card ion-card-header {
+  background: ${srfColor} !important;
+}
+
 /* Override items and lists */
 .eb-custom-theme ion-item {
   --background: ${srfColor} !important;
