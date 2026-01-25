@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateItemEvents, addPlannerHeaders, recalculateRunningTotals, getEffectiveAmount } from './ItemEventCalculator';
+import { calculateItemEvents, addPlannerHeaders, calculateRunningTotals, getEffectiveAmount } from './ItemEventCalculator';
 import { DateUtils } from './DateUtils';
 import type { Account } from '../schemas/budget-tracker/account.schema';
 import type { Category } from '../schemas/budget-tracker/category.schema';
@@ -2483,7 +2483,7 @@ describe('ItemEventCalculator', () => {
     });
   });
 
-  describe('recalculateRunningTotals', () => {
+  describe('calculateRunningTotals', () => {
     it('should recalculate running totals correctly after filtering resolved events', () => {
       const account = createAccount({ id: 'checking', bal: 100000 }); // $1000
       const incomeCategory = createCategory({ id: 'cat-inc', typ: 'I', nm: 'Income' });
@@ -2554,7 +2554,7 @@ describe('ItemEventCalculator', () => {
       expect(getAccountBalance(nonResolvedEvents[0], account.id)).toBe(270000);
 
       // Recalculate running totals without resolved events
-      recalculateRunningTotals(nonResolvedEvents, [account]);
+      calculateRunningTotals(nonResolvedEvents, [account]);
 
       // After recalculation: $1000 - $300 = $700 (no income!)
       expect(getAccountBalance(nonResolvedEvents[0], account.id)).toBe(70000);
@@ -2612,7 +2612,7 @@ describe('ItemEventCalculator', () => {
       expect(nonResolvedEvents[0].totals.find((t) => t.id === 'savings')?.bal).toBe(80000); // $800
 
       // Recalculate
-      recalculateRunningTotals(nonResolvedEvents, [checking, savings]);
+      calculateRunningTotals(nonResolvedEvents, [checking, savings]);
 
       // After recalculation: No transfer, just expense
       // Checking: $1000 - $200 = $800
@@ -2665,7 +2665,7 @@ describe('ItemEventCalculator', () => {
       eventsCopy[0].totals[0].bal = 999999;
 
       // Recalculate
-      recalculateRunningTotals(eventsCopy, [account]);
+      calculateRunningTotals(eventsCopy, [account]);
 
       // Should use max(budgeted $50, transactions $70) = $70
       // $1000 - $70 = $930
@@ -2674,7 +2674,7 @@ describe('ItemEventCalculator', () => {
 
     it('should return empty array for empty events', () => {
       const account = createAccount();
-      const result = recalculateRunningTotals([], [account]);
+      const result = calculateRunningTotals([], [account]);
       expect(result).toEqual([]);
     });
 
@@ -2712,7 +2712,7 @@ describe('ItemEventCalculator', () => {
       events[1].index = 99;
 
       // Recalculate
-      recalculateRunningTotals(events, [account]);
+      calculateRunningTotals(events, [account]);
 
       // Indices should be fixed
       expect(events[0].index).toBe(0);

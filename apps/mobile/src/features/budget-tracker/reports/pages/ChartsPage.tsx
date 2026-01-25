@@ -18,12 +18,10 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
   ItemEvent,
-  ItemEventChange,
   Account,
   Category,
   Budget,
   Item,
-  PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -46,8 +44,6 @@ import D3UpcomingBillsChart, {
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
-import { calculateItemEvents, addPlannerHeaders } from '@my-eb-app/shared';
-import { getEffectiveForecastMonths } from '../../services/state';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
@@ -88,8 +84,7 @@ const ChartsPage: React.FC = () => {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('payperiod');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<ItemEvent[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
-  const [itemChanges, setItemChanges] = useState<ItemEventChange[]>([]);
+  const [nonResolvedEvents, setNonResolvedEvents] = useState<ItemEvent[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
@@ -101,7 +96,6 @@ const ChartsPage: React.FC = () => {
   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<
     (() => void) | null
   >(null);
-  const [forecastYears, setForecastYears] = useState<number>(1);
   const [resolvedCount, setResolvedCount] = useState<number>(0);
   const [isHistoryLoading, setIsHistoryLoading] = useState<boolean>(false);
 
@@ -189,16 +183,15 @@ const ChartsPage: React.FC = () => {
       budgetTrackerService.items$,
       budgetTrackerService.accounts$,
       budgetTrackerService.categories$,
-      budgetTrackerService.itemChanges$,
       budgetTrackerService.itemEvents$,
+      budgetTrackerService.nonResolvedEvents$,
     ]).subscribe({
-      next: ([itms, accts, cats, changes, events]) => {
+      next: ([itms, accts, cats, events, nonResolved]) => {
         // Update all state atomically
-        setItems(itms || []);
         setAccounts(accts || []);
         setCategories(cats || []);
-        setItemChanges(changes || []);
         setItemEvents(events || []);
+        setNonResolvedEvents(nonResolved || []);
         // Mark as loaded only when all core data is present
         const hasData =
           (itms?.length ?? 0) > 0 &&
@@ -222,58 +215,21 @@ const ChartsPage: React.FC = () => {
         console.error('Error subscribing to selected budget:', error),
     });
 
-    // Subscribe to forecast years for chart calculations
-    const forecastYearsSubscription =
-      budgetTrackerService.forecastYears$.subscribe({
-        next: (years) => setForecastYears(years),
-        error: (error) =>
-          console.error('Error subscribing to forecast years:', error),
-      });
-
     return () => {
       coreDataSubscription.unsubscribe();
       budgetSubscription.unsubscribe();
-      forecastYearsSubscription.unsubscribe();
     };
   }, [budgetTrackerService]);
 
-  // Calculate events with headers for account balance chart
-  // This ensures the chart always has headers for proper balance calculations,
-  // independent of the Planner's headerType preference
-  const eventsWithHeaders = useMemo(() => {
-    if (
-      items.length === 0 ||
-      accounts.length === 0 ||
-      categories.length === 0
-    ) {
-      return [];
-    }
-
-    const forecastMonths = getEffectiveForecastMonths(forecastYears);
-
-    // Calculate raw events first
-    const rawEvents = calculateItemEvents({
-      items,
-      accounts,
-      categories,
-      changes: itemChanges,
-      forecastMonths,
-    });
-
-    // Add headers for account balance chart
-    return addPlannerHeaders(rawEvents, PlannerHeaderType.Week);
-  }, [items, accounts, categories, itemChanges, forecastYears]);
-
-  // For account balance chart, use independently calculated events with headers
-  // For other charts, use itemEvents$ from service (no headers, includes resolved for pay period boundaries)
+  // Select appropriate events based on chart type:
+  // - Account balance & upcoming expenses: use nonResolvedEvents (no resolved, has totals)
+  // - Cash flow & sunburst: use itemEvents (includes resolved for pay period boundaries)
   const filteredEvents = useMemo(() => {
-    if (selectedChart === 'account-balance') {
-      // Use events with headers for account balance chart
-      return eventsWithHeaders;
+    if (selectedChart === 'account-balance' || selectedChart === 'upcoming-expenses') {
+      return nonResolvedEvents;
     }
-    // itemEvents$ now returns ItemEvent[] without headers
     return itemEvents;
-  }, [eventsWithHeaders, itemEvents, selectedChart]);
+  }, [nonResolvedEvents, itemEvents, selectedChart]);
 
   const currentChartTitle = useMemo(() => {
     // Search in top-level charts

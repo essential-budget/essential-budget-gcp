@@ -148,8 +148,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedCategory$: Observable<Category | null>;
   public readonly items$: Observable<Item[] | null>;
   public readonly selectedItem$: Observable<Item | null>;
-  // Raw item events (no headers, includes resolved) - for charts
+  // Raw item events (no headers, no totals, includes resolved)
   public readonly itemEvents$!: Observable<ItemEvent[]>;
+  // Non-resolved events (resolved filtered out, totals calculated, no headers)
+  public readonly nonResolvedEvents$!: Observable<ItemEvent[]>;
   // Planner events (resolved filtered out + headers) - for PlannerGrid
   public readonly plannerEvents$!: Observable<GridItemEvent[]>;
   public readonly selectedItemEvent$!: Observable<ItemEvent | null>;
@@ -225,6 +227,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       isLoadingBudget: () => this.isLoadingBudget,
     });
     this.itemEvents$ = this.itemEventState.itemEvents$;
+    this.nonResolvedEvents$ = this.itemEventState.nonResolvedEvents$;
     this.plannerEvents$ = this.itemEventState.plannerEvents$;
     this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
 
