@@ -450,7 +450,6 @@ export class DataSyncSSEService {
           try {
             // Emit heartbeat events for staleness detection
             if (msg.event === 'heartbeat') {
-              console.info('[SSE] Heartbeat received');
               this.heartbeatMonitor.onHeartbeatReceived();
               this.notifyListeners('system.heartbeat', {});
               return;
