@@ -10,6 +10,8 @@ import { createCreditPackRepository } from '../repositories/credit-pack.reposito
 import { createFinancialAuditRepository } from '../repositories/financial-audit.repository';
 import { createPurchaseBlocklistRepository } from '../repositories/purchase-blocklist.repository';
 import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
+import { redisService } from './redis';
+import { createCreditBalanceChangeEvent } from '../types/events';
 
 // ============================================================================
 // TYPES
@@ -17,6 +19,7 @@ import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
 
 export interface ProcessPurchaseParams {
   pgUserId: string;
+  firebaseUid: string;  // Required for SSE routing
   userEmail: string;
   priceId: string;
   transactionId: string;
@@ -29,6 +32,7 @@ export interface ProcessPurchaseParams {
 
 export interface ConsumeCreditsParams {
   pgUserId: string;
+  firebaseUid: string;  // Required for SSE routing
   userEmail: string;
   amount: number;
   reason: string;
@@ -56,9 +60,9 @@ export interface CreditsService {
   processPurchase(params: ProcessPurchaseParams): Promise<void>;
   processRefund(transactionId: string): Promise<void>;
   consumeCredits(params: ConsumeCreditsParams): Promise<ConsumeCreditsResult>;
-  grantPremiumSignupBonus(pgUserId: string, userEmail: string): Promise<boolean>;
-  revokeCreditsOnSubscriptionCancel(pgUserId: string, userEmail: string): Promise<number>;
-  revokeCreditsOnAccountDelete(pgUserId: string, userEmail: string): Promise<number>;
+  grantPremiumSignupBonus(pgUserId: string, firebaseUid: string, userEmail: string): Promise<boolean>;
+  revokeCreditsOnSubscriptionCancel(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number>;
+  revokeCreditsOnAccountDelete(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number>;
 }
 
 // ============================================================================
@@ -98,6 +102,9 @@ export function createCreditsService(): CreditsService {
 
     /**
      * Process a completed Paddle purchase
+     *
+     * SECURITY: Uses transaction to ensure atomicity of financial operations.
+     * Both the credit pack creation and audit log are committed together or not at all.
      */
     async processPurchase(params: ProcessPurchaseParams): Promise<void> {
       // Check idempotency - has this transaction already been processed?
@@ -107,41 +114,58 @@ export function createCreditsService(): CreditsService {
         return;
       }
 
-      // Verify user can purchase
-      const canPurchase = await this.canPurchase(params.pgUserId, params.credits);
-      if (!canPurchase.allowed) {
-        throw new Error(canPurchase.reason);
+      // Verify user can purchase (outside transaction for faster failure)
+      const canPurchaseResult = await this.canPurchase(params.pgUserId, params.credits);
+      if (!canPurchaseResult.allowed) {
+        throw new Error(canPurchaseResult.reason);
       }
 
-      // Create credit pack (includes userEmail for audit trail)
-      const pack = await creditPackRepo.create({
-        userId: params.pgUserId,
-        userEmail: params.userEmail,
-        creditsPurchased: params.credits,
-        priceId: params.priceId,
-        amountPaid: params.amount,
-        currency: params.currency,
-        transactionId: params.transactionId,
-        source: 'purchase',
+      // ATOMIC: Create credit pack and audit log in single transaction
+      await transaction(async (tx) => {
+        const txCreditPackRepo = createCreditPackRepository({ transactionClient: tx });
+        const txAuditRepo = createFinancialAuditRepository({ transactionClient: tx });
+
+        // Create credit pack (includes userEmail for audit trail)
+        const pack = await txCreditPackRepo.create({
+          userId: params.pgUserId,
+          userEmail: params.userEmail,
+          creditsPurchased: params.credits,
+          priceId: params.priceId,
+          amountPaid: params.amount,
+          currency: params.currency,
+          transactionId: params.transactionId,
+          source: 'purchase',
+        });
+
+        // Audit log (within same transaction)
+        await txAuditRepo.log({
+          userId: params.pgUserId,
+          userEmail: params.userEmail,
+          eventType: 'credits_purchased',
+          amount: params.amount,
+          currency: params.currency,
+          paddleTransactionId: params.transactionId,
+          creditPackId: pack.id,
+          eventData: {
+            credits: params.credits,
+            priceId: params.priceId,
+            expiresAt: pack.expiresAt,
+          },
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent,
+        });
       });
 
-      // Audit log
-      await auditRepo.log({
-        userId: params.pgUserId,
-        userEmail: params.userEmail,
-        eventType: 'credits_purchased',
-        amount: params.amount,
-        currency: params.currency,
-        paddleTransactionId: params.transactionId,
-        creditPackId: pack.id,
-        eventData: {
-          credits: params.credits,
-          priceId: params.priceId,
-          expiresAt: pack.expiresAt,
-        },
-        ipAddress: params.ipAddress,
-        userAgent: params.userAgent,
-      });
+      // Emit SSE event to sync balance across user's devices/tabs
+      // Done outside transaction (best-effort notification)
+      try {
+        const balance = await creditPackRepo.getBalance(params.pgUserId);
+        const event = createCreditBalanceChangeEvent(params.firebaseUid, balance);
+        await redisService.publish('data-changes', event);
+      } catch (error) {
+        console.error('[Credits] Failed to publish balance SSE event:', error);
+        // Don't throw - SSE notification is best-effort
+      }
     },
 
     /**
@@ -182,7 +206,7 @@ export function createCreditsService(): CreditsService {
     async consumeCredits(params: ConsumeCreditsParams): Promise<ConsumeCreditsResult> {
       // ATOMIC OPERATION: Wrap in transaction to prevent race conditions
       // The repository's consumeCredits uses FOR UPDATE locking
-      return await transaction(async (tx) => {
+      const consumeResult = await transaction(async (tx) => {
         // Create transactional repositories
         const txCreditPackRepo = createCreditPackRepository({ transactionClient: tx });
         const txAuditRepo = createFinancialAuditRepository({ transactionClient: tx });
@@ -223,6 +247,19 @@ export function createCreditsService(): CreditsService {
           remaining: newBalance.total,
         };
       });
+
+      // Emit SSE event if consumption was successful (best-effort)
+      if (consumeResult.success) {
+        try {
+          const balance = await creditPackRepo.getBalance(params.pgUserId);
+          const event = createCreditBalanceChangeEvent(params.firebaseUid, balance);
+          await redisService.publish('data-changes', event);
+        } catch (error) {
+          console.error('[Credits] Failed to publish balance SSE event:', error);
+        }
+      }
+
+      return consumeResult;
     },
 
     /**
@@ -234,10 +271,11 @@ export function createCreditsService(): CreditsService {
      */
     async grantPremiumSignupBonus(
       pgUserId: string,
+      firebaseUid: string,
       userEmail: string
     ): Promise<boolean> {
       // ATOMIC: Use transaction to ensure atomicity
-      return await transaction(async (tx) => {
+      const wasGranted = await transaction(async (tx) => {
         // Atomically check and set the flag in a single UPDATE
         // This prevents TOCTOU race conditions from concurrent webhooks
         const [updated] = await tx`
@@ -285,12 +323,25 @@ export function createCreditsService(): CreditsService {
 
         return true;
       });
+
+      // Emit SSE event if bonus was granted (best-effort)
+      if (wasGranted) {
+        try {
+          const balance = await creditPackRepo.getBalance(pgUserId);
+          const event = createCreditBalanceChangeEvent(firebaseUid, balance);
+          await redisService.publish('data-changes', event);
+        } catch (error) {
+          console.error('[Credits] Failed to publish balance SSE event:', error);
+        }
+      }
+
+      return wasGranted;
     },
 
     /**
      * Revoke all credits when subscription is canceled
      */
-    async revokeCreditsOnSubscriptionCancel(pgUserId: string, userEmail: string): Promise<number> {
+    async revokeCreditsOnSubscriptionCancel(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number> {
       const creditsRevoked = await creditPackRepo.revokeAllForUser(pgUserId, 'subscription_canceled');
 
       if (creditsRevoked > 0) {
@@ -302,6 +353,15 @@ export function createCreditsService(): CreditsService {
             creditsRevoked,
           },
         });
+
+        // Emit SSE event (best-effort)
+        try {
+          const balance = await creditPackRepo.getBalance(pgUserId);
+          const event = createCreditBalanceChangeEvent(firebaseUid, balance);
+          await redisService.publish('data-changes', event);
+        } catch (error) {
+          console.error('[Credits] Failed to publish balance SSE event:', error);
+        }
       }
 
       return creditsRevoked;
@@ -309,8 +369,9 @@ export function createCreditsService(): CreditsService {
 
     /**
      * Revoke all credits when account is deleted
+     * Note: SSE event is skipped since account is being deleted
      */
-    async revokeCreditsOnAccountDelete(pgUserId: string, userEmail: string): Promise<number> {
+    async revokeCreditsOnAccountDelete(pgUserId: string, _firebaseUid: string, userEmail: string): Promise<number> {
       const creditsRevoked = await creditPackRepo.revokeAllForUser(pgUserId, 'account_deleted');
 
       if (creditsRevoked > 0) {
@@ -322,6 +383,7 @@ export function createCreditsService(): CreditsService {
             creditsRevoked,
           },
         });
+        // Note: No SSE event for account deletion - user is being deleted
       }
 
       return creditsRevoked;

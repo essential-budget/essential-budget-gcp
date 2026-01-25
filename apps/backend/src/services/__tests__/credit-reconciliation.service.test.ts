@@ -33,6 +33,7 @@ describe('Credit Reconciliation Service', () => {
     it('should return found: true when pack exists and user owns it', async () => {
       const mockRepo = {
         findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
+        findByTransactionIdForUser: mock(() => Promise.resolve(mockCreditPack)),
         findByUserId: mock(() => Promise.resolve([mockCreditPack])),
         getBalance: mock(() => Promise.resolve({ total: 100, activePacks: 1, nextExp: null, packs: [] })),
         findActiveByUserId: mock(() => Promise.resolve([])),
@@ -55,6 +56,7 @@ describe('Credit Reconciliation Service', () => {
     it('should return found: false when pack does not exist', async () => {
       const mockRepo = {
         findByTransactionId: mock(() => Promise.resolve(null)),
+        findByTransactionIdForUser: mock(() => Promise.resolve(null)),
         findByUserId: mock(() => Promise.resolve([])),
         getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
         findActiveByUserId: mock(() => Promise.resolve([])),
@@ -75,6 +77,7 @@ describe('Credit Reconciliation Service', () => {
     it('should return found: false when pack exists but user does not own it', async () => {
       const mockRepo = {
         findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
+        findByTransactionIdForUser: mock(() => Promise.resolve(null)), // User doesn't own it
         findByUserId: mock(() => Promise.resolve([])), // User has no packs
         getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
         findActiveByUserId: mock(() => Promise.resolve([])),
@@ -91,6 +94,34 @@ describe('Credit Reconciliation Service', () => {
 
       expect(result.found).toBe(false);
     });
+
+    it('should use single optimized query for ownership check', async () => {
+      const mockFindByTransactionIdForUser = mock(() => Promise.resolve(mockCreditPack));
+      const mockFindByUserId = mock(() => Promise.resolve([mockCreditPack]));
+
+      const mockRepo = {
+        findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
+        findByTransactionIdForUser: mockFindByTransactionIdForUser,
+        findByUserId: mockFindByUserId,
+        getBalance: mock(() => Promise.resolve({ total: 100, activePacks: 1, nextExp: null, packs: [] })),
+        findActiveByUserId: mock(() => Promise.resolve([])),
+        create: mock(() => Promise.resolve(mockCreditPack)),
+        consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
+        revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
+        revokeAllForUser: mock(() => Promise.resolve(0)),
+        markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+      };
+
+      await checkPurchaseStatus('txn_abc123', 'user-123', {
+        creditPackRepo: mockRepo,
+      });
+
+      // Optimized path: uses findByTransactionIdForUser (single query)
+      expect(mockFindByTransactionIdForUser).toHaveBeenCalledTimes(1);
+      expect(mockFindByTransactionIdForUser).toHaveBeenCalledWith('txn_abc123', 'user-123');
+      // Old path (findByUserId) should NOT be called
+      expect(mockFindByUserId).not.toHaveBeenCalled();
+    });
   });
 
   describe('reconcileTransaction', () => {
@@ -106,6 +137,7 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(mockCreditPack)),
+          findByTransactionIdForUser: mock(() => Promise.resolve(mockCreditPack)),
           findByUserId: mock(() => Promise.resolve([mockCreditPack])),
           getBalance: mock(() => Promise.resolve({ total: 100, activePacks: 1, nextExp: null, packs: [] })),
           findActiveByUserId: mock(() => Promise.resolve([])),
@@ -134,6 +166,7 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(null)),
+          findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
           getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
           findActiveByUserId: mock(() => Promise.resolve([])),
@@ -169,6 +202,7 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(null)),
+          findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
           getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
           findActiveByUserId: mock(() => Promise.resolve([])),
@@ -200,6 +234,7 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(null)),
+          findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
           getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
           findActiveByUserId: mock(() => Promise.resolve([])),
@@ -231,6 +266,7 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(null)),
+          findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
           getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
           findActiveByUserId: mock(() => Promise.resolve([])),
@@ -262,6 +298,7 @@ describe('Credit Reconciliation Service', () => {
       const mockDeps: ReconcileDependencies = {
         creditPackRepo: {
           findByTransactionId: mock(() => Promise.resolve(null)),
+          findByTransactionIdForUser: mock(() => Promise.resolve(null)),
           findByUserId: mock(() => Promise.resolve([])),
           getBalance: mock(() => Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] })),
           findActiveByUserId: mock(() => Promise.resolve([])),

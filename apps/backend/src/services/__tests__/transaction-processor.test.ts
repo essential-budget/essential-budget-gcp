@@ -3,14 +3,9 @@
  *
  * Tests the shared transaction processing logic used by webhooks,
  * client reconciliation, and background jobs.
+ *
+ * Note: Test environment is set up by test-preload.ts (DATABASE_URL, PADDLE_* env vars)
  */
-
-// Set up environment variables BEFORE any imports
-process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://localhost:5432/test';
-process.env.PADDLE_CREDITS_100_PRICE_ID = 'pri_100';
-process.env.PADDLE_CREDITS_250_PRICE_ID = 'pri_250';
-process.env.PADDLE_CREDITS_500_PRICE_ID = 'pri_500';
-process.env.PADDLE_CREDITS_1000_PRICE_ID = 'pri_1000';
 
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
 
@@ -44,6 +39,7 @@ describe('Transaction Processor Service', () => {
   describe('processTransactionCompleted', () => {
     const baseParams = {
       pgUserId: 'user-123',
+      firebaseUid: 'firebase-uid-123',
       userEmail: 'test@example.com',
       requestId: 'req-123',
     };

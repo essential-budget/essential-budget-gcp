@@ -37,6 +37,12 @@ export interface CreditPackRepository {
   findActiveByUserId(pgUserId: string): Promise<CreditPack[]>;
   getBalance(pgUserId: string): Promise<CreditBalance>;
   findByTransactionId(transactionId: string): Promise<CreditPack | null>;
+  /**
+   * Find pack by transaction ID and verify user ownership in a single query.
+   * Returns the pack only if it exists AND belongs to the specified user.
+   * More efficient than findByTransactionId + findByUserId for ownership checks.
+   */
+  findByTransactionIdForUser(transactionId: string, pgUserId: string): Promise<CreditPack | null>;
 
   // Mutations
   create(params: CreateCreditPackParams): Promise<CreditPack>;
@@ -147,6 +153,33 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
           revoke_reason
         FROM credit_packs
         WHERE transaction_id = ${transactionId}
+      `;
+      return row ? mapRowToCreditPack(row) : null;
+    },
+
+    /**
+     * Find pack by transaction ID and verify user ownership in a single query.
+     * More efficient than findByTransactionId + findByUserId for ownership verification.
+     * Returns null if pack doesn't exist or doesn't belong to user.
+     */
+    async findByTransactionIdForUser(transactionId: string, pgUserId: string): Promise<CreditPack | null> {
+      const [row] = await client`
+        SELECT
+          id,
+          credits_purchased,
+          credits_remaining,
+          price_id,
+          amount_paid,
+          currency,
+          transaction_id,
+          source,
+          purchased_at,
+          expires_at,
+          revoked_at,
+          revoke_reason
+        FROM credit_packs
+        WHERE transaction_id = ${transactionId}
+          AND user_id = ${pgUserId}
       `;
       return row ? mapRowToCreditPack(row) : null;
     },

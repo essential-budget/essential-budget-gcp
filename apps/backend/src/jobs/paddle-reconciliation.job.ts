@@ -40,7 +40,16 @@ export interface ReconciliationResult {
   skipped: number;
   failed: number;
   errors: string[];
+  /** True if max transactions limit was reached (may have more to process) */
+  hasMore?: boolean;
 }
+
+/**
+ * Maximum number of transactions to process per job run.
+ * Prevents runaway processing on first run or after extended downtime.
+ * If this limit is reached, the job will process remaining transactions on next run.
+ */
+const MAX_TRANSACTIONS_PER_RUN = 500;
 
 /**
  * Dependencies that can be injected for testing
@@ -49,8 +58,11 @@ export interface ReconciliationDependencies {
   /** Repository for app settings and reconciliation log */
   appSettingsRepo: AppSettingsRepository;
 
-  /** Function to fetch transactions from Paddle API */
-  fetchTransactionsSince: (since: Date) => Promise<PaddleTransaction[]>;
+  /** Function to fetch transactions from Paddle API (returns hasMore flag) */
+  fetchTransactionsSince: (since: Date, maxTransactions: number) => Promise<{
+    transactions: PaddleTransaction[];
+    hasMore: boolean;
+  }>;
 
   /** Function to look up user by Firebase UID */
   getUserByFirebaseUid: (firebaseUid: string) => Promise<{ id: string; email: string } | null>;
@@ -69,10 +81,17 @@ export interface ReconciliationDependencies {
 // ============================================================================
 
 /**
- * Fetch all transactions updated since the given timestamp from Paddle API.
- * Handles pagination automatically.
+ * Fetch transactions updated since the given timestamp from Paddle API.
+ * Handles pagination automatically, up to maxTransactions limit.
+ *
+ * @param since - Fetch transactions updated since this timestamp
+ * @param maxTransactions - Maximum number of transactions to fetch (prevents runaway on first run)
+ * @returns Transactions and whether there are more to fetch
  */
-async function defaultFetchTransactionsSince(since: Date): Promise<PaddleTransaction[]> {
+async function defaultFetchTransactionsSince(
+  since: Date,
+  maxTransactions: number
+): Promise<{ transactions: PaddleTransaction[]; hasMore: boolean }> {
   const paddle: Paddle = getPaddleClient();
   const transactions: PaddleTransaction[] = [];
 
@@ -101,9 +120,14 @@ async function defaultFetchTransactionsSince(since: Date): Promise<PaddleTransac
           }
         : undefined,
     });
+
+    // Stop if we've reached the limit
+    if (transactions.length >= maxTransactions) {
+      return { transactions, hasMore: true };
+    }
   }
 
-  return transactions;
+  return { transactions, hasMore: false };
 }
 
 /**
@@ -125,7 +149,8 @@ async function defaultGetUserByFirebaseUid(
 export function createDefaultDependencies(): ReconciliationDependencies {
   return {
     appSettingsRepo: createAppSettingsRepository(),
-    fetchTransactionsSince: defaultFetchTransactionsSince,
+    fetchTransactionsSince: (since, maxTransactions) =>
+      defaultFetchTransactionsSince(since, maxTransactions),
     getUserByFirebaseUid: defaultGetUserByFirebaseUid,
     processTransaction: processTransactionCompleted,
     generateJobId: () => `recon-${Date.now()}`,
@@ -165,9 +190,15 @@ export async function runPaddleReconciliation(
 
     console.log(`[${jobId}] Fetching transactions updated since ${syncFrom.toISOString()}`);
 
-    // 2. Fetch transactions from Paddle
-    const transactions = await deps.fetchTransactionsSince(syncFrom);
-    console.log(`[${jobId}] Found ${transactions.length} transactions to check`);
+    // 2. Fetch transactions from Paddle (with limit to prevent runaway)
+    const { transactions, hasMore } = await deps.fetchTransactionsSince(syncFrom, MAX_TRANSACTIONS_PER_RUN);
+    result.hasMore = hasMore;
+
+    if (hasMore) {
+      console.log(`[${jobId}] Found ${transactions.length}+ transactions (limit reached, more available)`);
+    } else {
+      console.log(`[${jobId}] Found ${transactions.length} transactions to check`);
+    }
 
     // 3. Process each transaction
     for (const transaction of transactions) {
@@ -198,6 +229,7 @@ export async function runPaddleReconciliation(
         const txnResult = await deps.processTransaction({
           transaction,
           pgUserId: pgUser.id,
+          firebaseUid: customData.firebase_uid,
           userEmail: pgUser.email,
           requestId: jobId,
         });

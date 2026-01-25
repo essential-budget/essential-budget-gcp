@@ -45,6 +45,7 @@ export interface PaddleTransaction {
 export interface ProcessTransactionParams {
   transaction: PaddleTransaction;
   pgUserId: string;
+  firebaseUid: string;  // Required for SSE routing
   userEmail: string;
   requestId: string;
   ipAddress?: string;
@@ -97,7 +98,7 @@ function getCreditsForPriceId(priceId: string): number | null {
 export async function processTransactionCompleted(
   params: ProcessTransactionParams
 ): Promise<ProcessTransactionResult> {
-  const { transaction, pgUserId, userEmail, requestId, ipAddress, userAgent } = params;
+  const { transaction, pgUserId, firebaseUid, userEmail, requestId, ipAddress, userAgent } = params;
 
   // ================================================================
   // DISTINGUISH: Subscription payment vs One-time credit purchase
@@ -149,6 +150,7 @@ export async function processTransactionCompleted(
 
   await creditsService.processPurchase({
     pgUserId,
+    firebaseUid,
     userEmail,
     priceId,
     transactionId: transaction.id,

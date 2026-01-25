@@ -139,6 +139,7 @@ creditsRoutes.post('/consume', async (c) => {
   const creditsService = createCreditsService();
   const result = await creditsService.consumeCredits({
     pgUserId: pgUser.id,
+    firebaseUid: user.uid,
     userEmail: user.email || '',
     amount: amt,
     reason,

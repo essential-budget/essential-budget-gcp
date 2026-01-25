@@ -19,3 +19,6 @@ save = true
 # e2e tests should be run via 'bun run test:e2e' which uses playwright
 # integration tests should be run via 'bun test:integration' with proper infrastructure
 exclude = ["e2e", "integration-tests"]
+
+# Preload script to set up test environment
+preload = ["./apps/backend/test-preload.ts"]

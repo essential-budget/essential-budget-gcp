@@ -127,6 +127,7 @@ app.post('/webhook', async (c) => {
           const result = await processTransactionCompleted({
             transaction,
             pgUserId: user.id,
+            firebaseUid,
             userEmail: user.eml ?? '',
             requestId,
             ipAddress: c.req.header('x-forwarded-for'),
@@ -206,6 +207,7 @@ app.post('/webhook', async (c) => {
         try {
           const bonusGranted = await creditsServiceForBonus.grantPremiumSignupBonus(
             user.id,
+            firebaseUid,
             user.eml ?? ''
           );
 
@@ -332,6 +334,7 @@ app.post('/webhook', async (c) => {
         try {
           const creditsRevoked = await creditsServiceForCancel.revokeCreditsOnSubscriptionCancel(
             user.id,
+            firebaseUid,
             user.eml ?? ''
           );
 

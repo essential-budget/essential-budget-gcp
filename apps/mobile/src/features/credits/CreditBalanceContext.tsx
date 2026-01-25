@@ -11,6 +11,7 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type { CreditBalance } from '@my-eb-app/shared';
 import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 // ============================================================================
 // TYPES
@@ -102,6 +103,24 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Subscribe to SSE events for real-time balance updates
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const handleCreditBalanceChange = (event: { eventType: string; data?: CreditBalance }) => {
+      if (event.eventType === 'credit-balance' && event.data) {
+        console.info('[CreditBalance] SSE update received:', event.data.total, 'credits');
+        setBalance(event.data);
+      }
+    };
+
+    const unsubscribe = dataSyncSSE.subscribe('credit-balance', handleCreditBalanceChange);
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isAuthenticated]);
 
   // Computed values
   const isLowBalance = useMemo(

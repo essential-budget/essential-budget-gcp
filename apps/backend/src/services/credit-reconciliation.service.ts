@@ -86,26 +86,22 @@ export function createDefaultReconcileDependencies(): ReconcileDependencies {
 
 /**
  * Check if a purchase has been processed (fast DB lookup)
+ * Uses optimized single-query ownership check.
  */
 export async function checkPurchaseStatus(
   transactionId: string,
   pgUserId: string,
   deps: Pick<ReconcileDependencies, 'creditPackRepo'> = { creditPackRepo: createCreditPackRepository() }
 ): Promise<ReconcileResult> {
-  const pack = await deps.creditPackRepo.findByTransactionId(transactionId);
+  // Single query: find pack AND verify ownership
+  const pack = await deps.creditPackRepo.findByTransactionIdForUser(transactionId, pgUserId);
 
   if (pack) {
-    // Verify ownership
-    const userPacks = await deps.creditPackRepo.findByUserId(pgUserId);
-    const userOwnsThisPack = userPacks.some((p) => p.txnId === transactionId);
-
-    if (userOwnsThisPack) {
-      return {
-        found: true,
-        credits: pack.creditsPurchased,
-        transactionId: pack.txnId,
-      };
-    }
+    return {
+      found: true,
+      credits: pack.creditsPurchased,
+      transactionId: pack.txnId,
+    };
   }
 
   return { found: false };
@@ -121,24 +117,23 @@ export async function reconcileTransaction(
 ): Promise<ReconcileResult> {
   const { transactionId, firebaseUid, pgUserId, userEmail, requestId, ipAddress, userAgent } = params;
 
-  // Check if already processed (idempotent fast path)
-  const existing = await deps.creditPackRepo.findByTransactionId(transactionId);
+  // Check if already processed with ownership verification (single optimized query)
+  const existing = await deps.creditPackRepo.findByTransactionIdForUser(transactionId, pgUserId);
 
   if (existing) {
-    // Verify ownership
-    const userPacks = await deps.creditPackRepo.findByUserId(pgUserId);
-    const userOwnsThisPack = userPacks.some((p) => p.txnId === transactionId);
+    return {
+      found: true,
+      credits: existing.creditsPurchased,
+      transactionId: existing.txnId,
+      source: 'cache',
+    };
+  }
 
-    if (userOwnsThisPack) {
-      return {
-        found: true,
-        credits: existing.creditsPurchased,
-        transactionId: existing.txnId,
-        source: 'cache',
-      };
-    } else {
-      return { found: false, error: 'Transaction not found' };
-    }
+  // Check if transaction exists but belongs to different user (security check)
+  const anyPack = await deps.creditPackRepo.findByTransactionId(transactionId);
+  if (anyPack) {
+    // Transaction exists but doesn't belong to this user
+    return { found: false, error: 'Transaction not found' };
   }
 
   // Fetch from Paddle API
@@ -170,6 +165,7 @@ export async function reconcileTransaction(
   const result = await deps.processTransaction({
     transaction: txnData,
     pgUserId,
+    firebaseUid,
     userEmail,
     requestId,
     ipAddress,
