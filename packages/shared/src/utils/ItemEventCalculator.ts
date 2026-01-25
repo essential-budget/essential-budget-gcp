@@ -16,7 +16,6 @@
  * - Handles custom event changes and overrides
  * - Maintains event position tracking across recurrences
  * - Properly sorts events by date, priority, and type
- * - Calculates and tracks running account balances
  * - Supports custom grouping headers (Month/Week/Pay Period)
  * - Tracks all monetary values in cents for precision
  *
@@ -34,17 +33,16 @@
  * - Handles payment date adjustments
  * - Supports amount overrides
  *
- * Balance Calculations:
- * - Tracks running balances across multiple accounts
+ * Balance Calculations (via calculateRunningTotals utility):
+ * - Running totals calculated separately by consumers after filtering
  * - Handles income vs expense calculations
  * - All calculations performed in cents for accuracy
- * - Provides currency values for display
  *
  * Additional Features:
  * - Timezone-safe date handling
  * - Proper sorting of mixed income/expense items
  * - Configurable forecast period
- * - Optional grouping with running totals
+ * - Optional grouping headers
  * - Comprehensive validation and error checking
  *
  * @example
@@ -206,70 +204,24 @@ export const calculateItemEvents = ({
   // Sort all events
   itemEvents = sortItemEvents(itemEvents);
 
-  // Calculate running totals
-  const totals = accounts.map((act) => ({
-    id: act.id,
-    nm: act.nm,
-    bal: act.bal,
-  })); // Already in cents
-
+  // Set index on each event (running totals calculated separately by consumers)
   itemEvents.forEach((event, index) => {
-    // Update running totals (all values already in cents)
-    const accountIndex = accounts.findIndex(
-      (a) => a.id === event.item.account.id,
-    );
-    // Get the effective amount, considering tracking items with transactions
-    let amount = event.change?.amt ?? event.amt;
-
-    // For tracking items with transactions, use the higher of budgeted or actual
-    if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
-      const transactionTotal = event.change.txs.reduce(
-        (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
-        0,
-      );
-      const budgetedAmount = Math.abs(amount);
-      amount = Math.sign(amount) * Math.max(budgetedAmount, transactionTotal);
-    }
-
-    // Update account balance(s) based on category type
-    if (event.item.category.typ === 'T') {
-      // Transfer: Update TWO accounts (debit source, credit destination)
-      // Note: For transfers, event.item.account should be the source account
-      // and event.item.xfr contains the destination account ID
-      const sourceAccountIndex = accountIndex; // This is already the source account index
-      const destAccountIndex = event.item.xfr
-        ? accounts.findIndex((a) => a.id === event.item.xfr)
-        : -1;
-
-      if (sourceAccountIndex !== -1) {
-        totals[sourceAccountIndex].bal -= amount; // Debit source account
-      }
-      if (destAccountIndex !== -1) {
-        totals[destAccountIndex].bal += amount; // Credit destination account
-      }
-    } else {
-      // Income/Expense: Update ONE account
-      totals[accountIndex].bal +=
-        event.item.category.typ === INCOME_CATEGORY ? amount : -amount;
-    }
     event.index = index;
-    // Create new instances of both the array and each object inside it
-    event.totals = totals.map((total) => ({ ...total }));
   });
 
   return itemEvents;
 };
 
 /**
- * Recalculates running totals for a set of events.
- * Use this after filtering events (e.g., removing resolved events for planner display)
+ * Calculates running totals for a set of events.
+ * Call this after filtering events (e.g., removing resolved events for planner display)
  * to ensure running balances are correct for the displayed events.
  *
- * @param events - ItemEvent[] to recalculate totals for (should already be sorted)
+ * @param events - ItemEvent[] to calculate totals for (should already be sorted)
  * @param accounts - Account[] with starting balances
  * @returns The same events array with updated totals (mutates in place for performance)
  */
-export const recalculateRunningTotals = (
+export const calculateRunningTotals = (
   events: ItemEvent[],
   accounts: Account[],
 ): ItemEvent[] => {
@@ -324,7 +276,7 @@ export const recalculateRunningTotals = (
  * Adds planner headers to a list of item events for display in PlannerGrid.
  * Headers group events by time period (month, week, pay period, etc.) and show totals.
  *
- * IMPORTANT: Filter out resolved events and call recalculateRunningTotals() BEFORE
+ * IMPORTANT: Filter out resolved events and call calculateRunningTotals() BEFORE
  * calling this function to ensure header totals and running balances are correct.
  *
  * @param events - ItemEvent[] (should be pre-filtered to exclude resolved events)

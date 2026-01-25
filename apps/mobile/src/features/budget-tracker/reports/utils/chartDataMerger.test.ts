@@ -4,6 +4,7 @@ import {
   shouldQueryHistory,
   normalizeDateRange,
   combineEventsForPayPeriodCalculation,
+  filterScheduledEvents,
 } from './chartDataMerger';
 import type {
   ItemEvent,
@@ -198,6 +199,107 @@ describe('chartDataMerger', () => {
       expect(result).toHaveLength(2);
       expect(result.find(e => e.pos === 0)?.amt).toBe(100); // Unchanged
       expect(result.find(e => e.pos === 1)?.amt).toBe(250); // Updated
+    });
+
+    it('should match by itemId, schId, AND position (one-time schedules with same pos but different schId)', () => {
+      // This test covers the bug where multiple one-time schedules for the same item
+      // all have pos=1, causing key collisions when only using itemId_pos.
+      // The fix uses itemId_schId_pos to distinguish them.
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'income-item' },
+          schId: 'schedule-A',
+          pos: 1,
+          amt: 1000,
+          id: 'event-A',
+          payOn: new Date('2025-01-15'),
+        }),
+        createItemEvent({
+          item: { id: 'income-item' },
+          schId: 'schedule-B',
+          pos: 1, // Same pos as above (both one-time)
+          amt: 2000,
+          id: 'event-B',
+          payOn: new Date('2025-01-20'),
+        }),
+      ];
+
+      const historyItems = [
+        createHistoryItem({
+          itmId: 'income-item',
+          schId: 'schedule-A', // Matches first event
+          pos: 1,
+          amt: 1100, // Resolved with different amount
+        }),
+      ];
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
+
+      expect(result).toHaveLength(2);
+
+      const eventA = result.find(e => e.schId === 'schedule-A');
+      const eventB = result.find(e => e.schId === 'schedule-B');
+
+      // Event A should be updated from history (resolved)
+      expect(eventA?.amt).toBe(1100);
+      expect(eventA?.sts).toBe(ItemEventStatus.Resolved);
+      expect(eventA?.fromHistory).toBe(true);
+
+      // Event B should remain unchanged (no matching history)
+      expect(eventB?.amt).toBe(2000);
+      expect(eventB?.sts).toBe(ItemEventStatus.Scheduled);
+      expect(eventB?.fromHistory).toBeUndefined();
+    });
+
+    it('should not create duplicates when multiple one-time schedules have same itemId_pos', () => {
+      // Regression test for duplicate resolved events bug:
+      // When two history items had the same itemId_pos but different schId,
+      // the old code would match both to the same event, causing duplicates.
+      const itemEvents = [
+        createItemEvent({
+          item: { id: 'income-item' },
+          schId: 'schedule-A',
+          pos: 1,
+          amt: 1000,
+          id: 'event-A',
+        }),
+        createItemEvent({
+          item: { id: 'income-item' },
+          schId: 'schedule-B',
+          pos: 1,
+          amt: 2000,
+          id: 'event-B',
+        }),
+      ];
+
+      const historyItems = [
+        createHistoryItem({
+          id: 'history-A',
+          itmId: 'income-item',
+          schId: 'schedule-A',
+          pos: 1,
+          amt: 1100,
+        }),
+        createHistoryItem({
+          id: 'history-B',
+          itmId: 'income-item',
+          schId: 'schedule-B',
+          pos: 1,
+          amt: 2100,
+        }),
+      ];
+
+      const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
+
+      // Should have exactly 2 events, not 4 (no duplicates)
+      expect(result).toHaveLength(2);
+
+      // Each event should be updated with its corresponding history
+      const eventA = result.find(e => e.schId === 'schedule-A');
+      const eventB = result.find(e => e.schId === 'schedule-B');
+
+      expect(eventA?.amt).toBe(1100);
+      expect(eventB?.amt).toBe(2100);
     });
 
     // ===================
@@ -1584,6 +1686,81 @@ describe('chartDataMerger', () => {
 
       // Should be excluded because category lookup finds it's income
       expect(result).toHaveLength(0);
+    });
+  });
+
+  describe('filterScheduledEvents', () => {
+    it('should filter out header events', () => {
+      const events: GridItemEvent[] = [
+        { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
+        createItemEvent({ id: 'event1', item: {} }),
+      ];
+
+      const result = filterScheduledEvents(events);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('event1');
+    });
+
+    it('should filter out resolved events', () => {
+      const events: GridItemEvent[] = [
+        createItemEvent({ id: 'scheduled', sts: ItemEventStatus.Scheduled, item: {} }),
+        createItemEvent({ id: 'resolved', sts: ItemEventStatus.Resolved, item: {} }),
+      ];
+
+      const result = filterScheduledEvents(events);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('scheduled');
+    });
+
+    it('should filter out both headers and resolved events', () => {
+      const events: GridItemEvent[] = [
+        { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
+        createItemEvent({ id: 'scheduled', sts: ItemEventStatus.Scheduled, item: {} }),
+        createItemEvent({ id: 'resolved', sts: ItemEventStatus.Resolved, item: {} }),
+        createItemEvent({ id: 'paid', sts: ItemEventStatus.Paid, item: {} }),
+      ];
+
+      const result = filterScheduledEvents(events);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((e) => e.id)).toEqual(['scheduled', 'paid']);
+    });
+
+    it('should return empty array when all events are headers or resolved', () => {
+      const events: GridItemEvent[] = [
+        { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
+        createItemEvent({ id: 'resolved', sts: ItemEventStatus.Resolved, item: {} }),
+      ];
+
+      const result = filterScheduledEvents(events);
+
+      expect(result).toHaveLength(0);
+    });
+
+    it('should return empty array for empty input', () => {
+      const result = filterScheduledEvents([]);
+
+      expect(result).toHaveLength(0);
+    });
+
+    it('should preserve event properties in filtered results', () => {
+      const event = createItemEvent({
+        id: 'test-event',
+        nm: 'Test Name',
+        amt: 500,
+        sts: ItemEventStatus.Scheduled,
+        item: { id: 'item1', nm: 'Test Item' },
+      });
+
+      const result = filterScheduledEvents([event]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('test-event');
+      expect(result[0].nm).toBe('Test Name');
+      expect(result[0].amt).toBe(500);
+      expect(result[0].item.nm).toBe('Test Item');
     });
   });
 });

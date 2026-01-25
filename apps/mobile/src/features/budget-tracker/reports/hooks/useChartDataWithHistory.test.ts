@@ -357,7 +357,7 @@ describe('useChartDataWithHistory', () => {
         stsFormatted: 'Resolved',
       };
 
-      const optimisticMap = new Map([['item1_0', optimisticEvent]]);
+      const optimisticMap = new Map([['item1_sch1_0', optimisticEvent]]);
       const mockService = createMockService({ optimisticallyResolved: optimisticMap });
 
       const { result } = renderHook(() =>
@@ -588,7 +588,7 @@ describe('useChartDataWithHistory', () => {
         payOn: new Date('2025-01-15'),
       });
 
-      const undoMap = new Map([['item-undo_0', undoEvent]]);
+      const undoMap = new Map([['item-undo_sch1_0', undoEvent]]);
       const mockService = createMockService({ optimisticallyUnresolved: undoMap });
 
       const { result } = renderHook(() =>
@@ -608,6 +608,7 @@ describe('useChartDataWithHistory', () => {
         {
           id: 'h-undo',
           itmId: 'item-undo',
+          schId: 'sch1',
           pos: 0,
           nm: 'Undo Item',
           amt: 5000,
@@ -629,7 +630,7 @@ describe('useChartDataWithHistory', () => {
         payOn: new Date('2025-01-15'),
       });
 
-      const undoMap = new Map([['item-undo_0', undoEvent]]);
+      const undoMap = new Map([['item-undo_sch1_0', undoEvent]]);
       const mockService = createMockService({
         historyItems: historyItems as any,
         optimisticallyUnresolved: undoMap,
@@ -668,7 +669,7 @@ describe('useChartDataWithHistory', () => {
         payOn: new Date('2025-01-20T12:00:00'), // Different payOn
       });
 
-      const undoMap = new Map([['item-1_0', undoEvent]]);
+      const undoMap = new Map([['item-1_sch1_0', undoEvent]]);
       const mockService = createMockService({ optimisticallyUnresolved: undoMap });
 
       const { result } = renderHook(() =>
@@ -693,7 +694,7 @@ describe('useChartDataWithHistory', () => {
         payOn: new Date('2025-01-15'),
       });
 
-      const undoMap = new Map([['item-1_0', undoEvent]]);
+      const undoMap = new Map([['item-1_sch1_0', undoEvent]]);
       const mockService = createMockService({ optimisticallyUnresolved: undoMap });
 
       const { result, rerender } = renderHook(
@@ -719,7 +720,7 @@ describe('useChartDataWithHistory', () => {
 
       // The cleanup effect should call clearOptimisticUndo
       await waitFor(() => {
-        expect(mockService.clearOptimisticUndo).toHaveBeenCalledWith('item-1_0');
+        expect(mockService.clearOptimisticUndo).toHaveBeenCalledWith('item-1_sch1_0');
       });
     });
   });

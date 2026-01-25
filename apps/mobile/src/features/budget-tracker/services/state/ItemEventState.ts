@@ -35,7 +35,7 @@ import {
   PlannerHeaderType as PlannerHeaderTypeEnum,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { calculateItemEvents, addPlannerHeaders, recalculateRunningTotals } from '@my-eb-app/shared';
+import { calculateItemEvents, addPlannerHeaders, calculateRunningTotals } from '@my-eb-app/shared';
 
 /**
  * Dependencies required for ItemEventState
@@ -56,18 +56,22 @@ export interface ItemEventStateDependencies {
  * State manager for item events
  */
 export class ItemEventState {
-  // Raw events without headers (includes resolved events for charts)
+  // Raw events (includes resolved, no headers, no totals)
   private readonly itemEventsSubject = new BehaviorSubject<ItemEvent[]>([]);
-  // Planner events: resolved events filtered out + headers added
+  // Non-resolved events (resolved filtered out, totals calculated, no headers)
+  private readonly nonResolvedEventsSubject = new BehaviorSubject<ItemEvent[]>([]);
+  // Planner events (resolved filtered out, totals calculated, headers added)
   private readonly plannerEventsSubject = new BehaviorSubject<GridItemEvent[]>(
     [],
   );
   private readonly selectedItemEventSubject =
     new BehaviorSubject<ItemEvent | null>(null);
 
-  // Raw events for charts (includes resolved events, no headers)
+  // Raw events (includes resolved, no headers, no totals)
   public readonly itemEvents$ = this.itemEventsSubject.asObservable();
-  // Planner events for PlannerGrid (resolved filtered out + headers)
+  // Non-resolved events (resolved filtered out, totals calculated, no headers)
+  public readonly nonResolvedEvents$ = this.nonResolvedEventsSubject.asObservable();
+  // Planner events (resolved filtered out, totals calculated, headers added)
   public readonly plannerEvents$ = this.plannerEventsSubject.asObservable();
   public readonly selectedItemEvent$ =
     this.selectedItemEventSubject.asObservable();
@@ -117,6 +121,7 @@ export class ItemEventState {
               items.length === 0
             ) {
               this.itemEventsSubject.next([]);
+              this.nonResolvedEventsSubject.next([]);
               return;
             }
 
@@ -254,6 +259,15 @@ export class ItemEventState {
       newRawEvents[rawEventIndex] = updatedEvent;
       this.itemEventsSubject.next(newRawEvents);
     }
+
+    // Update chart events (totals will be recalculated on next full update)
+    const currentChartEvents = this.nonResolvedEventsSubject.value;
+    const chartEventIndex = currentChartEvents.findIndex((e) => e.id === eventId);
+    if (chartEventIndex !== -1) {
+      const newChartEvents = [...currentChartEvents];
+      newChartEvents[chartEventIndex] = updatedEvent;
+      this.nonResolvedEventsSubject.next(newChartEvents);
+    }
   }
 
   /**
@@ -261,6 +275,7 @@ export class ItemEventState {
    */
   clearItemEvents(): void {
     this.itemEventsSubject.next([]);
+    this.nonResolvedEventsSubject.next([]);
     this.plannerEventsSubject.next([]);
     this.selectedItemEventSubject.next(null);
   }
@@ -292,6 +307,7 @@ export class ItemEventState {
           next: (selectedBudget) => {
             if (!selectedBudget) {
               this.itemEventsSubject.next([]);
+              this.nonResolvedEventsSubject.next([]);
               this.currentCalculation = undefined;
               resolve();
               return;
@@ -302,6 +318,7 @@ export class ItemEventState {
           error: (error) => {
             console.error('Error checking selected budget:', error);
             this.itemEventsSubject.next([]);
+            this.nonResolvedEventsSubject.next([]);
             this.currentCalculation = undefined;
             reject(error);
           },
@@ -362,6 +379,7 @@ export class ItemEventState {
             items === undefined
           ) {
             this.itemEventsSubject.next([]);
+            this.nonResolvedEventsSubject.next([]);
             this.currentCalculation = undefined;
             resolve();
             return;
@@ -413,17 +431,19 @@ export class ItemEventState {
             return;
           }
 
-          // Store raw events (for charts - includes resolved events with their totals)
+          // Store raw events (no totals, includes resolved)
           this.itemEventsSubject.next(rawEvents);
 
-          // Filter out resolved events for planner display
+          // Filter out resolved events for charts and planner
           const nonResolvedEvents = rawEvents.filter(
             (event) => event.sts !== ItemEventStatus.Resolved,
           );
 
-          // Recalculate running totals for filtered events
-          // This ensures planner shows correct balances without resolved events affecting them
-          recalculateRunningTotals(nonResolvedEvents, accounts);
+          // Calculate running totals for filtered events
+          calculateRunningTotals(nonResolvedEvents, accounts);
+
+          // Store chart events (filtered, with totals, no headers)
+          this.nonResolvedEventsSubject.next(nonResolvedEvents);
 
           // Add headers for planner display
           const plannerEvents = addPlannerHeaders(nonResolvedEvents, headerType);
@@ -451,6 +471,7 @@ export class ItemEventState {
         error: (error) => {
           console.error('Error calculating item events:', error);
           this.itemEventsSubject.next([]);
+          this.nonResolvedEventsSubject.next([]);
           this.currentCalculation = undefined;
           reject(error);
         },

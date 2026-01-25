@@ -125,13 +125,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private isLoadingBudget = false;
 
   // Optimistic resolution tracking - stores full event data for events being resolved
-  // Key format: `${itemId}_${pos}` to uniquely identify event positions
+  // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
+  // (falls back to `${itemId}_${pos}` for old entries without schId)
   // Stores full ItemEvent so we can add it back if ItemEventState removes it before history confirms
   private optimisticallyResolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
   public readonly optimisticallyResolved$ = this.optimisticallyResolvedSubject.asObservable();
 
   // Optimistic undo tracking - stores events being undone to show as scheduled
-  // Key format: `${itemId}_${pos}` to uniquely identify event positions
+  // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
   // Value: The ItemEvent to display as scheduled while undo is processing
   private optimisticallyUnresolvedSubject = new BehaviorSubject<Map<string, ItemEvent>>(new Map());
   public readonly optimisticallyUnresolved$ = this.optimisticallyUnresolvedSubject.asObservable();
@@ -147,8 +148,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedCategory$: Observable<Category | null>;
   public readonly items$: Observable<Item[] | null>;
   public readonly selectedItem$: Observable<Item | null>;
-  // Raw item events (no headers, includes resolved) - for charts
+  // Raw item events (no headers, no totals, includes resolved)
   public readonly itemEvents$!: Observable<ItemEvent[]>;
+  // Non-resolved events (resolved filtered out, totals calculated, no headers)
+  public readonly nonResolvedEvents$!: Observable<ItemEvent[]>;
   // Planner events (resolved filtered out + headers) - for PlannerGrid
   public readonly plannerEvents$!: Observable<GridItemEvent[]>;
   public readonly selectedItemEvent$!: Observable<ItemEvent | null>;
@@ -224,6 +227,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       isLoadingBudget: () => this.isLoadingBudget,
     });
     this.itemEvents$ = this.itemEventState.itemEvents$;
+    this.nonResolvedEvents$ = this.itemEventState.nonResolvedEvents$;
     this.plannerEvents$ = this.itemEventState.plannerEvents$;
     this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
 
@@ -1824,7 +1828,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Add optimistic resolution BEFORE API call for immediate UI feedback
       // Store full event data so charts can display it even after ItemEventState removes it
-      const eventKey = `${itemId}_${position}`;
+      // Key includes schId to distinguish between different schedules with same position
+      // (e.g., multiple one-time schedules all with pos=1)
+      const eventKey = itemEvent.schId
+        ? `${itemId}_${itemEvent.schId}_${position}`
+        : `${itemId}_${position}`;
 
       const currentMap = new Map(this.optimisticallyResolvedSubject.value);
       currentMap.set(eventKey, itemEvent);
@@ -2269,7 +2277,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Add optimistic undo BEFORE API call for immediate UI feedback
       // Store the event to display as scheduled while undo is processing
-      const eventKey = `${historyItem.itmId}_${historyItem.pos}`;
+      // Key includes schId to distinguish between different schedules with same position
+      const eventKey = historyItem.schId
+        ? `${historyItem.itmId}_${historyItem.schId}_${historyItem.pos}`
+        : `${historyItem.itmId}_${historyItem.pos}`;
       const resolvedEvent = this.optimisticallyResolvedSubject.value.get(eventKey);
 
       // Create the scheduled event to show during undo

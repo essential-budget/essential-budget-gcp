@@ -26,10 +26,6 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
-import {
-  ItemEventHeader,
-  GridItemEvent,
-} from '@my-eb-app/shared/types/budget-tracker';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
@@ -43,7 +39,7 @@ import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components
 import ItemEventEditModal from '@/features/budget-tracker/planner/components/ItemEventEditModal';
 
 interface AccountBalanceChartProps {
-  itemEvents: GridItemEvent[]; // Changed to accept headers too
+  itemEvents: ItemEvent[]; // Pre-filtered non-resolved events with totals calculated
   accounts: Account[];
   categories: Category[];
   budgetTrackerService: IBudgetTrackerService;
@@ -200,22 +196,17 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     setSvgElement(node);
   }, []);
 
-  // Filter out header events for date range calculation and chart processing
-  const nonHeaderItemEvents = useMemo(
-    () => itemEvents.filter((e): e is ItemEvent => !e.header),
-    [itemEvents],
-  );
-
+  // itemEvents are pre-filtered (no resolved, no headers) with totals calculated
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       DateUtils.toDateAtNoon(new Date()),
-      nonHeaderItemEvents,
+      itemEvents,
       categories,
       periodOffset,
     );
     return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, nonHeaderItemEvents, categories, periodOffset]);
+  }, [selectedPeriod, itemEvents, categories, periodOffset]);
 
   useEffect(() => {
     if (onDateRangeChange) {
@@ -294,331 +285,29 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     accountTransactionData,
     allEventsByAccount,
   } = useMemo(() => {
-    // itemEvents already contain headers if they were generated with headers enabled
-    // Extract headers which contain aggregated income/expense data
-    const headers = itemEvents.filter(
-      (event: GridItemEvent): event is ItemEventHeader =>
-        'header' in event && (event as any).header === true,
-    );
-
-    // Process events to generate chart data points
+    // itemEvents are pre-filtered (no resolved, no headers) with totals calculated
     const chartData: ChartDataPoint[] = [];
 
-    // If we have headers, use them to create aggregated data points
-    if (headers.length > 0) {
-      // Find the current period header based on the date range
-      // IMPORTANT: Use nonHeaderItemEvents (not merged) to keep pay period boundaries consistent
+    // Process events using pre-calculated totals
       const { startDate, endDate } = getDateRangeForPeriod(
         selectedPeriod,
         DateUtils.toDateAtNoon(new Date()),
-        nonHeaderItemEvents,
-        categories,
-        periodOffset,
-      );
-
-      // Initialize running balances from the first event in the period
-      const runningBalances: { [key: string]: number } = {};
-
-      // Find the first event in the period that has totals
-      const firstEventInPeriod = itemEvents
-        .filter((e): e is ItemEvent => {
-          if ('header' in e && e.header) return false;
-          return e.payOn >= startDate && e.payOn < endDate;
-        })
-        .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
-        .find((e) => e.totals && e.totals.length > 0);
-
-      if (firstEventInPeriod && firstEventInPeriod.totals) {
-        // Use the totals from the first event, but adjust for the transaction itself
-        // The totals show the balance AFTER the transaction
-        firstEventInPeriod.totals.forEach((total) => {
-          let balanceBeforeTransaction = total.bal;
-
-          // If this account had the transaction, reverse it to get the starting balance
-          if (firstEventInPeriod.item?.account?.nm === total.nm) {
-            const amount = firstEventInPeriod.amt || 0;
-            if (firstEventInPeriod.item?.category?.typ === 'I') {
-              balanceBeforeTransaction -= amount; // Remove income
-            } else if (firstEventInPeriod.item?.category?.typ === 'E') {
-              balanceBeforeTransaction += amount; // Add back expense
-            }
-          }
-
-          runningBalances[total.nm] = balanceBeforeTransaction;
-        });
-      } else {
-        // No events with totals in period, check the last event before the period
-        const lastEventBefore = itemEvents
-          .filter((e): e is ItemEvent => {
-            if ('header' in e && e.header) return false;
-            return e.payOn < startDate;
-          })
-          .sort((a, b) => b.payOn.getTime() - a.payOn.getTime())
-          .find((e) => e.totals && e.totals.length > 0);
-
-        if (lastEventBefore && lastEventBefore.totals) {
-          // Use the balance from the last event before the period
-          lastEventBefore.totals.forEach((total) => {
-            runningBalances[total.nm] = total.bal;
-          });
-        } else {
-          // No totals found, start from 0
-          accounts.forEach((account) => {
-            runningBalances[account.nm] = 0;
-          });
-        }
-      }
-
-      // Save the starting balances before we modify them
-      const startingBalances = { ...runningBalances };
-
-      // Group events by date to create data points (only within period)
-      const eventsByDate = new Map<string, ItemEvent[]>();
-      const headersByDate = new Map<string, ItemEventHeader>();
-
-      itemEvents.forEach((event: GridItemEvent) => {
-        // Only process events within our period
-        if (event.payOn >= startDate && event.payOn < endDate) {
-          const eventDate = DateUtils.toDateAtNoon(event.payOn);
-          const dateKey = eventDate.toISOString();
-
-          if ('header' in event && event.header) {
-            headersByDate.set(dateKey, event as ItemEventHeader);
-          } else {
-            const itemEvent = event as ItemEvent;
-            if (itemEvent.item && itemEvent.item.account) {
-              if (!eventsByDate.has(dateKey)) {
-                eventsByDate.set(dateKey, []);
-              }
-              eventsByDate.get(dateKey)!.push(itemEvent);
-            }
-          }
-        }
-      });
-
-      // Get all unique dates and sort them
-      const allDates = new Set<string>([
-        ...eventsByDate.keys(),
-        ...headersByDate.keys(),
-      ]);
-      const sortedDates = Array.from(allDates).sort();
-
-      // Process each date chronologically
-      sortedDates.forEach((dateKey) => {
-        const date = new Date(dateKey);
-        const events = eventsByDate.get(dateKey) || [];
-
-        // Process events for this date to update balances
-        // Use the totals from the events if available (this is what PlannerGrid uses)
-        const lastEventWithTotals = events
-          .filter((e) => e.totals && e.totals.length > 0)
-          .pop();
-
-        if (lastEventWithTotals && lastEventWithTotals.totals) {
-          // Use the actual balances from the event totals
-          lastEventWithTotals.totals.forEach((total) => {
-            runningBalances[total.nm] = total.bal;
-          });
-        } else {
-          // Fallback: manually calculate if no totals available
-          events.forEach((itemEvent) => {
-            if (itemEvent.item && itemEvent.item.account) {
-              const accountName = itemEvent.item.account.nm;
-              const amount = itemEvent.amt || 0;
-
-              if (itemEvent.item.category.typ === 'I') {
-                runningBalances[accountName] =
-                  (runningBalances[accountName] || 0) + amount;
-              } else if (itemEvent.item.category.typ === 'E') {
-                runningBalances[accountName] =
-                  (runningBalances[accountName] || 0) - amount;
-              }
-            }
-          });
-        }
-
-        // Create a data point for this date with current balances
-        const total = Object.values(runningBalances).reduce(
-          (sum, bal) => sum + bal,
-          0,
-        );
-
-        const dataPoint: ChartDataPoint = {
-          date,
-          dateLabel: date.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total,
-          ...runningBalances,
-        };
-
-        chartData.push(dataPoint);
-      });
-
-      // Ensure we have data points at start and end of period
-      if (chartData.length === 0 || chartData[0].date > startDate) {
-        // Add a data point at the start of the period using the STARTING balances
-        const startTotal = Object.values(startingBalances).reduce(
-          (sum, bal) => sum + bal,
-          0,
-        );
-        chartData.unshift({
-          date: startDate,
-          dateLabel: startDate.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total: startTotal,
-          ...startingBalances,
-        });
-      }
-
-      // Filter data points to only show the selected period
-      const periodData = chartData.filter(
-        (d) => d.date >= startDate && d.date < endDate,
-      );
-
-      // Always include start and end dates as data points
-      // Check if we already have data points for these dates
-      const hasStartDate = periodData.some(
-        (d) =>
-          d.date.toISOString().split('T')[0] ===
-          startDate.toISOString().split('T')[0],
-      );
-      const hasEndDate = periodData.some((d) => {
-        // End date is exclusive, so we check for the day before
-        const dayBeforeEnd = new Date(endDate);
-        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
-        return (
-          d.date.toISOString().split('T')[0] ===
-          dayBeforeEnd.toISOString().split('T')[0]
-        );
-      });
-
-      // If we don't have a data point for the start date, create one
-      if (!hasStartDate && periodData.length > 0) {
-        // Use the running balances at the start of the period
-        const firstPoint = periodData[0];
-        periodData.unshift({
-          date: startDate,
-          dateLabel: startDate.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total: firstPoint.total,
-          ...Object.fromEntries(
-            accounts.map((acc) => [acc.nm, firstPoint[acc.nm] || 0]),
-          ),
-        });
-      }
-
-      // If we don't have a data point for the last day, create one
-      if (!hasEndDate && periodData.length > 0) {
-        const lastPoint = periodData[periodData.length - 1];
-        const dayBeforeEnd = new Date(endDate);
-        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
-
-        periodData.push({
-          date: dayBeforeEnd,
-          dateLabel: dayBeforeEnd.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
-          total: lastPoint.total,
-          ...Object.fromEntries(
-            accounts.map((acc) => [acc.nm, lastPoint[acc.nm] || 0]),
-          ),
-        });
-      }
-
-      const finalBalances =
-        periodData.length > 0 ? periodData[periodData.length - 1] : null;
-
-      // Track individual transaction events for each account
-      interface TransactionEvent {
-        id: string;
-        date: Date;
-        amount: number;
-        name: string;
-        type: 'I' | 'E'; // Income or Expense
-      }
-
-      // Build a map of account name -> array of transaction events
-      const transactionEventsMap = new Map<string, TransactionEvent[]>();
-      const eventsByAccountMap = new Map<string, ItemEvent[]>();
-
-      // Track all events for each account
-      itemEvents.forEach((event) => {
-        if (!('header' in event) || !event.header) {
-          const itemEvent = event as ItemEvent;
-          // Track both income (I) and expense (E) events within the period
-          if (
-            itemEvent.item &&
-            (itemEvent.item.category?.typ === 'I' ||
-              itemEvent.item.category?.typ === 'E') &&
-            itemEvent.payOn >= startDate &&
-            itemEvent.payOn < endDate
-          ) {
-            const accountName = itemEvent.item.account.nm;
-
-            if (!transactionEventsMap.has(accountName)) {
-              transactionEventsMap.set(accountName, []);
-            }
-            if (!eventsByAccountMap.has(accountName)) {
-              eventsByAccountMap.set(accountName, []);
-            }
-
-            // Add the individual event
-            transactionEventsMap.get(accountName)!.push({
-              id: itemEvent.id,
-              date: DateUtils.toDateAtNoon(itemEvent.payOn),
-              amount: itemEvent.amt || 0,
-              name: itemEvent.item.nm,
-              type: itemEvent.item.category.typ as 'I' | 'E',
-            });
-
-            eventsByAccountMap.get(accountName)!.push(itemEvent);
-          }
-        }
-      });
-
-      // Return the period data
-      return {
-        chartData: periodData,
-        finalBalances,
-        accountTransactionData: transactionEventsMap,
-        allEventsByAccount: eventsByAccountMap,
-      };
-    } else {
-      // No headers - process events directly to create daily balance snapshots
-      // IMPORTANT: Use nonHeaderItemEvents (not merged) to keep pay period boundaries consistent
-      const { startDate, endDate } = getDateRangeForPeriod(
-        selectedPeriod,
-        DateUtils.toDateAtNoon(new Date()),
-        nonHeaderItemEvents,
+        itemEvents,
         categories,
         periodOffset,
       );
 
       // Group events by date
       const eventsByDate = new Map<string, ItemEvent[]>();
-      itemEvents.forEach((event) => {
-        if (!('header' in event)) {
-          const itemEvent = event as ItemEvent;
-          const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
-          if (!eventsByDate.has(dateKey)) {
-            eventsByDate.set(dateKey, []);
-          }
-          eventsByDate.get(dateKey)!.push(itemEvent);
+      itemEvents.forEach((itemEvent) => {
+        const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
+        if (!eventsByDate.has(dateKey)) {
+          eventsByDate.set(dateKey, []);
         }
+        eventsByDate.get(dateKey)!.push(itemEvent);
       });
 
-      // Calculate running balances for each date
+      // Initialize running balances from account starting balances
       const runningBalances: { [key: string]: number } = {};
       accounts.forEach((account) => {
         runningBalances[account.nm] = account.bal || 0;
@@ -631,21 +320,17 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         const date = new Date(dateKey);
         const dayEvents = eventsByDate.get(dateKey)!;
 
-        // Process events for this date
-        dayEvents.forEach((itemEvent) => {
-          if (itemEvent.item && itemEvent.item.account) {
-            const accountName = itemEvent.item.account.nm;
-            const amount = itemEvent.amt || 0;
+        // Use pre-calculated totals from the last event on this date
+        const lastEventWithTotals = dayEvents
+          .filter((e) => e.totals && e.totals.length > 0)
+          .pop();
 
-            if (itemEvent.item.category.typ === 'I') {
-              runningBalances[accountName] =
-                (runningBalances[accountName] || 0) + amount;
-            } else if (itemEvent.item.category.typ === 'E') {
-              runningBalances[accountName] =
-                (runningBalances[accountName] || 0) - amount;
-            }
-          }
-        });
+        if (lastEventWithTotals && lastEventWithTotals.totals) {
+          // Use the actual balances from the event totals
+          lastEventWithTotals.totals.forEach((total) => {
+            runningBalances[total.nm] = total.bal;
+          });
+        }
 
         // Calculate total
         const total = Object.values(runningBalances).reduce(
@@ -746,38 +431,35 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const transactionEventsMap = new Map<string, TransactionEvent[]>();
       const eventsByAccountMap = new Map<string, ItemEvent[]>();
 
-      // Track all events for each account
-      itemEvents.forEach((event) => {
-        if (!('header' in event) || !event.header) {
-          const itemEvent = event as ItemEvent;
-          // Track both income (I) and expense (E) events within the period
-          if (
-            itemEvent.item &&
-            (itemEvent.item.category?.typ === 'I' ||
-              itemEvent.item.category?.typ === 'E') &&
-            itemEvent.payOn >= startDate &&
-            itemEvent.payOn < endDate
-          ) {
-            const accountName = itemEvent.item.account.nm;
+      // Track all events for each account (itemEvents excludes resolved)
+      itemEvents.forEach((itemEvent) => {
+        // Track both income (I) and expense (E) events within the period
+        if (
+          itemEvent.item &&
+          (itemEvent.item.category?.typ === 'I' ||
+            itemEvent.item.category?.typ === 'E') &&
+          itemEvent.payOn >= startDate &&
+          itemEvent.payOn < endDate
+        ) {
+          const accountName = itemEvent.item.account.nm;
 
-            if (!transactionEventsMap.has(accountName)) {
-              transactionEventsMap.set(accountName, []);
-            }
-            if (!eventsByAccountMap.has(accountName)) {
-              eventsByAccountMap.set(accountName, []);
-            }
-
-            // Add the individual event
-            transactionEventsMap.get(accountName)!.push({
-              id: itemEvent.id,
-              date: DateUtils.toDateAtNoon(itemEvent.payOn),
-              amount: itemEvent.amt || 0,
-              name: itemEvent.item.nm,
-              type: itemEvent.item.category.typ as 'I' | 'E',
-            });
-
-            eventsByAccountMap.get(accountName)!.push(itemEvent);
+          if (!transactionEventsMap.has(accountName)) {
+            transactionEventsMap.set(accountName, []);
           }
+          if (!eventsByAccountMap.has(accountName)) {
+            eventsByAccountMap.set(accountName, []);
+          }
+
+          // Add the individual event
+          transactionEventsMap.get(accountName)!.push({
+            id: itemEvent.id,
+            date: DateUtils.toDateAtNoon(itemEvent.payOn),
+            amount: itemEvent.amt || 0,
+            name: itemEvent.item.nm,
+            type: itemEvent.item.category.typ as 'I' | 'E',
+          });
+
+          eventsByAccountMap.get(accountName)!.push(itemEvent);
         }
       });
 
@@ -787,7 +469,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         accountTransactionData: transactionEventsMap,
         allEventsByAccount: eventsByAccountMap,
       };
-    }
   }, [itemEvents, accounts, categories, selectedPeriod, periodOffset]);
 
   // Account colors - use theme palette or fallback to defaults
@@ -2210,12 +1891,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     ],
   );
 
-  // IMPORTANT: Use nonHeaderItemEvents to keep pay period boundaries consistent
+  // IMPORTANT: Use itemEvents to keep pay period boundaries consistent
   const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,
-    nonHeaderItemEvents,
+    itemEvents,
     categories,
     periodOffset,
   );
