@@ -77,6 +77,7 @@ creditsRoutes.get('/prices', async (c) => {
       price: tier.price,
       priceFmt: `$${tier.price.toFixed(2)}`,
       pricePerCredit: tier.price / tier.credits,
+      discount: tier.discount,
     };
   });
 

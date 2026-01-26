@@ -1,6 +1,6 @@
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import type { PaymentService, CheckoutEventCallback, PurchaseResult } from './PaymentService';
+import type { PaymentService, CheckoutEventCallback, CheckoutOptions, PurchaseResult } from './PaymentService';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -60,7 +60,8 @@ export class PaddlePaymentService implements PaymentService {
     productId: string,
     userEmail: string,
     userId: string,
-    onEvent: CheckoutEventCallback
+    onEvent: CheckoutEventCallback,
+    options?: CheckoutOptions
   ): void {
     if (!this.paddle) {
       throw new Error('Paddle not initialized');
@@ -74,8 +75,9 @@ export class PaddlePaymentService implements PaymentService {
       customData: { firebase_uid: userId },
       settings: {
         displayMode: 'overlay',
-        theme: 'light',
+        theme: options?.theme ?? 'light',
         locale: 'en',
+        allowLogout: false,
       },
     });
   }

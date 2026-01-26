@@ -16,7 +16,9 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { paymentService, type CheckoutEvent } from '@/core/services/payment';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useCreditBalance } from './CreditBalanceContext';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import type { CreditPriceTier } from '@my-eb-app/shared';
 import './PurchaseCreditsModal.scss';
 
@@ -42,12 +44,13 @@ export function PurchaseCreditsModal({
 }: PurchaseCreditsModalProps) {
   const { user } = useAuth();
   const { balance, refresh } = useCreditBalance();
+  const { present: presentToast } = useAppToast();
+  const { isDark } = useTheme();
 
   const [tiers, setTiers] = useState<CreditPriceTier[]>([]);
   const [selectedPriceId, setSelectedPriceId] = useState<string>('');
   const [isLoadingTiers, setIsLoadingTiers] = useState(true);
   const [isPurchasing, setIsPurchasing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [purchaseComplete, setPurchaseComplete] = useState(false);
 
   /**
@@ -55,7 +58,6 @@ export function PurchaseCreditsModal({
    */
   const loadTiers = useCallback(async () => {
     setIsLoadingTiers(true);
-    setError(null);
 
     try {
       const response = await fetchWithAuth('/api/credits/prices');
@@ -67,17 +69,17 @@ export function PurchaseCreditsModal({
       const data = await response.json();
       setTiers(data.tiers);
 
-      // Default to first tier
-      if (data.tiers.length > 0 && !selectedPriceId) {
-        setSelectedPriceId(data.tiers[0].priceId);
+      // Default to first tier (use functional update to avoid stale closure)
+      if (data.tiers.length > 0) {
+        setSelectedPriceId((current) => current || data.tiers[0].priceId);
       }
     } catch (err) {
       console.error('Failed to load credit tiers:', err);
-      setError('Failed to load pricing. Please try again.');
+      presentToast({ message: 'Failed to load pricing. Please try again.', color: 'danger' });
     } finally {
       setIsLoadingTiers(false);
     }
-  }, [selectedPriceId]);
+  }, [presentToast]);
 
   // Load tiers when modal opens
   useEffect(() => {
@@ -115,7 +117,7 @@ export function PurchaseCreditsModal({
           } else {
             // Rare edge case - show support message
             console.warn('[Payment] Purchase not found after reconciliation:', result);
-            setError('Purchase processing. Credits will appear within 1 hour.');
+            presentToast({ message: 'Purchase processing. Credits will appear within 1 hour.', color: 'warning' });
           }
         } catch (err) {
           console.error('[Payment] Error waiting for purchase:', err);
@@ -138,11 +140,11 @@ export function PurchaseCreditsModal({
       case 'error':
         // Payment failed
         console.error('[Payment] Checkout error:', event.error);
-        setError('Payment failed. Please try again or use a different payment method.');
+        presentToast({ message: 'Payment failed. Please try again or use a different payment method.', color: 'danger' });
         setIsPurchasing(false);
         break;
     }
-  }, [refresh]);
+  }, [refresh, presentToast]);
 
   /**
    * Handle purchase button click
@@ -153,12 +155,11 @@ export function PurchaseCreditsModal({
     // Validate frontend before calling API
     const selectedTier = tiers.find((t) => t.priceId === selectedPriceId);
     if (!selectedTier) {
-      setError('Please select a credit pack');
+      presentToast({ message: 'Please select a credit pack', color: 'danger' });
       return;
     }
 
     setIsPurchasing(true);
-    setError(null);
 
     try {
       // Check if user can purchase (backend validation)
@@ -173,7 +174,7 @@ export function PurchaseCreditsModal({
       const canPurchase = await canPurchaseRes.json();
 
       if (!canPurchase.allowed) {
-        setError(canPurchase.reason);
+        presentToast({ message: canPurchase.reason, color: 'danger' });
         setIsPurchasing(false);
         return;
       }
@@ -184,13 +185,14 @@ export function PurchaseCreditsModal({
         selectedPriceId,
         user.email || '',
         user.uid,
-        handleCheckoutEvent
+        handleCheckoutEvent,
+        { theme: isDark ? 'dark' : 'light' }
       );
 
       // Note: isPurchasing stays true until we receive completed or closed event
     } catch (err) {
       console.error('Purchase failed:', err);
-      setError('Failed to start checkout. Please try again.');
+      presentToast({ message: 'Failed to start checkout. Please try again.', color: 'danger' });
       setIsPurchasing(false);
     }
   };
@@ -223,26 +225,14 @@ export function PurchaseCreditsModal({
             <p>Your {expectedCredits} credits have been added to your account.</p>
           </IonText>
           {balance && (
-            <div className="updated-balance">
-              <IonIcon icon={sparkles} color="primary" />
-              <span>New balance: <strong>{balance.total.toLocaleString()} credits</strong></span>
-            </div>
+            <p className="updated-balance">
+              New balance: <strong>{balance.total.toLocaleString()}</strong> credits
+            </p>
           )}
         </div>
       </StandardModalLayout>
     );
   }
-
-  const purchaseButton = (
-    <IonButton
-      expand="block"
-      onClick={handlePurchase}
-      disabled={!selectedPriceId || isPurchasing || isLoadingTiers}
-      className="purchase-button"
-    >
-      {isPurchasing ? 'Processing...' : 'Purchase'}
-    </IonButton>
-  );
 
   return (
     <StandardModalLayout
@@ -250,7 +240,6 @@ export function PurchaseCreditsModal({
       title="Purchase Credits"
       onClose={handleClose}
       hideSave
-      footer={purchaseButton}
     >
       <div className="purchase-credits-modal">
         {/* Message (e.g., "You don't have enough credits") */}
@@ -280,21 +269,24 @@ export function PurchaseCreditsModal({
           <IonRadioGroup
             value={selectedPriceId}
             onIonChange={(e) => setSelectedPriceId(e.detail.value)}
+            disabled={isPurchasing}
           >
             <IonList className="tier-list">
               {tiers.map((tier) => (
                 <IonItem
                   key={tier.priceId}
+                  disabled={isPurchasing}
                   className={`tier-item ${selectedPriceId === tier.priceId ? 'selected' : ''}`}
                 >
-                  <IonRadio slot="start" value={tier.priceId} />
-                  <IonLabel>
-                    <h2>{tier.credits.toLocaleString()} Credits</h2>
-                    <p>{tier.priceFmt}</p>
-                  </IonLabel>
-                  {tier.credits >= 500 && (
+                  <IonRadio slot="start" value={tier.priceId} labelPlacement="end">
+                    <IonLabel>
+                      <h2>{tier.credits.toLocaleString()} Credits</h2>
+                      <p>{tier.priceFmt}</p>
+                    </IonLabel>
+                  </IonRadio>
+                  {tier.discount > 0 && (
                     <IonNote slot="end" color="success">
-                      Best Value
+                      Save {tier.discount}%
                     </IonNote>
                   )}
                 </IonItem>
@@ -303,12 +295,24 @@ export function PurchaseCreditsModal({
           </IonRadioGroup>
         )}
 
-        {/* Error message */}
-        {error && (
-          <div className="error-message">
-            <IonIcon icon={alertCircle} color="danger" />
-            <IonText color="danger">{error}</IonText>
-          </div>
+        {/* Purchase button or processing state */}
+        {!isLoadingTiers && (
+          isPurchasing ? (
+            <div className="processing-container">
+              <IonSpinner />
+              <IonText color="medium">Confirming your purchase...</IonText>
+            </div>
+          ) : (
+            <div className="purchase-button-container">
+              <IonButton
+                onClick={handlePurchase}
+                disabled={!selectedPriceId}
+                className="purchase-button"
+              >
+                Purchase
+              </IonButton>
+            </div>
+          )
         )}
 
         {/* Info footer */}

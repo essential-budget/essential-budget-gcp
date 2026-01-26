@@ -34,7 +34,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
-import { useCreditBalance } from '@/features/credits';
+import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
@@ -53,6 +53,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   const { canShowInstall, canPromptInstall, platform, promptInstall } =
     usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
+  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
 
   // Icon generation credits
   const { balance: creditBalance, isLoading: creditsLoading, isLowBalance, isExpiringSoon, daysUntilExpiration } = useCreditBalance();
@@ -153,7 +154,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
                 marginBottom: '4px',
               }}
             >
-              <span style={{ fontSize: '0.9rem' }}>AI Credits</span>
+              <span style={{ fontSize: '0.9rem' }}>Premium Subscriber Credits</span>
               <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
                 {aiQuota ? `${aiQuota.percentUsed}%` : '—'}
               </span>
@@ -180,37 +181,80 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
         </IonItem>
 
         {/* Icon Generation Credits */}
-        <IonItem
-          button
-          lines="none"
-          onClick={() => closeMenuAndNavigate(ROUTES.SUBSCRIPTION_CREDITS)}
-          className="icon-credits-item"
-        >
+        <IonItem lines="none" className="ai-usage-item">
           <Icon ionIcon={brushOutline} slot="start" />
           <IonLabel>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span style={{ fontSize: '0.9rem' }}>Icon Credits</span>
-              <span
-                style={{
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  color: isLowBalance ? 'var(--ion-color-warning)' : 'var(--ion-color-primary)',
-                }}
-              >
-                {creditsLoading ? '...' : creditBalance?.total.toLocaleString() ?? 0}
-                {isLowBalance && ' Low'}
-                {isExpiringSoon && !isLowBalance && daysUntilExpiration !== null && ` (${daysUntilExpiration}d)`}
-              </span>
-            </div>
-            <div style={{ fontSize: '0.75rem', opacity: 0.6 }}>
-              For AI icon generation
-            </div>
+            {(() => {
+              // Calculate totals from active packs
+              const totalPurchased = creditBalance?.packs.reduce((sum, p) => sum + p.creditsPurchased, 0) ?? 0;
+              const totalRemaining = creditBalance?.total ?? 0;
+              const totalUsed = totalPurchased - totalRemaining;
+              const percentUsed = totalPurchased > 0 ? (totalUsed / totalPurchased) * 100 : 0;
+
+              // No credits - show only buy button
+              if (!creditsLoading && totalPurchased === 0) {
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.9rem' }}>Icon Credits</span>
+                    <IonButton
+                      size="small"
+                      fill="outline"
+                      onClick={() => setShowPurchaseModal(true)}
+                    >
+                      Buy
+                    </IonButton>
+                  </div>
+                );
+              }
+
+              // Has credits - show progress bar with refill button
+              return (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.9rem' }}>Icon Credits</span>
+                    <IonButton
+                      size="small"
+                      fill="outline"
+                      onClick={() => setShowPurchaseModal(true)}
+                    >
+                      Refill
+                    </IonButton>
+                  </div>
+                  <IonProgressBar
+                    value={percentUsed / 100}
+                    color={
+                      isLowBalance
+                        ? 'warning'
+                        : percentUsed >= 90
+                          ? 'danger'
+                          : 'primary'
+                    }
+                    style={{ height: '6px', borderRadius: '3px' }}
+                  />
+                  <div
+                    style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '4px' }}
+                  >
+                    {creditsLoading
+                      ? 'Loading...'
+                      : `${totalUsed.toLocaleString()} of ${totalPurchased.toLocaleString()} used`}
+                    {isExpiringSoon && daysUntilExpiration !== null && ` · Exp ${daysUntilExpiration}d`}
+                  </div>
+                </>
+              );
+            })()}
           </IonLabel>
         </IonItem>
 
@@ -538,6 +582,11 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
         platform={platform}
         canPromptInstall={canPromptInstall}
         onInstallClick={promptInstall}
+      />
+
+      <PurchaseCreditsModal
+        isOpen={showPurchaseModal}
+        onClose={() => setShowPurchaseModal(false)}
       />
     </IonContent>
   );

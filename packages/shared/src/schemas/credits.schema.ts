@@ -72,8 +72,9 @@ export const CreditPriceTierSchema = z.object({
   priceId: z.string(),                       // Paddle price ID
   credits: z.number().int().positive(),      // Number of credits in this tier
   price: z.number().positive(),              // Price in dollars
-  priceFmt: z.string(),                      // Formatted price (e.g., "$9.99")
+  priceFmt: z.string(),                      // Formatted price (e.g., "$12.99")
   pricePerCredit: z.number().positive(),     // Price per credit for comparison
+  discount: z.number().int().min(0).max(100), // Discount percentage (0 = no discount)
 });
 export type CreditPriceTier = z.infer<typeof CreditPriceTierSchema>;
 
@@ -139,8 +140,8 @@ export const CREDIT_CONSTANTS = {
  * Note: Actual price IDs come from environment variables
  */
 export const CREDIT_TIERS = [
-  { credits: 100, price: 9.99 },
-  { credits: 250, price: 24.99 },
-  { credits: 500, price: 49.99 },
-  { credits: 1000, price: 99.99 },
+  { credits: 100, price: 12.99, discount: 0 },
+  { credits: 250, price: 29.25, discount: 10 },
+  { credits: 500, price: 55.25, discount: 15 },
+  { credits: 1000, price: 104.00, discount: 20 },
 ] as const;

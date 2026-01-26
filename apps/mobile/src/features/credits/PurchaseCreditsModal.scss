@@ -1,5 +1,5 @@
 .purchase-credits-modal {
-  padding: 0 16px 16px;
+  padding: 16px 16px 16px;
 
   .credits-message {
     display: flex;
@@ -35,7 +35,8 @@
     }
   }
 
-  .loading-container {
+  .loading-container,
+  .processing-container {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -50,6 +51,7 @@
     .tier-item {
       --background: var(--ion-color-light);
       --border-radius: 8px;
+      --inner-border-width: 0;
       margin-bottom: 8px;
 
       &.selected {
@@ -84,6 +86,23 @@
     ion-icon {
       font-size: 20px;
       flex-shrink: 0;
+    }
+  }
+
+  .purchase-button-container {
+    display: flex;
+    justify-content: center;
+    margin-top: 16px;
+
+    .purchase-button {
+      // Full width on mobile
+      width: 100%;
+
+      // Centered and auto-width on desktop
+      @media (min-width: 768px) {
+        width: auto;
+        min-width: 200px;
+      }
     }
   }
 
@@ -123,17 +142,9 @@
   }
 
   .updated-balance {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 20px;
-    background: var(--ion-color-primary-tint);
-    border-radius: 8px;
     margin-top: 8px;
-
-    ion-icon {
-      font-size: 20px;
-    }
+    font-size: 1.1rem;
+    color: var(--ion-text-color);
 
     strong {
       color: var(--ion-color-primary);

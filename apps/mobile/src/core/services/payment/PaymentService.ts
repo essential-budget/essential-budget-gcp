@@ -15,6 +15,11 @@ export type CheckoutEvent = {
 
 export type CheckoutEventCallback = (event: CheckoutEvent) => void;
 
+export interface CheckoutOptions {
+  /** Theme for checkout UI ('light' | 'dark') */
+  theme?: 'light' | 'dark';
+}
+
 export interface PurchaseResult {
   found: boolean;
   credits?: number;
@@ -43,12 +48,14 @@ export interface PaymentService {
    * @param userEmail - User's email
    * @param userId - User ID to associate with purchase (Firebase UID)
    * @param onEvent - Callback for checkout events
+   * @param options - Optional checkout configuration
    */
   openCheckout(
     productId: string,
     userEmail: string,
     userId: string,
-    onEvent: CheckoutEventCallback
+    onEvent: CheckoutEventCallback,
+    options?: CheckoutOptions
   ): void;
 
   /**
