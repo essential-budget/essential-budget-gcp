@@ -1,8 +1,7 @@
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import { pollUntilComplete } from './pollUntilComplete';
 import type { PaymentService, CheckoutEventCallback, CheckoutOptions, PurchaseResult, SubscriptionResult } from './PaymentService';
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Paddle payment service implementation
@@ -99,34 +98,60 @@ export class PaddlePaymentService implements PaymentService {
    * Poll for purchase completion after checkout closes.
    * First checks local DB (fast, if webhook already processed),
    * then fetches from Paddle API if webhook hasn't arrived.
+   *
+   * Uses the generic pollUntilComplete utility for robust polling with:
+   * - Exponential backoff on consecutive errors
+   * - Configurable timeouts and intervals
+   * - Comprehensive logging
    */
   async waitForPurchaseCompletion(
     transactionId: string,
     options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
   ): Promise<PurchaseResult> {
     const { maxWaitMs = 30000, pollIntervalMs = 3000 } = options;
-    const startTime = Date.now();
 
-    console.log(`[Payment] Waiting for purchase completion: ${transactionId}`);
+    const pollResult = await pollUntilComplete<PurchaseResult>({
+      label: `purchase ${transactionId}`,
+      maxWaitMs,
+      pollIntervalMs,
+      maxPollIntervalMs: 5000,
 
-    // Poll local DB first (webhook may have already processed it)
-    while (Date.now() - startTime < maxWaitMs) {
-      try {
+      checkFn: async () => {
         const result = await this.checkPurchaseStatus(transactionId);
-        if (result.found) {
-          console.log(`[Payment] Purchase found in DB after ${Date.now() - startTime}ms`);
-          return result;
-        }
-      } catch (error) {
-        console.warn('[Payment] Error checking purchase status:', error);
-        // Continue polling despite errors
-      }
-      await sleep(pollIntervalMs);
+        return {
+          done: result.found,
+          result,
+          error: result.error,
+        };
+      },
+
+      reconcileFn: async () => {
+        const result = await this.reconcilePurchase(transactionId);
+        return {
+          done: result.found,
+          result,
+          error: result.error,
+        };
+      },
+    });
+
+    if (pollResult.success && pollResult.data) {
+      return {
+        ...pollResult.data,
+        source: pollResult.source,
+        pollAttempts: pollResult.attempts,
+        confirmationTimeMs: pollResult.elapsedMs,
+      };
     }
 
-    // Timeout reached - fetch directly from Paddle API via backend
-    console.log(`[Payment] Polling timeout reached, reconciling from Paddle API`);
-    return this.reconcilePurchase(transactionId);
+    // Return failure result with diagnostic info
+    return {
+      found: false,
+      error: pollResult.error || 'Purchase confirmation timed out',
+      source: pollResult.source,
+      pollAttempts: pollResult.attempts,
+      confirmationTimeMs: pollResult.elapsedMs,
+    };
   }
 
   /**
@@ -162,63 +187,124 @@ export class PaddlePaymentService implements PaymentService {
   /**
    * Poll for subscription activation after checkout closes.
    * First polls /api/subscription/status, then reconciles from Paddle API if needed.
+   *
+   * Uses the generic pollUntilComplete utility for robust polling with:
+   * - Exponential backoff on consecutive errors
+   * - Configurable timeouts and intervals
+   * - Comprehensive logging
    */
   async waitForSubscriptionCompletion(
     transactionId: string,
     options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
   ): Promise<SubscriptionResult> {
     const { maxWaitMs = 30000, pollIntervalMs = 2000 } = options;
-    const startTime = Date.now();
 
-    console.log(`[Payment] Waiting for subscription activation: ${transactionId}`);
+    const pollResult = await pollUntilComplete<SubscriptionResult>({
+      label: `subscription ${transactionId}`,
+      maxWaitMs,
+      pollIntervalMs,
+      maxPollIntervalMs: 4000,
 
-    // Poll subscription status (webhook may have already processed it)
-    while (Date.now() - startTime < maxWaitMs) {
-      try {
+      checkFn: async () => {
         const response = await fetchWithAuth('/api/subscription/status');
-        if (response.ok) {
-          const data = await response.json();
-          if (data.isPremium) {
-            console.log(`[Payment] Subscription activated after ${Date.now() - startTime}ms`);
-            return { success: true, isPremium: true };
-          }
+
+        if (!response.ok) {
+          return {
+            done: false,
+            error: `Status check failed: ${response.status}`,
+          };
         }
-      } catch (error) {
-        console.warn('[Payment] Error checking subscription status:', error);
-        // Continue polling despite errors
-      }
-      await sleep(pollIntervalMs);
+
+        const data = await response.json();
+
+        if (data.isPremium) {
+          return {
+            done: true,
+            result: {
+              success: true,
+              isPremium: true,
+              subscriptionId: data.subscriptionId,
+              currentPeriodEnd: data.subscriptionPeriodEnd
+                ? new Date(data.subscriptionPeriodEnd)
+                : undefined,
+            },
+          };
+        }
+
+        return { done: false };
+      },
+
+      reconcileFn: async () => {
+        // First, try to reconcile the transaction from Paddle API
+        const reconcileResponse = await fetchWithAuth(
+          `/api/credits/reconcile/${transactionId}`,
+          { method: 'POST' }
+        );
+
+        if (!reconcileResponse.ok) {
+          return {
+            done: false,
+            error: `Reconciliation failed: ${reconcileResponse.status}`,
+          };
+        }
+
+        const reconcileResult = await reconcileResponse.json();
+
+        if (!reconcileResult.found || reconcileResult.type !== 'subscription') {
+          return {
+            done: false,
+            error: reconcileResult.error || 'Transaction is not a subscription',
+          };
+        }
+
+        // Reconciliation succeeded - give SSE a moment to propagate, then verify status
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+
+        const statusResponse = await fetchWithAuth('/api/subscription/status');
+
+        if (statusResponse.ok) {
+          const data = await statusResponse.json();
+          return {
+            done: true,
+            result: {
+              success: true,
+              isPremium: data.isPremium ?? true, // Assume premium if reconcile succeeded
+              subscriptionId: data.subscriptionId,
+              currentPeriodEnd: data.subscriptionPeriodEnd
+                ? new Date(data.subscriptionPeriodEnd)
+                : undefined,
+            },
+          };
+        }
+
+        // Status check failed but reconciliation succeeded - assume success
+        return {
+          done: true,
+          result: {
+            success: true,
+            isPremium: true,
+          },
+        };
+      },
+    });
+
+    if (pollResult.success && pollResult.data) {
+      return {
+        ...pollResult.data,
+        source: pollResult.source,
+        pollAttempts: pollResult.attempts,
+        confirmationTimeMs: pollResult.elapsedMs,
+      };
     }
 
-    // Timeout reached - reconcile from Paddle API
-    console.log('[Payment] Polling timeout reached, reconciling from Paddle API');
-    try {
-      const reconcileResponse = await fetchWithAuth(`/api/credits/reconcile/${transactionId}`, {
-        method: 'POST',
-      });
-
-      if (reconcileResponse.ok) {
-        const result = await reconcileResponse.json();
-        if (result.found && result.type === 'subscription') {
-          console.log('[Payment] Subscription reconciled from Paddle API');
-          // Give a moment for SSE to propagate, then check status
-          await sleep(1000);
-          const statusResponse = await fetchWithAuth('/api/subscription/status');
-          if (statusResponse.ok) {
-            const data = await statusResponse.json();
-            if (data.isPremium) {
-              return { success: true, isPremium: true };
-            }
-          }
-          // Reconciliation succeeded but status not updated yet
-          return { success: true, isPremium: true };
-        }
-      }
-    } catch (error) {
-      console.error('[Payment] Error reconciling subscription:', error);
-    }
-
-    return { success: false, error: 'Subscription activation is taking longer than expected. Please refresh the page.' };
+    // Return failure result with diagnostic info
+    return {
+      success: false,
+      error: pollResult.error || 'Subscription activation is taking longer than expected. Please refresh the page.',
+      source: pollResult.source,
+      pollAttempts: pollResult.attempts,
+      confirmationTimeMs: pollResult.elapsedMs,
+    };
   }
 
   getProviderName(): string {

@@ -20,20 +20,50 @@ export interface CheckoutOptions {
   theme?: 'light' | 'dark';
 }
 
+/**
+ * Result from credit purchase confirmation
+ */
 export interface PurchaseResult {
+  /** Whether the purchase was confirmed */
   found: boolean;
+  /** Number of credits purchased */
   credits?: number;
+  /** Payment provider transaction ID */
   transactionId?: string;
-  source?: 'cache' | 'paddle_api';
+  /** Where the confirmation came from */
+  source?: 'poll' | 'reconcile' | 'error';
+  /** Transaction status from provider */
   status?: string;
+  /** Human-readable message */
   message?: string;
+  /** Error message if purchase failed */
   error?: string;
+  /** Number of poll attempts made */
+  pollAttempts?: number;
+  /** Total time spent confirming (ms) */
+  confirmationTimeMs?: number;
 }
 
+/**
+ * Result from subscription activation confirmation
+ */
 export interface SubscriptionResult {
+  /** Whether the subscription was activated */
   success: boolean;
+  /** Whether user now has premium status */
   isPremium?: boolean;
+  /** Payment provider subscription ID */
+  subscriptionId?: string;
+  /** When the current billing period ends */
+  currentPeriodEnd?: Date;
+  /** Where the confirmation came from */
+  source?: 'poll' | 'reconcile' | 'error';
+  /** Error message if activation failed */
   error?: string;
+  /** Number of poll attempts made */
+  pollAttempts?: number;
+  /** Total time spent confirming (ms) */
+  confirmationTimeMs?: number;
 }
 
 export interface PaymentService {

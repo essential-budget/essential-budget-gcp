@@ -41,6 +41,7 @@ describe('Credit Reconciliation Service', () => {
         consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
         revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
         revokeAllForUser: mock(() => Promise.resolve(0)),
+        revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
         markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
       };
 
@@ -64,6 +65,7 @@ describe('Credit Reconciliation Service', () => {
         consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
         revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
         revokeAllForUser: mock(() => Promise.resolve(0)),
+        revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
         markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
       };
 
@@ -85,6 +87,7 @@ describe('Credit Reconciliation Service', () => {
         consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
         revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
         revokeAllForUser: mock(() => Promise.resolve(0)),
+        revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
         markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
       };
 
@@ -109,6 +112,7 @@ describe('Credit Reconciliation Service', () => {
         consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
         revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
         revokeAllForUser: mock(() => Promise.resolve(0)),
+        revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
         markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
       };
 
@@ -145,6 +149,7 @@ describe('Credit Reconciliation Service', () => {
           consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
           revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
           revokeAllForUser: mock(() => Promise.resolve(0)),
+          revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
           markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
         },
         fetchTransaction: mock(() => Promise.resolve(null)),
@@ -174,6 +179,7 @@ describe('Credit Reconciliation Service', () => {
           consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
           revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
           revokeAllForUser: mock(() => Promise.resolve(0)),
+          revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
           markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
         },
         fetchTransaction: mock(() =>
@@ -210,6 +216,7 @@ describe('Credit Reconciliation Service', () => {
           consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
           revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
           revokeAllForUser: mock(() => Promise.resolve(0)),
+          revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
           markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
         },
         fetchTransaction: mock(() =>
@@ -242,6 +249,7 @@ describe('Credit Reconciliation Service', () => {
           consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
           revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
           revokeAllForUser: mock(() => Promise.resolve(0)),
+          revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
           markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
         },
         fetchTransaction: mock(() =>
@@ -274,6 +282,7 @@ describe('Credit Reconciliation Service', () => {
           consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
           revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
           revokeAllForUser: mock(() => Promise.resolve(0)),
+          revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
           markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
         },
         fetchTransaction: mock(() =>
@@ -306,6 +315,7 @@ describe('Credit Reconciliation Service', () => {
           consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
           revokeByTransactionId: mock(() => Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null })),
           revokeAllForUser: mock(() => Promise.resolve(0)),
+          revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
           markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
         },
         fetchTransaction: mock(() => Promise.resolve(null)),

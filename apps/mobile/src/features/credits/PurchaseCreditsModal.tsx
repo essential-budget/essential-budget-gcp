@@ -269,7 +269,6 @@ export function PurchaseCreditsModal({
           <IonRadioGroup
             value={selectedPriceId}
             onIonChange={(e) => setSelectedPriceId(e.detail.value)}
-            disabled={isPurchasing}
           >
             <IonList className="tier-list">
               {tiers.map((tier) => (

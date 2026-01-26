@@ -195,6 +195,23 @@ export function createCreditsService(): CreditsService {
           blocked: true,
         },
       });
+
+      // Emit SSE event to sync balance across user's devices/tabs
+      // Need to look up firebaseUid for SSE routing
+      try {
+        const { createUserRepository } = await import('../repositories/user.repository');
+        const userRepo = createUserRepository();
+        const firebaseUid = await userRepo.getFirebaseUid(result.pgUserId);
+
+        if (firebaseUid) {
+          const balance = await creditPackRepo.getBalance(result.pgUserId);
+          const event = createCreditBalanceChangeEvent(firebaseUid, balance);
+          await redisService.publish('data-changes', event);
+        }
+      } catch (error) {
+        console.error('[Credits] Failed to publish refund SSE event:', error);
+        // Don't throw - SSE notification is best-effort
+      }
     },
 
     /**
@@ -322,10 +339,11 @@ export function createCreditsService(): CreditsService {
     },
 
     /**
-     * Revoke all credits when subscription is canceled
+     * Revoke subscription bonus credits when subscription is canceled
+     * Only revokes premium_signup_bonus credits, NOT purchased credits
      */
     async revokeCreditsOnSubscriptionCancel(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number> {
-      const creditsRevoked = await creditPackRepo.revokeAllForUser(pgUserId, 'subscription_canceled');
+      const creditsRevoked = await creditPackRepo.revokeBonusCreditsForUser(pgUserId, 'subscription_canceled');
 
       if (creditsRevoked > 0) {
         await auditRepo.log({

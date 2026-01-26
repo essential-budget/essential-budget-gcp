@@ -34,7 +34,7 @@ export interface ConsumeCreditsResult {
 export interface CreditPackRepository {
   // Queries
   findByUserId(pgUserId: string): Promise<CreditPack[]>;
-  findActiveByUserId(pgUserId: string): Promise<CreditPack[]>;
+  findActiveByUserId(pgUserId: string, forUpdate?: boolean): Promise<CreditPack[]>;
   getBalance(pgUserId: string): Promise<CreditBalance>;
   findByTransactionId(transactionId: string): Promise<CreditPack | null>;
   /**
@@ -49,6 +49,7 @@ export interface CreditPackRepository {
   consumeCredits(pgUserId: string, amount: number): Promise<ConsumeCreditsResult>;
   revokeByTransactionId(transactionId: string, reason: string): Promise<{ creditsRevoked: number; pgUserId: string | null; userEmail: string | null }>;
   revokeAllForUser(pgUserId: string, reason: string): Promise<number>;
+  revokeBonusCreditsForUser(pgUserId: string, reason: string): Promise<number>;
   markExpiredPacks(): Promise<{ count: number; userIds: string[] }>;
 }
 
@@ -88,30 +89,57 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
 
     /**
      * Get only active (non-expired, non-revoked, with remaining credits) packs
-     * Ordered by expiration for FIFO display
+     * Ordered by expiration for FIFO consumption/display
+     *
+     * @param forUpdate - If true, locks rows with FOR UPDATE (use within transaction)
      */
-    async findActiveByUserId(pgUserId: string): Promise<CreditPack[]> {
-      const rows = await client`
-        SELECT
-          id,
-          credits_purchased,
-          credits_remaining,
-          price_id,
-          amount_paid,
-          currency,
-          transaction_id,
-          source,
-          purchased_at,
-          expires_at,
-          revoked_at,
-          revoke_reason
-        FROM credit_packs
-        WHERE user_id = ${pgUserId}
-          AND revoked_at IS NULL
-          AND expires_at > NOW()
-          AND credits_remaining > 0
-        ORDER BY expires_at ASC
-      `;
+    async findActiveByUserId(pgUserId: string, forUpdate = false): Promise<CreditPack[]> {
+      // Single source of truth for "active pack" filter logic
+      // Used by: getBalance, consumeCredits, UI display
+      const rows = forUpdate
+        ? await client`
+            SELECT
+              id,
+              credits_purchased,
+              credits_remaining,
+              price_id,
+              amount_paid,
+              currency,
+              transaction_id,
+              source,
+              purchased_at,
+              expires_at,
+              revoked_at,
+              revoke_reason
+            FROM credit_packs
+            WHERE user_id = ${pgUserId}
+              AND revoked_at IS NULL
+              AND expires_at > NOW()
+              AND credits_remaining > 0
+            ORDER BY expires_at ASC
+            FOR UPDATE
+          `
+        : await client`
+            SELECT
+              id,
+              credits_purchased,
+              credits_remaining,
+              price_id,
+              amount_paid,
+              currency,
+              transaction_id,
+              source,
+              purchased_at,
+              expires_at,
+              revoked_at,
+              revoke_reason
+            FROM credit_packs
+            WHERE user_id = ${pgUserId}
+              AND revoked_at IS NULL
+              AND expires_at > NOW()
+              AND credits_remaining > 0
+            ORDER BY expires_at ASC
+          `;
       return rows.map(mapRowToCreditPack);
     },
 
@@ -244,21 +272,12 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
       let remaining = amount;
       const packIds: string[] = [];
 
-      // Get active packs ordered by expiration (FIFO), locked for update
-      // SECURITY: user_id in WHERE clause enforces RLS
-      const packs = await client`
-        SELECT id, credits_remaining
-        FROM credit_packs
-        WHERE user_id = ${pgUserId}
-          AND revoked_at IS NULL
-          AND expires_at > NOW()
-          AND credits_remaining > 0
-        ORDER BY expires_at ASC
-        FOR UPDATE
-      `;
+      // Get active packs with row locking - reuses findActiveByUserId filter logic
+      // forUpdate=true locks rows to prevent TOCTOU race conditions
+      const packs = await this.findActiveByUserId(pgUserId, true);
 
       // Check if we have enough credits AFTER locking (prevents race condition)
-      const totalAvailable = (packs as unknown as { credits_remaining: number }[]).reduce((sum, p) => sum + p.credits_remaining, 0);
+      const totalAvailable = packs.reduce((sum, p) => sum + p.creditsRemaining, 0);
       if (totalAvailable < amount) {
         // Not enough credits - return failure without modifying anything
         return {
@@ -270,7 +289,7 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
       for (const pack of packs) {
         if (remaining <= 0) break;
 
-        const toConsume = Math.min(remaining, pack.credits_remaining);
+        const toConsume = Math.min(remaining, pack.creditsRemaining);
 
         // SECURITY: Include user_id in UPDATE for defense in depth
         await client`
@@ -320,7 +339,7 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
     },
 
     /**
-     * Revoke all packs for a user (subscription cancel or account delete)
+     * Revoke all packs for a user (account delete only - revokes ALL credits)
      */
     async revokeAllForUser(pgUserId: string, reason: string): Promise<number> {
       const result = await client`
@@ -331,6 +350,26 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
         WHERE user_id = ${pgUserId}
           AND revoked_at IS NULL
           AND credits_remaining > 0
+        RETURNING credits_remaining
+      `;
+
+      return (result as unknown as { credits_remaining: number }[]).reduce((sum, r) => sum + r.credits_remaining, 0);
+    },
+
+    /**
+     * Revoke only subscription bonus packs (for subscription cancel)
+     * Does NOT revoke purchased credits - those belong to the user
+     */
+    async revokeBonusCreditsForUser(pgUserId: string, reason: string): Promise<number> {
+      const result = await client`
+        UPDATE credit_packs
+        SET
+          revoked_at = NOW(),
+          revoke_reason = ${reason}
+        WHERE user_id = ${pgUserId}
+          AND revoked_at IS NULL
+          AND credits_remaining > 0
+          AND source = 'premium_signup_bonus'
         RETURNING credits_remaining
       `;
 
