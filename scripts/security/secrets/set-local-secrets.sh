@@ -109,21 +109,15 @@ store_secret() {
 
     # Read secret value
     while true; do
-        echo -n "Enter $SECRET_NAME (or 'skip' to configure later): "
+        echo -n "Enter $SECRET_NAME (press Enter to skip): "
         read -s SECRET_VALUE
         echo ""
 
-        # Allow skipping
-        if [ "$SECRET_VALUE" = "skip" ] || [ "$SECRET_VALUE" = "SKIP" ]; then
+        # Allow skipping with empty input or 'skip'
+        if [ -z "$SECRET_VALUE" ] || [ "$SECRET_VALUE" = "skip" ] || [ "$SECRET_VALUE" = "SKIP" ]; then
             echo -e "${YELLOW}⏩ Skipped $SECRET_NAME${NC}"
             echo ""
             return 0
-        fi
-
-        # Check if empty
-        if [ -z "$SECRET_VALUE" ]; then
-            echo -e "${RED}Value cannot be empty. Enter a value or type 'skip'.${NC}"
-            continue
         fi
 
         # Validate format if pattern provided

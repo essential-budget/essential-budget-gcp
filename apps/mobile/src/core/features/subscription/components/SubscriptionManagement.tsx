@@ -326,8 +326,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                 fill="outline"
                 expand="block"
                 onClick={openSubscriptionManagement}
-                disabled
-                // disabled={isRestoring}
+                disabled={isRestoring}
               >
                 <Icon ionIcon={cardOutline} slot="start" />
                 Manage Subscription

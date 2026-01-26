@@ -1,7 +1,7 @@
 import type { PaymentService } from './PaymentService';
 import { PaddlePaymentService } from './PaddlePaymentService';
 
-export type { PaymentService, CheckoutEvent, CheckoutEventCallback, PurchaseResult } from './PaymentService';
+export type { PaymentService, CheckoutEvent, CheckoutEventCallback, PurchaseResult, SubscriptionResult } from './PaymentService';
 
 /**
  * Get the payment service for the current platform

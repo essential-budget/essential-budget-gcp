@@ -30,6 +30,12 @@ export interface PurchaseResult {
   error?: string;
 }
 
+export interface SubscriptionResult {
+  success: boolean;
+  isPremium?: boolean;
+  error?: string;
+}
+
 export interface PaymentService {
   /**
    * Initialize the payment provider
@@ -75,6 +81,19 @@ export interface PaymentService {
     transactionId: string,
     options?: { maxWaitMs?: number; pollIntervalMs?: number }
   ): Promise<PurchaseResult>;
+
+  /**
+   * Wait for subscription activation after checkout closes.
+   * Polls subscription status until premium or timeout, then reconciles from Paddle API.
+   *
+   * @param transactionId - Transaction ID from checkout completion
+   * @param options - Polling options
+   * @returns Subscription result
+   */
+  waitForSubscriptionCompletion(
+    transactionId: string,
+    options?: { maxWaitMs?: number; pollIntervalMs?: number }
+  ): Promise<SubscriptionResult>;
 
   /**
    * Get the provider name for logging

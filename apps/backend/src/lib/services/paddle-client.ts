@@ -92,3 +92,53 @@ export const verifyPaddleWebhook = (
 
   return timingSafeEqual(expectedBytes, actualBytes);
 };
+
+/**
+ * Fetch subscription status directly from Paddle API
+ * Used for reconciliation when webhooks may have been missed
+ *
+ * @param subscriptionId - Paddle subscription ID (sub_...)
+ * @returns Subscription data from Paddle or null if not found
+ */
+export const getSubscriptionFromPaddle = async (
+  subscriptionId: string
+): Promise<{
+  id: string;
+  status: string;
+  customerId: string;
+  currentPeriodStart: Date | null;
+  currentPeriodEnd: Date | null;
+  scheduledChange: { action: string; effectiveAt: string } | null;
+  canceledAt: string | null;
+} | null> => {
+  try {
+    const paddle = getPaddleClient();
+    const subscription = await paddle.subscriptions.get(subscriptionId);
+
+    if (!subscription) {
+      return null;
+    }
+
+    return {
+      id: subscription.id,
+      status: subscription.status,
+      customerId: subscription.customerId,
+      currentPeriodStart: subscription.currentBillingPeriod?.startsAt
+        ? new Date(subscription.currentBillingPeriod.startsAt)
+        : null,
+      currentPeriodEnd: subscription.currentBillingPeriod?.endsAt
+        ? new Date(subscription.currentBillingPeriod.endsAt)
+        : null,
+      scheduledChange: subscription.scheduledChange
+        ? {
+            action: subscription.scheduledChange.action,
+            effectiveAt: subscription.scheduledChange.effectiveAt,
+          }
+        : null,
+      canceledAt: subscription.canceledAt || null,
+    };
+  } catch (error) {
+    console.error('[Paddle] Error fetching subscription:', subscriptionId, error);
+    return null;
+  }
+};

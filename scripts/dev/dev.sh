@@ -6,15 +6,22 @@
 # Usage:
 #   ./scripts/dev.sh              - Single backend instance (default)
 #   ./scripts/dev.sh --multi      - Multiple backend instances + load balancer (tests Redis backplane)
+#   ./scripts/dev.sh --webhooks   - Start ngrok tunnel for Paddle webhook testing
+#   ./scripts/dev.sh --multi --webhooks - Both multi-instance and webhook tunnel
 
 set -e  # Exit on any error
 
 # Parse command line arguments
 MULTI_INSTANCE=false
+ENABLE_WEBHOOKS=false
 for arg in "$@"; do
     case $arg in
         --multi|--multi-instance)
             MULTI_INSTANCE=true
+            shift
+            ;;
+        --webhooks)
+            ENABLE_WEBHOOKS=true
             shift
             ;;
     esac
@@ -117,6 +124,19 @@ echo ""
 #     SKIP_STRIPE=false
 # fi
 SKIP_STRIPE=true
+
+# Check if ngrok is installed (for webhook testing)
+SKIP_NGROK=true
+if [ "$ENABLE_WEBHOOKS" = true ]; then
+    if ! command -v ngrok &> /dev/null; then
+        echo -e "${YELLOW}⚠️  ngrok is not installed${NC}"
+        echo "Install with: brew install ngrok"
+        echo "Continuing without webhook tunnel..."
+        echo ""
+    else
+        SKIP_NGROK=false
+    fi
+fi
 
 # Check if concurrently is available
 if ! command -v concurrently &> /dev/null; then
@@ -373,12 +393,15 @@ else
     echo "  • Backend (http://localhost:$BACKEND_PORT_1)"
 fi
 echo "  • Frontend (https://localhost:4000)"
+if [ "$SKIP_NGROK" = false ]; then
+    echo "  • ngrok Webhook Tunnel (for Paddle webhooks)"
+fi
 echo ""
 echo -e "${GREEN}Open in browser: https://localhost:4000/${NC}"
-# DISABLED: Stripe functionality temporarily disabled
-# if [ "$SKIP_STRIPE" = false ]; then
-#     echo "  • Stripe Webhook Listener"
-# fi
+if [ "$SKIP_NGROK" = false ]; then
+    echo ""
+    echo -e "${MAGENTA}📡 Webhook tunnel starting... URL will be displayed shortly.${NC}"
+fi
 echo ""
 
 # Add bun to PATH
@@ -434,20 +457,19 @@ fi
 echo ""
 
 # Start services based on mode
-# DISABLED: Stripe functionality temporarily disabled - only running without Stripe
 if [ "$MULTI_INSTANCE" = true ]; then
     # Multi-instance mode: Start 3 backend instances
-    # if [ "$SKIP_STRIPE" = false ]; then
-    #     $CONCURRENTLY \
-    #         --kill-others \
-    #         --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND,STRIPE' \
-    #         --prefix-colors 'yellow,yellow,yellow,cyan,magenta' \
-    #         "cd apps/backend && PORT=$BACKEND_PORT_1 bun run dev" \
-    #         "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
-    #         "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
-    #         "cd apps/mobile && bun run dev" \
-    #         "stripe listen --forward-to localhost:$NGINX_PORT/api/subscription/webhook"
-    # else
+    if [ "$SKIP_NGROK" = false ]; then
+        $CONCURRENTLY \
+            --kill-others \
+            --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND,NGROK' \
+            --prefix-colors 'yellow,yellow,yellow,cyan,magenta' \
+            "cd apps/backend && PORT=$BACKEND_PORT_1 bun run dev" \
+            "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
+            "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
+            "cd apps/mobile && bun run dev" \
+            "$SCRIPT_DIR/ngrok-wrapper.sh $NGINX_PORT"
+    else
         $CONCURRENTLY \
             --kill-others \
             --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND' \
@@ -456,23 +478,23 @@ if [ "$MULTI_INSTANCE" = true ]; then
             "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
             "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
             "cd apps/mobile && bun run dev"
-    # fi
+    fi
 else
     # Single-instance mode: Original behavior
-    # if [ "$SKIP_STRIPE" = false ]; then
-    #     $CONCURRENTLY \
-    #         --kill-others \
-    #         --names 'BACKEND,FRONTEND,STRIPE' \
-    #         --prefix-colors 'yellow,cyan,magenta' \
-    #         "cd apps/backend && bun run dev" \
-    #         "cd apps/mobile && bun run dev" \
-    #         "stripe listen --forward-to localhost:$BACKEND_PORT_1/api/subscription/webhook"
-    # else
+    if [ "$SKIP_NGROK" = false ]; then
+        $CONCURRENTLY \
+            --kill-others \
+            --names 'BACKEND,FRONTEND,NGROK' \
+            --prefix-colors 'yellow,cyan,magenta' \
+            "cd apps/backend && bun run dev" \
+            "cd apps/mobile && bun run dev" \
+            "$SCRIPT_DIR/ngrok-wrapper.sh $BACKEND_PORT_1"
+    else
         $CONCURRENTLY \
             --kill-others \
             --names 'BACKEND,FRONTEND' \
             --prefix-colors 'yellow,cyan' \
             "cd apps/backend && bun run dev" \
             "cd apps/mobile && bun run dev"
-    # fi
+    fi
 fi

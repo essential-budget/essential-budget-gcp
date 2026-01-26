@@ -3,7 +3,7 @@
  * Handles Stripe subscriptions for the web version
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   IonCard,
   IonCardContent,
@@ -36,6 +36,7 @@ import { Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { paymentService } from '@/core/services/payment';
+import { auth } from '@/core/config/firebase-config';
 import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
@@ -81,6 +82,7 @@ export const WebSubscriptionManagement: React.FC = () => {
   const [showCancelAlert, setShowCancelAlert] = useState(false);
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
 
   useEffect(() => {
     // Subscribe to subscription status changes
@@ -153,6 +155,64 @@ export const WebSubscriptionManagement: React.FC = () => {
       setShowErrorToast(true);
     }
   };
+
+  const handleSubscribe = useCallback(async () => {
+    const priceId = import.meta.env.VITE_PADDLE_PREMIUM_PRICE_ID;
+    if (!priceId) {
+      setErrorMessage('Subscription is not configured. Please try again later.');
+      setShowErrorToast(true);
+      return;
+    }
+
+    const user = auth.currentUser;
+    if (!user || !user.email) {
+      setErrorMessage('Please sign in to subscribe.');
+      setShowErrorToast(true);
+      return;
+    }
+
+    setIsCheckoutLoading(true);
+
+    try {
+      // Initialize Paddle if not already done
+      if (!paymentService.isInitialized()) {
+        await paymentService.initialize();
+      }
+
+      // Open checkout overlay
+      paymentService.openCheckout(
+        priceId,
+        user.email,
+        user.uid,
+        async (event) => {
+          if (event.type === 'completed' && event.transactionId) {
+            // Wait for subscription to be activated
+            const result = await paymentService.waitForSubscriptionCompletion(event.transactionId);
+            setIsCheckoutLoading(false);
+
+            if (result.success) {
+              setShowSuccessAlert(true);
+              subscriptionService.refreshSubscriptionStatus();
+            } else {
+              setErrorMessage(result.error || 'Subscription activation failed. Please refresh the page.');
+              setShowErrorToast(true);
+            }
+          } else if (event.type === 'closed') {
+            setIsCheckoutLoading(false);
+          } else if (event.type === 'error') {
+            setIsCheckoutLoading(false);
+            setErrorMessage(event.error || 'Checkout failed. Please try again.');
+            setShowErrorToast(true);
+          }
+        }
+      );
+    } catch (error) {
+      setIsCheckoutLoading(false);
+      console.error('Error opening checkout:', error);
+      setErrorMessage('Failed to open checkout. Please try again.');
+      setShowErrorToast(true);
+    }
+  }, []);
 
   if (loading) {
     return (
@@ -257,34 +317,24 @@ export const WebSubscriptionManagement: React.FC = () => {
             }}
           >
             {!isPremium ? (
-              <>
-                <div
-                  style={{
-                    padding: '12px 16px',
-                    backgroundColor: 'var(--ion-background-color-step-50)',
-                    borderRadius: '8px',
-                    border: '1px solid var(--ion-border-color)',
-                    marginBottom: '8px',
-                  }}
-                >
-                  <IonText>
-                    <p style={{ margin: 0, fontSize: '0.9rem' }}>
-                      <strong>Note:</strong> Premium subscriptions are coming
-                      soon.
-                    </p>
-                  </IonText>
-                </div>
-                <IonButton expand="block" color="primary" disabled>
+              <IonButton
+                expand="block"
+                color="primary"
+                onClick={handleSubscribe}
+                disabled={isCheckoutLoading}
+              >
+                {isCheckoutLoading ? (
+                  <IonSpinner name="crescent" slot="start" />
+                ) : (
                   <Icon ionIcon={cartOutline} slot="start" />
-                  Subscribe to Premium
-                </IonButton>
-              </>
+                )}
+                {isCheckoutLoading ? 'Processing...' : 'Subscribe to Premium'}
+              </IonButton>
             ) : (
               <IonButton
                 expand="block"
                 fill="outline"
                 onClick={handleManageSubscription}
-                disabled
               >
                 <Icon ionIcon={settingsOutline} slot="start" />
                 Manage Subscription

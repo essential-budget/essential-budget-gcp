@@ -1,6 +1,6 @@
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
-import type { PaymentService, CheckoutEventCallback, CheckoutOptions, PurchaseResult } from './PaymentService';
+import type { PaymentService, CheckoutEventCallback, CheckoutOptions, PurchaseResult, SubscriptionResult } from './PaymentService';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -157,6 +157,68 @@ export class PaddlePaymentService implements PaymentService {
     }
 
     return response.json();
+  }
+
+  /**
+   * Poll for subscription activation after checkout closes.
+   * First polls /api/subscription/status, then reconciles from Paddle API if needed.
+   */
+  async waitForSubscriptionCompletion(
+    transactionId: string,
+    options: { maxWaitMs?: number; pollIntervalMs?: number } = {}
+  ): Promise<SubscriptionResult> {
+    const { maxWaitMs = 30000, pollIntervalMs = 2000 } = options;
+    const startTime = Date.now();
+
+    console.log(`[Payment] Waiting for subscription activation: ${transactionId}`);
+
+    // Poll subscription status (webhook may have already processed it)
+    while (Date.now() - startTime < maxWaitMs) {
+      try {
+        const response = await fetchWithAuth('/api/subscription/status');
+        if (response.ok) {
+          const data = await response.json();
+          if (data.isPremium) {
+            console.log(`[Payment] Subscription activated after ${Date.now() - startTime}ms`);
+            return { success: true, isPremium: true };
+          }
+        }
+      } catch (error) {
+        console.warn('[Payment] Error checking subscription status:', error);
+        // Continue polling despite errors
+      }
+      await sleep(pollIntervalMs);
+    }
+
+    // Timeout reached - reconcile from Paddle API
+    console.log('[Payment] Polling timeout reached, reconciling from Paddle API');
+    try {
+      const reconcileResponse = await fetchWithAuth(`/api/credits/reconcile/${transactionId}`, {
+        method: 'POST',
+      });
+
+      if (reconcileResponse.ok) {
+        const result = await reconcileResponse.json();
+        if (result.found && result.type === 'subscription') {
+          console.log('[Payment] Subscription reconciled from Paddle API');
+          // Give a moment for SSE to propagate, then check status
+          await sleep(1000);
+          const statusResponse = await fetchWithAuth('/api/subscription/status');
+          if (statusResponse.ok) {
+            const data = await statusResponse.json();
+            if (data.isPremium) {
+              return { success: true, isPremium: true };
+            }
+          }
+          // Reconciliation succeeded but status not updated yet
+          return { success: true, isPremium: true };
+        }
+      }
+    } catch (error) {
+      console.error('[Payment] Error reconciling subscription:', error);
+    }
+
+    return { success: false, error: 'Subscription activation is taking longer than expected. Please refresh the page.' };
   }
 
   getProviderName(): string {
