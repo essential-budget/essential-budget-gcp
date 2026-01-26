@@ -21,7 +21,8 @@ export type FinancialEventType =
   | 'credits_revoked_refund'
   | 'credits_revoked_account_deleted'
   | 'credits_revoked_subscription_canceled'
-  | 'credits_granted_premium_signup';
+  | 'credits_granted_premium_signup'
+  | 'credits_refunded_technical_failure';
 
 export interface AuditLogParams {
   userId: string;                            // pgUserId (preserved even after deletion)

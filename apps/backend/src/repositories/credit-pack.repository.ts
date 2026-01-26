@@ -1,6 +1,6 @@
 import { sql } from '../db/config';
 import type postgres from 'postgres';
-import type { CreditPack, CreditBalance, CreditPackSource } from '@my-eb-app/shared';
+import { CREDIT_CONSTANTS, type CreditPack, type CreditBalance, type CreditPackSource } from '@my-eb-app/shared';
 
 // ============================================================================
 // TYPES
@@ -218,7 +218,7 @@ export function createCreditPackRepository(options?: CreditPackRepositoryOptions
      */
     async create(params: CreateCreditPackParams): Promise<CreditPack> {
       const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 90);
+      expiresAt.setDate(expiresAt.getDate() + CREDIT_CONSTANTS.EXPIRATION_DAYS);
 
       const [row] = await client`
         INSERT INTO credit_packs (

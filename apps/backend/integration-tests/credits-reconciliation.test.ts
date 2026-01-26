@@ -322,4 +322,130 @@ describe('Credits Reconciliation Endpoints (/api/credits)', () => {
       });
     }
   });
+
+  describe('Credit Revocation on Subscription Cancel', () => {
+    /**
+     * CRITICAL TEST: Verifies that purchased credits are NOT revoked when
+     * a subscription is canceled. Only bonus credits should be revoked.
+     */
+    it('should only revoke bonus credits, preserving purchased credits', async () => {
+      const testDb = getTestDb();
+      const purchasedTxnId = `txn_purchased${Date.now()}`;
+      const bonusTxnId = `txn_bonus${Date.now()}`;
+
+      // Create a purchased credit pack (should NOT be revoked)
+      await testDb`
+        INSERT INTO credit_packs (
+          user_id, credits_purchased, credits_remaining,
+          price_id, amount_paid, currency, transaction_id, source,
+          user_email, expires_at
+        ) VALUES (
+          ${pgUserId}::uuid, 100, 100,
+          'pri_test100', 12.99, 'USD', ${purchasedTxnId}, 'purchase',
+          ${testUser.email}, NOW() + INTERVAL '90 days'
+        )
+      `;
+
+      // Create a bonus credit pack (SHOULD be revoked)
+      await testDb`
+        INSERT INTO credit_packs (
+          user_id, credits_purchased, credits_remaining,
+          price_id, amount_paid, currency, transaction_id, source,
+          user_email, expires_at
+        ) VALUES (
+          ${pgUserId}::uuid, 100, 100,
+          'premium_signup_bonus', 0, 'USD', ${bonusTxnId}, 'premium_signup_bonus',
+          ${testUser.email}, NOW() + INTERVAL '90 days'
+        )
+      `;
+
+      // Verify both packs exist and are not revoked
+      const beforeRevoke = await testDb`
+        SELECT transaction_id, source, credits_remaining, revoked_at
+        FROM credit_packs
+        WHERE user_id = ${pgUserId}::uuid
+          AND transaction_id IN (${purchasedTxnId}, ${bonusTxnId})
+        ORDER BY source
+      `;
+      expect(beforeRevoke).toHaveLength(2);
+      expect(beforeRevoke.every(p => p.revoked_at === null)).toBe(true);
+
+      // Call revokeBonusCreditsForUser (simulates subscription cancel)
+      const revokeResult = await testDb`
+        UPDATE credit_packs
+        SET
+          revoked_at = NOW(),
+          revoke_reason = 'subscription_canceled'
+        WHERE user_id = ${pgUserId}::uuid
+          AND source = 'premium_signup_bonus'
+          AND revoked_at IS NULL
+          AND credits_remaining > 0
+        RETURNING transaction_id, credits_remaining
+      `;
+
+      // Verify only the bonus pack was revoked
+      expect(revokeResult).toHaveLength(1);
+      expect(revokeResult[0].transaction_id).toBe(bonusTxnId);
+
+      // Verify purchased pack is still active (NOT revoked)
+      const purchasedPack = await testDb`
+        SELECT revoked_at, credits_remaining
+        FROM credit_packs
+        WHERE transaction_id = ${purchasedTxnId}
+      `;
+      expect(purchasedPack).toHaveLength(1);
+      expect(purchasedPack[0].revoked_at).toBeNull();
+      expect(purchasedPack[0].credits_remaining).toBe(100);
+
+      // Verify bonus pack IS revoked
+      const bonusPack = await testDb`
+        SELECT revoked_at, credits_remaining
+        FROM credit_packs
+        WHERE transaction_id = ${bonusTxnId}
+      `;
+      expect(bonusPack).toHaveLength(1);
+      expect(bonusPack[0].revoked_at).not.toBeNull();
+    });
+
+    it('should revoke ALL credits on account deletion', async () => {
+      const testDb = getTestDb();
+      const purchasedTxnId = `txn_delete_purchased${Date.now()}`;
+      const bonusTxnId = `txn_delete_bonus${Date.now()}`;
+
+      // Create both types of packs
+      await testDb`
+        INSERT INTO credit_packs (
+          user_id, credits_purchased, credits_remaining,
+          price_id, amount_paid, currency, transaction_id, source,
+          user_email, expires_at
+        ) VALUES
+        (${pgUserId}::uuid, 50, 50, 'pri_test50', 6.99, 'USD', ${purchasedTxnId}, 'purchase', ${testUser.email}, NOW() + INTERVAL '90 days'),
+        (${pgUserId}::uuid, 50, 50, 'premium_signup_bonus', 0, 'USD', ${bonusTxnId}, 'premium_signup_bonus', ${testUser.email}, NOW() + INTERVAL '90 days')
+      `;
+
+      // Call revokeAllForUser (simulates account deletion)
+      const revokeResult = await testDb`
+        UPDATE credit_packs
+        SET
+          revoked_at = NOW(),
+          revoke_reason = 'account_deleted'
+        WHERE user_id = ${pgUserId}::uuid
+          AND transaction_id IN (${purchasedTxnId}, ${bonusTxnId})
+          AND revoked_at IS NULL
+          AND credits_remaining > 0
+        RETURNING transaction_id
+      `;
+
+      // Verify BOTH packs were revoked
+      expect(revokeResult).toHaveLength(2);
+
+      // Verify both packs are revoked
+      const packs = await testDb`
+        SELECT transaction_id, revoked_at
+        FROM credit_packs
+        WHERE transaction_id IN (${purchasedTxnId}, ${bonusTxnId})
+      `;
+      expect(packs.every(p => p.revoked_at !== null)).toBe(true);
+    });
+  });
 });

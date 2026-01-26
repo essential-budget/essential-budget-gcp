@@ -93,6 +93,8 @@ export interface GenerationError {
   message: string;
   /** True if this was a content filter issue (not a system error) */
   isContentFilter: boolean;
+  /** True if error was due to insufficient credits */
+  isInsufficientCredits: boolean;
 }
 
 interface UseIconGenerationResult {
@@ -320,6 +322,7 @@ export function useIconGeneration(
         setLastError({
           message: displayMessage,
           isContentFilter: result.moderationRejection === true,
+          isInsufficientCredits: false,
         });
 
         progressManagerRef.current.fail(failedStep);
@@ -327,13 +330,21 @@ export function useIconGeneration(
       } catch (err) {
         // Handle timeout error with user-friendly message
         const isTimeout = err instanceof Error && err.message === 'TIMEOUT';
+
+        // Check if this is an insufficient credits error
+        const errorMessage = err instanceof Error ? err.message : '';
+        const isInsufficientCredits = errorMessage.toLowerCase().includes('insufficient credits');
+
         const displayMessage = isTimeout
           ? 'Icon generation timed out. Please try again.'
-          : sanitizeErrorMessage(err);
+          : isInsufficientCredits
+            ? 'You need more credits to generate icons.'
+            : sanitizeErrorMessage(err);
 
         setLastError({
           message: displayMessage,
           isContentFilter: false,
+          isInsufficientCredits,
         });
 
         progressManagerRef.current.fail('image-generation');

@@ -60,6 +60,8 @@ export interface CreditsService {
   processPurchase(params: ProcessPurchaseParams): Promise<void>;
   processRefund(transactionId: string): Promise<void>;
   consumeCredits(params: ConsumeCreditsParams): Promise<ConsumeCreditsResult>;
+  /** Refund credits after a technical failure (not user-caused). Creates a small adjustment pack. */
+  refundCredits(pgUserId: string, firebaseUid: string, amount: number, reason: string): Promise<void>;
   grantPremiumSignupBonus(pgUserId: string, firebaseUid: string, userEmail: string): Promise<boolean>;
   revokeCreditsOnSubscriptionCancel(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number>;
   revokeCreditsOnAccountDelete(pgUserId: string, firebaseUid: string, userEmail: string): Promise<number>;
@@ -260,6 +262,59 @@ export function createCreditsService(): CreditsService {
       }
 
       return consumeResult;
+    },
+
+    /**
+     * Refund credits after a technical failure (not user-caused)
+     * Creates a small adjustment pack to restore the consumed credits
+     */
+    async refundCredits(
+      pgUserId: string,
+      firebaseUid: string,
+      amount: number,
+      reason: string
+    ): Promise<void> {
+      // Create a refund adjustment pack
+      await transaction(async (tx) => {
+        const txCreditPackRepo = createCreditPackRepository({ transactionClient: tx });
+        const txAuditRepo = createFinancialAuditRepository({ transactionClient: tx });
+
+        // Create adjustment pack (refund)
+        const pack = await txCreditPackRepo.create({
+          userId: pgUserId,
+          userEmail: '', // Will be filled from user lookup if needed
+          creditsPurchased: amount,
+          priceId: 'technical_failure_refund',
+          amountPaid: 0,
+          currency: 'USD',
+          transactionId: `refund_${pgUserId}_${Date.now()}`,
+          source: 'refund_adjustment',
+        });
+
+        // Audit log
+        await txAuditRepo.log({
+          userId: pgUserId,
+          userEmail: '',
+          eventType: 'credits_refunded_technical_failure',
+          amount: 0,
+          currency: 'USD',
+          creditPackId: pack.id,
+          eventData: {
+            credits: amount,
+            reason,
+            expiresAt: pack.expiresAt,
+          },
+        });
+      });
+
+      // Emit SSE event (best-effort)
+      try {
+        const balance = await creditPackRepo.getBalance(pgUserId);
+        const event = createCreditBalanceChangeEvent(firebaseUid, balance);
+        await redisService.publish('data-changes', event);
+      } catch (error) {
+        console.error('[Credits] Failed to publish refund SSE event:', error);
+      }
     },
 
     /**

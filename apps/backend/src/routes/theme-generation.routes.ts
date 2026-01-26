@@ -25,6 +25,7 @@ import { TraceLogger } from '../utils/logger';
 import { LINE_THICKNESS_VALUES, CornerSmoothingSchema, DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../services/redis';
 import { createIconGenerationProgressEvent } from '../types/events';
+import { createCreditsService } from '../services/credits.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 /**
@@ -513,6 +514,11 @@ generationRoutes.post(
     const correlationId = getCorrelationId(c);
     const logger = TraceLogger.create(correlationId, 'generate.iconSetIcon');
 
+    // Track credit consumption for potential refund in catch block
+    let creditConsumed = false;
+    let pgUserId: string | null = null;
+    const creditsService = createCreditsService();
+
     try {
       const validated = c.req.valid('json');
       logger.debug('Generating icon for set', {
@@ -527,6 +533,7 @@ generationRoutes.post(
         options,
         timezone,
       );
+      pgUserId = pgUser.id; // Track for potential refund in catch block
 
       // Verify ownership of icon set
       const iconSetRepo = createIconSetRepository(options);
@@ -549,18 +556,30 @@ generationRoutes.post(
         }, 403);
       }
 
-      // Check monthly budget
-      const budgetCheck = await checkBudget(pgUser.id, ICON_COST_CENTS);
-      if (!budgetCheck.allowed) {
+      // Consume credit BEFORE generation (prevents gaming by closing browser)
+      const consumeResult = await creditsService.consumeCredits({
+        pgUserId: pgUser.id,
+        firebaseUid: user.uid,
+        userEmail: user.email || '',
+        amount: 1,
+        reason: 'icon_generation',
+        iconSetId: validated.iconSetId,
+        iconKey: validated.key,
+      });
+
+      if (!consumeResult.success) {
         return c.json(
           {
-            error: budgetCheck.message,
-            usedCents: budgetCheck.usedCents,
-            remainingCents: budgetCheck.remainingCents,
+            error: 'Insufficient credits',
+            code: 'INSUFFICIENT_CREDITS',
+            remaining: consumeResult.remaining,
           },
-          429,
+          402, // Payment Required
         );
       }
+
+      // Track that we consumed a credit (for potential refund on technical failure)
+      creditConsumed = true;
 
       // Get stroke width from icon set's line thickness setting
       const strokeWidth = LINE_THICKNESS_VALUES[iconSet.lineThk || 'thick'];
@@ -682,6 +701,7 @@ generationRoutes.post(
 
       if (!result.success || !result.svg) {
         if (result.moderationRejection) {
+          // Content filter failure = user's fault, DON'T refund
           logger.warn('Icon moderation rejected', { reason: result.error });
           return c.json(
             {
@@ -694,8 +714,30 @@ generationRoutes.post(
             400,
           );
         }
+
+        // Technical failure = NOT user's fault, refund the credit
+        if (creditConsumed) {
+          try {
+            await creditsService.refundCredits(
+              pgUser.id,
+              user.uid,
+              1,
+              `Technical failure: ${result.error || 'Generation failed'}`,
+            );
+            logger.info('Credit refunded due to technical failure', { error: result.error });
+          } catch (refundError) {
+            // Log but don't fail the response - user already knows generation failed
+            logger.error('Failed to refund credit after technical failure', refundError);
+          }
+        }
+
         return c.json(
-          { success: false, error: result.error || 'Generation failed', failedStep: result.failedStep },
+          {
+            success: false,
+            error: result.error || 'Generation failed',
+            failedStep: result.failedStep,
+            creditRefunded: true, // Let frontend know credit was refunded
+          },
           400,
         );
       }
@@ -809,7 +851,23 @@ generationRoutes.post(
       });
     } catch (error) {
       logger.error('Icon set icon generation error', error);
-      return c.json({ error: 'Failed to generate icon' }, 500);
+
+      // Refund credit on unexpected errors (technical failures)
+      if (creditConsumed && pgUserId) {
+        try {
+          await creditsService.refundCredits(
+            pgUserId,
+            user.uid,
+            1,
+            `Exception: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          );
+          logger.info('Credit refunded due to exception');
+        } catch (refundError) {
+          logger.error('Failed to refund credit after exception', refundError);
+        }
+      }
+
+      return c.json({ error: 'Failed to generate icon', creditRefunded: creditConsumed }, 500);
     }
   },
 );

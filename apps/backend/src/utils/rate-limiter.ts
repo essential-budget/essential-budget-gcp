@@ -56,11 +56,12 @@ export async function checkRateLimit(
       resetInSeconds: ttl > 0 ? ttl : config.windowSeconds,
     };
   } catch (error) {
-    // On Redis error, allow the request (fail open) but log the error
-    console.error('[RateLimiter] Redis error, allowing request:', error);
+    // Fail closed: block requests when Redis is unavailable
+    // Better to temporarily block than allow unlimited API calls
+    console.error('[RateLimiter] Redis error, blocking request:', error);
     return {
-      allowed: true,
-      remaining: config.maxRequests,
+      allowed: false,
+      remaining: 0,
       resetInSeconds: config.windowSeconds,
     };
   }
@@ -70,11 +71,7 @@ export async function checkRateLimit(
  * Rate limit configurations for different endpoints
  */
 export const RATE_LIMITS = {
-  /**
-   * Credit reconciliation endpoint
-   * 10 requests per minute per user
-   * This endpoint calls Paddle API, so we need to limit it
-   */
+  /** Credit reconciliation: 10 requests per minute per user */
   RECONCILIATION: {
     maxRequests: 10,
     windowSeconds: 60,

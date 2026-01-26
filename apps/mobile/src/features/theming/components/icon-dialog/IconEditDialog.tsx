@@ -25,7 +25,6 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useAIQuota } from '@/core/hooks/useAIQuota';
 import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
-import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { useIconGeneration } from '../../hooks/useIconGeneration';
 import {
   DEFAULT_CORNER_SMOOTHING,
@@ -92,7 +91,7 @@ export function IconEditDialog({
   const { hasCredits } = useAIQuota();
 
   // Icon generation credits
-  const { balance: creditBalance, refresh: refreshCredits, decrementCredits } = useCreditBalance();
+  const { balance: creditBalance, refresh: refreshCredits } = useCreditBalance();
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   const [purchaseMessage, setPurchaseMessage] = useState<string | undefined>();
 
@@ -200,49 +199,16 @@ export function IconEditDialog({
       return;
     }
 
-    // Check icon generation credits
+    // Check icon generation credits (UI check - backend enforces this too)
     if (!creditBalance || creditBalance.total < 1) {
       setPurchaseMessage("You don't have enough icon credits to generate an icon.");
       setShowPurchaseModal(true);
       return;
     }
 
-    // Consume credit before generating
-    try {
-      const consumeResponse = await fetchWithAuth('/api/credits/consume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amt: 1,
-          reason: 'icon_generation',
-          iconSetId,
-          iconKey: derivedKey || '_temp',
-        }),
-      });
-
-      if (consumeResponse.status === 402) {
-        // Payment required - insufficient credits
-        setPurchaseMessage("You've run out of icon credits. Purchase more to continue generating icons.");
-        setShowPurchaseModal(true);
-        return;
-      }
-
-      if (!consumeResponse.ok) {
-        const errorData = await consumeResponse.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Failed to consume credits');
-      }
-
-      // Optimistic update of credit balance
-      decrementCredits(1);
-    } catch (err) {
-      console.error('Failed to consume credits:', err);
-      await presentToast({
-        message: 'Failed to verify credits. Please try again.',
-        color: 'danger',
-        duration: 3000,
-      });
-      return;
-    }
+    // Note: Credit consumption now happens server-side in /api/generate/icon-set-icon
+    // This prevents users from gaming the system by closing their browser
+    // The backend also refunds credits automatically on technical failures
 
     setGeneratedSvg(null);
     const effectiveCornerSmoothing =
@@ -253,6 +219,10 @@ export function IconEditDialog({
       iconStyle,
       effectiveCornerSmoothing,
     );
+
+    // Always refresh credits after generation attempt (balance changed server-side)
+    refreshCredits();
+
     if (result) {
       setGeneratedSvg(result.svg);
       setGeneratedModeration(result.moderation);
@@ -269,15 +239,16 @@ export function IconEditDialog({
         }
       }
 
-      // Check if we just used our last credit
+      // Check if we just used our last credit (refresh will update, but check current)
       if (creditBalance && creditBalance.total <= 1) {
         setPurchaseMessage("You've used your last icon credit. Purchase more to generate additional icons.");
         setShowPurchaseModal(true);
       }
+    } else if (lastError?.isInsufficientCredits) {
+      // Generation failed due to insufficient credits - show purchase modal
+      setPurchaseMessage("You don't have enough credits to generate icons. Purchase more to continue.");
+      setShowPurchaseModal(true);
     }
-
-    // Refresh credit balance to ensure we have the latest
-    refreshCredits();
   }, [
     description,
     iconStyle,
@@ -288,7 +259,7 @@ export function IconEditDialog({
     generateSingleIcon,
     hasCredits,
     creditBalance,
-    decrementCredits,
+    lastError,
     refreshCredits,
     presentToast,
     originalIcon,

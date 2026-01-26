@@ -517,9 +517,9 @@ app.get('/status', requireAuth, async (c) => {
 
     // Reconcile with Paddle if user has a Paddle subscription ID
     // This handles cases where webhooks were missed (e.g., network issues, webhook failures)
-    // Throttle: only reconcile if subscription hasn't been updated in last 5 minutes
-    // This prevents excessive API calls during checkout polling
-    const RECONCILE_THROTTLE_MS = 5 * 60 * 1000; // 5 minutes
+    // Throttle: only reconcile if subscription hasn't been updated in last 60 seconds
+    // This prevents excessive API calls during checkout polling while still being responsive
+    const RECONCILE_THROTTLE_MS = 60 * 1000; // 60 seconds
     const lastUpdated = subscription?.updatedAt?.getTime() || 0;
     const shouldReconcile = Date.now() - lastUpdated > RECONCILE_THROTTLE_MS;
 

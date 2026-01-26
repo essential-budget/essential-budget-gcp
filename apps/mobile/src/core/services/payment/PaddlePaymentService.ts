@@ -3,6 +3,9 @@ import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { pollUntilComplete } from './pollUntilComplete';
 import type { PaymentService, CheckoutEventCallback, CheckoutOptions, PurchaseResult, SubscriptionResult } from './PaymentService';
 
+// Payment timing constants
+const SSE_PROPAGATION_DELAY_MS = 1000; // Delay after reconciliation to let SSE propagate
+
 /**
  * Paddle payment service implementation
  * Used for web/PWA deployments
@@ -258,7 +261,7 @@ export class PaddlePaymentService implements PaymentService {
         }
 
         // Reconciliation succeeded - give SSE a moment to propagate, then verify status
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, SSE_PROPAGATION_DELAY_MS));
 
         const statusResponse = await fetchWithAuth('/api/subscription/status');
 
