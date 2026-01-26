@@ -17,7 +17,6 @@ export type FinancialEventType =
   | 'subscription_payment_success'
   | 'subscription_payment_failed'
   | 'credits_purchased'
-  | 'credits_consumed'
   | 'credits_expired'
   | 'credits_revoked_refund'
   | 'credits_revoked_account_deleted'

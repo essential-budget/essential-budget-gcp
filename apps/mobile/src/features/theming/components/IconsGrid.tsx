@@ -9,6 +9,8 @@ interface IconsGridProps {
   selectedIcon: IconRowData | null;
   selectedKeys: Set<string>;
   readOnly?: boolean;
+  /** Whether to show the Default column (only when icon set has useDef enabled) */
+  showDefaultColumn?: boolean;
   onRowClick: (icon: IconRowData) => void;
   onRowDoubleClick: (icon: IconRowData) => void;
   onToggleSelect: (key: string, checked: boolean) => void;
@@ -22,6 +24,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
   selectedIcon,
   selectedKeys,
   readOnly,
+  showDefaultColumn = true,
   onRowClick,
   onRowDoubleClick,
   onToggleSelect,
@@ -86,23 +89,28 @@ const IconsGrid: React.FC<IconsGridProps> = ({
               },
             ]
           : []),
-        {
-          key: 'lucideIcon',
-          field: 'key',
-          headerName: 'Default',
-          flex: 1,
-          sortable: false,
-          cellRenderer: 'LucideIconCellRenderer',
-          cellRendererParams: {
-            iconField: 'lucideIcon',
-            useDefaultOnly: true, // Always show Lucide icon, not custom
-          },
-          align: 'center' as const,
-        },
+        // Only show Default column when icon set uses defaults
+        ...(showDefaultColumn
+          ? [
+              {
+                key: 'lucideIcon',
+                field: 'key',
+                headerName: 'Default',
+                flex: 1,
+                sortable: false,
+                cellRenderer: 'LucideIconCellRenderer',
+                cellRendererParams: {
+                  iconField: 'lucideIcon',
+                  useDefaultOnly: true, // Always show Lucide icon, not custom
+                },
+                align: 'center' as const,
+              },
+            ]
+          : []),
         {
           key: 'svg',
           field: 'svg',
-          headerName: 'Custom',
+          headerName: 'Icon',
           flex: 1,
           sortable: true,
           cellRenderer: 'SvgPreviewCellRenderer',
@@ -175,7 +183,7 @@ const IconsGrid: React.FC<IconsGridProps> = ({
 
       return cols;
     },
-    [readOnly, scaledCheckboxWidth, icons.length, selectedKeys.size], // Rebuild columns when selection or size changes
+    [readOnly, showDefaultColumn, scaledCheckboxWidth, icons.length, selectedKeys.size], // Rebuild columns when selection or size changes
   );
 
   return (

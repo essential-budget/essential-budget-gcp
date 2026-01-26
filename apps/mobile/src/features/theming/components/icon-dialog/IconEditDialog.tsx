@@ -45,6 +45,7 @@ export function IconEditDialog({
   iconSetCornerSmoothing = DEFAULT_CORNER_SMOOTHING,
   icon,
   readOnly = false,
+  showDefaultPreview = true,
   onClose,
   onSave,
   onQualityChange,
@@ -513,6 +514,7 @@ export function IconEditDialog({
               generationProgress={generationProgress}
               lastError={lastError}
               description={description}
+              showDefaultPreview={showDefaultPreview}
               onGenerate={handleGenerate}
               onClearError={clearError}
             />

@@ -37,6 +37,8 @@ export interface IconEditDialogProps {
   icon: IconRowData | null;
   /** If true, dialog is read-only (e.g., revoked icon set) */
   readOnly?: boolean;
+  /** Whether to show the default icon preview (only when icon set has useDef enabled) */
+  showDefaultPreview?: boolean;
   onClose: () => void;
   onSave: (icon: IconSaveData) => Promise<void>;
   /** Called when quality preference changes, so parent can update batch operations */
@@ -57,6 +59,8 @@ export interface IconPreviewSectionProps {
   lastError: GenerationError | null;
   /** Description to generate from */
   description: string;
+  /** Whether to show the default icon preview (only when icon set has useDef enabled) */
+  showDefaultPreview?: boolean;
   /** Callback to generate icon */
   onGenerate: () => void;
   /** Callback to clear error */

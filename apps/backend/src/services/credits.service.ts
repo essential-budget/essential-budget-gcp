@@ -207,9 +207,7 @@ export function createCreditsService(): CreditsService {
       // ATOMIC OPERATION: Wrap in transaction to prevent race conditions
       // The repository's consumeCredits uses FOR UPDATE locking
       const consumeResult = await transaction(async (tx) => {
-        // Create transactional repositories
         const txCreditPackRepo = createCreditPackRepository({ transactionClient: tx });
-        const txAuditRepo = createFinancialAuditRepository({ transactionClient: tx });
 
         // Consume credits atomically (includes balance check with row locking)
         const result = await txCreditPackRepo.consumeCredits(params.pgUserId, params.amount);
@@ -223,21 +221,6 @@ export function createCreditsService(): CreditsService {
             error: 'Insufficient credits',
           };
         }
-
-        // Audit log (within same transaction)
-        await txAuditRepo.log({
-          userId: params.pgUserId,
-          userEmail: params.userEmail,
-          eventType: 'credits_consumed',
-          creditPackId: result.packIds[0], // Primary pack used
-          eventData: {
-            creditsConsumed: result.consumed,
-            reason: params.reason,
-            iconSetId: params.iconSetId,
-            iconKey: params.iconKey,
-            packIds: result.packIds,
-          },
-        });
 
         // Get updated balance
         const newBalance = await txCreditPackRepo.getBalance(params.pgUserId);
