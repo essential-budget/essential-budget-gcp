@@ -16,6 +16,7 @@ import {
 } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { paymentService, type CheckoutEvent } from '@/core/services/payment';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useTheme } from '@/core/contexts/ThemeContext';
@@ -78,10 +79,7 @@ export function SubscribeToPremiumModal({
 
     const checkSubscriptionStatus = async () => {
       try {
-        const token = await user.getIdToken();
-        const response = await fetch('/api/subscription/status', {
-          headers: { 'Authorization': `Bearer ${token}` },
-        });
+        const response = await fetchWithAuth('/api/subscription/status');
         if (response.ok) {
           const status = await response.json();
           const isFirstTime = !status.receivedSignupCredits;

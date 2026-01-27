@@ -43,6 +43,8 @@ interface StandardModalLayoutProps {
   loadingIndicator?: LoadingIndicatorType;
   /** Message to display below the loading indicator (only shown with 'ai-pig') */
   loadingMessage?: string;
+  /** Subtext to display below the loading message in smaller font */
+  loadingSubtext?: string;
 }
 
 export default function StandardModalLayout({
@@ -70,6 +72,7 @@ export default function StandardModalLayout({
   asyncTimeout = DEFAULT_ASYNC_TIMEOUT,
   loadingIndicator = 'spinner',
   loadingMessage,
+  loadingSubtext,
 }: StandardModalLayoutProps) {
   const { present: presentToast } = useAppToast();
   const [internalIsLoading, setInternalIsLoading] = useState(false);
@@ -246,6 +249,11 @@ export default function StandardModalLayout({
                 {loadingMessage && (
                   <p className="standard-modal-layout__ai-message">
                     {loadingMessage}
+                  </p>
+                )}
+                {loadingSubtext && (
+                  <p className="standard-modal-layout__ai-subtext">
+                    {loadingSubtext}
                   </p>
                 )}
               </div>

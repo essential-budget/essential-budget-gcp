@@ -189,6 +189,13 @@
   max-width: 280px;
 }
 
+.standard-modal-layout__ai-subtext {
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+  max-width: 280px;
+  margin-top: -1rem;
+}
+
 @keyframes standard-modal-ai-spin {
   to {
     transform: rotate(360deg);

@@ -61,6 +61,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
       isLoading={isLoading}
       loadingIndicator="ai-pig"
       loadingMessage="Analyzing your budget..."
+      loadingSubtext="Usually takes less than a minute"
     >
       <div className="ai-consent-modal">
         <div className="consent-content">
