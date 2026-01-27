@@ -23,7 +23,7 @@ import {
 import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
-import { useAIQuota } from '@/core/hooks/useAIQuota';
+import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
 import { useIconGeneration } from '../../hooks/useIconGeneration';
 import {
   DEFAULT_CORNER_SMOOTHING,
@@ -43,6 +43,7 @@ export function IconEditDialog({
   iconSetCornerSmoothing = DEFAULT_CORNER_SMOOTHING,
   icon,
   readOnly = false,
+  showDefaultPreview = true,
   onClose,
   onSave,
   onQualityChange,
@@ -69,7 +70,7 @@ export function IconEditDialog({
   const [category, setCategory] = useState<string>('Uncategorized');
   const [tags, setTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const [quality, setQuality] = useState<ImagenQuality>('standard');
+  const [quality, setQuality] = useState<ImagenQuality>('fast');
   const [cornerSmoothingOverride, setCornerSmoothingOverride] = useState<
     number | null
   >(null);
@@ -86,7 +87,23 @@ export function IconEditDialog({
     clearError,
   } = useIconGeneration(iconSetId, quality);
 
-  const { hasCredits } = useAIQuota();
+  // Icon generation credits
+  const { balance: creditBalance, refresh: refreshCredits, decrementCredits, isLowBalance } = useCreditBalance();
+  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  // Warning message shown in banner (null = show default low balance message)
+  const [creditsWarningMessage, setCreditsWarningMessage] = useState<string | null>(null);
+
+  // Update warning reactively as balance changes (e.g. after generation or purchase via SSE)
+  useEffect(() => {
+    if (!creditBalance) return;
+    if (creditBalance.total <= 0) {
+      setCreditsWarningMessage("You've used all your icon credits. Purchase more to continue.");
+    } else if (isLowBalance) {
+      setCreditsWarningMessage(null); // null = use default low-balance message in banner
+    } else {
+      setCreditsWarningMessage(null);
+    }
+  }, [creditBalance, isLowBalance]);
 
   // Initialize/reset form state when dialog opens
   useEffect(() => {
@@ -115,6 +132,7 @@ export function IconEditDialog({
         setCornerSmoothingOverride(null);
       }
       setGeneratedModeration(undefined);
+      setCreditsWarningMessage(null);
       StorageUtils.getImagenQuality().then(setQuality);
     } else {
       setDiscardConfirmed(false);
@@ -182,14 +200,16 @@ export function IconEditDialog({
   const handleGenerate = useCallback(async () => {
     if (!description.trim()) return;
 
-    if (!hasCredits) {
-      await presentToast({
-        message: "You've used all your AI credits.",
-        color: 'warning',
-        duration: 3000,
-      });
+    // Check icon generation credits (UI check - backend enforces this too)
+    const qualityCost = quality === 'high' ? 3 : quality === 'standard' ? 2 : 1;
+    if (!creditBalance || creditBalance.total < qualityCost) {
+      setCreditsWarningMessage(`You need ${qualityCost} credit${qualityCost !== 1 ? 's' : ''} for ${quality} quality. You have ${creditBalance?.total ?? 0}.`);
       return;
     }
+
+    // Note: Credit consumption now happens server-side in /api/generate/icon-set-icon
+    // This prevents users from gaming the system by closing their browser
+    // The backend also refunds credits automatically on technical failures
 
     setGeneratedSvg(null);
     const effectiveCornerSmoothing =
@@ -200,6 +220,10 @@ export function IconEditDialog({
       iconStyle,
       effectiveCornerSmoothing,
     );
+
+    // Always refresh credits after generation attempt (balance changed server-side)
+    refreshCredits();
+
     if (result) {
       setGeneratedSvg(result.svg);
       setGeneratedModeration(result.moderation);
@@ -215,14 +239,26 @@ export function IconEditDialog({
           setExpandedDescription(result.metadata.expandedDescription);
         }
       }
+
+      // Optimistically update local balance; triggers isLowBalance recomputation
+      decrementCredits(qualityCost);
+    } else if (lastError?.isInsufficientCredits) {
+      // Generation failed due to insufficient credits
+      setCreditsWarningMessage("You don't have enough credits to generate icons. Purchase more to continue.");
     }
   }, [
     description,
     iconStyle,
+    iconSetId,
+    derivedKey,
     iconSetCornerSmoothing,
     cornerSmoothingOverride,
     generateSingleIcon,
-    hasCredits,
+    quality,
+    creditBalance,
+    lastError,
+    refreshCredits,
+    decrementCredits,
     presentToast,
     originalIcon,
   ]);
@@ -270,6 +306,16 @@ export function IconEditDialog({
 
   const canSave = name.trim().length > 0 && derivedKey.length > 0;
 
+  /**
+   * Handle closing the purchase modal
+   * User should be able to close it and continue working
+   */
+  const handlePurchaseModalClose = useCallback(() => {
+    setShowPurchaseModal(false);
+    setCreditsWarningMessage(null);
+    refreshCredits();
+  }, [refreshCredits]);
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -280,6 +326,23 @@ export function IconEditDialog({
       canDismiss={confirmDiscard}
     >
       <div className="add-icon-dialog-content">
+        {/* Low credits / insufficient credits banner */}
+        {!readOnly && (isLowBalance || creditsWarningMessage) && (
+          <div className="low-credits-banner">
+            <span className="low-credits-message">
+              {creditsWarningMessage ??
+                `You have ${creditBalance!.total} icon credit${creditBalance!.total !== 1 ? 's' : ''} remaining`}
+            </span>
+            <IonButton
+              size="small"
+              fill="outline"
+              onClick={() => setShowPurchaseModal(true)}
+            >
+              Buy More
+            </IonButton>
+          </div>
+        )}
+
         {/* Name field */}
         <IonItem>
           <div style={{ width: '100%' }}>
@@ -304,6 +367,7 @@ export function IconEditDialog({
           <div style={{ width: '100%' }}>
             <FieldLabel
               label="Description"
+              required
               info="Describe what the icon should look like. AI uses this along with your Icon Set's style and line thickness to generate the icon."
               infoTriggerId="icon-description-info"
             />
@@ -338,13 +402,13 @@ export function IconEditDialog({
                   interfaceOptions={{ header: 'Generation Quality' }}
                 >
                   <IonSelectOption value="fast">
-                    Fast (5 credits)
+                    Fast (1 credit)
                   </IonSelectOption>
                   <IonSelectOption value="standard">
-                    Standard (10 credits)
+                    Standard (2 credits)
                   </IonSelectOption>
                   <IonSelectOption value="high">
-                    High (15 credits)
+                    High (3 credits)
                   </IonSelectOption>
                 </IonSelect>
               </div>
@@ -437,6 +501,7 @@ export function IconEditDialog({
               generationProgress={generationProgress}
               lastError={lastError}
               description={description}
+              showDefaultPreview={showDefaultPreview}
               onGenerate={handleGenerate}
               onClearError={clearError}
             />
@@ -453,6 +518,12 @@ export function IconEditDialog({
           </>
         )}
       </div>
+
+      {/* Purchase credits modal - shown when user clicks Buy More */}
+      <PurchaseCreditsModal
+        isOpen={showPurchaseModal}
+        onClose={handlePurchaseModalClose}
+      />
     </StandardModalLayout>
   );
 }

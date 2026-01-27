@@ -63,3 +63,6 @@ export * from './BudgetingIcons';
 
 // Export budgeting icon descriptions
 export * from './BudgetingIconDescriptions';
+
+// Export database enum mappings
+export * from './db-enums';

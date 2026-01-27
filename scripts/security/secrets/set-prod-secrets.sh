@@ -331,7 +331,7 @@ echo ""
 
 # Verify configuration
 echo "To verify the secret configuration, run:"
-echo "  ./scripts/verify-production-config.sh"
+echo "scripts/security/verification/verify-production-config.sh"
 echo ""
 echo "To view secret references in Cloud Run:"
 echo "  gcloud run services describe ${SERVICE_NAME} --region=${REGION} --format='yaml' | grep -A5 secretKeyRef"

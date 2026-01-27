@@ -22,6 +22,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
+import { AuditLogger } from '../services/audit-logger';
 import { budgetSharingRoutes } from './budgets-sharing.routes';
 import { budgetAIRoutes } from './budgets-ai.routes';
 import { flagBudgetRoutes } from './flag-budget.routes';
@@ -287,6 +288,8 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
     const budgetRepository = createBudgetRepository(options);
     await budgetRepository.delete(pgUserId, budgetId);
 
+    AuditLogger.logBudgetDeleted({ userId: pgUserId, budgetId, correlationId: getCorrelationId(c) });
+
     return c.json({ message: 'Budget deleted successfully' });
   } catch (error) {
     console.error('Error deleting budget:', error);
@@ -413,6 +416,8 @@ budgetRoutes.delete('/:id/cascade', requireBudgetAccess('owner'), async (c) => {
         400,
       );
     }
+
+    AuditLogger.logBudgetDeleted({ userId: pgUserId, budgetId, correlationId: getCorrelationId(c) });
 
     return c.json({
       success: true,

@@ -7,6 +7,9 @@ import { createUserRepository } from '../repositories/user.repository';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { handlePremiumExpiration } from '../lib/services/premium-expiration.service';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { createCreditsService } from '../services/credits.service';
+import { processTransactionCompleted } from '../services/transaction-processor';
+import { sql } from '../db/config';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
@@ -99,6 +102,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] 💰 Transaction completed:`, {
           transactionId: transaction.id,
           customerId: transaction.customer_id,
+          subscriptionId: transaction.subscription_id || 'NONE (one-time purchase)',
           amount: transaction.details?.totals?.total,
           currency: transaction.currency_code,
         });
@@ -119,22 +123,30 @@ app.post('/webhook', async (c) => {
 
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
-        // Initial subscription creation (full details come in subscription.created)
-        const subscriptionRepo = createSubscriptionRepository();
-        await subscriptionRepo.upsert({
-          user_id: user.id,
-          customerId: transaction.customer_id,
-          transactionId: transaction.id,
-          status: 'active',
-          tier: 'premium',
-          source: 'paddle',
-        });
-        console.log(`[${requestId}] ✅ Created/updated subscription for user:`, {
-          firebaseUid,
-          userId: user.id,
-          customerId: transaction.customer_id,
-          transactionId: transaction.id,
-        });
+        // Process transaction using shared idempotent handler
+        try {
+          const result = await processTransactionCompleted({
+            transaction,
+            pgUserId: user.id,
+            firebaseUid,
+            userEmail: user.eml ?? '',
+            requestId,
+            ipAddress: c.req.header('x-forwarded-for'),
+            userAgent: c.req.header('user-agent'),
+          });
+
+          if (result.type === 'credits') {
+            console.log(`[${requestId}] ✅ Credit pack purchased: ${result.credits} credits for user ${user.id}`);
+          } else if (result.type === 'subscription') {
+            console.log(`[${requestId}] ✅ Subscription payment processed for user ${user.id}`);
+          } else {
+            console.log(`[${requestId}] ⚠️ Transaction skipped: ${result.reason}`);
+          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to process transaction:`, error);
+          // Don't throw - acknowledge webhook, Paddle may retry if needed
+        }
+
         break;
       }
 
@@ -164,7 +176,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Store full subscription details
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert({
           user_id: user.id,
           subscriptionId: subscription.id,
@@ -187,6 +199,29 @@ app.post('/webhook', async (c) => {
           periodStart: subscription.current_billing_period?.starts_at,
           periodEnd: subscription.current_billing_period?.ends_at,
         });
+
+        // Grant premium signup bonus (100 free credits, first-time only)
+        // NOTE: grantPremiumSignupBonus handles atomicity internally -
+        // it uses an atomic UPDATE to check and set received_signup_credits flag
+        const creditsServiceForBonus = createCreditsService();
+
+        try {
+          const bonusGranted = await creditsServiceForBonus.grantPremiumSignupBonus(
+            user.id,
+            firebaseUid,
+            user.eml ?? ''
+          );
+
+          if (bonusGranted) {
+            console.log(`[${requestId}] ✅ Premium signup bonus (100 credits) granted to user ${user.id}`);
+          } else {
+            console.log(`[${requestId}] ℹ️ User already received signup bonus, skipping`);
+          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to grant signup bonus:`, error);
+          // Don't throw - subscription was created, bonus is secondary
+        }
+
         break;
       }
 
@@ -234,7 +269,7 @@ app.post('/webhook', async (c) => {
         }
 
         // Update subscription in PostgreSQL
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert(updateData);
         console.log(`[${requestId}] ✅ Updated subscription in database:`, {
           firebaseUid,
@@ -272,7 +307,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Update subscription to canceled
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'canceled',
@@ -293,6 +328,27 @@ app.post('/webhook', async (c) => {
           sharesRevoked: expirationResult.sharesRevoked,
           errors: expirationResult.errors.length > 0 ? expirationResult.errors : undefined,
         });
+
+        // Revoke all credits when subscription is canceled
+        const creditsServiceForCancel = createCreditsService();
+
+        try {
+          const creditsRevoked = await creditsServiceForCancel.revokeCreditsOnSubscriptionCancel(
+            user.id,
+            firebaseUid,
+            user.eml ?? ''
+          );
+
+          if (creditsRevoked > 0) {
+            console.log(`[${requestId}] ✅ Revoked ${creditsRevoked} credits for user ${user.id} (subscription canceled)`);
+          } else {
+            console.log(`[${requestId}] ℹ️ No credits to revoke for user ${user.id}`);
+          }
+        } catch (error) {
+          console.error(`[${requestId}] ❌ Failed to revoke credits:`, error);
+          // Don't throw - subscription was canceled, revocation is secondary
+        }
+
         break;
       }
 
@@ -321,7 +377,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Update subscription to past_due
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'past_due',
@@ -331,6 +387,50 @@ app.post('/webhook', async (c) => {
           userId: user.id,
           transactionId: transaction.id,
         });
+        break;
+      }
+
+      // Paddle uses adjustments for refunds/chargebacks, not transaction.refunded
+      case 'adjustment.created':
+      case 'adjustment.updated': {
+        const adjustment = event.data;
+        console.log(`[${requestId}] 💸 Adjustment ${event.event_type}:`, {
+          adjustmentId: adjustment.id,
+          transactionId: adjustment.transaction_id,
+          subscriptionId: adjustment.subscription_id || 'NONE (one-time purchase)',
+          action: adjustment.action,
+          status: adjustment.status,
+        });
+
+        // Only process approved refunds and chargebacks
+        if (adjustment.status !== 'approved') {
+          console.log(`[${requestId}] ℹ️ Adjustment not yet approved, skipping (status: ${adjustment.status})`);
+          break;
+        }
+
+        if (adjustment.action !== 'refund' && adjustment.action !== 'chargeback') {
+          console.log(`[${requestId}] ℹ️ Adjustment is not a refund/chargeback, skipping (action: ${adjustment.action})`);
+          break;
+        }
+
+        // Check if this is a credit pack refund (no subscription_id)
+        if (!adjustment.subscription_id) {
+          // For credit pack refunds, we need to look up the user from the original transaction
+          // Since adjustments don't have custom_data, we use the transaction_id to find the pack
+          const creditsServiceForRefund = createCreditsService();
+
+          try {
+            // processRefund looks up the user and email from the credit_packs table via transaction_id
+            await creditsServiceForRefund.processRefund(adjustment.transaction_id);
+            console.log(`[${requestId}] ✅ Credit pack ${adjustment.action} processed: ${adjustment.transaction_id}`);
+          } catch (error) {
+            console.error(`[${requestId}] ❌ Failed to process ${adjustment.action}:`, error);
+            // Don't throw - acknowledge webhook
+          }
+        } else {
+          console.log(`[${requestId}] ⚠️ Subscription ${adjustment.action} - no credit action needed`);
+        }
+
         break;
       }
 
@@ -392,6 +492,8 @@ app.post('/portal', requireAuth, async (c) => {
 });
 
 // Get subscription status
+// Trusts webhooks as source of truth - no automatic Paddle API reconciliation
+// For manual reconciliation, use the billing portal or admin tools
 app.get('/status', requireAuth, async (c) => {
   const user = c.get('user');
 
@@ -403,21 +505,27 @@ app.get('/status', requireAuth, async (c) => {
     // Get user from PostgreSQL
     const dbUser = await userRepo.findByFirebaseUid(user.uid);
     if (!dbUser) {
-      // No user means free tier
+      // No user means free tier, first-time subscriber
       return c.json({
         subscriptionStatus: 'none',
         subscriptionTier: 'free',
         isPremium: false,
         subscriptionPeriodEnd: null,
+        receivedSignupCredits: false,
       });
     }
+
+    // Get subscription details from repository
+    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
 
     // Use SubscriptionService to get premium status (handles manual override)
     const subscriptionService = createSubscriptionService();
     const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(dbUser.id);
 
-    // Get subscription details from repository for additional info
-    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
+    // Get received_signup_credits flag directly from users table (not in v_users view)
+    const [userFlags] = await sql<{ received_signup_credits: boolean }[]>`
+      SELECT received_signup_credits FROM users WHERE id = ${dbUser.id}
+    `;
 
     return c.json({
       subscriptionStatus: subscription?.status || 'none',
@@ -426,6 +534,9 @@ app.get('/status', requireAuth, async (c) => {
       subscriptionPeriodEnd: subscription?.currentPeriodEnd || null,
       cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd || false,
       subscriptionId: subscription?.subscriptionId || null,
+      receivedSignupCredits: userFlags?.received_signup_credits ?? false,
+      manualPremiumOverride: subscription?.manualPremiumOverride || false,
+      manualPremiumReason: subscription?.manualPremiumReason || null,
     });
   } catch (error) {
     console.error('Error getting subscription status:', error);

@@ -7,9 +7,9 @@ set -euo pipefail
 
 # Configuration
 TEST_DATABASE="my_eb_app_test"
-POSTGRES_BIN="/Applications/Postgres.app/Contents/Versions/17/bin"
+POSTGRES_BIN="/opt/homebrew/opt/postgresql@18/bin"
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-BACKEND_DIR="$SCRIPT_DIR/.."
+BACKEND_DIR="$SCRIPT_DIR/../../../apps/backend"
 TEST_PORT=3456  # Use less common port for test server
 EMULATOR_PORT=9099
 EMULATOR_UI_PORT=4001
@@ -106,7 +106,7 @@ main() {
     # Step 2: Check PostgreSQL is running
     log_info "Checking PostgreSQL status..."
     if ! "$POSTGRES_BIN/pg_isready" -q 2>/dev/null; then
-        log_error "PostgreSQL is not running. Please start Postgres.app first."
+        log_error "PostgreSQL is not running. Please start it: brew services start postgresql@17"
         exit 1
     fi
     log_success "PostgreSQL is running"

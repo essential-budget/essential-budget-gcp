@@ -20,28 +20,17 @@ import {
 import { informationCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import { useAIQuota } from '@/core/hooks/useAIQuota';
+import { useCreditBalance } from '@/features/credits';
 import type { ImagenQuality } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { IconRowData } from '../utils/icon-row-utils';
 
-// Credit costs per quality level (user-facing abstraction)
+// Credit costs per quality level
 const QUALITY_CREDITS: Record<ImagenQuality, number> = {
-  fast: 5,
-  standard: 10,
-  high: 15,
+  fast: 1,
+  standard: 2,
+  high: 3,
 };
 
-/**
- * Convert cents to credits for user display.
- * 1 credit = 0.5 cents (so 10 credits = 5 cents for standard quality icon)
- *
- * Actual costs per icon (image + text mod + vision combined):
- * - Fast: ~2.6 cents ≈ 5 credits
- * - Standard: ~4.6 cents ≈ 10 credits (rounded for UX)
- * - High: ~6.6 cents ≈ 13 credits (shown as 15 for margin)
- */
-const CENTS_PER_CREDIT = 0.5;
-const centsToCredits = (cents: number): number => Math.floor(cents / CENTS_PER_CREDIT);
 
 interface BatchGenerateDialogProps {
   isOpen: boolean;
@@ -61,7 +50,7 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
   onQualityChange,
 }) => {
   const [quality, setQuality] = useState<ImagenQuality>(initialQuality);
-  const { quota, loading: quotaLoading } = useAIQuota();
+  const { balance: creditBalance, isLoading: creditsLoading } = useCreditBalance();
 
   // Sync quality with parent when dialog opens
   useEffect(() => {
@@ -73,7 +62,7 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
   // Calculate credit costs
   const creditCostPerIcon = QUALITY_CREDITS[quality];
   const totalCreditsNeeded = selectedIcons.length * creditCostPerIcon;
-  const availableCredits = quota ? centsToCredits(quota.remainingCents) : 0;
+  const availableCredits = creditBalance?.total ?? 0;
   const remainingAfterGeneration = availableCredits - totalCreditsNeeded;
   const hasEnoughCredits = remainingAfterGeneration >= 0;
 
@@ -142,7 +131,7 @@ export const BatchGenerateDialog: React.FC<BatchGenerateDialogProps> = ({
         <IonItem>
           <IonLabel>Available Credits</IonLabel>
           <IonNote slot="end">
-            {quotaLoading ? '...' : availableCredits}
+            {creditsLoading ? '...' : availableCredits}
           </IonNote>
         </IonItem>
 

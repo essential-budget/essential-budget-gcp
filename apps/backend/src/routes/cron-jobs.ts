@@ -9,6 +9,14 @@
  * 1. Cloud Armor IP allowlist (only Cloud Scheduler can call them)
  * 2. Custom authentication header verification
  *
+ * ## JOB EXECUTION LOGGING
+ *
+ * All jobs are automatically logged to the job_execution_log table with:
+ * - Job name and unique run ID
+ * - Start/end timestamps and duration
+ * - Success/failure status
+ * - Result data or error details
+ *
  * ## JOBS
  *
  * ### DELETE /cron/inactive-accounts
@@ -46,6 +54,26 @@
  * ### POST /cron/sync-google-fonts
  * Sync Google Fonts cache from Google Fonts API for font name validation.
  * Schedule: Daily at 6:00 AM UTC
+ *
+ * ### POST /cron/paddle-reconciliation
+ * Reconcile transactions from Paddle API to catch missed webhooks.
+ * Schedule: Every hour at :30
+ *
+ * ### DELETE /cron/frontend-errors
+ * Delete frontend error logs older than 90 days.
+ * Schedule: Daily at 3:30 AM UTC
+ *
+ * ### DELETE /cron/stats-aggregates
+ * Delete old stats aggregates (7d hourly, 90d daily, 1y weekly).
+ * Schedule: Daily at 4:00 AM UTC
+ *
+ * ### DELETE /cron/user-behavior-analytics
+ * Delete user behavior analytics older than 180 days.
+ * Schedule: Daily at 4:30 AM UTC
+ *
+ * ### POST /cron/cleanup-job-logs
+ * Clean up old job execution logs.
+ * Schedule: Daily at 1:00 AM UTC
  */
 
 import { Hono } from 'hono';
@@ -54,8 +82,11 @@ import { statsAggregationService } from '../services/stats-aggregation';
 import { gcloudLogsService } from '../services/gcloud-logs';
 import { redisService } from '../services/redis';
 import { createGoogleFontsRepository, createAppUpdateRepository } from '../repositories';
+import { createJobExecutionRepository } from '../repositories/job-execution.repository';
 import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
 import { createAppUpdateChangeEvent } from '../types/events';
+import { runPaddleReconciliation } from '../jobs/paddle-reconciliation.job';
+import { runJob } from '../utils/job-runner';
 
 const app = new Hono();
 
@@ -80,18 +111,15 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+// ============================================================================
+// CLEANUP JOBS
+// ============================================================================
+
 /**
  * Delete inactive accounts (12+ months without login, 30-day grace period)
- *
- * Process:
- * 1. Find accounts inactive for 12+ months
- * 2. Send warning email if not already sent (30 days before deletion)
- * 3. Delete accounts that received warning 30+ days ago
- *
- * Note: Accounts with active premium subscriptions or manual_premium_override are never deleted
  */
 app.delete('/inactive-accounts', async (c) => {
-  try {
+  return runJob(c, 'inactive-accounts', async () => {
     const twelveMonthsAgo = new Date();
     twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
@@ -113,7 +141,7 @@ app.delete('/inactive-accounts', async (c) => {
         )
     `;
 
-    // Mark warning as sent (actual email sending would happen here in production)
+    // Mark warning as sent
     if (accountsToWarn.length > 0) {
       const userIds = accountsToWarn.map((u) => u.id);
       // row-security-ignore: Cron job - updating users from filtered query results above
@@ -122,10 +150,6 @@ app.delete('/inactive-accounts', async (c) => {
         SET deletion_warning_sent_at = NOW()
         WHERE id = ANY(${userIds}::UUID[])
       `;
-
-      console.log(
-        `[Cron] Marked ${accountsToWarn.length} accounts for deletion warning`,
-      );
       // TODO: Send actual warning emails via email service
     }
 
@@ -144,87 +168,40 @@ app.delete('/inactive-accounts', async (c) => {
     `;
 
     // Delete accounts and all associated data
-    // Note: Foreign key constraints with ON DELETE CASCADE automatically delete:
-    //   - budgets (and all child data: items, categories, accounts, item_event_changes, history)
-    //   - ai_usage
-    //   - user_settings
-    //   - subscriptions
-    //   - All other user-related tables with CASCADE configured
     let deletedCount = 0;
     for (const user of accountsToDelete) {
       await sql.begin(async (tx) => {
         await tx`DELETE FROM users WHERE id = ${user.id}`;
-
         deletedCount++;
-        console.log(
-          `[Cron] Deleted inactive account: ${user.email} (last login: ${user.last_login})`,
-        );
+        console.log(`[inactive-accounts] Deleted: ${user.email} (last login: ${user.last_login})`);
       });
     }
 
-    return c.json({
-      success: true,
+    return {
       accountsWarned: accountsToWarn.length,
       accountsDeleted: deletedCount,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error deleting inactive accounts:', error);
-    return c.json(
-      {
-        error: 'Failed to delete inactive accounts',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
+    };
+  });
 });
 
 /**
  * Delete transaction hashes older than 90 days
- *
- * Removes old transaction hashes used for deduplication.
- * Schedule: Daily at 4:00 AM UTC
- *
- * Retention: 90 days (sufficient for re-upload detection within typical billing cycles)
  */
 app.delete('/transaction-hashes', async (c) => {
-  try {
+  return runJob(c, 'transaction-hashes', async () => {
     // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
     const result = await sql`SELECT fn_cleanup_old_transaction_hashes(90)`;
     const deletedCount = result[0].fn_cleanup_old_transaction_hashes;
 
-    console.log(
-      `[Cron] Deleted ${deletedCount} transaction hashes older than 90 days`,
-    );
-
-    return c.json({
-      success: true,
-      recordsDeleted: deletedCount,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error deleting transaction hashes:', error);
-    return c.json(
-      {
-        error: 'Failed to delete transaction hashes',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
+    return { recordsDeleted: deletedCount };
+  });
 });
 
 /**
  * Delete AI usage metadata older than 30 days
- *
- * Deletes AI processing metadata (job IDs, timestamps, token counts, costs)
- * but never the AI inputs/outputs (those are never stored).
- *
- * Retention: 30 days per privacy policy
  */
 app.delete('/ai-metadata', async (c) => {
-  try {
+  return runJob(c, 'ai-metadata', async () => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -235,166 +212,18 @@ app.delete('/ai-metadata', async (c) => {
       RETURNING id
     `;
 
-    const deletedCount = result.length;
-
-    console.log(
-      `[Cron] Deleted ${deletedCount} AI usage records older than 30 days`,
-    );
-
-    return c.json({
-      success: true,
-      recordsDeleted: deletedCount,
+    return {
+      recordsDeleted: result.length,
       cutoffDate: thirtyDaysAgo.toISOString(),
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error deleting AI metadata:', error);
-    return c.json(
-      {
-        error: 'Failed to delete AI metadata',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
-});
-
-// ============================================
-// Stats Aggregation Cron Jobs
-// ============================================
-
-/**
- * Hourly stats aggregation
- *
- * - Aggregates audit_logs to hourly stats in stats_aggregates
- * - Cleans up old audit_logs (48h retention)
- * - Aggregates backend errors from GCloud Logs
- *
- * Schedule: Every hour at :05 (to allow current hour data to settle)
- */
-app.post('/stats-hourly', async (c) => {
-  try {
-    console.log('[Cron] Starting hourly stats aggregation...');
-
-    // Aggregate audit_logs and clean up old entries
-    const { metrics, auditLogsDeleted } = await statsAggregationService.aggregateHourly();
-
-    // Aggregate backend errors from GCloud Logs for the last hour
-    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const twoHoursAgo = new Date(hourAgo.getTime() - 60 * 60 * 1000);
-    const errorResult = await gcloudLogsService.aggregateErrorCounts(twoHoursAgo, hourAgo);
-
-    // Store error count in stats_aggregates
-    // row-security-ignore: Cron job - aggregating stats, protected by CRON_AUTH_TOKEN middleware
-    await sql`
-      INSERT INTO stats_aggregates (period_type, period_start, metric_type, count)
-      VALUES ('hourly', ${twoHoursAgo.toISOString()}, 'backend_error', ${errorResult.count})
-      ON CONFLICT (period_type, period_start, metric_type)
-      DO UPDATE SET count = ${errorResult.count}, updated_at = now()
-    `;
-
-    console.log(`[Cron] Hourly aggregation complete: ${metrics} metrics, ${errorResult.count} errors, ${auditLogsDeleted} old audit logs deleted`);
-
-    return c.json({
-      success: true,
-      metricsAggregated: metrics,
-      errorsAggregated: errorResult.count,
-      auditLogsDeleted,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error in hourly stats aggregation:', error);
-    return c.json(
-      {
-        error: 'Failed to aggregate hourly stats',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
-});
-
-/**
- * Daily stats aggregation
- *
- * - Aggregates hourly stats to daily in stats_aggregates
- * - Cleans up hourly stats older than 7 days
- *
- * Schedule: Daily at 00:15 UTC
- */
-app.post('/stats-daily', async (c) => {
-  try {
-    console.log('[Cron] Starting daily stats aggregation...');
-
-    const { metrics, cleanedUp } = await statsAggregationService.aggregateDaily();
-
-    console.log(`[Cron] Daily aggregation complete: ${metrics} metrics, ${cleanedUp} hourly records cleaned`);
-
-    return c.json({
-      success: true,
-      metricsAggregated: metrics,
-      hourlyRecordsCleaned: cleanedUp,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error in daily stats aggregation:', error);
-    return c.json(
-      {
-        error: 'Failed to aggregate daily stats',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
-});
-
-/**
- * Weekly stats aggregation
- *
- * - Aggregates daily stats to weekly in stats_aggregates
- * - Cleans up daily stats older than 90 days
- *
- * Schedule: Monday at 01:00 UTC
- */
-app.post('/stats-weekly', async (c) => {
-  try {
-    console.log('[Cron] Starting weekly stats aggregation...');
-
-    const { metrics, cleanedUp } = await statsAggregationService.aggregateWeekly();
-
-    console.log(`[Cron] Weekly aggregation complete: ${metrics} metrics, ${cleanedUp} daily records cleaned`);
-
-    return c.json({
-      success: true,
-      metricsAggregated: metrics,
-      dailyRecordsCleaned: cleanedUp,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error in weekly stats aggregation:', error);
-    return c.json(
-      {
-        error: 'Failed to aggregate weekly stats',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
+    };
+  });
 });
 
 /**
  * Cleanup revoked themes and icon sets
- *
- * Deletes revoked, non-public themes and icon sets that have been
- * unreferenced (not used by any budget) for 30+ days.
- *
- * The unreferenced_at timestamp is automatically tracked by database triggers
- * when budgets are updated/deleted and no longer reference the theme/icon set.
- *
- * Schedule: Daily at 5:00 AM UTC
  */
 app.delete('/revoked-resources', async (c) => {
-  try {
+  return runJob(c, 'revoked-resources', async () => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -420,131 +249,207 @@ app.delete('/revoked-resources', async (c) => {
       RETURNING id, name, creator_id
     `;
 
-    // Log summary
-    console.log(
-      `[Cron] Cleaned up revoked resources: ${deletedThemes.length} themes, ${deletedIconSets.length} icon sets`,
-    );
-
     // Log details for audit purposes
     if (deletedThemes.length > 0) {
-      console.log(
-        `[Cron] Deleted themes: ${deletedThemes.map((t) => `${t.name} (${t.id})`).join(', ')}`,
-      );
+      console.log(`[revoked-resources] Deleted themes: ${deletedThemes.map((t) => `${t.name} (${t.id})`).join(', ')}`);
     }
     if (deletedIconSets.length > 0) {
-      console.log(
-        `[Cron] Deleted icon sets: ${deletedIconSets.map((s) => `${s.name} (${s.id})`).join(', ')}`,
-      );
+      console.log(`[revoked-resources] Deleted icon sets: ${deletedIconSets.map((s) => `${s.name} (${s.id})`).join(', ')}`);
     }
 
-    return c.json({
-      success: true,
+    return {
       themesDeleted: deletedThemes.length,
       iconSetsDeleted: deletedIconSets.length,
       cutoffDate: thirtyDaysAgo.toISOString(),
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error cleaning up revoked resources:', error);
-    return c.json(
-      {
-        error: 'Failed to clean up revoked resources',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
+    };
+  });
+});
+
+/**
+ * Delete frontend error logs older than 90 days
+ */
+app.delete('/frontend-errors', async (c) => {
+  return runJob(c, 'frontend-errors', async () => {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
+    const result = await sql`SELECT fn_cleanup_old_frontend_errors()`;
+    const deletedCount = result[0].fn_cleanup_old_frontend_errors;
+
+    return { recordsDeleted: deletedCount };
+  });
+});
+
+/**
+ * Delete old stats aggregates (7d hourly, 90d daily, 1y weekly)
+ */
+app.delete('/stats-aggregates', async (c) => {
+  return runJob(c, 'stats-aggregates', async () => {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
+    const result = await sql`SELECT * FROM fn_cleanup_old_stats_aggregates()`;
+    const { hourly_deleted, daily_deleted, weekly_deleted } = result[0];
+
+    return {
+      hourlyDeleted: Number(hourly_deleted),
+      dailyDeleted: Number(daily_deleted),
+      weeklyDeleted: Number(weekly_deleted),
+    };
+  });
+});
+
+/**
+ * Delete user behavior analytics older than 180 days
+ */
+app.delete('/user-behavior-analytics', async (c) => {
+  return runJob(c, 'user-behavior-analytics', async () => {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
+    const result = await sql`SELECT fn_cleanup_old_user_behavior_analytics(180)`;
+    const deletedCount = result[0].fn_cleanup_old_user_behavior_analytics;
+
+    return { recordsDeleted: deletedCount };
+  });
+});
+
+/**
+ * Cleanup old job execution logs
+ */
+app.post('/cleanup-job-logs', async (c) => {
+  return runJob(c, 'cleanup-job-logs', async () => {
+    const repo = createJobExecutionRepository();
+    const result = await repo.cleanup(90, 180);
+
+    return {
+      succeededLogsDeleted: result.succeededDeleted,
+      failedLogsDeleted: result.failedDeleted,
+    };
+  });
+});
+
+// ============================================================================
+// STATS AGGREGATION JOBS
+// ============================================================================
+
+/**
+ * Hourly stats aggregation
+ */
+app.post('/stats-hourly', async (c) => {
+  return runJob(c, 'stats-hourly', async () => {
+    // Aggregate audit_logs and clean up old entries
+    const { metrics, auditLogsDeleted } = await statsAggregationService.aggregateHourly();
+
+    // Aggregate backend errors from GCloud Logs for the last hour
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const twoHoursAgo = new Date(hourAgo.getTime() - 60 * 60 * 1000);
+    const errorResult = await gcloudLogsService.aggregateErrorCounts(twoHoursAgo, hourAgo);
+
+    // Store error count in stats_aggregates
+    // row-security-ignore: Cron job - aggregating stats, protected by CRON_AUTH_TOKEN middleware
+    await sql`
+      INSERT INTO stats_aggregates (period_type, period_start, metric_type, count)
+      VALUES ('hourly', ${twoHoursAgo.toISOString()}, 'backend_error', ${errorResult.count})
+      ON CONFLICT (period_type, period_start, metric_type)
+      DO UPDATE SET count = ${errorResult.count}, updated_at = now()
+    `;
+
+    return {
+      metricsAggregated: metrics,
+      errorsAggregated: errorResult.count,
+      auditLogsDeleted,
+    };
+  });
+});
+
+/**
+ * Daily stats aggregation
+ */
+app.post('/stats-daily', async (c) => {
+  return runJob(c, 'stats-daily', async () => {
+    const { metrics, cleanedUp } = await statsAggregationService.aggregateDaily();
+
+    return {
+      metricsAggregated: metrics,
+      hourlyRecordsCleaned: cleanedUp,
+    };
+  });
+});
+
+/**
+ * Weekly stats aggregation
+ */
+app.post('/stats-weekly', async (c) => {
+  return runJob(c, 'stats-weekly', async () => {
+    const { metrics, cleanedUp } = await statsAggregationService.aggregateWeekly();
+
+    return {
+      metricsAggregated: metrics,
+      dailyRecordsCleaned: cleanedUp,
+    };
+  });
 });
 
 /**
  * Monthly stats aggregation
- *
- * - Aggregates daily stats to monthly in stats_aggregates
- * - Finalizes MAU/MAB from Redis HyperLogLog
- * - Cleans up weekly stats older than 1 year
- *
- * Schedule: 1st of month at 02:00 UTC
  */
 app.post('/stats-monthly', async (c) => {
-  try {
-    console.log('[Cron] Starting monthly stats aggregation...');
-
+  return runJob(c, 'stats-monthly', async () => {
     const { metrics, cleanedUp } = await statsAggregationService.aggregateMonthly();
 
-    console.log(`[Cron] Monthly aggregation complete: ${metrics} metrics, ${cleanedUp} weekly records cleaned`);
-
-    return c.json({
-      success: true,
+    return {
       metricsAggregated: metrics,
       weeklyRecordsCleaned: cleanedUp,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error in monthly stats aggregation:', error);
-    return c.json(
-      {
-        error: 'Failed to aggregate monthly stats',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
+    };
+  });
 });
+
+// ============================================================================
+// SYNC JOBS
+// ============================================================================
 
 /**
  * Sync Google Fonts cache
- *
- * Fetches the full list of Google Fonts from the Google Fonts API
- * and updates the local cache table for font name validation.
- *
- * Schedule: Daily at 6:00 AM UTC
  */
 app.post('/sync-google-fonts', async (c) => {
-  try {
-    console.log('[Cron] Starting Google Fonts sync...');
-
+  return runJob(c, 'sync-google-fonts', async () => {
     const apiKey = process.env.GOOGLE_FONTS_API_KEY;
     if (!apiKey) {
-      console.error('[Cron] GOOGLE_FONTS_API_KEY not configured');
-      return c.json({ error: 'GOOGLE_FONTS_API_KEY not configured' }, 500);
+      throw new Error('GOOGLE_FONTS_API_KEY not configured');
     }
 
     const googleFontsRepo = createGoogleFontsRepository();
     const fontCount = await googleFontsRepo.syncFromGoogleApi(apiKey);
 
-    console.log(`[Cron] Google Fonts sync complete: ${fontCount} fonts cached`);
-
-    return c.json({
-      success: true,
-      fontsCached: fontCount,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('[Cron] Error syncing Google Fonts:', error);
-    return c.json(
-      {
-        error: 'Failed to sync Google Fonts',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
+    return { fontsCached: fontCount };
+  });
 });
 
-// ============================================
-// CI/CD Hooks
-// ============================================
+// ============================================================================
+// PADDLE RECONCILIATION
+// ============================================================================
+
+/**
+ * Paddle transaction reconciliation
+ */
+app.post('/paddle-reconciliation', async (c) => {
+  return runJob(c, 'paddle-reconciliation', async () => {
+    const result = await runPaddleReconciliation();
+
+    return {
+      transactionsFound: result.processed + result.skipped + result.failed,
+      transactionsProcessed: result.processed,
+      transactionsSkipped: result.skipped,
+      transactionsFailed: result.failed,
+      errors: result.errors.length > 0 ? result.errors : undefined,
+    };
+  });
+});
+
+// ============================================================================
+// CI/CD HOOKS
+// ============================================================================
 
 /**
  * Register a new app version after deployment
  *
- * Called by CI/CD pipeline after successful deployment to notify users
- * of the new version. Creates an app_updates record that will be merged
- * with user notifications.
- *
- * Request body:
- * - version: Semantic version string (e.g., "1.2.3")
- * - releaseNotes: Optional release notes/changelog
+ * Note: This is a CI/CD hook, not a scheduled job, so it doesn't use runJob.
+ * It's called once per deployment, not on a schedule.
  */
 app.post('/register-app-version', async (c) => {
   try {
@@ -568,7 +473,6 @@ app.post('/register-app-version', async (c) => {
     console.log(`[CI/CD] App version ${version} registered with ID: ${updateId}`);
 
     // Broadcast app-update event to ALL connected users via Redis Pub/Sub
-    // This will be received by all backend instances and sent to all connected SSE clients
     const event = createAppUpdateChangeEvent(version, releaseNotes);
     try {
       await redisService.publish('data-changes', event);

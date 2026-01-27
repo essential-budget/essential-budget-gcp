@@ -825,6 +825,7 @@ const AITransactionAnalysisDialog: React.FC<
       isLoading={aiLoading}
       loadingIndicator={aiLoading ? 'ai-pig' : 'spinner'}
       loadingMessage={aiLoading ? aiLoadingMessage : undefined}
+      loadingSubtext={aiLoading ? 'Usually takes 1-2 minutes' : undefined}
       asyncTimeout={aiLoading ? 150000 : 5000}
     >
       <IonContent className="ai-dialog-content">

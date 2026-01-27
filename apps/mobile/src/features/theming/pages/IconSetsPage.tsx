@@ -103,6 +103,9 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   // Grid settings state
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
+  // Track if we've checked for auto-open (prevents re-triggering)
+  const autoOpenCheckedRef = useRef(false);
+
   // Fetch icon sets based on segment
   const fetchIconSets = useCallback(async (searchQuery?: string) => {
     setLoading(true);
@@ -173,6 +176,19 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     }
     fetchIconSets(segment === 'community' ? communitySearchQuery : undefined);
   }, [fetchIconSets, segment, communitySearchQuery, hasUGCConsent]);
+
+  // Auto-open create modal when "my" segment is empty
+  // Only check once to prevent re-triggering after user closes modal
+  useEffect(() => {
+    if (autoOpenCheckedRef.current) return;
+    if (segment === 'my' && !loading && iconSets !== null) {
+      autoOpenCheckedRef.current = true;
+      if (iconSets.length === 0) {
+        setIsCreating(true);
+        setEditingIconSetId('new');
+      }
+    }
+  }, [segment, loading, iconSets]);
 
   // Handle initial icon set selection from URL query param (e.g., from HomePage)
   useEffect(() => {
@@ -342,7 +358,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
-      contextName: selectedIconSet?.nm,
+      contextName: selectedIconSet?.nm || 'Icon Sets',
     });
   }, [
     handleSearch,

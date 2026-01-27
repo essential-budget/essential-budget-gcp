@@ -8,6 +8,8 @@ export * from './validation-helpers';
 
 export * from './backup/backup.schema';
 
+export * from './credits.schema';
+
 // Database user schema (normalized database version - different from frontend User type)
 export const dbUserSchema = z.object({
   id: z.uuid(),

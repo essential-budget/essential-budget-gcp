@@ -44,6 +44,7 @@ import notificationsApp from './routes/notifications.routes';
 import invitesApp from './routes/budget-invites.routes';
 import blockedUsersApp from './routes/blocked-users.routes';
 import onboardingApp from './routes/onboarding.routes';
+import creditsApp from './routes/credits';
 
 // Import audit flush worker for stats
 import { startAuditFlushWorker, stopAuditFlushWorker, forceFlushAuditBuffer } from './workers/audit-flush';
@@ -158,6 +159,7 @@ app.route('/api/notifications', notificationsApp); // Routes are /api/notificati
 app.route('/api/invites', invitesApp); // Routes are /api/invites/*
 app.route('/api/blocked-users', blockedUsersApp); // Routes are /api/blocked-users/*
 app.route('/api/onboarding', onboardingApp); // Routes are /api/onboarding/*
+app.route('/api/credits', creditsApp); // Routes are /api/credits/*
 
 // 404 handler (Hono convention)
 app.notFound((c) => {

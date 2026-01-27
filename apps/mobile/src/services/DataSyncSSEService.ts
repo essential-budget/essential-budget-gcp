@@ -44,7 +44,8 @@ export type EventType =
   | 'ai-quota'
   | 'icon-generation-progress'
   | 'notification'
-  | 'app-update';
+  | 'app-update'
+  | 'credit-balance';
 
 /**
  * Operation types for data changes
@@ -222,6 +223,21 @@ export interface AppUpdateChangeEvent extends DataChangeEvent {
 }
 
 /**
+ * Credit balance change event - sent when a user's credit balance changes
+ * (purchase, consumption, refund, etc.)
+ */
+export interface CreditBalanceChangeEvent extends DataChangeEvent {
+  eventType: 'credit-balance';
+  operation: 'updated';
+  data: {
+    total: number;
+    activePacks: number;
+    nextExp: string | null;
+    packs: unknown[];
+  };
+}
+
+/**
  * System events from SSE connection
  */
 export interface SystemEvent {
@@ -304,6 +320,12 @@ export function isAppUpdateChangeEvent(
   event: DataChangeEvent,
 ): event is AppUpdateChangeEvent {
   return event.eventType === 'app-update';
+}
+
+export function isCreditBalanceChangeEvent(
+  event: DataChangeEvent,
+): event is CreditBalanceChangeEvent {
+  return event.eventType === 'credit-balance';
 }
 
 /**
@@ -593,6 +615,7 @@ export class DataSyncSSEService {
       'icon-generation-progress',
       'notification',
       'app-update',
+      'credit-balance',
     ];
     if (dataEventTypes.includes(eventType)) {
       this.handleDataChangeEvent(data);

@@ -75,12 +75,8 @@ PROJECT_ROOT="$REPO_ROOT/scripts/testing"  # For logs/pids
 LOGS_DIR="$PROJECT_ROOT/logs"
 PIDS_DIR="$PROJECT_ROOT/.pids"
 
-# Platform-specific paths
-if [ "$IS_CI" = "true" ] || [ "$(uname)" = "Linux" ]; then
-    POSTGRES_BIN=""  # Use system postgres (in PATH)
-else
-    POSTGRES_BIN="/Applications/Postgres.app/Contents/Versions/17/bin"
-fi
+# PostgreSQL binaries are expected in PATH (Homebrew on macOS, system on Linux/CI)
+POSTGRES_BIN=""
 
 # ==============================================================================
 # Helper Functions

@@ -5,7 +5,7 @@
  * It sets up the infrastructure and authenticates test users.
  *
  * What it does:
- * 1. Verifies Postgres.app is running
+ * 1. Verifies PostgreSQL is running
  * 2. Starts Docker services (Redis, Nginx) if not running
  * 3. Resets the E2E test database
  * 4. Creates Firebase Auth Emulator users
@@ -140,29 +140,15 @@ setup('setup infrastructure', async () => {
       // In CI, PostgreSQL is available via service container
       execSync('pg_isready -h localhost -q', { stdio: 'ignore' });
     } else {
-      // Local: Try PostgreSQL 18 first, fall back to 17
-      const pgVersions = ['18', '17'];
-      let found = false;
-      for (const version of pgVersions) {
-        const pgPath = `/Applications/Postgres.app/Contents/Versions/${version}/bin/pg_isready`;
-        try {
-          execSync(`${pgPath} -q`, { stdio: 'ignore' });
-          found = true;
-          break;
-        } catch {
-          // Try next version
-        }
-      }
-      if (!found) {
-        throw new Error('pg_isready not found');
-      }
+      // Local: Use pg_isready from PATH (Homebrew)
+      execSync('pg_isready -q', { stdio: 'ignore' });
     }
     console.log('  ✓ PostgreSQL is running');
   } catch {
     throw new Error(
       IS_CI
         ? 'PostgreSQL service is not running.'
-        : 'PostgreSQL is not running. Please start Postgres.app first.'
+        : 'PostgreSQL is not running. Please start it: brew services start postgresql@17'
     );
   }
 

@@ -25,7 +25,9 @@ const CACHE_TTL = 60; // 60 seconds for response cache
 export type CounterMetric =
   | 'user_login'
   | 'user_signup'
+  | 'account_deleted'
   | 'budget_created'
+  | 'budget_deleted'
   | 'budget_accessed'
   | 'backend_error';
 

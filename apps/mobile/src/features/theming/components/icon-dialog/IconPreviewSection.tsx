@@ -123,6 +123,7 @@ export function IconPreviewSection({
   generationProgress,
   lastError,
   description,
+  showDefaultPreview = true,
   onGenerate,
   onClearError,
 }: IconPreviewSectionProps) {
@@ -146,7 +147,7 @@ export function IconPreviewSection({
       <div className="icon-preview-container">
         <div className="preview-area">
           {/* Default icon from icon set */}
-          {originalIcon?.lucideIcon && (
+          {showDefaultPreview && originalIcon?.lucideIcon && (
             <>
               <div className="icon-preview-box">
                 <div className="icon-preview-label-row">
@@ -184,10 +185,10 @@ export function IconPreviewSection({
             </>
           )}
 
-          {/* Custom preview */}
+          {/* Icon preview */}
           <div className="icon-preview-box">
             <div className="icon-preview-label-row">
-              <span className="icon-preview-label">Custom</span>
+              <span className="icon-preview-label">Icon</span>
               {generatedSvg && !isGenerating && (
                 <IconButton
                   ionIcon={expandOutline}

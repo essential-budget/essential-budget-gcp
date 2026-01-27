@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# Setup Complete Alert System - Version 3
+# Setup Complete Alert System - Version 4
 # Uses YAML policy files for reliable creation
-# Creates 17 alert policies: 10 security + 4 infrastructure + 3 SSE reliability
+# Creates 19 alert policies: 10 security + 4 infrastructure + 3 SSE reliability + 2 reconciliation
 
 set -e
 
@@ -17,7 +17,8 @@ echo "  • 1 email notification channel"
 echo "  • 10 security event alerts"
 echo "  • 4 infrastructure alerts"
 echo "  • 3 SSE reliability alerts (v2.8)"
-echo "  • Total: 17 alert policies"
+echo "  • 2 Paddle reconciliation alerts"
+echo "  • Total: 19 alert policies"
 echo ""
 
 # Check if gcloud is authenticated
@@ -198,6 +199,25 @@ else
   echo "  ✓ sse_connection_failures already exists"
 fi
 
+# Paddle Reconciliation Metrics
+if gcloud logging metrics create paddle_reconciliation_failures \
+  --project=$PROJECT_ID \
+  --description="Paddle reconciliation job failures" \
+  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" severity="ERROR" textPayload=~"Reconciliation job failed|Failed to process transaction"' 2>/dev/null; then
+  echo "  ✓ Created: paddle_reconciliation_failures"
+else
+  echo "  ✓ paddle_reconciliation_failures already exists"
+fi
+
+if gcloud logging metrics create paddle_reconciliation_success \
+  --project=$PROJECT_ID \
+  --description="Successful paddle reconciliation runs" \
+  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" textPayload=~"Reconciliation complete"' 2>/dev/null; then
+  echo "  ✓ Created: paddle_reconciliation_success"
+else
+  echo "  ✓ paddle_reconciliation_success already exists"
+fi
+
 echo "✅ Log-based metrics ready"
 
 echo ""
@@ -212,7 +232,7 @@ create_alert() {
   local ALERT_NAME=$2
   local YAML_FILE="$TEMP_DIR/alert-${ALERT_NUM}.yaml"
 
-  echo "[${ALERT_NUM}/17] Creating: ${ALERT_NAME}..."
+  echo "[${ALERT_NUM}/19] Creating: ${ALERT_NAME}..."
 
   if gcloud alpha monitoring policies create \
     --project=$PROJECT_ID \
@@ -601,6 +621,47 @@ conditions:
 EOF
 create_alert 17 "SSE Connection Establishment Failures"
 
+# Alert 18: Paddle Reconciliation Job Failures (HIGH)
+cat > "$TEMP_DIR/alert-18.yaml" <<EOF
+displayName: "[HIGH] Paddle Reconciliation Job Failures"
+combiner: OR
+enabled: true
+notificationChannels:
+  - ${EMAIL_CHANNEL_ID}
+conditions:
+  - displayName: "Reconciliation failures > 0 in 5min"
+    conditionThreshold:
+      filter: 'metric.type="logging.googleapis.com/user/paddle_reconciliation_failures" resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 0
+      duration: 300s
+      aggregations:
+        - alignmentPeriod: 60s
+          perSeriesAligner: ALIGN_RATE
+      trigger:
+        count: 1
+EOF
+create_alert 18 "Paddle Reconciliation Job Failures"
+
+# Alert 19: Paddle Reconciliation Job Missing (MEDIUM)
+# Alerts if no successful run in 2 hours (job runs hourly)
+cat > "$TEMP_DIR/alert-19.yaml" <<EOF
+displayName: "[MEDIUM] Paddle Reconciliation Job Missing"
+combiner: OR
+enabled: true
+notificationChannels:
+  - ${EMAIL_CHANNEL_ID}
+conditions:
+  - displayName: "No successful run in 2 hours"
+    conditionAbsent:
+      filter: 'metric.type="logging.googleapis.com/user/paddle_reconciliation_success" resource.type="cloud_run_revision"'
+      duration: 7200s
+      aggregations:
+        - alignmentPeriod: 3600s
+          perSeriesAligner: ALIGN_COUNT
+EOF
+create_alert 19 "Paddle Reconciliation Job Missing"
+
 # Cleanup
 rm -rf "$TEMP_DIR"
 
@@ -609,17 +670,21 @@ echo "════════════════════════�
 echo "Summary"
 echo "════════════════════════════════════════════════════════════════"
 echo ""
-echo "✅ All 17 alert policies created successfully!"
+echo "✅ All 19 alert policies created successfully!"
 echo ""
 echo "Breakdown:"
 echo "  • CRITICAL alerts: 5"
-echo "  • HIGH alerts: 10 (includes 2 SSE reliability)"
-echo "  • MEDIUM alerts: 2 (includes 1 SSE reliability)"
+echo "  • HIGH alerts: 11 (includes 2 SSE reliability + 1 reconciliation)"
+echo "  • MEDIUM alerts: 3 (includes 1 SSE reliability + 1 reconciliation)"
 echo ""
 echo "SSE Reliability Alerts (v2.8):"
 echo "  • Alert 15: Pending events retrieval failures"
 echo "  • Alert 16: Event acknowledgment failures"
 echo "  • Alert 17: Connection establishment failures"
+echo ""
+echo "Paddle Reconciliation Alerts:"
+echo "  • Alert 18: Job failures"
+echo "  • Alert 19: Job missing (no runs in 2 hours)"
 echo ""
 echo "Notification channel: $EMAIL_ADDRESS"
 echo "Channel ID: $EMAIL_CHANNEL_ID"

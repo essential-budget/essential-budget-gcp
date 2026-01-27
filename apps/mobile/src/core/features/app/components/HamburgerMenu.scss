@@ -31,6 +31,17 @@
     }
   }
 
+  // Credits display item - full width for the component
+  .credits-display-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --inner-padding-end: 0;
+
+    .credits-display {
+      width: 100%;
+    }
+  }
+
   // User profile header styling
   .user-profile-header {
     --min-height: 48px;

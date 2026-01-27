@@ -640,6 +640,7 @@ export function ThemeCreateDialog({
       isLoading={isGenerating}
       loadingIndicator={useAIPigIndicator ? 'ai-pig' : 'spinner'}
       loadingMessage={useAIPigIndicator ? loadingMessage : undefined}
+      loadingSubtext={useAIPigIndicator ? 'Usually takes 1-2 minutes' : undefined}
       // For AI mode, we manage timeout ourselves (2 min) so set StandardModalLayout's
       // timeout higher to prevent double timeout handling. For manual mode, use 5s default.
       asyncTimeout={useAIPigIndicator ? 150000 : 5000}

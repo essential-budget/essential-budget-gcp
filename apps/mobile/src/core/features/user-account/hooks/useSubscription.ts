@@ -11,6 +11,7 @@ import {
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
 import { useApp } from '../../app/contexts/AppContext';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 interface UseSubscriptionResult {
   subscriptionInfo: SubscriptionInfo | null;
@@ -287,6 +288,54 @@ export const useSubscription = (): UseSubscriptionResult => {
       }
     };
   }, [user?.uid, initializeSubscriptionService]);
+
+  // Subscribe to SSE events for real-time subscription updates
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const handleSubscriptionChange = async () => {
+      // Re-fetch subscription status when SSE event arrives
+      // This handles subscription cancellation, renewal, etc.
+      console.info('[Subscription] SSE update received, refreshing status');
+      try {
+        const status = await SubscriptionService.getSubscriptionStatus();
+        setSubscriptionInfo(status);
+      } catch (err) {
+        console.error('[Subscription] Failed to refresh on SSE event:', err);
+      }
+    };
+
+    const unsubscribe = dataSyncSSE.subscribe('subscription', handleSubscriptionChange);
+
+    return () => {
+      unsubscribe();
+    };
+  }, [user?.uid]);
+
+  // Refresh subscription status when tab becomes visible
+  // This ensures UI is up-to-date even if SSE events were missed
+  // (e.g., tab was hidden > 5 min and pending events expired)
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const handleVisibilityChange = async () => {
+      if (!document.hidden) {
+        console.info('[Subscription] Tab became visible, refreshing status');
+        try {
+          const status = await SubscriptionService.getSubscriptionStatus();
+          setSubscriptionInfo(status);
+        } catch (err) {
+          console.error('[Subscription] Failed to refresh on visibility change:', err);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user?.uid]);
 
   useEffect(() => {
     return () => {

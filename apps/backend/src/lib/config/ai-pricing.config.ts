@@ -266,6 +266,9 @@ export function formatCost(cents: number): string {
  * - Output: 400K tokens @ $10.00/1M = $4.00
  * - Total cost: $4.75 per 1M tokens
  */
+/** Monthly AI budget in cents for premium subscribers ($3.00) */
+export const MONTHLY_AI_BUDGET_CENTS = 300;
+
 export function getMonthlyTokenLimit(): number {
   const limit = process.env.AI_MONTHLY_TOKEN_LIMIT;
   if (!limit) {

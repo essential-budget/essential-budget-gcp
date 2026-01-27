@@ -385,14 +385,19 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       setSvgElement(node);
     }, []);
 
-    // Use shared hook for period calculation, date range formatting, and pay period boundary toast
-    const { periodDateRange, dateRangeText, payPeriodIncomeDates } =
-      useCashFlowPeriod({
-        itemEvents,
-        categories,
-        selectedPeriod,
-        periodOffset,
-      });
+    // Use shared hook for period calculation, date range formatting, and pay period boundary banner
+    const {
+      periodDateRange,
+      dateRangeText,
+      payPeriodIncomeDates,
+      showBoundariesUpdated,
+      dismissBoundariesUpdated,
+    } = useCashFlowPeriod({
+      itemEvents,
+      categories,
+      selectedPeriod,
+      periodOffset,
+    });
 
     // Fetch and merge resolved items from history (pass calculated date range for pay period mode)
     const {
@@ -2598,6 +2603,30 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             height: layoutDimensions.height,
           }}
         >
+          {/* Pay period boundaries updated banner */}
+          {showBoundariesUpdated && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 8,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 15,
+                backgroundColor: 'var(--ion-color-primary)',
+                color: 'var(--ion-color-primary-contrast)',
+                borderRadius: '4px',
+                padding: '6px 12px',
+                fontSize: `${scaledFontSizes.tooltip}px`,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
+                cursor: 'pointer',
+              }}
+              onClick={dismissBoundariesUpdated}
+            >
+              Pay period boundaries updated
+            </div>
+          )}
+
           {/* Fixed Y-axis SVG */}
           <svg
             ref={yAxisSvgRef}

@@ -12,6 +12,7 @@ import {
   dataSyncSSE,
   isSubscriptionChangeEvent,
 } from '@/services/DataSyncSSEService';
+import { eventAckService } from '@/services/EventAckService';
 import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
@@ -32,6 +33,8 @@ interface SubscriptionStatus {
     nextBillingDate?: Date;
     priceId?: string;
   };
+  manualPremiumOverride?: boolean;
+  manualPremiumReason?: string;
 }
 
 export class SubscriptionService {
@@ -190,6 +193,8 @@ export class SubscriptionService {
                 priceId: data.priceId,
               }
             : undefined,
+        manualPremiumOverride: data.manualPremiumOverride || false,
+        manualPremiumReason: data.manualPremiumReason || undefined,
       };
 
       this.subscriptionStatus$.next(status);
@@ -228,6 +233,12 @@ export class SubscriptionService {
     this.sseUnsubscribe = dataSyncSSE.subscribe('subscription', (event) => {
       if (isSubscriptionChangeEvent(event)) {
         this.handleSubscriptionChange(event.data);
+
+        // ACK the event to prevent replay on reconnect
+        const eventId = (event as { metadata?: { eventId?: string } })?.metadata?.eventId;
+        if (eventId) {
+          eventAckService.queueAck(eventId);
+        }
       }
     });
   }
@@ -244,37 +255,12 @@ export class SubscriptionService {
 
   /**
    * Handle subscription change event from SSE
+   * SSE events don't include manualPremiumOverride (it's in users table, not subscriptions),
+   * so we refetch from the API to get complete data
    */
-  private handleSubscriptionChange(data: any): void {
-    const isPremium = data.isPremium || false;
-    const tier = (data.tier || 'free') as SubscriptionTier;
-
-    const status: SubscriptionStatus = {
-      tier,
-      status: data.status || 'none',
-      subscriptionId: data.subscriptionId,
-      currentPeriodEnd: data.currentPeriodEnd
-        ? new Date(data.currentPeriodEnd)
-        : undefined,
-      cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
-      features: {
-        aiAssistant: isPremium,
-        advancedCharts: isPremium,
-        dataExport: isPremium,
-        priceIntelligence: isPremium,
-        unlimitedBudgets: isPremium,
-        receiptScanning: isPremium,
-      },
-      billing:
-        isPremium && data.currentPeriodEnd
-          ? {
-              nextBillingDate: new Date(data.currentPeriodEnd),
-              priceId: data.priceId,
-            }
-          : undefined,
-    };
-
-    this.subscriptionStatus$.next(status);
+  private handleSubscriptionChange(_data: any): void {
+    // Refetch from API to get complete data including manualPremiumOverride
+    this.fetchSubscriptionStatus();
   }
 
   /**

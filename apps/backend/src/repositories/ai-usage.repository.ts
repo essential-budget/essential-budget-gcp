@@ -15,6 +15,13 @@
 import { sql } from '../db/config';
 import { redisService } from '../services/redis';
 import { createAiQuotaChangeEvent } from '../types/events';
+import {
+  AI_USAGE_TYPE,
+  AI_BILLING_SOURCE,
+  AI_REASONING_LEVEL,
+  AI_REASONING_LEVEL_BY_ID,
+  type AIReasoningLevelLabel,
+} from '@my-eb-app/shared';
 import type {
   AIUsageRow,
   AIUsageStatsRow,
@@ -24,6 +31,7 @@ import type {
 } from './ai-usage.types';
 
 export type UsageType = 'text' | 'image' | 'vision';
+export type BillingSource = 'premium' | 'credits' | 'free';
 
 export interface AIUsageEntry {
   id?: string;
@@ -52,8 +60,8 @@ export interface AIUsageEntry {
   error?: string;
   metadata?: Record<string, unknown>;
   createdAt?: Date;
-  // Free usage (does not count toward AI credits limit)
-  free?: boolean;
+  // Billing source: 'premium' (monthly budget), 'credits' (icon credits), 'free' (platform cost)
+  billingSource?: BillingSource;
 }
 
 export interface ImageUsageEntry {
@@ -66,6 +74,7 @@ export interface ImageUsageEntry {
   correlationId?: string;
   error?: string;
   metadata?: Record<string, unknown>;
+  billingSource?: BillingSource;
 }
 
 export interface UserMonthlyUsage {
@@ -122,13 +131,13 @@ export class AIUsageRepository {
           correlation_id,
           error,
           metadata,
-          free
+          billing_source
         ) VALUES (
           ${usage.userId}::UUID,
           ${usage.endpoint},
           ${usage.model},
-          ${usage.usageType || 'text'},
-          ${usage.reasoningLevel || null},
+          ${AI_USAGE_TYPE[usage.usageType || 'text']}::SMALLINT,
+          ${usage.reasoningLevel ? AI_REASONING_LEVEL[usage.reasoningLevel] : null}::SMALLINT,
           ${usage.promptTokens},
           ${usage.completionTokens},
           ${usage.totalTokens},
@@ -145,7 +154,7 @@ export class AIUsageRepository {
           ${usage.correlationId || null},
           ${usage.error || null},
           ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB,
-          ${usage.free || false}
+          ${AI_BILLING_SOURCE[usage.billingSource ?? 'premium']}::SMALLINT
         )
       `;
 
@@ -179,12 +188,13 @@ export class AIUsageRepository {
           image_count,
           correlation_id,
           error,
-          metadata
+          metadata,
+          billing_source
         ) VALUES (
           ${usage.userId}::UUID,
           ${usage.endpoint},
           ${usage.model},
-          'image',
+          ${AI_USAGE_TYPE.image}::SMALLINT,
           0,
           0,
           0,
@@ -195,7 +205,8 @@ export class AIUsageRepository {
           ${usage.imageCount},
           ${usage.correlationId || null},
           ${usage.error || null},
-          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB
+          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB,
+          ${AI_BILLING_SOURCE[usage.billingSource ?? 'premium']}::SMALLINT
         )
       `;
 
@@ -324,8 +335,8 @@ export class AIUsageRepository {
         COALESCE(SUM(total_cost_cents), 0)::TEXT AS total_cost_cents,
         COALESCE(SUM(prompt_cost_cents), 0)::TEXT AS prompt_cost_cents,
         COALESCE(SUM(completion_cost_cents), 0)::TEXT AS completion_cost_cents,
-        COALESCE(SUM(total_cost_cents) FILTER (WHERE usage_type = 'text'), 0)::TEXT AS text_cost_cents,
-        COALESCE(SUM(total_cost_cents) FILTER (WHERE usage_type = 'image'), 0)::TEXT AS image_cost_cents,
+        COALESCE(SUM(total_cost_cents) FILTER (WHERE usage_type = ${AI_USAGE_TYPE.text}), 0)::TEXT AS text_cost_cents,
+        COALESCE(SUM(total_cost_cents) FILTER (WHERE usage_type = ${AI_USAGE_TYPE.image}), 0)::TEXT AS image_cost_cents,
         COALESCE(SUM(image_count), 0)::TEXT AS image_count,
         MAX(created_at) AS last_request_at
       FROM ai_usage
@@ -388,7 +399,9 @@ export class AIUsageRepository {
       userId: row.user_id,
       endpoint: row.endpoint,
       model: row.model,
-      reasoningLevel: row.reasoning_level as 'minimal' | 'low' | 'medium' | 'high' | undefined,
+      reasoningLevel: row.reasoning_level != null
+        ? AI_REASONING_LEVEL_BY_ID[row.reasoning_level as unknown as keyof typeof AI_REASONING_LEVEL_BY_ID] as AIReasoningLevelLabel
+        : undefined,
       promptTokens: row.prompt_tokens,
       completionTokens: row.completion_tokens,
       totalTokens: row.total_tokens,

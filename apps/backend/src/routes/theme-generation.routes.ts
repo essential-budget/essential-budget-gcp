@@ -25,13 +25,9 @@ import { TraceLogger } from '../utils/logger';
 import { LINE_THICKNESS_VALUES, CornerSmoothingSchema, DEFAULT_CORNER_SMOOTHING } from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../services/redis';
 import { createIconGenerationProgressEvent } from '../types/events';
+import { createCreditsService } from '../services/credits.service';
+import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-
-/**
- * Monthly AI budget limit in cents
- * This is the combined limit for all AI usage (text + image generation)
- */
-const MONTHLY_AI_BUDGET_CENTS = 300; // $3.00 per user per month
 
 interface UserContext {
   user: DecodedIdToken;
@@ -194,6 +190,7 @@ generationRoutes.post(
         validated.preset,
         options,
         correlationId,
+        { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
       );
 
       if (!result.success) {
@@ -513,6 +510,12 @@ generationRoutes.post(
     const correlationId = getCorrelationId(c);
     const logger = TraceLogger.create(correlationId, 'generate.iconSetIcon');
 
+    // Track credit consumption for potential refund in catch block
+    let creditConsumed = false;
+    let creditAmount = 1;
+    let pgUserId: string | null = null;
+    const creditsService = createCreditsService();
+
     try {
       const validated = c.req.valid('json');
       logger.debug('Generating icon for set', {
@@ -527,6 +530,7 @@ generationRoutes.post(
         options,
         timezone,
       );
+      pgUserId = pgUser.id; // Track for potential refund in catch block
 
       // Verify ownership of icon set
       const iconSetRepo = createIconSetRepository(options);
@@ -549,18 +553,33 @@ generationRoutes.post(
         }, 403);
       }
 
-      // Check monthly budget
-      const budgetCheck = await checkBudget(pgUser.id, ICON_COST_CENTS);
-      if (!budgetCheck.allowed) {
+      // Credit cost depends on quality level
+      creditAmount = validated.quality === 'high' ? 3 : validated.quality === 'standard' ? 2 : 1;
+
+      // Consume credits BEFORE generation (prevents gaming by closing browser)
+      const consumeResult = await creditsService.consumeCredits({
+        pgUserId: pgUser.id,
+        firebaseUid: user.uid,
+        userEmail: user.email || '',
+        amount: creditAmount,
+        reason: 'icon_generation',
+        iconSetId: validated.iconSetId,
+        iconKey: validated.key,
+      });
+
+      if (!consumeResult.success) {
         return c.json(
           {
-            error: budgetCheck.message,
-            usedCents: budgetCheck.usedCents,
-            remainingCents: budgetCheck.remainingCents,
+            error: 'Insufficient credits',
+            code: 'INSUFFICIENT_CREDITS',
+            remaining: consumeResult.remaining,
           },
-          429,
+          402, // Payment Required
         );
       }
+
+      // Track that we consumed a credit (for potential refund on technical failure)
+      creditConsumed = true;
 
       // Get stroke width from icon set's line thickness setting
       const strokeWidth = LINE_THICKNESS_VALUES[iconSet.lineThk || 'thick'];
@@ -592,7 +611,7 @@ generationRoutes.post(
         onProgress,
       });
 
-      // Log AI usage for billing
+      // Log AI usage for cost tracking (marked free since paid via icon credits, not monthly AI budget)
       const aiUsageRepo = createAIUsageRepository();
 
       // Log text moderation usage (Natural Language API - per-request billing)
@@ -611,6 +630,7 @@ generationRoutes.post(
           completionCostCents: 0,
           totalCostCents: result.textModerationUsage.costCents,
           correlationId,
+          billingSource: 'credits',
           metadata: {
             iconSetId: validated.iconSetId,
             key: validated.key,
@@ -620,6 +640,7 @@ generationRoutes.post(
       }
 
       // Log each image moderation API call individually (Vision SafeSearch + Text Detection)
+      // Marked free since icon generation is paid via icon credits, not monthly AI budget
       if (result.imageModerationUsages && result.imageModerationUsages.length > 0) {
         for (const usage of result.imageModerationUsages) {
           await aiUsageRepo.recordImageUsage({
@@ -630,6 +651,7 @@ generationRoutes.post(
             costCents: usage.costCents,
             responseTimeMs: usage.responseTimeMs,
             correlationId,
+            billingSource: 'credits',
             metadata: {
               iconSetId: validated.iconSetId,
               key: validated.key,
@@ -640,48 +662,26 @@ generationRoutes.post(
       }
 
       // Log each image generation API call individually (Imagen)
-      // Only the last one broadcasts the SSE quota event
+      // Marked free since icon generation is paid via icon credits, not monthly AI budget
       if (result.imageGenerationUsages && result.imageGenerationUsages.length > 0) {
-        const usages = result.imageGenerationUsages;
-        for (let i = 0; i < usages.length; i++) {
-          const usage = usages[i];
-          const isLastUsage = i === usages.length - 1;
-
-          if (isLastUsage) {
-            // Last usage record triggers SSE quota event
-            await aiUsageRepo.recordImageUsageWithQuotaEvent(
-              {
-                userId: pgUser.id,
-                endpoint: 'generate.iconSetIcon',
-                model: usage.model,
-                imageCount: usage.imageCount,
-                costCents: usage.costCents,
-                responseTimeMs: usage.responseTimeMs,
-                correlationId,
-                error: result.error,
-                metadata: { iconSetId: validated.iconSetId, key: validated.key },
-              },
-              MONTHLY_AI_BUDGET_CENTS,
-              user.uid,
-            );
-          } else {
-            // Earlier usages don't trigger SSE event
-            await aiUsageRepo.recordImageUsage({
-              userId: pgUser.id,
-              endpoint: 'generate.iconSetIcon',
-              model: usage.model,
-              imageCount: usage.imageCount,
-              costCents: usage.costCents,
-              responseTimeMs: usage.responseTimeMs,
-              correlationId,
-              metadata: { iconSetId: validated.iconSetId, key: validated.key },
-            });
-          }
+        for (const usage of result.imageGenerationUsages) {
+          await aiUsageRepo.recordImageUsage({
+            userId: pgUser.id,
+            endpoint: 'generate.iconSetIcon',
+            model: usage.model,
+            imageCount: usage.imageCount,
+            costCents: usage.costCents,
+            responseTimeMs: usage.responseTimeMs,
+            correlationId,
+            billingSource: 'credits',
+            metadata: { iconSetId: validated.iconSetId, key: validated.key },
+          });
         }
       }
 
       if (!result.success || !result.svg) {
         if (result.moderationRejection) {
+          // Content filter failure = user's fault, DON'T refund
           logger.warn('Icon moderation rejected', { reason: result.error });
           return c.json(
             {
@@ -694,8 +694,30 @@ generationRoutes.post(
             400,
           );
         }
+
+        // Technical failure = NOT user's fault, refund the credit
+        if (creditConsumed) {
+          try {
+            await creditsService.refundCredits(
+              pgUser.id,
+              user.uid,
+              creditAmount,
+              `Technical failure: ${result.error || 'Generation failed'}`,
+            );
+            logger.info('Credit refunded due to technical failure', { error: result.error });
+          } catch (refundError) {
+            // Log but don't fail the response - user already knows generation failed
+            logger.error('Failed to refund credit after technical failure', refundError);
+          }
+        }
+
         return c.json(
-          { success: false, error: result.error || 'Generation failed', failedStep: result.failedStep },
+          {
+            success: false,
+            error: result.error || 'Generation failed',
+            failedStep: result.failedStep,
+            creditRefunded: true, // Let frontend know credit was refunded
+          },
           400,
         );
       }
@@ -740,6 +762,7 @@ generationRoutes.post(
             completionCostCents: costs.completionCostCents,
             totalCostCents: costs.totalCostCents,
             correlationId,
+            billingSource: 'credits',
             metadata: {
               iconSetId: validated.iconSetId,
               key: validated.key,
@@ -809,7 +832,23 @@ generationRoutes.post(
       });
     } catch (error) {
       logger.error('Icon set icon generation error', error);
-      return c.json({ error: 'Failed to generate icon' }, 500);
+
+      // Refund credit on unexpected errors (technical failures)
+      if (creditConsumed && pgUserId) {
+        try {
+          await creditsService.refundCredits(
+            pgUserId,
+            user.uid,
+            creditAmount,
+            `Exception: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          );
+          logger.info('Credit refunded due to exception');
+        } catch (refundError) {
+          logger.error('Failed to refund credit after exception', refundError);
+        }
+      }
+
+      return c.json({ error: 'Failed to generate icon', creditRefunded: creditConsumed }, 500);
     }
   },
 );

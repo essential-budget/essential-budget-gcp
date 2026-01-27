@@ -7,25 +7,22 @@ echo ""
 # Configuration (matches reset-local-db.sh)
 DATABASE_NAME="my_eb_app_dev"
 DATABASE_USER="${USER}"  # Use current system user
-POSTGRES_APP_PATH="/Applications/Postgres.app"
-POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/17/bin"
+# PostgreSQL tools (psql, pg_isready) must be on PATH
+# See getting-started.md for Homebrew PostgreSQL 18 setup
 
 # Check if PostgreSQL server is running
 echo "Checking if PostgreSQL server is running..."
-if ! "$POSTGRES_BIN_PATH/pg_isready" -q 2>/dev/null; then
+if ! pg_isready -q 2>/dev/null; then
     echo "ERROR: PostgreSQL server is not running"
     echo ""
-    echo "Please:"
-    echo "1. Open Postgres.app"
-    echo "2. Click on the server to start it"
-    echo "3. Wait for the elephant icon to turn black in the menu bar"
-    echo "4. Run this script again"
+    echo "Please start PostgreSQL and try again:"
+    echo "  brew services start postgresql@18"
     exit 1
 fi
 
 # Check if database exists
 echo "Checking if database exists..."
-if ! "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -lqt | cut -d \| -f 1 | grep -qw "$DATABASE_NAME"; then
+if ! psql -U "$DATABASE_USER" -lqt | cut -d \| -f 1 | grep -qw "$DATABASE_NAME"; then
     echo "ERROR: Database '$DATABASE_NAME' does not exist"
     echo ""
     echo "Please run the reset script first:"
@@ -39,7 +36,7 @@ fi
 
 # Ensure db_owner role exists and current user is a member
 echo "Ensuring database roles are configured..."
-"$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -q <<SQL
+psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -q <<SQL
 -- Create db_owner if not exists
 DO \$\$
 BEGIN
@@ -85,6 +82,9 @@ BEGIN
       RAISE NOTICE 'Transferred ownership of % to db_owner', tbl;
     END IF;
   END LOOP;
+
+  -- Transfer materialized views not yet owned by db_owner
+  -- (Add entries here if new materialized views are created before ownership conventions)
 END \$\$;
 SQL
 

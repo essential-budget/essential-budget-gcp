@@ -14,6 +14,7 @@ import type {
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { Theme, IconSet, Notification } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { CreditBalance } from '@my-eb-app/shared';
 
 // Import Subscription from backend repository
 import type { Subscription } from '../repositories/subscription.repository';
@@ -42,7 +43,8 @@ export interface BaseChangeEvent {
     | 'icon-set'
     | 'icon-generation-progress'
     | 'notification'
-    | 'app-update';
+    | 'app-update'
+    | 'credit-balance';
   operation: 'created' | 'updated' | 'deleted' | 'progress';
   userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
@@ -301,6 +303,17 @@ export interface AppUpdateChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * Credit Balance change event
+ * Sent when a user's credit balance changes (purchase, consumption, refund, etc.)
+ * Routed to the user via Firebase UID to sync balance across devices/tabs
+ */
+export interface CreditBalanceChangeEvent extends BaseChangeEvent {
+  eventType: 'credit-balance';
+  operation: 'updated';
+  data: CreditBalance;
+}
+
+/**
  * Discriminated union for type-safe event handling
  */
 export type DataChangeEvent =
@@ -318,7 +331,8 @@ export type DataChangeEvent =
   | IconSetChangeEvent
   | IconGenerationProgressEvent
   | NotificationChangeEvent
-  | AppUpdateChangeEvent;
+  | AppUpdateChangeEvent
+  | CreditBalanceChangeEvent;
 
 /**
  * Type guard functions for narrowing event types
@@ -411,6 +425,12 @@ export function isAppUpdateChangeEvent(
   event: DataChangeEvent,
 ): event is AppUpdateChangeEvent {
   return event.eventType === 'app-update';
+}
+
+export function isCreditBalanceChangeEvent(
+  event: DataChangeEvent,
+): event is CreditBalanceChangeEvent {
+  return event.eventType === 'credit-balance';
 }
 
 /**
@@ -936,5 +956,23 @@ export function createAppUpdateChangeEvent(
       version,
       releaseNotes,
     },
+  };
+}
+
+/**
+ * Create a credit balance change event
+ * Used to notify user when their credit balance changes (purchase, consumption, etc.)
+ * Routed to the user via Firebase UID to sync balance across devices/tabs
+ */
+export function createCreditBalanceChangeEvent(
+  userId: string,
+  balance: CreditBalance,
+  correlationId?: string,
+): CreditBalanceChangeEvent {
+  return {
+    ...createBaseEvent('credit-balance', 'updated', userId, undefined, correlationId),
+    eventType: 'credit-balance',
+    operation: 'updated',
+    data: balance,
   };
 }

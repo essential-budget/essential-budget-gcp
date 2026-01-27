@@ -18,6 +18,7 @@ import {
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
 import { getCorrelationId } from '../middleware/correlationId';
 import {
@@ -237,6 +238,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         undefined,
         correlationId,
         responseSchema as Record<string, unknown>, // Structured outputs for premium users
+        { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
       );
       aiRequestId = aiResponse.requestId;
 
@@ -663,6 +665,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
         undefined,
         correlationId,
         responseSchema as Record<string, unknown>, // Structured outputs for premium users
+        { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
       );
 
       // Calculate and log cost breakdown

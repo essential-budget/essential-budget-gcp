@@ -524,16 +524,50 @@ echo -e "${BLUE}Database Configuration:${NC}"
 echo -e "  DB Pool Size: ${DB_POOL_SIZE}"
 if [ "$DB_POOL_SIZE" != "not set" ] && [ "$MAX_INSTANCES" != "" ]; then
     MAX_CONNECTIONS=$((DB_POOL_SIZE * MAX_INSTANCES))
-    echo -e "  ${YELLOW}Max Total Connections:${NC} ${MAX_CONNECTIONS} (${MAX_INSTANCES} instances × ${DB_POOL_SIZE} pool size)"
+    echo -e "  Max Total Connections: ${MAX_CONNECTIONS} (${MAX_INSTANCES} instances × ${DB_POOL_SIZE} pool size)"
 
-    # Provide recommendations based on Cloud SQL limits
-    if [ $MAX_CONNECTIONS -gt 50 ]; then
-        echo -e "  ${RED}⚠ Warning:${NC} Max connections (${MAX_CONNECTIONS}) may exceed Cloud SQL limits for 628 MB instance (~50 connections)"
-        echo -e "  ${YELLOW}Recommendation:${NC} Reduce max_instances or DB_POOL_SIZE"
-    elif [ $MAX_CONNECTIONS -gt 30 ]; then
-        echo -e "  ${YELLOW}⚠ Caution:${NC} Max connections (${MAX_CONNECTIONS}) approaching Cloud SQL limits"
+    # Query Cloud SQL tier to determine max_connections limit
+    SQL_TIER=$(gcloud sql instances describe your-app-prod \
+        --project=${PROJECT_ID} \
+        --format="value(settings.tier)" 2>/dev/null || echo "unknown")
+
+    # Estimate max_connections based on Cloud SQL tier
+    # Reference: https://cloud.google.com/sql/docs/postgres/quotas
+    if [[ "$SQL_TIER" =~ db-custom-([0-9]+)-([0-9]+) ]]; then
+        RAM_MB="${BASH_REMATCH[2]}"
+        # Roughly 50 connections per 1GB RAM for custom tiers
+        ESTIMATED_MAX_CONN=$((RAM_MB / 20))
+        TIER_DESC="${RAM_MB}MB RAM"
+    elif [[ "$SQL_TIER" == "db-f1-micro" ]]; then
+        ESTIMATED_MAX_CONN=50
+        TIER_DESC="614MB RAM (shared-core)"
+    elif [[ "$SQL_TIER" == "db-g1-small" ]]; then
+        ESTIMATED_MAX_CONN=100
+        TIER_DESC="1.7GB RAM (shared-core)"
+    elif [[ "$SQL_TIER" =~ db-n1-standard-([0-9]+) ]]; then
+        VCPU="${BASH_REMATCH[1]}"
+        # n1-standard has 3.75GB RAM per vCPU, ~200 connections per vCPU
+        ESTIMATED_MAX_CONN=$((VCPU * 200))
+        TIER_DESC="${VCPU} vCPU, $((VCPU * 3840))MB RAM"
     else
-        echo -e "  ${GREEN}✓${NC} Max connections (${MAX_CONNECTIONS}) within safe limits"
+        ESTIMATED_MAX_CONN=100
+        TIER_DESC="unknown tier"
+    fi
+
+    echo -e "  Cloud SQL Tier: ${SQL_TIER} (${TIER_DESC})"
+    echo -e "  Estimated max_connections: ~${ESTIMATED_MAX_CONN}"
+
+    # Calculate utilization percentage
+    UTILIZATION=$((MAX_CONNECTIONS * 100 / ESTIMATED_MAX_CONN))
+
+    # Provide recommendations based on actual Cloud SQL tier
+    if [ $UTILIZATION -gt 80 ]; then
+        echo -e "  ${RED}⚠ Warning:${NC} Connection utilization at ${UTILIZATION}% - approaching limit"
+        echo -e "  ${YELLOW}Recommendation:${NC} Reduce max_instances or DB_POOL_SIZE, or upgrade Cloud SQL tier"
+    elif [ $UTILIZATION -gt 60 ]; then
+        echo -e "  ${YELLOW}⚠ Caution:${NC} Connection utilization at ${UTILIZATION}% - monitor closely"
+    else
+        echo -e "  ${GREEN}✓${NC} Connection utilization at ${UTILIZATION}% - within safe limits"
     fi
 fi
 

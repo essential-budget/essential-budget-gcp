@@ -40,6 +40,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 import { IconService } from '@/core/services/IconService';
+import { CreditBalanceProvider, CreditNotifications } from '@/features/credits';
 
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
 const BudgetTrackerLayout = lazy(
@@ -863,16 +864,19 @@ const App: React.FC = () => {
         <DateFormatProvider>
           <PlatformIconProvider>
             <AuthProvider>
-              <AppProvider>
-                <NotificationProvider>
-                  <IonReactRouter>
-                    <FullscreenOverlayProvider>
-                      <AppContent />
-                    </FullscreenOverlayProvider>
-                    <div id="portal-root" className={darkClasses.join(' ')} />
-                  </IonReactRouter>
-                </NotificationProvider>
-              </AppProvider>
+              <CreditBalanceProvider>
+                <AppProvider>
+                    <NotificationProvider>
+                      <IonReactRouter>
+                        <FullscreenOverlayProvider>
+                          <AppContent />
+                        </FullscreenOverlayProvider>
+                        <CreditNotifications />
+                        <div id="portal-root" className={darkClasses.join(' ')} />
+                      </IonReactRouter>
+                    </NotificationProvider>
+                </AppProvider>
+              </CreditBalanceProvider>
             </AuthProvider>
           </PlatformIconProvider>
         </DateFormatProvider>

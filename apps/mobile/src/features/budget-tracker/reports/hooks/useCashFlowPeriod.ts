@@ -1,7 +1,6 @@
-import { useMemo, useEffect, useRef } from 'react';
+import { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { DateUtils } from '@my-eb-app/shared';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
-import { useAppToast } from '@/core/hooks/useAppToast';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { getDateRangeForPeriod, formatDateRange } from '../utils/chartUtils';
 import { extractIncomeDatesFromEvents } from '../utils/chartDataMerger';
@@ -20,6 +19,10 @@ interface UseCashFlowPeriodResult {
   dateRangeText: string;
   /** Income dates used for pay period boundaries (empty for non-pay-period modes) */
   payPeriodIncomeDates: Date[];
+  /** Whether the boundaries-updated banner should be shown */
+  showBoundariesUpdated: boolean;
+  /** Call to dismiss the boundaries-updated banner early */
+  dismissBoundariesUpdated: () => void;
 }
 
 /**
@@ -30,7 +33,7 @@ interface UseCashFlowPeriodResult {
  *
  * For pay period mode:
  * - Income dates are extracted directly from itemEvents (single source of truth)
- * - Toast notification is shown when pay period boundaries shift automatically
+ * - An inline banner is shown when pay period boundaries shift automatically
  */
 export function useCashFlowPeriod({
   itemEvents,
@@ -38,7 +41,16 @@ export function useCashFlowPeriod({
   selectedPeriod,
   periodOffset,
 }: UseCashFlowPeriodOptions): UseCashFlowPeriodResult {
-  const { presentInfo } = useAppToast();
+  const [showBoundariesUpdated, setShowBoundariesUpdated] = useState(false);
+  const boundariesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dismissBoundariesUpdated = useCallback(() => {
+    setShowBoundariesUpdated(false);
+    if (boundariesTimerRef.current) {
+      clearTimeout(boundariesTimerRef.current);
+      boundariesTimerRef.current = null;
+    }
+  }, []);
 
   // === PAY PERIOD BOUNDARY CALCULATION ===
   // For pay period mode, calculate income dates directly from the Items themselves.
@@ -70,7 +82,7 @@ export function useCashFlowPeriod({
     [selectedPeriod, itemEvents, categories, periodOffset, payPeriodIncomeDates],
   );
 
-  // Show toast when pay period boundaries shift automatically (e.g., after delete/undo of income event)
+  // Show inline banner when pay period boundaries shift automatically (e.g., after delete/undo of income event)
   // Only show if offset didn't change (i.e., not normal navigation)
   const prevPeriodStateRef = useRef<{
     startDate: Date;
@@ -98,12 +110,17 @@ export function useCashFlowPeriod({
     // 2. Boundaries actually shifted
     // 3. User didn't navigate (offset unchanged)
     if (hasInitializedRef.current && dateRangeChanged && offsetUnchanged) {
-      presentInfo('Pay period boundaries updated', 2000);
+      setShowBoundariesUpdated(true);
+      if (boundariesTimerRef.current) clearTimeout(boundariesTimerRef.current);
+      boundariesTimerRef.current = setTimeout(() => {
+        setShowBoundariesUpdated(false);
+        boundariesTimerRef.current = null;
+      }, 3000);
     }
 
     prevPeriodStateRef.current = { ...periodDateRange, offset: periodOffset };
     hasInitializedRef.current = true;
-  }, [selectedPeriod, periodDateRange, periodOffset, presentInfo]);
+  }, [selectedPeriod, periodDateRange, periodOffset]);
 
   // Format date range for display
   const dateRangeText = useMemo(() => {
@@ -114,5 +131,7 @@ export function useCashFlowPeriod({
     periodDateRange,
     dateRangeText,
     payPeriodIncomeDates,
+    showBoundariesUpdated,
+    dismissBoundariesUpdated,
   };
 }

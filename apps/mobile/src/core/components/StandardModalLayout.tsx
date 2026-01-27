@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import { IonContent, IonModal, IonSpinner, IonIcon } from '@ionic/react';
 import { closeOutline, saveOutline, arrowForwardOutline, arrowBackOutline, expandOutline } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
@@ -43,6 +43,8 @@ interface StandardModalLayoutProps {
   loadingIndicator?: LoadingIndicatorType;
   /** Message to display below the loading indicator (only shown with 'ai-pig') */
   loadingMessage?: string;
+  /** Subtext to display below the loading message in smaller font */
+  loadingSubtext?: string;
 }
 
 export default function StandardModalLayout({
@@ -70,6 +72,7 @@ export default function StandardModalLayout({
   asyncTimeout = DEFAULT_ASYNC_TIMEOUT,
   loadingIndicator = 'spinner',
   loadingMessage,
+  loadingSubtext,
 }: StandardModalLayoutProps) {
   const { present: presentToast } = useAppToast();
   const [internalIsLoading, setInternalIsLoading] = useState(false);
@@ -201,10 +204,39 @@ export default function StandardModalLayout({
   // actually close the modal when canDismiss was false.
   const shouldBlockDismiss = isLoading && loadingIndicator === 'ai-pig';
 
+  // Safety net: remove Ionic's backdrop-no-scroll class if it gets stuck after
+  // all modals are dismissed (iOS PWA bug where rapid open/close or interrupted
+  // swipe-to-close gestures can leave overflow:hidden on document.body).
+  const handleDidDismiss = useCallback(() => {
+    requestAnimationFrame(() => {
+      const hasVisibleOverlay = document.querySelector(
+        'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet'
+      );
+      if (!hasVisibleOverlay) {
+        document.body.classList.remove('backdrop-no-scroll');
+      }
+    });
+    onClose();
+  }, [onClose]);
+
+  // Also clean up on unmount in case the component is removed while the class is stuck
+  useEffect(() => {
+    return () => {
+      requestAnimationFrame(() => {
+        const hasVisibleOverlay = document.querySelector(
+          'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet'
+        );
+        if (!hasVisibleOverlay) {
+          document.body.classList.remove('backdrop-no-scroll');
+        }
+      });
+    };
+  }, []);
+
   return (
     <IonModal
       isOpen={isOpen}
-      onDidDismiss={onClose}
+      onDidDismiss={handleDidDismiss}
       canDismiss={shouldBlockDismiss ? false : canDismiss}
       breakpoints={breakpoints}
       initialBreakpoint={initialBreakpoint}
@@ -246,6 +278,11 @@ export default function StandardModalLayout({
                 {loadingMessage && (
                   <p className="standard-modal-layout__ai-message">
                     {loadingMessage}
+                  </p>
+                )}
+                {loadingSubtext && (
+                  <p className="standard-modal-layout__ai-subtext">
+                    {loadingSubtext}
                   </p>
                 )}
               </div>

@@ -149,3 +149,6 @@ export {
 
 // Services
 export * from './services/PromptGenerationService';
+
+// Credits
+export * from './schemas/credits.schema';

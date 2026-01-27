@@ -19,6 +19,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -154,6 +155,8 @@ router.post('/analyze', async (c) => {
             'minimal',
             0.3,
             c.get('correlationId'),
+            undefined,
+            { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
           );
 
           // Parse search terms from AI response

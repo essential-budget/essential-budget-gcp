@@ -13,7 +13,7 @@
 import { statsRedisService, type AuditEvent, type CounterMetric } from './stats-redis';
 
 // Action types that can be logged
-export type AuditAction = 'user_login' | 'user_signup' | 'budget_created' | 'budget_accessed';
+export type AuditAction = 'user_login' | 'user_signup' | 'account_deleted' | 'budget_created' | 'budget_deleted' | 'budget_accessed';
 
 // Parameters for logging an audit event
 export interface LogEventParams {
@@ -103,8 +103,10 @@ export class AuditLogger {
     switch (action) {
       case 'user_login':
       case 'user_signup':
+      case 'account_deleted':
         return 'user';
       case 'budget_created':
+      case 'budget_deleted':
       case 'budget_accessed':
         return 'budget';
       default:
@@ -173,6 +175,40 @@ export class AuditLogger {
     AuditLogger.log({
       userId: params.userId,
       action: 'budget_created',
+      resourceId: params.budgetId,
+      correlationId: params.correlationId,
+    });
+  }
+
+  /**
+   * Log an account deleted event
+   * Convenience method with proper typing
+   */
+  public static logAccountDeleted(params: {
+    userId: string;
+    ipAddress?: string;
+    userAgent?: string;
+    correlationId?: string;
+    metadata?: Record<string, unknown>;
+  }): void {
+    AuditLogger.log({
+      ...params,
+      action: 'account_deleted',
+    });
+  }
+
+  /**
+   * Log a budget deleted event
+   * Convenience method with proper typing
+   */
+  public static logBudgetDeleted(params: {
+    userId: string;
+    budgetId: string;
+    correlationId?: string;
+  }): void {
+    AuditLogger.log({
+      userId: params.userId,
+      action: 'budget_deleted',
       resourceId: params.budgetId,
       correlationId: params.correlationId,
     });

@@ -154,7 +154,7 @@ const HomePage: React.FC = () => {
   if (!budgets) {
     return (
       <IonPage>
-        <AppHeader />
+        <AppHeader contextName="Dashboard" />
         <IonContent>
           {!isOnline ? (
             <OfflineMessage onRetry={() => window.location.reload()} />
@@ -168,7 +168,7 @@ const HomePage: React.FC = () => {
 
   return (
     <IonPage>
-      <AppHeader />
+      <AppHeader contextName="Dashboard" />
       <IonContent scrollY={true}>
         <div className="home-page">
           <div className="home-cards-grid">

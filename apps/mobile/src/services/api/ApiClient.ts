@@ -102,12 +102,13 @@ export class ApiClient {
     method: string,
     path: string,
     body?: unknown,
+    options?: { timeoutMs?: number; maxRetries?: number },
   ): Promise<T> {
     return withFetchTimeoutAndRetry(
       (signal) => this.executeRequest<T>(method, path, body, signal),
       {
-        timeoutMs: 30000,
-        maxRetries: 3,
+        timeoutMs: options?.timeoutMs ?? 30000,
+        maxRetries: options?.maxRetries ?? 3,
         retryDelayMs: 1000,
         shouldRetry: (error) => {
           // Don't retry on certain errors

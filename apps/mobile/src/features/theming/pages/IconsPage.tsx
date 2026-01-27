@@ -802,6 +802,7 @@ const IconsPage: React.FC = () => {
                 selectedIcon={selectedIcon}
                 selectedKeys={selectedKeys}
                 readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
+                showDefaultColumn={iconSet?.useDef}
                 onRowClick={handleRowClick}
                 onRowDoubleClick={handleRowDoubleClick}
                 onToggleSelect={handleToggleSelect}
@@ -844,6 +845,7 @@ const IconsPage: React.FC = () => {
         iconSetCornerSmoothing={iconSet?.cornerSmoothing}
         icon={editingIcon}
         readOnly={!!iconSet?.pub || !!iconSet?.revoked || !isMine}
+        showDefaultPreview={iconSet?.useDef}
         onClose={handleDialogClose}
         onSave={handleSaveIcon}
         onQualityChange={handleQualityChange}

@@ -419,10 +419,10 @@ export const StorageUtils = {
       if (value && ['fast', 'standard', 'high'].includes(value)) {
         return value as ImagenQuality;
       }
-      return 'standard';
+      return 'fast';
     } catch (error) {
       console.error('Error retrieving imagen quality preference:', error);
-      return 'standard';
+      return 'fast';
     }
   },
 

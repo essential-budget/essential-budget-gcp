@@ -8,6 +8,8 @@
 import { aiProvider as baseAIProvider } from '../ai-providers';
 import { createAIUsageRepository, type AIUsageRepository } from '../../repositories/ai-usage.repository';
 import { calculateTokenCost, getMonthlyTokenLimit } from '../config/ai-pricing.config';
+import { redisService } from '../../services/redis';
+import { createAiQuotaChangeEvent } from '../../types/events';
 import { HTTPException } from 'hono/http-exception';
 import type { RepositoryOptions } from '../../repositories/base.repository';
 import type { AIMessage, AIResponse, ReasoningLevel } from '../ai-providers';
@@ -57,7 +59,8 @@ export class TrackedAIProvider {
     level: ReasoningLevel = 'medium',
     temperature?: number,
     correlationId?: string,
-    responseSchema?: Record<string, unknown>
+    responseSchema?: Record<string, unknown>,
+    quotaEvent?: { firebaseUid: string; limitCents: number },
   ): Promise<AIResponse & { requestId: string }> {
     // Check token limit before making request
     await this.checkTokenLimit(userId);
@@ -105,6 +108,11 @@ export class TrackedAIProvider {
       const limit = getMonthlyTokenLimit();
       if (postUsage.totalTokens >= limit) {
         console.warn(`[AI Usage] User ${userId} exceeded monthly limit with this request`);
+      }
+
+      // Publish SSE quota event for real-time UI updates
+      if (quotaEvent) {
+        await this.publishQuotaEvent(userId, quotaEvent.firebaseUid, quotaEvent.limitCents, correlationId);
       }
 
       return { ...response, requestId };
@@ -176,6 +184,37 @@ export class TrackedAIProvider {
       resetDate: this.getMonthEndDate().toISOString(),
       requests: usage.totalRequests,
     };
+  }
+
+  /**
+   * Publish ai-quota SSE event for real-time UI updates (best-effort)
+   */
+  private async publishQuotaEvent(
+    userId: string,
+    firebaseUid: string,
+    limitCents: number,
+    correlationId?: string,
+  ): Promise<void> {
+    try {
+      const budget = await this.repository.checkMonthlyBudget(userId, limitCents);
+      const percentUsed = Math.ceil((budget.usedCents / budget.limitCents) * 100);
+
+      const event = createAiQuotaChangeEvent(
+        firebaseUid,
+        {
+          percentUsed,
+          usedCents: budget.usedCents,
+          limitCents: budget.limitCents,
+          remainingCents: budget.remainingCents,
+        },
+        correlationId,
+      );
+
+      await redisService.publish('data-changes', event);
+      console.log(`[AI Usage] Published ai-quota SSE event for firebaseUid=${firebaseUid}, percentUsed=${percentUsed}%`);
+    } catch (error) {
+      console.error('[AI Usage] Failed to publish quota SSE event:', error);
+    }
   }
 
   /**

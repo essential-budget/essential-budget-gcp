@@ -16,7 +16,7 @@ import { EBToggle } from '@/core/components/EBToggle';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
-import { paddleService } from '@/core/services/PaddleService';
+import { paymentService } from '@/core/services/payment';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import './AISettings.scss';
@@ -237,7 +237,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
             role: 'cancel',
           },
           {
-            text: 'Upgrade - $9.99/month',
+            text: 'Upgrade - $11.99/month',
             handler: async () => {
               // Check if running on localhost
               const isLocalhost = window.location.hostname === 'localhost' ||
@@ -250,11 +250,21 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
                 return;
               }
 
-              const priceId = import.meta.env.VITE_PADDLE_PRICE_ID;
+              const priceId = import.meta.env.VITE_PADDLE_PREMIUM_PRICE_ID;
               if (priceId && authUser) {
                 try {
-                  await paddleService.initialize();
-                  await paddleService.openCheckout(priceId, authUser.email || '', authUser.uid);
+                  await paymentService.initialize();
+                  paymentService.openCheckout(
+                    priceId,
+                    authUser.email || '',
+                    authUser.uid,
+                    (event) => {
+                      if (event.type === 'error') {
+                        setErrorMessage('Payment failed. Please try again.');
+                        setShowErrorToast(true);
+                      }
+                    }
+                  );
                 } catch (error) {
                   console.error('Error opening checkout:', error);
                   setErrorMessage('Failed to open checkout. Please try again.');

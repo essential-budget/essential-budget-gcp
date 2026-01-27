@@ -427,7 +427,7 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
             completionCostCents: 0,
             totalCostCents: moderationResult.usage.costCents,
             correlationId,
-            free: true, // Does not count toward AI credits limit
+            billingSource: 'free',
             metadata: {
               themeId,
               approved: moderationResult.approved,
@@ -571,7 +571,7 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
             completionCostCents: 0,
             totalCostCents: moderationResult.usage.costCents,
             correlationId,
-            free: true, // Does not count toward AI credits limit
+            billingSource: 'free',
             metadata: {
               themeId,
               approved: moderationResult.approved,

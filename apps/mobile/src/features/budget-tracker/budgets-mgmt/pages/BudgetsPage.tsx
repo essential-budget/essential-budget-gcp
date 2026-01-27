@@ -69,6 +69,7 @@ const BudgetsPage: React.FC = () => {
   // Welcome modal for first-time users
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const welcomeCheckedRef = useRef(false);
+  const autoOpenCreateRef = useRef(false);
 
   // Show welcome modal if user hasn't completed it and has no budgets
   // Only check once on initial load to prevent infinite loop when closing
@@ -79,6 +80,20 @@ const BudgetsPage: React.FC = () => {
       const isNewUser = !settings.welcomeComplete && budgets.length === 0;
       if (isNewUser) {
         setShowWelcomeModal(true);
+      }
+    }
+  }, [isUserSynced, settings, budgets]);
+
+  // Auto-open create dialog for returning users with no budgets
+  // Only check once to prevent re-triggering after user closes dialog
+  useEffect(() => {
+    if (autoOpenCreateRef.current) return;
+    if (isUserSynced && settings && budgets) {
+      autoOpenCreateRef.current = true;
+      // Only auto-open for returning users (welcomeComplete) with no budgets
+      const isReturningUserWithNoBudgets = settings.welcomeComplete && budgets.length === 0;
+      if (isReturningUserWithNoBudgets) {
+        setIsCreateDialogOpen(true);
       }
     }
   }, [isUserSynced, settings, budgets]);
@@ -127,6 +142,7 @@ const BudgetsPage: React.FC = () => {
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
+      contextName: 'Budgets',
     });
   }, [handleSearch, searchQuery, filteredCount, setConfig]);
 
