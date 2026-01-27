@@ -516,6 +516,7 @@ generationRoutes.post(
 
     // Track credit consumption for potential refund in catch block
     let creditConsumed = false;
+    let creditAmount = 1;
     let pgUserId: string | null = null;
     const creditsService = createCreditsService();
 
@@ -556,12 +557,15 @@ generationRoutes.post(
         }, 403);
       }
 
-      // Consume credit BEFORE generation (prevents gaming by closing browser)
+      // Credit cost depends on quality level
+      creditAmount = validated.quality === 'high' ? 3 : validated.quality === 'standard' ? 2 : 1;
+
+      // Consume credits BEFORE generation (prevents gaming by closing browser)
       const consumeResult = await creditsService.consumeCredits({
         pgUserId: pgUser.id,
         firebaseUid: user.uid,
         userEmail: user.email || '',
-        amount: 1,
+        amount: creditAmount,
         reason: 'icon_generation',
         iconSetId: validated.iconSetId,
         iconKey: validated.key,
@@ -721,7 +725,7 @@ generationRoutes.post(
             await creditsService.refundCredits(
               pgUser.id,
               user.uid,
-              1,
+              creditAmount,
               `Technical failure: ${result.error || 'Generation failed'}`,
             );
             logger.info('Credit refunded due to technical failure', { error: result.error });
@@ -858,7 +862,7 @@ generationRoutes.post(
           await creditsService.refundCredits(
             pgUserId,
             user.uid,
-            1,
+            creditAmount,
             `Exception: ${error instanceof Error ? error.message : 'Unknown error'}`,
           );
           logger.info('Credit refunded due to exception');

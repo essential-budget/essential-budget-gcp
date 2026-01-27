@@ -71,7 +71,7 @@ export function IconEditDialog({
   const [category, setCategory] = useState<string>('Uncategorized');
   const [tags, setTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const [quality, setQuality] = useState<ImagenQuality>('standard');
+  const [quality, setQuality] = useState<ImagenQuality>('fast');
   const [cornerSmoothingOverride, setCornerSmoothingOverride] = useState<
     number | null
   >(null);
@@ -91,9 +91,17 @@ export function IconEditDialog({
   const { hasCredits } = useAIQuota();
 
   // Icon generation credits
-  const { balance: creditBalance, refresh: refreshCredits } = useCreditBalance();
+  const { balance: creditBalance, refresh: refreshCredits, isLowBalance } = useCreditBalance();
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
-  const [purchaseMessage, setPurchaseMessage] = useState<string | undefined>();
+  // Warning message shown in banner (null = show default low balance message)
+  const [creditsWarningMessage, setCreditsWarningMessage] = useState<string | null>(null);
+
+  // Clear warning when balance updates above threshold (e.g. after purchase via SSE)
+  useEffect(() => {
+    if (creditBalance && creditBalance.total > 0 && !isLowBalance) {
+      setCreditsWarningMessage(null);
+    }
+  }, [creditBalance, isLowBalance]);
 
   // Initialize/reset form state when dialog opens
   useEffect(() => {
@@ -122,6 +130,7 @@ export function IconEditDialog({
         setCornerSmoothingOverride(null);
       }
       setGeneratedModeration(undefined);
+      setCreditsWarningMessage(null);
       StorageUtils.getImagenQuality().then(setQuality);
     } else {
       setDiscardConfirmed(false);
@@ -200,9 +209,9 @@ export function IconEditDialog({
     }
 
     // Check icon generation credits (UI check - backend enforces this too)
-    if (!creditBalance || creditBalance.total < 1) {
-      setPurchaseMessage("You don't have enough icon credits to generate an icon.");
-      setShowPurchaseModal(true);
+    const qualityCost = quality === 'high' ? 3 : quality === 'standard' ? 2 : 1;
+    if (!creditBalance || creditBalance.total < qualityCost) {
+      setCreditsWarningMessage(`You need ${qualityCost} credit${qualityCost !== 1 ? 's' : ''} for ${quality} quality. You have ${creditBalance?.total ?? 0}.`);
       return;
     }
 
@@ -239,15 +248,13 @@ export function IconEditDialog({
         }
       }
 
-      // Check if we just used our last credit (refresh will update, but check current)
-      if (creditBalance && creditBalance.total <= 1) {
-        setPurchaseMessage("You've used your last icon credit. Purchase more to generate additional icons.");
-        setShowPurchaseModal(true);
+      // Check if credits are running low after generation
+      if (creditBalance && creditBalance.total <= qualityCost) {
+        setCreditsWarningMessage("You're running low on icon credits. Purchase more to continue.");
       }
     } else if (lastError?.isInsufficientCredits) {
-      // Generation failed due to insufficient credits - show purchase modal
-      setPurchaseMessage("You don't have enough credits to generate icons. Purchase more to continue.");
-      setShowPurchaseModal(true);
+      // Generation failed due to insufficient credits
+      setCreditsWarningMessage("You don't have enough credits to generate icons. Purchase more to continue.");
     }
   }, [
     description,
@@ -314,7 +321,7 @@ export function IconEditDialog({
    */
   const handlePurchaseModalClose = useCallback(() => {
     setShowPurchaseModal(false);
-    setPurchaseMessage(undefined);
+    setCreditsWarningMessage(null);
     refreshCredits();
   }, [refreshCredits]);
 
@@ -328,6 +335,23 @@ export function IconEditDialog({
       canDismiss={confirmDiscard}
     >
       <div className="add-icon-dialog-content">
+        {/* Low credits / insufficient credits banner */}
+        {!readOnly && (isLowBalance || creditsWarningMessage) && (
+          <div className="low-credits-banner">
+            <span className="low-credits-message">
+              {creditsWarningMessage ??
+                `You have ${creditBalance!.total} icon credit${creditBalance!.total !== 1 ? 's' : ''} remaining`}
+            </span>
+            <IonButton
+              size="small"
+              fill="outline"
+              onClick={() => setShowPurchaseModal(true)}
+            >
+              Buy More
+            </IonButton>
+          </div>
+        )}
+
         {/* Name field */}
         <IonItem>
           <div style={{ width: '100%' }}>
@@ -386,13 +410,13 @@ export function IconEditDialog({
                   interfaceOptions={{ header: 'Generation Quality' }}
                 >
                   <IonSelectOption value="fast">
-                    Fast (5 credits)
+                    Fast (1 credit)
                   </IonSelectOption>
                   <IonSelectOption value="standard">
-                    Standard (10 credits)
+                    Standard (2 credits)
                   </IonSelectOption>
                   <IonSelectOption value="high">
-                    High (15 credits)
+                    High (3 credits)
                   </IonSelectOption>
                 </IonSelect>
               </div>
@@ -503,11 +527,10 @@ export function IconEditDialog({
         )}
       </div>
 
-      {/* Purchase credits modal - shown when user runs out of credits */}
+      {/* Purchase credits modal - shown when user clicks Buy More */}
       <PurchaseCreditsModal
         isOpen={showPurchaseModal}
         onClose={handlePurchaseModalClose}
-        message={purchaseMessage}
       />
     </StandardModalLayout>
   );
