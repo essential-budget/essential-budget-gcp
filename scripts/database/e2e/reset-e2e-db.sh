@@ -5,7 +5,7 @@
 # Used by Playwright E2E tests to ensure a clean database state
 #
 # Works in both:
-# - Local development (macOS with Postgres.app)
+# - Local development (macOS with Homebrew PostgreSQL)
 # - CI environment (GitHub Actions with PostgreSQL service container)
 
 set -euo pipefail
@@ -27,25 +27,15 @@ if [ -n "${CI:-}" ]; then
     CREATEDB="createdb"
     PSQL="psql"
 else
-    # Local development (macOS with Postgres.app)
+    # Local development (macOS with Homebrew PostgreSQL)
     DATABASE_USER="${USER}"
     DATABASE_HOST="localhost"
-    POSTGRES_APP_PATH="/Applications/Postgres.app"
 
-    # Try PostgreSQL 18 first, fall back to 17
-    if [ -d "$POSTGRES_APP_PATH/Contents/Versions/18/bin" ]; then
-        POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/18/bin"
-    elif [ -d "$POSTGRES_APP_PATH/Contents/Versions/17/bin" ]; then
-        POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/17/bin"
-    else
-        echo "Error: Postgres.app not found. Please install Postgres.app."
-        exit 1
-    fi
-
-    PG_ISREADY="$POSTGRES_BIN_PATH/pg_isready"
-    DROPDB="$POSTGRES_BIN_PATH/dropdb"
-    CREATEDB="$POSTGRES_BIN_PATH/createdb"
-    PSQL="$POSTGRES_BIN_PATH/psql"
+    # Use system PostgreSQL commands (Homebrew adds them to PATH)
+    PG_ISREADY="pg_isready"
+    DROPDB="dropdb"
+    CREATEDB="createdb"
+    PSQL="psql"
 fi
 
 # Color codes for output
@@ -77,7 +67,7 @@ check_postgres_running() {
     if ! "$PG_ISREADY" -h "$DATABASE_HOST" -q 2>/dev/null; then
         log_error "PostgreSQL server is not running"
         if [ -z "${CI:-}" ]; then
-            echo "Please start Postgres.app and try again"
+            echo "Please start PostgreSQL (brew services start postgresql@17) and try again"
         fi
         exit 1
     fi

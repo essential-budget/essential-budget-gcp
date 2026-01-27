@@ -88,14 +88,19 @@ export function IconEditDialog({
   } = useIconGeneration(iconSetId, quality);
 
   // Icon generation credits
-  const { balance: creditBalance, refresh: refreshCredits, isLowBalance } = useCreditBalance();
+  const { balance: creditBalance, refresh: refreshCredits, decrementCredits, isLowBalance } = useCreditBalance();
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   // Warning message shown in banner (null = show default low balance message)
   const [creditsWarningMessage, setCreditsWarningMessage] = useState<string | null>(null);
 
-  // Clear warning when balance updates above threshold (e.g. after purchase via SSE)
+  // Update warning reactively as balance changes (e.g. after generation or purchase via SSE)
   useEffect(() => {
-    if (creditBalance && creditBalance.total > 0 && !isLowBalance) {
+    if (!creditBalance) return;
+    if (creditBalance.total <= 0) {
+      setCreditsWarningMessage("You've used all your icon credits. Purchase more to continue.");
+    } else if (isLowBalance) {
+      setCreditsWarningMessage(null); // null = use default low-balance message in banner
+    } else {
       setCreditsWarningMessage(null);
     }
   }, [creditBalance, isLowBalance]);
@@ -235,10 +240,8 @@ export function IconEditDialog({
         }
       }
 
-      // Check if credits are running low after generation
-      if (creditBalance && creditBalance.total <= qualityCost) {
-        setCreditsWarningMessage("You're running low on icon credits. Purchase more to continue.");
-      }
+      // Optimistically update local balance; triggers isLowBalance recomputation
+      decrementCredits(qualityCost);
     } else if (lastError?.isInsufficientCredits) {
       // Generation failed due to insufficient credits
       setCreditsWarningMessage("You don't have enough credits to generate icons. Purchase more to continue.");
@@ -255,6 +258,7 @@ export function IconEditDialog({
     creditBalance,
     lastError,
     refreshCredits,
+    decrementCredits,
     presentToast,
     originalIcon,
   ]);
@@ -363,6 +367,7 @@ export function IconEditDialog({
           <div style={{ width: '100%' }}>
             <FieldLabel
               label="Description"
+              required
               info="Describe what the icon should look like. AI uses this along with your Icon Set's style and line thickness to generate the icon."
               infoTriggerId="icon-description-info"
             />

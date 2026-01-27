@@ -8,7 +8,7 @@ export interface AIUsageRow {
   user_id: string;
   endpoint: string;
   model: string;
-  reasoning_level: string | null;
+  reasoning_level: number | null;
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;

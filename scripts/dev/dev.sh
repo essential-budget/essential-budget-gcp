@@ -235,12 +235,12 @@ start_postgres() {
         fi
     fi
 
-    echo -e "${YELLOW}⚠️  PostgreSQL not running, starting Postgres.app...${NC}"
+    echo -e "${YELLOW}⚠️  PostgreSQL not running, starting via Homebrew...${NC}"
 
-    # Start Postgres.app
-    if ! open -a Postgres 2>/dev/null; then
-        echo -e "${RED}✗ Failed to start Postgres.app${NC}"
-        echo -e "${RED}   Please install Postgres.app from https://postgresapp.com/${NC}"
+    # Start PostgreSQL via Homebrew
+    if ! brew services start postgresql@17 2>/dev/null; then
+        echo -e "${RED}✗ Failed to start PostgreSQL${NC}"
+        echo -e "${RED}   Please install PostgreSQL via: brew install postgresql@17${NC}"
         exit 1
     fi
 
@@ -257,7 +257,7 @@ start_postgres() {
     done
 
     echo -e "${RED}✗ PostgreSQL failed to start${NC}"
-    echo -e "${RED}   Please check Postgres.app and System Settings > Privacy & Security${NC}"
+    echo -e "${RED}   Please check PostgreSQL: brew services list${NC}"
     exit 1
 }
 

@@ -7,7 +7,7 @@
  * What it does:
  * 1. Stops Firebase Auth Emulator
  * 2. Leaves Redis running (can be reused for development)
- * 3. Leaves PostgreSQL running (managed by Postgres.app)
+ * 3. Leaves PostgreSQL running (managed by Homebrew)
  */
 
 import { test as teardown } from '@playwright/test';
@@ -46,7 +46,7 @@ teardown('cleanup infrastructure', async () => {
   console.log('  Teardown complete!');
   console.log('');
   console.log('  Resources left running:');
-  console.log('  - PostgreSQL (Postgres.app)');
+  console.log('  - PostgreSQL (Homebrew)');
   console.log('  - Redis (Docker)');
   console.log('');
   console.log('  To stop all Docker services:');

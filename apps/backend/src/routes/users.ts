@@ -2,13 +2,14 @@ import { Hono } from 'hono';
 import admin from 'firebase-admin';
 import { authMiddleware } from '../middleware/auth';
 import { getCorrelationId } from '../middleware/correlationId';
+import { sql } from '../db/config';
+import { AuditLogger } from '../services/audit-logger';
 import { createUserRepository, createBudgetRepository, createAIUsageRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { SettingsSchema, UpdateUserSchema, UsernameSchema, UpdateProfileSchema, isReservedUsername } from '@my-eb-app/shared/schemas';
 import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
-import { sql } from '../db/config';
 
 const usersApp = new Hono<{
   Variables: { user: DecodedIdToken; pgUserId: string };
@@ -113,6 +114,11 @@ usersApp.post('/login', async (c) => {
 
         // Delete the user from our database
         await userRepository.delete(existingUser.id);
+
+        AuditLogger.logAccountDeleted({
+          userId: existingUser.id,
+          metadata: { email: existingUser.eml, signupCountry: existingUser.signup_country, reason: 'geoblocking' },
+        });
 
         // Delete Firebase user
         const { deleteUser } = await import('../lib/firebase-admin');
@@ -731,15 +737,23 @@ usersApp.delete('/account', async (c) => {
       return c.json({ error: 'User not found' }, 404);
     }
 
-    // Get audit context for the deletion log
+    // Get audit context
     const auditContext = {
       ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip'),
       userAgent: c.req.header('user-agent'),
       correlationId: getCorrelationId(c),
     };
 
-    // Delete all PostgreSQL data (cascades via fn_delete_user, creates audit log entry)
+    // Delete all PostgreSQL data (cascades via fn_delete_user)
     await userRepository.delete(pgUser.id, auditContext);
+
+    AuditLogger.logAccountDeleted({
+      userId: pgUser.id,
+      ipAddress: auditContext.ipAddress,
+      userAgent: auditContext.userAgent,
+      correlationId: auditContext.correlationId,
+      metadata: { email: pgUser.eml, signupDate: pgUser.up, reason: 'self_deletion' },
+    });
 
     // Delete Firebase user
     const { deleteUser } = await import('../lib/firebase-admin');

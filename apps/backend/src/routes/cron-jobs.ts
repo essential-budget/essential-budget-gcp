@@ -59,6 +59,18 @@
  * Reconcile transactions from Paddle API to catch missed webhooks.
  * Schedule: Every hour at :30
  *
+ * ### DELETE /cron/frontend-errors
+ * Delete frontend error logs older than 90 days.
+ * Schedule: Daily at 3:30 AM UTC
+ *
+ * ### DELETE /cron/stats-aggregates
+ * Delete old stats aggregates (7d hourly, 90d daily, 1y weekly).
+ * Schedule: Daily at 4:00 AM UTC
+ *
+ * ### DELETE /cron/user-behavior-analytics
+ * Delete user behavior analytics older than 180 days.
+ * Schedule: Daily at 4:30 AM UTC
+ *
  * ### POST /cron/cleanup-job-logs
  * Clean up old job execution logs.
  * Schedule: Daily at 1:00 AM UTC
@@ -250,6 +262,49 @@ app.delete('/revoked-resources', async (c) => {
       iconSetsDeleted: deletedIconSets.length,
       cutoffDate: thirtyDaysAgo.toISOString(),
     };
+  });
+});
+
+/**
+ * Delete frontend error logs older than 90 days
+ */
+app.delete('/frontend-errors', async (c) => {
+  return runJob(c, 'frontend-errors', async () => {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
+    const result = await sql`SELECT fn_cleanup_old_frontend_errors()`;
+    const deletedCount = result[0].fn_cleanup_old_frontend_errors;
+
+    return { recordsDeleted: deletedCount };
+  });
+});
+
+/**
+ * Delete old stats aggregates (7d hourly, 90d daily, 1y weekly)
+ */
+app.delete('/stats-aggregates', async (c) => {
+  return runJob(c, 'stats-aggregates', async () => {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
+    const result = await sql`SELECT * FROM fn_cleanup_old_stats_aggregates()`;
+    const { hourly_deleted, daily_deleted, weekly_deleted } = result[0];
+
+    return {
+      hourlyDeleted: Number(hourly_deleted),
+      dailyDeleted: Number(daily_deleted),
+      weeklyDeleted: Number(weekly_deleted),
+    };
+  });
+});
+
+/**
+ * Delete user behavior analytics older than 180 days
+ */
+app.delete('/user-behavior-analytics', async (c) => {
+  return runJob(c, 'user-behavior-analytics', async () => {
+    // row-security-ignore: Cron job - calling cleanup function, protected by CRON_AUTH_TOKEN middleware
+    const result = await sql`SELECT fn_cleanup_old_user_behavior_analytics(180)`;
+    const deletedCount = result[0].fn_cleanup_old_user_behavior_analytics;
+
+    return { recordsDeleted: deletedCount };
   });
 });
 

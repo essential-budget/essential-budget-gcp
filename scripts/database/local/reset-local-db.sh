@@ -9,8 +9,8 @@ set -euo pipefail
 # Configuration
 DATABASE_NAME="${1:-my_eb_app_dev}"  # First argument or default to my_eb_app_dev
 DATABASE_USER="${USER}"  # Use current system user
-POSTGRES_APP_PATH="/Applications/Postgres.app"
-POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/17/bin"
+# PostgreSQL tools (psql, createdb, etc.) must be on PATH
+# See getting-started.md for Homebrew PostgreSQL 18 setup
 
 # Color codes for output
 RED='\033[0;31m'
@@ -38,9 +38,9 @@ log_error() {
 
 # Check if PostgreSQL is running
 check_postgres_running() {
-    if ! "$POSTGRES_BIN_PATH/pg_isready" -q 2>/dev/null; then
+    if ! pg_isready -q 2>/dev/null; then
         log_error "PostgreSQL server is not running"
-        echo "Please start Postgres.app and try again"
+        echo "Please start PostgreSQL: brew services start postgresql@18"
         exit 1
     fi
 }
@@ -48,21 +48,21 @@ check_postgres_running() {
 # Drop database if exists
 drop_database() {
     log_warning "Dropping database '$DATABASE_NAME' if it exists..."
-    "$POSTGRES_BIN_PATH/dropdb" --if-exists -U "$DATABASE_USER" "$DATABASE_NAME"
+    dropdb --if-exists -U "$DATABASE_USER" "$DATABASE_NAME"
     log_success "Database dropped"
 }
 
 # Create database
 create_database() {
     log_info "Creating database '$DATABASE_NAME'..."
-    "$POSTGRES_BIN_PATH/createdb" -U "$DATABASE_USER" "$DATABASE_NAME"
+    createdb -U "$DATABASE_USER" "$DATABASE_NAME"
     log_success "Database created"
 }
 
 # Set up roles to mirror production (db_owner, db_app)
 setup_roles() {
     log_info "Setting up database roles (db_owner, db_app)..."
-    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+    psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
 -- Create db_owner role if not exists
 DO \$\$
 BEGIN
@@ -125,7 +125,7 @@ run_migrations() {
 
     # Create migrations tracking table
     log_info "Creating migrations tracking table..."
-    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+    psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
 CREATE TABLE IF NOT EXISTS migrations (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
@@ -151,7 +151,7 @@ SQL
 
             # Run migration and record it in a transaction
             # If migration fails, the record won't be inserted
-            "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+            psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
 BEGIN;
 
 -- Run the migration
@@ -179,14 +179,14 @@ SQL
 
     # Display migration history
     log_info "Migration history:"
-    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -c "SELECT id, name, executed_at FROM migrations ORDER BY id;"
+    psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -c "SELECT id, name, executed_at FROM migrations ORDER BY id;"
 }
 
 # Fix ownership of all objects to db_owner (mirrors production)
 fix_ownership() {
     log_info "Fixing ownership of all objects to db_owner..."
 
-    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+    psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
 -- Transfer ownership of all tables to db_owner
 DO \$\$
 DECLARE
@@ -316,7 +316,7 @@ run_seeds() {
             filename=$(basename "$seed")
             log_info "Running seed: $filename"
 
-            "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 -f "$seed"
+            psql -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 -f "$seed"
 
             if [ $? -eq 0 ]; then
                 log_success "Seed $filename completed"
@@ -356,9 +356,6 @@ main() {
 
     # Run seed scripts for local development data
     run_seeds
-
-    # Grant premium to local dev user
-    "$SCRIPT_DIR/grant-premium-local.sh" 'owner@example.com' 'Admin' 'owner@example.com'
 
     echo ""
     echo "=========================================="
