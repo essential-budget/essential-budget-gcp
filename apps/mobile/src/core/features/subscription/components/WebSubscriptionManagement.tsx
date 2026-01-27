@@ -1,9 +1,9 @@
 /**
  * Web Subscription Management Component
- * Handles Stripe subscriptions for the web version
+ * Handles Paddle subscriptions for the web version
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   IonCard,
   IonCardContent,
@@ -36,8 +36,8 @@ import { Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { paymentService } from '@/core/services/payment';
-import { auth } from '@/core/config/firebase-config';
 import type { SubscriptionTier } from '../types';
+import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -78,11 +78,10 @@ export const WebSubscriptionManagement: React.FC = () => {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showSuccessAlert, setShowSuccessAlert] = useState(false);
   const [showCancelAlert, setShowCancelAlert] = useState(false);
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
+  const [showSubscribeModal, setShowSubscribeModal] = useState(false);
 
   useEffect(() => {
     // Subscribe to subscription status changes
@@ -116,16 +115,9 @@ export const WebSubscriptionManagement: React.FC = () => {
       );
     });
 
-    // Check URL params for success/cancel
+    // Check URL params for cancel (redirect from external checkout)
     const urlParams = new URLSearchParams(window.location.search);
-
-    if (urlParams.get('success') === 'true') {
-      setShowSuccessAlert(true);
-      // Refresh subscription status after successful checkout
-      setTimeout(() => {
-        subscriptionService.refreshSubscriptionStatus();
-      }, 2000);
-    } else if (urlParams.get('canceled') === 'true') {
+    if (urlParams.get('canceled') === 'true') {
       setShowCancelAlert(true);
     }
 
@@ -155,64 +147,6 @@ export const WebSubscriptionManagement: React.FC = () => {
       setShowErrorToast(true);
     }
   };
-
-  const handleSubscribe = useCallback(async () => {
-    const priceId = import.meta.env.VITE_PADDLE_PREMIUM_PRICE_ID;
-    if (!priceId) {
-      setErrorMessage('Subscription is not configured. Please try again later.');
-      setShowErrorToast(true);
-      return;
-    }
-
-    const user = auth.currentUser;
-    if (!user || !user.email) {
-      setErrorMessage('Please sign in to subscribe.');
-      setShowErrorToast(true);
-      return;
-    }
-
-    setIsCheckoutLoading(true);
-
-    try {
-      // Initialize Paddle if not already done
-      if (!paymentService.isInitialized()) {
-        await paymentService.initialize();
-      }
-
-      // Open checkout overlay
-      paymentService.openCheckout(
-        priceId,
-        user.email,
-        user.uid,
-        async (event) => {
-          if (event.type === 'completed' && event.transactionId) {
-            // Wait for subscription to be activated
-            const result = await paymentService.waitForSubscriptionCompletion(event.transactionId);
-            setIsCheckoutLoading(false);
-
-            if (result.success) {
-              setShowSuccessAlert(true);
-              subscriptionService.refreshSubscriptionStatus();
-            } else {
-              setErrorMessage(result.error || 'Subscription activation failed. Please refresh the page.');
-              setShowErrorToast(true);
-            }
-          } else if (event.type === 'closed') {
-            setIsCheckoutLoading(false);
-          } else if (event.type === 'error') {
-            setIsCheckoutLoading(false);
-            setErrorMessage(event.error || 'Checkout failed. Please try again.');
-            setShowErrorToast(true);
-          }
-        }
-      );
-    } catch (error) {
-      setIsCheckoutLoading(false);
-      console.error('Error opening checkout:', error);
-      setErrorMessage('Failed to open checkout. Please try again.');
-      setShowErrorToast(true);
-    }
-  }, []);
 
   if (loading) {
     return (
@@ -257,7 +191,7 @@ export const WebSubscriptionManagement: React.FC = () => {
             <IonItem>
               <IonLabel>
                 <h3>Premium Plan</h3>
-                <p>$9.99 per month</p>
+                <p>$11.99 per month</p>
               </IonLabel>
               {isPremium && (
                 <IonBadge color="success" slot="end">
@@ -320,15 +254,10 @@ export const WebSubscriptionManagement: React.FC = () => {
               <IonButton
                 expand="block"
                 color="primary"
-                onClick={handleSubscribe}
-                disabled={isCheckoutLoading}
+                onClick={() => setShowSubscribeModal(true)}
               >
-                {isCheckoutLoading ? (
-                  <IonSpinner name="crescent" slot="start" />
-                ) : (
-                  <Icon ionIcon={cartOutline} slot="start" />
-                )}
-                {isCheckoutLoading ? 'Processing...' : 'Subscribe to Premium'}
+                <Icon ionIcon={cartOutline} slot="start" />
+                Subscribe to Premium
               </IonButton>
             ) : (
               <IonButton
@@ -455,13 +384,10 @@ export const WebSubscriptionManagement: React.FC = () => {
         </IonCardContent>
       </IonCard>
 
-      {/* Success Alert */}
-      <IonAlert
-        isOpen={showSuccessAlert}
-        onDidDismiss={() => setShowSuccessAlert(false)}
-        header="Welcome to Premium!"
-        message="Your subscription has been activated. All premium features are now available."
-        buttons={['Awesome!']}
+      {/* Subscribe Modal */}
+      <SubscribeToPremiumModal
+        isOpen={showSubscribeModal}
+        onClose={() => setShowSubscribeModal(false)}
       />
 
       {/* Cancel Alert */}

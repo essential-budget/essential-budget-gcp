@@ -416,7 +416,9 @@ export class SSEConnectionManager {
     console.info(`[SSE] Broadcasting to user ${userId}: ${event.eventType}`);
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) {
-      console.info(`[SSE] No connections found for user ${userId}`);
+      // Log which users ARE connected for debugging
+      const connectedUsers = Array.from(this.connections.keys());
+      console.info(`[SSE] No connections found for user ${userId}. Connected users: [${connectedUsers.join(', ')}]`);
       return;
     }
 

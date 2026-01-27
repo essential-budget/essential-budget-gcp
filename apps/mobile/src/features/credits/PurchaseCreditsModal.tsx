@@ -11,10 +11,12 @@ import {
   IonNote,
   IonButton,
 } from '@ionic/react';
-import { sparkles, alertCircle, checkmarkCircle } from 'ionicons/icons';
+import { alertCircle, checkmarkCircle, colorPaletteOutline, lockClosedOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { paymentService, type CheckoutEvent } from '@/core/services/payment';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { useNavigation } from '@/core/hooks/useNavigation';
+import { ROUTES } from '@/core/features/app/Routes';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useCreditBalance } from './CreditBalanceContext';
@@ -45,7 +47,9 @@ export function PurchaseCreditsModal({
   const { user } = useAuth();
   const { balance, refresh } = useCreditBalance();
   const { present: presentToast } = useAppToast();
-  const { isDark } = useTheme();
+  const { isDark, palette } = useTheme();
+  const primaryColor = palette.pal[0];
+  const { navigate } = useNavigation();
 
   const [tiers, setTiers] = useState<CreditPriceTier[]>([]);
   const [selectedPriceId, setSelectedPriceId] = useState<string>('');
@@ -96,10 +100,12 @@ export function PurchaseCreditsModal({
     switch (event.type) {
       case 'completed': {
         // Payment successful - wait for processing (webhook or reconciliation)
+        // Keep Paddle overlay open showing success while we confirm
         console.log('[Payment] Checkout completed:', event.transactionId);
 
         if (!event.transactionId) {
           // Should never happen, but handle gracefully
+          paymentService.closeCheckout();
           setPurchaseComplete(true);
           setIsPurchasing(false);
           await refresh();
@@ -109,6 +115,9 @@ export function PurchaseCreditsModal({
         try {
           // Wait for purchase to be processed (polls DB, then fetches from Paddle API)
           const result = await paymentService.waitForPurchaseCompletion(event.transactionId);
+
+          // Close Paddle overlay now that we've confirmed
+          paymentService.closeCheckout();
 
           if (result.found) {
             console.log('[Payment] Purchase confirmed:', result);
@@ -121,7 +130,8 @@ export function PurchaseCreditsModal({
           }
         } catch (err) {
           console.error('[Payment] Error waiting for purchase:', err);
-          // Still show success since checkout completed - credits will arrive eventually
+          // Close overlay and show success since checkout completed - credits will arrive eventually
+          paymentService.closeCheckout();
           setPurchaseComplete(true);
           await refresh();
         }
@@ -208,7 +218,6 @@ export function PurchaseCreditsModal({
 
   // Render purchase complete state
   if (purchaseComplete) {
-    // Check if balance has updated yet
     const purchasedTier = tiers.find(t => t.priceId === selectedPriceId);
     const expectedCredits = purchasedTier?.credits ?? 0;
 
@@ -217,18 +226,53 @@ export function PurchaseCreditsModal({
         isOpen={isOpen}
         title="Purchase Complete"
         onClose={handleClose}
+        hideSave
       >
         <div className="purchase-complete">
-          <IonIcon icon={checkmarkCircle} color="success" className="success-icon" />
-          <IonText>
-            <h2>Thank you for your purchase!</h2>
-            <p>Your {expectedCredits} credits have been added to your account.</p>
-          </IonText>
-          {balance && (
-            <p className="updated-balance">
-              New balance: <strong>{balance.total.toLocaleString()}</strong> credits
+          <div className="purchase-complete__celebration">
+            <IonIcon icon={checkmarkCircle} color="success" className="purchase-complete__icon" />
+            <IonText>
+              <h2>Thank you for your purchase!</h2>
+              <p className="purchase-complete__subtitle">
+                {expectedCredits.toLocaleString()} icon credits have been added to your account
+              </p>
+            </IonText>
+          </div>
+
+          <div
+            className="purchase-complete__balance"
+            style={{
+              border: `2px solid ${primaryColor}`,
+              color: primaryColor,
+            }}
+          >
+            <span>
+              Your balance: <strong>{balance?.total.toLocaleString() ?? expectedCredits.toLocaleString()}</strong> icon credits
+            </span>
+          </div>
+
+          <div className="purchase-complete__cta">
+            <h3>Ready to Create?</h3>
+            <p>
+              Use your icon credits to generate unique, AI-powered icons for your budget categories.
+              Each icon generation uses 1 icon credit.
             </p>
-          )}
+            <IonButton
+              onClick={() => {
+                onClose();
+                navigate(ROUTES.ICON_SETS);
+              }}
+              className="purchase-complete__button"
+              style={{ '--background': primaryColor } as React.CSSProperties}
+            >
+              <IonIcon icon={colorPaletteOutline} slot="start" />
+              Start Generating Icons
+            </IonButton>
+          </div>
+
+          <div className="purchase-complete__info">
+            <p>Icon credits expire 90 days after purchase</p>
+          </div>
         </div>
       </StandardModalLayout>
     );
@@ -237,7 +281,7 @@ export function PurchaseCreditsModal({
   return (
     <StandardModalLayout
       isOpen={isOpen}
-      title="Purchase Credits"
+      title="Purchase Icon Credits"
       onClose={handleClose}
       hideSave
     >
@@ -253,8 +297,7 @@ export function PurchaseCreditsModal({
         {/* Current balance */}
         {balance && (
           <div className="current-balance">
-            <IonIcon icon={sparkles} />
-            <span>Current balance: <strong>{balance.total.toLocaleString()} credits</strong></span>
+            <span>Current balance: <strong style={{ color: primaryColor }}>{balance.total.toLocaleString()} icon credits</strong></span>
           </div>
         )}
 
@@ -279,8 +322,8 @@ export function PurchaseCreditsModal({
                 >
                   <IonRadio slot="start" value={tier.priceId} labelPlacement="end">
                     <IonLabel>
-                      <h2>{tier.credits.toLocaleString()} Credits</h2>
-                      <p>{tier.priceFmt}</p>
+                      <h2>{tier.credits.toLocaleString()} Icon Credits</h2>
+                      <p>{tier.priceFmt} + tax</p>
                     </IonLabel>
                   </IonRadio>
                   {tier.discount > 0 && (
@@ -307,17 +350,22 @@ export function PurchaseCreditsModal({
                 onClick={handlePurchase}
                 disabled={!selectedPriceId}
                 className="purchase-button"
+                style={{ '--background': primaryColor } as React.CSSProperties}
               >
                 Purchase
               </IonButton>
+              <div className="secure-checkout">
+                <IonIcon icon={lockClosedOutline} />
+                <span>Secure payment by Paddle</span>
+              </div>
             </div>
           )
         )}
 
         {/* Info footer */}
         <div className="credits-info">
-          <p>1 credit = 1 icon generation</p>
-          <p>Credits expire 90 days after purchase</p>
+          <p>1 icon credit = 1 icon generation</p>
+          <p>Icon credits expire 90 days after purchase</p>
         </div>
       </div>
     </StandardModalLayout>

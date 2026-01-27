@@ -9,6 +9,7 @@ import { handlePremiumExpiration } from '../lib/services/premium-expiration.serv
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
 import { processTransactionCompleted } from '../services/transaction-processor';
+import { sql } from '../db/config';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
@@ -175,7 +176,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Store full subscription details
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert({
           user_id: user.id,
           subscriptionId: subscription.id,
@@ -268,7 +269,7 @@ app.post('/webhook', async (c) => {
         }
 
         // Update subscription in PostgreSQL
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert(updateData);
         console.log(`[${requestId}] ✅ Updated subscription in database:`, {
           firebaseUid,
@@ -306,7 +307,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Update subscription to canceled
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'canceled',
@@ -376,7 +377,7 @@ app.post('/webhook', async (c) => {
         console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Update subscription to past_due
-        const subscriptionRepo = createSubscriptionRepository();
+        const subscriptionRepo = createSubscriptionRepository({ correlationId: requestId });
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'past_due',
@@ -503,12 +504,13 @@ app.get('/status', requireAuth, async (c) => {
     // Get user from PostgreSQL
     const dbUser = await userRepo.findByFirebaseUid(user.uid);
     if (!dbUser) {
-      // No user means free tier
+      // No user means free tier, first-time subscriber
       return c.json({
         subscriptionStatus: 'none',
         subscriptionTier: 'free',
         isPremium: false,
         subscriptionPeriodEnd: null,
+        receivedSignupCredits: false,
       });
     }
 
@@ -573,6 +575,11 @@ app.get('/status', requireAuth, async (c) => {
     const subscriptionService = createSubscriptionService();
     const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(dbUser.id);
 
+    // Get received_signup_credits flag directly from users table (not in v_users view)
+    const [userFlags] = await sql<{ received_signup_credits: boolean }[]>`
+      SELECT received_signup_credits FROM users WHERE id = ${dbUser.id}
+    `;
+
     return c.json({
       subscriptionStatus: subscription?.status || 'none',
       subscriptionTier: tier,
@@ -580,6 +587,7 @@ app.get('/status', requireAuth, async (c) => {
       subscriptionPeriodEnd: subscription?.currentPeriodEnd || null,
       cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd || false,
       subscriptionId: subscription?.subscriptionId || null,
+      receivedSignupCredits: userFlags?.received_signup_credits ?? false,
     });
   } catch (error) {
     console.error('Error getting subscription status:', error);

@@ -265,7 +265,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                     <IonSpinner name="dots" /> Purchasing...
                   </>
                 ) : (
-                  'Subscribe for $9.99/month'
+                  'Subscribe for $11.99/month'
                 )}
               </IonButton>
             )}

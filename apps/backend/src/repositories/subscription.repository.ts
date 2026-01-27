@@ -96,7 +96,11 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
           SELECT firebase_uid FROM users WHERE id = ${transformedSubscription.userId}::uuid
         `;
 
-        if (user?.firebase_uid && transformedSubscription.id) {
+        if (!user?.firebase_uid) {
+          console.warn('[SUBSCRIPTION] Cannot publish SSE: No firebase_uid found for user', transformedSubscription.userId);
+        } else if (!transformedSubscription.id) {
+          console.warn('[SUBSCRIPTION] Cannot publish SSE: No subscription ID in transformed data');
+        } else {
           const event: SubscriptionChangeEvent = {
             ...createBaseEvent('subscription', operation, user.firebase_uid, undefined, this.correlationId),
             eventType: 'subscription',
@@ -104,12 +108,21 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
             data: transformedSubscription,
           };
 
+          console.info('[SUBSCRIPTION] Publishing SSE event:', {
+            operation,
+            firebaseUid: user.firebase_uid,
+            subscriptionId: transformedSubscription.id,
+            status: transformedSubscription.status,
+          });
+
           await this.publishEvent(event);
         }
       } catch (error) {
         // Log error but don't fail the subscription update
         console.error('[SUBSCRIPTION] Failed to publish SSE event:', error);
       }
+    } else {
+      console.warn('[SUBSCRIPTION] Cannot publish SSE: transformedSubscription is null');
     }
 
     return transformedSubscription;

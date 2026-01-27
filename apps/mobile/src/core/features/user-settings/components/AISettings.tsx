@@ -237,7 +237,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
             role: 'cancel',
           },
           {
-            text: 'Upgrade - $9.99/month',
+            text: 'Upgrade - $11.99/month',
             handler: async () => {
               // Check if running on localhost
               const isLocalhost = window.location.hostname === 'localhost' ||

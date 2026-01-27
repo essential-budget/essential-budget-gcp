@@ -45,6 +45,14 @@ export const BUDGET_SHARING_LIMITS = {
  */
 export const PREMIUM_FEATURES: PremiumFeature[] = [
   {
+    id: FEATURE_IDS.BUDGET_SHARING,
+    name: 'Budget Sharing',
+    title: 'Budget Sharing',
+    description: `Share budgets with up to ${BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} people for collaborative budget management`,
+    icon: 'people-outline',
+    isPremium: true,
+  },
+  {
     id: FEATURE_IDS.AI_AUTOMATION,
     name: 'Integrated AI Budget Creation and Reconciliation',
     title: 'Integrated AI Budget Creation and Reconciliation',
@@ -60,14 +68,6 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     description:
       'Connect your bank accounts to automatically import transactions and keep your budget in sync',
     icon: 'landmark', // Custom icon (Lucide Landmark component)
-    isPremium: true,
-  },
-  {
-    id: FEATURE_IDS.BUDGET_SHARING,
-    name: 'Budget Sharing',
-    title: 'Budget Sharing',
-    description: `Share budgets with up to ${BUDGET_SHARING_LIMITS.MAX_SHARED_USERS} people for collaborative budget management`,
-    icon: 'people-outline',
     isPremium: true,
   },
   {

@@ -37,9 +37,8 @@ import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
 import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
 import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
-import { paymentService, type CheckoutEvent } from '@/core/services/payment';
-import { useAppToast } from '@/core/hooks/useAppToast';
-import { useTheme } from '@/core/contexts/ThemeContext';
+import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
+import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
@@ -59,12 +58,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
-  const [isSubscribing, setIsSubscribing] = useState(false);
+  const [showSubscribeModal, setShowSubscribeModal] = useState(false);
 
   // Subscription status
-  const { hasActiveSubscription, refreshSubscriptionStatus } = useSubscription();
-  const { present: presentToast } = useAppToast();
-  const { isDark } = useTheme();
+  const { hasActiveSubscription, purchaseSubscription, products, isPurchasing } = useSubscription();
 
   // Icon generation credits
   const { balance: creditBalance, isLoading: creditsLoading, isLowBalance, isExpiringSoon, daysUntilExpiration } = useCreditBalance();
@@ -138,92 +135,14 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     setShowInstallModal(true);
   };
 
-  const handleCheckoutEvent = async (event: CheckoutEvent) => {
-    switch (event.type) {
-      case 'completed': {
-        // Payment successful - wait for webhook to process subscription
-        console.log('[Subscription] Checkout completed:', event.transactionId);
-
-        if (!event.transactionId) {
-          // Should never happen, but handle gracefully
-          console.warn('[Subscription] No transaction ID received');
-          await refreshSubscriptionStatus();
-          setIsSubscribing(false);
-          break;
-        }
-
-        try {
-          const result = await paymentService.waitForSubscriptionCompletion(event.transactionId);
-
-          if (result.success) {
-            console.log('[Subscription] Subscription activated');
-            // refreshSubscriptionStatus shows its own toast
-            await refreshSubscriptionStatus();
-          } else {
-            console.warn('[Subscription] Activation timeout:', result.error);
-            // Still refresh - webhook may have arrived
-            await refreshSubscriptionStatus();
-          }
-        } catch (err) {
-          console.error('[Subscription] Error waiting for activation:', err);
-          // Still refresh in case it worked
-          await refreshSubscriptionStatus();
-        }
-
-        setIsSubscribing(false);
-        break;
-      }
-
-      case 'closed':
-        // User closed checkout without completing
-        console.log('[Subscription] Checkout closed');
-        setIsSubscribing(false);
-        break;
-
-      case 'error':
-        // Payment failed
-        console.error('[Subscription] Checkout error:', event.error);
-        presentToast({
-          message: 'Payment failed. Please try again or use a different payment method.',
-          duration: 4000,
-          color: 'danger',
-        });
-        setIsSubscribing(false);
-        break;
-    }
-  };
-
   const handleSubscribeClick = async () => {
-    if (isSubscribing) return;
-
-    const priceId = import.meta.env.VITE_PADDLE_PREMIUM_PRICE_ID;
-    if (priceId && user) {
-      try {
-        setIsSubscribing(true);
-        await paymentService.initialize();
-        paymentService.openCheckout(
-          priceId,
-          user.email || '',
-          user.uid,
-          handleCheckoutEvent,
-          { theme: isDark ? 'dark' : 'light' }
-        );
-        // Note: isSubscribing stays true until checkout event is received
-      } catch (error) {
-        console.error('Error opening checkout:', error);
-        presentToast({
-          message: 'Failed to open checkout. Please try again.',
-          duration: 4000,
-          color: 'danger',
-        });
-        setIsSubscribing(false);
-      }
+    if (PlatformService.isNative()) {
+      // Native: Use native IAP (Google Play / App Store)
+      const productId = products[0]?.productId || 'easiest_budget_monthly';
+      await purchaseSubscription(productId);
     } else {
-      presentToast({
-        message: 'Subscription configuration error. Please contact support.',
-        duration: 4000,
-        color: 'danger',
-      });
+      // Web/PWA: Show Paddle checkout modal
+      setShowSubscribeModal(true);
     }
   };
 
@@ -289,17 +208,14 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
                 }}
               >
                 <span style={{ fontSize: '0.9rem' }}>Premium Subscriber Credits</span>
-                {isSubscribing ? (
-                  <IonSpinner name="crescent" />
-                ) : (
-                  <IonButton
-                    size="small"
-                    fill="outline"
-                    onClick={handleSubscribeClick}
-                  >
-                    Subscribe
-                  </IonButton>
-                )}
+                <IonButton
+                  size="small"
+                  fill="outline"
+                  onClick={handleSubscribeClick}
+                  disabled={isPurchasing}
+                >
+                  {isPurchasing ? <IonSpinner name="dots" /> : 'Subscribe'}
+                </IonButton>
               </div>
             )}
           </IonLabel>
@@ -712,6 +628,11 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
       <PurchaseCreditsModal
         isOpen={showPurchaseModal}
         onClose={() => setShowPurchaseModal(false)}
+      />
+
+      <SubscribeToPremiumModal
+        isOpen={showSubscribeModal}
+        onClose={() => setShowSubscribeModal(false)}
       />
     </IonContent>
   );

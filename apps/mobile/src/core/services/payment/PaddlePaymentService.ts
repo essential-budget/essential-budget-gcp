@@ -33,6 +33,7 @@ export class PaddlePaymentService implements PaymentService {
 
         // Map Paddle events to our abstraction
         if (event.name === 'checkout.completed') {
+          // Don't close overlay yet - let caller close after confirming via SSE/polling
           this.currentEventCallback({
             type: 'completed',
             transactionId: event.data?.transaction_id,
@@ -308,6 +309,10 @@ export class PaddlePaymentService implements PaymentService {
       pollAttempts: pollResult.attempts,
       confirmationTimeMs: pollResult.elapsedMs,
     };
+  }
+
+  closeCheckout(): void {
+    this.paddle?.Checkout.close();
   }
 
   getProviderName(): string {

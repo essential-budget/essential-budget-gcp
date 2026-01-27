@@ -122,6 +122,25 @@ export function CreditBalanceProvider({ children }: CreditBalanceProviderProps) 
     };
   }, [isAuthenticated]);
 
+  // Refresh balance when tab becomes visible
+  // This ensures UI is up-to-date even if SSE events were missed
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        console.info('[CreditBalance] Tab became visible, refreshing balance');
+        refresh();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isAuthenticated, refresh]);
+
   // Computed values
   const isLowBalance = useMemo(
     () => balance !== null && balance.total > 0 && balance.total <= CREDIT_CONSTANTS.LOW_BALANCE_WARNING,

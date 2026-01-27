@@ -32,21 +32,17 @@ class SubscriptionService {
    * Returns free tier if no subscription found
    */
   async getUserSubscription(userId: string): Promise<UserSubscription> {
-    // Development bypass for testing premium features
-    if (
-      process.env.DEV_BYPASS_SUBSCRIPTION === 'true' &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      return {
-        userId,
-        tier: 'premium',
-        status: 'active',
-      };
-    }
-
     try {
       // Get subscription from PostgreSQL
       const subscription = await this.repository.findByUserId(userId);
+
+      console.log('[SubscriptionService] getUserSubscription raw from DB:', {
+        userId,
+        hasSubscription: !!subscription,
+        dbStatus: subscription?.status,
+        dbTier: subscription?.tier,
+        manualOverride: subscription?.manualPremiumOverride,
+      });
 
       if (!subscription) {
         return {
@@ -108,7 +104,8 @@ class SubscriptionService {
 
   /**
    * Check if user has premium access
-   * Priority: manualPremiumOverride > Stripe subscription
+   * Premium requires: active status AND premium tier (or manual override)
+   * Canceled status = not premium, regardless of tier or override
    */
   async getSubscriptionStatus(userId: string): Promise<{
     isPremium: boolean;
@@ -116,7 +113,15 @@ class SubscriptionService {
   }> {
     const subscription = await this.getUserSubscription(userId);
 
-    // Manual premium override takes precedence over Stripe subscription status
+    // Canceled subscription = not premium, period
+    if (subscription.status === 'canceled') {
+      return {
+        isPremium: false,
+        tier: 'free',
+      };
+    }
+
+    // Manual premium override takes precedence over Paddle subscription status
     const isPremium =
       subscription.manualPremiumOverride === true ||
       (subscription.tier !== 'free' && subscription.status === 'active');

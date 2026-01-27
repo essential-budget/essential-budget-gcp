@@ -126,6 +126,12 @@ export interface PaymentService {
   ): Promise<SubscriptionResult>;
 
   /**
+   * Close the checkout overlay (if open)
+   * Call after confirming purchase via SSE/polling
+   */
+  closeCheckout(): void;
+
+  /**
    * Get the provider name for logging
    */
   getProviderName(): string;

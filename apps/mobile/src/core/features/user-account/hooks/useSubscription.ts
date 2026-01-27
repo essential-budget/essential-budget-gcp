@@ -312,6 +312,31 @@ export const useSubscription = (): UseSubscriptionResult => {
     };
   }, [user?.uid]);
 
+  // Refresh subscription status when tab becomes visible
+  // This ensures UI is up-to-date even if SSE events were missed
+  // (e.g., tab was hidden > 5 min and pending events expired)
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const handleVisibilityChange = async () => {
+      if (!document.hidden) {
+        console.info('[Subscription] Tab became visible, refreshing status');
+        try {
+          const status = await SubscriptionService.getSubscriptionStatus();
+          setSubscriptionInfo(status);
+        } catch (err) {
+          console.error('[Subscription] Failed to refresh on visibility change:', err);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user?.uid]);
+
   useEffect(() => {
     return () => {
       SubscriptionService.dispose();
