@@ -365,6 +365,12 @@ END $$;
 -- 8. ADD MISSING FK ON user_settings.last_selected_budget_id
 -- =============================================================================
 
+-- Clean up orphaned references before adding the FK constraint
+UPDATE user_settings us
+SET last_selected_budget_id = NULL
+WHERE us.last_selected_budget_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM budgets b WHERE b.id = us.last_selected_budget_id);
+
 DO $$
 BEGIN
   IF NOT EXISTS (
