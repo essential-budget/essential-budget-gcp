@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { getPaddleClient, verifyPaddleWebhook, getSubscriptionFromPaddle } from '../lib/services/paddle-client';
+import { getPaddleClient, verifyPaddleWebhook } from '../lib/services/paddle-client';
 import { requireAuth } from '../middleware/auth';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
 import { createUserRepository } from '../repositories/user.repository';
@@ -492,7 +492,8 @@ app.post('/portal', requireAuth, async (c) => {
 });
 
 // Get subscription status
-// Also reconciles with Paddle API if user has a subscription (defensive against missed webhooks)
+// Trusts webhooks as source of truth - no automatic Paddle API reconciliation
+// For manual reconciliation, use the billing portal or admin tools
 app.get('/status', requireAuth, async (c) => {
   const user = c.get('user');
 
@@ -515,61 +516,7 @@ app.get('/status', requireAuth, async (c) => {
     }
 
     // Get subscription details from repository
-    let subscription = await subscriptionRepo.findByUserId(dbUser.id);
-
-    // Reconcile with Paddle if user has a Paddle subscription ID
-    // This handles cases where webhooks were missed (e.g., network issues, webhook failures)
-    // Throttle: only reconcile if subscription hasn't been updated in last 60 seconds
-    // This prevents excessive API calls during checkout polling while still being responsive
-    const RECONCILE_THROTTLE_MS = 60 * 1000; // 60 seconds
-    const lastUpdated = subscription?.updatedAt?.getTime() || 0;
-    const shouldReconcile = Date.now() - lastUpdated > RECONCILE_THROTTLE_MS;
-
-    if (subscription?.subscriptionId && subscription.source === 'paddle' && shouldReconcile) {
-      try {
-        const paddleSubscription = await getSubscriptionFromPaddle(subscription.subscriptionId);
-
-        if (paddleSubscription) {
-          // Check if local status differs from Paddle's status
-          const localStatus = subscription.status;
-          const paddleStatus = paddleSubscription.status;
-          const hasPendingCancel = paddleSubscription.scheduledChange?.action === 'cancel';
-
-          // Determine if we need to update local database
-          const statusChanged = localStatus !== paddleStatus;
-          const cancelChanged = hasPendingCancel !== subscription.cancelAtPeriodEnd;
-          const periodEndChanged = paddleSubscription.currentPeriodEnd?.getTime() !== subscription.currentPeriodEnd?.getTime();
-
-          if (statusChanged || cancelChanged || periodEndChanged) {
-            console.log('[Subscription Reconciliation] Updating local status from Paddle:', {
-              userId: dbUser.id,
-              subscriptionId: subscription.subscriptionId,
-              localStatus,
-              paddleStatus,
-              localCancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
-              paddleCancelAtPeriodEnd: hasPendingCancel,
-            });
-
-            // Update local database to match Paddle
-            await subscriptionRepo.upsert({
-              user_id: dbUser.id,
-              status: paddleStatus,
-              tier: paddleStatus === 'active' ? 'premium' : 'free',
-              currentPeriodStart: paddleSubscription.currentPeriodStart || undefined,
-              currentPeriodEnd: paddleSubscription.currentPeriodEnd || undefined,
-              cancelAtPeriodEnd: hasPendingCancel,
-              canceledAt: paddleSubscription.canceledAt ? new Date(paddleSubscription.canceledAt) : undefined,
-            });
-
-            // Refresh subscription from database
-            subscription = await subscriptionRepo.findByUserId(dbUser.id);
-          }
-        }
-      } catch (reconcileError) {
-        // Log but don't fail - return cached local status if Paddle API fails
-        console.error('[Subscription Reconciliation] Paddle API error, using cached status:', reconcileError);
-      }
-    }
+    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
 
     // Use SubscriptionService to get premium status (handles manual override)
     const subscriptionService = createSubscriptionService();
@@ -588,6 +535,8 @@ app.get('/status', requireAuth, async (c) => {
       cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd || false,
       subscriptionId: subscription?.subscriptionId || null,
       receivedSignupCredits: userFlags?.received_signup_credits ?? false,
+      manualPremiumOverride: subscription?.manualPremiumOverride || false,
+      manualPremiumReason: subscription?.manualPremiumReason || null,
     });
   } catch (error) {
     console.error('Error getting subscription status:', error);

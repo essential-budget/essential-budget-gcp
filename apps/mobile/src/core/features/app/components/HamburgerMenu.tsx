@@ -6,8 +6,6 @@ import {
   IonItem,
   IonLabel,
   IonItemDivider,
-  IonProgressBar,
-  IonSpinner,
 } from '@ionic/react';
 import {
   logOutOutline,
@@ -16,7 +14,6 @@ import {
   colorPaletteOutline,
   brushOutline,
   calculatorOutline,
-  sparklesOutline,
   walletOutline,
   notificationsOutline,
   searchOutline,
@@ -35,9 +32,10 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
-import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
+import { PurchaseCreditsModal } from '@/features/credits';
 import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
+import { CreditsDisplay } from '@/core/features/subscription/components/CreditsDisplay';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import './HamburgerMenu.scss';
 
@@ -52,7 +50,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   onSearchClick,
 }) => {
   // Use cached values from AuthContext (fetched once on login, refreshed on demand)
-  const { user, username, aiQuota } = useAuth();
+  const { user, username } = useAuth();
   const { navigate } = useNavigation();
   const { canShowInstall, canPromptInstall, platform, promptInstall } =
     usePWAInstall();
@@ -61,10 +59,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
 
   // Subscription status
-  const { hasActiveSubscription, purchaseSubscription, products, isPurchasing } = useSubscription();
-
-  // Icon generation credits
-  const { balance: creditBalance, isLoading: creditsLoading, isLowBalance, isExpiringSoon, daysUntilExpiration } = useCreditBalance();
+  const { purchaseSubscription, products, isPurchasing } = useSubscription();
 
   const closeMenuAndNavigate = (route: string) => {
     if (onDismiss) {
@@ -161,142 +156,15 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           </IonLabel>
         </IonItem>
 
-        {/* AI Usage Section - shows progress bar for premium, subscribe button for free users */}
-        <IonItem lines="none" className="ai-usage-item">
-          <Icon ionIcon={sparklesOutline} slot="start" />
-          <IonLabel>
-            {hasActiveSubscription ? (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '4px',
-                  }}
-                >
-                  <span style={{ fontSize: '0.9rem' }}>Premium Subscriber Credits</span>
-                  <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-                    {aiQuota ? `${aiQuota.percentUsed}%` : '—'}
-                  </span>
-                </div>
-                <IonProgressBar
-                  value={aiQuota ? aiQuota.percentUsed / 100 : 0}
-                  color={
-                    aiQuota && aiQuota.percentUsed >= 90
-                      ? 'danger'
-                      : aiQuota && aiQuota.percentUsed >= 70
-                        ? 'warning'
-                        : 'primary'
-                  }
-                  style={{ height: '6px', borderRadius: '3px' }}
-                />
-                <div
-                  style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '4px' }}
-                >
-                  {aiQuota
-                    ? `${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} / month`
-                    : 'Loading...'}
-                </div>
-              </>
-            ) : (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span style={{ fontSize: '0.9rem' }}>Premium Subscriber Credits</span>
-                <IonButton
-                  size="small"
-                  fill="outline"
-                  onClick={handleSubscribeClick}
-                  disabled={isPurchasing}
-                >
-                  {isPurchasing ? <IonSpinner name="dots" /> : 'Subscribe'}
-                </IonButton>
-              </div>
-            )}
-          </IonLabel>
-        </IonItem>
-
-        {/* Icon Generation Credits */}
-        <IonItem lines="none" className="ai-usage-item">
-          <Icon ionIcon={brushOutline} slot="start" />
-          <IonLabel>
-            {(() => {
-              // Calculate totals from active packs
-              const totalPurchased = creditBalance?.packs.reduce((sum, p) => sum + p.creditsPurchased, 0) ?? 0;
-              const totalRemaining = creditBalance?.total ?? 0;
-              const totalUsed = totalPurchased - totalRemaining;
-              const percentUsed = totalPurchased > 0 ? (totalUsed / totalPurchased) * 100 : 0;
-
-              // No credits - show only buy button
-              if (!creditsLoading && totalPurchased === 0) {
-                return (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <span style={{ fontSize: '0.9rem' }}>Icon Credits</span>
-                    <IonButton
-                      size="small"
-                      fill="outline"
-                      onClick={() => setShowPurchaseModal(true)}
-                    >
-                      Buy
-                    </IonButton>
-                  </div>
-                );
-              }
-
-              // Has credits - show progress bar with refill button
-              return (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: '4px',
-                    }}
-                  >
-                    <span style={{ fontSize: '0.9rem' }}>Icon Credits</span>
-                    <IonButton
-                      size="small"
-                      fill="outline"
-                      onClick={() => setShowPurchaseModal(true)}
-                    >
-                      Refill
-                    </IonButton>
-                  </div>
-                  <IonProgressBar
-                    value={percentUsed / 100}
-                    color={
-                      isLowBalance
-                        ? 'warning'
-                        : percentUsed >= 90
-                          ? 'danger'
-                          : 'primary'
-                    }
-                    style={{ height: '6px', borderRadius: '3px' }}
-                  />
-                  <div
-                    style={{ fontSize: '0.75rem', opacity: 0.6, marginTop: '4px' }}
-                  >
-                    {creditsLoading
-                      ? 'Loading...'
-                      : `${totalUsed.toLocaleString()} of ${totalPurchased.toLocaleString()} used`}
-                    {isExpiringSoon && daysUntilExpiration !== null && ` · Exp ${daysUntilExpiration}d`}
-                  </div>
-                </>
-              );
-            })()}
-          </IonLabel>
+        {/* Credits Display - Premium AI Credits and Icon Credits */}
+        <IonItem lines="none" className="credits-display-item">
+          <CreditsDisplay
+            onSubscribeClick={handleSubscribeClick}
+            onPurchaseCreditsClick={() => setShowPurchaseModal(true)}
+            isPurchasing={isPurchasing}
+            variant="compact"
+            showIcons={true}
+          />
         </IonItem>
 
         {/* Install App CTA - prominent at top, only shown on mobile browsers */}

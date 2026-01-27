@@ -12,7 +12,6 @@ import {
   IonButton,
   IonItem,
   IonLabel,
-  IonBadge,
   IonSpinner,
   IonText,
   IonList,
@@ -28,7 +27,7 @@ import {
   peopleOutline,
   globeOutline,
   cartOutline,
-  settingsOutline,
+  openOutline,
   trendingUpOutline,
   colorPaletteOutline,
 } from 'ionicons/icons';
@@ -38,6 +37,8 @@ import { subscriptionService } from '../services/SubscriptionService';
 import { paymentService } from '@/core/services/payment';
 import type { SubscriptionTier } from '../types';
 import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
+import { CreditsDisplay } from './CreditsDisplay';
+import { PurchaseCreditsModal } from '@/features/credits';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -57,6 +58,8 @@ interface SubscriptionStatus {
     nextBillingDate?: Date;
     priceId?: string;
   };
+  manualPremiumOverride?: boolean;
+  manualPremiumReason?: string;
 }
 
 /**
@@ -82,6 +85,7 @@ export const WebSubscriptionManagement: React.FC = () => {
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
+  const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] = useState(false);
 
   useEffect(() => {
     // Subscribe to subscription status changes
@@ -148,25 +152,27 @@ export const WebSubscriptionManagement: React.FC = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <IonCard>
-        <IonCardContent className="ion-text-center ion-padding">
-          <IonSpinner name="crescent" />
-          <IonText>
-            <p>Loading subscription status...</p>
-          </IonText>
-        </IonCardContent>
-      </IonCard>
-    );
-  }
-
   const isPremium = status?.tier === 'premium';
 
-  return (
-    <>
-      {/* Status Card */}
-      <IonCard>
+  // Render loading state inline to avoid unmounting modals
+  const renderMainContent = () => {
+    if (loading) {
+      return (
+        <IonCard>
+          <IonCardContent className="ion-text-center ion-padding">
+            <IonSpinner name="crescent" />
+            <IonText>
+              <p>Loading subscription status...</p>
+            </IonText>
+          </IonCardContent>
+        </IonCard>
+      );
+    }
+
+    return (
+      <>
+        {/* Status Card */}
+        <IonCard>
         <IonCardHeader>
           <IonCardTitle>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -177,54 +183,43 @@ export const WebSubscriptionManagement: React.FC = () => {
         </IonCardHeader>
         <IonCardContent>
           <IonList>
-            <IonItem>
+            <IonItem lines={isPremium && status?.manualPremiumOverride !== true ? 'inset' : 'none'}>
               <IonLabel>
-                <h3>Free Plan</h3>
+                <h3>
+                  {isPremium
+                    ? status?.manualPremiumOverride === true
+                      ? 'Complimentary Premium'
+                      : 'Premium Plan'
+                    : 'Free Plan'}
+                </h3>
+                {isPremium && status?.manualPremiumOverride !== true && <p>$11.99 per month</p>}
+                {isPremium && status?.manualPremiumOverride === true && status?.manualPremiumReason && (
+                  <p>{status.manualPremiumReason}</p>
+                )}
               </IonLabel>
-              {!isPremium && (
-                <IonBadge color="primary" slot="end">
-                  Current Plan
-                </IonBadge>
-              )}
             </IonItem>
 
-            <IonItem>
-              <IonLabel>
-                <h3>Premium Plan</h3>
-                <p>$11.99 per month</p>
-              </IonLabel>
-              {isPremium && (
-                <IonBadge color="success" slot="end">
-                  Current Plan
-                </IonBadge>
-              )}
-            </IonItem>
+            {isPremium && status?.manualPremiumOverride !== true && (
+              <IonItem lines="none">
+                <IonLabel>
+                  <h3>Next Billing Date</h3>
+                  <p>
+                    {status?.billing?.nextBillingDate
+                      ? new Date(status.billing.nextBillingDate).toLocaleDateString()
+                      : 'Not available'}
+                  </p>
+                </IonLabel>
+              </IonItem>
+            )}
 
-            {isPremium && (
-              <>
-                {status?.billing?.nextBillingDate && (
-                  <IonItem>
-                    <IonLabel>
-                      <h3>Next Billing Date</h3>
-                      <p>
-                        {new Date(
-                          status.billing.nextBillingDate,
-                        ).toLocaleDateString()}
-                      </p>
-                    </IonLabel>
-                  </IonItem>
-                )}
-
-                {status?.cancelAtPeriodEnd && (
-                  <IonItem>
-                    <IonLabel>
-                      <h3>Cancellation</h3>
-                      <p>Will cancel at period end</p>
-                    </IonLabel>
-                    <Icon ionIcon={closeCircleOutline} color="var(--ion-color-warning)" slot="end" />
-                  </IonItem>
-                )}
-              </>
+            {isPremium && status?.manualPremiumOverride !== true && status?.cancelAtPeriodEnd && (
+              <IonItem>
+                <IonLabel>
+                  <h3>Cancellation</h3>
+                  <p>Will cancel at period end</p>
+                </IonLabel>
+                <Icon ionIcon={closeCircleOutline} color="var(--ion-color-warning)" slot="end" />
+              </IonItem>
             )}
           </IonList>
           {error && (
@@ -241,6 +236,16 @@ export const WebSubscriptionManagement: React.FC = () => {
               <strong>Error:</strong> {error}
             </div>
           )}
+          {/* Credits Display */}
+          <div style={{ marginTop: '20px' }}>
+            <CreditsDisplay
+              onSubscribeClick={() => setShowSubscribeModal(true)}
+              onPurchaseCreditsClick={() => setShowPurchaseCreditsModal(true)}
+              variant="card"
+              showIcons={true}
+            />
+          </div>
+
           {/* Subscription Management Actions */}
           <div
             style={{
@@ -250,7 +255,7 @@ export const WebSubscriptionManagement: React.FC = () => {
               gap: '12px',
             }}
           >
-            {!isPremium ? (
+            {!isPremium && (
               <IonButton
                 expand="block"
                 color="primary"
@@ -259,15 +264,24 @@ export const WebSubscriptionManagement: React.FC = () => {
                 <Icon ionIcon={cartOutline} slot="start" />
                 Subscribe to Premium
               </IonButton>
-            ) : (
-              <IonButton
-                expand="block"
-                fill="outline"
+            )}
+            {isPremium && status?.manualPremiumOverride !== true && (
+              <a
                 onClick={handleManageSubscription}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  color: 'var(--ion-color-primary)',
+                  cursor: 'pointer',
+                  fontSize: '0.95rem',
+                  padding: '8px 0',
+                }}
               >
-                <Icon ionIcon={settingsOutline} slot="start" />
                 Manage Subscription
-              </IonButton>
+                <Icon ionIcon={openOutline} size="1rem" />
+              </a>
             )}
           </div>
         </IonCardContent>
@@ -383,14 +397,25 @@ export const WebSubscriptionManagement: React.FC = () => {
           </IonText>
         </IonCardContent>
       </IonCard>
+      </>
+    );
+  };
 
-      {/* Subscribe Modal */}
+  return (
+    <>
+      {renderMainContent()}
+
+      {/* Modals rendered outside loading check to preserve state during refreshes */}
       <SubscribeToPremiumModal
         isOpen={showSubscribeModal}
         onClose={() => setShowSubscribeModal(false)}
       />
 
-      {/* Cancel Alert */}
+      <PurchaseCreditsModal
+        isOpen={showPurchaseCreditsModal}
+        onClose={() => setShowPurchaseCreditsModal(false)}
+      />
+
       <IonAlert
         isOpen={showCancelAlert}
         onDidDismiss={() => setShowCancelAlert(false)}
@@ -399,7 +424,6 @@ export const WebSubscriptionManagement: React.FC = () => {
         buttons={['OK']}
       />
 
-      {/* Error Toast */}
       <IonToast
         isOpen={showErrorToast}
         onDidDismiss={() => setShowErrorToast(false)}
