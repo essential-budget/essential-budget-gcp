@@ -46,6 +46,4 @@ export const ROUTES = {
   USER_PROFILE: '/user/profile',
   USER_SETTINGS: '/user/settings',
   USER_NOTIFICATIONS: '/user/notifications',
-  // Credits
-  SUBSCRIPTION_CREDITS: '/subscription-credits',
 };

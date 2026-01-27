@@ -67,7 +67,6 @@ const IconSetsPage = lazy(
 const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
 const DiscoverPage = lazy(() => import('@/features/theming/pages/DiscoverPage'));
 const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
-const SubscriptionCreditsPage = lazy(() => import('@/features/credits/SubscriptionCreditsPage'));
 import {
   AppHeaderProvider,
   useAppHeaderConfig,
@@ -466,15 +465,6 @@ const AppContent: React.FC = () => {
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <NotificationsPage />
-              </Suspense>
-            )}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.SUBSCRIPTION_CREDITS}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <SubscriptionCreditsPage />
               </Suspense>
             )}
           />
