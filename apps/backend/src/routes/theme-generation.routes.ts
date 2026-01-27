@@ -26,13 +26,8 @@ import { LINE_THICKNESS_VALUES, CornerSmoothingSchema, DEFAULT_CORNER_SMOOTHING 
 import { redisService } from '../services/redis';
 import { createIconGenerationProgressEvent } from '../types/events';
 import { createCreditsService } from '../services/credits.service';
+import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-
-/**
- * Monthly AI budget limit in cents
- * This is the combined limit for all AI usage (text + image generation)
- */
-const MONTHLY_AI_BUDGET_CENTS = 300; // $3.00 per user per month
 
 interface UserContext {
   user: DecodedIdToken;
@@ -195,6 +190,7 @@ generationRoutes.post(
         validated.preset,
         options,
         correlationId,
+        { firebaseUid: user.uid, limitCents: MONTHLY_AI_BUDGET_CENTS },
       );
 
       if (!result.success) {

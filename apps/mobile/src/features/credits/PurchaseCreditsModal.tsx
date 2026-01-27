@@ -255,7 +255,7 @@ export function PurchaseCreditsModal({
             <h3>Ready to Create?</h3>
             <p>
               Use your icon credits to generate unique, AI-powered icons for your budget categories.
-              Each icon generation uses 1 icon credit.
+              Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality).
             </p>
             <IonButton
               onClick={() => {
@@ -364,7 +364,7 @@ export function PurchaseCreditsModal({
 
         {/* Info footer */}
         <div className="credits-info">
-          <p>1 icon credit = 1 icon generation</p>
+          <p>1-3 credits per icon (Fast: 1, Standard: 2, High: 3)</p>
           <p>Icon credits expire 90 days after purchase</p>
         </div>
       </div>

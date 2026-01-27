@@ -1,23 +1,21 @@
 .credits-display {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 
   &__item {
     display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 8px 0;
+    align-items: center;
+    gap: 0.75em;
+    padding: 0.5em 0;
   }
 
   &__icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 1.5em;
+    height: 1.5em;
     flex-shrink: 0;
-    margin-top: 2px;
 
     ion-icon {
       font-size: 1.25rem;
@@ -28,15 +26,12 @@
   &__content {
     flex: 1;
     min-width: 0;
-  }
-
-  &__header {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 4px;
+    flex-direction: column;
+    gap: 0.25em;
   }
 
+  &__header,
   &__row {
     display: flex;
     justify-content: space-between;
@@ -44,36 +39,33 @@
   }
 
   &__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125em;
     font-size: 0.9rem;
     font-weight: 500;
     color: var(--ion-text-color);
   }
 
-  &__percent {
-    font-size: 0.85rem;
-    opacity: 0.7;
-  }
-
   &__progress {
-    height: 6px;
-    border-radius: 3px;
+    height: 0.375em;
+    border-radius: 0.1875em;
   }
 
   &__subtext {
     font-size: 0.75rem;
     opacity: 0.6;
-    margin-top: 4px;
   }
 
   // Card variant - for billing page
   &--card {
-    padding: 16px;
+    padding: 0;
     background: var(--ion-card-background, var(--ion-background-color));
-    border-radius: 8px;
+    border-radius: 0.5em;
     border: 1px solid var(--ion-border-color, rgba(var(--ion-text-color-rgb), 0.1));
 
     .credits-display__item {
-      padding: 12px 0;
+      padding: 1em;
 
       &:not(:last-child) {
         border-bottom: 1px solid var(--ion-border-color, rgba(var(--ion-text-color-rgb), 0.08));
@@ -81,8 +73,8 @@
     }
 
     .credits-display__icon {
-      width: 32px;
-      height: 32px;
+      width: 2em;
+      height: 2em;
 
       ion-icon {
         font-size: 1.5rem;

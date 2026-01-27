@@ -261,6 +261,9 @@ export class ThemeApiService {
     if (preset) {
       payload.preset = preset;
     }
-    return this.apiClient.request('POST', '/api/generate/theme-colors', payload);
+    return this.apiClient.request('POST', '/api/generate/theme-colors', payload, {
+      timeoutMs: 180000,
+      maxRetries: 1,
+    });
   }
 }

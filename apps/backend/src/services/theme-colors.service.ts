@@ -213,6 +213,7 @@ export async function generateThemeColors(
   preset?: string,
   options?: RepositoryOptions,
   correlationId?: string,
+  quotaEvent?: { firebaseUid: string; limitCents: number },
 ): Promise<ThemeColorsResult> {
   const prompt = PromptGenerationService.generateThemePrompt(description, preset);
 
@@ -252,6 +253,7 @@ export async function generateThemeColors(
       0.7, // Slightly higher temperature for creative color choices
       correlationId,
       responseSchema, // Pass JSON Schema for structured output
+      quotaEvent,
     );
 
     console.log(`[ThemeColors] Response received - tokens: ${response.tokens.total}, model: ${response.model}`);

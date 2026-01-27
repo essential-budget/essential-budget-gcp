@@ -1,7 +1,8 @@
 import React from 'react';
 import { IonProgressBar, IonButton, IonSpinner } from '@ionic/react';
-import { sparklesOutline, brushOutline } from 'ionicons/icons';
+import { diamondOutline, brushOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import InfoPopover from '@/core/components/InfoPopover';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useCreditBalance } from '@/features/credits';
 import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
@@ -33,7 +34,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
   showIcons = true,
 }) => {
   const { aiQuota } = useAuth();
-  const { hasActiveSubscription } = useSubscription();
+  const { hasActiveSubscription, subscriptionInfo } = useSubscription();
   const {
     balance: creditBalance,
     isLoading: creditsLoading,
@@ -57,16 +58,19 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
       <div className="credits-display__item">
         {showIcons && (
           <div className="credits-display__icon">
-            <Icon ionIcon={sparklesOutline} />
+            <Icon ionIcon={diamondOutline} />
           </div>
         )}
         <div className="credits-display__content">
           {hasActiveSubscription ? (
             <>
               <div className="credits-display__header">
-                <span className="credits-display__label">Premium Subscriber Credits</span>
-                <span className="credits-display__percent">
-                  {aiQuota ? `${aiQuota.percentUsed}%` : '—'}
+                <span className="credits-display__label">
+                  Premium Subscriber Credits
+                  <InfoPopover
+                    iconSize={16}
+                    content="Each credit equals 1 cent of AI compute. Your 300-credit ($3) monthly allowance covers features like budget creation (~12 credits), theme generation (~2 credits), and transaction matching. Resets each billing cycle."
+                  />
                 </span>
               </div>
               <IonProgressBar
@@ -82,16 +86,22 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
               />
               <div className="credits-display__subtext">
                 {aiQuota
-                  ? `${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} / month`
+                  ? `${Math.ceil(aiQuota.usedCents)} of ${aiQuota.limitCents} used - ${aiQuota.percentUsed}%${subscriptionInfo?.expiryDate ? ` (Resets on ${new Date(subscriptionInfo.expiryDate).toLocaleDateString()})` : ''}`
                   : 'Loading...'}
               </div>
             </>
           ) : (
             <div className="credits-display__row">
-              <span className="credits-display__label">Premium Subscriber Credits</span>
+              <span className="credits-display__label">
+                Premium Subscriber Credits
+                <InfoPopover
+                  iconSize={16}
+                  content="Subscribe to get 300 monthly AI credits ($3 value). Each credit equals 1 cent of AI compute, covering budget creation (~12 credits), theme generation (~2 credits), and transaction matching."
+                />
+              </span>
               <IonButton
                 size="small"
-                fill="outline"
+                fill="clear"
                 onClick={onSubscribeClick}
                 disabled={isPurchasing}
               >
@@ -112,10 +122,16 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
         <div className="credits-display__content">
           {!creditsLoading && totalPurchased === 0 ? (
             <div className="credits-display__row">
-              <span className="credits-display__label">Icon Credits</span>
+              <span className="credits-display__label">
+                Icon Generation Credits
+                <InfoPopover
+                  iconSize={16}
+                  content="Credits used to generate custom icons for your budgets. Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality). Purchase as needed — packs expire 90 days after purchase."
+                />
+              </span>
               <IonButton
                 size="small"
-                fill="outline"
+                fill="clear"
                 onClick={onPurchaseCreditsClick}
               >
                 Buy
@@ -124,10 +140,16 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
           ) : (
             <>
               <div className="credits-display__header">
-                <span className="credits-display__label">Icon Credits</span>
+                <span className="credits-display__label">
+                  Icon Generation Credits
+                  <InfoPopover
+                    iconSize={16}
+                    content="Credits used to generate custom icons for your budgets. Each icon costs 1 credit (Fast), 2 (Standard), or 3 (High Quality). Purchase as needed — packs expire 90 days after purchase."
+                  />
+                </span>
                 <IonButton
                   size="small"
-                  fill="outline"
+                  fill="clear"
                   onClick={onPurchaseCreditsClick}
                 >
                   Refill
@@ -147,7 +169,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
               <div className="credits-display__subtext">
                 {creditsLoading
                   ? 'Loading...'
-                  : `${totalUsed.toLocaleString()} of ${totalPurchased.toLocaleString()} used`}
+                  : `${totalUsed.toLocaleString()} of ${totalPurchased.toLocaleString()} used · ${Math.round(percentUsed)}%`}
                 {isExpiringSoon && daysUntilExpiration !== null && ` · Exp ${daysUntilExpiration}d`}
               </div>
             </>
