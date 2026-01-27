@@ -401,7 +401,7 @@ usersApp.put('/profile/me', async (c) => {
           completionCostCents: 0,
           totalCostCents: usernameModeration.usage.costCents,
           correlationId,
-          free: true,
+          billingSource: 'free',
           metadata: { field: 'username', value: username, approved: usernameModeration.approved },
         });
       }
@@ -655,7 +655,7 @@ usersApp.put('/username', async (c) => {
         completionCostCents: 0,
         totalCostCents: moderationResult.usage.costCents,
         correlationId,
-        free: true, // Does not count toward AI credits limit
+        billingSource: 'free',
         metadata: {
           username,
           approved: moderationResult.approved,

@@ -333,8 +333,7 @@ export interface AiUsage {
   created_at: Date;
   usage_type: string | null;
   image_count: number | null;
-  /** If true, this usage does not count toward AI credits limit (e.g., username moderation) */
-  free: boolean;
+  billing_source: string;
 }
 export interface AiUsageInput {
   id?: string;
@@ -360,12 +359,11 @@ export interface AiUsageInput {
   created_at?: Date;
   usage_type?: string | null;
   image_count?: number | null;
-  /** If true, this usage does not count toward AI credits limit (e.g., username moderation) */
-  free?: boolean;
+  billing_source?: string;
 }
 const ai_usage = {
   tableName: 'ai_usage',
-  columns: ['id', 'user_id', 'endpoint', 'model', 'reasoning_level', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents', 'cache_hit', 'cached_tokens', 'cache_name', 'cache_key', 'request_id', 'correlation_id', 'error', 'metadata', 'created_at', 'usage_type', 'image_count', 'free'],
+  columns: ['id', 'user_id', 'endpoint', 'model', 'reasoning_level', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents', 'cache_hit', 'cached_tokens', 'cache_name', 'cache_key', 'request_id', 'correlation_id', 'error', 'metadata', 'created_at', 'usage_type', 'image_count', 'billing_source'],
   requiredForInsert: ['user_id', 'endpoint', 'model', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },

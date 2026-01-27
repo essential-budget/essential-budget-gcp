@@ -891,7 +891,7 @@ iconSetRoutes.post('/:id/publish', jsonValidator(PublishIconSetSchema), async (c
         completionCostCents: 0,
         totalCostCents: moderationResult.usage.costCents,
         correlationId,
-        free: true, // Does not count toward AI credits limit
+        billingSource: 'free',
         metadata: {
           iconSetId,
           approved: moderationResult.approved,

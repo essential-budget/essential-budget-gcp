@@ -24,6 +24,7 @@ import type {
 } from './ai-usage.types';
 
 export type UsageType = 'text' | 'image' | 'vision';
+export type BillingSource = 'premium' | 'credits' | 'free';
 
 export interface AIUsageEntry {
   id?: string;
@@ -52,8 +53,8 @@ export interface AIUsageEntry {
   error?: string;
   metadata?: Record<string, unknown>;
   createdAt?: Date;
-  // Free usage (does not count toward AI credits limit)
-  free?: boolean;
+  // Billing source: 'premium' (monthly budget), 'credits' (icon credits), 'free' (platform cost)
+  billingSource?: BillingSource;
 }
 
 export interface ImageUsageEntry {
@@ -66,6 +67,7 @@ export interface ImageUsageEntry {
   correlationId?: string;
   error?: string;
   metadata?: Record<string, unknown>;
+  billingSource?: BillingSource;
 }
 
 export interface UserMonthlyUsage {
@@ -122,7 +124,7 @@ export class AIUsageRepository {
           correlation_id,
           error,
           metadata,
-          free
+          billing_source
         ) VALUES (
           ${usage.userId}::UUID,
           ${usage.endpoint},
@@ -145,7 +147,7 @@ export class AIUsageRepository {
           ${usage.correlationId || null},
           ${usage.error || null},
           ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB,
-          ${usage.free || false}
+          ${usage.billingSource ?? 'premium'}
         )
       `;
 
@@ -179,7 +181,8 @@ export class AIUsageRepository {
           image_count,
           correlation_id,
           error,
-          metadata
+          metadata,
+          billing_source
         ) VALUES (
           ${usage.userId}::UUID,
           ${usage.endpoint},
@@ -195,7 +198,8 @@ export class AIUsageRepository {
           ${usage.imageCount},
           ${usage.correlationId || null},
           ${usage.error || null},
-          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB
+          ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB,
+          ${usage.billingSource ?? 'premium'}
         )
       `;
 

@@ -615,7 +615,7 @@ generationRoutes.post(
         onProgress,
       });
 
-      // Log AI usage for billing
+      // Log AI usage for cost tracking (marked free since paid via icon credits, not monthly AI budget)
       const aiUsageRepo = createAIUsageRepository();
 
       // Log text moderation usage (Natural Language API - per-request billing)
@@ -634,6 +634,7 @@ generationRoutes.post(
           completionCostCents: 0,
           totalCostCents: result.textModerationUsage.costCents,
           correlationId,
+          billingSource: 'credits',
           metadata: {
             iconSetId: validated.iconSetId,
             key: validated.key,
@@ -643,6 +644,7 @@ generationRoutes.post(
       }
 
       // Log each image moderation API call individually (Vision SafeSearch + Text Detection)
+      // Marked free since icon generation is paid via icon credits, not monthly AI budget
       if (result.imageModerationUsages && result.imageModerationUsages.length > 0) {
         for (const usage of result.imageModerationUsages) {
           await aiUsageRepo.recordImageUsage({
@@ -653,6 +655,7 @@ generationRoutes.post(
             costCents: usage.costCents,
             responseTimeMs: usage.responseTimeMs,
             correlationId,
+            billingSource: 'credits',
             metadata: {
               iconSetId: validated.iconSetId,
               key: validated.key,
@@ -663,43 +666,20 @@ generationRoutes.post(
       }
 
       // Log each image generation API call individually (Imagen)
-      // Only the last one broadcasts the SSE quota event
+      // Marked free since icon generation is paid via icon credits, not monthly AI budget
       if (result.imageGenerationUsages && result.imageGenerationUsages.length > 0) {
-        const usages = result.imageGenerationUsages;
-        for (let i = 0; i < usages.length; i++) {
-          const usage = usages[i];
-          const isLastUsage = i === usages.length - 1;
-
-          if (isLastUsage) {
-            // Last usage record triggers SSE quota event
-            await aiUsageRepo.recordImageUsageWithQuotaEvent(
-              {
-                userId: pgUser.id,
-                endpoint: 'generate.iconSetIcon',
-                model: usage.model,
-                imageCount: usage.imageCount,
-                costCents: usage.costCents,
-                responseTimeMs: usage.responseTimeMs,
-                correlationId,
-                error: result.error,
-                metadata: { iconSetId: validated.iconSetId, key: validated.key },
-              },
-              MONTHLY_AI_BUDGET_CENTS,
-              user.uid,
-            );
-          } else {
-            // Earlier usages don't trigger SSE event
-            await aiUsageRepo.recordImageUsage({
-              userId: pgUser.id,
-              endpoint: 'generate.iconSetIcon',
-              model: usage.model,
-              imageCount: usage.imageCount,
-              costCents: usage.costCents,
-              responseTimeMs: usage.responseTimeMs,
-              correlationId,
-              metadata: { iconSetId: validated.iconSetId, key: validated.key },
-            });
-          }
+        for (const usage of result.imageGenerationUsages) {
+          await aiUsageRepo.recordImageUsage({
+            userId: pgUser.id,
+            endpoint: 'generate.iconSetIcon',
+            model: usage.model,
+            imageCount: usage.imageCount,
+            costCents: usage.costCents,
+            responseTimeMs: usage.responseTimeMs,
+            correlationId,
+            billingSource: 'credits',
+            metadata: { iconSetId: validated.iconSetId, key: validated.key },
+          });
         }
       }
 
@@ -786,6 +766,7 @@ generationRoutes.post(
             completionCostCents: costs.completionCostCents,
             totalCostCents: costs.totalCostCents,
             correlationId,
+            billingSource: 'credits',
             metadata: {
               iconSetId: validated.iconSetId,
               key: validated.key,

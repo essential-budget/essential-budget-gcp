@@ -23,7 +23,6 @@ import {
 import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
-import { useAIQuota } from '@/core/hooks/useAIQuota';
 import { useCreditBalance, PurchaseCreditsModal } from '@/features/credits';
 import { useIconGeneration } from '../../hooks/useIconGeneration';
 import {
@@ -87,8 +86,6 @@ export function IconEditDialog({
     lastError,
     clearError,
   } = useIconGeneration(iconSetId, quality);
-
-  const { hasCredits } = useAIQuota();
 
   // Icon generation credits
   const { balance: creditBalance, refresh: refreshCredits, isLowBalance } = useCreditBalance();
@@ -198,16 +195,6 @@ export function IconEditDialog({
   const handleGenerate = useCallback(async () => {
     if (!description.trim()) return;
 
-    // Check monthly AI budget first
-    if (!hasCredits) {
-      await presentToast({
-        message: "You've used all your monthly AI credits.",
-        color: 'warning',
-        duration: 3000,
-      });
-      return;
-    }
-
     // Check icon generation credits (UI check - backend enforces this too)
     const qualityCost = quality === 'high' ? 3 : quality === 'standard' ? 2 : 1;
     if (!creditBalance || creditBalance.total < qualityCost) {
@@ -264,7 +251,7 @@ export function IconEditDialog({
     iconSetCornerSmoothing,
     cornerSmoothingOverride,
     generateSingleIcon,
-    hasCredits,
+    quality,
     creditBalance,
     lastError,
     refreshCredits,
