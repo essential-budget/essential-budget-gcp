@@ -21,7 +21,7 @@ import {
   notificationsOutline,
   searchOutline,
   downloadOutline,
-  homeOutline,
+  speedometerOutline,
   // trophyOutline,
   // receiptOutline,
   // cartOutline,
@@ -313,14 +313,14 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           <IonLabel>App</IonLabel>
         </IonItemDivider>
 
-        {/* Home Menu */}
+        {/* Dashboard Menu */}
         <IonItem
           button
           lines="inset"
           onClick={handleHomeClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <Icon ionIcon={homeOutline} slot="start" />
+          <Icon ionIcon={speedometerOutline} slot="start" />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -328,7 +328,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
               whiteSpace: 'nowrap',
             }}
           >
-            Home
+            Dashboard
           </IonLabel>
         </IonItem>
 

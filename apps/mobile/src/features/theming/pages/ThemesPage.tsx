@@ -117,6 +117,9 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
   // Grid settings state
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(null);
 
+  // Track if we've checked for auto-open (prevents re-triggering)
+  const autoOpenCheckedRef = useRef(false);
+
   // Fetch themes based on segment
   const fetchThemes = useCallback(async (searchQuery?: string) => {
     setLoading(true);
@@ -186,6 +189,18 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
     }
     fetchThemes(segment === 'community' ? communitySearchQuery : undefined);
   }, [fetchThemes, segment, communitySearchQuery, hasUGCConsent]);
+
+  // Auto-open create dialog when "my" segment is empty
+  // Only check once to prevent re-triggering after user closes dialog
+  useEffect(() => {
+    if (autoOpenCheckedRef.current) return;
+    if (segment === 'my' && !loading && themes !== null) {
+      autoOpenCheckedRef.current = true;
+      if (themes.length === 0) {
+        setIsCreateDialogOpen(true);
+      }
+    }
+  }, [segment, loading, themes]);
 
   // Handle initial theme selection from URL query param (e.g., from HomePage)
   useEffect(() => {
@@ -345,7 +360,7 @@ const ThemesPage: React.FC<ThemesPageProps> = ({ initialSegment: _initialSegment
       onSearch: handleSearch,
       searchQuery,
       filteredCount,
-      contextName: selectedTheme?.nm,
+      contextName: selectedTheme?.nm || 'Themes',
     });
   }, [handleSearch, searchQuery, filteredCount, setConfig, selectedTheme, segment]);
 

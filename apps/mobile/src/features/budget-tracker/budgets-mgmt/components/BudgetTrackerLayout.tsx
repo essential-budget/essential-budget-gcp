@@ -43,8 +43,8 @@ const BudgetTrackerLayoutInner: React.FC = () => {
         searchQuery={config.searchQuery}
         filteredCount={config.filteredCount}
         additionalToolbar={config.additionalToolbar}
-        featureName={selectedBudget ? 'Budget' : 'Budgets'}
-        contextName={selectedBudget?.nm}
+        featureName={config.featureName}
+        contextName={selectedBudget?.nm || config.contextName}
       />
       <IonContent scrollY={false} className="budget-tracker-layout-content">
         <Switch>
