@@ -26,7 +26,7 @@ export function CreditNotifications() {
 
   // Reset flags when navigating to credits page (user has seen it)
   useEffect(() => {
-    if (location.pathname === ROUTES.SUBSCRIPTION_CREDITS) {
+    if (location.pathname === ROUTES.USER_BILLING) {
       hasShownLowBalance.current = true;
       hasShownExpiring.current = true;
     }
@@ -46,7 +46,7 @@ export function CreditNotifications() {
           {
             text: 'Buy More',
             handler: () => {
-              history.push(ROUTES.SUBSCRIPTION_CREDITS);
+              history.push(ROUTES.USER_BILLING);
             },
           },
         ],
@@ -68,7 +68,7 @@ export function CreditNotifications() {
           {
             text: 'View',
             handler: () => {
-              history.push(ROUTES.SUBSCRIPTION_CREDITS);
+              history.push(ROUTES.USER_BILLING);
             },
           },
         ],
