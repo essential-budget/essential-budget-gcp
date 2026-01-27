@@ -102,7 +102,14 @@ export async function fetchWithAuth(
     }
   }
 
-  return fetch(url, {
+  // Auto-resolve relative paths to the backend base URL so callers can't
+  // forget buildApiUrl(). In local dev VITE_BACKEND_URL is empty (Vite proxy),
+  // in production it's the full backend origin.
+  const resolvedUrl = url.startsWith('/')
+    ? `${import.meta.env.VITE_BACKEND_URL || ''}${url}`
+    : url;
+
+  return fetch(resolvedUrl, {
     ...fetchOptions,
     headers,
   });
