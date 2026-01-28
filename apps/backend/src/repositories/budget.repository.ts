@@ -1271,6 +1271,23 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * This is different from public access via public_budget_users.
    * Used to determine which repository method to use for public budgets.
    */
+  /**
+   * Check if a budget is public (access_type = PUBLIC).
+   * Used for operations that should be allowed on public budgets
+   * without requiring budget_access records (e.g., flagging).
+   */
+  async isPublic(budgetId: string): Promise<boolean> {
+    // row-security-ignore: Read-only check on access_type, no user data exposed
+    const [result] = await this.sqlClient<Array<{ exists: boolean }>>`
+      SELECT EXISTS(
+        SELECT 1 FROM budgets
+        WHERE id = ${budgetId}::uuid
+          AND access_type = ${ACCESS_TYPE.PUBLIC}
+      ) as exists
+    `;
+    return result?.exists ?? false;
+  }
+
   async hasDirectAccess(userId: string, budgetId: string): Promise<boolean> {
     // toctou-ignore: Read-only routing check used in GET handlers to determine public vs direct access path
     // No mutation follows; this method only returns a boolean for code path selection

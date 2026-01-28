@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createFlaggedBudgetRepository } from '../repositories/flagged-budget.repository';
 import { createBlockedUserRepository } from '../repositories/blocked-user.repository';
-import { FlagBudgetRequestSchema } from '@my-eb-app/shared/schemas';
+import { createBudgetRepository } from '../repositories/budget.repository';
+import { FlagBudgetRequestSchema, BudgetIdParamSchema } from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { requireBudgetAccess } from '../utils/access-control';
+import { requireAuth } from '../middleware/auth';
 import { validateRequestBody } from '../utils/validation-helpers';
 
 interface UserContext {
@@ -18,29 +19,43 @@ interface UserContext {
 /**
  * Flag Budget Routes
  *
- * Endpoints for flagging shared budgets that violate terms of service.
+ * Endpoints for flagging budgets that violate terms of service.
  * Flagging a budget automatically blocks the budget owner.
+ * Supports both shared budgets (user has access) and public budgets.
  */
 const flagBudgetRoutes = new Hono<{ Variables: UserContext }>();
-
-// Note: Auth is handled by requireBudgetAccess middleware on individual routes
 
 /**
  * POST /api/budgets/:id/flag
  * Flag a budget for admin review
  *
- * User must have access to the budget (view/edit/owner).
+ * User must either have access to the budget OR the budget must be public.
  * Cannot flag your own budget.
  * Automatically blocks the budget owner after flagging.
  */
-flagBudgetRoutes.post('/:id/flag', requireBudgetAccess(), async (c) => {
-  const pgUserId = c.get('pgUserId');
-  const budgetId = c.get('budgetId');
+flagBudgetRoutes.post('/:id/flag', requireAuth, async (c) => {
+  const pgUserId = c.get('pgUserId')!;
+  const budgetIdRaw = c.req.param('id');
+  const parsed = BudgetIdParamSchema.safeParse({ budgetId: budgetIdRaw });
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid budget ID' }, 400);
+  }
+  const budgetId = parsed.data.budgetId;
   const options = getRepositoryOptions(c);
 
   try {
     const body = await validateRequestBody(c, FlagBudgetRequestSchema);
     if (!body) return;
+
+    // Verify user has access OR budget is public
+    const budgetRepo = createBudgetRepository(options);
+    const hasAccess = await budgetRepo.canAccess(pgUserId, budgetId, 'view');
+    if (!hasAccess) {
+      const isPublic = await budgetRepo.isPublic(budgetId);
+      if (!isPublic) {
+        return c.json({ error: 'Forbidden - Budget not accessible' }, 403);
+      }
+    }
 
     const flaggedBudgetRepo = createFlaggedBudgetRepository(options);
     const blockedUserRepo = createBlockedUserRepository(options);

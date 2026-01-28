@@ -239,6 +239,58 @@
       font-size: 16px;
     }
   }
+
+  // Inline report form (replaces entire card content)
+  .inline-report-form {
+    text-align: left;
+
+    .report-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+
+      .report-icon {
+        font-size: 24px;
+        color: var(--ion-color-danger);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+    }
+
+    .report-prompt {
+      font-size: 14px;
+      color: var(--ion-color-medium);
+      margin-bottom: 12px;
+    }
+
+    ion-list {
+      background: transparent;
+      padding: 0;
+      margin-bottom: 20px;
+
+      ion-item {
+        --background: transparent;
+        --padding-start: 0;
+        font-size: 14px;
+      }
+    }
+
+    .report-actions {
+      display: flex;
+      gap: 12px;
+
+      ion-button {
+        flex: 1;
+        text-transform: none;
+        letter-spacing: normal;
+      }
+    }
+  }
 }
 
 // ============================================================================

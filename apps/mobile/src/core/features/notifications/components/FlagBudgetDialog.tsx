@@ -106,41 +106,14 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
     </div>
   );
 
-  const footerContent = (
-    <div className="dialog-footer">
-      <IonButton
-        fill="outline"
-        color="medium"
-        onClick={handleDismiss}
-        disabled={isSubmitting}
-      >
-        Cancel
-      </IonButton>
-      <IonButton
-        fill="solid"
-        color="danger"
-        onClick={handleSubmit}
-        disabled={!isValid || isSubmitting}
-      >
-        {isSubmitting ? (
-          <>
-            <IonSpinner name="dots" />
-            Reporting...
-          </>
-        ) : (
-          'Report Budget'
-        )}
-      </IonButton>
-    </div>
-  );
-
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleDismiss}
       title={titleContent}
       className="flag-budget-dialog"
-      footer={footerContent}
+      breakpoints={[0, 0.85]}
+      initialBreakpoint={0.85}
     >
       <div className="flag-budget-content ion-padding">
           <p className="flag-budget-intro">
@@ -188,6 +161,32 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
               {error}
             </IonNote>
           )}
+
+          <div className="dialog-footer">
+            <IonButton
+              fill="outline"
+              color="medium"
+              onClick={handleDismiss}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </IonButton>
+            <IonButton
+              fill="solid"
+              color="danger"
+              onClick={handleSubmit}
+              disabled={!isValid || isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <IonSpinner name="dots" />
+                  Reporting...
+                </>
+              ) : (
+                'Report Budget'
+              )}
+            </IonButton>
+          </div>
       </div>
     </StandardModalLayout>
   );
