@@ -1261,8 +1261,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             {accessLevel === 'public' && (
               <>
                 <IonNote color="medium" className="moderation-info">
-                  Edits to this budget may take longer due to moderation
-                  requirements.
+                  Share this link to give anyone read-only access. Edits may
+                  take longer due to moderation.
                 </IonNote>
                 <div className="toggle-row public-link-row">
                   <Icon
