@@ -429,8 +429,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
           useDef: data.useDef,
         });
         navigate(
-          ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id) +
-            '?openAdd=1',
+          `${ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id)}?openAdd=1`,
         );
       } else {
         // Updating existing - optimistic update with rollback
