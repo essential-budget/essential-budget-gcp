@@ -573,13 +573,22 @@ export const db = {
    */
   async cleanupTestUsers(): Promise<void> {
     const sql = getTestDatabaseConnection();
+    // Delete from budget_creation_log first (FK reference to users)
+    await sql`
+      DELETE FROM budget_creation_log
+      WHERE user_id IN (
+        SELECT id FROM users
+        WHERE email LIKE 'test-%@%'
+           OR email = ''
+           OR firebase_uid LIKE 'test-%'
+      )
+    `;
     await sql`
       DELETE FROM users
       WHERE email LIKE 'test-%@%'
          OR email = ''
          OR firebase_uid LIKE 'test-%'
     `;
-    // Test users cleaned up silently
   },
 
   /**
@@ -812,6 +821,36 @@ export const db = {
         AND permission != 'owner'
     `;
     return result.count;
+  },
+
+  /**
+   * Clear budget creation log for a user.
+   * Used by tests that need to create many budgets without hitting the monthly limit.
+   */
+  async clearBudgetCreationLog(firebaseUid: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      DELETE FROM budget_creation_log
+      WHERE user_id IN (
+        SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
+      )
+    `;
+  },
+
+  /**
+   * Set a user's subscription to canceled with a specific period end date.
+   * Used for testing cancellation grace period logic.
+   */
+  async setCanceledWithPeriodEnd(firebaseUid: string, periodEnd: Date): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      UPDATE subscriptions
+      SET status = 'canceled',
+          current_period_end = ${periodEnd}
+      WHERE user_id IN (
+        SELECT id FROM users WHERE firebase_uid = ${firebaseUid}
+      )
+    `;
   },
 };
 

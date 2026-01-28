@@ -391,8 +391,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
   async create(
     userId: string,
     data: { nm: string; cur?: string; thmId?: string; icnSetId?: string },
+    isPremium?: boolean,
   ): Promise<Budget> {
     return this.executeInTransaction(async () => {
+      // Atomically check budget creation limit inside transaction
+      // Uses FOR UPDATE-style locking via counting within the transaction
+      if (isPremium !== undefined) {
+        const [limitRow] = await this.sqlClient<Array<{ allowed: boolean; used: number; limit_val: number }>>`
+          SELECT * FROM fn_check_budget_creation_limit(${userId}::uuid, ${isPremium})
+        `;
+        if (!limitRow.allowed) {
+          throw new Error(
+            `Monthly budget creation limit reached (${limitRow.used}/${limitRow.limit_val}). Limit resets next month.${isPremium ? '' : ' Upgrade to premium for up to 10 per month.'}`,
+          );
+        }
+      }
+
       // Validate theme exists and user has access
       if (data.thmId) {
         const hasAccess = await this.validateThemeAccess(userId, data.thmId);
@@ -510,6 +524,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
           this.correlationId,
         ),
       );
+
+      // Log creation inside transaction for atomic limit tracking
+      await this.sqlClient`
+        INSERT INTO budget_creation_log (user_id, action)
+        VALUES (${userId}::uuid, 'create')
+      `;
 
       return budget;
     });
@@ -949,6 +969,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${userId}::uuid,
           ${budgetId}::uuid
         )
+      `;
+
+      // Log deletion inside transaction for atomic limit tracking
+      await this.sqlClient`
+        INSERT INTO budget_creation_log (user_id, action)
+        VALUES (${userId}::uuid, 'delete')
       `;
 
       // Publish composite event for cascade deletion (will be queued in transaction)

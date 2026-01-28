@@ -69,6 +69,12 @@ describe('Budget Sharing Security Tests', () => {
       db.grantPremiumByFirebaseUid(premiumOwner.uid),
       db.grantPremiumByFirebaseUid(premiumOwner2.uid),
     ]);
+
+    // Clear budget creation log so tests can create budgets freely
+    await Promise.all([
+      db.clearBudgetCreationLog(premiumOwner.uid),
+      db.clearBudgetCreationLog(premiumOwner2.uid),
+    ]);
   });
 
   afterAll(async () => {
@@ -78,6 +84,9 @@ describe('Budget Sharing Security Tests', () => {
 
   // Helper to create a fresh budget for each test group
   async function createTestBudget(owner: TestUser): Promise<string> {
+    // Clear budget creation log to avoid hitting monthly limit during tests
+    await db.clearBudgetCreationLog(owner.uid);
+
     const response = await apiRequest<{ id: string }>({
       method: 'POST',
       path: '/api/budgets',

@@ -11,6 +11,7 @@ import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
+import { RESOURCE_LIMITS } from '@my-eb-app/shared';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
@@ -39,6 +40,14 @@ const CategoriesToolbar = forwardRef<
 
   /** Opens category modal for adding */
   const handleAdd = () => {
+    if (categories.length >= RESOURCE_LIMITS.CATEGORIES_PER_BUDGET) {
+      presentToast({
+        message: `Category limit reached (${categories.length}/${RESOURCE_LIMITS.CATEGORIES_PER_BUDGET} per budget).`,
+        color: 'warning',
+        duration: 4000,
+      });
+      return;
+    }
     setIsEditing(false);
     setIsModalOpen(true);
   };

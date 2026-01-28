@@ -36,6 +36,10 @@ export class ApiBudgetService implements BudgetService {
 
   // ============= OBSERVABLES =============
 
+  get budgetCreationUsage$(): Observable<{ used: number; limit: number } | null> {
+    return this.apiService.budgetCreationUsage$;
+  }
+
   get budgets$(): Observable<Budget[] | null> {
     return this.apiService.budgets$;
   }

@@ -6,12 +6,29 @@
  * Note: Test environment is set up by test-preload.ts (DATABASE_URL, PADDLE_* env vars)
  */
 
-import { describe, it, expect, mock } from 'bun:test';
+import { describe, it, expect, mock, spyOn, beforeEach, afterEach } from 'bun:test';
 import {
   runPaddleReconciliation,
   type ReconciliationDependencies,
 } from '../paddle-reconciliation.job';
 import type { PaddleTransaction } from '../../services/transaction-processor';
+
+// Suppress console output during tests
+let consoleLogSpy: ReturnType<typeof spyOn>;
+let consoleWarnSpy: ReturnType<typeof spyOn>;
+let consoleErrorSpy: ReturnType<typeof spyOn>;
+
+beforeEach(() => {
+  consoleLogSpy = spyOn(console, 'log').mockImplementation(() => {});
+  consoleWarnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+  consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  consoleLogSpy.mockRestore();
+  consoleWarnSpy.mockRestore();
+  consoleErrorSpy.mockRestore();
+});
 
 describe('Paddle Reconciliation Job', () => {
   // Helper to create mock dependencies

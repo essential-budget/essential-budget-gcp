@@ -114,8 +114,15 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   const [iconSetPickerOpen, setIconSetPickerOpen] = useState(false);
   const [selectedIconSetName, setSelectedIconSetName] = useState<string | null>(null);
 
-  // AI mode state
-  const userIsPremium = subscriptionService.isPremium();
+  // AI mode state - subscribe to subscription changes for real-time updates
+  const [userIsPremium, setUserIsPremium] = useState(subscriptionService.isPremium());
+  useEffect(() => {
+    const subscription = subscriptionService.getSubscriptionStatus().subscribe((status) => {
+      setUserIsPremium(status?.tier === 'premium');
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   const aiMode = useAIMode(userIsPremium);
   const workflow = useWorkflowState();
   const service = TransactionAnalysisService.getInstance();
@@ -206,13 +213,16 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   useEffect(() => {
     if (isOpen) {
       // Reset to defaults
+      // Premium users start with AI mode selected
+      setCreationMode(userIsPremium ? 'ai' : 'manual');
       setFormData({ name: '', cur: 'USD' });
       setTouched({ name: false, cur: false });
       setIsDuplicateName(false);
       setThemeId(null);
       setIconSetId(null);
       setScheduleStartDate(DateUtils.toDateAtNoon(new Date()).toISOString());
-      setLocalUseIntegratedAI(null);
+      // Premium: null falls back to settings (default true), Free: explicitly OFF
+      setLocalUseIntegratedAI(userIsPremium ? null : false);
       fileHandling.reset();
       resetWorkflow();
       // Reset the saving ref for next interaction

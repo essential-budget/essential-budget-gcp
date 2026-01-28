@@ -137,6 +137,7 @@ export class ApiStateManager {
 
   // ============= BEHAVIOR SUBJECTS =============
 
+  private budgetCreationUsageSubject = new BehaviorSubject<{ used: number; limit: number } | null>(null);
   private budgetsSubject = new BehaviorSubject<Budget[] | null>(null);
   private selectedBudgetSubject = new BehaviorSubject<Budget | null>(null);
   private accountsSubject = new BehaviorSubject<Account[] | null>(null);
@@ -175,6 +176,7 @@ export class ApiStateManager {
 
   // ============= PUBLIC OBSERVABLES =============
 
+  public readonly budgetCreationUsage$ = this.budgetCreationUsageSubject.asObservable();
   public readonly budgets$ = this.budgetsSubject.asObservable();
   public readonly selectedBudget$ = this.selectedBudgetSubject.asObservable();
   public readonly accounts$ = this.accountsSubject.asObservable();
@@ -291,6 +293,14 @@ export class ApiStateManager {
   }
 
   // ============= STATE SETTERS =============
+
+  setBudgetCreationUsage(usage: { used: number; limit: number } | null): void {
+    this.budgetCreationUsageSubject.next(usage);
+  }
+
+  public get currentBudgetCreationUsage(): { used: number; limit: number } | null {
+    return this.budgetCreationUsageSubject.value;
+  }
 
   setBudgets(budgets: Budget[] | null): void {
     this.budgetsSubject.next(budgets);

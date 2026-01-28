@@ -35,6 +35,17 @@ export const BUDGET_SHARING_LIMITS = {
 } as const;
 
 /**
+ * Resource limits - single source of truth for budget creation and per-budget resource caps
+ */
+export const RESOURCE_LIMITS = {
+  BUDGETS_PER_MONTH_FREE: 3,
+  BUDGETS_PER_MONTH_PREMIUM: 10,
+  ACCOUNTS_PER_BUDGET: 250,
+  CATEGORIES_PER_BUDGET: 250,
+  ITEMS_PER_BUDGET: 250,
+} as const;
+
+/**
  * Single source of truth for all premium features in the Essential Budget app.
  * This list is used across web, mobile, and backend to ensure consistency.
  *

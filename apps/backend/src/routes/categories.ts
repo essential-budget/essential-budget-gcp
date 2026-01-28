@@ -10,6 +10,8 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { sql } from '../db/config';
+import { checkResourceLimit } from '../utils/resource-limits';
 
 const categoriesApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
@@ -60,6 +62,15 @@ categoriesApp.post(
 
     try {
       const options = getRepositoryOptions(c);
+
+      // Check resource limit
+      const limitCheck = await checkResourceLimit(sql, budgetId, 'categories');
+      if (!limitCheck.allowed) {
+        return c.json({
+          error: `Category limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
+        }, 429);
+      }
+
       const categoryRepository = createCategoryRepository(options);
 
       // Get current categories to determine sort order if not provided
@@ -82,6 +93,10 @@ categoriesApp.post(
 
       return c.json(category, 201);
     } catch (error) {
+      // Surface limit errors as 429 (authoritative check in repository transaction)
+      if (error instanceof Error && error.message.includes('limit reached')) {
+        return c.json({ error: error.message }, 429);
+      }
       console.error('Error creating category:', error);
       return c.json({ error: 'Failed to create category' }, 500);
     }

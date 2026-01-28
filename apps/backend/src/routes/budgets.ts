@@ -27,6 +27,9 @@ import { budgetSharingRoutes } from './budgets-sharing.routes';
 import { budgetAIRoutes } from './budgets-ai.routes';
 import { flagBudgetRoutes } from './flag-budget.routes';
 import { ensurePostgresUser } from '../utils/user-helpers';
+import { sql } from '../db/config';
+import { createSubscriptionService } from '../lib/services/subscription.service';
+import { checkBudgetCreationLimit } from '../utils/resource-limits';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -67,8 +70,19 @@ budgetRoutes.get('/', async (c) => {
       _pgUser.eml,
     );
 
+    // Include budget creation usage for frontend limit enforcement
+    const subscriptionService = createSubscriptionService(options);
+    const { isPremium } = await subscriptionService.getSubscriptionStatus(_pgUser.id);
+    const limitCheck = await checkBudgetCreationLimit(sql, _pgUser.id, isPremium);
+
     logger.info(`Found ${budgets.length} budgets`);
-    return c.json({ budgets });
+    return c.json({
+      budgets,
+      budgetCreationUsage: {
+        used: limitCheck.used,
+        limit: limitCheck.limit,
+      },
+    });
   } catch (error) {
     logger.error('Failed to fetch budgets', error);
     return c.json({ error: 'Failed to fetch budgets' }, 500);
@@ -117,18 +131,27 @@ budgetRoutes.post('/', jsonValidator(CreateBudgetSchema), async (c) => {
       timezone,
     );
 
+    // Get premium status for limit enforcement (checked atomically inside transaction)
+    const subscriptionService = createSubscriptionService(options);
+    const { isPremium } = await subscriptionService.getSubscriptionStatus(_pgUser.id);
+
     const budgetRepository = createBudgetRepository(options);
 
     // Create budget with validated data
+    // Limit check + log insert happen atomically inside the repository transaction
     // User-specific sort order is automatically created by database trigger
     const budget = await budgetRepository.create(_pgUser.id, {
       nm: validated.nm,
       cur: validated.cur,
-    });
+    }, isPremium);
 
     logger.info('Budget created successfully', { budgetId: budget.id });
     return c.json(budget, 201);
   } catch (error) {
+    // Surface limit errors as 429
+    if (error instanceof Error && error.message.includes('budget creation limit reached')) {
+      return c.json({ error: error.message }, 429);
+    }
     logger.error('Failed to create budget', error);
     return c.json({ error: 'Failed to create budget' }, 500);
   }
@@ -286,6 +309,7 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
 
   try {
     const budgetRepository = createBudgetRepository(options);
+    // Delete log insert happens atomically inside the repository transaction
     await budgetRepository.delete(pgUserId, budgetId);
 
     AuditLogger.logBudgetDeleted({ userId: pgUserId, budgetId, correlationId: getCorrelationId(c) });

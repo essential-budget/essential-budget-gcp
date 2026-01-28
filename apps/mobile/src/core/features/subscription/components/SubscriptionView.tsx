@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { IonButton } from '@ionic/react';
 import { lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
 import './SubscriptionView.scss';
 
 interface SubscriptionViewProps {
@@ -8,6 +10,8 @@ interface SubscriptionViewProps {
 }
 
 export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
+  const [showSubscribeModal, setShowSubscribeModal] = useState(false);
+
   return (
     <div className="subscription-view">
       <Icon
@@ -18,9 +22,18 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
       <p className="subscription-view__message">
         Unlock Integrated AI and all premium features with a subscription.
       </p>
-      <div className="subscription-view__note">
-        Premium subscriptions are coming soon.
-      </div>
+      <IonButton
+        expand="block"
+        className="subscription-view__button"
+        onClick={() => setShowSubscribeModal(true)}
+      >
+        Subscribe
+      </IonButton>
+
+      <SubscribeToPremiumModal
+        isOpen={showSubscribeModal}
+        onClose={() => setShowSubscribeModal(false)}
+      />
     </div>
   );
 };

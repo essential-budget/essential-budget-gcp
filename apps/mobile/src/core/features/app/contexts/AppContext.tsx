@@ -68,6 +68,7 @@ interface AppContextType {
   selectedBudget: Budget | undefined;
   currency: string;
   budgets: Budget[] | null;
+  budgetCreationUsage: { used: number; limit: number } | null;
   subscriptionInfo: SubscriptionInfo | null;
   hasActiveSubscription: boolean;
   canAccessPremiumFeatures: boolean;
@@ -113,6 +114,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     undefined,
   );
   const [budgets, setBudgets] = useState<Budget[] | null>(null);
+  const [budgetCreationUsage, setBudgetCreationUsage] = useState<{ used: number; limit: number } | null>(null);
   const [subscriptionInfo, setSubscriptionInfo] =
     useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
@@ -209,6 +211,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         next: (b) => setSelectedBudget(b ?? undefined),
         error: (error) =>
           console.error('Selected budget subscription error:', error),
+      }),
+      budgetTrackerService.budgetCreationUsage$.subscribe({
+        next: (usage) => setBudgetCreationUsage(usage),
       }),
     ];
 
@@ -435,6 +440,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     selectedBudget,
     currency: selectedBudget?.cur ?? 'USD',
     budgets,
+    budgetCreationUsage,
     subscriptionInfo,
     hasActiveSubscription,
     canAccessPremiumFeatures,

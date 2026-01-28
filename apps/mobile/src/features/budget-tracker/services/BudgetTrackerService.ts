@@ -139,6 +139,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   // Public observables
   public readonly user$: Observable<User | null>;
+  public readonly budgetCreationUsage$: Observable<{ used: number; limit: number } | null>;
   public readonly budgets$: Observable<Budget[] | null>;
   public readonly selectedBudget$: Observable<Budget | null>;
   public readonly budgetPermission$: Observable<BudgetPermission>;
@@ -197,6 +198,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     // Initialize observable streams
     this.user$ = this.userRepository.user$;
+    this.budgetCreationUsage$ = this.budgetRepository.budgetCreationUsage$;
     this.budgets$ = this.budgetRepository.budgets$;
     this.selectedBudget$ = this.budgetRepository.selectedBudget$;
     this.budgetPermission$ = this.budgetPermissionState.permission$;

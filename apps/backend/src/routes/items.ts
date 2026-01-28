@@ -8,6 +8,8 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus, ACCESS_TYPE } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { Item } from '@my-eb-app/shared/types/budget-tracker';
+import { sql } from '../db/config';
+import { checkResourceLimit } from '../utils/resource-limits';
 
 // Inline schemas for bulk operations
 const ReorderItemsSchema = z.object({
@@ -326,6 +328,14 @@ itemsApp.post(
     const options = getRepositoryOptions(c);
 
     try {
+      // Check resource limit
+      const limitCheck = await checkResourceLimit(sql, budgetId, 'items');
+      if (!limitCheck.allowed) {
+        return c.json({
+          error: `Item limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
+        }, 429);
+      }
+
       // Validate transfer items if category is provided
       if (validated.cat) {
         const categoryRepository = createCategoryRepository(options);
@@ -375,6 +385,10 @@ itemsApp.post(
 
       return c.json(item, 201);
     } catch (error) {
+      // Surface limit errors as 429 (authoritative check in repository transaction)
+      if (error instanceof Error && error.message.includes('limit reached')) {
+        return c.json({ error: error.message }, 429);
+      }
       console.error('Error creating item:', error);
       return c.json({ error: 'Failed to create item' }, 500);
     }

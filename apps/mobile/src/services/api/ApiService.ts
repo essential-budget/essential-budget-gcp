@@ -58,6 +58,7 @@ export class ApiService {
   private historyService = HistoryApiService.getInstance();
 
   // Public observables (delegated to stateManager)
+  public readonly budgetCreationUsage$ = this.stateManager.budgetCreationUsage$;
   public readonly budgets$ = this.stateManager.budgets$;
   public readonly selectedBudget$ = this.stateManager.selectedBudget$;
   public readonly accounts$ = this.stateManager.accounts$;

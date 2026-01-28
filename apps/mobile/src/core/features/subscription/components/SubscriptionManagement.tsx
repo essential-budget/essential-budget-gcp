@@ -223,20 +223,13 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
               <p>Unlock all features with a monthly subscription</p>
             </IonText>
 
-            <IonText color="warning">
-              <p style={{ marginBottom: '1rem' }}>
-                <strong>Note:</strong> Premium subscriptions are coming soon.
-              </p>
-            </IonText>
-
             {products.length > 0 ? (
               products.map((product) => (
                 <IonButton
                   key={product.productId}
                   expand="block"
                   color="primary"
-                  disabled
-                  // disabled={isPurchasing || isRestoring}
+                  disabled={isPurchasing || isRestoring}
                   onClick={() => handlePurchase(product.productId)}
                   className={
                     isPurchasing || isRestoring ? 'button-disabled' : ''
@@ -255,8 +248,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
               <IonButton
                 expand="block"
                 color="primary"
-                disabled
-                // disabled={isPurchasing || isRestoring}
+                disabled={isPurchasing || isRestoring}
                 onClick={() => handlePurchase('easiest_budget_monthly')}
                 className={isPurchasing || isRestoring ? 'button-disabled' : ''}
               >

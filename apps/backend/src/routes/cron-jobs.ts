@@ -74,6 +74,10 @@
  * ### POST /cron/cleanup-job-logs
  * Clean up old job execution logs.
  * Schedule: Daily at 1:00 AM UTC
+ *
+ * ### DELETE /cron/budget-creation-log
+ * Delete budget creation log entries older than 2 months.
+ * Schedule: Daily at 1:30 AM UTC
  */
 
 import { Hono } from 'hono';
@@ -86,6 +90,7 @@ import { createJobExecutionRepository } from '../repositories/job-execution.repo
 import { RegisterAppVersionRequestSchema } from '@my-eb-app/shared/schemas';
 import { createAppUpdateChangeEvent } from '../types/events';
 import { runPaddleReconciliation } from '../jobs/paddle-reconciliation.job';
+import { runBudgetCreationLogCleanup } from '../jobs/budget-creation-log-cleanup.job';
 import { runJob } from '../utils/job-runner';
 
 const app = new Hono();
@@ -320,6 +325,18 @@ app.post('/cleanup-job-logs', async (c) => {
       succeededLogsDeleted: result.succeededDeleted,
       failedLogsDeleted: result.failedDeleted,
     };
+  });
+});
+
+/**
+ * Delete budget creation log entries older than 2 months
+ * Since limits are monthly, older entries serve no purpose
+ */
+app.delete('/budget-creation-log', async (c) => {
+  return runJob(c, 'budget-creation-log', async () => {
+    const result = await runBudgetCreationLogCleanup();
+
+    return { recordsDeleted: result.deletedCount };
   });
 });
 

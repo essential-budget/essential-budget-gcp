@@ -9,6 +9,7 @@ import {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
+import { RESOURCE_LIMITS } from '@my-eb-app/shared';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
@@ -39,6 +40,14 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   const handleAdd = () => {
+    if (items.length >= RESOURCE_LIMITS.ITEMS_PER_BUDGET) {
+      presentToast({
+        message: `Item limit reached (${items.length}/${RESOURCE_LIMITS.ITEMS_PER_BUDGET} per budget).`,
+        color: 'warning',
+        duration: 4000,
+      });
+      return;
+    }
     budgetTrackerService.selectItem(null);
     setIsModalOpen(true);
   };

@@ -32,6 +32,7 @@ import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { WelcomeModal } from '@/core/features/onboarding';
 import { OnboardingAnalytics } from '@/services/onboarding-analytics.service';
 import { ErrorBoundary } from '@/core/components/ErrorBoundary';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import './BudgetsPage.scss';
 
 const BudgetsPage: React.FC = () => {
@@ -40,12 +41,15 @@ const BudgetsPage: React.FC = () => {
     budgetCreationSuccess,
     setBudgetCreationSuccess,
     budgets,
+    budgetCreationUsage,
     selectedBudget,
     settings,
     refreshSettings,
     isUserSynced,
+    canAccessPremiumFeatures,
   } = useApp();
   const history = useHistory();
+  const { present: presentToast } = useAppToast();
   const isOnline = useOnlineStatus();
   const { setConfig } = useAppHeaderConfig();
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
@@ -154,9 +158,20 @@ const BudgetsPage: React.FC = () => {
   }, [setConfig]);
 
   // Handle opening the create dialog
+  const budgetCreationLimitReached = budgetCreationUsage !== null && budgetCreationUsage !== undefined && budgetCreationUsage.used >= budgetCreationUsage.limit;
+
   const handleOpenCreateDialog = useCallback(() => {
+    if (budgetCreationLimitReached && budgetCreationUsage) {
+      const upgradeHint = canAccessPremiumFeatures ? '' : ' Upgrade to premium for up to 10 per month.';
+      presentToast({
+        message: `Monthly budget creation limit reached (${budgetCreationUsage.used}/${budgetCreationUsage.limit}). Limit resets next month.${upgradeHint}`,
+        color: 'warning',
+        duration: 4000,
+      });
+      return;
+    }
     setIsCreateDialogOpen(true);
-  }, []);
+  }, [budgetCreationLimitReached, budgetCreationUsage, canAccessPremiumFeatures, presentToast]);
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const budget = draggedData as Budget;

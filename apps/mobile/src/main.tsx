@@ -23,6 +23,21 @@ import {
 } from 'ag-grid-community';
 import './main.scss';
 
+// Suppress known benign Ionic warning when using onClick for tab navigation
+// instead of href (to avoid URL showing in browser status bar on hover)
+const originalConsoleError = console.error;
+console.error = (...args: unknown[]) => {
+  const message = args[0];
+  if (
+    typeof message === 'string' &&
+    message.includes('[ion-tabs]') &&
+    message.includes('does not exist')
+  ) {
+    return;
+  }
+  originalConsoleError.apply(console, args);
+};
+
 const container = document.getElementById('root');
 const root = createRoot(container!);
 

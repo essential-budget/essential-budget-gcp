@@ -53,6 +53,7 @@ export {
   PREMIUM_FEATURES,
   FEATURE_IDS,
   BUDGET_SHARING_LIMITS,
+  RESOURCE_LIMITS,
   type FeatureId,
   type PremiumFeature,
   getPremiumFeatureById,

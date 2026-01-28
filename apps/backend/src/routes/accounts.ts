@@ -11,6 +11,8 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { sql } from '../db/config';
+import { checkResourceLimit } from '../utils/resource-limits';
 
 const accountsApp = new Hono<{ Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string } }>();
 
@@ -64,6 +66,14 @@ accountsApp.post(
     const validated = c.req.valid('json');
 
     try {
+      // Check resource limit
+      const limitCheck = await checkResourceLimit(sql, budgetId, 'accounts');
+      if (!limitCheck.allowed) {
+        return c.json({
+          error: `Account limit reached (${limitCheck.used}/${limitCheck.limit} per budget).`,
+        }, 429);
+      }
+
       // Get current accounts to determine sort order if not provided
       if (validated.sort === undefined) {
         const accountRepository = createAccountRepository(options);
@@ -81,6 +91,10 @@ accountsApp.post(
 
       return c.json(account, 201);
     } catch (error) {
+      // Surface limit errors as 429 (authoritative check in repository transaction)
+      if (error instanceof Error && error.message.includes('limit reached')) {
+        return c.json({ error: error.message }, 429);
+      }
       console.error('Error creating account:', error);
       return c.json({ error: 'Failed to create account' }, 500);
     }

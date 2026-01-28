@@ -102,6 +102,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
           <>
             <AccountsToolbar
               ref={toolbarRef}
+              accounts={accounts ?? []}
               selectedAccount={selectedAccount ?? undefined}
               onOpenGridSettings={openGridSettings ?? undefined}
               rowCount={accountsToDisplay.length}
@@ -116,6 +117,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
           <>
             <AccountsToolbar
               ref={toolbarRef}
+              accounts={accounts ?? []}
               selectedAccount={selectedAccount ?? undefined}
               onOpenGridSettings={openGridSettings ?? undefined}
               rowCount={accountsToDisplay.length}
@@ -127,6 +129,7 @@ const AccountsView: React.FC<AccountsViewProps> = ({ onReady }) => {
         <>
           <AccountsToolbar
             ref={toolbarRef}
+            accounts={accounts ?? []}
             selectedAccount={selectedAccount ?? undefined}
             onOpenGridSettings={openGridSettings ?? undefined}
             rowCount={accountsToDisplay.length}
