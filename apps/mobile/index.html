@@ -17,9 +17,10 @@
   <!-- This helps prevent XSS attacks by limiting what external resources can be accessed -->
   <!-- connect-src specifically limits which URLs can be accessed via fetch/XMLHttpRequest -->
   <!-- Using wildcards to avoid hardcoding environment-specific URLs -->
+  <!-- public.profitwell.com: Paddle Retain analytics, loaded automatically by Paddle.js in production -->
   <meta http-equiv="Content-Security-Policy"
     content="default-src 'self';
-             script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://FIREBASE_PROJECT_ID_PLACEHOLDER.firebaseapp.com https://www.gstatic.com https://www.googleapis.com https://cdn.paddle.com https://sandbox-cdn.paddle.com;
+             script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://FIREBASE_PROJECT_ID_PLACEHOLDER.firebaseapp.com https://www.gstatic.com https://www.googleapis.com https://cdn.paddle.com https://sandbox-cdn.paddle.com https://public.profitwell.com;
              style-src 'self' 'unsafe-inline' https://cdn.paddle.com https://sandbox-cdn.paddle.com https://fonts.googleapis.com;
              img-src 'self' data: blob: https://firebasestorage.googleapis.com https://lh3.googleusercontent.com;
              font-src 'self' data: https://fonts.gstatic.com;
@@ -129,11 +130,17 @@
       });
 
       // Fallback: catch script load errors (for module scripts)
+      // Only refresh for same-origin scripts (actual app chunks), not third-party
+      // scripts blocked by CSP (e.g., Paddle loading ProfitWell)
       window.addEventListener('error', function(event) {
         if (event.target && event.target.tagName === 'SCRIPT') {
-          console.warn('[ChunkErrorHandler] Script load error:', event);
-          if (shouldRefresh()) {
-            performRefresh();
+          var src = event.target.src || '';
+          var isOwnScript = !src || src.startsWith(window.location.origin);
+          if (isOwnScript) {
+            console.warn('[ChunkErrorHandler] Script load error:', event);
+            if (shouldRefresh()) {
+              performRefresh();
+            }
           }
         }
       }, true); // Use capture phase for script errors
