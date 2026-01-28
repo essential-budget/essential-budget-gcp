@@ -5,6 +5,11 @@
 # Pin to specific version for reproducible builds and security auditing
 FROM oven/bun:1.3.4-debian
 
+# Update system packages to patch security vulnerabilities (OpenSSL CVEs)
+USER root
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+USER bun
+
 # Set environment to production BEFORE installing dependencies
 ENV NODE_ENV=production
 
