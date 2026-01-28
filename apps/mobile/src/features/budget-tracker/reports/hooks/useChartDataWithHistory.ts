@@ -553,10 +553,14 @@ export function useChartDataWithHistory(
           const currentAccount = accountMap.get(optimisticEvent.item.act);
           const currentCategory = categoryMap.get(optimisticEvent.item.cat);
 
+          // For transaction-tracked items, use budgeted amount for chart display
+          const historyAmt = historyItem?.trk && historyItem?.bgtAmt
+            ? historyItem.bgtAmt
+            : historyItem?.amt;
           return {
             ...optimisticEvent,
             // Apply actual data from history if confirmed
-            amt: historyItem?.amt ?? optimisticEvent.amt,
+            amt: historyAmt ?? optimisticEvent.amt,
             // Use payOn from history if available, otherwise keep optimisticEvent.payOn
             // (ItemEventGenerator already coalesces change.payOn with schedule.dueOn)
             payOn: historyItem?.payOn
@@ -647,9 +651,13 @@ export function useChartDataWithHistory(
         const currentCategory = categoryMap.get(optimisticEvent.item.cat);
         const historyItem = historyByKey.get(eventKey);
 
+        // For transaction-tracked items, use budgeted amount for chart display
+        const historyAmt = historyItem?.trk && historyItem?.bgtAmt
+          ? historyItem.bgtAmt
+          : historyItem?.amt;
         const newEvent: ItemEvent = {
           ...optimisticEvent,
-          amt: historyItem?.amt ?? optimisticEvent.amt,
+          amt: historyAmt ?? optimisticEvent.amt,
           // Use payOn from history if available, otherwise keep optimisticEvent.payOn
           // (ItemEventGenerator already coalesces change.payOn with schedule.dueOn)
           payOn: historyItem?.payOn

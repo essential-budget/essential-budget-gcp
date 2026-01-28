@@ -31,6 +31,8 @@ export const HistoryItemBaseSchema = z.object({
   pd: z.date().or(z.string().transform(val => new Date(val))).optional(),
   // Original budgeted amount (from schedule, stored for all items)
   bgtAmt: z.number().optional(),
+  // Transaction tracking flag (denormalized from item for chart display)
+  trk: z.boolean().optional(),
   // account
   actId: z.string().optional(),
   actNm: z.string().optional(),

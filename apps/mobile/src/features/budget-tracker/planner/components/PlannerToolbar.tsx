@@ -5,7 +5,13 @@ import React, {
   forwardRef,
   useMemo,
 } from 'react';
-import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
+import {
+  IonPopover,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonButton,
+} from '@ionic/react';
 import {
   addOutline,
   checkmarkOutline,
@@ -36,6 +42,7 @@ import { DataGridColumn } from '@/core/components/DataGrid';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
@@ -94,6 +101,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
     const { present } = useAppToast();
+    const [isResolveConfirmOpen, setIsResolveConfirmOpen] = useState(false);
 
     // Set up toast handler
     useEffect(() => {
@@ -339,22 +347,21 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         icon: '/assets/icons/circle-check-big.svg',
         label: !canEditContent
           ? 'Read-only access - cannot modify'
-          : selectedItemEvent &&
-              budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
-            ? 'Cannot resolve - no transactions recorded for tracked item'
-            : 'Resolve item',
+          : 'Resolve item',
         onClick: async () => {
           if (selectedItemEvent) {
-            budgetTrackerService.selectItemEvent(selectedItemEvent);
-            await new Promise((resolve) => setTimeout(resolve, 50));
-            await budgetTrackerService.resolveItemEvent();
+            if (
+              budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
+            ) {
+              setIsResolveConfirmOpen(true);
+            } else {
+              budgetTrackerService.selectItemEvent(selectedItemEvent);
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              await budgetTrackerService.resolveItemEvent();
+            }
           }
         },
-        disabled:
-          !canEditContent ||
-          !selectedItemEvent ||
-          (selectedItemEvent &&
-            budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)),
+        disabled: !canEditContent || !selectedItemEvent,
       });
 
       // Edit
@@ -454,6 +461,52 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           accounts={accounts}
           categories={categories}
         />
+
+        <StandardModalLayout
+          isOpen={isResolveConfirmOpen}
+          onClose={() => setIsResolveConfirmOpen(false)}
+          title="No Transactions Recorded"
+          hideSave
+        >
+          <div style={{ padding: '16px' }}>
+            <p style={{ marginBottom: '24px' }}>
+              This item has transaction tracking enabled but no transactions
+              have been recorded. Would you like to add a transaction before
+              resolving?
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                gap: '12px',
+              }}
+            >
+              <IonButton
+                onClick={() => {
+                  setIsResolveConfirmOpen(false);
+                  if (selectedItemEvent) {
+                    handleEdit(selectedItemEvent);
+                  }
+                }}
+              >
+                Add Transaction
+              </IonButton>
+              <IonButton
+                color="medium"
+                onClick={async () => {
+                  setIsResolveConfirmOpen(false);
+                  if (selectedItemEvent) {
+                    budgetTrackerService.selectItemEvent(selectedItemEvent);
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                    await budgetTrackerService.resolveItemEvent();
+                  }
+                }}
+              >
+                Resolve Anyway
+              </IonButton>
+            </div>
+          </div>
+        </StandardModalLayout>
 
         {/* Export menu */}
         {viewMode === 'grid' && (

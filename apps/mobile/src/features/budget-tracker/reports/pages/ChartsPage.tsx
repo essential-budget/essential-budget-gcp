@@ -5,7 +5,7 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
-import { IonContent, IonText } from '@ionic/react';
+import { IonContent, IonText, IonButton } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useParams } from 'react-router-dom';
 import { useNavigation } from '@/core/hooks/useNavigation';
@@ -27,6 +27,7 @@ import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import D3CashFlowSankeyChart, {
   type SankeySelection,
@@ -74,6 +75,7 @@ const ChartsPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const { navigate, replace } = useNavigation();
   const { presentSuccess } = useAppToast();
+  const [resolveConfirmEvent, setResolveConfirmEvent] = useState<ItemEvent | null>(null);
 
   // URL is the source of truth for selected chart
   const selectedChart = chartName || DEFAULT_CHART;
@@ -492,9 +494,13 @@ const ChartsPage: React.FC = () => {
         return;
       }
 
-      budgetTrackerService.selectItemEvent(event);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await budgetTrackerService.resolveItemEvent();
+      if (budgetTrackerService.needsBalanceConfirmation(event)) {
+        setResolveConfirmEvent(event);
+      } else {
+        budgetTrackerService.selectItemEvent(event);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await budgetTrackerService.resolveItemEvent();
+      }
     }
   }, [sankeySelection, sunburstSelection, upcomingExpenseSelection, budgetTrackerService]);
 
@@ -668,14 +674,10 @@ const ChartsPage: React.FC = () => {
       : null;
     // Check if selected event is from history (resolved) - these cannot be modified
     const isFromHistory = selectedEvent?.fromHistory === true;
-    const needsConfirmation = selectedEvent
-      ? budgetTrackerService.needsBalanceConfirmation(selectedEvent)
-      : false;
     const canResolve =
       isEventSelected &&
       selectedEvent &&
-      !isFromHistory &&
-      !needsConfirmation;
+      !isFromHistory;
 
     return [
       {
@@ -697,11 +699,9 @@ const ChartsPage: React.FC = () => {
       {
         id: 'resolve',
         icon: '/assets/icons/circle-check-big.svg',
-        label: canResolve
-          ? 'Resolve Event'
-          : isFromHistory
-            ? 'Cannot modify resolved event'
-            : 'Cannot resolve - no transactions recorded',
+        label: isFromHistory
+          ? 'Cannot modify resolved event'
+          : 'Resolve Event',
         onClick: handleResolveEvent,
         disabled: !canEditContent || !canResolve,
       },
@@ -1019,6 +1019,55 @@ const ChartsPage: React.FC = () => {
         categories={categories}
         itemEvent={editingItemEvent || undefined}
       />
+
+      <StandardModalLayout
+        isOpen={!!resolveConfirmEvent}
+        onClose={() => setResolveConfirmEvent(null)}
+        title="No Transactions Recorded"
+        hideSave
+      >
+        <div style={{ padding: '16px' }}>
+          <p style={{ marginBottom: '24px' }}>
+            This item has transaction tracking enabled but no transactions
+            have been recorded. Would you like to add a transaction before
+            resolving?
+          </p>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              gap: '12px',
+            }}
+          >
+            <IonButton
+              onClick={() => {
+                const event = resolveConfirmEvent;
+                setResolveConfirmEvent(null);
+                if (event) {
+                  budgetTrackerService.selectItemEvent(event);
+                  setEditingItemEvent(event);
+                }
+              }}
+            >
+              Add Transaction
+            </IonButton>
+            <IonButton
+              color="medium"
+              onClick={async () => {
+                const event = resolveConfirmEvent;
+                setResolveConfirmEvent(null);
+                if (event) {
+                  budgetTrackerService.selectItemEvent(event);
+                  await new Promise((resolve) => setTimeout(resolve, 50));
+                  await budgetTrackerService.resolveItemEvent();
+                }
+              }}
+            >
+              Resolve Anyway
+            </IonButton>
+          </div>
+        </div>
+      </StandardModalLayout>
     </IonContent>
   );
 };

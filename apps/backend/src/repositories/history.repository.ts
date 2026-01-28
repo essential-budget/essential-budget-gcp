@@ -70,6 +70,7 @@ interface SearchHistoryRow {
   palette_index: number | null;
   is_income: boolean | null;
   is_subcategory: boolean | null;
+  track_actuals: boolean | null;
   // Hash fields
   schedule_hash: string | null;
   account_hash: string | null;
@@ -293,6 +294,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.description as des,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
+        h.track_actuals as trk,
         h.paid_date as pd,
         h.account_id as "actId",
         h.account_name as "actNm",
@@ -514,7 +516,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.paid_date
           ? { pd: this.normalizeDateToNoonUTC(h.paid_date)! }
           : {}), // DATE field
-        ...(h.budgeted_amount && { bgtAmt: Number(h.budgeted_amount) }),
+        ...(h.budgeted_amount != null && { bgtAmt: Number(h.budgeted_amount) }),
+        ...(h.track_actuals && { trk: true }),
         ...(h.account_id && { actId: h.account_id }),
         ...(h.account_name && { actNm: h.account_name }),
         catId: h.category_id,
@@ -624,7 +627,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.des && { des: h.des }),
         amt: Number(h.amt),
         ...(h.pd ? { pd: this.normalizeDateToNoonUTC(h.pd)! } : {}), // DATE field
-        ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+        ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
         ...(h.actId && { actId: h.actId }),
         ...(h.actNm && { actNm: h.actNm }),
         catId: h.catId,
@@ -735,6 +738,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         act?: string;
         cat?: string;
         xfr?: string;
+        trk?: boolean | null;
       };
       change?: {
         id?: string;
@@ -977,7 +981,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           category_parent_id,
           schedule_hash,
           change_id,
-          search_text
+          search_text,
+          track_actuals
         )
         SELECT
           ${budgetId},
@@ -990,7 +995,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${name},
           ${change?.des || item.des || null},
           ${amount},
-          ${itemEvent.schedule?.amt || itemEvent.amt || null},
+          ${itemEvent.schedule?.amt ?? itemEvent.amt ?? null},
           ${change?.pdOn || null},
           ${account?.id || null},
           ${account?.name || null},
@@ -1004,7 +1009,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.parent_id || null},
           ${scheduleHash || null},
           ${changeId},
-          ${searchText}
+          ${searchText},
+          ${item.trk || false}
         WHERE EXISTS (
           SELECT 1 FROM budget_access ba
           WHERE ba.budget_id = ${budgetId}::uuid
@@ -1237,6 +1243,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.description as des,
           h.amount as amt,
           h.budgeted_amount as "bgtAmt",
+        h.track_actuals as trk,
           h.paid_date as pd,
           h.account_id as "actId",
           h.account_name as "actNm",
@@ -1271,7 +1278,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(historyRecord.des && { des: historyRecord.des }),
         amt: Number(historyRecord.amt),
         ...(historyRecord.pd && { pd: this.normalizeDateToNoonUTC(historyRecord.pd) }),
-        ...(historyRecord.bgtAmt && { bgtAmt: Number(historyRecord.bgtAmt) }),
+        ...(historyRecord.bgtAmt != null && { bgtAmt: Number(historyRecord.bgtAmt) }),
+        ...(historyRecord.trk && { trk: true }),
         ...(historyRecord.actNm && { actNm: historyRecord.actNm }),
         catId: historyRecord.catId || '',
         catTyp: historyRecord.catTyp,
@@ -2068,6 +2076,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.description as des,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
+        h.track_actuals as trk,
         h.paid_date as pd,
         h.account_name as "actNm",
         h.category_name as "catNm",
@@ -2108,7 +2117,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),
       ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
-      ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
       ...(h.actNm && { actNm: h.actNm }),
       catId: '', // Not available in this query
       catTyp: h.catTyp,
@@ -2140,6 +2149,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
+        h.track_actuals as trk,
         h.account_id as "actId",
         h.account_name as "actNm",
         h.category_id as "catId",
@@ -2188,7 +2198,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
       nm: h.nm,
       amt: Number(h.amt),
-      ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
       ...(h.actId && { actId: h.actId }),
       ...(h.actNm && { actNm: h.actNm }),
       catId: h.catId,
@@ -2241,6 +2251,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
+        h.track_actuals as trk,
         h.account_id as "actId",
         h.account_name as "actNm",
         h.category_id as "catId",
@@ -2291,7 +2302,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
       nm: h.nm,
       amt: Number(h.amt),
-      ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
       ...(h.actId && { actId: h.actId }),
       ...(h.actNm && { actNm: h.actNm }),
       catId: h.catId,
@@ -2332,6 +2343,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.description as des,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
+        h.track_actuals as trk,
         h.paid_date as pd,
         h.account_id as "actId",
         h.account_name as "actNm",
@@ -2458,7 +2470,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       nm: h.nm,
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),
-      ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
       ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
       ...(h.actId && { actId: h.actId }),
       ...(h.actNm && { actNm: h.actNm }),

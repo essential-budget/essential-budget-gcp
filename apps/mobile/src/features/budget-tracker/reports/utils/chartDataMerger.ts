@@ -103,14 +103,18 @@ export function mergeResolvedItemsIntoEvents(
       historyMap.delete(keyWithSchId);
       historyMap.delete(keyWithoutSchId);
 
-      // Create a new event with actual amount from history
+      // Create a new event with amount from history
+      // For transaction-tracked items, use budgeted amount for chart display
+      // since the actual amount reflects transactions, not what was planned.
+      const chartAmt = historyItem.trk && historyItem.bgtAmt
+        ? historyItem.bgtAmt
+        : historyItem.amt;
       const updatedEvent: ItemEvent = {
         ...event,
         // Update status from history (Resolved 'R' or Deleted 'D')
         sts: historyItem.sts as ItemEventStatus,
         stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
-        // Use actual amount from history
-        amt: historyItem.amt,
+        amt: chartAmt,
         // Keep the original due date for pay period grouping
         // but update payOn if it was changed (payOn is the effective/displayed date)
         // Normalize to local noon for consistent comparison with period boundaries
@@ -264,6 +268,10 @@ export function mergeResolvedItemsIntoEvents(
 
     // Create a new ItemEvent from the history item
     // These events are purely from history (no matching calculated event exists)
+    // For transaction-tracked items, use budgeted amount for chart display.
+    const chartAmt = historyItem.trk && historyItem.bgtAmt
+      ? historyItem.bgtAmt
+      : historyItem.amt;
     const newEvent: ItemEvent = {
       header: false,
       id: historyItem.id,
@@ -274,7 +282,7 @@ export function mergeResolvedItemsIntoEvents(
       nm: historyItem.nm,
       displayName: historyItem.nm,
       sort: 0, // Will be set by sorting/display logic
-      amt: historyItem.amt,
+      amt: chartAmt,
       // Use actual status from history (Resolved 'R' or Deleted 'D')
       sts: historyItem.sts as ItemEventStatus,
       stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
@@ -468,7 +476,7 @@ export function combineEventsForPayPeriodCalculation(
         nm: h.nm,
         displayName: h.nm,
         sort: 0,
-        amt: h.amt,
+        amt: h.trk && h.bgtAmt ? h.bgtAmt : h.amt,
         sts: ItemEventStatus.Resolved,
         stsFormatted: 'Resolved',
         dueOn: DateUtils.toDateAtNoon(h.due),

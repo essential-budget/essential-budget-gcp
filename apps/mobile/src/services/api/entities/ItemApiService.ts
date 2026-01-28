@@ -273,6 +273,7 @@ export class ItemApiService {
   async resolveItemEventAtomic(
     itemEvent: ItemEvent,
     status: 'R' | 'D' = 'R',
+    actualAmount?: number,
   ): Promise<{ success: boolean; historyId: string }> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
@@ -303,13 +304,16 @@ export class ItemApiService {
           }
 
           if (accountId && status === 'R') {
-            let balanceAmount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
-            if (itemEvent.change?.txs && itemEvent.change.txs.length > 0) {
-              const transactionSum = itemEvent.change.txs.reduce(
+            let balanceAmount: number;
+            if (actualAmount !== undefined) {
+              balanceAmount = actualAmount;
+            } else if (itemEvent.change?.txs && itemEvent.change.txs.length > 0) {
+              balanceAmount = itemEvent.change.txs.reduce(
                 (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
                 0,
               );
-              balanceAmount = transactionSum;
+            } else {
+              balanceAmount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
             }
             const balanceChange = categoryType === 'I' ? balanceAmount : -balanceAmount;
 
@@ -331,10 +335,13 @@ export class ItemApiService {
         },
 
         apiCall: async () => {
+          const payload = actualAmount !== undefined
+            ? { itemEvent: { ...itemEvent, actualAmount }, status }
+            : { itemEvent, status };
           const result = await this.apiClient.request<{ success: boolean; historyId: string }>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/items/${itemEvent.item.id}/resolve-event`,
-            { itemEvent, status },
+            payload,
           );
           return result;
         },
