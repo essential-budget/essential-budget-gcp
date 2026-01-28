@@ -8,6 +8,19 @@
   --padding-top: 0;
   --padding-bottom: 0;
 
+  // Use readable fonts for notifications page
+  font-family: var(--eb-readable-font) !important;
+  color: var(--eb-legal-text-color);
+
+  // Override theme fonts on all text elements
+  h3,
+  p,
+  span,
+  ion-label,
+  ion-item-divider {
+    font-family: var(--eb-readable-font) !important;
+  }
+
   .notifications-page-header {
     display: flex;
     align-items: center;

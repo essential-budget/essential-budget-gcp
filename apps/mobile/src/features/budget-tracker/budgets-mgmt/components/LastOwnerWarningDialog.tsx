@@ -28,6 +28,7 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
       isOpen={isOpen}
       onClose={isDeleting ? () => {} : onClose}
       title="Delete Budget"
+      useReadableFonts
     >
       <IonContent>
         <div className="ion-padding">

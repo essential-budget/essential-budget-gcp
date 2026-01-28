@@ -22,6 +22,7 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
       title="Delete Account"
       isLoading={isDeleting}
       canDismiss={!isDeleting}
+      useReadableFonts
     >
       <IonContent>
         <div className="ion-padding">

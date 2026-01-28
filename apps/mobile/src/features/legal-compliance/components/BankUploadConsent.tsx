@@ -10,6 +10,7 @@ import {
 import { closeOutline } from 'ionicons/icons';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
+import { LegalText } from '@/core/components/LegalText';
 import { auth } from '@/core/config/firebase-config';
 import { ConsentManager } from '../services/ConsentManager';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -89,33 +90,33 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
 
         <IonItem lines="none">
           <IonLabel className="ion-text-wrap">
-            <IonText>
+            <LegalText>
               <ul style={{ paddingLeft: '20px' }}>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>AI Analysis:</strong> Your data will be analyzed using AI technology 
-                  which may contain errors. Always verify AI-generated suggestions before making 
+                  <strong>AI Analysis:</strong> Your data will be analyzed using AI technology
+                  which may contain errors. Always verify AI-generated suggestions before making
                   financial decisions.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Data Processing:</strong> Your uploaded data is processed temporarily 
-                  for analysis and is immediately deleted after processing. We do not store your 
+                  <strong>Data Processing:</strong> Your uploaded data is processed temporarily
+                  for analysis and is immediately deleted after processing. We do not store your
                   bank statements or raw transaction data.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Data Ownership:</strong> You confirm that you are uploading your own 
+                  <strong>Data Ownership:</strong> You confirm that you are uploading your own
                   financial data and have the right to use it in this application.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Not Financial Advice:</strong> The analysis and suggestions provided 
-                  are for informational purposes only and should not be considered as financial, 
+                  <strong>Not Financial Advice:</strong> The analysis and suggestions provided
+                  are for informational purposes only and should not be considered as financial,
                   investment, or professional advice.
                 </li>
                 <li style={{ marginBottom: '10px' }}>
-                  <strong>Security:</strong> While we use industry-standard security measures, 
+                  <strong>Security:</strong> While we use industry-standard security measures,
                   you acknowledge the inherent risks of uploading financial data online.
                 </li>
               </ul>
-            </IonText>
+            </LegalText>
           </IonLabel>
         </IonItem>
 
@@ -127,10 +128,12 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
               onIonChange={e => setAgreed(e.detail.checked)}
             />
             <IonLabel className="ion-text-wrap">
-              <IonText style={{ fontWeight: 'bold' }}>
-                I understand and accept these terms. I confirm that I am uploading 
-                my own financial data and understand that AI analysis may contain errors.
-              </IonText>
+              <LegalText>
+                <strong>
+                  I understand and accept these terms. I confirm that I am uploading
+                  my own financial data and understand that AI analysis may contain errors.
+                </strong>
+              </LegalText>
             </IonLabel>
           </IonItem>
         </div>

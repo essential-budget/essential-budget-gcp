@@ -128,6 +128,7 @@ export function IconGapDialog({
       onClose={onClose}
       title="Missing Icons"
       className="icon-gap-dialog"
+      useReadableFonts
     >
       <div className="icon-gap-dialog-content">
         {/* Warning header */}

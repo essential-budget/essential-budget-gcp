@@ -227,6 +227,7 @@ export function PurchaseCreditsModal({
         title="Purchase Complete"
         onClose={handleClose}
         hideSave
+        useReadableFonts
       >
         <div className="purchase-complete">
           <div className="purchase-complete__celebration">
@@ -284,6 +285,7 @@ export function PurchaseCreditsModal({
       title="Purchase Icon Credits"
       onClose={handleClose}
       hideSave
+      useReadableFonts
     >
       <div className="purchase-credits-modal">
         {/* Message (e.g., "You don't have enough credits") */}

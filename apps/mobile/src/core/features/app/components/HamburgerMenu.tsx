@@ -365,25 +365,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           </IonLabel>
         </IonItem> */}
 
-        {/* About Menu */}
-        <IonItem
-          button
-          lines="full"
-          onClick={handleAboutClick}
-          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
-        >
-          <Icon ionIcon={informationCircleOutline} slot="start" />
-          <IonLabel
-            style={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            About
-          </IonLabel>
-        </IonItem>
-
         <IonItemDivider>
           <IonLabel>User</IonLabel>
         </IonItemDivider>
@@ -476,6 +457,29 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
             }}
           >
             Sign Out
+          </IonLabel>
+        </IonItem>
+
+        <IonItemDivider>
+          <IonLabel>Company</IonLabel>
+        </IonItemDivider>
+
+        {/* About Menu */}
+        <IonItem
+          button
+          lines="full"
+          onClick={handleAboutClick}
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <Icon ionIcon={informationCircleOutline} slot="start" />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            About
           </IonLabel>
         </IonItem>
 

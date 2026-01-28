@@ -114,6 +114,7 @@ export const FlagBudgetDialog: React.FC<FlagBudgetDialogProps> = ({
       className="flag-budget-dialog"
       breakpoints={[0, 0.85]}
       initialBreakpoint={0.85}
+      useReadableFonts
     >
       <div className="flag-budget-content ion-padding">
           <p className="flag-budget-intro">

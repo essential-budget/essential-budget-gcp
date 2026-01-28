@@ -14,6 +14,7 @@
 
 import { EBToggle } from '@/core/components/EBToggle';
 import { Icon } from '@/core/components/Icon';
+import { LegalText } from '@/core/components/LegalText';
 import { shieldCheckmarkOutline, warningOutline } from 'ionicons/icons';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 
@@ -134,7 +135,7 @@ function AIModeToggleCore({
           }}
         >
           <Icon ionIcon={shieldCheckmarkOutline} size="1.125rem" />
-          <span>Your data is never sold or used for AI training</span>
+          <LegalText>Your data is never sold or used for AI training</LegalText>
         </div>
       ) : (
         <div
@@ -146,9 +147,9 @@ function AIModeToggleCore({
           }}
         >
           <Icon ionIcon={warningOutline} size="1.125rem" />
-          <span>
+          <LegalText>
             You are responsible for reviewing your AI provider's privacy policy
-          </span>
+          </LegalText>
         </div>
       )}
     </div>

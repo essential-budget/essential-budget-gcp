@@ -2,6 +2,10 @@
 .settings-layout {
   display: flex;
   min-height: 100%;
+
+  // Use readable fonts for settings page
+  font-family: var(--eb-readable-font) !important;
+  color: var(--eb-legal-text-color);
 }
 
 // Table of contents sidebar
@@ -33,6 +37,7 @@
     border-radius: 8px;
     background: transparent;
     color: var(--ion-text-color);
+    font-family: var(--eb-readable-font) !important;
     font-size: 0.9rem;
     font-weight: 500;
     cursor: pointer;
@@ -72,6 +77,20 @@
   min-width: 320px;
   margin: 0 auto;
   flex: 1;
+
+  // Use readable fonts for settings page
+  font-family: var(--eb-readable-font) !important;
+  color: var(--eb-legal-text-color);
+
+  // Override theme fonts on all text elements
+  ion-card-title,
+  ion-card-subtitle,
+  ion-label,
+  h3,
+  p,
+  span {
+    font-family: var(--eb-readable-font) !important;
+  }
 
   ion-card {
     margin: 0 0 16px 0;

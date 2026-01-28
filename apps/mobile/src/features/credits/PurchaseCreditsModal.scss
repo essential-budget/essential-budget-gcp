@@ -17,10 +17,8 @@
   }
 
   .current-balance {
-    padding: 12px;
+    padding: 12px 0;
     margin-bottom: 16px;
-    background: var(--ion-color-light);
-    border-radius: 8px;
   }
 
   .loading-container,
@@ -56,7 +54,7 @@
       }
 
       ion-note {
-        font-size: 12px;
+        font-size: 1rem;
         font-weight: 600;
       }
     }

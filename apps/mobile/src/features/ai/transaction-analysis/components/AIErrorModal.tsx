@@ -52,6 +52,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
       isOpen={!!error}
       onClose={onDismiss}
       title={error.title || 'Processing Error'}
+      useReadableFonts
     >
       <IonContent className="ion-padding">
         <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>

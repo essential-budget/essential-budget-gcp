@@ -91,6 +91,7 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
       onClose={handleClose}
       title={`${capitalizedType} In Use`}
       hideSave
+      useReadableFonts
     >
       <IonContent>
         <div style={{ padding: '16px' }}>

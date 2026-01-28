@@ -21,6 +21,7 @@ const MultiOwnerDeleteErrorDialog: React.FC<
       isOpen={isOpen}
       onClose={onClose}
       title="Cannot Delete Budget"
+      useReadableFonts
     >
       <IonContent>
         <div className="ion-padding">

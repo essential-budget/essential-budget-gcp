@@ -78,11 +78,16 @@ ion-icon.info-popover-icon svg path {
   opacity: 1;
 }
 
-/* Content area */
+/* Content area - uses readable fonts for legal/informational text */
 .info-popover-text {
   padding-right: 2em;
   padding-top: 0.25em;
-  color: var(--ion-text-color, var(--ion-color-dark));
+  color: var(--eb-legal-text-color, var(--ion-text-color, var(--ion-color-dark)));
+  font-family: var(--eb-readable-font) !important;
+}
+
+.info-popover-text * {
+  font-family: var(--eb-readable-font) !important;
 }
 
 .info-popover-text strong {

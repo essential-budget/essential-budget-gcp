@@ -3,11 +3,16 @@
 # Bun handles TS natively, avoiding native module bundling issues
 # =============================================================================
 # Pin to specific version for reproducible builds and security auditing
-FROM oven/bun:1.3.4-debian
+FROM oven/bun:1.3.7-debian
 
 # Update system packages to patch security vulnerabilities (OpenSSL CVEs)
+# Use dist-upgrade to ensure all security patches are pulled, including held packages
+# Explicitly upgrade OpenSSL packages to get latest security fixes (CVE-2025-15467, CVE-2025-69419)
 USER root
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && \
+    apt-get dist-upgrade -y && \
+    apt-get install -y --only-upgrade libssl3t64 openssl openssl-provider-legacy 2>/dev/null || true && \
+    rm -rf /var/lib/apt/lists/*
 USER bun
 
 # Set environment to production BEFORE installing dependencies

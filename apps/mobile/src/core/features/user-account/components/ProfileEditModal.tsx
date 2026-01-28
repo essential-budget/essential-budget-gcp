@@ -368,6 +368,7 @@ export function ProfileEditModal({
                   <p>When disabled, your profile page is hidden from other users</p>
                 </IonLabel>
                 <EBToggle
+                  slot="end"
                   checked={profileVisible}
                   onIonChange={(e) => handleProfileVisibleChange(e.detail.checked)}
                   disabled={isSaving}
@@ -381,6 +382,7 @@ export function ProfileEditModal({
                   <p>Display your public budgets on your profile</p>
                 </IonLabel>
                 <EBToggle
+                  slot="end"
                   checked={budgetsVisible}
                   onIonChange={(e) => handleNestedVisibilityChange(
                     setBudgetsVisible,
@@ -397,6 +399,7 @@ export function ProfileEditModal({
                   <p>Display your published themes on your profile</p>
                 </IonLabel>
                 <EBToggle
+                  slot="end"
                   checked={themesVisible}
                   onIonChange={(e) => handleNestedVisibilityChange(
                     setThemesVisible,
@@ -413,6 +416,7 @@ export function ProfileEditModal({
                   <p>Display your published icon sets on your profile</p>
                 </IonLabel>
                 <EBToggle
+                  slot="end"
                   checked={iconSetsVisible}
                   onIonChange={(e) => handleNestedVisibilityChange(
                     setIconSetsVisible,

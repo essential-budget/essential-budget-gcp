@@ -27,6 +27,7 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
       onClose={onClose}
       title={title}
       canDismiss={false}
+      useReadableFonts
     >
       <IonContent className="ion-padding">
         <div

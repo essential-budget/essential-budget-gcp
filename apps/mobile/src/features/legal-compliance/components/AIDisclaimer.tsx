@@ -1,6 +1,7 @@
-import { IonNote, IonText } from '@ionic/react';
+import { IonNote } from '@ionic/react';
 import { alertCircleOutline, informationCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import { LegalText } from '@/core/components/LegalText';
 
 interface AIDisclaimerProps {
   type?: 'warning' | 'info';
@@ -18,9 +19,9 @@ export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({
     return (
       <IonNote color={color} className="ion-padding-horizontal ion-margin-vertical">
         <Icon ionIcon={icon} style={{ marginRight: '8px', verticalAlign: 'middle' }} />
-        <IonText>
+        <LegalText>
           AI suggestions may contain errors. This is not financial advice.
-        </IonText>
+        </LegalText>
       </IonNote>
     );
   }
@@ -38,17 +39,15 @@ export const AIDisclaimer: React.FC<AIDisclaimerProps> = ({
           }}
         />
         <div>
-          <IonText>
+          <LegalText>
             <strong>Important Notice:</strong>
-          </IonText>
-          <IonText>
             <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
               <li>AI-generated suggestions may contain errors or inaccuracies</li>
               <li>Always verify AI recommendations before making financial decisions</li>
               <li>This service does not provide financial, investment, or professional advice</li>
               <li>You are responsible for all financial decisions you make</li>
             </ul>
-          </IonText>
+          </LegalText>
         </div>
       </div>
     </IonNote>

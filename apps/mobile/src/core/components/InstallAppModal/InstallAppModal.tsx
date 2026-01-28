@@ -33,6 +33,7 @@ export function InstallAppModal({
       title="Install App"
       hideSave
       className="install-app-modal"
+      useReadableFonts
     >
       <div className="install-app-content">
         {platform === 'ios' && <IOSInstructions />}

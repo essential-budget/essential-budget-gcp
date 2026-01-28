@@ -35,6 +35,7 @@ const ThemeDeleteConfirmDialog: React.FC<ThemeDeleteConfirmDialogProps> = ({
       onClose={onClose}
       title="Delete Theme"
       isLoading={isDeleting}
+      useReadableFonts
     >
       <div className="ion-padding" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <IonText>

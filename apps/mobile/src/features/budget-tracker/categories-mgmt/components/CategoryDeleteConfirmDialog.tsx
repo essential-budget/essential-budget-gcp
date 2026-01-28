@@ -139,6 +139,7 @@ const CategoryDeleteConfirmDialog: React.FC<
         isOpen={isOpen}
         onClose={onClose}
         title="Delete Category"
+        useReadableFonts
       >
         <IonContent>
           <div className="ion-padding">
@@ -159,6 +160,7 @@ const CategoryDeleteConfirmDialog: React.FC<
       isOpen={isOpen}
       onClose={onClose}
       title="Delete Category"
+      useReadableFonts
     >
       <IonContent>
         <div className="ion-padding">

@@ -5,6 +5,21 @@
   margin: 0; // Reset any default margins
   padding: 0; // Reset any default padding
 
+  // Use readable fonts for billing/subscription page
+  font-family: var(--eb-readable-font) !important;
+  color: var(--eb-legal-text-color);
+
+  // Override theme fonts on all text elements
+  ion-card-title,
+  ion-card-subtitle,
+  ion-label,
+  h3,
+  p,
+  span,
+  a {
+    font-family: var(--eb-readable-font) !important;
+  }
+
 
   // Status Card
   .status-card {
