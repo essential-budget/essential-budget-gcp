@@ -11617,6 +11617,7 @@ export interface UserSettings {
   welcome_complete: boolean | null;
   /** Onboarding checklist progress as JSONB */
   onboarding: Json | null;
+  hide_offers: boolean | null;
 }
 export interface UserSettingsInput {
   user_id: string;
@@ -11638,10 +11639,11 @@ export interface UserSettingsInput {
   welcome_complete?: boolean | null;
   /** Onboarding checklist progress as JSONB */
   onboarding?: Json | null;
+  hide_offers?: boolean | null;
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at', 'welcome_complete', 'onboarding'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at', 'welcome_complete', 'onboarding', 'hide_offers'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: {
@@ -12093,6 +12095,7 @@ export interface VSettings {
   useIntegratedAI: boolean | null;
   dismissHistoryLimitWarning: boolean | null;
   dontAskAiOffers: boolean | null;
+  hideOffers: boolean | null;
   emlPref: Json | null;
 }
 export interface VSettingsInput {
@@ -12107,11 +12110,12 @@ export interface VSettingsInput {
   useIntegratedAI?: boolean | null;
   dismissHistoryLimitWarning?: boolean | null;
   dontAskAiOffers?: boolean | null;
+  hideOffers?: boolean | null;
   emlPref?: Json | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'emlPref'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'hideOffers', 'emlPref'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
