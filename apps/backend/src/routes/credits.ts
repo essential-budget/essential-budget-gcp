@@ -266,7 +266,7 @@ creditsRoutes.post('/reconcile/:transactionId', async (c) => {
       pgUserId: pgUser.id,
       userEmail: user.email || '',
       requestId,
-      ipAddress: c.req.header('x-forwarded-for'),
+      ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim(),
       userAgent: c.req.header('user-agent'),
     });
 

@@ -420,15 +420,17 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       const wasCreating = isCreating;
 
       if (wasCreating || !iconSetId) {
-        // Creating new - make API call, then refresh list
-        await iconSetApi.create({
+        // Creating new - make API call, then navigate to the new icon set
+        const result = await iconSetApi.create({
           nm: data.nm,
           icnStyle: data.icnStyle,
           lineThk: data.lineThk,
           cornerSmoothing: data.cornerSmoothing,
           useDef: data.useDef,
         });
-        await fetchIconSets();
+        navigate(
+          `${ROUTES.ICON_SET_DETAIL.replace(':iconSetId', result.iconSet.id)}?openAdd=1`,
+        );
       } else {
         // Updating existing - optimistic update with rollback
         const previousIconSets = iconSets;
@@ -487,7 +489,7 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       iconSets,
       selectedIconSet,
       iconSetApi,
-      fetchIconSets,
+      navigate,
     ],
   );
 
