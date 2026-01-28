@@ -21,16 +21,27 @@ export class RedisService {
   private publisher: Redis;
   private subscriber: Redis;
   private initialized = false;
-  private subscribers = new Map<string, Set<(event: DataChangeEvent) => void>>();
+  private subscribers = new Map<
+    string,
+    Set<(event: DataChangeEvent) => void>
+  >();
 
   private constructor() {
     this.publisher = new Redis(REDIS_CONFIG);
     this.subscriber = new Redis(REDIS_CONFIG);
 
-    this.publisher.on('error', (err) => console.error('Redis publisher error:', err));
-    this.subscriber.on('error', (err) => console.error('Redis subscriber error:', err));
-    this.publisher.on('reconnecting', () => console.log('Redis publisher reconnecting...'));
-    this.subscriber.on('reconnecting', () => console.log('Redis subscriber reconnecting...'));
+    this.publisher.on('error', (err) =>
+      console.error('Redis publisher error:', err),
+    );
+    this.subscriber.on('error', (err) =>
+      console.error('Redis subscriber error:', err),
+    );
+    this.publisher.on('reconnecting', () =>
+      console.log('Redis publisher reconnecting...'),
+    );
+    this.subscriber.on('reconnecting', () =>
+      console.log('Redis subscriber reconnecting...'),
+    );
 
     // CORRECT: Attach a single 'message' listener in the constructor.
     this.subscriber.on('message', (channel, message) => {
@@ -41,7 +52,10 @@ export class RedisService {
           handlers.forEach((h) => h(event));
         }
       } catch (error) {
-        console.error(`Failed to parse message from channel ${channel}:`, error);
+        console.error(
+          `Failed to parse message from channel ${channel}:`,
+          error,
+        );
       }
     });
   }
@@ -128,7 +142,10 @@ export class RedisService {
     // If maxmemory is 0, Redis has no limit (use total system memory estimate)
     // Cloud Memorystore Basic 1GB = 1073741824 bytes
     const effectiveMaxBytes = maxMemoryBytes > 0 ? maxMemoryBytes : 1073741824;
-    const availableMemoryBytes = Math.max(0, effectiveMaxBytes - usedMemoryBytes);
+    const availableMemoryBytes = Math.max(
+      0,
+      effectiveMaxBytes - usedMemoryBytes,
+    );
     const usagePercent = (usedMemoryBytes / effectiveMaxBytes) * 100;
 
     return {
@@ -153,7 +170,10 @@ export class RedisService {
     }
   }
 
-  public async subscribe(channel: string, handler: (event: DataChangeEvent) => void): Promise<void> {
+  public async subscribe(
+    channel: string,
+    handler: (event: DataChangeEvent) => void,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
 
     // CORRECT: Only subscribe the client if it's the first handler for this channel.
@@ -165,7 +185,10 @@ export class RedisService {
     this.subscribers.get(channel)!.add(handler);
   }
 
-  public async unsubscribe(channel: string, handler: (event: DataChangeEvent) => void): Promise<void> {
+  public async unsubscribe(
+    channel: string,
+    handler: (event: DataChangeEvent) => void,
+  ): Promise<void> {
     const handlers = this.subscribers.get(channel);
     if (!handlers) return;
 
@@ -207,10 +230,18 @@ export class RedisService {
    * @param eventId Unique event ID
    * @param event The event to store
    */
-  async storePendingEvent(firebaseUid: string, eventId: string, event: DataChangeEvent): Promise<void> {
+  async storePendingEvent(
+    firebaseUid: string,
+    eventId: string,
+    event: DataChangeEvent,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
     const key = `event:pending:${firebaseUid}:${eventId}`;
-    await this.publisher.setex(key, this.PENDING_EVENT_TTL, JSON.stringify(event));
+    await this.publisher.setex(
+      key,
+      this.PENDING_EVENT_TTL,
+      JSON.stringify(event),
+    );
   }
 
   /**
@@ -222,7 +253,7 @@ export class RedisService {
     if (!this.initialized) await this.initialize();
     if (eventIds.length === 0) return;
 
-    const keys = eventIds.map(id => `event:pending:${firebaseUid}:${id}`);
+    const keys = eventIds.map((id) => `event:pending:${firebaseUid}:${id}`);
     await this.publisher.del(...keys);
   }
 
@@ -242,8 +273,10 @@ export class RedisService {
     do {
       const [newCursor, foundKeys] = await this.publisher.scan(
         cursor,
-        'MATCH', pattern,
-        'COUNT', 100
+        'MATCH',
+        pattern,
+        'COUNT',
+        100,
       );
       cursor = newCursor;
       keys.push(...foundKeys);
@@ -254,8 +287,11 @@ export class RedisService {
     const events = await this.publisher.mget(keys);
     return events
       .filter((e): e is string => e !== null)
-      .map(e => JSON.parse(e) as DataChangeEvent)
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      .map((e) => JSON.parse(e) as DataChangeEvent)
+      .sort(
+        (a, b) =>
+          new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+      );
   }
 
   // ============================================
@@ -268,7 +304,10 @@ export class RedisService {
    * Register an SSE connection in Redis with TTL
    * Called when a new SSE connection is established
    */
-  public async registerConnection(connectionId: string, userId: string): Promise<void> {
+  public async registerConnection(
+    connectionId: string,
+    userId: string,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
     const key = `sse:conn:${connectionId}`;
     await this.publisher.set(key, userId, 'EX', this.CONNECTION_TTL);
@@ -297,7 +336,10 @@ export class RedisService {
    * Get global SSE connection stats across all instances
    * Scans Redis for all active connections
    */
-  public async getConnectionStats(): Promise<{ total: number; uniqueUsers: number }> {
+  public async getConnectionStats(): Promise<{
+    total: number;
+    uniqueUsers: number;
+  }> {
     if (!this.initialized) await this.initialize();
 
     const users = new Set<string>();
@@ -306,7 +348,13 @@ export class RedisService {
 
     // SCAN through all connection keys
     do {
-      const [nextCursor, keys] = await this.publisher.scan(cursor, 'MATCH', 'sse:conn:*', 'COUNT', 100);
+      const [nextCursor, keys] = await this.publisher.scan(
+        cursor,
+        'MATCH',
+        'sse:conn:*',
+        'COUNT',
+        100,
+      );
       cursor = nextCursor;
 
       if (keys.length > 0) {
@@ -337,7 +385,10 @@ export class RedisService {
    * Update instance stats in Redis
    * Called periodically by each instance to report its connection count
    */
-  public async updateInstanceStats(instanceId: string, connectionCount: number): Promise<void> {
+  public async updateInstanceStats(
+    instanceId: string,
+    connectionCount: number,
+  ): Promise<void> {
     if (!this.initialized) await this.initialize();
     const key = `sse:instance:${instanceId}`;
     const value = JSON.stringify({
@@ -350,15 +401,27 @@ export class RedisService {
   /**
    * Get stats for all active instances
    */
-  public async getInstanceStats(): Promise<Array<{ instanceId: string; connections: number; lastSeen: string }>> {
+  public async getInstanceStats(): Promise<
+    Array<{ instanceId: string; connections: number; lastSeen: string }>
+  > {
     if (!this.initialized) await this.initialize();
 
-    const instances: Array<{ instanceId: string; connections: number; lastSeen: string }> = [];
+    const instances: Array<{
+      instanceId: string;
+      connections: number;
+      lastSeen: string;
+    }> = [];
     let cursor = '0';
 
     // SCAN through all instance keys
     do {
-      const [nextCursor, keys] = await this.publisher.scan(cursor, 'MATCH', 'sse:instance:*', 'COUNT', 100);
+      const [nextCursor, keys] = await this.publisher.scan(
+        cursor,
+        'MATCH',
+        'sse:instance:*',
+        'COUNT',
+        100,
+      );
       cursor = nextCursor;
 
       if (keys.length > 0) {
@@ -368,7 +431,10 @@ export class RedisService {
           const value = values[i];
           if (value) {
             try {
-              const data = JSON.parse(value) as { connections: number; lastSeen: string };
+              const data = JSON.parse(value) as {
+                connections: number;
+                lastSeen: string;
+              };
               const instanceId = key.replace('sse:instance:', '');
               instances.push({
                 instanceId,
