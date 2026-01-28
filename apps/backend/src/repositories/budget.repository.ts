@@ -402,7 +402,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         `;
         if (!limitRow.allowed) {
           throw new Error(
-            `Monthly budget creation limit reached (${limitRow.used}/${limitRow.limit_val}). ${isPremium ? 'Premium limit is 10 per month.' : 'Upgrade to premium for up to 10 per month.'}`,
+            `Monthly budget creation limit reached (${limitRow.used}/${limitRow.limit_val}). Limit resets next month.${isPremium ? '' : ' Upgrade to premium for up to 10 per month.'}`,
           );
         }
       }

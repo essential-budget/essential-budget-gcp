@@ -46,6 +46,7 @@ const BudgetsPage: React.FC = () => {
     settings,
     refreshSettings,
     isUserSynced,
+    canAccessPremiumFeatures,
   } = useApp();
   const history = useHistory();
   const { present: presentToast } = useAppToast();
@@ -161,15 +162,16 @@ const BudgetsPage: React.FC = () => {
 
   const handleOpenCreateDialog = useCallback(() => {
     if (budgetCreationLimitReached && budgetCreationUsage) {
+      const upgradeHint = canAccessPremiumFeatures ? '' : ' Upgrade to premium for up to 10 per month.';
       presentToast({
-        message: `Monthly budget creation limit reached (${budgetCreationUsage.used}/${budgetCreationUsage.limit}). Please try again next month or upgrade your plan.`,
+        message: `Monthly budget creation limit reached (${budgetCreationUsage.used}/${budgetCreationUsage.limit}). Limit resets next month.${upgradeHint}`,
         color: 'warning',
         duration: 4000,
       });
       return;
     }
     setIsCreateDialogOpen(true);
-  }, [budgetCreationLimitReached, budgetCreationUsage, presentToast]);
+  }, [budgetCreationLimitReached, budgetCreationUsage, canAccessPremiumFeatures, presentToast]);
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const budget = draggedData as Budget;
