@@ -126,6 +126,7 @@ jobs:
           vuln-type: 'os,library'  # Exclude gobinary (build-time dependencies)
           ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes
           skip-dirs: 'app/node_modules'  # Exclude node_modules (build-time only, removed from production image)
+          trivyignores: 'apps/backend/.trivyignore'  # Temporary ignores for CVEs with fixes not yet in Debian mirrors
 
       - name: Display Trivy scan results
         if: always()
