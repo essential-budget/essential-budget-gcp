@@ -17,7 +17,7 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useLocation } from 'react-router';
 import {
   IonContent,
   IonButton,
@@ -66,6 +66,7 @@ interface FailedIcon {
 
 const IconsPage: React.FC = () => {
   const { iconSetId } = useParams<{ iconSetId: string }>();
+  const location = useLocation();
   const { setConfig } = useAppHeaderConfig();
   const iconSetApi = IconSetApiService.getInstance();
   const { present: presentToast } = useAppToast();
@@ -225,6 +226,18 @@ const IconsPage: React.FC = () => {
       }
     }
   }, [iconSetId, iconSet, isMine, loading, iconRows]);
+
+  // Auto-open add icon dialog when navigated from icon set creation
+  const openAddCheckedRef = useRef(false);
+  useEffect(() => {
+    if (openAddCheckedRef.current || loading || !iconSet || !isMine) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('openAdd') === '1') {
+      openAddCheckedRef.current = true;
+      setEditingIcon(null);
+      setShowEditDialog(true);
+    }
+  }, [loading, iconSet, isMine, location.search]);
 
   // Search functionality
   const { searchQuery, handleSearch, itemsToDisplay, filteredCount } =
