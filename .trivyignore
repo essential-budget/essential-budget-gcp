@@ -1,0 +1,12 @@
+# Trivy CVE exclusions for backend Docker image scanning
+# Location: repo root (Trivy's default location)
+#
+# Temporary ignores - OpenSSL CVEs with fixes not yet available in Debian mirrors
+# TODO: Remove these CVEs once libssl3t64 3.5.4-1~deb13u2 is available in apt
+# Added: 2026-01-28
+
+# CRITICAL - OpenSSL
+CVE-2025-15467
+
+# HIGH - OpenSSL
+CVE-2025-69419
