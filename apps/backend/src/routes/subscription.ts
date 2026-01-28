@@ -131,7 +131,7 @@ app.post('/webhook', async (c) => {
             firebaseUid,
             userEmail: user.eml ?? '',
             requestId,
-            ipAddress: c.req.header('x-forwarded-for'),
+            ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim(),
             userAgent: c.req.header('user-agent'),
           });
 

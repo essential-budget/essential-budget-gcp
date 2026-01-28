@@ -40,7 +40,7 @@ export class AuditLogger {
    * AuditLogger.log({
    *   userId: pgUserId,
    *   action: 'user_login',
-   *   ipAddress: c.req.header('x-forwarded-for'),
+   *   ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim(),
    *   userAgent: c.req.header('user-agent'),
    * });
    *

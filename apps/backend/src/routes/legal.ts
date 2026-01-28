@@ -177,7 +177,7 @@ app.post('/audit', jsonValidator(CreateAuditLogSchema), async (c) => {
         ${resource},
         ${details || null},
         ${metadata ? JSON.stringify(metadata) : null},
-        ${c.req.header('x-forwarded-for') || c.req.header('x-real-ip') || 'unknown'},
+        ${c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'unknown'},
         ${c.req.header('user-agent') || 'unknown'},
         ${correlationId},
         NOW()
