@@ -171,6 +171,7 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
               selectedItem={selectedItem ?? undefined}
               accounts={accounts}
               categories={categories}
+              items={items}
               onOpenGridSettings={openGridSettings ?? undefined}
               rowCount={itemsToDisplay.length}
             />
